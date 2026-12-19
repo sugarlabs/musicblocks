@@ -1121,29 +1121,130 @@ function _setNoteDuration(blocks, noteId, duration) {
     byId.get(divide[4][2])[1][1].value = duration[1];
 }
 
+function _parseTimeBeats(beatsText) {
+    if (beatsText === null || beatsText === undefined) return null;
+    // Additive meters like 3+2/8 split the measure into integer groups. Reject
+    // decimals or totals outside 1-16 because MeterActions.setMeter falls back
+    // to 4/4 for anything else at runtime.
+    const beats = beatsText.split("+").reduce((total, part) => {
+        const value = Number(part);
+        return part.trim() === "" || !Number.isInteger(value) || value < 1 ? NaN : total + value;
+    }, 0);
+    return Number.isInteger(beats) && beats >= 1 && beats <= 16 ? beats : null;
+}
+
+function _parseTimeBeatType(beatTypeText) {
+    if (beatTypeText === null || beatTypeText === undefined || beatTypeText.trim() === "") {
+        return null;
+    }
+    const beatType = Number(beatTypeText);
+    return Number.isSafeInteger(beatType) && beatType >= 1 ? beatType : null;
+}
+
+function _directTimeFields(timeEl) {
+    return Array.from(timeEl.children).filter(
+        child => child.tagName === "beats" || child.tagName === "beat-type"
+    );
+}
+
+function _readTimeSignature(timeEl) {
+    if (!timeEl) return null;
+    const fields = _directTimeFields(timeEl);
+    if (fields.length === 0 || fields.length % 2 !== 0) return null;
+
+    // A composite <time> can list several beats/beat-type pairs (such as
+    // 2/4 + 3/8); scale all pairs to a common denominator so playback keeps
+    // the full bar length.
+    const pairs = [];
+    for (let i = 0; i < fields.length; i += 2) {
+        if (fields[i].tagName !== "beats" || fields[i + 1].tagName !== "beat-type") {
+            return null;
+        }
+        const beats = _parseTimeBeats(fields[i].textContent);
+        const beatType = _parseTimeBeatType(fields[i + 1].textContent);
+        if (beats === null || beatType === null) return null;
+        pairs.push({ beats, beatType });
+    }
+
+    let commonBeatType = pairs[0].beatType;
+    for (let i = 1; i < pairs.length; i++) {
+        const common = GCD(commonBeatType, pairs[i].beatType);
+        if (!Number.isFinite(common) || common <= 0) return null;
+        const nextBeatType = (commonBeatType / common) * pairs[i].beatType;
+        if (!Number.isSafeInteger(nextBeatType)) return null;
+        commonBeatType = nextBeatType;
+    }
+
+    let totalBeats = 0;
+    for (const pair of pairs) {
+        totalBeats += pair.beats * (commonBeatType / pair.beatType);
+        if (!Number.isSafeInteger(totalBeats)) return null;
+    }
+    if (totalBeats > 16) {
+        const divisor = GCD(totalBeats, commonBeatType);
+        if (!Number.isFinite(divisor) || divisor <= 0) return null;
+        totalBeats /= divisor;
+        commonBeatType /= divisor;
+    }
+    if (!Number.isInteger(totalBeats) || totalBeats < 1 || totalBeats > 16) {
+        return null;
+    }
+    return { beats: totalBeats, beatType: commonBeatType };
+}
+
+function _sameTimeSignature(a, b) {
+    return a.beats === b.beats && a.beatType === b.beatType;
+}
+
+function _createMxmlMeterBlocks(blockId, timeSignature, prevId, nextFlowId = blockId + 6) {
+    return [
+        [blockId, "meter", 0, 0, [prevId, blockId + 1, blockId + 2, blockId + 5]],
+        [blockId + 1, ["number", { value: timeSignature.beats }], 0, 0, [blockId]],
+        [blockId + 2, "divide", 0, 0, [blockId, blockId + 3, blockId + 4]],
+        [blockId + 3, ["number", { value: 1 }], 0, 0, [blockId + 2]],
+        [blockId + 4, ["number", { value: timeSignature.beatType }], 0, 0, [blockId + 2]],
+        [blockId + 5, "vspace", 0, 0, [blockId, nextFlowId]]
+    ];
+}
+
 /**
- * The time signature in force at the start of the first part, from its first
- * <attributes><time>, defaulting to 4/4 when absent.
+ * The time signature in force at the start of a part, from any
+ * <attributes><time> in its first measure before the first note, forward, or
+ * backup, defaulting to 4/4 when absent.
  * @param {Element} partEl - a MusicXML <part> element
  * @returns {{beats: number, beatType: number}}
  */
 function _initialTimeSignature(partEl) {
-    const timeEl = partEl.querySelector("measure attributes time");
+    const firstMeasure = partEl.querySelector(":scope > measure:first-child");
+    let timeEl = null;
+    if (firstMeasure) {
+        for (const child of firstMeasure.children) {
+            if (
+                child.tagName === "note" ||
+                child.tagName === "forward" ||
+                child.tagName === "backup"
+            ) {
+                break;
+            }
+            if (child.tagName === "attributes") {
+                timeEl = child.querySelector(":scope > time") ?? timeEl;
+            }
+        }
+    }
     if (!timeEl) return { beats: 4, beatType: 4 };
-    // <beats> can be additive: the MusicXML spec writes a 3+2/8 bar as one
-    // <beats>3+2</beats>/<beat-type>8</beat-type> pair, and it holds the sum.
-    // Number("3+2") is NaN, and the meter block was handed that as its beat
-    // count.
-    // An empty part ("3+", "3++2", or an empty <beats>) is malformed, not
-    // zero, so it falls back to 4 with the rest.
-    const beats = (_text(timeEl, "beats") ?? "4")
-        .split("+")
-        .reduce((total, part) => total + (part.trim() === "" ? NaN : Number(part)), 0);
-    const beatType = Number(_text(timeEl, "beat-type") ?? "4");
-    return {
-        beats: Number.isFinite(beats) && beats > 0 ? beats : 4,
-        beatType: Number.isFinite(beatType) && beatType > 0 ? beatType : 4
-    };
+    const parsed = _readTimeSignature(timeEl);
+    if (parsed !== null) return parsed;
+
+    const fields = _directTimeFields(timeEl);
+    const beatFields = fields.filter(child => child.tagName === "beats");
+    const beatTypeFields = fields.filter(child => child.tagName === "beat-type");
+    if (beatFields.length <= 1 && beatTypeFields.length <= 1) {
+        return {
+            beats: _parseTimeBeats(beatFields[0]?.textContent ?? null) ?? 4,
+            beatType: _parseTimeBeatType(beatTypeFields[0]?.textContent ?? null) ?? 4
+        };
+    }
+    return { beats: 4, beatType: 4 };
 }
 
 /**
@@ -1240,7 +1341,7 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  * @param {Array<number>} noteEndIds - each note's own trailing hidden
  *     spacer's id, parallel to noteStartIds
  * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
- * @param {{beats: number, beatType: number}} timeSignature
+ * @param {Array<{beats: number, beatType: number}>} noteMeters - active meter at each note start
  * @param {number} blockId - the next free block id
  * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
  *     firstBlockId is noteStartIds[0] unless a repeat covers index 0, in
@@ -1253,12 +1354,15 @@ function _applyRepeats(
     noteStartIds,
     noteIds,
     noteEndIds,
+    noteBlockMaxIds,
     noteTempoBpms,
     noteKeys,
-    timeSignature,
+    noteMeters,
+    noteEndMeters,
+    initialFlowId,
     blockId
 ) {
-    let firstBlockId = noteStartIds[0];
+    let firstBlockId = initialFlowId;
     if (repeats.length === 0) return { blocks: [], nextBlockId: blockId, firstBlockId };
 
     // Repeat blocks created by an earlier iteration of this loop are added
@@ -1273,10 +1377,16 @@ function _applyRepeats(
         endIndex,
         prevId,
         durationOverrides = [],
-        unwrappedNoteIndices = []
+        unwrappedNoteIndices = [],
+        unwrapBodyTies = [],
+        closeBodyTies = [],
+        entryOverrideId = null
     ) => {
         const firstId = noteStartIds[startIndex];
-        const lastId = noteEndIds[endIndex];
+        let lastId = noteBlockMaxIds[endIndex];
+        for (let i = startIndex; i < endIndex; i++) {
+            if (noteBlockMaxIds[i] > lastId) lastId = noteBlockMaxIds[i];
+        }
         let sourceBlocks = noteBlocks
             .filter(block => block[0] >= firstId && block[0] <= lastId)
             .map(block => [
@@ -1292,6 +1402,9 @@ function _applyRepeats(
                 noteStartIds[startIndex + index]
             ])
         );
+        if (entryOverrideId !== null) {
+            cloneNoteStartIds.set(startIndex, entryOverrideId);
+        }
         const cloneNoteIds = new Map(
             Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
                 startIndex + index,
@@ -1305,6 +1418,56 @@ function _applyRepeats(
             ])
         );
 
+        let nextSyntheticId = -1;
+        for (const cont of closeBodyTies) {
+            if (cont.index < startIndex || cont.index > endIndex) continue;
+            const sourceById = new Map(sourceBlocks.map(block => [block[0], block]));
+            const lastSegNote = sourceById.get(cont.lastSegNoteId);
+            const lastSegHidden = sourceById.get(cont.lastSegHiddenId);
+            const tieBlock = sourceById.get(cont.tieId);
+            if (!lastSegNote || !lastSegHidden || !tieBlock) continue;
+
+            lastSegNote[1] = ["newnote", { collapsed: true }];
+            lastSegHidden[4][1] = null;
+
+            const tieOuterHiddenId = nextSyntheticId--;
+            tieBlock[4][2] = tieOuterHiddenId;
+            sourceBlocks.push([tieOuterHiddenId, "hidden", 0, 0, [tieBlock[0], null]]);
+
+            if (cont.staccatoBlockId !== null) {
+                const staccBlock = sourceById.get(cont.staccatoBlockId);
+                if (staccBlock) {
+                    const staccOuterHiddenId = nextSyntheticId--;
+                    staccBlock[4][3] = staccOuterHiddenId;
+                    sourceBlocks.push([staccOuterHiddenId, "hidden", 0, 0, [staccBlock[0], null]]);
+                    cloneNoteEndIds.set(cont.index, staccOuterHiddenId);
+                    continue;
+                }
+            }
+            cloneNoteEndIds.set(cont.index, tieOuterHiddenId);
+        }
+
+        // When cloning only the repeat body into a second ending, unwrap any
+        // pass-1 tie wrapper that connected that body note across a meter
+        // or tempo change in the skipped first ending.
+        for (const wrap of unwrapBodyTies) {
+            if (wrap.index < startIndex || wrap.index > endIndex) continue;
+            const sourceById = new Map(sourceBlocks.map(block => [block[0], block]));
+            const innerNote = sourceById.get(wrap.bodyInnerNoteId);
+            if (!innerNote) continue;
+            innerNote[4][0] = wrap.prevIdBeforeWrap;
+            const innerHidden = sourceById.get(innerNote[4][3]);
+            if (innerHidden) {
+                innerHidden[4][1] = null;
+            }
+            const prevBlock = sourceById.get(wrap.prevIdBeforeWrap);
+            if (prevBlock) {
+                prevBlock[4] = prevBlock[4].map(id =>
+                    id === wrap.tieId ? wrap.bodyInnerNoteId : id
+                );
+            }
+        }
+
         for (const index of unwrappedNoteIndices) {
             const sourceById = new Map(sourceBlocks.map(block => [block[0], block]));
             const wrapper = sourceById.get(noteIds[index]);
@@ -1314,7 +1477,7 @@ function _applyRepeats(
             const vspace = sourceById.get(wrapper[4][2]);
             const outerHidden = sourceById.get(wrapper[4][3]);
             const note = sourceById.get(vspace[4][1]);
-            const innerHidden = sourceById.get(note[4][3]);
+            const innerHidden = sourceById.get(note[1] === "tie" ? note[4][2] : note[4][3]);
             const previous = sourceById.get(wrapper[4][0]);
             const next = sourceById.get(outerHidden[4][1]);
 
@@ -1359,9 +1522,9 @@ function _applyRepeats(
         );
         firstBlock[4][0] = prevId;
         lastBlock[4][1] = null;
-        durationOverrides.forEach(({ index, duration }) => {
+        durationOverrides.forEach(({ index, noteId, duration }) => {
             if (index >= startIndex && index <= endIndex) {
-                _setNoteDuration(blocks, idMap.get(cloneNoteIds.get(index)), duration);
+                _setNoteDuration(blocks, idMap.get(noteId ?? cloneNoteIds.get(index)), duration);
             }
         });
         blockId += blocks.length;
@@ -1373,18 +1536,32 @@ function _applyRepeats(
         endIndex,
         times,
         firstEndingStartIndex = null,
-        bodyTieDurations = []
+        bodyTieDurations = [],
+        bodyCrossMeterTies = [],
+        bodySplitContinuations = []
     } of repeats) {
-        const startNote = byId.get(noteStartIds[startIndex]);
+        const startBodyWrap = bodyCrossMeterTies.find(
+            wrap => wrap.index === startIndex && noteStartIds[startIndex] === wrap.bodyInnerNoteId
+        );
+        const startNote = byId.get(startBodyWrap ? startBodyWrap.tieId : noteStartIds[startIndex]);
         const endHidden = byId.get(noteEndIds[endIndex]);
         const prevId = startNote[4][0];
         const prevBlock = byId.get(prevId);
         const nextFlowId = endHidden[4][1];
         const startTempoBpm = noteTempoBpms[startIndex];
         const startKey = noteKeys[startIndex];
+        const startMeter = noteMeters[startIndex];
         const needsKeyReset = noteKeys
             .slice(startIndex, endIndex + 1)
             .some(key => key.root !== startKey.root || key.mode !== startKey.mode);
+        const hasMeterChangeInRange = noteMeters
+            .slice(startIndex, endIndex + 1)
+            .some(
+                (meter, offset) =>
+                    !_sameTimeSignature(meter, startMeter) ||
+                    !_sameTimeSignature(noteEndMeters[startIndex + offset], startMeter)
+            );
+        const needsMeterReset = hasMeterChangeInRange && startNote[1] !== "meter";
 
         if (
             firstEndingStartIndex !== null &&
@@ -1403,48 +1580,77 @@ function _applyRepeats(
                 cloneStartIndex,
                 cloneEndIndex,
                 durationOverrides = [],
-                unwrappedNoteIndices = []
+                unwrappedNoteIndices = [],
+                unwrapBodyTies = [],
+                closeBodyTies = [],
+                entryOverrideId = null
             ) => {
                 let clonePrevId = previousEnd[0];
-                let resetTempoBlocks = [];
+                let setPrevNext = nextId => {
+                    previousEnd[4][1] = nextId;
+                };
+                const resetMeterBlocks = needsMeterReset
+                    ? _createMxmlMeterBlocks(blockId, startMeter, clonePrevId)
+                    : [];
+                blockId += resetMeterBlocks.length;
+                if (resetMeterBlocks.length > 0) {
+                    setPrevNext(resetMeterBlocks[0][0]);
+                    clonePrevId = resetMeterBlocks[5][0];
+                    setPrevNext = nextId => {
+                        resetMeterBlocks[5][4][1] = nextId;
+                    };
+                }
                 const resetKeyBlocks = needsKeyReset
                     ? _createMxmlKeyBlocks(blockId, startKey, clonePrevId)
                     : [];
                 blockId += resetKeyBlocks.length;
-                if (needsKeyReset) {
-                    previousEnd[4][1] = resetKeyBlocks[0][0];
+                if (resetKeyBlocks.length > 0) {
+                    setPrevNext(resetKeyBlocks[0][0]);
                     clonePrevId = resetKeyBlocks[0][0];
+                    setPrevNext = nextId => {
+                        resetKeyBlocks[0][4][3] = nextId;
+                    };
                 }
-                if (Number.isFinite(startTempoBpm)) {
-                    resetTempoBlocks = _createTempoBlocks(
-                        blockId,
-                        startTempoBpm,
-                        timeSignature,
-                        clonePrevId
-                    );
-                    blockId += resetTempoBlocks.length;
-                    if (needsKeyReset) resetKeyBlocks[0][4][3] = resetTempoBlocks[0][0];
-                    else previousEnd[4][1] = resetTempoBlocks[0][0];
+                const resetTempoBlocks = Number.isFinite(startTempoBpm)
+                    ? _createTempoBlocks(blockId, startTempoBpm, startMeter, clonePrevId)
+                    : [];
+                blockId += resetTempoBlocks.length;
+                if (resetTempoBlocks.length > 0) {
+                    setPrevNext(resetTempoBlocks[0][0]);
                     clonePrevId = resetTempoBlocks[5][0];
+                    setPrevNext = nextId => {
+                        resetTempoBlocks[5][4][1] = nextId;
+                    };
                 }
                 const copy = cloneNotes(
                     cloneStartIndex,
                     cloneEndIndex,
                     clonePrevId,
                     durationOverrides,
-                    unwrappedNoteIndices
+                    unwrappedNoteIndices,
+                    unwrapBodyTies,
+                    closeBodyTies,
+                    entryOverrideId
                 );
-                if (resetTempoBlocks.length === 0) {
-                    if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
-                    else previousEnd[4][1] = copy.firstId;
-                } else {
-                    resetTempoBlocks[5][4][1] = copy.firstId;
-                }
-                copies.push(...resetKeyBlocks, ...resetTempoBlocks, ...copy.blocks);
+                setPrevNext(copy.firstId);
+                copies.push(
+                    ...resetMeterBlocks,
+                    ...resetKeyBlocks,
+                    ...resetTempoBlocks,
+                    ...copy.blocks
+                );
                 previousEnd = copy.blocks.find(block => block[0] === copy.lastId);
             };
             for (let pass = 2; pass < times; pass++) {
-                clonePass(startIndex, endIndex);
+                clonePass(
+                    startIndex,
+                    endIndex,
+                    [],
+                    [],
+                    [],
+                    [],
+                    startBodyWrap ? startBodyWrap.tieId : null
+                );
             }
             if (firstEndingStartIndex > startIndex) {
                 const unwrappedNoteIndices = bodyTieDurations
@@ -1454,20 +1660,42 @@ function _applyRepeats(
                     startIndex,
                     firstEndingStartIndex - 1,
                     bodyTieDurations,
-                    unwrappedNoteIndices
+                    unwrappedNoteIndices,
+                    bodyCrossMeterTies,
+                    bodySplitContinuations
                 );
             }
+            const nextMeter = noteMeters[endIndex + 1];
+            const passEndMeter =
+                noteEndMeters[
+                    firstEndingStartIndex > startIndex ? firstEndingStartIndex - 1 : endIndex
+                ];
+            const restoreMeterBlocks =
+                nextMeter &&
+                hasMeterChangeInRange &&
+                byId.get(nextFlowId)[1] !== "meter" &&
+                !_sameTimeSignature(passEndMeter, nextMeter)
+                    ? _createMxmlMeterBlocks(blockId, nextMeter, previousEnd[0])
+                    : [];
+            blockId += restoreMeterBlocks.length;
+            const restorePrevId =
+                restoreMeterBlocks.length > 0 ? restoreMeterBlocks[5][0] : previousEnd[0];
             const nextKey = noteKeys[endIndex + 1];
-            if (nextKey && needsKeyReset) {
-                const restore = _createMxmlKeyBlocks(blockId, nextKey, previousEnd[0], nextFlowId);
-                blockId += restore.length;
-                previousEnd[4][1] = restore[0][0];
-                byId.get(nextFlowId)[4][0] = restore[0][0];
-                copies.push(...restore);
-            } else {
-                previousEnd[4][1] = nextFlowId;
-                byId.get(nextFlowId)[4][0] = previousEnd[0];
+            const restoreKeyBlocks =
+                nextKey && needsKeyReset
+                    ? _createMxmlKeyBlocks(blockId, nextKey, restorePrevId, nextFlowId)
+                    : [];
+            blockId += restoreKeyBlocks.length;
+            if (restoreMeterBlocks.length > 0) {
+                restoreMeterBlocks[5][4][1] = restoreKeyBlocks[0]?.[0] ?? nextFlowId;
             }
+            const firstRestoreId =
+                restoreMeterBlocks[0]?.[0] ?? restoreKeyBlocks[0]?.[0] ?? nextFlowId;
+            const lastRestoreId =
+                restoreKeyBlocks[0]?.[0] ?? restoreMeterBlocks[5]?.[0] ?? previousEnd[0];
+            previousEnd[4][1] = firstRestoreId;
+            byId.get(nextFlowId)[4][0] = lastRestoreId;
+            copies.push(...restoreMeterBlocks, ...restoreKeyBlocks);
             copies.forEach(block => byId.set(block[0], block));
             noteBlocks.push(...copies);
             continue;
@@ -1475,59 +1703,77 @@ function _applyRepeats(
 
         const repeatId = blockId;
         const countId = blockId + 1;
-        const resetKeyId = needsKeyReset ? blockId + 2 : null;
-        const resetTempoId = Number.isFinite(startTempoBpm)
-            ? blockId + 2 + (needsKeyReset ? 3 : 0)
-            : null;
-        blockId += 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6);
+        let nextId = blockId + 2;
+        const resetMeterId = needsMeterReset ? nextId : null;
+        if (resetMeterId !== null) nextId += 6;
+        const resetKeyId = needsKeyReset ? nextId : null;
+        if (resetKeyId !== null) nextId += 3;
+        const resetTempoId = Number.isFinite(startTempoBpm) ? nextId : null;
+        if (resetTempoId !== null) nextId += 6;
+        blockId = nextId;
 
         const repeatBlock = [
             repeatId,
             "repeat",
             0,
             0,
-            [prevId, countId, resetKeyId ?? resetTempoId ?? startNote[0], nextFlowId]
+            [
+                prevId,
+                countId,
+                resetMeterId ?? resetKeyId ?? resetTempoId ?? startNote[0],
+                nextFlowId
+            ]
         ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
 
-        if (needsKeyReset)
+        let insidePrevId = repeatId;
+        if (resetMeterId !== null) {
+            repeatBlocks.push(
+                ..._createMxmlMeterBlocks(
+                    resetMeterId,
+                    startMeter,
+                    insidePrevId,
+                    resetKeyId ?? resetTempoId ?? startNote[0]
+                )
+            );
+            insidePrevId = resetMeterId + 5;
+        }
+        if (resetKeyId !== null) {
             repeatBlocks.push(
                 ..._createMxmlKeyBlocks(
                     resetKeyId,
                     startKey,
-                    repeatId,
+                    insidePrevId,
                     resetTempoId ?? startNote[0]
                 )
             );
-
+            insidePrevId = resetKeyId;
+        }
         if (resetTempoId !== null) {
             repeatBlocks.push(
                 ..._createTempoBlocks(
                     resetTempoId,
                     startTempoBpm,
-                    timeSignature,
-                    resetKeyId ?? repeatId,
+                    startMeter,
+                    insidePrevId,
                     startNote[0]
                 )
             );
+            insidePrevId = resetTempoId + 5;
         }
 
-        if (startIndex === 0) {
-            firstBlockId = repeatId;
+        if (prevBlock === undefined) {
+            if (startNote[0] === firstBlockId) firstBlockId = repeatId;
         } else {
             // Redirect whichever of prevBlock's own connection slots
-            // currently points at this range's start note -- not a
-            // hardcoded index. prevBlock is a "hidden" spacer (2-element
-            // connections, slot 1 is "next") for the common case, but when
-            // this range immediately follows another repeat's range,
-            // prevBlock is that *repeat* block instead (4-element
-            // connections, slot 3 is its flow-next) -- a fixed [4][1] would
-            // silently corrupt that repeat's count-argument slot instead.
+            // currently points at this range's start block -- not a
+            // hardcoded index. prevBlock can be a "hidden"/"vspace" spacer
+            // or a preceding "repeat" block whose slot 3 is flow-next.
             const prevSlot = prevBlock[4].indexOf(startNote[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startNote[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
+        startNote[4][0] = insidePrevId;
         endHidden[4][1] = null;
         if (nextFlowId !== null) {
             byId.get(nextFlowId)[4][0] = repeatId;
@@ -1741,16 +1987,29 @@ function _processPart(
 ) {
     const startingBlockId = blockId;
     const noteBlocks = [];
+    const byId = new Map();
+    const pushBlocks = (...blocks) => {
+        for (const block of blocks) {
+            noteBlocks.push(block);
+            byId.set(block[0], block);
+        }
+    };
     const noteStartIds = [];
     const noteIds = [];
     const noteEndIds = [];
+    const noteBlockMaxIds = [];
     const noteTempoBpms = [];
     const noteKeys = [];
+    const noteMeters = [];
+    const noteEndMeters = [];
     const repeats = [];
     let repeatPendingStart = null;
     let firstEndingStartIndex = null;
     let firstEndingBodyTie = null;
+    let endingTieContinuation = null;
     let bodyTieDurations = [];
+    let bodyCrossMeterTies = [];
+    let bodySplitContinuations = [];
     // The last note index any repeat range (explicit or implicit) has
     // already covered, so a second unpaired backward repeat starts right
     // after the first one instead of both claiming to start from 0 --
@@ -1760,18 +2019,22 @@ function _processPart(
     let divisions = 1;
     let interval = null;
     let prevId = chainPrevId;
+    let firstFlowId = null;
     let producedNotes = false;
-    let tieDuration = null;
-    let tieContent = null;
-    let tieLyrics = [];
-    let tieStaccato = false;
+    let openTie = null;
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
+    let currentTimeSignature = timeSignature;
+    let emittedMeter = timeSignature;
+    let pendingMeter = null;
+    let deferredMeter = null;
     let importedVoice = "1";
+    let seenFirstMeasureEvent = false;
+    const processedAttributes = new Set();
 
     outer: for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
         for (const child of measureEl.children) {
@@ -1784,41 +2047,284 @@ function _processPart(
         }
     }
 
-    const emitNote = (duration, content, lyrics = [], staccato = false) => {
-        let startId = blockId;
-        let previousVolumeBlock = null;
-        let keyBlock = null;
+    const linkPrevToNext = nextId => {
+        const prevBlock = byId.get(prevId);
+        if (prevBlock) {
+            if (prevBlock[1] === "vspace" || prevBlock[1] === "hidden") {
+                prevBlock[4][1] = nextId;
+            } else {
+                prevBlock[4][3] = nextId;
+            }
+        }
+        if (firstFlowId === null) firstFlowId = nextId;
+    };
+
+    const emitPendingMeter = () => {
+        if (pendingMeter === null) return null;
+        if (_sameTimeSignature(pendingMeter, emittedMeter)) {
+            pendingMeter = null;
+            return null;
+        }
+        linkPrevToNext(blockId);
+        const meterBlocks = _createMxmlMeterBlocks(blockId, pendingMeter, prevId);
+        pushBlocks(...meterBlocks);
+        emittedMeter = pendingMeter;
+        pendingMeter = null;
+        prevId = meterBlocks[5][0];
+        blockId += meterBlocks.length;
+        return meterBlocks;
+    };
+
+    const emitNotePrefix = () => {
+        emitPendingMeter();
         if (pendingKey !== null) {
+            linkPrevToNext(blockId);
             const keyBlocks = _createMxmlKeyBlocks(blockId, pendingKey, prevId);
-            keyBlock = keyBlocks[0];
-            noteBlocks.push(...keyBlocks);
+            pushBlocks(...keyBlocks);
             prevId = blockId;
             blockId += keyBlocks.length;
             pendingKey = null;
         }
         pendingVolumes.forEach(volume => {
+            linkPrevToNext(blockId);
             const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
-            noteBlocks.push(...volumeBlocks);
-            if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
-            previousVolumeBlock = volumeBlocks[0];
+            pushBlocks(...volumeBlocks);
             prevId = blockId;
             blockId += volumeBlocks.length;
         });
         pendingVolumes = [];
+    };
 
+    const emitNote = (duration, content, lyrics = [], staccato = false) => {
+        const startId = blockId;
+        emitNotePrefix();
+        linkPrevToNext(blockId);
+        const mainBlockId = blockId;
         const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics, staccato);
-        if (keyBlock !== null)
-            keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
-        if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
-        noteBlocks.push(...blocks);
+        pushBlocks(...blocks);
+        const endId = blocks[blocks.length - 1][0];
         noteStartIds.push(startId);
-        noteIds.push(blockId);
-        noteEndIds.push(blocks[blocks.length - 1][0]);
+        noteIds.push(mainBlockId);
+        noteEndIds.push(endId);
+        noteBlockMaxIds.push(endId);
         noteTempoBpms.push(currentTempoBpm);
         noteKeys.push(currentKey);
+        noteMeters.push(currentTimeSignature);
+        noteEndMeters.push(currentTimeSignature);
         producedNotes = true;
-        prevId = blocks[blocks.length - 1][0];
+        prevId = endId;
         blockId = prevId + 1;
+    };
+
+    const appendTieSegmentControls = (innerPrevId, meterChange, tempoChange) => {
+        let prevInnerId = innerPrevId;
+        let firstControlId = null;
+        if (meterChange !== null) {
+            const meterBlocks = _createMxmlMeterBlocks(blockId, meterChange, prevInnerId);
+            byId.get(prevInnerId)[4][1] = meterBlocks[0][0];
+            pushBlocks(...meterBlocks);
+            currentTimeSignature = meterChange;
+            emittedMeter = meterChange;
+            firstControlId = meterBlocks[0][0];
+            prevInnerId = meterBlocks[5][0];
+            blockId += meterBlocks.length;
+        }
+        if (tempoChange !== null && tempoChange !== currentTempoBpm) {
+            const tempoBlocks = _createTempoBlocks(
+                blockId,
+                tempoChange,
+                currentTimeSignature,
+                prevInnerId
+            );
+            byId.get(prevInnerId)[4][1] = tempoBlocks[0][0];
+            pushBlocks(...tempoBlocks);
+            currentTempoBpm = tempoChange;
+            if (firstControlId === null) firstControlId = tempoBlocks[0][0];
+            prevInnerId = tempoBlocks[5][0];
+            blockId += tempoBlocks.length;
+        }
+        return { innerPrevId: prevInnerId, firstControlId };
+    };
+
+    const emitTieOuterHiddens = (
+        tieBlock,
+        staccatoBlockId = null,
+        existingStaccatoOuterHiddenId = null
+    ) => {
+        const hasStaccatoWrap = staccatoBlockId !== null || existingStaccatoOuterHiddenId !== null;
+        const tieOuterHiddenId = blockId;
+        tieBlock[4][2] = tieOuterHiddenId;
+        pushBlocks([
+            tieOuterHiddenId,
+            "hidden",
+            0,
+            0,
+            [tieBlock[0], hasStaccatoWrap ? null : tieOuterHiddenId + 1]
+        ]);
+        blockId += 1;
+        if (existingStaccatoOuterHiddenId !== null) {
+            byId.get(existingStaccatoOuterHiddenId)[4][1] = blockId;
+            return { tieOuterHiddenId, endId: existingStaccatoOuterHiddenId };
+        }
+        if (staccatoBlockId !== null) {
+            const staccatoOuterHiddenId = blockId;
+            byId.get(staccatoBlockId)[4][3] = staccatoOuterHiddenId;
+            pushBlocks([
+                staccatoOuterHiddenId,
+                "hidden",
+                0,
+                0,
+                [staccatoBlockId, staccatoOuterHiddenId + 1]
+            ]);
+            blockId += 1;
+            return { tieOuterHiddenId, endId: staccatoOuterHiddenId };
+        }
+        return { tieOuterHiddenId, endId: tieOuterHiddenId };
+    };
+
+    // Split a tied pitch or chord across meter or tempo changes inside one tie
+    // clamp so each control executes at its exact barline without re-triggering audio.
+    const emitTiedSequence = (tie, { leaveOpenForEnding = false } = {}) => {
+        const startId = blockId;
+        const entryMeter = currentTimeSignature;
+        const entryTempoBpm = currentTempoBpm;
+        emitNotePrefix();
+        const outerMeter = currentTimeSignature;
+
+        const mainBlockId = blockId;
+        if (tie.staccato) {
+            // Placeholder replaced once all inner segments and tie outer hidden are built.
+            pushBlocks(
+                [blockId, "newstaccato", 0, 0, [prevId, blockId + 1, blockId + 4, null]],
+                [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+                [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+                [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
+                [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+            );
+            linkPrevToNext(mainBlockId);
+            prevId = blockId + 4;
+            blockId += 5;
+        } else {
+            linkPrevToNext(mainBlockId);
+        }
+
+        const tieId = blockId;
+        const tieBlock = [tieId, "tie", 0, 0, [prevId, tieId + 1, null]];
+        pushBlocks(tieBlock);
+        blockId += 1;
+        let innerPrevId = tieId;
+        let lastSegNoteId = null;
+
+        for (let i = 0; i < tie.segments.length; i++) {
+            const segment = tie.segments[i];
+            if (i > 0) {
+                ({ innerPrevId } = appendTieSegmentControls(
+                    innerPrevId,
+                    segment.meterChange,
+                    segment.tempoChange
+                ));
+            }
+            const segBlocks = _createNoteBlocks(
+                blockId,
+                segment.duration,
+                tie.content,
+                innerPrevId,
+                i === 0 ? tie.lyrics : [],
+                false
+            );
+            lastSegNoteId = segBlocks[0][0];
+            if (i > 0 && i < tie.segments.length - 1) {
+                segBlocks[0][1] = ["newnote", { collapsed: true, abcTempoContinuation: true }];
+            }
+            pushBlocks(...segBlocks);
+            innerPrevId = segBlocks[segBlocks.length - 1][0];
+            blockId = innerPrevId + 1;
+        }
+
+        byId.get(innerPrevId)[4][1] = null;
+
+        const endId = leaveOpenForEnding
+            ? innerPrevId
+            : emitTieOuterHiddens(tieBlock, tie.staccato ? mainBlockId : null).endId;
+
+        noteStartIds.push(startId);
+        noteIds.push(mainBlockId);
+        noteEndIds.push(endId);
+        noteBlockMaxIds.push(endId);
+        noteTempoBpms.push(entryTempoBpm);
+        noteKeys.push(currentKey);
+        noteMeters.push(outerMeter ?? entryMeter);
+        noteEndMeters.push(currentTimeSignature);
+        producedNotes = true;
+        prevId = endId;
+
+        return {
+            index: noteStartIds.length - 1,
+            tieBlock,
+            mainBlockId,
+            lastSegNoteId,
+            lastSegHiddenId: innerPrevId
+        };
+    };
+
+    const closeEndingTieContinuation = () => {
+        if (endingTieContinuation === null) return;
+        const cont = endingTieContinuation;
+        endingTieContinuation = null;
+        if (cont.segments && cont.segments.length > 0) {
+            for (const segment of cont.segments) {
+                ({ innerPrevId: cont.innerPrevId } = appendTieSegmentControls(
+                    cont.innerPrevId,
+                    segment.meterChange,
+                    segment.tempoChange
+                ));
+                const segBlocks = _createNoteBlocks(
+                    blockId,
+                    segment.duration,
+                    cont.content,
+                    cont.innerPrevId,
+                    [],
+                    false
+                );
+                if (cont.prevSegBlock) {
+                    cont.prevSegBlock[1] = [
+                        "newnote",
+                        { collapsed: true, abcTempoContinuation: true }
+                    ];
+                }
+                pushBlocks(...segBlocks);
+                cont.prevSegBlock = segBlocks[0];
+                cont.innerPrevId = segBlocks[segBlocks.length - 1][0];
+                blockId = cont.innerPrevId + 1;
+            }
+        }
+        byId.get(cont.innerPrevId)[4][1] = null;
+        const { tieOuterHiddenId, endId } = emitTieOuterHiddens(
+            cont.tieBlock,
+            cont.staccatoBlockId ?? null,
+            cont.staccatoOuterHiddenId ?? null
+        );
+        if (cont.inStaccato && cont.staccatoOuterHiddenId !== null) {
+            noteEndMeters[cont.entryIndex] = currentTimeSignature;
+            noteBlockMaxIds[cont.entryIndex] = tieOuterHiddenId;
+            prevId = cont.staccatoOuterHiddenId;
+        } else {
+            noteEndIds[cont.entryIndex] = endId;
+            noteBlockMaxIds[cont.entryIndex] = endId;
+            noteEndMeters[cont.entryIndex] = currentTimeSignature;
+            prevId = endId;
+        }
+        if (
+            cont.pendingMeter !== null &&
+            !_sameTimeSignature(cont.pendingMeter, currentTimeSignature)
+        ) {
+            currentTimeSignature = cont.pendingMeter;
+            pendingMeter = cont.pendingMeter;
+        }
+        if (cont.pendingTempo !== null && cont.pendingTempo !== currentTempoBpm) {
+            emitPendingMeter();
+            emitTempo(cont.pendingTempo);
+        }
     };
 
     const applyDeferredKey = () => {
@@ -1829,22 +2335,125 @@ function _processPart(
         }
     };
 
-    const flushTie = () => {
-        if (tieDuration !== null) {
-            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato);
-            tieDuration = null;
-            tieContent = null;
-            tieLyrics = [];
-            tieStaccato = false;
+    const applyDeferredMeter = () => {
+        if (deferredMeter !== null) {
+            if (!_sameTimeSignature(deferredMeter, currentTimeSignature)) {
+                currentTimeSignature = deferredMeter;
+                pendingMeter = deferredMeter;
+            }
+            deferredMeter = null;
         }
-        if (firstEndingBodyTie === null) applyDeferredKey();
+    };
+
+    const applyControlForSegment = segment => {
+        if (segment.meterChange !== null) {
+            currentTimeSignature = segment.meterChange;
+            pendingMeter = segment.meterChange;
+        }
+        if (segment.tempoChange !== null && segment.tempoChange !== currentTempoBpm) {
+            emitPendingMeter();
+            emitTempo(segment.tempoChange);
+        }
+    };
+
+    const emitTieResult = tie => {
+        if (tie.segments.length === 1) {
+            emitNote(tie.segments[0].duration, tie.content, tie.lyrics, tie.staccato);
+        } else if (tie.content === null) {
+            tie.segments.forEach((segment, index) => {
+                applyControlForSegment(segment);
+                emitNote(segment.duration, null, index === 0 ? tie.lyrics : []);
+            });
+        } else {
+            emitTiedSequence(tie);
+        }
     };
 
     const emitTempo = tempoBpm => {
-        noteBlocks.push(..._createTempoBlocks(blockId, tempoBpm, timeSignature, prevId));
+        linkPrevToNext(blockId);
+        pushBlocks(..._createTempoBlocks(blockId, tempoBpm, currentTimeSignature, prevId));
         prevId = blockId + 5;
         blockId += 6;
         currentTempoBpm = tempoBpm;
+    };
+
+    const applyAttributeTimeSignature = meter => {
+        if (endingTieContinuation !== null) {
+            endingTieContinuation.pendingMeter = _sameTimeSignature(
+                meter,
+                endingTieContinuation.activeMeter
+            )
+                ? null
+                : meter;
+        } else if (openTie !== null) {
+            const activeSegMeter = openTie.segments[openTie.segments.length - 1].meter;
+            openTie.pendingMeter = _sameTimeSignature(meter, activeSegMeter) ? null : meter;
+        } else if (firstEndingBodyTie !== null) {
+            firstEndingBodyTie.pendingMeter = _sameTimeSignature(meter, currentTimeSignature)
+                ? null
+                : meter;
+        } else if (!_sameTimeSignature(meter, currentTimeSignature)) {
+            currentTimeSignature = meter;
+            pendingMeter = meter;
+        }
+    };
+
+    const closeFirstEndingBodyTie = () => {
+        if (firstEndingBodyTie === null) return;
+        const bodyTie = firstEndingBodyTie;
+        firstEndingBodyTie = null;
+        if (bodyTie.tieBlock !== null) {
+            const { endId } = emitTieOuterHiddens(bodyTie.tieBlock, bodyTie.staccatoBlockId);
+            noteEndIds[bodyTie.index] = endId;
+            noteBlockMaxIds[bodyTie.index] = endId;
+            prevId = endId;
+        }
+        if (bodyTie.pendingMeter !== null) {
+            applyAttributeTimeSignature(bodyTie.pendingMeter);
+        }
+        applyDeferredKey();
+        applyDeferredMeter();
+        if (bodyTie.pendingTempo !== null && bodyTie.pendingTempo !== currentTempoBpm) {
+            emitPendingMeter();
+            emitTempo(bodyTie.pendingTempo);
+        }
+    };
+
+    const flushTie = () => {
+        if (endingTieContinuation !== null) {
+            closeEndingTieContinuation();
+            if (firstEndingBodyTie === null) {
+                applyDeferredKey();
+                applyDeferredMeter();
+            }
+            return;
+        }
+        if (firstEndingBodyTie !== null) {
+            closeFirstEndingBodyTie();
+            return;
+        }
+        if (openTie !== null) {
+            const tie = openTie;
+            const trailingMeter = tie.pendingMeter;
+            const trailingTempo = tie.pendingTempo;
+            tie.pendingMeter = null;
+            tie.pendingTempo = null;
+            openTie = null;
+            emitTieResult(tie);
+            if (
+                trailingMeter !== null &&
+                !_sameTimeSignature(trailingMeter, currentTimeSignature)
+            ) {
+                currentTimeSignature = trailingMeter;
+                pendingMeter = trailingMeter;
+            }
+            if (trailingTempo !== null && trailingTempo !== currentTempoBpm) {
+                emitPendingMeter();
+                emitTempo(trailingTempo);
+            }
+        }
+        applyDeferredKey();
+        applyDeferredMeter();
     };
 
     const emitDueTempoChanges = (measureIndex, offset) => {
@@ -1857,61 +2466,67 @@ function _processPart(
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
             if (change.measureIndex === 0 && change.offset === 0) continue;
+            if (endingTieContinuation !== null) {
+                endingTieContinuation.pendingTempo =
+                    tempoBpm === endingTieContinuation.activeTempo ? null : tempoBpm;
+                continue;
+            }
+            if (firstEndingBodyTie !== null) {
+                firstEndingBodyTie.pendingTempo =
+                    tempoBpm === firstEndingBodyTie.activeTempo ? null : tempoBpm;
+                continue;
+            }
+            if (openTie !== null) {
+                openTie.pendingTempo = tempoBpm === openTie.activeTempo ? null : tempoBpm;
+                continue;
+            }
             if (tempoBpm === currentTempoBpm) continue;
-            flushTie();
+            emitPendingMeter();
             emitTempo(tempoBpm);
+        }
+    };
+
+    const processAttributes = (attrEl, isPreNoteInitialMeasure) => {
+        const divisionsText = _text(attrEl, "divisions");
+        if (divisionsText !== null) divisions = Number(divisionsText);
+        const transposeEl = _staffOneTranspose(attrEl);
+        if (transposeEl !== null) interval = _transposeInterval(transposeEl);
+        const key = _readKeySignature(attrEl.querySelector(":scope > key"));
+        const activeKey = deferredKey ?? currentKey;
+        if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
+            if (openTie !== null || firstEndingBodyTie !== null || endingTieContinuation !== null) {
+                deferredKey = key;
+            } else {
+                currentKey = key;
+                pendingKey = key;
+            }
+        }
+        if (!isPreNoteInitialMeasure) {
+            const meter = _readTimeSignature(attrEl.querySelector(":scope > time"));
+            if (meter) applyAttributeTimeSignature(meter);
         }
     };
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         let offset = 0;
-        for (const child of measureEl.children) {
-            emitDueTempoChanges(measureIndex, offset);
-            if (child.tagName === "backup") break;
+        const children = Array.from(measureEl.children);
+        let scannedAttributesUntil = 0;
+        for (let childIndex = 0; childIndex < children.length; childIndex++) {
+            const child = children[childIndex];
+            if (child.tagName === "backup") {
+                if (measureIndex === 0) seenFirstMeasureEvent = true;
+                break;
+            }
 
             // A part can change instrument (and transposition) mid-piece, even
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
-                const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
-                const transposeEl = _staffOneTranspose(child);
-                if (transposeEl !== null) interval = _transposeInterval(transposeEl);
-                const key = _readKeySignature(child.querySelector(":scope > key"));
-                const activeKey = deferredKey ?? currentKey;
-                if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
-                    if (tieDuration !== null || firstEndingBodyTie !== null) deferredKey = key;
-                    else {
-                        currentKey = key;
-                        pendingKey = key;
-                    }
+                if (!processedAttributes.has(child)) {
+                    processedAttributes.add(child);
+                    processAttributes(child, measureIndex === 0 && !seenFirstMeasureEvent);
                 }
-                continue;
-            }
-
-            if (child.tagName === "direction") {
-                const directionVoice = _text(child, "voice")?.trim();
-                if (directionVoice && directionVoice !== importedVoice) continue;
-
-                const volume = _directionDynamicVolume(child);
-                if (volume !== null) {
-                    // A tied note is emitted as one block. Keep it open so a
-                    // dynamic between its start and stop cannot split it.
-                    pendingVolumes.push(volume);
-                }
-                continue;
-            }
-
-            // <forward> moves this voice on by its <duration> with no note
-            // written. Skipping it brought every later note in early.
-            if (child.tagName === "forward") {
-                const durationText = _text(child, "duration");
-                const length = durationText?.trim() ? Number(durationText) : NaN;
-                if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                    flushTie();
-                    emitNote([length, divisions * 4], null);
-                    offset += length / divisions;
-                }
+                scannedAttributesUntil = Math.max(scannedAttributesUntil, childIndex + 1);
                 continue;
             }
 
@@ -1919,43 +2534,108 @@ function _processPart(
                 const repeatEl = child.querySelector(":scope > repeat");
                 const endingEl = child.querySelector(":scope > ending");
                 const direction = repeatEl?.getAttribute("direction");
+                const endingType = endingEl?.getAttribute("type");
+                const isClosingBarline =
+                    direction === "backward" ||
+                    endingType === "stop" ||
+                    endingType === "discontinue";
+                // Closing barlines emit due tempos before sealing the section;
+                // opening barlines defer tempo dispatch so same-offset attributes
+                // right after the barline apply first.
+                if (isClosingBarline) {
+                    emitDueTempoChanges(measureIndex, offset);
+                }
                 const startsFirstEnding =
-                    endingEl?.getAttribute("type") === "start" &&
-                    endingEl.getAttribute("number")?.trim() === "1";
+                    endingType === "start" && endingEl.getAttribute("number")?.trim() === "1";
                 if (startsFirstEnding) {
-                    // A tie may legitimately continue from the repeat body
-                    // into the first ending. Emit its body note now so it is
-                    // part of the final-pass clone, then extend that note if
-                    // the first ending supplies the matching tie stop.
-                    if (tieDuration !== null) {
-                        const index = noteStartIds.length;
-                        const duration = tieDuration;
-                        const content = tieContent;
-                        const bodyStaccato = tieStaccato;
+                    // A tie may continue from the repeat body into the first
+                    // ending. Emit the body tie in the final-pass range first
+                    // so pass 1 and pass 2 both start from the body rhythm.
+                    if (openTie !== null) {
+                        const lastBodySeg = openTie.segments[openTie.segments.length - 1];
+                        const duration = lastBodySeg.duration;
+                        const content = openTie.content;
+                        const bodyStaccato = openTie.staccato;
                         const staccato =
                             bodyStaccato ||
                             _firstEndingTieStopHasStaccato(
                                 partEl,
                                 measureEl,
                                 child,
-                                tieContent,
+                                content,
                                 instrumentMap,
                                 interval
                             );
-                        emitNote(tieDuration, tieContent, tieLyrics, staccato);
-                        firstEndingBodyTie = { index, duration, content };
-                        bodyTieDurations.push({ index, duration, bodyStaccato });
-                        tieDuration = null;
-                        tieContent = null;
-                        tieLyrics = [];
-                        tieStaccato = false;
+                        const bodyPendingMeter = openTie.pendingMeter;
+                        const bodyPendingTempo = openTie.pendingTempo;
+                        if (openTie.segments.length > 1 && content !== null) {
+                            const emitted = emitTiedSequence(
+                                { ...openTie, staccato },
+                                { leaveOpenForEnding: true }
+                            );
+                            firstEndingBodyTie = {
+                                index: emitted.index,
+                                duration,
+                                content,
+                                staccato,
+                                bodyStaccato,
+                                tieBlock: emitted.tieBlock,
+                                staccatoBlockId: staccato ? emitted.mainBlockId : null,
+                                lastSegNoteId: emitted.lastSegNoteId,
+                                lastSegHiddenId: emitted.lastSegHiddenId,
+                                activeTempo: currentTempoBpm,
+                                pendingMeter: bodyPendingMeter,
+                                pendingTempo: bodyPendingTempo
+                            };
+                            bodyTieDurations.push({
+                                index: emitted.index,
+                                noteId: emitted.lastSegNoteId,
+                                duration,
+                                bodyStaccato
+                            });
+                        } else {
+                            if (openTie.segments.length > 1) {
+                                openTie.segments.slice(0, -1).forEach((segment, segIndex) => {
+                                    applyControlForSegment(segment);
+                                    emitNote(
+                                        segment.duration,
+                                        null,
+                                        segIndex === 0 ? openTie.lyrics : []
+                                    );
+                                });
+                                openTie.lyrics = [];
+                                applyControlForSegment(lastBodySeg);
+                            }
+                            const index = noteStartIds.length;
+                            emitNote(duration, content, openTie.lyrics, staccato);
+                            firstEndingBodyTie = {
+                                index,
+                                duration,
+                                content,
+                                staccato,
+                                bodyStaccato,
+                                tieBlock: null,
+                                staccatoBlockId: staccato ? noteIds[index] : null,
+                                lastSegNoteId: null,
+                                lastSegHiddenId: null,
+                                activeTempo: currentTempoBpm,
+                                pendingMeter: bodyPendingMeter,
+                                pendingTempo: bodyPendingTempo
+                            };
+                            bodyTieDurations.push({ index, duration, bodyStaccato });
+                        }
+                        openTie = null;
                     }
                     firstEndingStartIndex = noteStartIds.length;
                 }
                 if (direction === "forward") {
                     repeatPendingStart = noteStartIds.length;
                 } else if (direction === "backward") {
-                    if (firstEndingStartIndex !== null && tieDuration !== null) {
+                    if (endingTieContinuation !== null) {
+                        closeEndingTieContinuation();
+                    }
+                    closeFirstEndingBodyTie();
+                    if (firstEndingStartIndex !== null && openTie !== null) {
                         flushTie();
                     }
                     const parsedTimes = Number(repeatEl.getAttribute("times"));
@@ -1969,31 +2649,93 @@ function _processPart(
                             endIndex,
                             times,
                             firstEndingStartIndex,
-                            bodyTieDurations
+                            bodyTieDurations,
+                            bodyCrossMeterTies,
+                            bodySplitContinuations
                         });
                         lastRepeatEnd = endIndex;
                     }
                     repeatPendingStart = null;
                     firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
                     bodyTieDurations = [];
+                    bodyCrossMeterTies = [];
+                    bodySplitContinuations = [];
                 } else if (
                     firstEndingStartIndex !== null &&
-                    (endingEl?.getAttribute("type") === "stop" ||
-                        endingEl?.getAttribute("type") === "discontinue")
+                    (endingType === "stop" || endingType === "discontinue")
                 ) {
+                    if (endingTieContinuation !== null) {
+                        closeEndingTieContinuation();
+                    }
+                    closeFirstEndingBodyTie();
                     // An ending can close without a backward repeat. Do not
                     // let that unrelated marker affect a later repeat.
                     firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
                     bodyTieDurations = [];
+                    bodyCrossMeterTies = [];
+                    bodySplitContinuations = [];
+                }
+                continue;
+            }
+
+            // Before running due tempo changes on a non-timed element such as
+            // <direction> or <sound>, scan each consecutive same-offset
+            // <attributes> run once up to the next note, forward, backup, or
+            // barline boundary.
+            if (
+                child.tagName !== "note" &&
+                child.tagName !== "forward" &&
+                childIndex >= scannedAttributesUntil
+            ) {
+                let ahead = childIndex + 1;
+                for (; ahead < children.length; ahead++) {
+                    const nextChild = children[ahead];
+                    if (
+                        nextChild.tagName === "note" ||
+                        nextChild.tagName === "forward" ||
+                        nextChild.tagName === "backup" ||
+                        nextChild.tagName === "barline"
+                    ) {
+                        break;
+                    }
+                    if (nextChild.tagName === "attributes" && !processedAttributes.has(nextChild)) {
+                        processedAttributes.add(nextChild);
+                        processAttributes(nextChild, measureIndex === 0 && !seenFirstMeasureEvent);
+                    }
+                }
+                scannedAttributesUntil = ahead;
+            }
+
+            emitDueTempoChanges(measureIndex, offset);
+
+            if (child.tagName === "direction") {
+                const directionVoice = _text(child, "voice")?.trim();
+                if (directionVoice && directionVoice !== importedVoice) continue;
+
+                const volume = _directionDynamicVolume(child);
+                if (volume !== null) {
+                    // Keep an open tie intact when a dynamic occurs mid-tie.
+                    pendingVolumes.push(volume);
+                }
+                continue;
+            }
+
+            // <forward> moves this voice on by its <duration> with no note
+            // written. Skipping it brought every later note in early.
+            if (child.tagName === "forward") {
+                if (measureIndex === 0) seenFirstMeasureEvent = true;
+                const durationText = _text(child, "duration");
+                const length = durationText?.trim() ? Number(durationText) : NaN;
+                if (Number.isFinite(length) && length > 0 && divisions > 0) {
+                    flushTie();
+                    emitNote([length, divisions * 4], null);
+                    offset += length / divisions;
                 }
                 continue;
             }
 
             if (child.tagName !== "note") continue;
+            if (measureIndex === 0) seenFirstMeasureEvent = true;
             if (child.querySelector(":scope > chord") !== null) continue;
             if (child.querySelector(":scope > grace") !== null) continue;
 
@@ -2052,23 +2794,288 @@ function _processPart(
                 if (type === "stop") hasTieStop = true;
             }
 
-            if (firstEndingBodyTie !== null) {
-                if (hasTieStop && _contentsEqual(content, firstEndingBodyTie.content)) {
-                    const combinedDuration = _addFractions(firstEndingBodyTie.duration, duration);
-                    _setNoteDuration(
-                        noteBlocks,
-                        noteIds[firstEndingBodyTie.index],
-                        combinedDuration
-                    );
-                    firstEndingBodyTie = hasTieStart
-                        ? { ...firstEndingBodyTie, duration: combinedDuration }
-                        : null;
-                    if (!hasTieStart) applyDeferredKey();
+            if (endingTieContinuation !== null) {
+                if (hasTieStop && _contentsEqual(content, endingTieContinuation.content)) {
+                    const segMeter = endingTieContinuation.pendingMeter;
+                    const segTempo = endingTieContinuation.pendingTempo;
+                    endingTieContinuation.pendingMeter = null;
+                    endingTieContinuation.pendingTempo = null;
+                    if (segMeter !== null || segTempo !== null) {
+                        const nextMeter = segMeter ?? endingTieContinuation.activeMeter;
+                        endingTieContinuation.segments.push({
+                            duration,
+                            meter: nextMeter,
+                            meterChange: segMeter,
+                            tempoChange: segTempo
+                        });
+                        endingTieContinuation.activeMeter = nextMeter;
+                        if (segTempo !== null) endingTieContinuation.activeTempo = segTempo;
+                    } else if (endingTieContinuation.segments.length > 0) {
+                        const lastSeg =
+                            endingTieContinuation.segments[
+                                endingTieContinuation.segments.length - 1
+                            ];
+                        lastSeg.duration = _addFractions(lastSeg.duration, duration);
+                    } else {
+                        _setNoteDuration(
+                            noteBlocks,
+                            endingTieContinuation.prevSegBlock[0],
+                            _addFractions(endingTieContinuation.lastSegDuration, duration)
+                        );
+                        endingTieContinuation.lastSegDuration = _addFractions(
+                            endingTieContinuation.lastSegDuration,
+                            duration
+                        );
+                    }
+                    if (!hasTieStart) {
+                        closeEndingTieContinuation();
+                        applyDeferredKey();
+                        applyDeferredMeter();
+                    }
                     offset += (duration[0] * 4) / duration[1];
                     continue;
                 }
-                firstEndingBodyTie = null;
+                closeEndingTieContinuation();
                 applyDeferredKey();
+                applyDeferredMeter();
+            }
+
+            if (firstEndingBodyTie !== null) {
+                if (hasTieStop && _contentsEqual(content, firstEndingBodyTie.content)) {
+                    const bodyTie = firstEndingBodyTie;
+                    const crossMeter =
+                        bodyTie.pendingMeter !== null &&
+                        !_sameTimeSignature(bodyTie.pendingMeter, currentTimeSignature);
+                    const crossTempo =
+                        bodyTie.pendingTempo !== null && bodyTie.pendingTempo !== currentTempoBpm;
+                    const hasControlChange = crossMeter || crossTempo;
+                    if (hasControlChange && bodyTie.content === null) {
+                        firstEndingBodyTie = null;
+                        if (crossMeter) {
+                            currentTimeSignature = bodyTie.pendingMeter;
+                            pendingMeter = bodyTie.pendingMeter;
+                        }
+                        if (crossTempo) {
+                            emitPendingMeter();
+                            emitTempo(bodyTie.pendingTempo);
+                        }
+                        emitNote(duration, null);
+                        if (!hasTieStart) {
+                            applyDeferredKey();
+                            applyDeferredMeter();
+                        }
+                        offset += (duration[0] * 4) / duration[1];
+                        continue;
+                    }
+                    if (hasControlChange && bodyTie.tieBlock !== null) {
+                        const entryMeter = currentTimeSignature;
+                        const entryTempo = currentTempoBpm;
+                        const meterChange = crossMeter ? bodyTie.pendingMeter : null;
+                        const tempoChange = crossTempo ? bodyTie.pendingTempo : null;
+                        byId.get(bodyTie.lastSegNoteId)[1] = [
+                            "newnote",
+                            { collapsed: true, abcTempoContinuation: true }
+                        ];
+                        const { innerPrevId, firstControlId } = appendTieSegmentControls(
+                            bodyTie.lastSegHiddenId,
+                            meterChange,
+                            tempoChange
+                        );
+                        const stopBlocks = _createNoteBlocks(
+                            blockId,
+                            duration,
+                            content,
+                            innerPrevId,
+                            [],
+                            false
+                        );
+                        pushBlocks(...stopBlocks);
+                        const stopHidden = stopBlocks[stopBlocks.length - 1];
+                        blockId = stopHidden[0] + 1;
+
+                        bodySplitContinuations.push({
+                            index: bodyTie.index,
+                            tieId: bodyTie.tieBlock[0],
+                            lastSegNoteId: bodyTie.lastSegNoteId,
+                            lastSegHiddenId: bodyTie.lastSegHiddenId,
+                            staccatoBlockId: bodyTie.staccatoBlockId,
+                            bodyStaccato: bodyTie.bodyStaccato
+                        });
+
+                        noteStartIds.push(firstControlId ?? stopBlocks[0][0]);
+                        noteIds.push(stopBlocks[0][0]);
+                        const entryIndex = noteStartIds.length - 1;
+                        noteTempoBpms.push(entryTempo);
+                        noteKeys.push(currentKey);
+                        noteMeters.push(entryMeter);
+                        noteEndMeters.push(currentTimeSignature);
+                        firstEndingBodyTie = null;
+
+                        if (hasTieStart) {
+                            noteEndIds.push(stopHidden[0]);
+                            noteBlockMaxIds.push(stopHidden[0]);
+                            endingTieContinuation = {
+                                tieBlock: bodyTie.tieBlock,
+                                innerPrevId: stopHidden[0],
+                                prevSegBlock: stopBlocks[0],
+                                lastSegDuration: duration,
+                                content,
+                                inStaccato: bodyTie.staccato,
+                                staccatoBlockId: bodyTie.staccatoBlockId,
+                                staccatoOuterHiddenId: null,
+                                entryIndex,
+                                segments: [],
+                                activeMeter: currentTimeSignature,
+                                activeTempo: currentTempoBpm,
+                                pendingMeter: null,
+                                pendingTempo: null
+                            };
+                        } else {
+                            stopHidden[4][1] = null;
+                            const { endId } = emitTieOuterHiddens(
+                                bodyTie.tieBlock,
+                                bodyTie.staccatoBlockId
+                            );
+                            noteEndIds.push(endId);
+                            noteBlockMaxIds.push(endId);
+                            prevId = endId;
+                            applyDeferredKey();
+                            applyDeferredMeter();
+                        }
+                        offset += (duration[0] * 4) / duration[1];
+                        continue;
+                    }
+                    if (hasControlChange && prevId === noteEndIds[bodyTie.index]) {
+                        const k = bodyTie.index;
+                        const entryMeter = currentTimeSignature;
+                        const entryTempo = currentTempoBpm;
+                        const meterChange = crossMeter ? bodyTie.pendingMeter : null;
+                        const tempoChange = crossTempo ? bodyTie.pendingTempo : null;
+                        const inStaccato = bodyTie.staccato;
+                        let bodyInnerNote;
+                        let entryPrev;
+                        let staccatoOuterHiddenId = null;
+                        if (inStaccato) {
+                            const staccatoBlock = byId.get(noteIds[k]);
+                            entryPrev = byId.get(staccatoBlock[4][2]);
+                            bodyInnerNote = byId.get(entryPrev[4][1]);
+                            staccatoOuterHiddenId = noteEndIds[k];
+                        } else {
+                            bodyInnerNote = byId.get(noteIds[k]);
+                            entryPrev = byId.get(bodyInnerNote[4][0]);
+                        }
+                        const bodyInnerHidden = byId.get(bodyInnerNote[4][3]);
+                        const prevIdBeforeWrap = inStaccato ? entryPrev[0] : bodyInnerNote[4][0];
+                        const tieId = blockId;
+                        const tieBlock = [
+                            tieId,
+                            "tie",
+                            0,
+                            0,
+                            [prevIdBeforeWrap, bodyInnerNote[0], null]
+                        ];
+                        pushBlocks(tieBlock);
+                        blockId += 1;
+
+                        if (entryPrev) {
+                            entryPrev[4] = entryPrev[4].map(id =>
+                                id === bodyInnerNote[0] ? tieId : id
+                            );
+                        } else if (firstFlowId === bodyInnerNote[0]) {
+                            firstFlowId = tieId;
+                        }
+                        bodyInnerNote[4][0] = tieId;
+
+                        bodyCrossMeterTies.push({
+                            index: k,
+                            tieId,
+                            bodyInnerNoteId: bodyInnerNote[0],
+                            prevIdBeforeWrap,
+                            inStaccato
+                        });
+
+                        const { innerPrevId } = appendTieSegmentControls(
+                            bodyInnerHidden[0],
+                            meterChange,
+                            tempoChange
+                        );
+
+                        const stopBlocks = _createNoteBlocks(
+                            blockId,
+                            duration,
+                            content,
+                            innerPrevId,
+                            [],
+                            false
+                        );
+                        pushBlocks(...stopBlocks);
+                        const stopHidden = stopBlocks[stopBlocks.length - 1];
+                        blockId = stopHidden[0] + 1;
+
+                        if (inStaccato) {
+                            noteStartIds.push(tieId);
+                            noteIds.push(tieId);
+                            noteEndIds.push(staccatoOuterHiddenId);
+                            noteBlockMaxIds.push(blockId);
+                        } else {
+                            noteStartIds.push(tieId);
+                            noteIds.push(tieId);
+                            noteEndIds.push(blockId);
+                            noteBlockMaxIds.push(blockId);
+                        }
+                        const entryIndex = noteStartIds.length - 1;
+                        noteTempoBpms.push(entryTempo);
+                        noteKeys.push(currentKey);
+                        noteMeters.push(entryMeter);
+                        noteEndMeters.push(currentTimeSignature);
+                        firstEndingBodyTie = null;
+
+                        if (hasTieStart) {
+                            endingTieContinuation = {
+                                tieBlock,
+                                innerPrevId: stopHidden[0],
+                                prevSegBlock: stopBlocks[0],
+                                lastSegDuration: duration,
+                                content,
+                                inStaccato,
+                                staccatoBlockId: null,
+                                staccatoOuterHiddenId,
+                                entryIndex,
+                                segments: [],
+                                activeMeter: currentTimeSignature,
+                                activeTempo: currentTempoBpm,
+                                pendingMeter: null,
+                                pendingTempo: null
+                            };
+                        } else {
+                            stopHidden[4][1] = null;
+                            const { tieOuterHiddenId } = emitTieOuterHiddens(
+                                tieBlock,
+                                null,
+                                staccatoOuterHiddenId
+                            );
+                            prevId = inStaccato ? staccatoOuterHiddenId : tieOuterHiddenId;
+                            applyDeferredKey();
+                            applyDeferredMeter();
+                        }
+                        offset += (duration[0] * 4) / duration[1];
+                        continue;
+                    }
+                    const combinedDuration = _addFractions(bodyTie.duration, duration);
+                    _setNoteDuration(
+                        noteBlocks,
+                        bodyTie.lastSegNoteId ?? noteIds[bodyTie.index],
+                        combinedDuration
+                    );
+                    if (hasTieStart) {
+                        firstEndingBodyTie = { ...bodyTie, duration: combinedDuration };
+                    } else {
+                        closeFirstEndingBodyTie();
+                    }
+                    offset += (duration[0] * 4) / duration[1];
+                    continue;
+                }
+                closeFirstEndingBodyTie();
             }
 
             // Only a note that both has a tie stop and shares the open tie's
@@ -2079,31 +3086,56 @@ function _processPart(
             // independent note/new-tie, keeps that content from being
             // silently folded into the open tie's duration.
             const continuesTie =
-                tieDuration !== null && hasTieStop && _contentsEqual(content, tieContent);
+                openTie !== null && hasTieStop && _contentsEqual(content, openTie.content);
 
-            if (tieDuration !== null && !continuesTie) flushTie();
+            if (openTie !== null && !continuesTie) flushTie();
 
             if (noteVolume !== null) pendingVolumes.push(noteVolume);
 
             if (continuesTie) {
-                tieLyrics = _mergeLyrics(tieLyrics, lyrics);
-                tieStaccato = tieStaccato || hasStaccato;
-                const combined = _addFractions(tieDuration, duration);
-                if (hasTieStart) {
-                    tieDuration = combined;
+                openTie.lyrics = _mergeLyrics(openTie.lyrics, lyrics);
+                openTie.staccato = openTie.staccato || hasStaccato;
+                const segMeter = openTie.pendingMeter;
+                const segTempo = openTie.pendingTempo;
+                openTie.pendingMeter = null;
+                openTie.pendingTempo = null;
+                if (segMeter !== null || segTempo !== null) {
+                    const lastSegMeter = openTie.segments[openTie.segments.length - 1].meter;
+                    openTie.segments.push({
+                        duration,
+                        meter: segMeter ?? lastSegMeter,
+                        meterChange: segMeter,
+                        tempoChange: segTempo
+                    });
+                    if (segTempo !== null) openTie.activeTempo = segTempo;
                 } else {
-                    emitNote(combined, tieContent, tieLyrics, tieStaccato);
-                    tieDuration = null;
-                    tieContent = null;
+                    const lastSegment = openTie.segments[openTie.segments.length - 1];
+                    lastSegment.duration = _addFractions(lastSegment.duration, duration);
+                }
+                if (!hasTieStart) {
+                    const completedTie = openTie;
+                    openTie = null;
+                    emitTieResult(completedTie);
                     applyDeferredKey();
-                    tieLyrics = [];
-                    tieStaccato = false;
+                    applyDeferredMeter();
                 }
             } else if (hasTieStart && !hasTieStop) {
-                tieDuration = duration;
-                tieContent = content;
-                tieLyrics = lyrics;
-                tieStaccato = hasStaccato;
+                openTie = {
+                    content,
+                    segments: [
+                        {
+                            duration,
+                            meter: currentTimeSignature,
+                            meterChange: null,
+                            tempoChange: null
+                        }
+                    ],
+                    lyrics,
+                    staccato: hasStaccato,
+                    activeTempo: currentTempoBpm,
+                    pendingMeter: null,
+                    pendingTempo: null
+                };
             } else {
                 emitNote(duration, content, lyrics, hasStaccato);
             }
@@ -2125,7 +3157,7 @@ function _processPart(
         return { noteBlocks: [], lastBlockId: startingBlockId, producedNotes, firstBlockId: null };
     }
 
-    noteBlocks[noteBlocks.length - 1][4][1] = null;
+    byId.get(prevId)[4][1] = null;
 
     const {
         blocks: repeatBlocks,
@@ -2137,9 +3169,12 @@ function _processPart(
         noteStartIds,
         noteIds,
         noteEndIds,
+        noteBlockMaxIds,
         noteTempoBpms,
         noteKeys,
-        timeSignature,
+        noteMeters,
+        noteEndMeters,
+        firstFlowId,
         blockId
     );
 

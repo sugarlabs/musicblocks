@@ -2849,6 +2849,150 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents().map(event => event.beatValue)).toEqual([0.5, 0.5]);
     });
 
+    test.each(["C", "D"])(
+        "a sustained note crossing two meter changes with abcTempoContinuation and ending on %s",
+        lastPitch => {
+            Singer.RhythmActions.doTie(0, "outerTie");
+            for (const blk of ["note1", "note2", "note3"]) {
+                seedNoteBlock(singer, blk, blk === "note3" ? lastPitch : "C", 4, 4);
+            }
+            Object.assign(activityMock.blocks.blockList, {
+                note2: {
+                    name: "newnote",
+                    abcTempoContinuation: true,
+                    connections: ["before", null, null, "after"]
+                },
+                before: { name: "vspace", connections: ["meter1", "note2"] },
+                after: { name: "hidden", connections: ["note2", "meter2"] },
+                meter1: { name: "meter" },
+                meter2: { name: "meter", connections: ["after", null, null, "endMeter"] },
+                endMeter: { name: "vspace", connections: ["meter2", "note3"] },
+                note3: { name: "newnote" }
+            });
+            for (const blk of ["note1", "note2", "note3"]) {
+                singer.inNoteBlock = [blk];
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            }
+
+            const expected = lastPitch === "C" ? 0.75 : 0.5;
+            expect(getScheduledEvents()).toHaveLength(1);
+            expect(getScheduledEvents()[0].beatValue).toBeCloseTo(expected);
+            expect(singer.turtleTime).toBeCloseTo(expected);
+        }
+    );
+
+    test("a sustained note crossing simultaneous meter and tempo blocks with abcTempoContinuation", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const blk of ["note1", "note2", "note3"]) {
+            seedNoteBlock(singer, blk, "C", 4, 4);
+        }
+        Object.assign(activityMock.blocks.blockList, {
+            note2: {
+                name: "newnote",
+                abcTempoContinuation: true,
+                connections: ["tempo1Vspace", null, null, "note2Hidden"]
+            },
+            tempo1Vspace: { name: "vspace", connections: ["tempo1", "note2"] },
+            tempo1: { name: "setbpm3" },
+            note2Hidden: { name: "hidden", connections: ["note2", "meter2"] },
+            meter2: { name: "meter", connections: ["note2Hidden", null, null, "meter2Vspace"] },
+            meter2Vspace: { name: "vspace", connections: ["meter2", "tempo2"] },
+            tempo2: { name: "setbpm3", connections: ["meter2Vspace", null, null, "tempo2Vspace"] },
+            tempo2Vspace: { name: "vspace", connections: ["tempo2", "note3"] },
+            note3: { name: "newnote" }
+        });
+        for (const blk of ["note1", "note2", "note3"]) {
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.75);
+        expect(singer.turtleTime).toBeCloseTo(0.75);
+    });
+
+    test("keeps two parts in sync on beat and measure across a tied barline meter change", () => {
+        const prevRationalSum = global.rationalSum;
+        const prevGetMeasurePosition = global.getMeasurePosition;
+        const prevGetMeterAnchor = global.getMeterAnchor;
+        const prevMeterActions = Singer.MeterActions;
+        const { rationalSum: realRationalSum } = require("../utils/utils-logic");
+        const { getMeasurePosition, getMeterAnchor } = require("../utils/musicutils-rhythm");
+        const setupMeterActions = require("../turtleactions/MeterActions");
+
+        global.rationalSum = realRationalSum;
+        global.getMeasurePosition = getMeasurePosition;
+        global.getMeterAnchor = getMeterAnchor;
+        setupMeterActions(activityMock);
+
+        try {
+            const turtleTwo = createTurtleMock();
+            turtleTwo.doWait = jest.fn();
+            turtleTwo.blink = jest.fn();
+            turtleTwo.singer = new Singer(turtleTwo);
+            turtleTwo.singer.suppressOutput = false;
+            turtleTwo.singer.instrumentNames = ["synthLead"];
+            turtleTwo.singer.bpm = [120];
+            turtleTwo.singer.drift = 1;
+            activityMock.turtles.turtleList = [turtleMock, turtleTwo];
+            activityMock.turtles.ithTurtle.mockImplementation(idx =>
+                idx === 1 ? turtleTwo : turtleMock
+            );
+            activityMock.logo.notation.notationStaging[1] = [];
+            activityMock.logo.notation.notationMeter = jest.fn();
+            activityMock.blocks.blockList.p1TieClamp = { name: "tie" };
+
+            // Part 1: three quarters in 4/4, then [tie: C4 1/4 -> meter 3/4 -> C4 1/4].
+            for (const blk of ["p1a", "p1b", "p1c", "p1tie1", "p1tie2"]) {
+                seedNoteBlock(singer, blk, "C", 4, 4);
+            }
+            for (const blk of ["p1a", "p1b", "p1c"]) {
+                singer.inNoteBlock = [blk];
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            }
+            Singer.RhythmActions.doTie(0, "p1TieClamp");
+            const tieListener = activityMock.logo.setTurtleListener.mock.calls.find(
+                c => c[1] === "_tie_0"
+            )[2];
+            singer.inNoteBlock = ["p1tie1"];
+            Singer.processNote(activityMock, 4, false, "p1tie1", 0, jest.fn());
+            Singer.MeterActions.setMeter(3, 1 / 4, 0);
+            singer.inNoteBlock = ["p1tie2"];
+            Singer.processNote(activityMock, 4, false, "p1tie2", 0, jest.fn());
+            tieListener();
+
+            // Part 2 (untied): four quarters in 4/4 -> meter 3/4 -> one quarter in 3/4.
+            for (const blk of ["p2a", "p2b", "p2c", "p2d", "p2m2a"]) {
+                seedNoteBlock(turtleTwo.singer, blk, "G", 4, 4);
+            }
+            for (const blk of ["p2a", "p2b", "p2c", "p2d"]) {
+                turtleTwo.singer.inNoteBlock = [blk];
+                Singer.processNote(activityMock, 4, false, blk, 1, jest.fn());
+            }
+            Singer.MeterActions.setMeter(3, 1 / 4, 1);
+            turtleTwo.singer.inNoteBlock = ["p2m2a"];
+            Singer.processNote(activityMock, 4, false, "p2m2a", 1, jest.fn());
+
+            const pos1 = getMeasurePosition(singer, singer.notesPlayed[0] / singer.notesPlayed[1]);
+            const pos2 = getMeasurePosition(
+                turtleTwo.singer,
+                turtleTwo.singer.notesPlayed[0] / turtleTwo.singer.notesPlayed[1]
+            );
+            expect(pos1.measure).toBe(2);
+            expect(pos1.beat).toBe(2);
+            expect(pos1.measure).toBe(pos2.measure);
+            expect(pos1.beat).toBe(pos2.beat);
+            const events = getScheduledEvents();
+            expect(events).toHaveLength(9);
+            expect(events[3].beatValue).toBeCloseTo(0.5);
+        } finally {
+            global.rationalSum = prevRationalSum;
+            global.getMeasurePosition = prevGetMeasurePosition;
+            global.getMeterAnchor = prevGetMeterAnchor;
+            Singer.MeterActions = prevMeterActions;
+        }
+    });
+
     test("tie cleanup uses the tempo saved with its deferred note", () => {
         let cleanup;
         activityMock.logo.setTurtleListener = jest.fn((_, __, listener) => {
