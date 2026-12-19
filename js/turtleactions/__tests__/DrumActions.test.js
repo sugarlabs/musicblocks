@@ -577,4 +577,21 @@ describe("setupDrumActions", () => {
             expect(targetTurtle.singer.noteDrums[2]).not.toContain("n2");
         });
     });
+
+    describe("playDrum cleanup", () => {
+        it("does not remove an unrelated block from inNoteBlock when blk is absent", () => {
+            let capturedCallback = null;
+            Singer.processNote.mockImplementation((act, beat, flag, blk, tur, cb) => {
+                capturedCallback = cb;
+            });
+            targetTurtle.singer.noteDrums[10] = [];
+            Singer.DrumActions.playDrum("d1", 0, 10);
+
+            expect(typeof capturedCallback).toBe("function");
+            targetTurtle.singer.inNoteBlock = [99];
+            capturedCallback();
+
+            expect(targetTurtle.singer.inNoteBlock).toEqual([99]);
+        });
+    });
 });

@@ -269,14 +269,12 @@ function setupPitchActions(activity) {
             // Position of a note within the octave, in EDO steps counted from C (0-based),
             // since octave numbers change at C. pitchToNumber counts from A, so measure the
             // distance from C in the same octave rather than taking it modulo the EDO.
+            // It is not wrapped: B♯ is one octave of steps above C and C♭ is one step
+            // below it, so the octave follows the letter the note is written with.
             const temperament = activity.logo.synth.inTemperament;
-            const edo = getCurrentEDO(temperament);
             const cNumber = pitchToNumber("C", 4, tur.singer.keySignature, temperament);
-            const positionInOctave = pitch => {
-                const steps =
-                    pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
-                return ((steps % edo) + edo) % edo;
-            };
+            const positionInOctave = pitch =>
+                pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
 
             // Reference position of the key note within the octave.
             const ref = positionInOctave(obj[0]);

@@ -670,7 +670,7 @@ class Activity {
                             // the rest of the session. Report the frame and keep going.
                             frameErrored = true;
                             this.stageDirty = true;
-                            console.error("Music Blocks: render frame failed", err);
+                            ErrorHandler.capture(err, { operation: "renderFrame" });
                         }
 
                         // On error: always keep the loop alive (prevents canvas freeze).
@@ -2190,6 +2190,12 @@ class Activity {
             this.blocks._endDeferCheckBounds();
             this.blocks.trimTrashHistory();
 
+            // A new or opened project starts with its blocks shown, even if
+            // the blocks were hidden when the old project was cleared.
+            if (this.blocks.visible === false) {
+                this._changeBlockVisibility();
+            }
+
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);
@@ -2709,14 +2715,13 @@ class Activity {
                                 this.storage["SESSION_TIMESTAMP" + p] = timestamp.toString();
                             }
                         } catch (storageErr) {
-                            console.warn(
-                                "Failed to write session timestamp to localStorage:",
-                                storageErr
-                            );
+                            ErrorHandler.recoverable(storageErr, {
+                                operation: "saveSessionTimestamp"
+                            });
                         }
                     }
                 } catch (e) {
-                    console.error("Failed to save session to IndexedDB:", e);
+                    ErrorHandler.capture(e, { operation: "saveSession" });
                     throw e;
                 }
             }

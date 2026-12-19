@@ -85,7 +85,8 @@ describe("TempoSave", () => {
         [1 / 8, 1, 8],
         [3 / 8, 3, 8],
         [1 / 2, 1, 2],
-        [1, 1, 1]
+        [1, 1, 1],
+        [300, 300, 1]
     ])("__save writes a beat value of %s as %s / %s", (beatValue, numerator, denominator) => {
         tempo.BPMs = [100];
         tempo.beatValues = [beatValue];

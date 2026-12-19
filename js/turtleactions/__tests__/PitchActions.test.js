@@ -821,7 +821,12 @@ describe("Tests for Singer.PitchActions setup", () => {
             ["D major", [0, 1, 2, 3, 4, 5, 6, 7], "D4 E4 F#4 G4 A4 B4 C#5 D5"],
             ["F major", [0, 1, 2, 3, 4, 5, 6, 7], "F4 G4 A4 Bb4 C5 D5 E5 F5"],
             ["A minor", [0, 1, 2, 3, 4, 5, 6, 7], "A4 B4 C5 D5 E5 F5 G5 A5"],
-            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"]
+            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"],
+            // B♯ and E♯ are written in the octave of their letter, so B♯4 sounds as C5.
+            ["G♯ major pentatonic", [0, 1, 2, 3, 4, 5], "G#4 A#4 B#4 D#5 E#5 G#5"],
+            // C♭5 sounds as B4: the note after A♭4, not an octave below it.
+            ["D♭ minor pentatonic", [0, 1, 2, 3, 4, 5], "Db4 Fb4 Gb4 Ab4 Cb5 Db5"],
+            ["C♭ major", [0, 1, 2, 7, -1], "Cb4 Db4 Eb4 Cb5 Bb3"]
         ])("%s scale in octave 4, degrees %j, plays %s", (keySignature, degrees, expected) => {
             global.keySignatureToMode = musicUtils.keySignatureToMode;
             turtle.singer.keySignature = keySignature;

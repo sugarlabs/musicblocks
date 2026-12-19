@@ -802,8 +802,14 @@ class MusicXMLExporter {
         if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
         // A tuplet note's duration is scaled by its ratio, so the written
         // note only survives in <type>; Lilypond's importer stops without
-        // one. That note is the power of two it was rounded down to.
-        const noteType = MXML_NOTE_TYPES.get(timeModification ? obj[MXML_ROUNDDOWN] : obj[1]);
+        // one. That note is the power of two it was rounded down to. An
+        // unwritable tuplet (no <time-modification>) is also emitted as a plain
+        // note, but its staged note value is still the sentinel, so use the
+        // rounded-down value it was written with.
+        const unwritableTuplet = timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
+        const noteType = MXML_NOTE_TYPES.get(
+            timeModification || unwritableTuplet ? obj[MXML_ROUNDDOWN] : obj[1]
+        );
         if (noteType !== undefined) {
             this.add(`<type>${noteType}</type>`);
             if (!timeModification) {
@@ -1138,8 +1144,9 @@ class MusicXMLExporter {
                                     entry[MXML_TUPLETVALUE] = null;
                                     entry[MXML_ROUNDDOWN] = null;
                                 }
-                                // The staccato is written on the first part only.
-                                if (!first) entry[6] = false;
+                                // A staccato shortens the end of the note, so it is
+                                // written on the last part only.
+                                if (!last || crosses) entry[6] = false;
                                 return {
                                     entry,
                                     length: {
@@ -1158,11 +1165,9 @@ class MusicXMLExporter {
                                 };
                             });
                             if (crosses) {
-                                const entry = note.entry.slice();
-                                entry[6] = false;
                                 voiceNotes.push({
                                     start: until,
-                                    entry,
+                                    entry: note.entry.slice(),
                                     length: {
                                         preciseDur: length - fits,
                                         dur: Math.round(length - fits),
@@ -1321,7 +1326,7 @@ class MusicXMLExporter {
                         newBeatType = notes[i + 2];
                         newDivisions = newBeats * (1 / newBeatType / (1 / divisionsPerWholeNote));
                         i += 2;
-                        beatsChanged = true;
+                        beatsChanged = newBeats !== beats || newBeatType !== beatType;
                         continue;
                     }
 
@@ -1399,9 +1404,12 @@ class MusicXMLExporter {
                             divisionsPerWholeNote
                         );
 
-                        // A forward repeat can only start a measure.
+                        // A meter change starts a new measure even if the next note
+                        // would still fit in the old one. A forward repeat does too.
                         if (
-                            (repeatPending || divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
+                            (beatsChanged ||
+                                repeatPending ||
+                                divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
                             !isChordNote
                         ) {
                             if (openedMeasureTag) {

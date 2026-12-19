@@ -405,8 +405,20 @@ class ProjectManager {
     }
 
     showContents() {
-        clearInterval(window.intervalId);
-        document.getElementById("loadingText").textContent = _("Loading Complete!");
+        if (typeof window !== "undefined") {
+            if (typeof window.stopSplashLoadingText === "function") {
+                window.stopSplashLoadingText();
+            } else {
+                clearTimeout(window.splashTimeoutId);
+                window.splashTimeoutId = undefined;
+                clearInterval(window.intervalId);
+                window.intervalId = undefined;
+            }
+        }
+        const loadingText = document.getElementById("loadingText");
+        if (loadingText) {
+            loadingText.textContent = _("Loading Complete!");
+        }
 
         setTimeout(() => {
             const loadingText = document.getElementById("loadingText");

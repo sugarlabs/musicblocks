@@ -24,6 +24,7 @@ const { DRUM_MIDI_MAP, REVERSE_DRUM_MIDI_MAP } = require("../../utils/musicutils
 
 global.DRUM_MIDI_MAP = DRUM_MIDI_MAP;
 global.REVERSE_DRUM_MIDI_MAP = REVERSE_DRUM_MIDI_MAP;
+global._ = jest.fn(str => str);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -830,11 +831,24 @@ describe("Test 8: Title and meter extraction", () => {
 });
 
 describe("Test 9: Degenerate input guards", () => {
-    it("reports an error and does not throw for unparseable XML", async () => {
-        const activity = makeActivity();
-        const result = await activity.parseMXML("not xml at all <<<");
+    beforeEach(() => {
+        global._.mockClear();
+    });
 
-        expect(activity.errorMsg).toHaveBeenCalled();
+    it("reports an error and does not throw for unparseable XML", async () => {
+        const badXml = "not xml at all <<<";
+        const expectedDetail = new DOMParser()
+            .parseFromString(badXml, "application/xml")
+            .querySelector("parsererror").textContent;
+        global._.mockImplementationOnce(str => `[tr] ${str}`);
+        const activity = makeActivity();
+        const result = await activity.parseMXML(badXml);
+
+        expect(global._).toHaveBeenCalledTimes(1);
+        expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file:");
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            `[tr] Could not parse the MusicXML file: ${expectedDetail}`
+        );
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         // A null return tells project-manager.js's wiring that no block load
         // was started, so it doesn't wait on a "finishedLoading" event that
@@ -843,10 +857,17 @@ describe("Test 9: Degenerate input guards", () => {
     });
 
     it("reports an error when the file has no <part>", async () => {
+        global._.mockImplementationOnce(str => `[tr] ${str}`);
         const activity = makeActivity();
         const result = await activity.parseMXML("<score-partwise></score-partwise>");
 
-        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(global._).toHaveBeenCalledTimes(1);
+        expect(global._).toHaveBeenCalledWith(
+            "Could not find a part to import in this MusicXML file."
+        );
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "[tr] Could not find a part to import in this MusicXML file."
+        );
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(result).toBeNull();
     });
@@ -1404,6 +1425,88 @@ describe("Test 12: Tempo", () => {
         expect(tempos(blocks)).toEqual([60, 120, 60, 120]);
         expect(fNote[4][0]).toBe(secondPartTempo[0] + 5);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps a shared tempo change on the same beat after divisions change mid-measure", async () => {
+        const firstPart = [
+            "<attributes><divisions>8</divisions></attributes>",
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration></note>",
+            "<attributes><divisions>4</divisions></attributes>",
+            "<note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration></note>",
+            "<forward><duration>4</duration></forward>",
+            '<sound tempo="90"/>',
+            "<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration></note>"
+        ].join("");
+        const secondPart = ["F", "G", "A", "B"]
+            .map(pitch => SIMPLE_NOTE(pitch, 4, "quarter"))
+            .join("");
+        const xml =
+            '<score-partwise version="4.0"><part-list>' +
+            '<score-part id="P1"><part-name>First</part-name></score-part>' +
+            '<score-part id="P2"><part-name>Second</part-name></score-part>' +
+            '</part-list><part id="P1"><measure number="1">' +
+            firstPart +
+            '</measure></part><part id="P2"><measure number="1">' +
+            secondPart +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempoBlocks = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([90, 90]);
+        expect(notes[3][4][0]).toBe(tempoBlocks[0][0] + 5);
+        expect(notes[7][4][0]).toBe(tempoBlocks[1][0] + 5);
+        expect(
+            noteValues(blocks).map(([numerator, denominator]) => numerator / denominator)
+        ).toEqual(Array(8).fill(1 / 4));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps quarter notes and tempo aligned after a divisions change in voice two", async () => {
+        const note = (voice, duration) =>
+            `<note><rest/><duration>${duration}</duration><voice>${voice}</voice></note>`;
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>4</divisions></attributes>" +
+            note(1, 4).repeat(2) +
+            "<backup><duration>8</duration></backup>" +
+            note(2, 4) +
+            "<attributes><divisions>8</divisions></attributes>" +
+            note(2, 8) +
+            '</measure><measure number="2">' +
+            note(1, 8) +
+            '<sound tempo="90"/>' +
+            note(1, 8) +
+            "<backup><duration>16</duration></backup>" +
+            note(2, 8).repeat(2) +
+            "</measure></part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual(Array(8).fill(0.25));
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const changes = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(changes).toHaveLength(2);
+        changes.forEach((change, i) => expect(notes[4 * i + 3][4][0]).toBe(change[0] + 5));
+    });
+
+    it("applies divisions from their position in the measure and carries them forward", async () => {
+        const pitch = (step, duration) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration></note>`;
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>4</divisions></attributes>" +
+            pitch("C", 4) +
+            '</measure><measure number="2">' +
+            pitch("D", 4) +
+            "<attributes><divisions>8</divisions></attributes>" +
+            pitch("E", 8) +
+            '</measure><measure number="3">' +
+            pitch("F", 8) +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(
+            noteValues(blocks).map(([numerator, denominator]) => numerator / denominator)
+        ).toEqual(Array(4).fill(1 / 4));
     });
 
     it("does not leave tempo-only blocks for a part with no notes", async () => {

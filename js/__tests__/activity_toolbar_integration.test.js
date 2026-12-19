@@ -34,15 +34,18 @@ describe("Activity Toolbar Integration", () => {
     let activity;
     let mockElement;
     let announceToScreenReader;
+    let errorHandler;
 
     beforeAll(() => {
         const sandbox = loadActivityClass();
         Activity = sandbox.Activity;
         announceToScreenReader = sandbox.announceToScreenReader;
+        errorHandler = sandbox.ErrorHandler;
     });
 
     beforeEach(() => {
         announceToScreenReader.mockClear();
+        errorHandler.capture.mockClear();
 
         // Setup clean mocks for each test
         mockElement = {
@@ -698,7 +701,6 @@ describe("Activity Toolbar Integration", () => {
         });
 
         test("catches error during stage.update, sets stageDirty to retry, logs error, and retries in next frame", () => {
-            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
             const renderError = new Error("Stage update failed");
             let updateAttempts = 0;
             activity.stage.update = jest.fn(() => {
@@ -714,10 +716,9 @@ describe("Activity Toolbar Integration", () => {
 
             flushRaf(firstId);
 
-            expect(consoleErrorSpy).toHaveBeenCalledWith(
-                "Music Blocks: render frame failed",
-                renderError
-            );
+            expect(errorHandler.capture).toHaveBeenCalledWith(renderError, {
+                operation: "renderFrame"
+            });
             expect(activity.stageDirty).toBe(true);
             expect(activity._renderLoopRunning).toBe(true);
             const secondId = activity._renderLoopRafId;
@@ -731,8 +732,6 @@ describe("Activity Toolbar Integration", () => {
             expect(activity.stageDirty).toBe(false);
             expect(activity._renderLoopRunning).toBe(false);
             expect(activity._renderLoopRafId).toBeNull();
-
-            consoleErrorSpy.mockRestore();
         });
 
         test("keeps loop running when active tweens, active gifs, or interactions are ongoing", () => {
@@ -867,6 +866,35 @@ describe("Activity Toolbar Integration", () => {
             expect(trashed.hide).not.toHaveBeenCalled();
             expect(live.trash).toBe(true);
         });
+
+        test.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "sendAllToTrash with blocks visible=%s toggles block visibility %i time(s)",
+            (visible, calls) => {
+                activity.palettes = { dict: {} };
+                activity.blocks = {
+                    palettes: activity.palettes,
+                    blockList: [],
+                    visible,
+                    _beginDeferCheckBounds: jest.fn(),
+                    _endDeferCheckBounds: jest.fn(),
+                    trashPreviews: {},
+                    trashStacks: [],
+                    blockArt: {},
+                    blockCollapseArt: {}
+                };
+                activity.blocksContainer = { x: 0, y: 0 };
+                activity.refreshCanvas = jest.fn();
+                activity.stage = { dispatchEvent: jest.fn() };
+                activity._changeBlockVisibility = jest.fn();
+
+                activity.sendAllToTrash(false, true, false);
+
+                expect(activity._changeBlockVisibility).toHaveBeenCalledTimes(calls);
+            }
+        );
 
         test("sendAllToTrash hides the turtle of a start block and removes an action", () => {
             activity.palettes = { dict: {} };

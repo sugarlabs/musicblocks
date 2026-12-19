@@ -372,14 +372,14 @@ describe("Sampler Widget", () => {
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(1);
             expect(widget.accidentalCenter).toBe(3);
-            expect(widget.octaveCenter).toBe("3");
+            expect(widget.octaveCenter).toBe(3);
 
             widget.samplePitch = "sobb";
             widget.sampleOctave = "5";
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(4);
             expect(widget.accidentalCenter).toBe(1);
-            expect(widget.octaveCenter).toBe("5");
+            expect(widget.octaveCenter).toBe(5);
         });
 
         test("_calculateFrequency uses pitch centers to compute frequency", () => {

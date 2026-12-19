@@ -340,11 +340,13 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
                 logo.notationNotes[turtle] += staging[turtle][i + j][NOTATIONROUNDDOWN];
 
-                if (articulation) {
+                // A rest isn't played, so it has no accent or staccato.
+                const isRest = notes[0] === "R";
+                if (articulation && !isRest) {
                     logo.notationNotes[turtle] += "->";
                 }
 
-                if (staging[turtle][i + j][NOTATIONSTACCATO]) {
+                if (staging[turtle][i + j][NOTATIONSTACCATO] && !isRest) {
                     logo.notationNotes[turtle] += " \\staccato ";
                 }
 
@@ -765,6 +767,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 targetDuration = 0;
                 tupletDuration = 0;
             } else {
+                // A rest, "r", isn't played, so it has no accent or staccato either.
                 if (typeof notes === "object") {
                     if (notes.length > 1) {
                         logo.notationNotes[turtle] += "<";
@@ -787,13 +790,13 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         logo.notationNotes[turtle] += ".";
                     }
 
-                    if (articulation) {
+                    if (articulation && note !== "r") {
                         logo.notationNotes[turtle] += "->";
                     }
                 }
                 logo.notationNotes[turtle] += " ";
 
-                if (obj[NOTATIONSTACCATO]) {
+                if (obj[NOTATIONSTACCATO] && note !== "r") {
                     logo.notationNotes[turtle] += "\\staccato ";
                 }
 
