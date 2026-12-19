@@ -4649,6 +4649,20 @@ describe("Logo runFromBlockNow", () => {
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
+
+    test("updates parameter displays after the last block of the program", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 33);
+        // A flow block with nothing below it, like the last print in a start stack.
+        logo.blockList = [makeFlowBlock("print")];
+        turtle0.parameterQueue = [10];
+        logo.turtleDelay = 10;
+        mockActivity.blocks.updateParameterBlock.mockReturnValue(true);
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runCalculation ──────────────────────────────────────────────────────
