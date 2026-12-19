@@ -743,8 +743,6 @@ const TemperamentUI = {
         addDivision(false);
         _setPointerCursor(divAppend);
 
-        let pitchNumber = tw.pitchNumber;
-        const ratio = [];
         tw.tempRatios = [];
 
         divAppend.addEventListener("click", function (event) {
@@ -787,9 +785,18 @@ const TemperamentUI = {
                 tw.activity.errorMsg(_("Please enter a valid number of divisions."), 3000);
                 return;
             }
-            if (tw.overDivisionCap(tw.activity, numDivs)) return;
+            const rangeSize = pitchNumber2 - pitchNumber1;
+            const hasTrailingOctave =
+                tw.ratios.length > 1 && tw.ratios[tw.ratios.length - 1] === tw.powerBase;
+            const basePitchNumber = hasTrailingOctave ? tw.ratios.length - 1 : tw.ratios.length;
+            // Equal endpoints replace the whole octave; a range keeps the pitches
+            // outside [pitchNumber1, pitchNumber2].
+            const nextPitchNumber =
+                rangeSize === 0 ? numDivs : basePitchNumber - rangeSize + numDivs;
+            if (tw.overDivisionCap(tw.activity, nextPitchNumber)) return;
+            const ratio = [];
             tw.tempRatios = tw.ratios.slice();
-            if (pitchNumber1 === pitchNumber2) {
+            if (rangeSize === 0) {
                 for (let i = 0; i < numDivs; i++) {
                     ratio[i] = Math.pow(tw.powerBase, i / numDivs);
                 }
@@ -797,12 +804,10 @@ const TemperamentUI = {
                 tw.tempRatios.sort(function (a, b) {
                     return a - b;
                 });
-                pitchNumber = tw.tempRatios.length;
                 editType = "equal";
                 editDivisions = numDivs;
                 compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
-                pitchNumber = numDivs + Number(pitchNumber) - Math.abs(pitchNumber1 - pitchNumber2);
                 const angle1 =
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber1]) / Math.log10(tw.powerBase));
@@ -810,7 +815,7 @@ const TemperamentUI = {
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber2]) / Math.log10(tw.powerBase));
                 const divisionAngle = Math.abs(angle2 - angle1) / numDivs;
-                tw.tempRatios.splice(pitchNumber1 + 1, Math.abs(pitchNumber1 - pitchNumber2) - 1);
+                tw.tempRatios.splice(pitchNumber1 + 1, rangeSize - 1);
                 for (let i = 0; i < numDivs - 1; i++) {
                     const power = (Math.min(angle1, angle2) + divisionAngle * (i + 1) - 270) / 360;
                     ratio[i] = Math.pow(tw.powerBase, power);
@@ -821,19 +826,19 @@ const TemperamentUI = {
             }
 
             if (event.target.textContent === _("done")) {
-                _commitEqualEdit(tw, pitchNumber, compareRatios, editType, editDivisions);
+                _commitEqualEdit(tw, nextPitchNumber, compareRatios, editType, editDivisions);
             } else if (event.target.textContent === _("preview")) {
-                _mountPreviewWheel(tw, pitchNumber, addDivision, "80px");
+                _mountPreviewWheel(tw, nextPitchNumber, addDivision, "80px");
 
                 const ratios = tw.tempRatios.slice();
                 const freq = tw.frequencies[0];
-                tw.eqTempHzs = tw.computeFrequencies(ratios, freq, pitchNumber);
-                tw.eqTempPitchNumber = pitchNumber;
+                tw.eqTempHzs = tw.computeFrequencies(ratios, freq, nextPitchNumber);
+                tw.eqTempPitchNumber = nextPitchNumber;
 
                 docById("done_").onclick = function () {
                     tw.eqTempPitchNumber = null;
                     tw.eqTempHzs = [];
-                    _commitEqualEdit(tw, pitchNumber, compareRatios, editType, editDivisions);
+                    _commitEqualEdit(tw, nextPitchNumber, compareRatios, editType, editDivisions);
                 };
 
                 docById("preview").onclick = function () {
