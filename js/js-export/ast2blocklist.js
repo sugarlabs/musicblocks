@@ -183,6 +183,27 @@ class AST2BlockList {
             declaration.kind === "let" &&
             /^(?:_*stopLoop|stop\d+)$/.test(declaration.declarations[0].id.name);
 
+        // A Case block never falls through: only the matching Case runs. A JavaScript case
+        // that falls into the next one would lose that code, so report it as unsupported.
+        if (node.type === "SwitchStatement") {
+            const exits = [
+                "BreakStatement",
+                "ReturnStatement",
+                "ContinueStatement",
+                "ThrowStatement"
+            ];
+            for (const switchCase of node.cases.slice(0, -1)) {
+                const lastStatement = switchCase.consequent[switchCase.consequent.length - 1];
+                if (!lastStatement || !exits.includes(lastStatement.type)) {
+                    throw {
+                        prefix: "Unsupported statement: ",
+                        start: switchCase.start,
+                        end: switchCase.end
+                    };
+                }
+            }
+        }
+
         const isFunction = ["ArrowFunctionExpression", "FunctionExpression"].includes(node.type);
         if (isFunction) AST2BlockList._dropInLoopParam(node);
         // The Stop flags this function declares, for the call-site check below: setting

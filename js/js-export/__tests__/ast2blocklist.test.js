@@ -319,6 +319,71 @@ describe("AST2BlockList Class", () => {
         });
     });
 
+    // A Case block runs only its own body, so a case that falls through into the next one
+    // can't become blocks without losing the code it falls into.
+    describe("switch fall-through", () => {
+        const wrap = body => `
+        new Mouse(async mouse => {
+            ${body}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        test.each([
+            [
+                "an empty case",
+                'switch (1) { case 1: case 2: await mouse.print("x"); break; }',
+                "case 1:"
+            ],
+            [
+                "a case without a break",
+                'switch (1) { case 1: await mouse.print("a"); case 2: await mouse.print("b"); break; }',
+                'case 1: await mouse.print("a");'
+            ],
+            [
+                "a default without a break",
+                'switch (5) { default: await mouse.print("d"); case 1: await mouse.print("a"); break; }',
+                'default: await mouse.print("d");'
+            ]
+        ])("rejects %s that falls into the next case", (_, body, unsupported) => {
+            const code = wrap(body);
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + unsupported
+            );
+        });
+
+        test("still converts cases that end in a break, and a last case without one", () => {
+            const code = wrap(
+                'switch (1) { case 1: await mouse.print("a"); break; default: await mouse.print("d"); }'
+            );
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "print",
+                "text",
+                "defaultcase",
+                "print",
+                "text"
+            ]);
+        });
+    });
+
     // The Stop block ends the loop around it once the current iteration has
     // finished (Logo.doBreak), and ends the stack when there is no loop.
     // A bare `break` did neither, and was a syntax error outside a loop (#8929).
