@@ -895,8 +895,7 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     main().catch(err => console.error("Main execution failed:", err));
 };
 
-requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function (err) {
-    console.error("Failed to load i18next:", err);
+requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
     handleBootFailure();
 });
 
