@@ -149,10 +149,14 @@ global.createjs = {
             this.x = 0;
             this.y = 0;
             this.rotation = 0;
+            this.bounds = null;
             this.graphics = {
                 clear: () => this.graphics,
                 beginFill: () => this.graphics,
-                drawRect: () => this.graphics,
+                drawRect: (x, y, width, height) => {
+                    this.bounds = { x, y, width, height };
+                    return this.graphics;
+                },
                 setStrokeStyle: () => this.graphics,
                 beginStroke: () => this.graphics,
                 moveTo: () => this.graphics,
@@ -360,7 +364,7 @@ describe("AlertRenderer creation and caching", () => {
         expect(container.x + (1000 * container.msgBlock.scaleX) / 2).toBeCloseTo(160);
     });
 
-    test("showErrorMsg limits the error box height to the canvas bottom", () => {
+    test("showErrorMsg keeps wrapped text inside the box when canvas height is limited", () => {
         activity.canvas.width = 320;
         activity.canvas.height = 250;
         renderer.createMsgContainer(
@@ -373,10 +377,22 @@ describe("AlertRenderer creation and caching", () => {
         );
         jest.advanceTimersByTime(1);
 
-        renderer.showErrorMsg("word ".repeat(200).trim());
+        const message = "word ".repeat(200).trim();
+        renderer.showErrorMsg(message);
 
         const container = activity.errorMsgText.parent;
+        const visibleLines = activity.errorMsgText.getMetrics().lines;
         const availableHeight = 250 - 130;
+        const textBottom =
+            activity.errorMsgText.y + visibleLines.length * activity.errorMsgText.lineHeight;
+
+        expect(visibleLines.length).toBeLessThanOrEqual(4);
+        expect(activity.errorMsgText.text.endsWith("...")).toBe(true);
+        expect(textBottom).toBeLessThanOrEqual(container.hitArea.bounds.height);
+        expect(container.y + textBottom * container.scaleY).toBeLessThanOrEqual(
+            activity.canvas.height
+        );
+        expect(activity.errorTextContent.textContent).toBe(message);
         expect(container.msgBlock.scaleY).toBeCloseTo(availableHeight / 42);
         expect(container.scaleX).toBe(1);
         expect(container.scaleY).toBe(1);
@@ -397,10 +413,20 @@ describe("AlertRenderer creation and caching", () => {
         renderer.showErrorMsg("W".repeat(20));
 
         const text = activity.errorMsgText;
+        const container = text.parent;
         const lines = text.getMetrics().lines;
+        const boxWidth = 1000 * container.msgBlock.scaleX;
+        const renderedWidth = boxWidth * container.scaleX;
+
         expect(text.lineWidth).toBe(40);
         expect(lines.length).toBeGreaterThan(1);
         expect(lines.every(line => text._getMeasuredWidth(line) <= text.lineWidth)).toBe(true);
+        expect(container.x).toBeCloseTo((activity.canvas.width - renderedWidth) / 2);
+        expect(container.x).toBeGreaterThanOrEqual(0);
+        expect(container.x + renderedWidth).toBeLessThanOrEqual(activity.canvas.width);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
     });
 
     test("clicking container hides it and clears error arrow", () => {
