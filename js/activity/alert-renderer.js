@@ -50,7 +50,7 @@ class AlertRenderer {
             const text = new createjs.Text("your message here", "20px Arial", "#000000");
             container.addChild(text);
             text.textAlign = "center";
-            text.textBaseline = "alphabetic";
+            text.textBaseline = "top";
             container.msgBlock = msgBlock;
             container.msgText = text;
 
@@ -97,19 +97,42 @@ class AlertRenderer {
         const baseHeight = 42;
         const lineHeight = 26;
         const minBoxWidth = padding * 2 + 40;
-        const boxWidth = Math.min(1000, Math.max(minBoxWidth, canvasWidth - margin * 2));
+        const availableWidth = Math.max(0, canvasWidth - margin * 2);
+        const boxWidth = Math.min(1000, Math.max(minBoxWidth, availableWidth));
         let lines = 1;
+        const canvasHeight = this.activity.canvas.height;
+        const availableHeight =
+            typeof canvasHeight === "number" ? Math.max(0, canvasHeight - container.y) : Infinity;
+        const maxLines = Number.isFinite(availableHeight)
+            ? Math.max(1, Math.floor((availableHeight - baseHeight) / lineHeight) + 1)
+            : Infinity;
 
         if (text) {
             text.lineWidth = Math.max(0, boxWidth - padding * 2);
             text.lineHeight = lineHeight;
             text.x = boxWidth / 2;
-            text.y = 30;
+            text.y = (baseHeight - lineHeight) / 2;
             text.text = this.wrapOversizedTokens(text, text.lineWidth);
 
             if (typeof text.getMetrics === "function") {
                 const metrics = text.getMetrics();
-                lines = metrics && metrics.lines ? Math.max(1, metrics.lines.length) : 1;
+                const measuredLines = metrics && metrics.lines ? metrics.lines : [text.text];
+                if (measuredLines.length > maxLines) {
+                    const visibleLines = measuredLines.slice(0, maxLines);
+                    let lastLine = visibleLines[visibleLines.length - 1];
+                    const measure = value =>
+                        typeof text._getMeasuredWidth === "function"
+                            ? text._getMeasuredWidth(value)
+                            : value.length * 10;
+                    while (lastLine && measure(lastLine + "...") > text.lineWidth) {
+                        lastLine = lastLine.slice(0, -1);
+                    }
+                    visibleLines[visibleLines.length - 1] = lastLine + "...";
+                    text.text = visibleLines.join("\n");
+                    lines = visibleLines.length;
+                } else {
+                    lines = Math.max(1, measuredLines.length);
+                }
             } else if (typeof text.getBounds === "function") {
                 const textBounds = text.getBounds();
                 if (textBounds) {
@@ -118,9 +141,6 @@ class AlertRenderer {
             }
         }
 
-        const canvasHeight = this.activity.canvas.height;
-        const availableHeight =
-            typeof canvasHeight === "number" ? canvasHeight - container.y : Infinity;
         const boxHeight = Math.min(
             baseHeight + (lines - 1) * lineHeight,
             Math.max(baseHeight, availableHeight)
@@ -130,9 +150,13 @@ class AlertRenderer {
             container.msgBlock.scaleY = boxHeight / baseHeight;
         }
 
-        container.scaleX = 1;
-        container.scaleY = 1;
-        container.x = (canvasWidth - boxWidth) / 2;
+        const scale = Math.max(
+            0,
+            Math.min(1, availableWidth / boxWidth, availableHeight / boxHeight)
+        );
+        container.scaleX = scale;
+        container.scaleY = scale;
+        container.x = (canvasWidth - boxWidth * scale) / 2;
 
         if (container.hitArea && container.hitArea.graphics) {
             container.hitArea.graphics
