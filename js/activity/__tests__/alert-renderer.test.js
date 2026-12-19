@@ -115,6 +115,9 @@ global.createjs = {
             this.lineWidth = null;
             this.lineHeight = 0;
         }
+        _getMeasuredWidth(value) {
+            return String(value).length * 10;
+        }
         getMetrics() {
             const maxChars = Math.max(1, Math.floor((this.lineWidth || 1000) / 10));
             const lines = [];
@@ -325,6 +328,37 @@ describe("AlertRenderer creation and caching", () => {
         renderer.showErrorMsg("Short message.");
         expect(container.msgBlock.scaleY).toBe(1);
         expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
+    });
+
+    test("showErrorMsg splits an oversized unbroken name before measuring lines", () => {
+        activity.canvas.width = 320;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Cannot find mouse " + "W".repeat(40));
+
+        const text = activity.errorMsgText;
+        const container = text.parent;
+        const lines = text.getMetrics().lines;
+        const expectedHeight = 42 + (lines.length - 1) * 26;
+
+        expect(text.font).toBe("20px Arial");
+        expect(text.lineWidth).toBe(256);
+        expect(text.text).toContain("\n");
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.every(line => text._getMeasuredWidth(line) <= text.lineWidth)).toBe(true);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
+        expect(container.msgBlock.scaleY).toBeCloseTo(expectedHeight / 42);
+        expect(container.x + (1000 * container.msgBlock.scaleX) / 2).toBeCloseTo(160);
     });
 
     test("clicking container hides it and clears error arrow", () => {
