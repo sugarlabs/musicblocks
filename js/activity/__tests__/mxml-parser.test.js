@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 global.GCD = require("../../utils/utils-logic.js").GCD;
+global.convertFactor = require("../../utils/musicutils-rhythm.js").convertFactor;
 
 const { setupActivityMxmlParser } = require("../mxml-parser.js");
 
@@ -927,6 +928,46 @@ describe("Test 8b: Pickup", () => {
         expect(pickupsOf(full.blocks)).toEqual([]);
         expect(preambleOf(full.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
         expect(pickupsOf(alone.blocks)).toEqual([]);
+    });
+
+    it("leaves out the pickup when the first measure has no length", async () => {
+        const empty = await parseAndCapture(pickupScore(["", quarters("C", "D", "E")]));
+        const blankForward = await parseAndCapture(
+            pickupScore(["<forward><duration></duration></forward>", quarters("C", "D", "E")])
+        );
+
+        for (const { blocks } of [empty, blankForward]) {
+            expect(pickupsOf(blocks)).toEqual([]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it("leaves out a pickup that the Pickup block would save as rests", async () => {
+        // Save as MusicXML, ABC and Lilypond write a 1/32 or a triplet-eighth Pickup
+        // block as a run of rests, so these import as before, without one.
+        const thirtySecond =
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>1</duration><type>32nd</type></note>";
+        const tripletEighth =
+            "<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration>" +
+            "<type>eighth</type><time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const short = await parseAndCapture(
+            pickupScore(
+                [thirtySecond, quarters("C", "D", "E")],
+                "<divisions>8</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+        const triplet = await parseAndCapture(
+            pickupScore(
+                [tripletEighth, quarters("C", "D", "E")],
+                "<divisions>3</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+
+        expect(pickupsOf(short.blocks)).toEqual([]);
+        expect(pickupsOf(triplet.blocks)).toEqual([]);
+        expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
     });
 
     it("gives a voice that rests through the pickup the same pickup", async () => {

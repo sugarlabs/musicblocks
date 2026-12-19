@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
+/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
 
 /* exported setupActivityMxmlParser */
 
@@ -1155,10 +1155,14 @@ function _initialTimeSignature(partEl) {
  * block this way, as an implicit first measure. The measure is read the way
  * _processPart reads it: notes that aren't chord tones or grace notes, and
  * <forward> gaps, up to the first <backup>.
+ *
+ * Only lengths that convertFactor() names come back: Save as MusicXML, ABC and
+ * Lilypond write a Pickup block of any other length as rests at the start, which
+ * would add rests the file doesn't have.
  * @param {Element} partEl - a MusicXML <part> element
  * @param {{beats: number, beatType: number}} timeSignature
  * @returns {[number, number]|null} its length in whole notes, or null when the
- *     part has no pickup
+ *     part has no pickup or one of another length
  */
 function _pickupLength(partEl, timeSignature) {
     const measures = partEl.querySelectorAll(":scope > measure");
@@ -1192,6 +1196,7 @@ function _pickupLength(partEl, timeSignature) {
     if (length === null) return null;
     const [numerator, denominator] = length;
     if (numerator * timeSignature.beatType >= timeSignature.beats * denominator) return null;
+    if (convertFactor(numerator / denominator) === null) return null;
     const divisor = GCD(numerator, denominator);
     return [numerator / divisor, denominator / divisor];
 }
