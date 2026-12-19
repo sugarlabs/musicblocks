@@ -114,6 +114,26 @@ function setupVolumeActions(activity) {
         if (index !== -1) tur.singer.volumeClamps.splice(index, 1);
     };
 
+    const removeClampVolumeEntry = (tur, clamp, synth) => {
+        const stack = tur.singer.synthVolume[synth];
+        if (!Array.isArray(stack) || stack.length === 0) return;
+        const idx = clamp.synthIndices && clamp.synthIndices[synth];
+        if (Number.isInteger(idx) && idx >= 0 && idx < stack.length) {
+            stack.splice(idx, 1);
+            for (const openClamp of tur.singer.volumeClamps) {
+                if (
+                    openClamp.synthIndices &&
+                    Number.isInteger(openClamp.synthIndices[synth]) &&
+                    openClamp.synthIndices[synth] > idx
+                ) {
+                    openClamp.synthIndices[synth] -= 1;
+                }
+            }
+        } else {
+            stack.pop();
+        }
+    };
+
     Singer.VolumeActions = class {
         /**
          * Increases/decreases the volume of the contained notes by a specified amount for every note played.
@@ -129,14 +149,20 @@ function setupVolumeActions(activity) {
             value = clampNumber(value, 0, 100);
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+            const crescendoLevel =
+                Array.isArray(defaultVolumes) && defaultVolumes.length > 0
+                    ? last(defaultVolumes)
+                    : undefined;
             // A crescendo starts each synth at its current volume: a change of 0%.
-            const clamp = { change: 0, synths: synthList };
+            const clamp = { change: 0, synths: synthList, synthIndices: {}, crescendoLevel };
             tur.singer.volumeClamps.push(clamp);
 
             tur.singer.crescendoDelta.push(type === "crescendo" ? value : -value);
 
             for (const synth of synthList) {
                 const vol = last(tur.singer.synthVolume[synth]);
+                clamp.synthIndices[synth] = tur.singer.synthVolume[synth].length;
                 tur.singer.synthVolume[synth].push(vol);
                 if (tur.singer.crescendoInitialVolume[synth] === undefined) {
                     tur.singer.crescendoInitialVolume[synth] = [vol];
@@ -171,7 +197,7 @@ function setupVolumeActions(activity) {
                 tur.singer.crescendoDelta.pop();
                 removeVolumeClamp(tur, clamp);
                 for (const synth of clamp.synths) {
-                    tur.singer.synthVolume[synth].pop();
+                    removeClampVolumeEntry(tur, clamp, synth);
                     if (
                         tur.singer.crescendoInitialVolume[synth] &&
                         tur.singer.crescendoInitialVolume[synth].length > 0
@@ -203,7 +229,7 @@ function setupVolumeActions(activity) {
             if (!Number.isFinite(volume)) return;
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
-            const clamp = { change: volume, synths: synthList };
+            const clamp = { change: volume, synths: synthList, synthIndices: {} };
             tur.singer.volumeClamps.push(clamp);
 
             for (const synth of synthList) {
@@ -215,8 +241,10 @@ function setupVolumeActions(activity) {
                 newVolume = clampNumber(newVolume, 0, 100);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
+                    clamp.synthIndices[synth] = 0;
                     tur.singer.synthVolume[synth] = [newVolume];
                 } else {
+                    clamp.synthIndices[synth] = tur.singer.synthVolume[synth].length;
                     tur.singer.synthVolume[synth].push(newVolume);
                 }
 
@@ -245,7 +273,7 @@ function setupVolumeActions(activity) {
 
                 removeVolumeClamp(tur, clamp);
                 for (const synth of clamp.synths) {
-                    tur.singer.synthVolume[synth].pop();
+                    removeClampVolumeEntry(tur, clamp, synth);
                     Singer.setSynthVolume(
                         activity.logo,
                         turtle,
@@ -271,15 +299,24 @@ function setupVolumeActions(activity) {
          * @param {String} synth - synth name
          * @param {Number} volume - the synth's volume outside any clamp
          * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @param {Number[]} [clampVolumes] - optional current volume for each active clamp
          * @returns {void}
          */
-        static initSynthVolume(synth, volume, turtle) {
+        static initSynthVolume(synth, volume, turtle, clampVolumes) {
             const tur = activity.turtles.ithTurtle(turtle);
             const volumes = [volume];
+            const useProvidedLevels =
+                Array.isArray(clampVolumes) &&
+                clampVolumes.length === tur.singer.volumeClamps.length;
 
-            for (const clamp of tur.singer.volumeClamps) {
-                const newVolume = (last(volumes) * (100 + clamp.change)) / 100;
-                volumes.push(clampNumber(newVolume, 0, 100));
+            for (let i = 0; i < tur.singer.volumeClamps.length; i++) {
+                const clamp = tur.singer.volumeClamps[i];
+                const nextVolume = useProvidedLevels
+                    ? clampVolumes[i]
+                    : (last(volumes) * (100 + clamp.change)) / 100;
+                if (!clamp.synthIndices) clamp.synthIndices = {};
+                clamp.synthIndices[synth] = volumes.length;
+                volumes.push(clampNumber(nextVolume, 0, 100));
                 clamp.synths.push(synth);
             }
 

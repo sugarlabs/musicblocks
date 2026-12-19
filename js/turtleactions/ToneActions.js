@@ -20,7 +20,7 @@
    global
 
    _, Singer, VOICENAMES, MusicBlocks, Mouse, last, instrumentsEffects,
-   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, safeNumber
+   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, DEFAULTVOLUME, safeNumber
 */
 
 /*
@@ -132,13 +132,62 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // The electronic synthvolume will track any
-                    // changes to the master volume, e.g., the
-                    // articulation block.
-                    tur.singer.synthVolume[synth] = [last(tur.singer.synthVolume[DEFAULTVOICE])];
-                    tur.singer.crescendoInitialVolume[synth] = [
-                        last(tur.singer.synthVolume[DEFAULTVOICE])
-                    ];
+                    // Use explicit clamp.synthIndices markers recorded by
+                    // VolumeActions so untagged setSynthVolume pushes inside or
+                    // before clamps never corrupt the restored baseline.
+                    const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+                    const clamps = Array.isArray(tur.singer.volumeClamps)
+                        ? tur.singer.volumeClamps
+                        : [];
+                    let baseVolume;
+                    let clampVolumes;
+
+                    if (clamps.length === 0) {
+                        if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
+                            baseVolume = last(defaultVolumes);
+                        }
+                    } else if (
+                        Array.isArray(defaultVolumes) &&
+                        clamps.every((clamp, idx) => {
+                            const levelIdx = clamp.synthIndices?.[DEFAULTVOICE];
+                            const prevIdx =
+                                idx === 0
+                                    ? levelIdx - 1
+                                    : clamps[idx - 1].synthIndices?.[DEFAULTVOICE];
+                            return (
+                                Number.isInteger(levelIdx) &&
+                                prevIdx >= 0 &&
+                                levelIdx > prevIdx &&
+                                levelIdx < defaultVolumes.length
+                            );
+                        })
+                    ) {
+                        baseVolume = defaultVolumes[clamps[0].synthIndices[DEFAULTVOICE] - 1];
+                        clampVolumes = clamps.map(clamp =>
+                            Number.isFinite(clamp.crescendoLevel)
+                                ? clamp.crescendoLevel
+                                : defaultVolumes[clamp.synthIndices[DEFAULTVOICE]]
+                        );
+                    }
+
+                    if (baseVolume === undefined) {
+                        baseVolume = DEFAULTVOLUME;
+                    }
+
+                    if (
+                        typeof Singer.VolumeActions !== "undefined" &&
+                        typeof Singer.VolumeActions.initSynthVolume === "function"
+                    ) {
+                        Singer.VolumeActions.initSynthVolume(
+                            synth,
+                            baseVolume,
+                            turtle,
+                            clampVolumes
+                        );
+                    } else {
+                        tur.singer.synthVolume[synth] = [baseVolume];
+                        tur.singer.crescendoInitialVolume[synth] = [baseVolume];
+                    }
                 }
             }
 
