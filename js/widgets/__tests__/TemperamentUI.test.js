@@ -704,6 +704,16 @@ describe("TemperamentUI module", () => {
             mockTW.performEqualEdit({ target: { textContent: "done" } });
         };
 
+        test("one Equal division anchors the Arbitrary outer wheel at 270 degrees", () => {
+            runEqualEdit("0", "0", "1");
+            expect(mockTW.ratios).toEqual([1]);
+
+            TemperamentUI.arbitraryEdit(mockTW);
+
+            expect(mockTW.wheel.navItemCount).toBe(1);
+            expect(mockTW.wheel.navAngle).toBe(270);
+        });
+
         test("performEqualEdit gives the same ratios when the pitch range is reversed", () => {
             useTwelveEdo();
             runEqualEdit("0", "4", "2");

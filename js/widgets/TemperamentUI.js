@@ -441,7 +441,7 @@ const TemperamentUI = {
         );
         const tickAngles = [];
 
-        tw.wheel.navAngle = 270 + (pitchAngles[1] - pitchAngles[0]) / 2;
+        tw.wheel.navAngle = pitchNumber > 1 ? 270 + (pitchAngles[1] - pitchAngles[0]) / 2 : 270;
         tw.wheel.initWheel(minutes);
         // Ticks sit between pitches (slice i spans pitch i..i+1); rotate the
         // helper's pitch i-1..i convention into place.
