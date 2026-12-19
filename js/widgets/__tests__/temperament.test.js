@@ -2092,6 +2092,26 @@ describe("TemperamentWidget export tests", () => {
         expect(pitches[55].ratio).toBeCloseTo(1.9999995, 9);
     });
 
+    test("_exportScl preserves a near-unison pitch across signed zero", () => {
+        const { parseTemperamentJson, parseSclFile } = require("../../utils/tuningformats");
+        const tuning = parseTemperamentJson(
+            JSON.stringify({ pitchNumber: 2, ratios: [0.9999999, 1.0000001, 2] })
+        );
+        seedExportState();
+        widget.ratios = tuning.ratios;
+        widget.pitchNumber = tuning.pitchNumber;
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        expect(download).toHaveBeenCalledTimes(1);
+        const { pitches } = parseSclFile(download.mock.calls[0][0]);
+        expect(pitches).toHaveLength(2);
+        expect(pitches[0].ratio).toBeCloseTo(1.0000001, 10);
+        expect(pitches[1].ratio).toBe(2);
+    });
+
     test("_exportScl refuses pitches that remain identical at higher precision", () => {
         seedExportState();
         widget.ratios[11] = widget.ratios[12];

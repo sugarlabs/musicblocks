@@ -1673,7 +1673,9 @@ function TemperamentWidget() {
         // Close pitches can round to the same cent value, which Scala import rejects.
         const cents = data.ratios.map(ratio => ratioToCents(ratio, 2));
         const rounded = cents.map(value => value.toFixed(2));
-        const needsPrecision = rounded.some((value, i) => i > 0 && value === rounded[i - 1]);
+        const needsPrecision = rounded.some(
+            (value, i) => i > 0 && Number(value) === Number(rounded[i - 1])
+        );
         let previous = 1;
         for (let i = 1; i <= data.pitchNumber; i++) {
             const value = needsPrecision ? cents[i].toFixed(14) : rounded[i];
