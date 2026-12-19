@@ -2699,6 +2699,7 @@ class Logo {
             const runGeneration = this.runGeneration;
             setTimeout(() => {
                 if (this.runGeneration === runGeneration) {
+                    this._cleanupAfterCompletion();
                     this.onStopTurtle();
                 }
             }, 0);

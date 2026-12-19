@@ -3109,11 +3109,14 @@ describe("Logo runLogoCommands", () => {
         mockActivity.blocks.stackList = [];
 
         logo.runLogoCommands(null, null);
+
+        const cleanup = jest.spyOn(logo, "_cleanupAfterCompletion").mockImplementation(() => {});
         jest.runOnlyPendingTimers();
 
         expect(mockActivity.textMsg).toHaveBeenCalledWith(
             "There is nothing to run. Add a Start block."
         );
+        expect(cleanup).toHaveBeenCalled();
         expect(mockActivity.onStopTurtle).toHaveBeenCalled();
         jest.useRealTimers();
     });
