@@ -83,8 +83,8 @@ class TempoControls {
     }
 
     /**
-     * One limit of a row whose beat value isn't 1/4, in the row's beats and in the words the
-     * BPM blocks use: "1/8 beats per minute must be greater than 60" or
+     * One limit of a row whose beat value isn't 1/4, in the row's beats: "1/8 beats per minute
+     * must be greater than 60" or
      * "maximum 1/8 beats per minute is 2000".
      * @private
      * @param {number} i - The row.
@@ -103,15 +103,13 @@ class TempoControls {
             const rounded = Math.round(limit * 100) / 100;
             return rounded === 0 && limit > 0 ? Number(limit.toPrecision(2)) : rounded;
         };
-        return tooFast
-            ? _("maximum") +
-                  " " +
-                  beat +
-                  " " +
-                  _("beats per minute is %s").replace(/%s/g, () => shown(maxBPM))
-            : beat +
-                  " " +
-                  _("beats per minute must be greater than %s").replace(/%s/g, () => shown(minBPM));
+        // One whole sentence per limit, so a translation can put the beat value (%1) and the
+        // BPM (%2) wherever its word order needs them.
+        const sentence = tooFast
+            ? _("maximum %1 beats per minute is %2")
+            : _("%1 beats per minute must be greater than %2");
+        const limit = String(shown(tooFast ? maxBPM : minBPM));
+        return sentence.replace(/%1/g, () => beat).replace(/%2/g, () => limit);
     }
 
     /**

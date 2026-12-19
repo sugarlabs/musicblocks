@@ -233,6 +233,32 @@ describe("TempoControls", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith(message, null, null, 3000);
         });
 
+        test("lets a translation put the beat value and the BPM in its own order", () => {
+            // Each limit is one translatable sentence with %1 (beat value) and %2 (BPM), so a
+            // language can reorder them; gluing translated fragments together could not.
+            const translations = {
+                "%1 beats per minute must be greater than %2": "%2 < BPM (%1)",
+                "maximum %1 beats per minute is %2": "BPM <= %2 (%1)"
+            };
+            const original = global._;
+            global._ = msg => translations[msg] ?? msg;
+            try {
+                makeRow("setmasterbpm2", 120, 0.125);
+                tempo.BPMInputs[0].value = "fast";
+
+                tempo._useBPM(0);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "60 < BPM (1/8); BPM <= 2000 (1/8)",
+                    null,
+                    null,
+                    3000
+                );
+            } finally {
+                global._ = original;
+            }
+        });
+
         test.each([
             ["2000", 1000],
             ["5", 30]
