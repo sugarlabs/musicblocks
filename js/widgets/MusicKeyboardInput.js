@@ -498,7 +498,7 @@ const MusicKeyboardInput = {
                 onMIDIFailure();
                 return;
             }
-            navigator.requestMIDIAccess({ sysex: true }).then(onMIDISuccess, onMIDIFailure);
+            navigator.requestMIDIAccess().then(onMIDISuccess, onMIDIFailure);
         };
 
         /**
