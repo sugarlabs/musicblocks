@@ -447,4 +447,62 @@ describe("SamplerFiles", () => {
             expect(widget.activity.errorMsg).not.toHaveBeenCalled();
         });
     });
+
+    test.each([false, true])("recording uses widget activity (global: %s)", hasGlobalTarget => {
+        const originalGlobalActivity = global.activity;
+        const globalTextMsg = jest.fn();
+        if (hasGlobalTarget) {
+            global.activity = { textMsg: globalTextMsg };
+        } else {
+            delete global.activity;
+        }
+
+        try {
+            const widget = makeWidget();
+            widget.activity = { textMsg: jest.fn() };
+
+            widget.displayRecordingStartMessage();
+            widget.displayRecordingStopMessage();
+
+            expect(widget.activity.textMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
+            expect(widget.activity.textMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+            expect(globalTextMsg).not.toHaveBeenCalled();
+        } finally {
+            global.activity = originalGlobalActivity;
+        }
+    });
+
+    test("displayRecordingStartMessage and displayRecordingStopMessage fall back to global.activity and handle no target", () => {
+        const originalGlobalActivity = global.activity;
+
+        try {
+            const widget = makeWidget();
+            widget.activity = {};
+            const globalTextMsg = jest.fn();
+            global.activity = { textMsg: globalTextMsg };
+
+            widget.displayRecordingStartMessage();
+            widget.displayRecordingStopMessage();
+
+            expect(globalTextMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
+            expect(globalTextMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
+
+            global.activity = {};
+            expect(() => {
+                widget.displayRecordingStartMessage();
+                widget.displayRecordingStopMessage();
+            }).not.toThrow();
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
+
+            delete global.activity;
+            expect(() => {
+                widget.displayRecordingStartMessage();
+                widget.displayRecordingStopMessage();
+            }).not.toThrow();
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
+        } finally {
+            global.activity = originalGlobalActivity;
+        }
+    });
 });

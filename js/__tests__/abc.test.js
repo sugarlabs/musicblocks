@@ -977,6 +977,25 @@ describe("processABCNotes - notation markers", () => {
             expect(notes.map(annotationsOf)).toEqual([["below:dolce"], []]);
         });
 
+        it("keeps two texts on one note in the order they were printed", () => {
+            const body = exportBody([
+                note("C4"),
+                "markdown",
+                "one",
+                "markdown",
+                "two",
+                note("D4"),
+                "markdown",
+                "three"
+            ]);
+            expect(body.indexOf('"_one"')).toBeGreaterThanOrEqual(0);
+            expect(body.indexOf('"_one"')).toBeLessThan(body.indexOf('"_two"'));
+            expect(parseNotes(body).map(n => (n.chord || []).map(c => c.name))).toEqual([
+                ["one\ntwo"],
+                ["three"]
+            ]);
+        });
+
         it("attaches markup to the chord it follows", () => {
             const notes = parseNotes(
                 exportBody([
@@ -991,7 +1010,7 @@ describe("processABCNotes - notation markers", () => {
             expect(notes.map(annotationsOf)).toEqual([["above:440"], []]);
         });
 
-        it("attaches markup to the tuplet it follows", () => {
+        it("attaches markup to the last note of the tuplet it follows", () => {
             const notes = parseNotes(
                 exportBody([
                     tupletNote("C4"),
@@ -1003,7 +1022,26 @@ describe("processABCNotes - notation markers", () => {
                 ])
             );
 
-            expect(notes.map(annotationsOf)).toEqual([["above:330"], [], [], []]);
+            expect(notes.map(annotationsOf)).toEqual([[], [], ["above:330"], []]);
+        });
+
+        it("keeps each text of a tuplet on its own note", () => {
+            const notes = parseNotes(
+                exportBody([
+                    tupletNote("C4"),
+                    "markdown",
+                    "a",
+                    tupletNote("D4"),
+                    tupletNote("E4"),
+                    "markdown",
+                    "b",
+                    "markdown",
+                    "c",
+                    note("F4")
+                ])
+            );
+
+            expect(notes.map(annotationsOf)).toEqual([["below:a"], [], ["below:b\nc"], []]);
         });
 
         it("attaches markup staged before any note to the first note", () => {
@@ -1028,6 +1066,13 @@ describe("processABCNotes - notation markers", () => {
 
             expect(notes.map(annotationsOf)).toEqual([['below:say "hi" 50％ a＼b c＼'], []]);
         });
+    });
+
+    it("leaves half of a surrogate pair out of annotation text, so the file can be saved", () => {
+        const body = exportBody([note("C4"), "markdown", "a\uD83Cb \u{1F3B5}", note("D4")]);
+
+        expect(body).toContain('"_ab \u{1F3B5}"');
+        expect(() => encodeURIComponent(body)).not.toThrow();
     });
 
     describe("decorations", () => {
@@ -1078,6 +1123,31 @@ describe("processABCNotes - notation markers", () => {
                 true,
                 false
             ]);
+        });
+
+        it("leaves rests without marks", () => {
+            const staccato = (pitches, tuplet = null) => [pitches, 4, 0, tuplet, 8, -1, true];
+            const body = exportBody([
+                "begin articulation",
+                "begin harmonics",
+                staccato(["C4"]),
+                staccato(["R"]),
+                staccato([]),
+                staccato(["D4"], [3, 2]),
+                staccato(["R"], [3, 2]),
+                staccato(["E4"], [3, 2]),
+                "end harmonics",
+                "end articulation"
+            ]);
+
+            expect(
+                parseNotes(body).map(n => [n.rest !== undefined, decorationsOf(n).sort()])
+            ).toEqual(
+                [false, true, true, false, true, false].map(isRest => [
+                    isRest,
+                    isRest ? [] : ["accent", "open", "staccato"]
+                ])
+            );
         });
 
         it("keeps staccato alongside a decoration", () => {
@@ -1387,6 +1457,18 @@ describe("saveAbcOutput - forever repeats", () => {
 
     it("wraps the notes after a forever in repeat bars", () => {
         expect(notesOf(["begin repeat", note("G4"), note("E4")])).toBe("|: G4 E4 :|");
+    });
+
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        expect(notesOf([note("C4"), ...text, note("G4")]).trim()).toBe('"_begin repeat"C4 G4');
+        expect(notesOf(["begin repeat", note("C4"), ...text, note("G4")])).toBe(
+            '|: "_begin repeat"C4 G4 :|'
+        );
+    });
+
+    it("repeats after a custom mode called markup", () => {
+        expect(notesOf(["key", "C", "markup", "begin repeat", note("C4")])).toMatch(/\|: C4 :\|$/);
     });
 
     it("starts the repeat where the forever starts", () => {

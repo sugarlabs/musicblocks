@@ -47,7 +47,8 @@ class TimbrePanels {
         this.timbreTableDiv.style.visibility = "visible";
         this.timbreTableDiv.style.border = "0px";
         this.timbreTableDiv.style.overflow = "auto";
-        this.timbreTableDiv.style.backgroundColor = "white";
+        this.timbreTableDiv.style.backgroundColor = "var(--color-bg-primary)";
+        this.timbreTableDiv.style.color = "var(--color-text-primary)";
         this.timbreTableDiv.style.height = "300px";
         this.timbreTableDiv.textContent = "";
         const timbreTable = document.createElement("div");

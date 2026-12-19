@@ -42,6 +42,20 @@ const aiWidgetConsent = { given: false };
 let consentTitleCounter = 0;
 
 /**
+ * Extracts a user-facing error message from a backend JSON reply.
+ * Only `{ error }` carries messages meant for display; FastAPI `{ detail }`
+ * (e.g. "Not Found") falls back to the caller's friendly error message.
+ * @param {*} reply - Parsed JSON payload from the backend.
+ * @returns {string} Extracted error message, or empty string if unavailable.
+ */
+function extractReplyError(reply) {
+    if (!reply || typeof reply !== "object") {
+        return "";
+    }
+    return typeof reply.error === "string" ? reply.error.trim() : "";
+}
+
+/**
  * Creates the shared lifecycle tracker for a widget.
  * @param {Object} widget - The widget instance that owns this tracker.
  * @param {Function} isActive - Callback returning true while the widget can still update UI.
@@ -98,6 +112,15 @@ function createWidgetLifecycle(widget, isActive) {
          */
         isSameMount(generation) {
             return this.generation === generation;
+        },
+
+        /**
+         * Extracts the server-provided error reason from a failed request error.
+         * @param {Error & {reply?: *}} error - Thrown error from postJSON.
+         * @returns {string} Server error reason, or empty string if none.
+         */
+        extractErrorReason(error) {
+            return extractReplyError(error && error.reply);
         },
 
         /**
@@ -302,20 +325,36 @@ function createWidgetLifecycle(widget, isActive) {
 
                 const response = await fetch(url, request);
 
-                if (throwOnError && !response.ok) {
-                    const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
-                    // The server says what went wrong in the reply, such as a
-                    // rate limit, so the widget can show that instead.
+                if (response.ok === false) {
+                    let reply = null;
                     try {
-                        error.reply = await response.json();
+                        reply = await response.json();
                     } catch (parseError) {
+                        // Preserve explicit cancellation/timeout aborts so the outer
+                        // handler returns null on abort instead of a stale failure notice.
+                        if (parseError && parseError.name === "AbortError") {
+                            throw parseError;
+                        }
                         // A proxy's error page is not JSON, so there is no reason to show.
-                        error.reply = null;
+                        reply = null;
                     }
-                    throw error;
+
+                    const replyMessage = extractReplyError(reply);
+
+                    if (throwOnError) {
+                        const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
+                        error.status = response.status;
+                        error.reply = reply;
+                        throw error;
+                    }
+
+                    return { error: replyMessage || errorMessage };
                 }
 
                 const data = await response.json();
+                if (!throwOnError && (!data || typeof data !== "object")) {
+                    return { error: errorMessage };
+                }
                 return data;
             } catch (error) {
                 if (error && error.name === "AbortError") {

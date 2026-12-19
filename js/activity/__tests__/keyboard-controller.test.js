@@ -950,4 +950,89 @@ describe("KeyboardController", () => {
             }).not.toThrow();
         });
     });
+
+    describe.each([
+        ["Ctrl+F", "ctrlKey"],
+        ["Cmd+F", "metaKey"]
+    ])("block search shortcut (%s)", (_shortcut, modifier) => {
+        let activity, controller;
+
+        beforeEach(() => {
+            activity = makeActivity();
+            activity.searchWidget.focus = jest.fn();
+            activity.searchController = { showSearchWidget: jest.fn() };
+            controller = createController(activity);
+        });
+
+        it("opens Block Search when it is hidden", () => {
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it("focuses Block Search when it is visible", () => {
+            activity.searchWidget.style.visibility = "visible";
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchWidget.focus).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+        });
+
+        describe.each(["hidden", "visible"])("when Block Search is %s", visibility => {
+            it.each([
+                [
+                    "Alt is held",
+                    event => {
+                        event.altKey = true;
+                    }
+                ],
+                [
+                    "Shift is held",
+                    event => {
+                        event.shiftKey = true;
+                    }
+                ],
+                [
+                    "the keyboard is disabled",
+                    () => {
+                        activity.keyboardEnableFlag = false;
+                    }
+                ],
+                [
+                    "a modal is visible",
+                    () => {
+                        elementRegistry.lilypondModal.style.display = "block";
+                    }
+                ],
+                [
+                    "a text input is active",
+                    () => {
+                        activity.isInputON = true;
+                    }
+                ],
+                [
+                    "a widget window is open",
+                    () => {
+                        window.widgetWindows.openWindows = { tempo: true };
+                    }
+                ]
+            ])("leaves browser find available when %s", (_condition, setUp) => {
+                activity.searchWidget.style.visibility = visibility;
+                const event = makeEvent({ keyCode: 70, [modifier]: true });
+                setUp(event);
+
+                controller.__keyPressed(event);
+
+                expect(event.preventDefault).not.toHaveBeenCalled();
+                expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+                expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+            });
+        });
+    });
 });
