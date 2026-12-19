@@ -5623,6 +5623,202 @@ class Block {
     }
 
     /**
+     * Finds the parent block connected to this block.
+     * @private
+     * @returns {number|null}
+     */
+    _getKeyboardParentIndex() {
+        if (!Array.isArray(this.connections) || this.connections.length === 0) {
+            return null;
+        }
+
+        let parentIndex = this.connections[0];
+        const visited = new Set();
+        while (
+            parentIndex !== null &&
+            parentIndex !== undefined &&
+            this.blocks &&
+            this.blocks.blockList &&
+            this.blocks.blockList[parentIndex] &&
+            !visited.has(parentIndex)
+        ) {
+            visited.add(parentIndex);
+            const parent = this.blocks.blockList[parentIndex];
+            if (parent.name !== "hidden" && parent.name !== "hiddennoflow") {
+                return parentIndex;
+            }
+            parentIndex =
+                Array.isArray(parent.connections) && parent.connections.length > 0
+                    ? parent.connections[0]
+                    : null;
+        }
+        return null;
+    }
+
+    /**
+     * Finds the first visible direct child of this block.
+     * @private
+     * @returns {number|null}
+     */
+    _getKeyboardChildIndex() {
+        if (!Array.isArray(this.connections) || !this.blocks || !this.blocks.blockList) {
+            return null;
+        }
+
+        const findVisibleChild = (blockIndex, visited) => {
+            if (
+                blockIndex === null ||
+                blockIndex === undefined ||
+                visited.has(blockIndex) ||
+                !this.blocks.blockList[blockIndex]
+            ) {
+                return null;
+            }
+
+            visited.add(blockIndex);
+            const block = this.blocks.blockList[blockIndex];
+            if (block.name !== "hidden" && block.name !== "hiddennoflow") {
+                return blockIndex;
+            }
+            if (!Array.isArray(block.connections)) {
+                return null;
+            }
+            for (let i = 1; i < block.connections.length; i++) {
+                const childIndex = findVisibleChild(block.connections[i], visited);
+                if (childIndex !== null) {
+                    return childIndex;
+                }
+            }
+            return null;
+        };
+
+        for (let i = 1; i < this.connections.length; i++) {
+            const childIndex = findVisibleChild(this.connections[i], new Set());
+            if (
+                childIndex === null ||
+                childIndex === undefined ||
+                !this.blocks.blockList[childIndex]
+            ) {
+                continue;
+            }
+            return childIndex;
+        }
+
+        return null;
+    }
+
+    /**
+     * Finds a previous or next direct sibling relative to this block.
+     * @param {"previous"|"next"} direction
+     * @private
+     * @returns {number|null}
+     */
+    _getKeyboardSiblingIndex(direction) {
+        const parentIndex = this._getKeyboardParentIndex();
+        if (
+            parentIndex === null ||
+            !this.blocks ||
+            !Array.isArray(this.blocks.blockList) ||
+            !this.blocks.blockList[parentIndex]
+        ) {
+            return null;
+        }
+
+        const parent = this.blocks.blockList[parentIndex];
+        if (!Array.isArray(parent.connections)) {
+            return null;
+        }
+
+        const siblings = [];
+        for (let i = 1; i < parent.connections.length; i++) {
+            const siblingIndex = parent.connections[i];
+            if (
+                siblingIndex === null ||
+                siblingIndex === undefined ||
+                !this.blocks.blockList[siblingIndex]
+            ) {
+                continue;
+            }
+
+            const sibling = this.blocks.blockList[siblingIndex];
+            if (sibling.name !== "hidden" && sibling.name !== "hiddennoflow") {
+                siblings.push(siblingIndex);
+            }
+        }
+
+        const currentPosition = siblings.indexOf(this.blockIndex);
+        if (currentPosition === -1) {
+            return null;
+        }
+
+        const offset = direction === "previous" ? -1 : 1;
+        const siblingIndex = siblings[currentPosition + offset];
+        return siblingIndex === undefined ? null : siblingIndex;
+    }
+
+    /**
+     * Moves keyboard focus through the block structure and announces the destination.
+     * DOM-element neighbors remain a fallback for detached blocks and existing projects.
+     * @param {"parent"|"child"|"previous"|"next"} direction
+     * @param {HTMLElement} element
+     * @private
+     * @returns {void}
+     */
+    _navigateKeyboardStructure(direction, element) {
+        let targetIndex = null;
+        if (direction === "parent") {
+            targetIndex = this._getKeyboardParentIndex();
+        } else if (direction === "child") {
+            targetIndex = this._getKeyboardChildIndex();
+        } else {
+            targetIndex = this._getKeyboardSiblingIndex(direction);
+        }
+
+        let targetElement = null;
+        if (targetIndex !== null) {
+            targetElement = document.getElementById("accessible-block-" + targetIndex);
+        }
+
+        if (!targetElement) {
+            const neighbor =
+                direction === "parent" || direction === "previous"
+                    ? element.previousElementSibling
+                    : element.nextElementSibling;
+            if (neighbor && typeof neighbor.focus === "function") {
+                targetElement = neighbor;
+            }
+        }
+
+        if (targetElement && typeof targetElement.focus === "function") {
+            targetElement.focus();
+            const targetLabel =
+                targetIndex !== null && this.blocks && this.blocks.blockList[targetIndex]
+                    ? this.blocks.blockList[targetIndex].getAccessibleLabel()
+                    : targetElement.getAttribute("aria-label");
+            if (targetLabel) {
+                const labels = {
+                    parent: _("Parent: %s"),
+                    child: _("Child: %s"),
+                    previous: _("Previous sibling: %s"),
+                    next: _("Next sibling: %s")
+                };
+                this._announceScreenReader(_formatMessage(labels[direction], targetLabel), {
+                    interrupt: true
+                });
+            }
+            return;
+        }
+
+        const boundaries = {
+            parent: _("No parent block."),
+            child: _("No child block."),
+            previous: _("No previous sibling."),
+            next: _("No next sibling.")
+        };
+        this._announceScreenReader(boundaries[direction], { interrupt: true });
+    }
+
+    /**
      * Formats a keyboard drop target into a whole-sentence screen-reader label.
      * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean }} target
      * @private
@@ -6032,18 +6228,18 @@ class Block {
                 event.preventDefault();
                 event.stopPropagation();
                 this._startKeyboardMove();
-            } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+            } else if (event.key === "ArrowDown") {
                 event.preventDefault();
-                const next = el.nextElementSibling;
-                if (next && typeof next.focus === "function") {
-                    next.focus();
-                }
-            } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                this._navigateKeyboardStructure("child", el);
+            } else if (event.key === "ArrowRight") {
                 event.preventDefault();
-                const prev = el.previousElementSibling;
-                if (prev && typeof prev.focus === "function") {
-                    prev.focus();
-                }
+                this._navigateKeyboardStructure("next", el);
+            } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                this._navigateKeyboardStructure("parent", el);
+            } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                this._navigateKeyboardStructure("previous", el);
             }
         });
 

@@ -3674,6 +3674,93 @@ describe("Block Foundation", () => {
             expect(focusSpy).toHaveBeenCalled();
         });
 
+        it("arrow keys navigate parent, child, previous sibling, and next sibling", () => {
+            const parent = new Block(
+                { name: "repeat", staticLabels: ["repeat"], image: "repeat.svg", docks: [] },
+                testBlocks
+            );
+            parent.blockIndex = 1;
+            parent.connections = [null, 3, 0, 4];
+
+            block.connections = [1, 2];
+
+            const child = new Block(
+                { name: "forward", staticLabels: ["forward"], image: "forward.svg", docks: [] },
+                testBlocks
+            );
+            child.blockIndex = 2;
+            child.connections = [0];
+
+            const previousSibling = new Block(
+                { name: "right", staticLabels: ["right"], image: "right.svg", docks: [] },
+                testBlocks
+            );
+            previousSibling.blockIndex = 3;
+            previousSibling.connections = [1];
+
+            const nextSibling = new Block(
+                { name: "left", staticLabels: ["left"], image: "left.svg", docks: [] },
+                testBlocks
+            );
+            nextSibling.blockIndex = 4;
+            nextSibling.connections = [1];
+
+            testBlocks.blockList = [block, parent, child, previousSibling, nextSibling];
+            global.announceToScreenReader = jest.fn();
+            try {
+                const el = block._setupAccessibleElement();
+                const press = key =>
+                    el.dispatchEvent(
+                        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+                    );
+
+                const parentEl = parent._setupAccessibleElement();
+                const childEl = child._setupAccessibleElement();
+                const previousSiblingEl = previousSibling._setupAccessibleElement();
+                const nextSiblingEl = nextSibling._setupAccessibleElement();
+
+                press("ArrowUp");
+                expect(document.activeElement).toBe(parentEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Parent: repeat block",
+                    { interrupt: true }
+                );
+
+                parentEl.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+                );
+                // Return to the current block before testing child navigation.
+                el.focus();
+                press("ArrowDown");
+                expect(document.activeElement).toBe(childEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Child: forward block",
+                    { interrupt: true }
+                );
+
+                childEl.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
+                );
+                el.focus();
+                press("ArrowRight");
+                expect(document.activeElement).toBe(nextSiblingEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Next sibling: left block",
+                    { interrupt: true }
+                );
+
+                el.focus();
+                press("ArrowLeft");
+                expect(document.activeElement).toBe(previousSiblingEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Previous sibling: right block",
+                    { interrupt: true }
+                );
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
         it("_removeAccessibleElement removes the element from DOM", () => {
             block._setupAccessibleElement();
             expect(document.getElementById("accessible-block-0")).not.toBeNull();
