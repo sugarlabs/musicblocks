@@ -3891,6 +3891,42 @@ describe("PhraseMaker Widget", () => {
                     sortRows("my tuning", rows, { getCustomFrequency: note => hertz[note] })
                 ).toEqual(["fa4", "mi♭4", "mi4"]);
             });
+
+            test("every note of a custom C D E F G tuning keeps its own row", () => {
+                const {
+                    addTemperamentToDictionary,
+                    deleteTemperamentFromList,
+                    isCustomTemperament,
+                    updateTemperaments
+                } = jest.requireActual("../../utils/musicutils");
+                // Just intonation from C4: 1, 9/8, 5/4, 4/3, 3/2. Read through the 12-EDO
+                // lookup, this table gives E4 and F4 the same frequency.
+                const table = { pitchNumber: 5, octaveRatio: 2 };
+                const ratios = { C: 1, D: 9 / 8, E: 5 / 4, F: 4 / 3, G: 3 / 2 };
+                Object.keys(ratios).forEach((name, i) => {
+                    table[i] = [ratios[name], name, 4];
+                });
+                addTemperamentToDictionary("just C to G", table);
+                updateTemperaments();
+                phraseMaker._deps.isCustomTemperament = isCustomTemperament;
+                const rows = [
+                    ["do", 4, "C4"],
+                    ["re", 4, "D4"],
+                    ["mi", 4, "E4"],
+                    ["fa", 4, "F4"],
+                    ["sol", 4, "G4"]
+                ];
+                try {
+                    expect(
+                        sortRows("just C to G", rows, {
+                            getCustomFrequency: note => 261.63 * ratios[note[0]]
+                        })
+                    ).toEqual(["sol4", "fa4", "mi4", "re4", "do4"]);
+                } finally {
+                    deleteTemperamentFromList("just C to G");
+                    updateTemperaments();
+                }
+            });
         });
 
         test("_sort preserves array rowArgs for 2-arg graphics rows while converting scalar args", () => {
