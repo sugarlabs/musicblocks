@@ -263,7 +263,8 @@ class OfflineCommitManager {
             actualRepoName,
             pendingCreation.description || "",
             pendingCreation.tags || [],
-            realKey
+            realKey,
+            pendingCreation.repoName
         );
 
         // Clear the pending creation flag

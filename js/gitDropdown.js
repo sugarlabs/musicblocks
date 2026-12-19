@@ -513,6 +513,7 @@ class GitDropdownUI {
 
     async _doCreate(repoName, displayName, description) {
         const projectData = this._getProjectData();
+        if (projectData === null) return false;
         const projectId = this._getProjectGitData()?.projectId;
         const fullDesc = description || `${displayName} — a Music Blocks project`;
 
@@ -775,6 +776,7 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
+        if (projectData === null) return false;
         const projectId = this._getProjectGitData()?.projectId;
         const thumbnail = this._getThumbnail();
 
@@ -1824,11 +1826,13 @@ class GitDropdownUI {
         const projectId = this._getProjectGitData()?.projectId;
         const repoName = this._getRepoName();
         const isRestoreTarget = () => {
-            if (!this._isOpenProject(projectId)) return false;
-            const current = this._getRepoName();
+            const live = this._getProjectGitData();
+            if (live?.projectId !== projectId) return false;
+            const current = live ? live.repoName : this._getRepoName();
             const confirmation = this._confirmedRepo;
             return (
                 current === repoName ||
+                (repoName && current && live?.confirmedFrom === repoName) ||
                 (confirmation &&
                     confirmation.projectId === projectId &&
                     confirmation.from === repoName &&
@@ -2238,6 +2242,11 @@ class GitDropdownUI {
     }
 
     _getProjectData() {
+        const blocks = this.activity.blocks;
+        if (blocks?.isLoading?.() || blocks?.hasAbandonedBlocks?.()) {
+            this._showToast(_("Could not save your project. Please try again."), "error");
+            return null;
+        }
         try {
             const data = this.activity.prepareExport();
             return data ? JSON.parse(data) : [];

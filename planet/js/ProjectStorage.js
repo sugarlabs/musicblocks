@@ -209,7 +209,7 @@ class ProjectStorage {
      * Also stores description, tags, and the ownership key so Time Travel
      * can be restored when switching between projects.
      */
-    async addGitRepoData(id, repoName, description, tags, hashedKey) {
+    async addGitRepoData(id, repoName, description, tags, hashedKey, confirmedFrom) {
         // Guard: auto-initialise the project slot if it doesn't exist yet.
         // This can happen when a brand-new project clicks "Save a spot" while
         // offline before the project has been persisted to ProjectStorage.
@@ -226,12 +226,23 @@ class ProjectStorage {
                 DateLastModified: Date.now()
             };
         }
-        this.data.Projects[id].GitRepoData = {
+        const project = this.data.Projects[id];
+        const gitData = {
             repoName,
             description: description || "",
             tags: tags || [],
             hashedKey: hashedKey || ""
         };
+        // Publish the rename with the live slug, before save() yields to a restore.
+        // Only in-flight restores need it, so keep it out of the stored project.
+        if (
+            confirmedFrom &&
+            confirmedFrom === project.GitRepoData?.repoName &&
+            confirmedFrom !== repoName
+        ) {
+            Object.defineProperty(gitData, "confirmedFrom", { value: confirmedFrom });
+        }
+        project.GitRepoData = gitData;
         await this.save();
     }
 

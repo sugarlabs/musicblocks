@@ -361,7 +361,7 @@ describe("OfflineCommitManager", () => {
             server.addProject.mockImplementation((payloadStr, cb) => {
                 cb({
                     success: true,
-                    repository: "Offline-Song-abcdef12",
+                    repository: "confirmed-song",
                     key: "real-secret-key-123"
                 });
             });
@@ -386,10 +386,11 @@ describe("OfflineCommitManager", () => {
             expect(server.editProject).toHaveBeenCalledTimes(2);
             expect(storage.addGitRepoData).toHaveBeenCalledWith(
                 "p_off",
-                "Offline-Song-abcdef12",
+                "confirmed-song",
                 "Offline draft",
                 ["folk"],
-                "real-secret-key-123"
+                "real-secret-key-123",
+                "Offline-Song-abcdef12"
             );
             expect(storage.clearPendingRepoCreation).toHaveBeenCalledWith("p_off");
 
@@ -399,7 +400,7 @@ describe("OfflineCommitManager", () => {
                     confirmedFrom: "Offline-Song-abcdef12",
                     type: "MB_GIT_STATE",
                     projectId: "p_off",
-                    repoName: "Offline-Song-abcdef12",
+                    repoName: "confirmed-song",
                     hashedKey: "real-secret-key-123"
                 },
                 "*"

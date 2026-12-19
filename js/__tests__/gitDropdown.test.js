@@ -553,6 +553,44 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     describe("Save a Moment (_doCommit)", () => {
+        test.each([false, true])(
+            "refuses an abandoned workspace before export (offline: %s)",
+            async offline => {
+                mockActivity.blocks.hasAbandonedBlocks = () => true;
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(offline);
+                const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+                const draft = jest.spyOn(gitDropdown, "_saveOfflineDraft").mockResolvedValue(true);
+                const saved = await gitDropdown._doCommit("my-repo", "my-key", "Partial");
+                expect(saved).toBe(false);
+                expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+                expect(global.fetch).not.toHaveBeenCalled();
+                expect(draft).not.toHaveBeenCalled();
+                expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+            }
+        );
+
+        test("only allows a snapshot once loading finishes", async () => {
+            mockActivity.blocks.isLoading = jest
+                .fn()
+                .mockReturnValueOnce(true)
+                .mockReturnValue(false);
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            const draft = jest.spyOn(gitDropdown, "_saveOfflineDraft").mockResolvedValue(true);
+
+            expect(await gitDropdown._doCommit("my-repo", "my-key", "Partial")).toBe(false);
+            expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+            expect(await gitDropdown._doCommit("my-repo", "my-key", "Complete")).toBe(true);
+            expect(draft).toHaveBeenCalledTimes(1);
+        });
+
+        test("cannot start tracking with an abandoned workspace", async () => {
+            mockActivity.blocks.hasAbandonedBlocks = () => true;
+            await gitDropdown._doCreate("my-repo", "Song", "");
+            expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+            expect(mockActivity.saveLocally).not.toHaveBeenCalled();
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
+
         test("commits to backend online and updates session hashes", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 
@@ -1597,6 +1635,38 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBeNull();
         });
 
+        test("records the restored draft before the confirmation message arrives", async () => {
+            useProject(guitar);
+            localStorage.setItem("mbGitRepoName", guitar.repoName);
+            localStorage.setItem("mbGitCurrentSha:guitar", "previous");
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(92);
+            const restoring = gitDropdown._restoreCommit({ draftId: "draft", projectData: [] });
+            useProject({ ...guitar, repoName: "confirmed", confirmedFrom: guitar.repoName });
+            global.pubsub.emit("finishedLoading", { token: 92 });
+            await restoring;
+
+            expect(localStorage.getItem("mbGitCurrentDraftId:guitar")).toBe("draft");
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash:guitar")).not.toBeNull();
+            expect(toast).toHaveBeenCalledWith(expect.any(String), "success");
+
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: {
+                        type: "MB_GIT_STATE",
+                        projectId: guitar.projectId,
+                        confirmedFrom: guitar.repoName,
+                        repoName: "confirmed"
+                    },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            expect(localStorage.getItem("mbGitCurrentDraftId:guitar")).toBe("draft");
+            expect(toast.mock.calls.filter(([, type]) => type === "success")).toHaveLength(1);
+        });
+
         test("keeps a loading draft when its offline repository is confirmed", async () => {
             useProject(guitar);
             localStorage.setItem("mbGitRepoName", guitar.repoName);
@@ -1680,7 +1750,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
             mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(9);
             const restoring = gitDropdown._restoreCommit({ sha: "old", projectData: [] });
-            useProject(copy);
+            useProject({ ...copy, repoName: guitar.repoName });
             global.pubsub.emit("loadFailed", { token: 9, error: new Error("failed") });
             await restoring;
 
@@ -1695,7 +1765,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 message: "Riff",
                 projectData: [[0, "start", 0, 0, [null, null, null]]]
             });
-            useProject(copy);
+            useProject({ ...copy, repoName: guitar.repoName });
             localStorage.setItem("mbGitLastSavedHash:copy", "original");
             global.pubsub.emit("finishedLoading", { token: 9 });
             await restoring;

@@ -219,6 +219,33 @@ describe("PlanetInterface", () => {
 
         afterEach(() => localStorage.clear());
 
+        test("exposes the confirmed slug and its previous name together before persistence finishes", async () => {
+            const ProjectStorage = require("../../planet/js/ProjectStorage");
+            const storage = new ProjectStorage({});
+            storage.data = { Projects: { guitar: { GitRepoData: { repoName: "pending" } } } };
+            storage.getCurrentProjectID = () => "guitar";
+            let finish;
+            storage.save = () =>
+                new Promise(resolve => {
+                    finish = resolve;
+                });
+            planetInterface.planet = { ProjectStorage: storage };
+            const saving = storage.addGitRepoData("guitar", "confirmed", "", [], "key", "pending");
+            expect(planetInterface.getCurrentGitRepoData()).toMatchObject({
+                projectId: "guitar",
+                repoName: "confirmed",
+                confirmedFrom: "pending"
+            });
+            expect(JSON.stringify(storage.data)).not.toContain("confirmedFrom");
+            finish();
+            await saving;
+            storage.save = jest.fn();
+            await storage.addGitRepoData("guitar", "other", "", [], "key");
+            expect(planetInterface.getCurrentGitRepoData().confirmedFrom).toBeUndefined();
+            await storage.addGitRepoData("guitar", "new", "", [], "key", "pending");
+            expect(planetInterface.getCurrentGitRepoData().confirmedFrom).toBeUndefined();
+        });
+
         test("returns the repo linked to the current project", () => {
             useProjects("guitar", {
                 guitar: {

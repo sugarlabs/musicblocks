@@ -607,6 +607,7 @@ class PlanetInterface {
             return {
                 projectId,
                 repoName,
+                confirmedFrom: gitData?.confirmedFrom,
                 hashedKey: repoName
                     ? gitData.hashedKey || localStorage.getItem("mb_git_key_" + repoName) || ""
                     : "",

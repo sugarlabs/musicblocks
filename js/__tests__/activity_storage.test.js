@@ -125,6 +125,38 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
     });
 
     describe("saveSessionAsync", () => {
+        it("preserves both session copies when a cancelled load left blocks behind", async () => {
+            const activity = {
+                blocks: { hasAbandonedBlocks: () => true },
+                __saveLocally: jest.fn(),
+                prepareExport: jest.fn(),
+                sessionStorageManager: { saveSession: jest.fn() },
+                storage: { currentProject: "Song", SESSION_TIMESTAMPSong: "42" }
+            };
+
+            await saveSessionAsync.call(activity);
+
+            expect(activity.__saveLocally).not.toHaveBeenCalled();
+            expect(activity.prepareExport).not.toHaveBeenCalled();
+            expect(activity.sessionStorageManager.saveSession).not.toHaveBeenCalled();
+            expect(activity.storage.SESSION_TIMESTAMPSong).toBe("42");
+        });
+
+        it("lets the fallback defer an active load without exporting a partial session", async () => {
+            const activity = {
+                blocks: { isLoading: () => true, hasAbandonedBlocks: () => false },
+                __saveLocally: jest.fn(),
+                prepareExport: jest.fn(),
+                sessionStorageManager: { saveSession: jest.fn() }
+            };
+
+            await saveSessionAsync.call(activity);
+
+            expect(activity.__saveLocally).toHaveBeenCalledTimes(1);
+            expect(activity.prepareExport).not.toHaveBeenCalled();
+            expect(activity.sessionStorageManager.saveSession).not.toHaveBeenCalled();
+        });
+
         it("should call __saveLocally and save to IndexedDB", async () => {
             const mockSessionStorageManager = {
                 saveSession: jest.fn().mockResolvedValue()
