@@ -279,6 +279,7 @@ const _buildCompareRatios = ratios => {
 const _pitchCountExcludingOctave = (tw, ratios) => {
     // A generated pitch can round to powerBase. Only infer the octave for unmarked arrays.
     const n = ratios.length;
+    if (n === 0) return 0;
     const hasClosingOctave = tw.hasClosingOctave ?? (n > 1 && ratios[n - 1] === tw.powerBase);
     return hasClosingOctave ? n - 1 : n;
 };
@@ -1062,6 +1063,7 @@ const TemperamentUI = {
 
         const radius = INNER_WHEEL_RADIUS;
         const height = 2 * radius;
+        tw.tempRatios = tw.ratios.slice();
         tw.tempRatios1 = tw.ratios.slice();
 
         const wheelDiv4 = document.createElement("div");

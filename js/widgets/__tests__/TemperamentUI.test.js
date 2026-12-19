@@ -1025,6 +1025,53 @@ describe("TemperamentUI module", () => {
             }
         );
 
+        test.each([2, 57])("slider maximum leaves %i playable ratios unchanged", count => {
+            mockTW.hasClosingOctave = false;
+            mockTW.pitchNumber = count;
+            const ratios = Array.from({ length: count }, (_, i) => Math.pow(2, i / count));
+            mockTW.tempRatios1 = ratios.slice();
+            const event = {
+                target: { parentNode: { id: "wheelnav-wheelDiv3-title-" + (count - 1) } }
+            };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [], ratios, count);
+            const slider = document.getElementById("frequencySlider");
+            slider.value = slider.max;
+            expect(Number(slider.value)).toBe(880);
+            slider.oninput();
+            expect(mockTW.tempRatios).toEqual(ratios);
+            document.getElementById("done").onclick();
+            expect(mockTW.tempRatios1).toEqual(ratios);
+        });
+
+        test("Equal then Arbitrary Done without slider input preserves the tuning", () => {
+            mockTW.hasClosingOctave = true;
+            mockTW.pitchNumber = 2;
+            const original = mockTW.ratios.slice();
+            TemperamentUI.equalEdit(mockTW);
+            TemperamentUI.arbitraryEdit(mockTW);
+            expect(mockTW.tempRatios).not.toBe(mockTW.tempRatios1);
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.tempRatios1, 2);
+            document.getElementById("done").onclick();
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.ratios).toEqual(original);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.hasClosingOctave).toBe(true);
+        });
+
+        test("an empty slider draft never gives the outer wheel a negative count", () => {
+            mockTW.hasClosingOctave = true;
+            const outer = jest
+                .spyOn(TemperamentUI, "createOuterWheel")
+                .mockImplementation(() => {});
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.ratios, 2);
+            mockTW.tempRatios = [];
+            document.getElementById("done").onclick();
+            expect(outer.mock.calls[0][2]).toBe(0);
+            outer.mockRestore();
+        });
+
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
             const spyRefresh = jest
                 .spyOn(TemperamentUI, "refreshInnerWheel")
