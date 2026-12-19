@@ -303,6 +303,46 @@ describe("SVG Class", () => {
         });
     });
 
+    describe("whole-pixel construction at every block scale", () => {
+        // Blocks only fit together if every block is a whole number of clamp rows
+        // tall; at 1.5 they used to drift half a pixel per block.
+        const build = (scale, draw) => {
+            const s = new SVG();
+            s.setScale(scale);
+            draw(s);
+            return s;
+        };
+        const span = (s, from, to) => s.docks.at(to)[1] - s.docks.at(from)[1];
+        const clamp = (scale, rows) =>
+            build(scale, s => {
+                s.setInnies([true]);
+                s.setClampSlots(0, rows);
+                s.basicClamp();
+            });
+
+        [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3].forEach(scale => {
+            it(`keeps blocks a whole number of rows tall at scale ${scale}`, () => {
+                const row = span(clamp(scale, 2), 0, -1) - span(clamp(scale, 1), 0, -1);
+                const flow = innies =>
+                    span(
+                        build(scale, s => {
+                            s.setInnies(innies);
+                            s.basicBlock();
+                        }),
+                        0,
+                        -1
+                    );
+
+                expect(Number.isInteger(row)).toBe(true);
+                expect(flow([])).toBe(row);
+                expect(flow([true])).toBe(row);
+                expect(flow([true, true])).toBe(2 * row);
+                // A clamp's inside holds one row, then its arm.
+                expect(span(clamp(scale, 1), -2, -1)).toBe(2 * row);
+            });
+        });
+    });
+
     describe("Dock Coordinate Rounding (Regression Tests)", () => {
         const BLOCKSCALES = [
             0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0
