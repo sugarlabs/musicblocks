@@ -596,7 +596,7 @@ class RhythmRulerEditing {
             const noteValues = this.Rulers[this._rulerSelected][0];
 
             const noteValue = noteValues[newCellIndex];
-            if (inputNum * noteValue > 256) {
+            if (addToUndoList && inputNum * Math.abs(noteValue) > 256) {
                 this.activity.errorMsg(_("Maximum value of 256 has been exceeded."));
                 return;
             } else {
