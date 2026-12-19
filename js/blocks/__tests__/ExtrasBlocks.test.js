@@ -649,6 +649,16 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.save.saveSVG).toHaveBeenCalledWith(activity, "test.svg");
     });
 
+    test("real SaveSVGBlock flow() sizes the background in CSS pixels at ratio 2", () => {
+        // The same 400x300 CSS canvas with a 800x600 backing store.
+        activity.canvas = { height: 600, width: 800 };
+        activity.turtleBlocksScale = 2;
+        logo.svgBackground = true;
+        logo.svgOutput = "output";
+        instances["SaveSVGBlock"].flow(["test.svg"], logo, turtle, blk);
+        expect(logo.svgOutput).toMatch(/^<rect x="0" y="0" height="300" width="400" /);
+    });
+
     test("real RecordNotationBlock flow() turns on notation recording for its mouse", () => {
         const tur = { singer: { recordingNotation: false } };
         activity.turtles.ithTurtle.mockReturnValueOnce(tur);

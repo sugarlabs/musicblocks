@@ -261,6 +261,18 @@ describe("_applyThemeFilter", () => {
         expect(bitmap.filters).toEqual([]);
         expect(bitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, activity.turtleBlocksScale);
     });
+
+    test.each([2, 1.5])("caches the full grid at device pixel ratio %p", scale => {
+        const activity = makeActivity();
+        activity.turtleBlocksScale = scale;
+        const renderer = new GridRenderer(activity);
+
+        renderer.showCartesian();
+        renderer.showPolar();
+
+        expect(activity.cartesianBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, scale);
+        expect(activity.polarBitmap.cache).toHaveBeenCalledWith(0, 0, 1200, 900, scale);
+    });
 });
 
 // ===========================================================================

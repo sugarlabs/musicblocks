@@ -2294,6 +2294,26 @@ describe("Block Foundation", () => {
             expect(mockBlocks.syncDragGroupSpatialGrid).toHaveBeenCalledTimes(1);
         });
 
+        it("moves by CSS pixels when stage coordinates are canvas pixels (ratio 2)", () => {
+            const { block, handlers } = makeEventBlock();
+            block.activity.turtleBlocksScale = 2;
+
+            // Canvas (200, 200) is CSS (100, 100); a 20 canvas-pixel drag is 10 CSS pixels.
+            handlers.mousedown({ stageX: 200, stageY: 200 });
+            handlers.pressmove({
+                stageX: 220,
+                stageY: 200,
+                nativeEvent: { preventDefault: jest.fn() }
+            });
+
+            expect(block.activity.trashcan.overTrashcan).toHaveBeenLastCalledWith(110, 100);
+
+            handlers.pressup({ stageX: 220, stageY: 200 });
+
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(0, 10, 0, true);
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(1, 10, 0, true);
+        });
+
         it("defers drag-group updates when the cached group is unavailable", () => {
             const { handlers } = makeEventBlock();
             handlers.mousedown({ stageX: 100, stageY: 100 });

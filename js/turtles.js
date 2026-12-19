@@ -1091,8 +1091,10 @@ Turtles.TurtlesView = class {
             turtlesStage.removeAllEventListeners("pressmove");
             turtlesStage.removeAllEventListeners("mousedown");
             // stageX is in canvas pixels; turtlesStage is placed in stage units.
-            const ratio = this.activity.turtleBlocksScale;
+            // Read the ratio per drag: the window may have moved to another screen.
+            let ratio = 1;
             turtlesStage.on("mousedown", event => {
+                ratio = this.activity.turtleBlocksScale || 1;
                 offset = {
                     y: event.stageY / ratio - turtlesStage.y,
                     x: event.stageX / ratio - turtlesStage.x

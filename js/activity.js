@@ -1626,8 +1626,9 @@ class Activity {
          * @returns {number} - The Y coordinate of the stage.
          */
         this.getStageY = () => {
+            // stageY is in canvas pixels, toolbarHeight in CSS pixels.
             return this.turtles.screenY2turtleY(
-                (this.stageY - this.toolbarHeight) / this.turtleBlocksScale
+                this.stageY / this.turtleBlocksScale - this.toolbarHeight
             );
         };
 

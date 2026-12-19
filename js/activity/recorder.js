@@ -139,13 +139,17 @@ const setupActivityRecorder = activityInstance => {
             let animationFrameId;
 
             const copyFrame = () => {
+                // Re-read the crop each frame: the canvas is resized when the window
+                // or its pixel density changes; scale it into the fixed recording size.
+                const ratio = canvas.width / (canvas.clientWidth || canvas.width);
+                const top = (toolbar ? toolbar.offsetHeight : 0) * ratio;
                 recordCtx.fillRect(0, 0, canvasWidth, canvasHeight);
                 recordCtx.drawImage(
                     canvas,
                     0,
-                    toolbarHeight,
-                    canvasWidth,
-                    visibleHeight,
+                    top,
+                    canvas.width,
+                    canvas.height - top,
                     0,
                     0,
                     canvasWidth,

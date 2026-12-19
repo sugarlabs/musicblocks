@@ -920,6 +920,33 @@ describe("KeyboardController", () => {
             expect(activity.blocksContainer.y).toBe(0);
         });
 
+        it("scrolls by CSS pixels at device pixel ratio 2", () => {
+            // Same 800x600 CSS canvas with a 1600x1200 backing store.
+            const activity = makeActivity({
+                turtleBlocksScale: 2,
+                canvas: { width: 1600, height: 1200 }
+            });
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_UP }));
+            expect(activity.blocksContainer.y).toBe(300);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_DOWN }));
+            expect(activity.blocksContainer.y).toBe(0);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.END }));
+            expect(activity.blocksContainer.y).toBe(-100 + 300);
+
+            const savedDisplay = disableHorizScrollIcon.style.display;
+            disableHorizScrollIcon.style.display = "block";
+            try {
+                controller.__keyPressed(makeEvent({ keyCode: 220, key: "\\" }));
+                expect(activity.blocksContainer.x).toBe(-80);
+                controller.__keyPressed(makeEvent({ keyCode: 191, key: "/" }));
+                expect(activity.blocksContainer.x).toBe(0);
+            } finally {
+                disableHorizScrollIcon.style.display = savedDisplay;
+            }
+        });
+
         it("brings all blocks home when there is no active block or palette", () => {
             const activity = makeActivity();
             const controller = createController(activity);

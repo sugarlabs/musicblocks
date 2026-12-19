@@ -160,6 +160,9 @@ class Blocks {
                 },
                 blocksContainer: deps.blocksContainer,
                 canvas: deps.canvas,
+                get turtleBlocksScale() {
+                    return deps.turtleBlocksScale;
+                },
                 refreshCanvas: () => deps.refreshCanvas(),
                 errorMsg: (msg, blk) => deps.errorMsg(msg, blk),
                 setSelectionMode: selection => deps.setSelectionMode(selection),
@@ -188,6 +191,9 @@ class Blocks {
                 },
                 blocksContainer: activity.blocksContainer,
                 canvas: activity.canvas,
+                get turtleBlocksScale() {
+                    return activity.turtleBlocksScale;
+                },
                 refreshCanvas: () => activity.refreshCanvas(),
                 errorMsg: (msg, blk) => activity.errorMsg(msg, blk),
                 setSelectionMode: selection => activity.setSelectionMode(selection),
@@ -8512,7 +8518,7 @@ class Blocks {
                             0,
                             block.width,
                             block.height,
-                            activity.turtleBlocksScale
+                            this.activity.turtleBlocksScale || 1
                         );
                     }
 
