@@ -1128,7 +1128,14 @@ class ProjectManager {
                         }
                         break;
                     case "print":
-                        if (myBlock.isLyric === true) args = { isLyric: true };
+                        if (myBlock.isLyric === true) {
+                            args = {
+                                isLyric: true,
+                                lyricNumber: myBlock.lyricNumber,
+                                lyricSyllabic: myBlock.lyricSyllabic,
+                                lyricAddedHyphen: myBlock.lyricAddedHyphen
+                            };
+                        }
                         break;
                     case "newnote":
                         args = { collapsed: myBlock.collapsed };

@@ -864,9 +864,15 @@ class MusicXMLExporter {
             this.add("</notations>");
         }
         // A chord shares one set of verses, written on its first pitch.
-        if (!isChordNote && obj[MXML_LYRICS]) {
-            obj[MXML_LYRICS].forEach((text, index) => {
-                this.add(`<lyric number="${index + 1}"><text>${_escapeWords(text)}</text></lyric>`);
+        if (!isChordNote && !isRest && !part.isPercussion && obj[MXML_LYRICS]) {
+            obj[MXML_LYRICS].forEach((lyric, index) => {
+                const number = _escapeWords(lyric.number ?? index + 1).replace(/"/g, "&quot;");
+                const syllabic = ["single", "begin", "middle", "end"].includes(lyric.syllabic)
+                    ? `<syllabic>${lyric.syllabic}</syllabic>`
+                    : "";
+                this.add(
+                    `<lyric number="${number}">${syllabic}<text>${_escapeWords(lyric.text ?? lyric)}</text></lyric>`
+                );
             });
         }
         this.indent--;

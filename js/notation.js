@@ -52,6 +52,7 @@ class Notation {
         this._notationDrumStaging = {};
         // _markup is used to aggregate markup for individual notes
         this._markup = {};
+        this._pendingLyrics = new Map();
         // _pickup is used to manage the specification of a pickup
         this._pickupPOW2 = {};
         this._pickupPoint = {};
@@ -68,6 +69,7 @@ class Notation {
      */
     set notationStaging(notationStaging) {
         this._notationStaging = notationStaging;
+        this._pendingLyrics.clear();
     }
 
     /**
@@ -141,7 +143,7 @@ class Notation {
      *     before its last, which carries its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false, noteBlock) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -160,6 +162,13 @@ class Notation {
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null
         ];
+        const pending = this._pendingLyrics.get(turtle);
+        if (noteBlock !== undefined && pending?.has(noteBlock)) {
+            const lyrics = pending.get(noteBlock);
+            pending.delete(noteBlock);
+            if (pending.size === 0) this._pendingLyrics.delete(turtle);
+            if (note.some(pitch => pitch !== "R")) entry[8] = lyrics;
+        }
         this._notationStaging[turtle].push(entry);
 
         // If an identifiable drum is specified, add the drum.
@@ -195,10 +204,6 @@ class Notation {
                     if (typeof markup === "number") {
                         // Hertz block
                         this._notationMarkup(turtle, toFixed2(markup), false);
-                    } else if (typeof markup.lyric === "string") {
-                        // Keep verses on the note, separate from text directions.
-                        if (!entry[8]) entry[8] = [];
-                        entry[8].push(markup.lyric);
                     } else if (markup.length > 0) {
                         // Print block
                         this._notationMarkup(turtle, markup, true);
@@ -223,6 +228,14 @@ class Notation {
         } else {
             this._markup[turtle] = [arg];
         }
+    }
+
+    /** Queue an imported lyric for its owning note block, not the next staged note. */
+    queueLyric(turtle, noteBlock, lyric) {
+        if (!this._pendingLyrics.has(turtle)) this._pendingLyrics.set(turtle, new Map());
+        const pending = this._pendingLyrics.get(turtle);
+        if (!pending.has(noteBlock)) pending.set(noteBlock, []);
+        pending.get(noteBlock).push(lyric);
     }
 
     /**

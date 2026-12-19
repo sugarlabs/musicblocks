@@ -763,7 +763,7 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
 
         instances.PrintBlock.flow(["Hello"], logo, 0, "blk2");
         instances.PrintBlock.flow(["Play slowly"], logo, 0, "instruction");
-        logo.notation.doUpdateNotation(["C4"], 4, 0, false, []);
+        logo.notation.doUpdateNotation(["C4"], 4, 0, false, [], false, 1);
         logo.notation.doUpdateNotation(["D4"], 4, 0, false, []);
 
         const doc = new DOMParser().parseFromString(saveMxmlOutput(logo), "application/xml");

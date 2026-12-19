@@ -1476,6 +1476,16 @@ describe("saveMxmlOutput notation markers", () => {
         expect(doc.querySelectorAll("lyric")).toHaveLength(2);
     });
 
+    it("preserves sparse verse numbers and syllabic metadata without writing rest lyrics", () => {
+        const lyric = { number: "2", text: "twin", syllabic: "begin" };
+        const pitched = [["C4"], 4, 0, null, null, false, false, null, [lyric]];
+        const rest = [["R"], 4, 0, null, null, false, false, null, [lyric]];
+        const doc = parseScore(exportVoice([pitched, rest]));
+        expect(doc.querySelectorAll("lyric")).toHaveLength(1);
+        expect(doc.querySelector('lyric[number="2"] syllabic').textContent).toBe("begin");
+        expect(doc.querySelector('lyric[number="2"] text').textContent).toBe("twin");
+    });
+
     it("keeps a lyric on the pitched note in a voice that mixes notes and drums", () => {
         // A pitched note that is also a snare hit, with a verse, followed by a plain drum hit.
         const pitched = [["C4"], 4, 0, null, null, false, false, ["snare drum"], ["Hello"]];

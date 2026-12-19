@@ -3533,7 +3533,10 @@ describe("Blocks Foundation", () => {
                 return blocks;
             };
 
-            const lyric = ["print", { isLyric: true }];
+            const lyric = [
+                "print",
+                { isLyric: true, lyricNumber: "2", lyricSyllabic: "begin", lyricAddedHyphen: true }
+            ];
             mockActivity.blocks = load([
                 [0, lyric, 0, 0, [null, null, 1]],
                 [1, "print", 0, 0, [0, null, null]]
