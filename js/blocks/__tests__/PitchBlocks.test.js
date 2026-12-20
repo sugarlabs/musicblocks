@@ -376,6 +376,18 @@ describe("setupPitchBlocks", () => {
     describe("Invert Blocks", () => {
         const { Logo } = require("../../logo");
 
+        it("unwinds distinct Invert blocks sharing an exit in one visit", () => {
+            const outer = Logo.constructListenerName("pitchinvert", 10, 0);
+            const inner = Logo.constructListenerName("pitchinvert", 11, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
         it.each([
             ["invert", "even", 0, "inner"],
             ["invert2", "odd", 1, "inner"],
@@ -411,15 +423,27 @@ describe("setupPitchBlocks", () => {
                     ["mi", 5, mode]
                 ]);
 
+                const signals = owner.endOfClampSignals[20];
+                const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
                 const [exit, remaining] = first === "inner" ? [inner, outer] : [outer, inner];
                 const retained = first === "inner" ? ["sol", 4, mode] : ["mi", 5, mode];
-                logo.stage.dispatchEvent(new Event(exit));
+                if (first === "inner") {
+                    Logo.dispatchClampSignals(signals, stage);
+                    expect(signals).toEqual([outer]);
+                } else {
+                    stage.dispatchEvent(outer);
+                }
                 expect(Object.keys(owner.listeners)).toEqual([remaining]);
                 expect(singer.invertList).toEqual([retained]);
-                logo.stage.dispatchEvent(new Event(exit));
+                stage.dispatchEvent(exit);
                 expect(singer.invertList).toEqual([retained]);
 
-                logo.stage.dispatchEvent(new Event(remaining));
+                if (first === "inner") {
+                    Logo.dispatchClampSignals(signals, stage);
+                    expect(signals).toEqual([]);
+                } else {
+                    stage.dispatchEvent(inner);
+                }
                 expect(owner.listeners).toEqual({});
                 expect(singer.invertList).toEqual([]);
             }
