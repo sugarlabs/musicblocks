@@ -2699,6 +2699,35 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     });
 
+    test("counts a Milliseconds note as the note value it lasts at the current tempo", () => {
+        const previousPosition = global.getMeasurePosition;
+        const previousSum = global.rationalSum;
+        global.getMeasurePosition = require("../utils/musicutils-rhythm").getMeasurePosition;
+        global.rationalSum = require("../utils/utils-logic").rationalSum;
+        global.TONEBPM = 240;
+        const play = (blk, milliseconds) => {
+            Singer.RhythmActions.playNote(milliseconds, "osctime", 0, blk);
+            seedNoteBlock(singer, blk);
+            const listener = activityMock.logo.setTurtleListener.mock.calls.at(-1)[2];
+            listener();
+        };
+        const wholeNotesPlayed = () => singer.notesPlayed[0] / singer.notesPlayed[1];
+
+        try {
+            // 500 ms is a quarter note at 120 bpm.
+            play("note1", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(1 / 4);
+
+            // and an eighth note at 60 bpm.
+            singer.bpm = [60];
+            play("note2", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(3 / 8);
+        } finally {
+            global.getMeasurePosition = previousPosition;
+            global.rationalSum = previousSum;
+        }
+    });
+
     test("a muted mouse keeps time and its Status but sends nothing to the synth", () => {
         const play = (blk, mute, drums = []) => {
             turtleMock.muted = mute;

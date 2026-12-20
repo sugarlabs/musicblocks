@@ -2268,6 +2268,10 @@ class Singer {
             return;
         }
 
+        // A Milliseconds block's noteValue is a time, so it counts as the note value it
+        // lasts at this tempo. Ties and swing change noteBeatValue below; the count doesn't.
+        const countedNoteValue = noteBeatValue;
+
         let vibratoValue = 0;
         let partials = [];
         const neighborArgNote1 = [];
@@ -2940,7 +2944,7 @@ class Singer {
                 if (tur.singer.inNoteBlock.length === tur.singer.whichNoteToCount) {
                     const [notesPlayed, notesPlayedErr] = rationalSum(tur.singer.notesPlayed, [
                         1,
-                        noteValue
+                        countedNoteValue
                     ]);
                     if (notesPlayedErr) {
                         activity.errorMsg(notesPlayedErr);
