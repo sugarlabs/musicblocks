@@ -65,12 +65,22 @@ const _applyAbcPlus16Clefs = (tunebook, rawAbcData) => {
         }
         const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
         let clefMatch;
+        let matchedClef = false;
         while ((clefMatch = clefRe.exec(searchText)) !== null) {
+            matchedClef = true;
             decls.push({
                 pos: fieldPos,
                 voiceId,
                 baseType: clefMatch[1].toLowerCase(),
                 plus16: clefMatch[2] === "+16"
+            });
+        }
+        if (voiceId !== null && !matchedClef) {
+            decls.push({
+                pos: fieldPos,
+                voiceId,
+                baseType: null,
+                plus16: false
             });
         }
     }
@@ -99,12 +109,14 @@ const _applyAbcPlus16Clefs = (tunebook, rawAbcData) => {
         const seenVoices = [];
         const applyDecl = (decl, fallbackStaff) => {
             if (decl.voiceId !== null) {
-                activeByVoice.set(decl.voiceId, decl);
                 if (!seenVoices.includes(decl.voiceId)) {
                     seenVoices.push(decl.voiceId);
                 }
                 const mappedStaff = seenVoices.indexOf(decl.voiceId);
-                activeByStaff.set(mappedStaff, decl);
+                if (decl.baseType !== null) {
+                    activeByVoice.set(decl.voiceId, decl);
+                    activeByStaff.set(mappedStaff, decl);
+                }
             } else {
                 activeByStaff.set(fallbackStaff, decl);
             }

@@ -4298,6 +4298,32 @@ describe("_setupFileHandlers inner callbacks", () => {
             expect(
                 await runRawAbcImport("X:1\nL:1/4\nK:C clef=treble+16\nC|\nX:2\nL:1/4\nK:C\nC|\n")
             ).toEqual([[["C", 6]], [["C", 4]]]);
+
+            // 4. First voice without an explicit clef stays at octave 4; V:2 +16 shifts only V:2
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1\nV:2 clef=treble+16\nK:C\n[V:1] C|\n[V:2] D|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 4],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 5. Bare [V:1] in the body keeps V:1's header +16 shift across lines
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1 clef=treble+16\nV:2\nK:C\n[V:1] C|\n[V:2] D|\n[V:1] E|\n[V:2] F|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 6],
+                    ["E", 6],
+                    ["D", 4],
+                    ["F", 4]
+                ]
+            ]);
         } finally {
             global.ABCJS = origABCJS;
         }
