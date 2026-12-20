@@ -1502,6 +1502,42 @@ describe("Logo setDispatchBlock", () => {
         expect(dispatched).toEqual([innerSynthVol, outerVol]);
         expect(signals).toEqual([]);
     });
+
+    test("dispatchClampSignals keeps outer volume pending while a distinct clamp and inner volume exit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const distinctClamp = Logo.constructListenerName("synthvolume", 6, 0);
+        const signals = [outerVol, innerVol, distinctClamp];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([distinctClamp, innerVol]);
+        expect(signals).toEqual([outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([distinctClamp, innerVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
+
+    test("dispatchClampSignals preserves outer distinct clamp behind a recursive volume exit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const distinctClamp = Logo.constructListenerName("synthvolume", 6, 0);
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const signals = [distinctClamp, outerVol, innerVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol]);
+        expect(signals).toEqual([distinctClamp, outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol, outerVol, distinctClamp]);
+        expect(signals).toEqual([]);
+    });
 });
 
 // ─── Logo synth lifecycle ─────────────────────────────────────────────────────
