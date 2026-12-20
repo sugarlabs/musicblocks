@@ -57,10 +57,12 @@ function makeDom() {
 
 function makeTurtles() {
     const doShowImage = jest.fn();
-    const turtle = { doShowImage };
+    const doShowVideoFrame = jest.fn();
+    const turtle = { doShowImage, doShowVideoFrame };
     return {
         turtles: { getTurtle: jest.fn(() => turtle) },
-        doShowImage
+        doShowImage,
+        doShowVideoFrame
     };
 }
 
@@ -298,21 +300,41 @@ describe("doUseCamera", () => {
             tick = callback;
             return 42;
         });
-        const first = { doShowImage: jest.fn() };
-        const second = { doShowImage: jest.fn() };
+        const first = { doShowVideoFrame: jest.fn() };
+        const second = { doShowVideoFrame: jest.fn() };
         const turtles = { getTurtle: jest.fn(name => (name === "first" ? first : second)) };
 
         doUseCamera([10], turtles, "first", true, null, setCameraID, errorMsg);
         await Promise.resolve();
         dom.video.fireCanplay();
         tick();
-        expect(first.doShowImage).toHaveBeenCalledTimes(1);
+        expect(first.doShowVideoFrame).toHaveBeenCalledTimes(1);
 
         doUseCamera([20], turtles, "second", true, null, setCameraID, errorMsg);
         tick();
-        expect(first.doShowImage).toHaveBeenCalledTimes(1);
-        expect(second.doShowImage).toHaveBeenCalledWith(20, "data:image/png;base64,FAKE");
+        expect(first.doShowVideoFrame).toHaveBeenCalledTimes(1);
+        expect(second.doShowVideoFrame).toHaveBeenCalledWith(20, dom.video, 320, 240);
         expect(window.setInterval).toHaveBeenCalledTimes(1);
+    });
+
+    test("Video frames never encode a data URL or go through doShowImage (#7868)", async () => {
+        let tick;
+        window.setInterval.mockImplementation(callback => {
+            tick = callback;
+            return 42;
+        });
+
+        doUseCamera([100], turtlesCtx.turtles, "t", true, null, setCameraID, errorMsg);
+        await Promise.resolve();
+        dom.video.fireCanplay();
+        for (let i = 0; i < 50; i++) {
+            tick();
+        }
+
+        expect(turtlesCtx.doShowVideoFrame).toHaveBeenCalledTimes(50);
+        expect(turtlesCtx.doShowVideoFrame).toHaveBeenLastCalledWith(100, dom.video, 320, 240);
+        expect(turtlesCtx.doShowImage).not.toHaveBeenCalled();
+        expect(dom.canvas.toDataURL).not.toHaveBeenCalled();
     });
 
     test("browser without getUserMedia support reports an error and does not throw", () => {
@@ -438,13 +460,13 @@ describe("doStopVideoCam", () => {
                 value: { getUserMedia: jest.fn(() => Promise.resolve(stream)) }
             });
             CameraManager.reset();
-            const { turtles, doShowImage } = makeTurtles();
+            const { turtles, doShowImage, doShowVideoFrame } = makeTurtles();
             const setCameraID = jest.fn();
             doUseCamera(["x"], turtles, 0, isVideo, null, setCameraID, jest.fn());
             await Promise.resolve();
             await Promise.resolve();
             video.fireCanplay();
-            return { video, track, turtles, setCameraID, doShowImage };
+            return { video, track, turtles, setCameraID, doShowImage, doShowVideoFrame };
         };
 
         beforeEach(() => jest.useFakeTimers());
@@ -477,7 +499,7 @@ describe("doStopVideoCam", () => {
         });
 
         test("starting Video before the still-photo deadline cancels the idle release", async () => {
-            const { track, turtles, setCameraID, doShowImage } = await setupCamera(false);
+            const { track, turtles, setCameraID, doShowVideoFrame } = await setupCamera(false);
 
             jest.advanceTimersByTime(1000);
             doUseCamera(["x"], turtles, 0, true, null, setCameraID, jest.fn());
@@ -488,13 +510,13 @@ describe("doStopVideoCam", () => {
             expect(track.stop).not.toHaveBeenCalled();
 
             // Video frames keep being drawn.
-            const framesBefore = doShowImage.mock.calls.length;
+            const framesBefore = doShowVideoFrame.mock.calls.length;
             jest.advanceTimersByTime(500);
-            expect(doShowImage.mock.calls.length).toBeGreaterThan(framesBefore);
+            expect(doShowVideoFrame.mock.calls.length).toBeGreaterThan(framesBefore);
         });
 
         test("a still photo taken while Video is running does not release the stream", async () => {
-            const { track, turtles, setCameraID, doShowImage } = await setupCamera(true);
+            const { track, turtles, setCameraID, doShowVideoFrame } = await setupCamera(true);
             expect(CameraManager.intervalId).not.toBeNull();
 
             // Take a still photo while the video capture interval is active.
@@ -508,9 +530,9 @@ describe("doStopVideoCam", () => {
             expect(CameraManager.intervalId).not.toBeNull();
 
             // Video frames continue.
-            const framesBefore = doShowImage.mock.calls.length;
+            const framesBefore = doShowVideoFrame.mock.calls.length;
             jest.advanceTimersByTime(500);
-            expect(doShowImage.mock.calls.length).toBeGreaterThan(framesBefore);
+            expect(doShowVideoFrame.mock.calls.length).toBeGreaterThan(framesBefore);
         });
 
         test("Stop cancels the pending idle release so it cannot fire twice", async () => {

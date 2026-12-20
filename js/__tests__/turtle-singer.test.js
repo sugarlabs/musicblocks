@@ -88,6 +88,7 @@ global.EQUIVALENTNATURALS = musicUtilsConstants.EQUIVALENTNATURALS;
 global.getInterval = musicUtils.getInterval;
 global.edoTransposition = musicUtils.edoTransposition;
 global.edoTranspositionCents = musicUtils.edoTranspositionCents;
+global.transposeInRatioTable = musicUtils.transposeInRatioTable;
 global.noteIsSolfege = musicUtils.noteIsSolfege;
 global.getSolfege = musicUtils.getSolfege;
 global.last = array => (array && array.length > 0 ? array[array.length - 1] : null);
@@ -201,7 +202,8 @@ const createLogoMock = activityMock => ({
     },
     inPitchDrumMatrix: false,
     inMatrix: false,
-    clearNoteParams: jest.fn()
+    clearNoteParams: jest.fn(),
+    runWithoutNotation: jest.fn((_turtle, run) => run())
 });
 
 describe("Singer Class", () => {
@@ -1343,11 +1345,21 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             runFromBlockNow: jest.fn(() => {
                 turtleMock.singer.tallyNotes += 5;
             }),
+            runWithoutNotation: jest.fn((_turtle, run) => run()),
             boxes: {},
             turtleHeaps: { 0: [] },
             turtleDicts: { 0: {} }
         };
         activityMock.logo = logoMock;
+    });
+
+    test("should keep the counted stack out of the notation", () => {
+        logoMock.runWithoutNotation = jest.fn();
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
+        expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
     });
 
     test("should return tally difference and restore state", () => {
@@ -2122,6 +2134,15 @@ describe("noteCounter regression behavior", () => {
             expect(singer.noteGroupTiming).toBe(timing);
         }
     );
+
+    test("should keep the counted stack out of the notation", () => {
+        logoMock.runWithoutNotation = jest.fn();
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
+        expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
 
     test("should restore execution state after counting notes", () => {
         const originalSuppress = singer.suppressOutput;
@@ -4248,9 +4269,9 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         }
     });
 
-    test("writes the octave that plays when the lowest octave is raised", () => {
+    test("keeps C♭1 as written, since it plays as B0", () => {
         activityMock.logo.runningLilypond = true;
-        expect(stageNotation("C♭", "G♭ major", false, 1)).toEqual(["B1"]);
+        expect(stageNotation("C♭", "G♭ major", false, 1)).toEqual(["C♭1"]);
     });
 
     test.each([
@@ -4605,10 +4626,10 @@ describe("scalarDistance beyond 100 steps and boundary conditions", () => {
 
         // Invert C10 around axis C1 in C chromatic:
         // C10 is pitch 111, C1 is pitch 3 (108 semitones apart).
-        // Reflected note is C1 (pitch 3).
-        // Delta = (3 - 111) / 2 = -54 semitones.
+        // The reflected note is below the range, so it is held at C0 (pitch -9).
+        // Delta = (-9 - 111) / 2 = -60 semitones.
         const delta = Singer.calculateInvert(logoMock, turtleMock, "C", 10, 0);
-        expect(delta).toBe(-54);
+        expect(delta).toBe(-60);
     });
 
     test("returns 0 for non-finite inputs", () => {
@@ -4664,10 +4685,9 @@ describe("addScalarTransposition on non-EDO temperaments", () => {
         // normalization getNote call.
         const loopCalls = getNote.mock.calls.slice(1);
         expect(loopCalls).toHaveLength(3);
-        // Every application passes the measured semitone distance as a RAW offset,
-        // not pre-scaled EDO steps. In getNote's signature, isAlreadyEdoSteps is
-        // the 9th positional argument (index 8).
-        expect(loopCalls.every(c => c[8] === false)).toBe(true);
+        // The mode is counted in the temperament's own pitches, so every application
+        // moves by those steps of its table (isAlreadyEdoSteps, getNote's 9th argument).
+        expect(loopCalls.every(c => c[2] === 2 && c[8] === true)).toBe(true);
         expect(loopCalls.every(c => c[9] === false)).toBe(true);
     });
 });
@@ -4758,7 +4778,7 @@ describe("addScalarTransposition with real getNote", () => {
         );
         expect(Singer.addScalarTransposition(logoMock, turtleMock, "C", 4, -Infinity)).toEqual([
             "D",
-            1,
+            0,
             // The resolver returns cents as -0 on the downward walk.
             -0
         ]);

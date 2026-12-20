@@ -260,4 +260,151 @@ describe("loader.js coverage", () => {
 
         expect(mockI18next.t).toHaveBeenCalled();
     });
+
+    describe("when a startup script fails to load", () => {
+        let reload;
+
+        beforeEach(() => {
+            reload = jest.fn();
+            window.sessionStorage.clear();
+            document.body.innerHTML =
+                '<div id="loading-image-container"><div id="loadingText"></div></div>';
+        });
+
+        // Loads loader.js with every requirejs call answered, except the ones for `failing`.
+        const loadWithFailure = async failing => {
+            const load = jest.fn((deps, callback, errback) => {
+                if (deps.includes(failing)) {
+                    if (errback) errback(new Error("Script error"));
+                } else if (deps.includes("i18next")) {
+                    mockI18next.init.mockImplementation((config, cb) => cb(null));
+                    callback(mockI18next, mockI18nextHttpBackend);
+                } else if (callback) {
+                    callback();
+                }
+            });
+            mockRequireJS.mockImplementation(load);
+            const loader = require("../loader.js");
+            await new Promise(resolve => setTimeout(resolve, 50));
+            return loader;
+        };
+
+        test("reloads twice, then shows a message with a reload button", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+
+            handleBootFailure(reload);
+            handleBootFailure(reload);
+            expect(reload).toHaveBeenCalledTimes(2);
+            expect(document.getElementById("bootFailure")).toBeNull();
+
+            handleBootFailure(reload);
+            expect(reload).toHaveBeenCalledTimes(2);
+            expect(document.getElementById("bootFailure").textContent).toContain(
+                "Failed to load Music Blocks. Please refresh the page."
+            );
+            expect(document.getElementById("loadingText").style.display).toBe("none");
+
+            document.querySelector("#bootFailure button").click();
+            expect(reload).toHaveBeenCalledTimes(3);
+            expect(window.sessionStorage.getItem("mbBootRetries")).toBeNull();
+        });
+
+        test("shows the message straight away when sessionStorage is blocked", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                throw new Error("SecurityError");
+            });
+
+            handleBootFailure(reload);
+
+            expect(reload).not.toHaveBeenCalled();
+            expect(document.getElementById("bootFailure")).not.toBeNull();
+        });
+
+        test("shows the message in the language of the page", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            const savedTranslate = global._;
+            delete global._;
+            mockI18next.isInitialized = true;
+            mockI18next.t.mockImplementation(
+                key => ({ Refresh: "Refrescar" })[key] || { kana: "a", kanji: "b" }
+            );
+            window.sessionStorage.setItem("mbBootRetries", "2");
+
+            handleBootFailure(reload);
+            global._ = savedTranslate;
+
+            expect(document.querySelector("#bootFailure button").textContent).toBe("Refrescar");
+            // Japanese entries are objects, which only _() can read.
+            expect(document.querySelector("#bootFailure p").textContent).toBe(
+                "Failed to load Music Blocks. Please refresh the page."
+            );
+        });
+
+        test("shows the message without reloading when the count cannot be saved", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+
+            handleBootFailure(reload);
+
+            expect(reload).not.toHaveBeenCalled();
+            expect(document.getElementById("bootFailure")).not.toBeNull();
+        });
+
+        test("Refresh still reloads when the count cannot be cleared", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            window.sessionStorage.setItem("mbBootRetries", "2");
+            handleBootFailure(reload);
+            jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+                throw new Error("SecurityError");
+            });
+
+            document.querySelector("#bootFailure button").click();
+
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
+
+        test("hides the splash picture so the message fits on a short window", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            const media = document.createElement("div");
+            media.id = "loading-media";
+            document.getElementById("loading-image-container").prepend(media);
+            window.sessionStorage.setItem("mbBootRetries", "2");
+
+            handleBootFailure(reload);
+
+            expect(media.style.display).toBe("none");
+        });
+
+        test("shows one message when two scripts fail", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            window.sessionStorage.setItem("mbBootRetries", "2");
+
+            handleBootFailure(reload);
+            handleBootFailure(reload);
+
+            expect(document.querySelectorAll("#bootFailure")).toHaveLength(1);
+        });
+
+        test.each(["i18next", "easeljs.min", "activity/activity"])(
+            "handles a failure of %s",
+            async failing => {
+                window.sessionStorage.setItem("mbBootRetries", "2");
+
+                await loadWithFailure(failing);
+
+                expect(document.getElementById("bootFailure")).not.toBeNull();
+            }
+        );
+
+        test("forgets earlier failures once Music Blocks has loaded", async () => {
+            window.sessionStorage.setItem("mbBootRetries", "1");
+
+            await loadWithFailure(null);
+
+            expect(window.sessionStorage.getItem("mbBootRetries")).toBeNull();
+        });
+    });
 });

@@ -359,7 +359,7 @@ class PlanetInterface {
                       this.activity.turtles,
                       320,
                       240,
-                      320 / this.activity.canvas.width
+                      (320 * this.activity.turtleBlocksScale) / this.activity.canvas.width
                   );
             const isQuotaError = e =>
                 e?.name === "QuotaExceededError" ||

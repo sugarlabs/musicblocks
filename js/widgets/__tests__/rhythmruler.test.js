@@ -2702,7 +2702,8 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._left = 100;
             rhythmRuler._top = 200;
             rhythmRuler.activity = {
-                canvas: { width: 1000, height: 800 }
+                canvas: { width: 1000, height: 800 },
+                turtleBlocksScale: 1
             };
 
             rhythmRuler._positionWheel();
@@ -2717,6 +2718,25 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._top = 400;
             rhythmRuler._positionWheel();
             expect(wheelMock.style.top).toBe("100px");
+        });
+
+        test("_positionWheel clamps to the CSS canvas width at device pixel ratio 2", () => {
+            const wheelMock = {
+                style: { display: "block" }
+            };
+            global.docById = jest.fn(() => wheelMock);
+            rhythmRuler._left = 900;
+            rhythmRuler._top = 200;
+            // A 1000 CSS-pixel-wide canvas with a 2000-pixel backing store.
+            rhythmRuler.activity = {
+                canvas: { width: 2000, height: 1600 },
+                turtleBlocksScale: 2
+            };
+
+            rhythmRuler._positionWheel();
+
+            // min(900 + 100 - 75, 1000 - 300)
+            expect(wheelMock.style.left).toBe("700px");
         });
 
         test("_positionWheel skips positioning when wheelDiv display is none", () => {

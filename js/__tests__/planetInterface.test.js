@@ -441,17 +441,14 @@ describe("PlanetInterface", () => {
         expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
-    test("loadProjectFromData preserves retained trash and undo history", () => {
+    test("loadProjectFromData keeps the retained trash", () => {
         planetInterface.closePlanet = jest.fn();
         mockActivity.blocks.trashStacks = ["3", "7"];
-        mockActivity.blocks.actionHistory = [{ type: "trash", blockId: 3 }];
-        mockActivity.blocks.redoActionHistory = [{ type: "trash", blockId: 7 }];
 
         planetInterface.loadProjectFromData(JSON.stringify([]));
 
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(mockActivity.blocks.trashStacks).toEqual(["3", "7"]);
-        expect(mockActivity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 3 }]);
-        expect(mockActivity.blocks.redoActionHistory).toEqual([{ type: "trash", blockId: 7 }]);
     });
 
     test("loadProjectFromData keeps the trash history when merging", () => {

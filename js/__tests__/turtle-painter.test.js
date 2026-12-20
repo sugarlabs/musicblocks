@@ -1312,6 +1312,26 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
         expect(painter._svgPath).toBe(false);
         expect(painter.svgOutput).toContain("none;");
     });
+
+    test.each([
+        [12, 1, "stroke-width:12;"],
+        [12, 0.5, "stroke-width:6;"],
+        [12, 2, "stroke-width:24;"]
+    ])(
+        "closeSVG emits unitless stroke-width in drawing units for stroke %s at scale %s",
+        (stroke, scale, expected) => {
+            mockTurtle.turtles.scale = scale;
+            painter.stroke = stroke;
+            painter._svgPath = true;
+            painter._fillState = false;
+            painter.svgOutput = '<path d="M 0,0 100,0 ';
+
+            painter.closeSVG();
+
+            expect(painter.svgOutput).toContain(expected);
+            expect(painter.svgOutput).not.toMatch(/stroke-width:[^;"]*pt;/);
+        }
+    );
 });
 
 describe("doSetXY operations", () => {
@@ -1499,8 +1519,12 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
 
     test("doClearMedia should return early if no media", () => {
         painter.turtle.media = [];
+        painter.turtle._imageRequestId = 0;
+
         painter.doClearMedia();
+
         expect(painter.turtle.media).toEqual([]);
+        expect(painter.turtle._imageRequestId).toBe(1);
     });
 
     test("doClearMedia should clear image and gif media", () => {

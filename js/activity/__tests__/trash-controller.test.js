@@ -45,6 +45,7 @@ function makeActivity() {
     const blockList = {};
 
     const activity = {
+        turtleBlocksScale: 2,
         blocks: {
             trashStacks: [],
             trashPreviews: {},
@@ -229,20 +230,24 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.blocks.trashPositions.blk2).toBeUndefined();
     });
 
-    test("regenerates artwork and re-caches the container when they were freed by trashing", () => {
-        const activity = makeActivity();
-        const block = makeBlock();
-        block.container.bitmapCache = null;
-        activity.blocks.blockList.blk1 = block;
-        activity.blocks.trashStacks = ["blk1"];
-        activity.blocks.blockArt.blk1 = undefined;
-        const controller = new TrashController(activity);
+    test.each([1, 2])(
+        "regenerates artwork and re-caches the container at scale %p when they were freed by trashing",
+        scale => {
+            const activity = makeActivity();
+            activity.turtleBlocksScale = scale;
+            const block = makeBlock();
+            block.container.bitmapCache = null;
+            activity.blocks.blockList.blk1 = block;
+            activity.blocks.trashStacks = ["blk1"];
+            activity.blocks.blockArt.blk1 = undefined;
+            const controller = new TrashController(activity);
 
-        controller.restoreTrashById("blk1");
+            controller.restoreTrashById("blk1");
 
-        expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
-        expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40);
-    });
+            expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
+            expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40, scale);
+        }
+    );
 
     test("restores the primary and companion turtle for a trashed start block", () => {
         const activity = makeActivity();

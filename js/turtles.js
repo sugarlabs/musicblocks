@@ -173,7 +173,8 @@ class Turtles {
         */
 
         turtle.container.on("mousedown", event => {
-            const scale = this.scale;
+            // stageX is in canvas pixels.
+            const scale = this.activity.turtleBlocksScale;
             const offset = {
                 x: turtle.container.x - event.stageX / scale,
                 y: turtle.container.y - event.stageY / scale
@@ -906,6 +907,25 @@ Turtles.TurtlesView = class {
     }
 
     /**
+     * Canvas size in CSS pixels (stage units). The canvas has turtleBlocksScale
+     * (devicePixelRatio) pixels per CSS pixel.
+     *
+     * @private
+     * @returns {Number}
+     */
+    _canvasWidth() {
+        return this.canvas.width / (this.activity.turtleBlocksScale || 1);
+    }
+
+    /**
+     * @private
+     * @returns {Number} canvas height in CSS pixels (stage units)
+     */
+    _canvasHeight() {
+        return this.canvas.height / (this.activity.turtleBlocksScale || 1);
+    }
+
+    /**
      * Invert y coordinate.
      *
      * @private
@@ -913,7 +933,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} inverted y coordinate
      */
     _invertY(y) {
-        return this.canvas.height / (2.0 * this._scale) - y;
+        return this._canvasHeight() / (2.0 * this._scale) - y;
     }
 
     /**
@@ -923,7 +943,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} turtle x coordinate
      */
     screenX2turtleX(x) {
-        return x - this.canvas.width / (2.0 * this._scale);
+        return x - this._canvasWidth() / (2.0 * this._scale);
     }
 
     /**
@@ -943,7 +963,7 @@ Turtles.TurtlesView = class {
      * @returns {Number} screen x coordinate
      */
     turtleX2screenX(x) {
-        return this.canvas.width / (2.0 * this._scale) + x;
+        return this._canvasWidth() / (2.0 * this._scale) + x;
     }
 
     /**
@@ -1070,15 +1090,19 @@ Turtles.TurtlesView = class {
             let offset;
             turtlesStage.removeAllEventListeners("pressmove");
             turtlesStage.removeAllEventListeners("mousedown");
+            // stageX is in canvas pixels; turtlesStage is placed in stage units.
+            // Read the ratio per drag: the window may have moved to another screen.
+            let ratio = 1;
             turtlesStage.on("mousedown", event => {
+                ratio = this.activity.turtleBlocksScale || 1;
                 offset = {
-                    y: event.stageY - turtlesStage.y,
-                    x: event.stageX - turtlesStage.x
+                    y: event.stageY / ratio - turtlesStage.y,
+                    x: event.stageX / ratio - turtlesStage.x
                 };
             });
             turtlesStage.on("pressmove", event => {
-                const x = event.stageX - offset.x;
-                const y = event.stageY - offset.y;
+                const x = event.stageX / ratio - offset.x;
+                const y = event.stageY / ratio - offset.y;
                 turtlesStage.x = Math.max(0, Math.min((this._w * 3) / 4, x));
                 turtlesStage.y = Math.max(55, Math.min((this._h * 3) / 4, y));
                 activity.refreshCanvas();
