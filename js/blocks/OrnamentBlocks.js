@@ -419,8 +419,7 @@ function setupOrnamentBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // Logo dispatches nested clamp exits innermost first. Save the outer
-            // duration as it stands on entry, since playback may have consumed it.
+            // Playback may have consumed some or all of the outer duration.
             const outerOverride = tur.singer.glide.length > 0 ? tur.singer.glideOverride : 0;
             tur.singer.glide.push(arg);
 
@@ -441,7 +440,8 @@ function setupOrnamentBlocks(activity) {
                 }
 
                 tur.singer.glide.pop();
-                tur.singer.glideOverride = outerOverride;
+                // Stopping a mouse can dispatch the outer exit before the inner exit.
+                tur.singer.glideOverride = tur.singer.glide.length > 0 ? outerOverride : 0;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);

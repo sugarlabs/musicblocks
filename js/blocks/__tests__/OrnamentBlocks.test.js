@@ -292,6 +292,25 @@ describe("setupOrnamentBlocks", () => {
             expect(tur.listeners).toEqual({});
         });
 
+        it("clears the Glide override when stopping dispatches the outer exit first", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.turtles = activity.turtles;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            createdBlocks.glide.flow([0.1, 8], logo, 0, 7);
+            createdBlocks.glide.flow([0.2, 2], logo, 0, 9);
+
+            const [outer, inner] = logo.setDispatchBlock.mock.calls.map(call => call[2]);
+            tur.endOfClampSignals = { 10: [outer], 20: [inner] };
+            tur.butNotThese = {};
+            const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
+            Logo.prototype.dispatchUnissuedSignals.call({ stage }, tur);
+
+            expect(tur.singer.glide).toEqual([]);
+            expect(tur.singer.glideOverride).toBe(0);
+            expect(tur.listeners).toEqual({});
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
+        });
+
         it("keeps repeated Glide registrations independent and removes each on exit", () => {
             const tur = activity.turtles.ithTurtle(0);
             logo.turtles = activity.turtles;
