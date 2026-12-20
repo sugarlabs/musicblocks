@@ -403,11 +403,11 @@ describe("PitchSlider Widget", () => {
             );
         });
 
-        test("displays two help messages", () => {
+        test("displays one accurate help message", () => {
             slider.init(activityMock);
-            expect(activityMock.textMsg).toHaveBeenCalledTimes(2);
+            expect(activityMock.textMsg).toHaveBeenCalledTimes(1);
             expect(activityMock.textMsg).toHaveBeenCalledWith(
-                "Use the up/down buttons or arrow keys to change pitch.",
+                "Use the up/down buttons or arrow keys to change pitch. Adjust it with the slider, then press Save to create a note block.",
                 3000
             );
         });
