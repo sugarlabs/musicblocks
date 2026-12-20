@@ -831,10 +831,23 @@ function _compareTempoOffsets(a, b) {
 // backup can both cancel most of the cursor, magnifying conversion round-off.
 function _subtractTempoDuration(offset, duration, divisions) {
     const units = offset * divisions;
+    if (!Number.isFinite(units)) return offset - duration / divisions;
     if (_compareTempoOffsets(units, duration) === 0) return 0;
     const nearestUnit = Math.round(units);
     const stableUnits =
         Math.abs(units - nearestUnit) <= Number.EPSILON * 2 * Math.abs(units) ? nearestUnit : units;
+    // Subtract decimal durations in a common integer scale when possible.
+    // For example, 15 - 14.7 should leave exactly 3 tenths of a division.
+    if (!Number.isInteger(duration)) {
+        const fraction = _decimalToFraction(duration);
+        if (fraction) {
+            const [numerator, scale] = fraction;
+            const scaled = stableUnits * scale;
+            if (Number.isSafeInteger(scaled) && Number.isSafeInteger(numerator)) {
+                return (scaled - numerator) / scale / divisions;
+            }
+        }
+    }
     return (stableUnits - duration) / divisions;
 }
 

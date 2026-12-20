@@ -1533,6 +1533,28 @@ describe("Test 12: Tempo", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    const hugeDivisions = `1${"0".repeat(308)}`;
+    it.each([
+        ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],
+        ["cursor overflow", hugeDivisions, "<type>quarter</type>", 4, hugeDivisions, 3]
+    ])(
+        "places a negative offset at the correct rest despite %s",
+        async (_, divisions, value, count, offset, index) => {
+            const note = `<note><rest/>${value}</note>`;
+            const xml = scorePartwise(
+                note.repeat(count) + `<sound tempo="90"><offset>-${offset}</offset></sound>`,
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempos(blocks)).toEqual([90]);
+            expect(tempo[4][0]).toBe(notes[index - 1][4][3]);
+            expect(notes[index][4][0]).toBe(tempo[0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
     it.each([
         [5, 1, -3],
         [1, 0.1, -0.3]
