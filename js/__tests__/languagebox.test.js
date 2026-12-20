@@ -681,5 +681,15 @@ describe("LanguageBox Class", () => {
                 mockActivity.storage = originalStorage;
             }
         });
+
+        it("should show English message when switching from Hiragana to English", () => {
+            languageBox.kana_onclick();
+            mockActivity.textMsg.mockClear();
+
+            languageBox.enUS_onclick();
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
     });
 });
