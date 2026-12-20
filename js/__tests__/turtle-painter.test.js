@@ -1519,8 +1519,12 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
 
     test("doClearMedia should return early if no media", () => {
         painter.turtle.media = [];
+        painter.turtle._imageRequestId = 0;
+
         painter.doClearMedia();
+
         expect(painter.turtle.media).toEqual([]);
+        expect(painter.turtle._imageRequestId).toBe(1);
     });
 
     test("doClearMedia should clear image and gif media", () => {

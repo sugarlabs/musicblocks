@@ -1065,14 +1065,13 @@ class Logo {
                         (msg, blk) => this.deps.errorHandler(msg, blk)
                     );
                 }
-            } else if (len > 10 && arg1.slice(0, 10) === "data:image") {
+            } else if (
+                (len > 10 && arg1.startsWith("data:image")) ||
+                (len > 8 && arg1.startsWith("https://")) ||
+                (len > 7 && arg1.startsWith("http://")) ||
+                (len > 7 && arg1.startsWith("file://"))
+            ) {
                 requiredTurtle.doShowImage(arg0, arg1);
-            } else if (len > 8 && arg1.slice(0, 8) === "https://") {
-                requiredTurtle.doShowURL(arg0, arg1);
-            } else if (len > 7 && arg1.slice(0, 7) === "http://") {
-                requiredTurtle.doShowURL(arg0, arg1);
-            } else if (len > 7 && arg1.slice(0, 7) === "file://") {
-                requiredTurtle.doShowURL(arg0, arg1);
             } else {
                 requiredTurtle.doShowText(arg0, arg1);
             }

@@ -1754,6 +1754,21 @@ describe("Turtle.TurtleView", () => {
             expect(view._media[0].source).toBe(secondImage);
         });
 
+        it("ignores a pending static image after its request is invalidated", async () => {
+            const view = withImageMembers(makeView());
+            view.activity.gifAnimator = null;
+
+            await view.doShowImage(55, "pending.png");
+            const pendingImage = images[0];
+
+            view._imageRequestId++;
+
+            pendingImage.onload();
+
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+        });
+
         it("does not fall back to static image when stopAll() cancels an in-flight GIF load", async () => {
             const view = withImageMembers(makeView());
             let resolveCreate;
