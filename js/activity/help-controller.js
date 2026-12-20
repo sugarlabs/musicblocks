@@ -77,6 +77,8 @@ class HelpController {
         ];
         if (typeof ensureJSEditorLibs === "function") {
             loads.push(ensureJSEditorLibs());
+        } else if (!window.acorn || !window.astring || !window.CodeJar) {
+            throw new Error("JavaScript Editor libraries are unavailable.");
         }
         await Promise.all(loads);
         new JSEditor(this.activity);

@@ -113,6 +113,7 @@ let MYDEFINES = [
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
+    "utils/jsEditorLoader",
     "activity/artwork",
     "widgets/HarmonyUtils",
     "widgets/status",

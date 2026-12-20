@@ -33,7 +33,8 @@ const JS_EDITOR_OPTIONAL_LIBS = [
     { id: "highlight", globalName: "hljs", src: "lib/codejar/highlight.pack.js" }
 ];
 
-let jsEditorLibsPromise = null;
+let jsEditorRequiredPromise = null;
+let jsEditorOptionalPromise = null;
 
 /**
  * Loads a single script via RequireJS and publishes its export on window.
@@ -112,9 +113,11 @@ function loadJSEditorLib(lib) {
 }
 
 /**
- * Ensures acorn, astring, CodeJar, and (best-effort) highlight.js are loaded.
- * Concurrent calls share one in-flight promise. If a required library fails
- * to load, the cached promise is cleared so the caller can retry later.
+ * Ensures required JS Editor libs (acorn, astring, CodeJar) are loaded, and
+ * kicks off optional highlight.js loading in the background without blocking
+ * editor activation. Concurrent calls share the same in-flight promises.
+ * If a required library fails to load, the cached promise is cleared so the
+ * caller can retry later.
  * @returns {Promise<void>}
  */
 function ensureJSEditorLibs() {
@@ -122,34 +125,36 @@ function ensureJSEditorLibs() {
         return Promise.resolve();
     }
 
-    const allLoaded = [...JS_EDITOR_REQUIRED_LIBS, ...JS_EDITOR_OPTIONAL_LIBS].every(lib =>
-        Boolean(window[lib.globalName])
-    );
-    if (allLoaded) {
+    const optionalMissing = JS_EDITOR_OPTIONAL_LIBS.some(lib => !window[lib.globalName]);
+    if (optionalMissing && !jsEditorOptionalPromise) {
+        jsEditorOptionalPromise = Promise.all(
+            JS_EDITOR_OPTIONAL_LIBS.map(lib =>
+                loadJSEditorLib(lib).catch(err => {
+                    console.warn(`Optional JS Editor library "${lib.id}" failed to load:`, err);
+                })
+            )
+        ).finally(() => {
+            jsEditorOptionalPromise = null;
+        });
+    }
+
+    const requiredLoaded = JS_EDITOR_REQUIRED_LIBS.every(lib => Boolean(window[lib.globalName]));
+    if (requiredLoaded) {
         return Promise.resolve();
     }
 
-    if (jsEditorLibsPromise) {
-        return jsEditorLibsPromise;
+    if (jsEditorRequiredPromise) {
+        return jsEditorRequiredPromise;
     }
 
-    const required = Promise.all(JS_EDITOR_REQUIRED_LIBS.map(loadJSEditorLib));
-    const optional = Promise.all(
-        JS_EDITOR_OPTIONAL_LIBS.map(lib =>
-            loadJSEditorLib(lib).catch(err => {
-                console.warn(`Optional JS Editor library "${lib.id}" failed to load:`, err);
-            })
-        )
-    );
-
-    jsEditorLibsPromise = Promise.all([required, optional])
+    jsEditorRequiredPromise = Promise.all(JS_EDITOR_REQUIRED_LIBS.map(loadJSEditorLib))
         .then(() => undefined)
         .catch(err => {
-            jsEditorLibsPromise = null;
+            jsEditorRequiredPromise = null;
             throw err;
         });
 
-    return jsEditorLibsPromise;
+    return jsEditorRequiredPromise;
 }
 
 if (typeof module !== "undefined" && module.exports) {

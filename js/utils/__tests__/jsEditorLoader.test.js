@@ -128,6 +128,29 @@ describe("ensureJSEditorLibs", () => {
         expect(window.acorn).toEqual({ name: "acorn" });
     });
 
+    it("does not block readiness when optional highlight.js load stalls", async () => {
+        const fakeModules = {
+            acorn: { parse: jest.fn() },
+            astring: { generate: jest.fn() },
+            codejar: jest.fn()
+        };
+
+        window.requirejs = jest.fn((ids, onLoad) => {
+            const id = ids[0];
+            if (id === "highlight") {
+                // Intentionally never resolves/rejects to simulate a stalled request
+                return;
+            }
+            onLoad(fakeModules[id]);
+        });
+
+        await expect(ensureJSEditorLibs()).resolves.toBeUndefined();
+        expect(window.acorn).toBe(fakeModules.acorn);
+        expect(window.astring).toBe(fakeModules.astring);
+        expect(window.CodeJar).toBe(fakeModules.codejar);
+        expect(window.hljs).toBeUndefined();
+    });
+
     it("falls back to script tags when requirejs is not present", async () => {
         const injected = [];
         const appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(node => {
@@ -137,10 +160,10 @@ describe("ensureJSEditorLibs", () => {
         const promise = ensureJSEditorLibs();
 
         expect(injected.map(s => s.getAttribute("src"))).toEqual([
+            "lib/codejar/highlight.pack.js",
             "lib/acorn.min.js",
             "lib/astring.min.js",
-            "lib/codejar/codejar.min.js",
-            "lib/codejar/highlight.pack.js"
+            "lib/codejar/codejar.min.js"
         ]);
 
         injected.forEach(script => script.onload());
@@ -150,5 +173,58 @@ describe("ensureJSEditorLibs", () => {
         });
 
         appendChildSpy.mockRestore();
+    });
+
+    it("removes failed required script tag and reinjects cleanly on retry", async () => {
+        const injected = [];
+        const appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(node => {
+            injected.push(node);
+            document.head.append(node);
+        });
+
+        const firstPromise = ensureJSEditorLibs();
+        const acornScript = injected.find(s => s.getAttribute("src") === "lib/acorn.min.js");
+        const removeSpy = jest.spyOn(acornScript, "remove");
+
+        acornScript.onerror(new Error("acorn script failed"));
+        await expect(firstPromise).rejects.toThrow("acorn script failed");
+        expect(removeSpy).toHaveBeenCalledTimes(1);
+
+        // Mark non-acorn required scripts already loaded so retry focuses on acorn
+        window.astring = { generate: jest.fn() };
+        window.CodeJar = jest.fn();
+        window.hljs = { highlightElement: jest.fn() };
+
+        injected.length = 0;
+        const retryPromise = ensureJSEditorLibs();
+        expect(injected.map(s => s.getAttribute("src"))).toEqual(["lib/acorn.min.js"]);
+        injected[0].onload();
+        await expect(retryPromise).resolves.toBeUndefined();
+
+        appendChildSpy.mockRestore();
+    });
+
+    it("does not reject when optional highlight.js script tag fails", async () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        const injected = [];
+        const appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(node => {
+            injected.push(node);
+        });
+
+        const promise = ensureJSEditorLibs();
+        const highlightScript = injected.find(
+            s => s.getAttribute("src") === "lib/codejar/highlight.pack.js"
+        );
+        const removeSpy = jest.spyOn(highlightScript, "remove");
+
+        highlightScript.onerror(new Error("highlight script failed"));
+        injected.filter(s => s !== highlightScript).forEach(script => script.onload());
+
+        await expect(promise).resolves.toBeUndefined();
+        expect(removeSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalled();
+
+        appendChildSpy.mockRestore();
+        warnSpy.mockRestore();
     });
 });

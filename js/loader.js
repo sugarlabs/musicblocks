@@ -348,6 +348,9 @@ requirejs.config({
         "libgif": {
             exports: "SuperGif"
         },
+        "utils/jsEditorLoader": {
+            exports: "ensureJSEditorLibs"
+        },
         "codejar": {
             exports: "CodeJar"
         },
