@@ -891,6 +891,15 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
+    // Tempo marks and text are written only on the pitched staff, so keep a
+    // staff that carries them even when all its notes are rests.
+    const __onlyRests = entries =>
+        entries.every(obj =>
+            Array.isArray(obj)
+                ? Array.isArray(obj[0]) && obj[0].every(note => note === "R")
+                : !["tempo", "markup", "markdown"].includes(obj)
+        );
+
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
         // Check to see if there are any notes in the drum staging.
@@ -906,6 +915,11 @@ const saveLilypondOutput = function (activity) {
             clonedStaging[turtleCount.toString()] = [
                 ...activity.logo.notation.notationDrumStaging[t]
             ];
+            // A turtle that only plays drums stages a rest for each drum note;
+            // its drum staff already holds that time, so drop the staff of rests.
+            if (Array.isArray(clonedStaging[t]) && __onlyRests(clonedStaging[t])) {
+                clonedStaging[t] = [];
+            }
         } else {
             clonedStaging[turtleCount.toString()] = [];
         }

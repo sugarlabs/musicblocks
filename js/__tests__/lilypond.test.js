@@ -1608,6 +1608,62 @@ describe("saveLilypondOutput - drum staff numbering", () => {
     });
 });
 
+describe("saveLilypondOutput - turtle that only plays drums", () => {
+    const note = pitch => [[pitch], 4, 0, null, 0, -1, false];
+
+    // Turtle 0 plays a melody; turtle 1 plays drum blocks inside notes, which
+    // stages a rest for each note and the drum in the drum staging.
+    const build = drummerStaging => {
+        const turtleList = { 0: { name: "melody" }, 1: { name: "drummer" } };
+        return {
+            logo: {
+                notation: {
+                    notationStaging: { 0: [note("C4"), note("D4")], 1: drummerStaging },
+                    notationDrumStaging: { 0: [], 1: [note("bd"), note("sn")] }
+                },
+                notationNotes: {},
+                notationOutput: "",
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+    };
+    const staves = result => result.match(/\\new (Drum)?Staff/g);
+
+    it("writes only its drum staff, not a staff of rests", () => {
+        const result = saveLilypondOutput(build([note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+        expect(result).not.toContain("drummer");
+        expect(result).toContain("bd4 sn4");
+    });
+
+    it("keeps its pitched staff when it also plays notes", () => {
+        const result = saveLilypondOutput(build([note("E4"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+
+    it("keeps its staff of rests when it carries a tempo mark", () => {
+        const result = saveLilypondOutput(build(["tempo", 90, 4, note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+
+    it("keeps its staff of rests when it carries text", () => {
+        const result = saveLilypondOutput(build(["markup", "hello", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain("drummerVoice");
+    });
+});
+
 describe("processLilypondNotes - fractional tuplets", () => {
     const exportNotes = staged => {
         const logo = {
