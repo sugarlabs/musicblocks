@@ -1742,6 +1742,135 @@ class GitDropdownUI {
         widget.appendChild(actions);
     }
 
+    /**
+     * Resolves the Blocks constructor so Git preflight reuses the loader's
+     * shared record-classification, index-range, and cycle checks.
+     *
+     * @returns {Function|null} The Blocks class, or null if unavailable.
+     */
+    _getBlocksClass() {
+        if (
+            this.activity &&
+            this.activity.blocks &&
+            this.activity.blocks.constructor &&
+            typeof this.activity.blocks.constructor.hasCycle === "function"
+        ) {
+            return this.activity.blocks.constructor;
+        }
+        return typeof Blocks !== "undefined"
+            ? Blocks
+            : typeof window !== "undefined" && window.Blocks
+              ? window.Blocks
+              : typeof module !== "undefined" && module.exports && typeof require === "function"
+                ? require("./blocks")
+                : null;
+    }
+
+    /**
+     * Delegates circular-connection detection to the block loader's Blocks.hasCycle().
+     *
+     * @param {Array} blockObjs - Validated loadable block tuples.
+     * @param {Object} [options] - Optional cycle-check flags.
+     * @returns {boolean} True when circular connections are detected.
+     */
+    _hasBlockCycle(blockObjs, options) {
+        if (
+            this.activity &&
+            this.activity.blocks &&
+            typeof this.activity.blocks.hasCycle === "function"
+        ) {
+            return this.activity.blocks.hasCycle(blockObjs, options);
+        }
+        const BlocksClass = this._getBlocksClass();
+        if (BlocksClass && typeof BlocksClass.hasCycle === "function") {
+            return BlocksClass.hasCycle(blockObjs, options);
+        }
+        return false;
+    }
+
+    /**
+     * Validates that a parsed project payload matches the block-list array
+     * shape expected by blocks.loadNewBlocks(), has valid dock-target indices,
+     * and contains no circular connections before tearing down the workspace.
+     * Uses the loader's shared legacy metadata / playbackQueue classification
+     * so malformed records after a valid block are rejected instead of stripped.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True when data is valid for blocks.loadNewBlocks().
+     */
+    _isValidProjectData(data) {
+        if (!Array.isArray(data)) {
+            return false;
+        }
+        for (let i = 0; i < data.length; i++) {
+            if (!Array.isArray(data[i]) || data[i].length < 2) {
+                return false;
+            }
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        const BlocksClass = this._getBlocksClass();
+        const isPlaybackQueue = entry =>
+            BlocksClass && typeof BlocksClass.isPlaybackQueueEntry === "function"
+                ? BlocksClass.isPlaybackQueueEntry(entry)
+                : Array.isArray(entry) &&
+                  entry.length >= 3 &&
+                  typeof entry[1] === "number" &&
+                  Array.isArray(entry[2]);
+        const isLegacyMetadata = entry =>
+            BlocksClass && typeof BlocksClass.isLegacyMetadataEntry === "function"
+                ? BlocksClass.isLegacyMetadataEntry(entry)
+                : Array.isArray(entry) &&
+                  entry.length >= 5 &&
+                  (Array.isArray(entry[1]) ? entry[1][0] : entry[1]) === "_saved_font_scale" &&
+                  (typeof entry[4] !== "object" || entry[4] === null);
+
+        let end = data.length;
+        for (let i = 0; i < end; i++) {
+            if (isPlaybackQueue(data[i])) {
+                for (let j = i; j < end; j++) {
+                    if (!isPlaybackQueue(data[j]) && !isLegacyMetadata(data[j])) {
+                        return false;
+                    }
+                }
+                end = i;
+                break;
+            }
+        }
+        while (end > 0 && isLegacyMetadata(data[end - 1])) {
+            end--;
+        }
+        if (end === 0) {
+            return false;
+        }
+        for (let i = 0; i < end; i++) {
+            if (!Array.isArray(data[i][4])) {
+                return false;
+            }
+        }
+        const retained = data.slice(0, end);
+        if (
+            BlocksClass &&
+            typeof BlocksClass.findIncompleteLegacyRecord === "function" &&
+            BlocksClass.findIncompleteLegacyRecord(retained) !== null
+        ) {
+            return false;
+        }
+        if (
+            BlocksClass &&
+            typeof BlocksClass.findOutOfRangeConnection === "function" &&
+            BlocksClass.findOutOfRangeConnection(retained, { ignoreRepairedParents: true }) !== null
+        ) {
+            return false;
+        }
+        if (this._hasBlockCycle(retained, { ignoreRepairedParents: true })) {
+            return false;
+        }
+        return true;
+    }
+
     async _restoreCommit(commitTarget, commitMessage) {
         const repoName = this._getRepoName();
         let sha = null;
@@ -1799,7 +1928,7 @@ class GitDropdownUI {
 
             const parsedProjectData =
                 typeof projectData === "string" ? JSON.parse(projectData) : projectData;
-            if (!Array.isArray(parsedProjectData)) {
+            if (!this._isValidProjectData(parsedProjectData)) {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 

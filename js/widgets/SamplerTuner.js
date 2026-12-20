@@ -153,12 +153,23 @@ const SamplerTuner = {
             };
         };
 
+        const closedAudioContexts = new WeakSet();
+        const closeAudioContext = ctx => {
+            if (!ctx || closedAudioContexts.has(ctx) || ctx.state === "closed") return;
+            closedAudioContexts.add(ctx);
+            ctx.close().catch(err => {
+                // Ignore errors if context is already closed
+                console.debug("AudioContext close error (may already be closed):", err);
+            });
+        };
+
         /**
          * Stops pitch detection and releases all associated resources.
          * This prevents memory leaks from AudioContext, MediaStream, and animation frames.
          * @returns {void}
          */
         this.stopPitchDetection = () => {
+            this._pitchDetectionToken = (this._pitchDetectionToken || 0) + 1;
             this.isPitchDetectionRunning = false;
 
             // Cancel the animation frame loop
@@ -175,10 +186,7 @@ const SamplerTuner = {
 
             // Close the audio context to free up system resources
             if (this.pitchDetectionAudioContext !== null) {
-                this.pitchDetectionAudioContext.close().catch(err => {
-                    // Ignore errors if context is already closed
-                    console.debug("AudioContext close error (may already be closed):", err);
-                });
+                closeAudioContext(this.pitchDetectionAudioContext);
                 this.pitchDetectionAudioContext = null;
             }
         };
@@ -192,12 +200,19 @@ const SamplerTuner = {
         const startPitchDetection = async (pitchElement, noteElement) => {
             // Stop any existing pitch detection first to avoid multiple instances
             this.stopPitchDetection();
+            const runToken = this._pitchDetectionToken;
 
+            let audioContext = null;
             try {
-                const audioContext = new AudioContext();
+                audioContext = new AudioContext();
                 this.pitchDetectionAudioContext = audioContext;
 
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                if (runToken !== this._pitchDetectionToken) {
+                    stream.getTracks().forEach(track => track.stop());
+                    closeAudioContext(audioContext);
+                    return;
+                }
                 this.pitchDetectionStream = stream;
 
                 const source = audioContext.createMediaStreamSource(stream);
@@ -246,9 +261,13 @@ const SamplerTuner = {
                 // Start the animation loop
                 this.pitchDetectionAnimationId = requestAnimationFrame(updatePitch);
             } catch (err) {
+                if (runToken !== this._pitchDetectionToken) {
+                    closeAudioContext(audioContext);
+                    return;
+                }
                 console.error(`${err.name}: ${err.message}`);
                 this.activity.errorMsg(
-                    _("Microphone access failed: %s").replace(/%s/g, err.message)
+                    _("Microphone access failed: %s").replace(/%s/g, () => err.message)
                 );
                 // Clean up any partially initialized resources
                 this.stopPitchDetection();

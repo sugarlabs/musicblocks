@@ -112,24 +112,89 @@ const _formatMessage = (template, ...args) => {
     return template.replace(/%s/g, () => (idx < args.length ? args[idx++] : "%s"));
 };
 
+// Blocks of the same kind share their artwork, so each distinct SVG is decoded once.
+const MAX_ARTWORK_IMAGES = 512;
+const _artworkImages = new Map();
+
+/**
+ * Get the image for some SVG data, reusing it if the same data was requested before.
+ * @param {string} data - SVG data.
+ * @returns {{img: HTMLImageElement, status: string}} - status is "loading", "ready" or "failed".
+ * @private
+ */
+const _getArtworkImage = data => {
+    let entry = _artworkImages.get(data);
+    if (entry) {
+        return entry;
+    }
+
+    const img = new Image();
+    entry = { img, status: "loading" };
+    img.onload = () => {
+        entry.status = "ready";
+        _scheduleDraw();
+    };
+    img.onerror = () => {
+        entry.status = "failed";
+        // The cache may have dropped this image and loaded the same SVG again since.
+        if (_artworkImages.get(data) === entry) {
+            _artworkImages.delete(data);
+        }
+        _scheduleDraw();
+    };
+
+    if (_artworkImages.size >= MAX_ARTWORK_IMAGES) {
+        _artworkImages.delete(_artworkImages.keys().next().value);
+    }
+    _artworkImages.set(data, entry);
+    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    return entry;
+};
+
+// Draws run in request order, so older artwork never replaces newer artwork, and in
+// short slices: one task per draw is slow for large projects, one big task freezes the page.
+const DRAW_SLICE_MS = 25;
+const _drawQueue = [];
+let _drawTimer = null;
+
+const _canDraw = () => _drawQueue.length > 0 && _drawQueue[0].entry.status !== "loading";
+
+const _scheduleDraw = () => {
+    if (_drawTimer === null && _canDraw()) {
+        _drawTimer = setTimeout(_drawArtwork, 0);
+    }
+};
+
+const _drawArtwork = () => {
+    _drawTimer = null;
+    // Browsers slow timers down in hidden tabs, where there is also no page to freeze.
+    const sliceEnd = document.hidden ? Infinity : performance.now() + DRAW_SLICE_MS;
+    try {
+        while (_canDraw() && performance.now() < sliceEnd) {
+            const { entry, callback, block } = _drawQueue.shift();
+            // dispose() clears the container, so there is nothing left to draw on.
+            if (entry.status === "ready" && block.container !== null) {
+                callback(new createjs.Bitmap(entry.img), block);
+            }
+        }
+    } finally {
+        // Also reached when a callback throws, so one bad block cannot stall the rest.
+        _scheduleDraw();
+    }
+};
+
 /**
  * Async function to create bitmap from SVG data.
  * @param {string} data - SVG data.
  * @param {Function} callback - Callback function.
- * @param {any[]} args - Additional arguments for the callback.
+ * @param {Block} block - The block being drawn, passed on to the callback.
  * @private
  */
-const _blockMakeBitmap = (data, callback, args) => {
+const _blockMakeBitmap = (data, callback, block) => {
     // Async creation of bitmap from SVG data.
     // Works with Chrome, Safari, Firefox (untested on IE).
-    const img = new Image();
-
-    img.onload = () => {
-        const bitmap = new createjs.Bitmap(img);
-        callback(bitmap, args);
-    };
-
-    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    _drawQueue.push({ entry: _getArtworkImage(data), callback, block });
+    _scheduleDraw();
 };
 
 // Optimization: Cache static DOM elements to avoid repetitive querySelector/getElementById calls
@@ -400,7 +465,14 @@ class Block {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Cache at canvas resolution so text and edges stay sharp.
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
                 callback(that, args);
             },
             onRetry: () => {
@@ -3541,7 +3613,7 @@ class Block {
 
             let topBlk;
 
-            const dx = event.stageX / that.activity.getStageScale() - that.container.x;
+            const dx = event.stageX / that.activity.turtleBlocksScale - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
             } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
@@ -3668,8 +3740,8 @@ class Block {
 
             moved = false;
             that.original = {
-                x: event.stageX / that.activity.getStageScale(),
-                y: event.stageY / that.activity.getStageScale()
+                x: event.stageX / that.activity.turtleBlocksScale,
+                y: event.stageY / that.activity.turtleBlocksScale
             };
 
             that.offset = {
@@ -3744,10 +3816,10 @@ class Block {
 
             if (window.hasMouse) {
                 const movedDx = Math.abs(
-                    event.stageX / that.activity.getStageScale() - that.original.x
+                    event.stageX / that.activity.turtleBlocksScale - that.original.x
                 );
                 const movedDy = Math.abs(
-                    event.stageY / that.activity.getStageScale() - that.original.y
+                    event.stageY / that.activity.turtleBlocksScale - that.original.y
                 );
                 if (movedDx + movedDy > 5) {
                     moved = true;
@@ -3764,9 +3836,9 @@ class Block {
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
                     moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
+                        Math.abs(event.stageX / that.activity.turtleBlocksScale - that.original.x) +
                             Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
+                                event.stageY / that.activity.turtleBlocksScale - that.original.y
                             ) >
                             20 && !window.hasMouse;
                     getInput = !moved;
@@ -3782,10 +3854,10 @@ class Block {
             const oldY = that.container.y;
 
             const dx = Math.round(
-                event.stageX / that.activity.getStageScale() + that.offset.x - oldX
+                event.stageX / that.activity.turtleBlocksScale + that.offset.x - oldX
             );
             let dy = Math.round(
-                event.stageY / that.activity.getStageScale() + that.offset.y - oldY
+                event.stageY / that.activity.turtleBlocksScale + that.offset.y - oldY
             );
 
             const finalPos = oldY + dy;
@@ -3796,20 +3868,23 @@ class Block {
             // Edge-scroll: throttled to ~60fps (16ms) to avoid
             // running moveAllBlocksExcept on every mouse event.
             const now = Date.now();
+            // Compare in CSS pixels: stageX is in canvas pixels.
+            const pointerX = event.stageX / that.activity.turtleBlocksScale;
+            const pointerY = event.stageY / that.activity.turtleBlocksScale;
             if (now - that.blocks._lastEdgeScrollTime >= 16) {
-                if (event.stageX < 10 && that.activity.scrollBlockContainer) {
+                if (pointerX < 10 && that.activity.scrollBlockContainer) {
                     that.blocks.moveAllBlocksExcept(that, 10, 0);
                     that.blocks._lastEdgeScrollTime = now;
                 } else if (
-                    event.stageX > window.innerWidth - 10 &&
+                    pointerX > window.innerWidth - 10 &&
                     that.activity.scrollBlockContainer
                 ) {
                     that.blocks.moveAllBlocksExcept(that, -10, 0);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY > window.innerHeight - 10) {
+                } else if (pointerY > window.innerHeight - 10) {
                     that.blocks.moveAllBlocksExcept(that, 0, -10);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY < 60) {
+                } else if (pointerY < 60) {
                     that.blocks.moveAllBlocksExcept(that, 0, 10);
                     that.blocks._lastEdgeScrollTime = now;
                 }
@@ -3835,8 +3910,8 @@ class Block {
 
             // If we are over the trash, warn the user.
             const overTrash = that.activity.trashcan.overTrashcan(
-                event.stageX / that.activity.getStageScale(),
-                event.stageY / that.activity.getStageScale()
+                event.stageX / that.activity.turtleBlocksScale,
+                event.stageY / that.activity.turtleBlocksScale
             );
             if (overTrash) {
                 that.activity.trashcan.startHighlightAnimation();
@@ -4046,8 +4121,8 @@ class Block {
             // Check if block is in the trash.
             if (
                 this.activity.trashcan.overTrashcan(
-                    event.stageX / this.activity.getStageScale(),
-                    event.stageY / this.activity.getStageScale()
+                    event.stageX / this.activity.turtleBlocksScale,
+                    event.stageY / this.activity.turtleBlocksScale
                 )
             ) {
                 this.blocks.sendStackToTrash(this);
@@ -4102,10 +4177,10 @@ class Block {
             // Did the mouse move out off the block? If so, hide the
             // label DOM element.
             if (
-                event.stageX / this.activity.getStageScale() < this.container.x ||
-                event.stageX / this.activity.getStageScale() > this.container.x + this.width ||
-                event.stageY < this.container.y ||
-                event.stageY > this.container.y + this.hitHeight
+                event.stageX / this.activity.turtleBlocksScale < this.container.x ||
+                event.stageX / this.activity.turtleBlocksScale > this.container.x + this.width ||
+                event.stageY / this.activity.turtleBlocksScale < this.container.y ||
+                event.stageY / this.activity.turtleBlocksScale > this.container.y + this.hitHeight
             ) {
                 // There are lots of special cases where we want to
                 // use piemenus. Make sure this is not one of them.
@@ -5594,10 +5669,8 @@ class Block {
         if (!this.container) {
             return;
         }
-        const scale =
-            this.activity && typeof this.activity.getStageScale === "function"
-                ? this.activity.getStageScale()
-                : 1;
+        // Synthesized pointer events are in canvas pixels, like EaselJS's.
+        const scale = (this.activity && this.activity.turtleBlocksScale) || 1;
         const event = {
             type: "click",
             stageX: ((this.container.x || 0) + 50) * scale,
@@ -6128,4 +6201,5 @@ document.addEventListener(
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Block;
+    module.exports._blockMakeBitmap = _blockMakeBitmap;
 }

@@ -216,6 +216,7 @@ describe("TimbrePanels", () => {
             slider.dispatchEvent(new Event("input", { bubbles: true }));
             expect(parentListener).not.toHaveBeenCalled();
             expect(span.textContent).toBe("880");
+            expect(slider.getAttribute("aria-valuetext")).toBe("880");
             expect(global.instrumentsFilters[0]["custom"][0]["filterFrequency"]).toBe(880);
             expect(mockWidget._update).toHaveBeenCalledWith(0, "880", 2);
 

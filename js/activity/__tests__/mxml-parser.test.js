@@ -20,11 +20,20 @@ const { setupActivityMxmlParser } = require("../mxml-parser.js");
 
 // Globals in the browser (js/utils/musicutils-constants.js); the drum-name
 // lookup reads them.
-const { DRUM_MIDI_MAP, REVERSE_DRUM_MIDI_MAP } = require("../../utils/musicutils-constants.js");
+const {
+    DRUM_MIDI_MAP,
+    REVERSE_DRUM_MIDI_MAP,
+    MIDI_INSTRUMENTS
+} = require("../../utils/musicutils-constants.js");
 
 global.DRUM_MIDI_MAP = DRUM_MIDI_MAP;
 global.REVERSE_DRUM_MIDI_MAP = REVERSE_DRUM_MIDI_MAP;
 global._ = jest.fn(str => str);
+global.MIDI_INSTRUMENTS = MIDI_INSTRUMENTS;
+global.VOICENAMES = [
+    ["harmonium", "harmonium", "images/voices.svg", "string"],
+    ["mandolin", "mandolin", "images/voices.svg", "string"]
+];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -693,6 +702,141 @@ describe("Test 7: Chords and voices within a part", () => {
             { name: "E", octave: 4 },
             { name: "F", octave: 4 }
         ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each([3, 4])(
+        "places a partial-backup tempo at its exact note boundary (divisions %i)",
+        async divisions => {
+            const note = "<note><rest/><duration>1</duration></note>";
+            const xml = scorePartwise(
+                note.repeat(3) +
+                    "<backup><duration>2</duration></backup>" +
+                    '<direction><sound tempo="90"/></direction>' +
+                    note.repeat(2),
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const changes = blocks.filter(b => blockName(b) === "setbpm3");
+            expect(changes).toHaveLength(2);
+            expect(notes[1][4][0]).toBe(changes[0][0] + 5);
+            expect(notes[4][4][0]).toBe(changes[1][0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it.each([3, 4])(
+        "keeps document order for equivalent tempo offsets (divisions %i)",
+        async divisions => {
+            const note = "<note><rest/><duration>1</duration></note>";
+            const xml = scorePartwise(
+                note.repeat(3) +
+                    "<backup><duration>2</duration></backup>" +
+                    '<sound tempo="90"/>' +
+                    "<backup><duration>1</duration></backup>" +
+                    "<forward><duration>1</duration></forward>" +
+                    '<sound tempo="120"/>' +
+                    note.repeat(2),
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            expect(tempos(blocks)).toEqual([90, 120, 90, 120]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it.each([
+        "<note><rest/><duration>1</duration></note>",
+        "<forward><duration>1</duration></forward>"
+    ])("keeps a tiny positive tempo offset after its first duration: %s", async first => {
+        const xml = scorePartwise(
+            first + '<sound tempo="90"/>' + "<note><rest/><duration>1</duration></note>",
+            "<divisions>100000000000</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each([
+        [3, 27, 26],
+        [5, 15, 14],
+        [13, 11, 10],
+        [10, 100, 0]
+    ])(
+        "keeps long fractional timelines aligned (divisions %i)",
+        async (divisions, count, backup) => {
+            const note = "<note><rest/><duration>1</duration></note>";
+            const xml = scorePartwise(
+                note.repeat(count) +
+                    (backup ? `<backup><duration>${backup}</duration></backup>` : "") +
+                    '<sound tempo="90"/>' +
+                    note,
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempo[4][0]).toBe(notes[backup ? count - backup - 1 : count - 1][4][3]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it("places a tempo after a long fractional backup", async () => {
+        const note = "<note><rest/><duration>1</duration></note>";
+        const xml = scorePartwise(
+            note.repeat(15) +
+                "<backup><duration>14</duration></backup>" +
+                '<sound tempo="90"/>' +
+                note.repeat(14),
+            "<divisions>5</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const changes = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(changes).toHaveLength(2);
+        expect(notes[1][4][0]).toBe(changes[0][0] + 5);
+        expect(notes[16][4][0]).toBe(changes[1][0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("uses the second voice tempo at beat zero after a fractional backup", async () => {
+        const note = "<note><rest/><duration>1</duration></note>";
+        const xml = scorePartwise(
+            '<sound tempo="60"/>' +
+                note.repeat(3) +
+                "<backup><duration>3</duration></backup>" +
+                '<direction><sound tempo="90"/></direction>' +
+                note.repeat(3),
+            "<divisions>5</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90, 90]);
+    });
+
+    it("places a tempo from the second voice on the same beat in both stacks", async () => {
+        const xml = scorePartwise(
+            SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter") +
+                "<backup><duration>2</duration></backup>" +
+                SIMPLE_NOTE("E", 4, "quarter") +
+                '<direction><sound tempo="90"/></direction>' +
+                SIMPLE_NOTE("F", 4, "quarter"),
+            "<divisions>1</divisions>"
+        );
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90, 90]);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const changes = blocks.filter(b => blockName(b) === "setbpm3");
+        for (const [voice, tempo] of changes.entries()) {
+            expect(tempo[4][0]).toBe(notes[2 * voice][4][3]);
+            expect(notes[2 * voice + 1][4][0]).toBe(tempo[0] + 5);
+        }
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
@@ -2752,6 +2896,147 @@ describe("Test 17: Repeats", () => {
     const keyAttr = fifths => `<attributes><key><fifths>${fifths}</fifths></key></attributes>`;
     const keyName = (blocks, block) => blocks[block[4][1]][1][1].value;
 
+    const playbackPitches = blocks => {
+        const visited = new Set();
+        const walk = id => {
+            const result = [];
+            for (let next = id; next !== null;) {
+                if (visited.has(next)) throw new Error("Cycle in imported flow");
+                visited.add(next);
+                const block = blocks[next];
+                const connections = block[4];
+                if (blockName(block) === "repeat") {
+                    const count = blocks[connections[1]][1][1].value;
+                    const body = walk(connections[2]);
+                    for (let pass = 0; pass < count; pass++) result.push(...body);
+                } else if (blockName(block) === "newnote") {
+                    const vspace = blocks[connections[2]];
+                    const pitch = blocks[vspace[4][1]];
+                    result.push(blocks[pitch[4][1]][1][1].value);
+                }
+                next = connections.at(-1);
+            }
+            return result;
+        };
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        return walk(timbre[4][2]);
+    };
+
+    const repeatedScore = bars =>
+        '<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">' +
+        bars
+            .map(
+                ([left, step, right], index) =>
+                    `<measure number="${index + 1}">${left}${SIMPLE_NOTE(step, 4, "quarter")}${right}</measure>`
+            )
+            .join("") +
+        "</part></score-partwise>";
+
+    it("replays an inner repeat on each pass of an outer repeat", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "C", ""],
+            [BARLINE_FORWARD, "D", barlineBackward(3)],
+            ["", "E", barlineBackward(2)],
+            ["", "F", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackPitches(blocks)).toEqual("CDDDECDDDEF".split(""));
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        const outer = blocks[timbre[4][2]];
+        const firstNote = blocks[outer[4][2]];
+        const spacer = blocks[firstNote[4][3]];
+        const inner = blocks[spacer[4][1]];
+        expect(blockName(outer)).toBe("repeat");
+        expect(blockName(inner)).toBe("repeat");
+        expect(blocks[outer[4][1]][1][1].value).toBe(2);
+        expect(blocks[inner[4][1]][1][1].value).toBe(3);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    const firstEnding = '<barline location="left"><ending number="1" type="start"/></barline>';
+    const endFirstEnding =
+        '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>';
+    const secondEnding = '<barline location="left"><ending number="2" type="start"/></barline>';
+    const endSecondEnding = '<ending number="2" type="stop"/>';
+
+    it("copies a nested repeat when expanding the outer alternate endings", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "C", ""],
+            [BARLINE_FORWARD, "D", barlineBackward(2)],
+            [firstEnding, "E", endFirstEnding],
+            [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackPitches(blocks)).toEqual("CDDECDDF".split(""));
+        const repeats = blocks.filter(block => blockName(block) === "repeat");
+        expect(repeats.map(block => blocks[block[4][1]][1][1].value)).toEqual([2, 2]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("plays the inner alternate endings again on the second outer pass", async () => {
+        const xml = repeatedScore([
+            [BARLINE_FORWARD, "C", ""],
+            [BARLINE_FORWARD, "D", ""],
+            [firstEnding, "E", endFirstEnding],
+            [
+                secondEnding,
+                "F",
+                `<barline location="right">${endSecondEnding}<repeat direction="backward"/></barline>`
+            ],
+            ["", "G", ""]
+        ]);
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(playbackPitches(blocks)).toEqual("CDEDFCDEDFG".split(""));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it.each(["stop", "discontinue"])(
+        "keeps the outer first ending open when the inner ending closes with %s",
+        async type => {
+            const xml = repeatedScore([
+                [BARLINE_FORWARD, "C", ""],
+                [firstEnding + BARLINE_FORWARD, "D", ""],
+                [firstEnding, "E", endFirstEnding],
+                [
+                    secondEnding,
+                    "F",
+                    `<barline location="right"><ending number="2" type="${type}"/></barline>`
+                ],
+                ["", "G", endFirstEnding],
+                [secondEnding, "A", `<barline location="right">${endSecondEnding}</barline>`]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+
+            expect(playbackPitches(blocks)).toEqual("CDEDFGCA".split(""));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it("rejects an oversized nested ending expansion before loading the score", async () => {
+        const levelCount = 10;
+        const xml = repeatedScore([
+            ...Array.from({ length: levelCount }, () => [BARLINE_FORWARD, "C", ""]),
+            ["", "D", ""],
+            ...Array.from({ length: levelCount }, () => [
+                [firstEnding, "E", endFirstEnding],
+                [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+            ]).flat()
+        ]);
+        const activity = makeActivity();
+
+        await expect(activity.parseMXML(xml)).resolves.toBeNull();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+        );
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
     it("keeps the latest key change across a tie into the first ending", async () => {
         const tied = type =>
             `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${type}"/></note>`;
@@ -3897,5 +4182,320 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
             { name: "E", octave: 5 },
             { name: "E♭", octave: 5 }
         ]);
+    });
+});
+
+describe("MusicXML pitched instrument preservation", () => {
+    it.each(["", '<midi-instrument id="P1-I1"><midi-program>25</midi-program></midi-instrument>'])(
+        "restores violin independently of MIDI metadata %s",
+        async midi => {
+            const xml = `
+            <score-partwise>
+                <part-list>
+                    <score-part id="P1">
+                        <part-name>Violin</part-name>
+                        <score-instrument id="P1-I1">
+                            <instrument-name>violin</instrument-name>
+                        </score-instrument>
+                        ${midi}
+                    </score-part>
+                </part-list>
+                <part id="P1">
+                    <measure number="1">
+                        <attributes>
+                            <divisions>8</divisions>
+                        </attributes>
+                        <note>
+                            <pitch>
+                                <step>C</step>
+                                <octave>4</octave>
+                            </pitch>
+                            <duration>8</duration>
+                            <type>quarter</type>
+                        </note>
+                    </measure>
+                </part>
+            </score-partwise>
+        `;
+
+            const { blocks } = await parseAndCapture(xml);
+
+            const setInstrument = blocks.find(block => blockName(block) === "settimbre");
+
+            const instrument = blocks.find(block => block[0] === setInstrument[4][1]);
+
+            expect(instrument[1][1].value).toBe("violin");
+        }
+    );
+});
+
+describe("MusicXML instrument import edge cases", () => {
+    const importedVoice = blocks => {
+        const setInstrument = blocks.find(block => blockName(block) === "settimbre");
+
+        const voice = blocks.find(block => block[0] === setInstrument[4][1]);
+
+        return voice[1][1].value;
+    };
+
+    it("does not select a drum name as a pitched instrument", async () => {
+        const xml = `
+            <score-partwise>
+                <part-list>
+                    <score-part id="D1">
+                        <part-name>Percussion</part-name>
+                        <score-instrument id="D1-X1">
+                            <instrument-name>snare drum</instrument-name>
+                        </score-instrument>
+                    </score-part>
+                </part-list>
+                <part id="D1">
+                    <measure number="1">
+                        <attributes>
+                            <divisions>8</divisions>
+                        </attributes>
+                        <note>
+                            <unpitched>
+                                <display-step>C</display-step>
+                                <display-octave>5</display-octave>
+                            </unpitched>
+                            <duration>8</duration>
+                            <type>quarter</type>
+                            <instrument id="D1-X1"/>
+                        </note>
+                    </measure>
+                </part>
+            </score-partwise>
+        `;
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(importedVoice(blocks)).toBe("electronic synth");
+        expect(drumNames(blocks)).toEqual(["snare drum"]);
+    });
+
+    it("falls back safely for an unsupported pitched instrument", async () => {
+        const xml = `
+            <score-partwise>
+                <part-list>
+                    <score-part id="P1">
+                        <part-name>Unknown Voice</part-name>
+                        <score-instrument id="P1-I1">
+                            <instrument-name>Unknown Orchestra Preset</instrument-name>
+                        </score-instrument>
+                    </score-part>
+                </part-list>
+                <part id="P1">
+                    <measure number="1">
+                        <attributes>
+                            <divisions>8</divisions>
+                        </attributes>
+                        <note>
+                            <pitch>
+                                <step>C</step>
+                                <octave>4</octave>
+                            </pitch>
+                            <duration>8</duration>
+                            <type>quarter</type>
+                        </note>
+                    </measure>
+                </part>
+            </score-partwise>
+        `;
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(importedVoice(blocks)).toBe("electronic synth");
+    });
+});
+
+describe("MusicXML MIDI program instrument fallback", () => {
+    it("recognizes violin from MIDI program 41", async () => {
+        const xml = `
+            <score-partwise>
+                <part-list>
+                    <score-part id="P1">
+                        <part-name>Strings</part-name>
+                        <score-instrument id="P1-I1">
+                            <instrument-name>Unrecognized Strings</instrument-name>
+                        </score-instrument>
+                        <midi-instrument id="P1-I1">
+                            <midi-program>41</midi-program>
+                        </midi-instrument>
+                    </score-part>
+                </part-list>
+                <part id="P1">
+                    <measure number="1">
+                        <attributes><divisions>8</divisions></attributes>
+                        <note>
+                            <pitch>
+                                <step>C</step>
+                                <octave>4</octave>
+                            </pitch>
+                            <duration>8</duration>
+                            <type>quarter</type>
+                            <instrument id="P1-I1"/>
+                        </note>
+                    </measure>
+                </part>
+            </score-partwise>
+        `;
+
+        const { blocks } = await parseAndCapture(xml);
+        const setInstrument = blocks.find(block => blockName(block) === "settimbre");
+        const voice = blocks.find(block => block[0] === setInstrument[4][1]);
+
+        expect(voice[1][1].value).toBe("violin");
+    });
+});
+
+describe("MusicXML pitched-note instrument selection", () => {
+    it("uses the instrument referenced after a leading rest", async () => {
+        const xml = `
+            <score-partwise>
+                <part-list>
+                    <score-part id="P1">
+                        <part-name>Voice 1</part-name>
+                        <score-instrument id="P1-I1">
+                            <instrument-name>electronic synth</instrument-name>
+                        </score-instrument>
+                        <score-instrument id="P1-I2">
+                            <instrument-name>violin</instrument-name>
+                        </score-instrument>
+                        <midi-instrument id="P1-I2">
+                            <midi-program>41</midi-program>
+                        </midi-instrument>
+                    </score-part>
+                </part-list>
+                <part id="P1">
+                    <measure number="1">
+                        <attributes><divisions>8</divisions></attributes>
+                        <note>
+                            <rest/>
+                            <duration>8</duration>
+                            <type>quarter</type>
+                        </note>
+                        <note>
+                            <pitch>
+                                <step>C</step>
+                                <octave>4</octave>
+                            </pitch>
+                            <duration>8</duration>
+                            <instrument id="P1-I2"/>
+                            <type>quarter</type>
+                        </note>
+                    </measure>
+                </part>
+            </score-partwise>
+        `;
+
+        const { blocks } = await parseAndCapture(xml);
+        const settimbre = blocks.find(block => blockName(block) === "settimbre");
+        const voice = blocks.find(block => block[0] === settimbre[4][1]);
+
+        expect(voice[1][1].value).toBe("violin");
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+});
+
+describe("MusicXML instrument selection and dynamics", () => {
+    const score = (measures, name = "violin", midi = "") => `
+        <score-partwise>
+            <part-list>
+                <score-part id="P1">
+                    <part-name>Part</part-name>
+                    <score-instrument id="P1-I1"><instrument-name>${name}</instrument-name></score-instrument>
+                    <score-instrument id="P1-I2"><instrument-name>flute</instrument-name></score-instrument>
+                    ${midi}
+                </score-part>
+            </part-list>
+            <part id="P1">${measures}</part>
+        </score-partwise>`;
+    const note = (step, id) => `<note><pitch><step>${step}</step><octave>4</octave></pitch>
+        <duration>1</duration><type>quarter</type><instrument id="${id}"/></note>`;
+    const voiceOf = (blocks, block) => blocks.find(b => b[0] === block[4][1])[1][1].value;
+
+    it.each(["", "0", "129", "1.5", "invalid"])(
+        "falls back for invalid MIDI program %s",
+        async program => {
+            const { blocks } = await parseAndCapture(
+                score(
+                    `<measure number="1">${note("C", "P1-I1")}</measure>`,
+                    "unknown instrument",
+                    `<midi-instrument id="P1-I1"><midi-program>${program}</midi-program></midi-instrument>`
+                )
+            );
+            expect(
+                voiceOf(
+                    blocks,
+                    blocks.find(b => blockName(b) === "settimbre")
+                )
+            ).toBe("electronic synth");
+        }
+    );
+
+    it("resolves each split voice to its own instrument", async () => {
+        const { blocks } = await parseAndCapture(
+            score(
+                `
+            <measure number="1">
+                <note><rest/><duration>1</duration><type>quarter</type></note>
+                <backup><duration>1</duration></backup>
+                ${note("F", "P1-I2")}
+            </measure>
+            <measure number="2">${note("C", "P1-I1")}</measure>`,
+                "guitar"
+            )
+        );
+        expect(
+            blocks.filter(b => blockName(b) === "settimbre").map(b => voiceOf(blocks, b))
+        ).toEqual(["guitar", "flute"]);
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "F", octave: 4 }
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each(["harmonium", "mandolin"])(
+        "restores the non-MIDI instrument %s by name",
+        async name => {
+            expect(Object.hasOwn(MIDI_INSTRUMENTS, name)).toBe(false);
+
+            const { blocks } = await parseAndCapture(
+                score(`<measure number="1">${note("C", "P1-I1")}</measure>`, name)
+            );
+
+            expect(
+                voiceOf(
+                    blocks,
+                    blocks.find(b => blockName(b) === "settimbre")
+                )
+            ).toBe(name);
+        }
+    );
+
+    it("applies imported dynamics to the selected violin", async () => {
+        const { blocks } = await parseAndCapture(
+            score(`
+            <measure number="1">
+                <direction><direction-type><dynamics><p/></dynamics></direction-type></direction>
+                ${note("C", "P1-I1")}
+                <direction><direction-type><dynamics><f/></dynamics></direction-type></direction>
+                ${note("D", "P1-I1")}
+            </measure>`)
+        );
+        expect(
+            voiceOf(
+                blocks,
+                blocks.find(b => blockName(b) === "settimbre")
+            )
+        ).toBe("violin");
+        expect(
+            blocks.filter(b => blockName(b) === "setsynthvolume").map(b => voiceOf(blocks, b))
+        ).toEqual(["violin", "violin"]);
+        expect(synthVolumes(blocks)).toEqual([35, 80]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 });

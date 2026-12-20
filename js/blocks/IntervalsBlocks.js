@@ -453,7 +453,8 @@ function setupIntervalsBlocks(activity) {
 
             tur.singer.suppressOutput = true;
             tur.singer.justCounting.push(true);
-            tur.singer.justMeasuring.push(true);
+            // Tells the singer to record semi-tones rather than steps of the temperament.
+            tur.singer.justMeasuring.push("semitones");
 
             // Save the state of endOfClampSignals
             for (const b in tur.endOfClampSignals) {
@@ -469,13 +470,15 @@ function setupIntervalsBlocks(activity) {
 
             try {
                 // Run the program from the specified block
-                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
+                logo.runWithoutNotation(turtle, () =>
+                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
+                );
 
                 if (
                     tur.singer.firstPitch.length > initialFirstPitchLength &&
                     tur.singer.lastPitch.length > initialLastPitchLength
                 ) {
-                    distance = last(tur.singer.lastPitch) - last(tur.singer.firstPitch);
+                    distance = Math.round(last(tur.singer.lastPitch) - last(tur.singer.firstPitch));
                 } else {
                     distance = 0;
                     activity.errorMsg(
@@ -607,7 +610,9 @@ function setupIntervalsBlocks(activity) {
             let distance = 0;
 
             try {
-                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
+                logo.runWithoutNotation(turtle, () =>
+                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
+                );
 
                 if (
                     tur.singer.firstPitch.length > initialFirstPitchLength &&
@@ -837,6 +842,14 @@ function setupIntervalsBlocks(activity) {
             const factor = Math.floor(CHORDVALUES[i].length);
             const tur = activity.turtles.ithTurtle(turtle);
 
+            const previousInDuplicate = tur.singer.inDuplicate;
+            const previousArpeggio = tur.singer.arpeggio;
+            const previousArpeggioIndex = tur.singer.arpeggioIndex;
+            const recursive = Object.prototype.hasOwnProperty.call(
+                logo.connectionStore[turtle],
+                blk
+            );
+
             tur.singer.duplicateFactor *= factor;
             tur.singer.arpeggio = [];
             tur.singer.arpeggioIndex = 0;
@@ -845,7 +858,7 @@ function setupIntervalsBlocks(activity) {
             }
 
             // Queue each block in the clamp.
-            const listenerName = "_duplicate_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("duplicate", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __lookForOtherTurtles = function (blk, turtle) {
@@ -864,11 +877,14 @@ function setupIntervalsBlocks(activity) {
 
             tur.singer.inDuplicate = true;
 
-            const __listener = event => {
-                tur.singer.inDuplicate = false;
+            const __listener = () => {
+                tur.singer.inDuplicate = previousInDuplicate;
                 tur.singer.duplicateFactor /= factor;
-                tur.singer.arpeggio = [];
-                tur.singer.arpeggioIndex = 0;
+                tur.singer.arpeggio = previousArpeggio;
+                tur.singer.arpeggioIndex = previousArpeggioIndex;
+
+                // The outer activation still owns the disconnected connections.
+                if (recursive) return;
 
                 logo.connectionStoreLock = true;
 
@@ -897,17 +913,15 @@ function setupIntervalsBlocks(activity) {
 
             try {
                 // Check to see if another turtle has already disconnected these blocks
-                const otherTurtle = __lookForOtherTurtles(blk, turtle);
+                const otherTurtle = recursive ? turtle : __lookForOtherTurtles(blk, turtle);
                 if (otherTurtle !== null) {
-                    // Copy the connections and queue the blocks.
-                    logo.connectionStore[turtle][blk] = [];
-                    for (let i = logo.connectionStore[otherTurtle][blk].length; i > 0; i--) {
-                        const obj = [
-                            logo.connectionStore[otherTurtle][blk][i - 1][0],
-                            logo.connectionStore[otherTurtle][blk][i - 1][1],
-                            logo.connectionStore[otherTurtle][blk][i - 1][2]
-                        ];
-                        logo.connectionStore[turtle][blk].push(obj);
+                    // Reuse the saved body without overwriting an active recursive entry.
+                    const connections = logo.connectionStore[otherTurtle][blk];
+                    if (!recursive) {
+                        logo.connectionStore[turtle][blk] = connections.map(obj => obj.slice());
+                    }
+                    for (let i = connections.length; i > 0; i--) {
+                        const obj = connections[i - 1];
                         let child = obj[0];
                         if (activity.blocks.blockList[child].name === "hidden") {
                             child = activity.blocks.blockList[child].connections[0];
