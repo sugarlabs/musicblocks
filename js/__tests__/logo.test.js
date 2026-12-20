@@ -5949,6 +5949,30 @@ describe("Logo updateNotation", () => {
             expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
         });
 
+        test.each([
+            ["halfway through the bar", 1 / 2, [1 / 2, 1 / 12]],
+            ["after two triplet eighths", 5 / 12, [1 / 12, 1 / 2]]
+        ])(
+            "writes a 7/12 drum note starting %s as tied parts ending in its staccato",
+            (_name, start, pieces) => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                singer.notesPlayed = [start + 7 / 12, 1];
+                logo.updateNotation(["C4"], 12 / 7, 0, false, ["snare drum"], true);
+
+                const calls = logo.notation.doUpdateNotation.mock.calls;
+                expect(calls.map(call => 1 / call[1])).toEqual(
+                    pieces.map(p => expect.closeTo(p, 10))
+                );
+                expect(calls.reduce((sum, call) => sum + 1 / call[1], 0)).toBeCloseTo(7 / 12, 10);
+                // The drum is on both parts and tied, so it is struck once; only the last part,
+                // where the note ends, carries the staccato.
+                expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
+                expect(calls.map(call => call[5])).toEqual([true, false]);
+                expect(logo.notation.notationInsertTie).toHaveBeenCalledTimes(1);
+                expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(1);
+            }
+        );
+
         test("does not hang on a very small meter", () => {
             // Each measure is too short to change the remaining time when subtracted.
             Object.assign(singer, { beatsPerMeasure: 1e-20, noteValuePerBeat: 4 });
