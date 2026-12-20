@@ -2908,7 +2908,10 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         singer.inNoteBlock = ["outerNote"];
         endOfTie();
 
-        expect(getScheduledEvents()).toHaveLength(2);
+        expect(getScheduledEvents().map(event => [event.note, event.beatValue])).toEqual([
+            ["C4", 0.25],
+            ["D4", 0.25]
+        ]);
         expect(singer.turtleTime).toBe(0);
         expect(turtleMock.doWait).not.toHaveBeenCalled();
     });
