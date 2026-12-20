@@ -2381,6 +2381,32 @@ describe("Blocks Foundation", () => {
     });
 
     describe("Stack Copying", () => {
+        it.each([{ midiMeterContinuation: true }, { abcTempoContinuation: true }])(
+            "preserves imported tie markers when copying a stack: %p",
+            flags => {
+                const blocks = new Blocks(mockActivity);
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+                blocks.blockList = [
+                    {
+                        name: "newnote",
+                        connections: [null, null, null, null],
+                        ...flags,
+                        isValueBlock: () => false
+                    }
+                ];
+                blocks.selectedStack = 0;
+                const copied = blocks._copyBlocksToObj();
+                expect(copied[0][1]).toEqual([
+                    "newnote",
+                    {
+                        abcTempoContinuation: flags.abcTempoContinuation === true,
+                        midiMeterContinuation: flags.midiMeterContinuation === true
+                    }
+                ]);
+            }
+        );
+
         it("disconnects a copied nested stack from parents outside the copy", () => {
             const blocks = new Blocks(mockActivity);
             mockActivity.blocksContainer.x = 0;
@@ -3693,7 +3719,12 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
-        it("restores imported sustained-note continuation", () => {
+        it.each([
+            { midiMeterContinuation: true },
+            { abcTempoContinuation: true },
+            {},
+            { midiMeterContinuation: false, abcTempoContinuation: false }
+        ])("restores imported sustained-note flags %p independently", flags => {
             const blocks = new Blocks(mockActivity);
             blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
             blocks.setActionProtoVisibility = jest.fn();
@@ -3708,10 +3739,13 @@ describe("Blocks Foundation", () => {
                     postProcess(args);
                 }
             );
-            blocks.loadNewBlocks([
-                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
-            ]);
-            expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
+            blocks.loadNewBlocks([[0, ["newnote", flags], 0, 0, [null, null, null, null]]]);
+            expect(blocks.blockList[0].abcTempoContinuation).toBe(
+                flags.abcTempoContinuation === true
+            );
+            expect(blocks.blockList[0].midiMeterContinuation).toBe(
+                flags.midiMeterContinuation === true
+            );
         });
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
