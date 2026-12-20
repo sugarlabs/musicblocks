@@ -1355,6 +1355,68 @@ describe("Turtle.TurtleView", () => {
             expect(view.painter.svgOutput).toContain(">hi</text>");
         });
 
+        it.each([45, 90, 180, -90])(
+            "exports text heading %s around its scaled canvas position",
+            heading => {
+                const view = makeView();
+                view.orientation = heading;
+                view.container.x = 30;
+                view.container.y = 10;
+                view.turtles.scale = 2;
+
+                view.doShowText(24, "Hello");
+
+                const svg = new DOMParser().parseFromString(
+                    '<svg xmlns="http://www.w3.org/2000/svg">' + view.painter.svgOutput + "</svg>",
+                    "image/svg+xml"
+                );
+                expect(svg.querySelector("parsererror")).toBeNull();
+                expect(view._media[0].rotation).toBe(heading);
+                expect(svg.querySelector("text").getAttribute("transform")).toBe(
+                    `rotate(${heading}, 60, 20)`
+                );
+            }
+        );
+
+        it("leaves unrotated text without an additional transform", () => {
+            const view = makeView();
+            view.orientation = 0;
+
+            view.doShowText(24, "Hello");
+
+            expect(view.painter.svgOutput).not.toContain("transform=");
+        });
+
+        it("preserves each label's heading and pivot when headings change", () => {
+            const view = makeView();
+            view.orientation = 90;
+            view.container.x = 30;
+            view.container.y = 10;
+            view.doShowText(24, "first");
+            view.orientation = -45;
+            view.container.x = 90;
+            view.container.y = 40;
+            view.doShowText(24, "second");
+
+            expect(view.painter.svgOutput).toContain('transform="rotate(90, 30, 10)"');
+            expect(view.painter.svgOutput).toContain('transform="rotate(-45, 90, 40)"');
+        });
+
+        it("rotates each line around the same position used on the canvas", () => {
+            const view = makeView();
+            view.orientation = 90;
+            view.turtles.scale = 2;
+
+            view.doShowText(24, "one\\ntwo");
+
+            expect(view._media).toHaveLength(2);
+            for (const text of view._media) {
+                expect(view.painter.svgOutput).toContain(
+                    `transform="rotate(90, ${text.x * 2}, ${text.y * 2})"`
+                );
+            }
+        });
+
         it("escapes the text and font so the svg stays well formed", () => {
             const view = makeView();
             view.painter.font = 'Tom "&" Jerry';
