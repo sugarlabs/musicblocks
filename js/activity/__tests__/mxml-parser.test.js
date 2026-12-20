@@ -1516,6 +1516,39 @@ describe("Test 12: Tempo", () => {
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
 
+    it.each([
+        '<sound tempo="90"><offset>-23</offset></sound>',
+        "<direction><direction-type><words>Slower</words></direction-type>" +
+            '<offset sound="yes">-23</offset><sound tempo="90"/></direction>'
+    ])("places a negative playback offset on the intended fractional beat: %s", async mark => {
+        const note = "<note><rest/><duration>1</duration></note>";
+        const xml = scorePartwise(note.repeat(24) + mark, "<divisions>10</divisions>");
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+
+        expect(tempos(blocks)).toEqual([90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each([
+        [5, 1, -3],
+        [1, 0.1, -0.3]
+    ])("returns to the initial tempo with divisions %s", async (divisions, duration, offset) => {
+        const note = `<note><rest/><duration>${duration}</duration></note>`;
+        const xml = scorePartwise(
+            '<sound tempo="60"/>' +
+                note.repeat(3) +
+                `<sound tempo="90"><offset>${offset}</offset></sound>`,
+            `<divisions>${divisions}</divisions>`
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it("applies a sound offset before inserting a later tempo change", async () => {
         const xml =
             '<score-partwise><part id="P1"><measure number="1">' +

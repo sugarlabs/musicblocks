@@ -827,6 +827,17 @@ function _compareTempoOffsets(a, b) {
     return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
 }
 
+// Subtract before converting back to beats. A negative playback offset and a
+// backup can both cancel most of the cursor, magnifying conversion round-off.
+function _subtractTempoDuration(offset, duration, divisions) {
+    const units = offset * divisions;
+    if (_compareTempoOffsets(units, duration) === 0) return 0;
+    const nearestUnit = Math.round(units);
+    const stableUnits =
+        Math.abs(units - nearestUnit) <= Number.EPSILON * 2 * Math.abs(units) ? nearestUnit : units;
+    return (stableUnits - duration) / divisions;
+}
+
 /**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
@@ -876,14 +887,14 @@ function _tempoChanges(partEls) {
                         (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
                     );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
-                        changes.push({
-                            measureIndex,
-                            offset:
-                                Number.isFinite(soundOffset) && divisions > 0
-                                    ? offset + soundOffset / divisions
-                                    : offset,
-                            tempoBpm
-                        });
+                        let playbackOffset = offset;
+                        if (Number.isFinite(soundOffset) && divisions > 0) {
+                            playbackOffset =
+                                soundOffset < 0
+                                    ? _subtractTempoDuration(offset, -soundOffset, divisions)
+                                    : offset + soundOffset / divisions;
+                        }
+                        changes.push({ measureIndex, offset: playbackOffset, tempoBpm });
                     }
                     continue;
                 }
@@ -898,15 +909,7 @@ function _tempoChanges(partEls) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {
-                                // Subtract in the current division units before converting back.
-                                const units = offset * divisions;
-                                const nearestUnit = Math.round(units);
-                                const stableUnits =
-                                    Math.abs(units - nearestUnit) <=
-                                    Number.EPSILON * 2 * Math.abs(units)
-                                        ? nearestUnit
-                                        : units;
-                                offset = (stableUnits - length) / divisions;
+                                offset = _subtractTempoDuration(offset, length, divisions);
                                 offsetError = 0;
                             }
                         } else {
