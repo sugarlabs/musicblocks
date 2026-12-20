@@ -57,6 +57,10 @@ function sanitizeText(value) {
         .trim();
 }
 
+function escapeMarkdownLabel(value) {
+    return sanitizeText(value).replace(/([\\[\]])/g, "\\$1");
+}
+
 function extractSuiteErrorText(message) {
     if (typeof message !== "string" || !message.trim()) {
         return "";
@@ -442,6 +446,11 @@ function extractFileFromZipBuffer(data, targetFileName) {
 
         const compressedSlice = buf.subarray(dataStart, dataEnd);
         if (compressionMethod === 0) {
+            if (compressedSize > MAX_MANIFEST_BYTES || compressedSize !== uncompressedSize) {
+                throw new Error(
+                    "Invalid ZIP archive: stored entry size mismatch or exceeds limit."
+                );
+            }
             return Buffer.from(compressedSlice);
         }
         if (compressionMethod === 8) {
@@ -493,15 +502,18 @@ function appendJobLevelFailures(manifest, failedJobs, passedJobs) {
             (a, b) => a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "")
         )
     };
-    if (Array.isArray(passedJobs)) {
-        enriched.passedJobs = Array.from(
-            new Set(
-                passedJobs.filter(
-                    name => typeof name === "string" && !AGGREGATOR_JOB_NAMES.has(name)
-                )
+    const resolvedPassedJobs = Array.isArray(passedJobs)
+        ? passedJobs
+        : Array.isArray(manifest && manifest.passedJobs)
+          ? manifest.passedJobs
+          : [];
+    enriched.passedJobs = Array.from(
+        new Set(
+            resolvedPassedJobs.filter(
+                name => typeof name === "string" && !AGGREGATOR_JOB_NAMES.has(name)
             )
-        ).sort();
-    }
+        )
+    ).sort();
     return enriched;
 }
 
@@ -640,7 +652,7 @@ function formatFailureSection(
     const openAttr = open ? " open" : "";
     const displayed = items.slice(0, maxItems);
     const lines = displayed.map(item => {
-        const job = sanitizeText(item.job || "CI");
+        const job = escapeMarkdownLabel(item.job || "CI");
         const tags = [];
         if (item.errorChanged) {
             tags.push("error changed");
@@ -678,7 +690,7 @@ function formatFailedJobsList(failedJobs) {
         return ["- _None reported (or run failed before jobs started)._"];
     }
     return failedJobs.map(job => {
-        const name = sanitizeText(job.name || "Unnamed job") || "Unnamed job";
+        const name = escapeMarkdownLabel(job.name || "Unnamed job") || "Unnamed job";
         const ref = job.htmlUrl ? `[${name}](${job.htmlUrl})` : `**${name}**`;
         const conclusion = job.conclusion ? ` (${sanitizeText(job.conclusion)})` : "";
         return `- ${ref}${conclusion}`;

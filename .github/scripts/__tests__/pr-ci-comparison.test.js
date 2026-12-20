@@ -595,9 +595,19 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             );
         });
 
-        test("throws when target file is missing from ZIP", () => {
+        test("throws when target file is missing or stored entry size mismatches", () => {
             const zip = buildTestZip([{ name: "other.json", content: "{}" }]);
             expect(() => extractFileFromZipBuffer(zip, MANIFEST_FILE_NAME)).toThrow(/not found/);
+
+            const mismatch = buildTestZip([{ name: MANIFEST_FILE_NAME, content: '{"ok":1}' }], {
+                compressed: false
+            });
+            // Corrupt CD compressedSize/uncompressedSize mismatch at end of archive
+            const cdPos = mismatch.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+            mismatch.writeUInt32LE(0, cdPos + 24);
+            expect(() => extractFileFromZipBuffer(mismatch, MANIFEST_FILE_NAME)).toThrow(
+                /size mismatch/
+            );
         });
     });
 
@@ -626,6 +636,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     reason: "job_not_succeeded"
                 })
             ]);
+
+            // Calling appendJobLevelFailures without passedJobs still prevents false "fixed".
+            const omitted = appendJobLevelFailures({ failures: [] }, []);
+            expect(omitted.passedJobs).toEqual([]);
+            expect(compareManifests(master, omitted).inconclusive).toHaveLength(2);
         });
     });
 
@@ -676,7 +691,13 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     ]
                 },
                 prManifest: { failures: manyNew },
-                failedJobs: [{ name: "Jest tests & coverage", conclusion: "failure", htmlUrl: "" }]
+                failedJobs: [
+                    {
+                        name: "audit](https://evil.invalid)[x",
+                        conclusion: "failure",
+                        htmlUrl: "https://github.com/run/1"
+                    }
+                ]
             });
 
             expect(body).toContain(COMPARISON_MARKER);
@@ -686,6 +707,9 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(body).toContain("_(skipped)_");
             expect(body).toContain("&lt;!-- 0 -->");
             expect(body).not.toContain("<!-- 0 -->");
+            expect(body).toContain(
+                "[audit\\](https://evil.invalid)\\[x](https://github.com/run/1)"
+            );
         });
 
         test("renders inconclusive baseline banner for latest-master fallback and clean green status update", () => {
