@@ -132,6 +132,7 @@ class PitchSlider {
             const osc = new Tone.AMSynth().toDestination();
             oscillators.push(osc);
         }
+        this._oscillators = oscillators;
 
         this._cellScale = 1.0;
         if (this._keyHandler) {
@@ -159,6 +160,7 @@ class PitchSlider {
                 osc.triggerRelease();
                 osc.dispose();
             }
+            this._oscillators = null;
             this.isActive = false;
             this.frequency = null;
             activity.logo.pitchSlider = null;
@@ -263,24 +265,19 @@ class PitchSlider {
                 this.activeSlider = id;
             }
 
-            slider.addEventListener("pointerdown", () => {
+            const selectSlider = () => {
                 this.activeSlider = id;
                 if (typeof this.widgetWindow.takeFocus === "function") {
                     this.widgetWindow.takeFocus();
                 }
-            });
-            slider.addEventListener("mousedown", () => {
-                this.activeSlider = id;
-                if (typeof this.widgetWindow.takeFocus === "function") {
-                    this.widgetWindow.takeFocus();
+                if (this.isReferencePlaying) {
+                    this._updateBeatDisplay(id);
                 }
-            });
-            slider.addEventListener("focus", () => {
-                this.activeSlider = id;
-                if (typeof this.widgetWindow.takeFocus === "function") {
-                    this.widgetWindow.takeFocus();
-                }
-            });
+            };
+
+            slider.addEventListener("pointerdown", selectSlider);
+            slider.addEventListener("mousedown", selectSlider);
+            slider.addEventListener("focus", selectSlider);
 
             const freqLabel = document.createElement("div");
             freqLabel.className = "wfbtItem";
@@ -304,6 +301,10 @@ class PitchSlider {
             };
 
             slider.oninput = () => {
+                if (this.isReferencePlaying) {
+                    changeFreq();
+                    return;
+                }
                 if (slider._fromKeyboard) {
                     changeFreq();
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
@@ -325,7 +326,9 @@ class PitchSlider {
             ).onclick = () => {
                 slider.value = this._stepFrequency(slider.value, 1, semitone, min, max);
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
 
             this.widgetWindow.addButton(
@@ -336,7 +339,9 @@ class PitchSlider {
             ).onclick = () => {
                 slider.value = this._stepFrequency(slider.value, -1, semitone, min, max);
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
 
             this.widgetWindow.addButton(
@@ -360,7 +365,9 @@ class PitchSlider {
                         : PitchSlider.DEFAULT_FREQUENCY;
                 slider.value = initialFreq;
                 changeFreq();
-                oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                if (!this.isReferencePlaying) {
+                    oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
+                }
             };
         };
 
@@ -475,11 +482,24 @@ class PitchSlider {
             return;
         }
 
+        if (Array.isArray(this._oscillators)) {
+            for (const osc of this._oscillators) {
+                if (osc && typeof osc.triggerRelease === "function") {
+                    osc.triggerRelease();
+                }
+            }
+        }
+
         this.referenceFrequency = refFreq;
-        this._refSineOsc = this._createSineSynth();
-        this._liveSineOsc = this._createSineSynth();
-        this._refSineOsc.triggerAttack(refFreq);
-        this._liveSineOsc.triggerAttack(refFreq);
+        try {
+            this._refSineOsc = this._createSineSynth();
+            this._liveSineOsc = this._createSineSynth();
+            this._refSineOsc.triggerAttack(refFreq);
+            this._liveSineOsc.triggerAttack(refFreq);
+        } catch (err) {
+            this._stopReferenceMode();
+            throw err;
+        }
         this.isReferencePlaying = true;
 
         if (this._beatToggleBtn) {
@@ -537,11 +557,18 @@ class PitchSlider {
     _stopReferenceMode() {
         for (const osc of [this._refSineOsc, this._liveSineOsc]) {
             if (osc) {
-                if (typeof osc.triggerRelease === "function") {
-                    osc.triggerRelease();
-                }
-                if (typeof osc.dispose === "function") {
-                    osc.dispose();
+                try {
+                    if (typeof osc.triggerRelease === "function") {
+                        osc.triggerRelease();
+                    }
+                } finally {
+                    if (typeof osc.dispose === "function") {
+                        try {
+                            osc.dispose();
+                        } catch {
+                            // Ensure remaining oscillator cleanup continues.
+                        }
+                    }
                 }
             }
         }

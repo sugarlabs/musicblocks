@@ -1205,8 +1205,10 @@ describe("PitchSlider Widget", () => {
             expect(PitchSlider.computeBeatRate(null, undefined)).toBe(0);
         });
 
-        test("toggling reference mode starts two sine synths and updates beat rate live", () => {
+        test("toggling reference mode starts two sine synths and updates beat rate live via slider input", () => {
+            const amSynth = global.Tone.AMSynth.mock.results[0].value;
             slider._toggleReferenceMode();
+            expect(amSynth.triggerRelease).toHaveBeenCalledTimes(1);
             expect(slider.isReferencePlaying).toBe(true);
             expect(slider.referenceFrequency).toBe(440);
             expect(createdSynths.length).toBe(2);
@@ -1214,22 +1216,74 @@ describe("PitchSlider Widget", () => {
             expect(createdSynths[1].triggerAttack).toHaveBeenCalledWith(440);
             expect(slider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 0 Hz");
 
+            amSynth.triggerAttack.mockClear();
+            amSynth.triggerAttackRelease.mockClear();
+
+            // Slider input updates the live sine tone and suppresses legacy AMSynth preview
             slider.sliders[0].value = 442;
-            slider.frequencies[0] = 442;
-            slider._updateBeatDisplay(0);
+            slider.sliders[0].oninput();
             expect(createdSynths[1].frequency.linearRampToValueAtTime).toHaveBeenCalledWith(
                 442,
                 expect.any(Number)
             );
             expect(slider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 2 Hz");
+            expect(amSynth.triggerAttack).not.toHaveBeenCalled();
+            expect(amSynth.triggerAttackRelease).not.toHaveBeenCalled();
 
-            // Toggling off disposes both sine oscillators
+            // Keyboard input, Move up/down, and Reset also suppress AMSynth preview while active
+            slider.sliders[0]._fromKeyboard = true;
+            slider.sliders[0].oninput();
+            slider.sliders[0]._fromKeyboard = false;
+            const buttons = slider.widgetWindow.getButtons();
+            buttons.find(b => b.tip === "Move up").onclick();
+            buttons.find(b => b.tip === "Move down").onclick();
+            buttons.find(b => b.tip === "Reset").onclick();
+            expect(amSynth.triggerAttackRelease).not.toHaveBeenCalled();
+
+            // Toggling off disposes both sine oscillators and restores normal AMSynth preview
             slider._toggleReferenceMode();
             expect(slider.isReferencePlaying).toBe(false);
             expect(createdSynths[0].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[0].dispose).toHaveBeenCalled();
             expect(createdSynths[1].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[1].dispose).toHaveBeenCalled();
+
+            slider.sliders[0].oninput();
+            expect(amSynth.triggerAttack).toHaveBeenCalledTimes(1);
+        });
+
+        test("switching focus to another slider refreshes the live sine tone and beat display", () => {
+            const twoSlider = new PitchSlider();
+            twoSlider.frequencies = [440, 442];
+            twoSlider.init(activityMock);
+
+            twoSlider._toggleReferenceMode();
+            expect(twoSlider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 0 Hz");
+
+            const focusCall = twoSlider.sliders[1].addEventListener.mock.calls.find(
+                call => call[0] === "focus"
+            );
+            focusCall[1]();
+            expect(twoSlider.activeSlider).toBe("1");
+            expect(createdSynths[1].frequency.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+                442,
+                expect.any(Number)
+            );
+            expect(twoSlider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 2 Hz");
+
+            twoSlider.widgetWindow.onclose();
+        });
+
+        test("ignores invalid or non-positive reference frequencies", () => {
+            slider.frequencies[0] = 0;
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths.length).toBe(0);
+
+            slider.frequencies[0] = NaN;
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths.length).toBe(0);
         });
 
         test("falls back to Tone.AMSynth when Tone.Synth is unavailable", () => {
@@ -1245,7 +1299,9 @@ describe("PitchSlider Widget", () => {
             expect(slider.isReferencePlaying).toBe(true);
             slider.widgetWindow.onclose();
             expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths[0].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[0].dispose).toHaveBeenCalled();
+            expect(createdSynths[1].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[1].dispose).toHaveBeenCalled();
 
             slider.frequency = 440;
@@ -1254,6 +1310,10 @@ describe("PitchSlider Widget", () => {
             expect(slider.isReferencePlaying).toBe(true);
             slider.init(activityMock);
             expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths[2].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[2].dispose).toHaveBeenCalled();
+            expect(createdSynths[3].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[3].dispose).toHaveBeenCalled();
         });
     });
 });
