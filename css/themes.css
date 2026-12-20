@@ -1914,7 +1914,7 @@ table.black > tbody > tr > td.spacer {
 .just-lattice-simple .just-lattice-advanced,
 .just-lattice-simple .just-lattice-legend,
 .just-lattice-simple .just-lattice-cell-cents {
-    display: none;
+    display: none !important;
 }
 
 .just-lattice-simple .just-lattice-row {
