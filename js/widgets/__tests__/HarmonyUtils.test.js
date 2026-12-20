@@ -861,6 +861,25 @@ describe("HarmonyUtils.romanNumeral", () => {
         });
     });
 
+    describe("Translation", () => {
+        afterEach(() => {
+            global._.mockImplementation(str => str);
+        });
+
+        it("does not use the In scale's name as the preposition (#11029)", () => {
+            // locales/ja.json translates the msgid "in" as the Japanese In scale.
+            global._.mockImplementation(str => (str === "in" ? "陰音階" : str));
+            const res = HarmonyUtils.romanNumeral("G", "major", "C major", "G");
+            expect(res.formatted).toBe("V in C major");
+        });
+
+        it("lets translators reorder the chord and the key", () => {
+            global._.mockImplementation(str => (str === "%1 in %2" ? "%2 の %1" : str));
+            const res = HarmonyUtils.romanNumeral("G", "dominant 7th", "C major", "B");
+            expect(res.formatted).toBe("C major の V⁶₅ (1st inversion)");
+        });
+    });
+
     describe("Borrowed and chromatic chords", () => {
         it.each([
             ["Bb", "major", "C major", "♭VII", "♭VII in C major"],

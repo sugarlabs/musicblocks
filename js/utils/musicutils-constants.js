@@ -32,7 +32,7 @@
    MODEPIEMENU_GROUP_FONT_RATIO, MODEPIEMENU_NAME_FONT_MIN_RATIO,
    MODEPIEMENU_NAME_FONT_MAX_RATIO, PITCH_COLLECTIONS,
    PITCH_COLLECTION_ALIASES, MAQAMTABLE, MIDI_INSTRUMENTS, DRUM_MIDI_MAP,
-   REVERSE_DRUM_MIDI_MAP, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
+   REVERSE_DRUM_MIDI_MAP, DRUM_ALIASES, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
    DEFAULTNOISE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTMODE, DEFAULTTEMPERAMENT,
    DEFAULTFILTERTYPE, DEFAULTOSCILLATORTYPE, DEFAULTACCIDENTAL, SOLFMAPPER,
    ACCIDENTAL_SEMITONE_MAP, LETTER_SEMITONES, MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS,
@@ -750,6 +750,14 @@ var DRUMS = [
 ];
 
 /**
+ * Legacy drum name aliases (whitespace-stripped, lowercase) mapped to canonical DRUMNAMES keys.
+ * @constant {Object<string, string>}
+ */
+var DRUM_ALIASES = Object.assign(Object.create(null), {
+    floortomtom: "floor tom"
+});
+
+/**
  * Graphics names used in selectors.
  * @constant {string[]}
  */
@@ -1230,7 +1238,7 @@ var REVERSE_DRUM_MIDI_MAP = {
     38: ["snare drum"],
     36: ["kick drum"],
     41: ["tom tom"],
-    43: ["floor tom tom"],
+    43: ["floor tom"],
     47: ["cup drum"],
     50: ["darbuka drum"],
     56: ["japanese drum", "cow bell"],
@@ -1486,6 +1494,7 @@ var MusicUtilsConstants = {
     MIDI_INSTRUMENTS,
     DRUM_MIDI_MAP,
     REVERSE_DRUM_MIDI_MAP,
+    DRUM_ALIASES,
     MIDI_MAJOR_KEY_SHARPS,
     MIDI_MODE_SHARPS,
     MIDI_MINOR_MODES,

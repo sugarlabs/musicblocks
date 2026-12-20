@@ -347,6 +347,7 @@ describe("Palettes Class", () => {
                 "aria-label",
                 global.MULTIPALETTENAMES[0]
             );
+            expect(tdMock.title).toBe("Music");
         });
 
         test("sets aria-selected to false for a nonzero index tab", () => {
@@ -378,6 +379,7 @@ describe("Palettes Class", () => {
                 "aria-label",
                 global.MULTIPALETTENAMES[2]
             );
+            expect(tdMock.title).toBe("Arts");
         });
     });
 
@@ -410,6 +412,7 @@ describe("Palettes Class", () => {
             const kanaList = createListBody();
             palettes.makeSearchButton("search", icon, kanaList.listBody);
             expect(kanaList.labelCell.style.fontSize).toBe("12px");
+            expect(kanaList.row.title).toBe("Search");
 
             global.localStorage.kanaPreference = "default";
             const defaultList = createListBody();
@@ -452,6 +455,7 @@ describe("Palettes Class", () => {
             kanaList.handlers.mouseout();
             expect(kanaList.row.style.backgroundColor).toBe(platformColor.paletteBackground);
             expect(kanaList.labelCell.style.fontSize).toBe("12px");
+            expect(kanaList.row.title).toBe("Rhythm");
 
             global.localStorage.kanaPreference = "default";
             const defaultList = createListBody();
@@ -537,7 +541,7 @@ describe("Palettes Class", () => {
 
             expect(pos.y).toBe(
                 (palettes.top + palettes.cellSize * 0.95 + mockActivity.toolbarHeight) *
-                    mockActivity.turtleBlocksScale
+                    mockActivity.getStageScale()
             );
         });
     });
@@ -2959,6 +2963,20 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.protoBlockDict["myCalcArg_calcArgName"]).toBeUndefined();
 
             expect(updateSpy).toHaveBeenCalledWith("action");
+        });
+
+        test("removes an action named by a number and keeps one named by the same text", () => {
+            jest.spyOn(palettes, "updatePalettes").mockImplementation(() => {});
+            const byNumber = { name: "nameddoArg", defaults: [7] };
+            const byText = { name: "nameddoArg", defaults: ["7"] };
+            palettes.dict = { action: { protoList: [byText, byNumber], remove: jest.fn() } };
+            mockActivity.blocks.protoBlockDict = { myDoArg_7: byNumber };
+
+            palettes.removeActionPrototype(7);
+
+            expect(palettes.dict.action.remove).toHaveBeenCalledTimes(1);
+            expect(palettes.dict.action.remove).toHaveBeenCalledWith(byNumber, 7);
+            expect(mockActivity.blocks.protoBlockDict["myDoArg_7"]).toBeUndefined();
         });
     });
 

@@ -60,6 +60,7 @@ global.createjs = {
             this.y = 0;
             this.hitArea = null;
             this._listeners = {};
+            this.cache = jest.fn();
         }
         addChild(child) {
             child.parent = this;
@@ -78,7 +79,6 @@ global.createjs = {
             });
             this.children = [];
         }
-        cache() {}
         getBounds() {
             return { x: 0, y: 0, width: 100, height: 100 };
         }
@@ -125,7 +125,7 @@ global.createjs = {
                 drawRect: () => this.graphics,
                 setStrokeStyle: () => this.graphics,
                 beginStroke: () => this.graphics,
-                moveTo: () => this.graphics,
+                moveTo: jest.fn(() => this.graphics),
                 lineTo: () => this.graphics
             };
         }
@@ -136,6 +136,7 @@ function makeMockActivity() {
     return {
         stage: new global.createjs.Container(),
         canvas: { width: 1000 },
+        turtleBlocksScale: 1,
         msgText: null,
         errorMsgText: null,
         errorArtwork: {},
@@ -243,6 +244,53 @@ describe("AlertRenderer creation and caching", () => {
         expectedKeys.forEach(key => {
             expect(activity.errorArtwork[key]).toBeInstanceOf(global.createjs.Container);
         });
+    });
+});
+
+describe("AlertRenderer at device pixel ratio 2", () => {
+    let activity;
+    let renderer;
+
+    beforeEach(() => {
+        // A 1000 CSS-pixel-wide canvas with a 2000-pixel backing store.
+        activity = makeMockActivity();
+        activity.canvas.width = 2000;
+        activity.turtleBlocksScale = 2;
+        setupAlertRenderer(activity);
+        renderer = activity.alertRenderer;
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("centres the message container in CSS pixels and caches it at the ratio", () => {
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+        jest.advanceTimersByTime(1);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(500);
+        expect(container.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
+    });
+
+    test("centres error artwork in CSS pixels and caches it at the ratio", () => {
+        renderer.createErrorContainers();
+        jest.advanceTimersByTime(1);
+
+        const artwork = activity.errorArtwork.emptybox;
+        expect(artwork.x).toBe(500);
+        expect(artwork.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
+    });
+
+    test("starts the error arrow at the CSS centre of the canvas", () => {
+        activity.errorMsgText = { parent: { visible: false } };
+        activity.errorArtwork = { nomicrophone: { visible: false } };
+
+        renderer.showErrorMsg("nomic", "block-1");
+
+        const line = activity.errorMsgArrow.children[0];
+        expect(line.graphics.moveTo).toHaveBeenCalledWith(500, 128);
     });
 });
 
@@ -390,6 +438,7 @@ describe("AlertController and AlertRenderer architectural boundary integration",
         activity = {
             stage: new global.createjs.Container(),
             canvas: { width: 1000 },
+            turtleBlocksScale: 1,
             msgText: {},
             errorMsgText: { parent: { visible: false } },
             errorArtwork: {},

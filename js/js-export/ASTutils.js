@@ -128,12 +128,17 @@ class ASTUtils {
             if (typeof node[0] === "string") {
                 if (node[0].startsWith("storein2_")) {
                     names.push(node[0].slice("storein2_".length));
-                } else if (
-                    node[0] === "storein" &&
-                    Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
-                ) {
-                    names.push(node[1][0]);
+                } else if (node[0] === "storein" && Array.isArray(node[1])) {
+                    if (typeof node[1][0] === "string") {
+                        names.push(node[1][0]);
+                    } else if (
+                        Array.isArray(node[1][0]) &&
+                        node[1][0][0] === "text" &&
+                        Array.isArray(node[1][0][1]) &&
+                        typeof node[1][0][1][0] === "string"
+                    ) {
+                        names.push(node[1][0][1][0]);
+                    }
                 }
             }
             node.forEach(walk);
@@ -557,6 +562,57 @@ class ASTUtils {
     }
 
     /**
+     * Resolves an increment/decrement box target into either a valid local JS
+     * identifier or an expression AST for `mouse.incrementBox(nameAst, delta)`.
+     *
+     * @static
+     * @param {*} target - First argument from `increment` / `incrementOne` / `decrementOne`
+     * @returns {{ identifier: ?String, nameAst: ?Object }} resolved target
+     */
+    static _getIncrementTargetAST(target) {
+        const resolveFromAST = expr => {
+            const nameAst = ASTUtils._getArgsAST([expr])[0];
+            if (
+                nameAst &&
+                nameAst.type === "Literal" &&
+                typeof nameAst.value === "string" &&
+                ASTUtils._isValidIdentifier(nameAst.value)
+            ) {
+                return { identifier: nameAst.value, nameAst: null };
+            }
+            return { identifier: null, nameAst };
+        };
+
+        if (Array.isArray(target)) {
+            if (target[0] === "box") {
+                const boxArg =
+                    Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
+                if (boxArg !== undefined && boxArg !== null) {
+                    return resolveFromAST(boxArg);
+                }
+                return { identifier: null, nameAst: { type: "Literal", value: "" } };
+            }
+            if (target[0] === "text") {
+                return resolveFromAST(target);
+            }
+            return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
+        }
+
+        const identifier =
+            typeof target === "string" && target.startsWith("box_") ? target.slice(4) : target;
+        if (ASTUtils._isValidIdentifier(identifier)) {
+            return { identifier, nameAst: null };
+        }
+        return {
+            identifier: null,
+            nameAst: {
+                type: "Literal",
+                value: identifier
+            }
+        };
+    }
+
+    /**
      * Returns the Abstract Syntax Tree for an increment assignment statement.
      *
      * @static
@@ -565,11 +621,10 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
-        const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+        const { identifier, nameAst } = ASTUtils._getIncrementTargetAST(args[0]);
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
-        if (!ASTUtils._isValidIdentifier(identifier)) {
+        if (!identifier) {
             const deltaAst = isIncrement
                 ? arg
                 : {
@@ -582,13 +637,7 @@ class ASTUtils {
                 type: "ExpressionStatement",
                 expression: {
                     type: "AwaitExpression",
-                    argument: ASTUtils._getMouseCallExpression("incrementBox", [
-                        {
-                            type: "Literal",
-                            value: identifier
-                        },
-                        deltaAst
-                    ])
+                    argument: ASTUtils._getMouseCallExpression("incrementBox", [nameAst, deltaAst])
                 }
             };
         }
@@ -805,6 +854,13 @@ class ASTUtils {
      * @returns {Object} - Abstract Syntax Tree of method call
      */
     static _getArgExpAST(methodName, args) {
+        if (methodName === "text") {
+            return {
+                type: "Literal",
+                value: Array.isArray(args) && args.length > 0 ? args[0] : ""
+            };
+        }
+
         if (methodName === "arg") {
             const indexAst = ASTUtils._getArgsAST(args)[0] || {
                 type: "Literal",
@@ -1350,10 +1406,6 @@ class ASTUtils {
 
         const ASTs = [];
         for (const flow of flows) {
-            if (flow[0] === "comment") {
-                // Comment blocks have no effect in JS output.
-                continue;
-            }
             if (flow[0] === "if") {
                 ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax));
             } else if (flow[0] === "ifthenelse") {

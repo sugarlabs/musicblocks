@@ -93,6 +93,30 @@ const _KNOWN_URL_PARAMS = new Set([
 // up on it and loading the project without an initial argument.
 const _ENV_ARG_TIMEOUT = 10000;
 
+// The git menu reads these keys through gitStorage. Use that helper when the
+// page has it, so a quota error cannot leave the menu on a different repo.
+function _writeGitKey(storage, key, value) {
+    const shared = typeof window !== "undefined" ? window.gitStorage : undefined;
+    if (shared && typeof shared.setItem === "function") {
+        shared.setItem(key, value);
+        return;
+    }
+    storage[key] = value;
+}
+
+function _removeGitKey(storage, key) {
+    const shared = typeof window !== "undefined" ? window.gitStorage : undefined;
+    if (shared && typeof shared.removeItem === "function") {
+        shared.removeItem(key);
+        return;
+    }
+    if (storage && typeof storage.removeItem === "function") {
+        storage.removeItem(key);
+    } else if (storage) {
+        delete storage[key];
+    }
+}
+
 const MAX_MXL_ARCHIVE_SIZE = 20 * 1024 * 1024;
 const _MAX_MXL_SCORE_SIZE = 20 * 1024 * 1024;
 const _MAX_MXL_CONTAINER_SIZE = 1024 * 1024;
@@ -381,8 +405,20 @@ class ProjectManager {
     }
 
     showContents() {
-        clearInterval(window.intervalId);
-        document.getElementById("loadingText").textContent = _("Loading Complete!");
+        if (typeof window !== "undefined") {
+            if (typeof window.stopSplashLoadingText === "function") {
+                window.stopSplashLoadingText();
+            } else {
+                clearTimeout(window.splashTimeoutId);
+                window.splashTimeoutId = undefined;
+                clearInterval(window.intervalId);
+                window.intervalId = undefined;
+            }
+        }
+        const loadingText = document.getElementById("loadingText");
+        if (loadingText) {
+            loadingText.textContent = _("Loading Complete!");
+        }
 
         setTimeout(() => {
             const loadingText = document.getElementById("loadingText");
@@ -528,11 +564,11 @@ class ProjectManager {
                 const repoData =
                     that.planet.getCurrentGitRepoData && that.planet.getCurrentGitRepoData();
                 if (repoData && repoData.repoName) {
-                    that.storage.mbGitRepoName = repoData.repoName;
-                    that.storage.mbGitHashedKey = repoData.hashedKey || "";
-                    that.storage.mbGitCurrentProjectId = repoData.projectId || "";
+                    _writeGitKey(that.storage, "mbGitRepoName", repoData.repoName);
+                    _writeGitKey(that.storage, "mbGitHashedKey", repoData.hashedKey || "");
+                    _writeGitKey(that.storage, "mbGitCurrentProjectId", repoData.projectId || "");
                     if (repoData.displayName) {
-                        that.storage.mbGitDisplayName = repoData.displayName;
+                        _writeGitKey(that.storage, "mbGitDisplayName", repoData.displayName);
                     }
                 }
             } catch (gitRestoreErr) {
@@ -667,7 +703,12 @@ class ProjectManager {
         let fallbackAttempted = false;
         const recoverFromLoadFailure = async (failedSource, error) => {
             ErrorHandler.recoverable(error, { operation: "loadSessionData" });
-            await deleteFromSource(failedSource);
+            // Preserve session entries rejected by stricter loader validation
+            // so incompatible saves are not permanently deleted during startup
+            // fallback to another storage tier or a new workspace.
+            if (!error || !error.preserveSession) {
+                await deleteFromSource(failedSource);
+            }
 
             // The failed load may have only partially populated blockList
             // before it threw. Clear those leftover blocks before loading
@@ -702,7 +743,9 @@ class ProjectManager {
                     ErrorHandler.recoverable(fallbackErr, {
                         operation: "loadFallbackSessionData"
                     });
-                    await deleteFromSource(fallbackSource);
+                    if (!fallbackErr || !fallbackErr.preserveSession) {
+                        await deleteFromSource(fallbackSource);
+                    }
                 }
             }
 
@@ -871,11 +914,7 @@ class ProjectManager {
             "mbGitCurrentProjectId"
         ];
         for (const key of gitKeys) {
-            if (typeof that.storage.removeItem === "function") {
-                that.storage.removeItem(key);
-            } else {
-                delete that.storage[key];
-            }
+            _removeGitKey(that.storage, key);
         }
         if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
             that.gitDropdownUI.clearForNewProject();
@@ -1273,7 +1312,7 @@ class ProjectManager {
             activity.turtles,
             320,
             240,
-            320 / activity.canvas.width
+            (320 * activity.turtleBlocksScale) / activity.canvas.width
         );
 
         img.onload = () => {
@@ -1301,7 +1340,7 @@ class ProjectManager {
     // MIDI import
     // -----------------------------------------------------------------------
 
-    _midiImportBlocks(midi) {
+    _midiImportBlocks(midi, source) {
         if (document.getElementById("import-midi")) return;
 
         const modal = document.createElement("div");
@@ -1343,8 +1382,13 @@ class ProjectManager {
         importConfirm.style.marginRight = "16px";
         importConfirm.addEventListener("click", () => {
             const maxNoteBlocks = select.value;
-            require(["activity/midi"], function () {
-                transcribeMidi(midi, maxNoteBlocks);
+            require(["activity/midi"], () => {
+                Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+                    ErrorHandler.capture(error, { operation: "midiImport" });
+                    this.activity.errorMsg(
+                        _("Cannot load project from the file. Please check the file type.")
+                    );
+                });
             });
             document.body.removeChild(modal);
         });
@@ -1508,10 +1552,21 @@ class ProjectManager {
             }
         };
 
-        const replaceProjectFromFile = async (obj, file, errorOperation, clearCanvas) => {
+        let projectReplacementQueue = Promise.resolve();
+        const performProjectReplacementFromFile = async (
+            obj,
+            file,
+            errorOperation,
+            clearCanvas
+        ) => {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj)) {
                 throw new Error("The file does not contain a Music Blocks project.");
+            }
+            if (that.blocks.isLoading()) {
+                await new Promise((resolve, reject) => {
+                    that.blocks.runAfterLoad(resolve, reject);
+                });
             }
 
             if (that.planet) {
@@ -1554,7 +1609,9 @@ class ProjectManager {
                 const initialization = that.planet
                     ? that.planet.initialiseNewProject(getProjectName(file), false)
                     : null;
+
                 await Promise.all([trashComplete, initialization]);
+
                 loadImportedBlocks(obj, errorOperation);
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
@@ -1562,6 +1619,16 @@ class ProjectManager {
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
                 finishLoading();
             }
+        };
+
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
+            const replacement = projectReplacementQueue.then(() =>
+                performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
+            );
+
+            projectReplacementQueue = replacement.catch(() => {});
+
+            return replacement;
         };
 
         that.fileChooser.addEventListener("click", event => {
@@ -1606,8 +1673,6 @@ class ProjectManager {
                                     that.palettes.dict[name].hideMenu(true);
                                 }
 
-                                that.stage.removeAllEventListeners("trashsignal");
-
                                 if (!that.merging) {
                                     await replaceProjectFromFile(
                                         obj,
@@ -1638,7 +1703,7 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        pm._midiImportBlocks(midi);
+                        pm._midiImportBlocks(midi, e.target.result);
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
                         if (that && typeof that.errorMsg === "function") {
@@ -1826,7 +1891,7 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    pm._midiImportBlocks(midi);
+                    pm._midiImportBlocks(midi, e.target.result);
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
                     if (that && typeof that.errorMsg === "function") {

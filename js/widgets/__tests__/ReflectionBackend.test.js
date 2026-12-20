@@ -121,6 +121,34 @@ describe("ReflectionBackend", () => {
             const data = await reflection._postJSON("/chat", {});
             expect(data).toEqual({ error: "Failed to send message." });
         });
+
+        test("returns server error messages on non-OK HTTP error responses", async () => {
+            global.fetch = jest.fn(() =>
+                Promise.resolve({
+                    ok: false,
+                    status: 429,
+                    json: () => Promise.resolve({ error: "Too many requests" })
+                })
+            );
+
+            const data = await reflection._postJSON("/chat", {});
+
+            expect(data).toEqual({ error: "Too many requests" });
+        });
+
+        test("returns fallback error on non-JSON HTTP error pages", async () => {
+            global.fetch = jest.fn(() =>
+                Promise.resolve({
+                    ok: false,
+                    status: 502,
+                    json: () => Promise.reject(new SyntaxError("Unexpected token '<'"))
+                })
+            );
+
+            const data = await reflection._postJSON("/chat", {});
+
+            expect(data).toEqual({ error: "Failed to send message." });
+        });
     });
 
     test("generateAlgorithm sends the project code", async () => {

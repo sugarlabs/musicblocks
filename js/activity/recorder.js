@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global ErrorHandler, debugLog, _ */
+/* global Synth, ErrorHandler, debugLog, _ */
 
 /* exported doRecordButton, setupActivityRecorder */
 
@@ -123,7 +123,9 @@ const setupActivityRecorder = activityInstance => {
             }
 
             const toolbar = document.getElementById("toolbars");
-            const toolbarHeight = toolbar ? toolbar.offsetHeight : 0;
+            // The canvas has devicePixelRatio pixels per CSS pixel; crop in canvas pixels.
+            const pixelRatio = canvas.width / (canvas.clientWidth || canvas.width);
+            const toolbarHeight = (toolbar ? toolbar.offsetHeight : 0) * pixelRatio;
             const canvasWidth = canvas.width;
             const canvasHeight = canvas.height;
             const visibleHeight = canvasHeight - toolbarHeight;
@@ -137,13 +139,17 @@ const setupActivityRecorder = activityInstance => {
             let animationFrameId;
 
             const copyFrame = () => {
+                // Re-read the crop each frame: the canvas is resized when the window
+                // or its pixel density changes; scale it into the fixed recording size.
+                const ratio = canvas.width / (canvas.clientWidth || canvas.width);
+                const top = (toolbar ? toolbar.offsetHeight : 0) * ratio;
                 recordCtx.fillRect(0, 0, canvasWidth, canvasHeight);
                 recordCtx.drawImage(
                     canvas,
                     0,
-                    toolbarHeight,
-                    canvasWidth,
-                    visibleHeight,
+                    top,
+                    canvas.width,
+                    canvas.height - top,
                     0,
                     0,
                     canvasWidth,
@@ -274,13 +280,14 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Saves the recorded chunks as a .webm file using a single
+         * Saves the recorded chunks in the format selected by the browser using a single
          * prompt/download flow (MBDialog when available, native prompt
          * otherwise). isExecuting is reset here so subsequent recordings
          * are allowed.
          * @param {Blob[]} recordedChunks - The accumulated recorded chunks.
+         * @param {string} recorderType - MIME type reported by the recorder.
          */
-        function saveFile(recordedChunks) {
+        function saveFile(recordedChunks, recorderType) {
             start.classList.remove("recording");
 
             const showAlert = message => {
@@ -318,7 +325,10 @@ const setupActivityRecorder = activityInstance => {
             }
 
             // Create blob once and reuse throughout this function
-            const blob = new Blob(recordedChunks, { type: "video/webm" });
+            const type =
+                recordedChunks.find(chunk => chunk.type)?.type || recorderType || "video/webm";
+            const extension = Synth.recordingExtension(type, "video");
+            const blob = new Blob(recordedChunks, { type });
 
             if (blob.size === 0) {
                 cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
@@ -342,7 +352,7 @@ const setupActivityRecorder = activityInstance => {
                         const url = URL.createObjectURL(blob);
                         const downloadLink = document.createElement("a");
                         downloadLink.href = url;
-                        downloadLink.download = `${filename}.webm`;
+                        downloadLink.download = `${filename}${extension}`;
                         document.body.appendChild(downloadLink);
                         downloadLink.click();
                         URL.revokeObjectURL(url);
@@ -439,7 +449,7 @@ const setupActivityRecorder = activityInstance => {
             };
 
             mediaRecorder.onstop = function () {
-                saveFile(recordedChunks);
+                saveFile(recordedChunks, this.mimeType);
                 recordedChunks = [];
             };
 

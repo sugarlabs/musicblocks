@@ -74,7 +74,6 @@ const SamplerBlocks = {
                 const mainBlk = getBlock(mainSampleBlock);
                 if (mainBlk) {
                     mainBlk.value = this.sampleArray;
-                    mainBlk.updateCache();
                     audiofileBlock = mainBlk.connections && mainBlk.connections[1];
                     solfegeBlock = mainBlk.connections && mainBlk.connections[2];
                     octaveBlock = mainBlk.connections && mainBlk.connections[3];
@@ -97,26 +96,21 @@ const SamplerBlocks = {
                         octBlk.updateCache();
                     }
 
-                    // Update the block display to show cent adjustment if applicable
-                    if (this.centAdjustmentValue && this.centAdjustmentValue !== 0) {
-                        const centText =
-                            (this.centAdjustmentValue > 0 ? "+" : "") +
-                            this.centAdjustmentValue +
-                            "¢";
-                        if (
-                            this.activity.blocks.blockList[mainSampleBlock].text &&
-                            this.activity.blocks.blockList[mainSampleBlock].text.text
-                        ) {
-                            // Append cent adjustment to the block text if possible
-                            const currentText =
-                                this.activity.blocks.blockList[mainSampleBlock].text.text;
-                            if (!currentText.includes("¢")) {
-                                this.activity.blocks.blockList[mainSampleBlock].text.text +=
-                                    " " + centText;
-                            }
+                    // Update the block display to show or clear cent adjustment
+                    if (mainBlk.text && typeof mainBlk.text.text === "string") {
+                        const baseText = mainBlk.text.text.replace(/\s+[+-]?\d+(?:\.\d+)?¢$/, "");
+                        if (this.centAdjustmentValue && this.centAdjustmentValue !== 0) {
+                            const centText =
+                                (this.centAdjustmentValue > 0 ? "+" : "") +
+                                this.centAdjustmentValue +
+                                "¢";
+                            mainBlk.text.text = baseText + " " + centText;
+                        } else {
+                            mainBlk.text.text = baseText;
                         }
                     }
 
+                    mainBlk.updateCache();
                     this.activity.refreshCanvas();
                     this.activity.saveLocally();
                 }
@@ -175,7 +169,15 @@ const SamplerBlocks = {
                 ];
 
                 that.activity.blocks.loadNewBlocks(newStack);
-                activity.textMsg(_("A new sample block was generated."), 3000);
+                const msgTarget =
+                    that.activity && typeof that.activity.textMsg === "function"
+                        ? that.activity
+                        : typeof activity !== "undefined"
+                          ? activity
+                          : null;
+                if (msgTarget && typeof msgTarget.textMsg === "function") {
+                    msgTarget.textMsg(_("A new sample block was generated."), 3000);
+                }
             }, 1000);
         };
 
