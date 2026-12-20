@@ -675,7 +675,7 @@ describe("LanguageBox Class", () => {
             try {
                 expect(() => languageBox.kana_onclick()).not.toThrow();
                 expect(mockActivity.textMsg).toHaveBeenCalledWith(
-                    "<a href='#' class='language-link'>言語設定を変更するにはブラウザを更新してください。</a>"
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
                 );
             } finally {
                 mockActivity.storage = originalStorage;
