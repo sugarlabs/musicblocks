@@ -2403,8 +2403,7 @@ class Logo {
         );
 
         // With no stack to run, there is no need to set up the synths or start the transport.
-        // eslint-disable-next-line eqeqeq
-        if (startHere != null || startBlocks.length > 0) {
+        if ((startHere !== null && startHere !== undefined) || startBlocks.length > 0) {
             this.prepSynths();
 
             if (this.synth.transport.isAvailable) {
