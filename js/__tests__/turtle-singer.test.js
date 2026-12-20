@@ -3737,6 +3737,37 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
     });
 
+    test("writes a note in a Neighbor to MIDI as the three notes it plays", () => {
+        const blk = "neighborNoteBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["C"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [0] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [1] };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+
+        // A quarter note in a Neighbor of one step up, in sixteenths.
+        turtleMock.singer.inNeighbor = ["neighborBlk"];
+        turtleMock.singer.neighborArgNote1 = ["C4"];
+        turtleMock.singer.neighborArgNote2 = ["D4"];
+        turtleMock.singer.neighborArgBeat = [16];
+        turtleMock.singer.neighborArgCurrentBeat = [8];
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+        expect(activityMock.logo.notationMIDI.mock.calls.map(call => call.slice(0, 3))).toEqual([
+            [["C4"], [], 16],
+            [["D4"], [], 16],
+            [["C4"], [], 8]
+        ]);
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledTimes(1);
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
+    });
+
     test("passes every drum in a note to the notation", () => {
         const blk = "twoDrumsNoteBlk";
         turtleMock.singer.inNoteBlock = [blk];
