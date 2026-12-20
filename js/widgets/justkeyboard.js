@@ -32,6 +32,8 @@ class JustKeyboardWidget {
 
     static DEFAULT_COLS = 7;
     static DEFAULT_ROWS = 5;
+    static STARTER_COLS = 3;
+    static STARTER_ROWS = 3;
     static MIN_OCTAVE_SHIFT = -2;
     static MAX_OCTAVE_SHIFT = 2;
 
@@ -71,8 +73,16 @@ class JustKeyboardWidget {
             (typeof require !== "undefined" ? require("./JustLatticeAudio") : null);
         this.audio = AudioClass ? new AudioClass(activity, deps) : null;
 
-        this.cols = deps.cols || JustKeyboardWidget.DEFAULT_COLS;
-        this.rows = deps.rows || JustKeyboardWidget.DEFAULT_ROWS;
+        this.advancedMode =
+            typeof deps.advancedMode === "boolean"
+                ? deps.advancedMode
+                : deps.cols !== undefined || deps.rows !== undefined;
+        this.cols =
+            deps.cols ||
+            (this.advancedMode ? JustKeyboardWidget.DEFAULT_COLS : JustKeyboardWidget.STARTER_COLS);
+        this.rows =
+            deps.rows ||
+            (this.advancedMode ? JustKeyboardWidget.DEFAULT_ROWS : JustKeyboardWidget.STARTER_ROWS);
         this.centerA = 0;
         this.centerB = 0;
         this.septimalC = 0;
@@ -402,6 +412,12 @@ class JustKeyboardWidget {
             return;
         }
 
+        if (
+            !this.advancedMode &&
+            (presetId === "harmonic-seventh" || presetId === "wolf-vs-pure")
+        ) {
+            this.setMode(true);
+        }
         const preset = this.MathEngine.getHarmonyPreset(presetId, this.rootName);
         if (!preset) {
             this._renderGrid();
@@ -576,6 +592,55 @@ class JustKeyboardWidget {
     }
 
     /**
+     * Switches between Starter (3x3 beginner-friendly view) and Full Lattice (7x5).
+     * @param {boolean} advanced
+     * @returns {void}
+     */
+    setMode(advanced) {
+        const nextAdvanced = Boolean(advanced);
+        if (this.advancedMode === nextAdvanced) return;
+        this.advancedMode = nextAdvanced;
+        this.cols = nextAdvanced
+            ? this._deps.cols || JustKeyboardWidget.DEFAULT_COLS
+            : JustKeyboardWidget.STARTER_COLS;
+        this.rows = nextAdvanced
+            ? this._deps.rows || JustKeyboardWidget.DEFAULT_ROWS
+            : JustKeyboardWidget.STARTER_ROWS;
+        if (!nextAdvanced) {
+            this.centerA = 0;
+            this.centerB = 0;
+            this.septimalC = 0;
+        }
+        this.focusedRow = Math.floor(this.rows / 2);
+        this.focusedCol = Math.floor(this.cols / 2);
+        this._syncModeState();
+        this._syncControlsFromState();
+        this._renderGrid();
+        this._updateInspector();
+        if (this.widgetWindow && typeof this.widgetWindow.sendToCenter === "function") {
+            this.widgetWindow.sendToCenter();
+        }
+    }
+
+    /** @private Syncs Starter vs Full Lattice visibility class and mode-pill buttons. */
+    _syncModeState() {
+        if (this._rootEl) {
+            this._rootEl.classList.toggle("just-lattice-simple", !this.advancedMode);
+        }
+        if (this._starterModeBtn) {
+            this._starterModeBtn.setAttribute(
+                "aria-pressed",
+                !this.advancedMode ? "true" : "false"
+            );
+            this._starterModeBtn.classList.toggle("just-lattice-btn-active", !this.advancedMode);
+        }
+        if (this._fullModeBtn) {
+            this._fullModeBtn.setAttribute("aria-pressed", this.advancedMode ? "true" : "false");
+            this._fullModeBtn.classList.toggle("just-lattice-btn-active", this.advancedMode);
+        }
+    }
+
+    /**
      * Builds the widget DOM inside widgetWindow body.
      * @private
      */
@@ -586,10 +651,37 @@ class JustKeyboardWidget {
         const root = document.createElement("div");
         root.id = "justLatticeContainer";
         root.className = "just-lattice-widget";
+        this._rootEl = root;
 
         // Controls bar
         const controls = document.createElement("div");
         controls.className = "just-lattice-controls";
+
+        // Mode switcher: Starter (3x3) vs Full Lattice (7x5)
+        const modeGroup = document.createElement("div");
+        modeGroup.className = "just-lattice-mode-group";
+        this._starterModeBtn = document.createElement("button");
+        this._starterModeBtn.id = "justLatticeModeStarterBtn";
+        this._starterModeBtn.type = "button";
+        this._starterModeBtn.className = "just-lattice-btn just-lattice-mode-btn";
+        this._starterModeBtn.textContent = _("Starter (3×3)");
+        this._starterModeBtn.addEventListener("click", () => this.setMode(false));
+
+        this._fullModeBtn = document.createElement("button");
+        this._fullModeBtn.id = "justLatticeModeFullBtn";
+        this._fullModeBtn.type = "button";
+        this._fullModeBtn.className = "just-lattice-btn just-lattice-mode-btn";
+        this._fullModeBtn.textContent = _("Full Lattice");
+        this._fullModeBtn.addEventListener("click", () => this.setMode(true));
+        modeGroup.append(this._starterModeBtn, this._fullModeBtn);
+
+        const quickTriadBtn = document.createElement("button");
+        quickTriadBtn.id = "justLatticeQuickTriadBtn";
+        quickTriadBtn.type = "button";
+        quickTriadBtn.className = "just-lattice-btn";
+        quickTriadBtn.textContent = _("Try 4:5:6");
+        quickTriadBtn.title = _("Hear a beatless pure major triad");
+        quickTriadBtn.addEventListener("click", () => this.applyPreset("major-triad"));
 
         // Root Pitch select
         const rootLabel = document.createElement("label");
@@ -620,7 +712,7 @@ class JustKeyboardWidget {
 
         // Base Hz numeric input
         const freqLabel = document.createElement("label");
-        freqLabel.className = "just-lattice-field";
+        freqLabel.className = "just-lattice-field just-lattice-advanced";
         freqLabel.textContent = `${_("Hz")}: `;
         this._freqInput = document.createElement("input");
         this._freqInput.id = "justLatticeBaseFreqInput";
@@ -645,7 +737,7 @@ class JustKeyboardWidget {
 
         // Octave controls
         const octGroup = document.createElement("div");
-        octGroup.className = "just-lattice-btn-group";
+        octGroup.className = "just-lattice-btn-group just-lattice-advanced";
         const octDownBtn = document.createElement("button");
         octDownBtn.id = "justLatticeOctaveDownBtn";
         octDownBtn.type = "button";
@@ -686,7 +778,7 @@ class JustKeyboardWidget {
 
         // Harmonic Limit selector
         const limitLabel = document.createElement("label");
-        limitLabel.className = "just-lattice-field";
+        limitLabel.className = "just-lattice-field just-lattice-advanced";
         limitLabel.textContent = `${_("Limit")}: `;
         this._limitSelect = document.createElement("select");
         this._limitSelect.id = "justLatticeLimitSelect";
@@ -713,7 +805,7 @@ class JustKeyboardWidget {
         });
         limitLabel.appendChild(this._limitSelect);
 
-        controls.append(rootLabel, freqLabel, octGroup, limitLabel);
+        controls.append(rootLabel, modeGroup, quickTriadBtn, freqLabel, octGroup, limitLabel);
         root.appendChild(controls);
 
         // Secondary toolbar: Pan, Latch, Presets, Record / Play / Clear / Save
@@ -721,7 +813,7 @@ class JustKeyboardWidget {
         actionBar.className = "just-lattice-actions";
 
         const panGroup = document.createElement("div");
-        panGroup.className = "just-lattice-btn-group";
+        panGroup.className = "just-lattice-btn-group just-lattice-advanced";
         const panDefs = [
             ["justLatticePanLeftBtn", "← 2/3", _("Pan fifths down"), () => (this.centerA -= 1)],
             ["justLatticePanDownBtn", "↓ 4/5", _("Pan thirds down"), () => (this.centerB -= 1)],
@@ -781,7 +873,7 @@ class JustKeyboardWidget {
         // Presets dropdown
         this._presetSelect = document.createElement("select");
         this._presetSelect.id = "justLatticePresetSelect";
-        this._presetSelect.className = "just-lattice-select browser-default";
+        this._presetSelect.className = "just-lattice-select browser-default just-lattice-advanced";
         this._presetSelect.setAttribute("aria-label", _("Harmony preset"));
         const presetChoices = [
             ["", `-- ${_("Harmony Presets")} --`],
@@ -807,7 +899,7 @@ class JustKeyboardWidget {
         this._recBtn = document.createElement("button");
         this._recBtn.id = "justLatticeRecordBtn";
         this._recBtn.type = "button";
-        this._recBtn.className = "just-lattice-btn";
+        this._recBtn.className = "just-lattice-btn just-lattice-advanced";
         this._recBtn.setAttribute("aria-pressed", "false");
         this._recBtn.textContent = _("Rec");
         this._recBtn.addEventListener("click", () => this.toggleRecording());
@@ -815,14 +907,14 @@ class JustKeyboardWidget {
         this._playBtn = document.createElement("button");
         this._playBtn.id = "justLatticePlayBtn";
         this._playBtn.type = "button";
-        this._playBtn.className = "just-lattice-btn";
+        this._playBtn.className = "just-lattice-btn just-lattice-advanced";
         this._playBtn.textContent = `${_("Play")} (0)`;
         this._playBtn.addEventListener("click", () => this.playRecordedSequence());
 
         const clearBtn = document.createElement("button");
         clearBtn.id = "justLatticeClearBtn";
         clearBtn.type = "button";
-        clearBtn.className = "just-lattice-btn";
+        clearBtn.className = "just-lattice-btn just-lattice-advanced";
         clearBtn.textContent = _("Clear");
         clearBtn.addEventListener("click", () => this.clearAll());
 
@@ -864,6 +956,7 @@ class JustKeyboardWidget {
 
         body.appendChild(root);
 
+        this._syncModeState();
         this._renderGrid();
         this._updateRecorderStatus();
         this._updateInspector();
@@ -1134,9 +1227,13 @@ class JustKeyboardWidget {
             return;
         }
 
-        this._inspectorEl.textContent = _(
-            "Click, touch, or use Arrow keys + Space to play pure 5-limit / 7-limit intervals. Toggle Chord Hold to stack harmonies."
-        );
+        this._inspectorEl.textContent = this.advancedMode
+            ? _(
+                  "Click, touch, or use Arrow keys + Space to play pure 5-limit / 7-limit intervals. Toggle Chord Hold to stack harmonies."
+              )
+            : _(
+                  "Tap any note to hear pure intervals, or click Try 4:5:6 for a beatless major chord. Switch to Full Lattice to explore more ratios."
+              );
     }
 }
 
