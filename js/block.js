@@ -1208,6 +1208,20 @@ class Block {
         }
     }
 
+    _discardPendingArtwork() {
+        this.postProcess = null;
+        // Trashing a pending block must still release its slot in the active batch.
+        if (
+            !this.loadComplete &&
+            this._loadAttempt &&
+            !this._loadAttempt.abandoned &&
+            this._loadAttempt === this.blocks._loadAttempt
+        ) {
+            this.loadComplete = true;
+            this.blocks.cleanupAfterLoad(this._loadGeneration);
+        }
+    }
+
     /**
      * Generate the artwork for a block.
      * @public
@@ -1252,7 +1266,7 @@ class Block {
                 const thisBlock = that.blockIndex;
 
                 if (that._loadAttempt?.abandoned || (firstTime && that.trash)) {
-                    that.postProcess = null;
+                    that._discardPendingArtwork();
                     return;
                 }
                 if (firstTime) {

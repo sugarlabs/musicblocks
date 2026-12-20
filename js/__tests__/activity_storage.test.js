@@ -142,6 +142,43 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             expect(activity.storage.SESSION_TIMESTAMPSong).toBe("42");
         });
 
+        it.each(["same", "switched", "restored", "failed", "planet"])(
+            "acknowledges an IndexedDB-only snapshot after persistence (%s)",
+            async mode => {
+                let finish;
+                const git = { restoreGeneration: 1, onSaveLocally: jest.fn() };
+                const activity = {
+                    gitDropdownUI: git,
+                    storage: { currentProject: "Song" },
+                    __saveLocally: () => false,
+                    prepareExport: () => "saved",
+                    sessionStorageManager: {
+                        saveSession: jest.fn(
+                            () =>
+                                new Promise((resolve, reject) => {
+                                    finish = () =>
+                                        mode === "failed"
+                                            ? reject(new Error("write failed"))
+                                            : resolve();
+                                })
+                        )
+                    }
+                };
+                if (mode === "planet") activity.planet = {};
+                const pending = saveSessionAsync.call(activity);
+                expect(git.onSaveLocally).not.toHaveBeenCalled();
+                activity.prepareExport = () => "later";
+                if (mode === "switched") activity.storage.currentProject = "Other";
+                if (mode === "restored") git.restoreGeneration++;
+                finish();
+                if (mode === "failed") await expect(pending).rejects.toThrow("write failed");
+                else await pending;
+                if (mode === "same")
+                    expect(git.onSaveLocally).toHaveBeenCalledWith(undefined, "saved");
+                else expect(git.onSaveLocally).not.toHaveBeenCalled();
+            }
+        );
+
         const loadingSession = () => {
             let finish, fail;
             const activity = {

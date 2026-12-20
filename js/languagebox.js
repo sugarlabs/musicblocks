@@ -298,9 +298,15 @@ class LanguageBox {
                 this.activity
                     .saveSessionAsync()
                     .then(saved => {
-                        if (saved === false)
-                            this.activity.textMsg?.(_("Could not save your project."));
-                        else reloadWindow();
+                        if (saved === false) {
+                            const retry = document.createElement("button");
+                            retry.type = "button";
+                            retry.className = "language-link";
+                            retry.textContent =
+                                _("Could not save your project.") + " " + _("Retry");
+                            retry.addEventListener("click", () => this.reload());
+                            this.activity.textMsg?.(retry);
+                        } else reloadWindow();
                     })
                     .catch(error => {
                         console.error(error);

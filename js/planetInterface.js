@@ -283,7 +283,15 @@ class PlanetInterface {
             // action reconciles that selection before the importer checkpoints it.
             if (this.iframe?.style.display === "block") {
                 await this.planet.closeButton();
-                if (this.iframe.style.display === "block") return;
+                if (
+                    this.iframe.style.display === "block" ||
+                    navigator.userActivation?.isActive === false
+                ) {
+                    this.activity.textMsg(
+                        _("After the project loads, choose Open from file again.")
+                    );
+                    return;
+                }
             }
             document.querySelector("#myOpenFile").focus();
             document.querySelector("#myOpenFile").click();

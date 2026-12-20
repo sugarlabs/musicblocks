@@ -1785,10 +1785,10 @@ describe("newProject / _afterDelete", () => {
         const activity = makeActivity({ planet: undefined });
         const pm = new ProjectManager(activity);
         jest.useFakeTimers();
-
+        activity.blocks.beginReplacement = jest.fn();
         pm._afterDelete();
         jest.advanceTimersByTime(1000);
-
+        expect(activity.blocks.beginReplacement).toHaveBeenCalledTimes(1);
         expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(global.DATAOBJS);
         jest.useRealTimers();
@@ -3953,6 +3953,32 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         expect(listeners.trashsignal).toBe(firstTrashListener);
     });
+
+    it.each([true, false])(
+        "requires explicit consent to discard an abandoned workspace (%s)",
+        async consent => {
+            origFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsText() {
+                    this.result = '[[0,"start",0,0,[null]]]';
+                    this.onload();
+                }
+            };
+            const confirm = jest.spyOn(window, "confirm").mockReturnValue(consent);
+            const activity = makeActivity({ saveLocally: jest.fn() });
+            activity.blocks.hasAbandonedBlocks = () => true;
+            const handlers = captureHandlers(activity);
+            new ProjectManager(activity)._setupFileHandlers();
+            activity.fileChooser.files = [{ name: "recovered.tb" }];
+            handlers.change();
+            await jest.advanceTimersByTimeAsync(200);
+            expect(confirm).toHaveBeenCalledTimes(1);
+            confirm.mockRestore();
+            expect(activity.saveLocally).not.toHaveBeenCalled();
+            expect(activity.sendAllToTrash).toHaveBeenCalledTimes(consent ? 1 : 0);
+            if (!consent) expect(activity.storage.currentProject).toBe("Test Project");
+        }
+    );
 
     it.each(["fails", "is refused"])(
         "change handler aborts local replacement when the IndexedDB save %s",

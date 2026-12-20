@@ -565,7 +565,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 expect(mockActivity.prepareExport).not.toHaveBeenCalled();
                 expect(global.fetch).not.toHaveBeenCalled();
                 expect(draft).not.toHaveBeenCalled();
-                expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+                expect(toast).toHaveBeenCalledWith(
+                    expect.stringContaining("Restore another version"),
+                    "error"
+                );
             }
         );
 
@@ -889,6 +892,22 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             await expect(gitDropdown._loadRestoredBlocks([])).resolves.toBeUndefined();
             checkCleanup();
+        });
+
+        test("keeps failure listeners until all load subscribers succeed", async () => {
+            const commit = jest.fn();
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(19);
+            const pending = gitDropdown._loadRestoredBlocks([], commit);
+            const afterDispatch = jest.fn();
+            global.pubsub.emit("finishedLoading", { token: 19, afterDispatch });
+            expect(commit).not.toHaveBeenCalled();
+            global.pubsub.emit("loadFinalizationFailed", {
+                token: 19,
+                error: new Error("listener")
+            });
+            await expect(pending).rejects.toThrow("listener");
+            afterDispatch.mock.calls[0][0]();
+            expect(commit).not.toHaveBeenCalled();
         });
 
         test("records restored state synchronously on finishedLoading before a queued load runs", async () => {

@@ -2711,10 +2711,12 @@ class Activity {
 
             // First, trigger __saveLocally for the image thumb and fallback.
             // If the payload is huge, it will quota exceed but fail silently, which is fine!
-            if (typeof this.__saveLocally === "function") {
-                this.__saveLocally();
-            }
+            const localSaved = this.__saveLocally?.();
+            if (localSaved === false && !this.sessionStorageManager) return false;
             if (this.sessionStorageManager) {
+                const git = this.gitDropdownUI;
+                const generation = git?.restoreGeneration;
+                const standalone = !this.planet;
                 const data = this.prepareExport();
                 let p = "My Project";
                 try {
@@ -2737,6 +2739,17 @@ class Activity {
 
                 try {
                     await this.sessionStorageManager.saveSession("SESSION" + p, data, timestamp);
+                    if (
+                        localSaved === false &&
+                        standalone &&
+                        !this.planet &&
+                        git &&
+                        git === this.gitDropdownUI &&
+                        generation === git.restoreGeneration &&
+                        (this.storage?.currentProject || "My Project") === p
+                    ) {
+                        git.onSaveLocally?.(undefined, data);
+                    }
                     if (!isValidTimestamp) {
                         try {
                             if (this.storage) {

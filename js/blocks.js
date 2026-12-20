@@ -8270,10 +8270,15 @@ class Blocks {
                 // unrelated call's completion — including one that was
                 // still queued behind this one when that listener was set
                 // up (review comment on issue #8855's fix).
+                // Commit restore markers only after all synchronous listeners succeed,
+                // while the next queued load has not yet changed the workspace.
+                const completions = [];
                 pubsub.emit("finishedLoading", {
                     token: this._activeLoadToken,
-                    firstBlock: this._activeLoadFirstBlock
+                    firstBlock: this._activeLoadFirstBlock,
+                    afterDispatch: callback => completions.push(callback)
                 });
+                for (const complete of completions) complete();
             } catch (e) {
                 this._lastLoadFailed = true;
                 loadError = e;

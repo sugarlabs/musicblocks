@@ -1821,6 +1821,11 @@ class GitDropdownUI {
             };
             const onFinished = event => {
                 if (token !== undefined && event?.token !== token) return;
+                if (event?.afterDispatch) event.afterDispatch(complete);
+                else complete();
+            };
+            const complete = () => {
+                if (!this._restoreWaiters.has(cancel)) return;
                 cleanup();
                 try {
                     if (typeof onSuccess === "function") {
@@ -2261,7 +2266,17 @@ class GitDropdownUI {
 
     _getProjectData() {
         const blocks = this.activity.blocks;
-        if (blocks?.isLoading?.() || blocks?.hasAbandonedBlocks?.()) {
+        const loading = blocks?.isLoading?.();
+        if (!loading && blocks?.hasAbandonedBlocks?.()) {
+            this._showToast(
+                _(
+                    "This project did not finish loading. Restore another version or open a saved project before saving."
+                ),
+                "error"
+            );
+            return null;
+        }
+        if (loading) {
             this._showToast(_("Could not save your project. Please try again."), "error");
             return null;
         }

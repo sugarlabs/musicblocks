@@ -948,7 +948,7 @@ class ProjectManager {
 
             setTimeout(() => {
                 that.sendAllToTrash(false, false);
-                that.blocks.loadNewBlocks(DATAOBJS);
+                pm.justLoadStart();
             }, 1000);
         }
     }
@@ -1302,6 +1302,7 @@ class ProjectManager {
             console.warn("localStorage quota exceeded for SESSION. Relying on IndexedDB.", e);
             ErrorHandler.recoverable(e, { operation: "saveLocally_saveSession" });
             if (rejectOnProjectSaveError) throw e;
+            return false;
         }
 
         const img = new Image();
@@ -1571,33 +1572,36 @@ class ProjectManager {
                 });
             }
 
-            if (that.planet) {
-                try {
-                    const saved = await that.planet.saveLocally({ rejectOnProjectSaveError: true });
+            const recovering = that.blocks.hasAbandonedBlocks?.();
+            if (
+                recovering &&
+                !window.confirm(
+                    _(
+                        "This workspace did not finish loading. Discard unsaved changes and open the selected file?"
+                    )
+                )
+            ) {
+                finishLoading();
+                return;
+            }
+
+            try {
+                if (!recovering) {
+                    const saved = that.planet
+                        ? await that.planet.saveLocally({ rejectOnProjectSaveError: true })
+                        : await saveLocalSession();
                     if (saved === null || saved === false) {
                         that.errorMsg(_("Could not save your project."));
                         finishLoading();
                         return;
                     }
-                } catch (error) {
-                    ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
-                    finishLoading();
-                    return;
                 }
-                that.planet.closePlanet();
-            } else {
-                try {
-                    if ((await saveLocalSession()) === false) {
-                        that.errorMsg(_("Could not save your project."));
-                        finishLoading();
-                        return;
-                    }
-                    await initialiseLocalImportedProject(file);
-                } catch (error) {
-                    ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
-                    finishLoading();
-                    return;
-                }
+                if (that.planet) that.planet.closePlanet();
+                else await initialiseLocalImportedProject(file);
+            } catch (error) {
+                ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
+                finishLoading();
+                return;
             }
 
             const trashComplete = new Promise(resolve => {

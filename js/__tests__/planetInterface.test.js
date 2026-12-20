@@ -557,6 +557,9 @@ describe("PlanetInterface", () => {
         planetInterface.planet = { closeButton: jest.fn() };
         await planetInterface.loadProjectFromFile();
         expect(input.click).not.toHaveBeenCalled();
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Open from file")
+        );
         planetInterface.planet.closeButton.mockImplementation(async () => {
             await Promise.resolve();
             planetInterface.iframe.style.display = "none";

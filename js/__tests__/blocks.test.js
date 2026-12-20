@@ -3245,7 +3245,11 @@ describe("Blocks Foundation", () => {
 
             await blocks.cleanupAfterLoad();
 
-            expect(listener).toHaveBeenCalledWith({ token: 9, firstBlock: 4 });
+            expect(listener).toHaveBeenCalledWith({
+                token: 9,
+                firstBlock: 4,
+                afterDispatch: expect.any(Function)
+            });
         });
 
         it("does not emit finishedLoading when _loadCounter is still positive", async () => {
@@ -6277,6 +6281,45 @@ describe("Blocks Foundation", () => {
             expect(blocks.hasAbandonedBlocks()).toBe(true);
             action.trash = true;
             expect(blocks.hasAbandonedBlocks()).toBe(false);
+        });
+
+        it("settles trashed macro artwork before starting a queued replacement", () => {
+            const Block = require("../block");
+            blocks._processOneBlock = jest.fn();
+            blocks.loadNewBlocks(makeBatch(1));
+            const init = jest.fn();
+            const macro = Object.assign(Object.create(Block.prototype), {
+                blocks,
+                trash: true,
+                loadComplete: false,
+                postProcess: init,
+                _loadAttempt: blocks._loadAttempt,
+                _loadGeneration: blocks._activeLoadGeneration
+            });
+            blocks.beginReplacement();
+            const next = blocks.loadNewBlocks(makeBatch(1));
+            macro._discardPendingArtwork();
+            expect(init).not.toHaveBeenCalled();
+            expect(macro.postProcess).toBeNull();
+            expect(blocks._activeLoadToken).toBe(next);
+            macro._discardPendingArtwork();
+            expect(blocks._loadCounter).toBe(1);
+            blocks.cleanupAfterLoad(blocks._activeLoadGeneration);
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks.hasAbandonedBlocks()).toBe(false);
+        });
+
+        it("withholds completion when a later finishedLoading subscriber throws", async () => {
+            const commit = jest.fn();
+            const failure = jest.fn();
+            global.pubsub.on("finishedLoading", event => event.afterDispatch(commit));
+            global.pubsub.on("finishedLoading", () => {
+                throw new Error("subscriber");
+            });
+            global.pubsub.on("loadFinalizationFailed", failure);
+            await expect(blocks.cleanupAfterLoad()).rejects.toThrow("subscriber");
+            expect(failure).toHaveBeenCalledTimes(1);
+            expect(commit).not.toHaveBeenCalled();
         });
 
         it("cancels only the requested restore and drops its remaining chunks", () => {
