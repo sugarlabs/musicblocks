@@ -70,6 +70,7 @@ const gitStorage = {
 
 class GitDropdownUI {
     constructor() {
+        this.restoreGeneration = 0;
         this.activity = null;
         this._BASE_URL = "";
         this._prefetchPromise = null;
@@ -1841,6 +1842,7 @@ class GitDropdownUI {
             pubsub.on("loadFailed", onFailed);
             pubsub.on("loadFinalizationFailed", onFailed);
             try {
+                this.activity.blocks.beginReplacement?.();
                 token = this.activity.blocks.loadNewBlocks(blocks);
             } catch (error) {
                 cleanup();
@@ -1941,6 +1943,7 @@ class GitDropdownUI {
                     return;
                 }
 
+                this.restoreGeneration++;
                 this.onSaveLocally();
                 const draftId =
                     typeof commitTarget === "object" && commitTarget !== null

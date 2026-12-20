@@ -1810,8 +1810,91 @@ describe("TemperamentWidget basic tests", () => {
                 3000
             );
         });
-    });
+        const seedPartialTwelveEdo = (from, to, divisions) => {
+            global.docById = id => document.getElementById(id);
+            widget.powerBase = 2;
+            widget.pitchNumber = 12;
+            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+            widget.frequencies = widget.ratios.map(ratio => (440 * ratio).toFixed(2));
+            widget.ratiosNotesPair = [];
+            widget.activity = { errorMsg: jest.fn() };
+            widget.checkTemperament = jest.fn();
+            widget._visualizerView = jest.fn();
+            global.frequencyToPitch = jest.fn(() => ["C", 4]);
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveIn").value = String(from);
+            document.getElementById("octaveOut").value = String(to);
+            document.getElementById("divisions").value = String(divisions);
+        };
 
+        test.each([
+            ["0", "1", "preview"],
+            ["0", "1", "done"],
+            ["1", "0", "preview"],
+            ["1", "0", "done"]
+        ])(
+            "rejects partial edit %s to %s with 47 divisions (58 pitches) on %s",
+            (from, to, action) => {
+                seedPartialTwelveEdo(from, to, 47);
+                const originalRatios = widget.ratios.slice();
+
+                widget.performEqualEdit({ target: { textContent: action } });
+
+                expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                    expect.stringContaining("57"),
+                    3000
+                );
+                expect(widget.tempRatios).toEqual([]);
+                expect(widget.pitchNumber).toBe(12);
+                expect(widget.ratios).toEqual(originalRatios);
+                expect(widget.checkTemperament).not.toHaveBeenCalled();
+                expect(widget._visualizerView).not.toHaveBeenCalled();
+            }
+        );
+
+        test("allows partial edit reaching exactly 57 pitches (0 to 1, 46 divisions)", () => {
+            seedPartialTwelveEdo("0", "1", 46);
+            widget.performEqualEdit({ target: { textContent: "done" } });
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+            expect(widget.frequencies).toHaveLength(57);
+            expect(widget.ratios).toHaveLength(58);
+        });
+
+        test.each([
+            ["0", "1"],
+            ["1", "0"]
+        ])(
+            "previews partial edit %s to %s with 46 divisions (57 pitches) and commits on Done",
+            (from, to) => {
+                const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
+                seedPartialTwelveEdo(from, to, 46);
+
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+
+                expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+                expect(spyMainWheel).toHaveBeenCalledWith(widget, expect.any(Array), 57);
+                expect(widget.eqTempPitchNumber).toBe(57);
+                expect(widget.eqTempHzs).toHaveLength(57);
+
+                document.getElementById("done_").onclick();
+
+                expect(widget.pitchNumber).toBe(57);
+                expect(widget.frequencies).toHaveLength(57);
+                expect(widget.ratios).toHaveLength(58);
+                spyMainWheel.mockRestore();
+            }
+        );
+
+        test("allows full-span range edit (0 to 12) with 57 divisions", () => {
+            seedPartialTwelveEdo("0", "12", 57);
+            widget.performEqualEdit({ target: { textContent: "done" } });
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+        });
+    });
     describe("timer fallback without ManagedTimer", () => {
         beforeEach(() => {
             jest.useFakeTimers();

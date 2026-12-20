@@ -4116,7 +4116,7 @@ class Blocks {
          */
         this._findDrumURLs = () => {
             for (const block of this.blockList) {
-                if (!block || block.trash) continue;
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
                 if (block.name === "text" || block.name === "string") {
                     const c = block.connections[0];
                     if (
@@ -4148,7 +4148,7 @@ class Blocks {
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
             for (const block of this.blockList) {
-                if (!block || block.trash) continue;
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
                 if (block.name === "text") {
                     const c = block.connections[0];
                     if (c !== null && this.blockList[c].name === "box") {
@@ -4190,7 +4190,7 @@ class Blocks {
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
             for (const block of this.blockList) {
-                if (!block || block.trash) continue;
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
                 if (block.name === "text") {
                     const c = block.connections[0];
                     if (c !== null && this.blockList[c].name === "storein") {
@@ -5948,7 +5948,20 @@ class Blocks {
             ) {
                 return;
             }
-            if (loadError && this._loadAttempt) this._loadAttempt.abandoned = true;
+            if ((loadError || this._lastLoadFailed) && this._loadAttempt) {
+                this._loadAttempt.abandoned = true;
+                for (const block of this.blockList) {
+                    if (block?._loadAttempt !== this._loadAttempt || block.trash) continue;
+                    // An unfinished block has no handlers, so it cannot be discarded by hand.
+                    if (block.loadComplete === false) {
+                        block.trash = true;
+                        block.postProcess = null;
+                        block.hide?.();
+                    }
+                }
+            } else if (token === this._replacementToken) {
+                this._replacementToken = null;
+            }
             this._loadAttempt = null;
             this._loadInProgress = false;
             this._activeLoadToken = null;
@@ -5990,8 +6003,15 @@ class Blocks {
          */
         this.isLoading = () => this._loadInProgress;
 
-        // An append can finish successfully while a cancelled project's prefix remains.
+        // A cleared workspace is unsafe even if its replacement fails before block zero.
+        // Only the designated replacement can unlock saving, never a later paste.
+        this.beginReplacement = () => {
+            this._replacementToken = this._nextLoadToken + 1;
+        };
+        this._replacementToken = null;
+
         this.hasAbandonedBlocks = () =>
+            this._replacementToken !== null ||
             this.blockList.some(block => !block?.trash && block?._loadAttempt?.abandoned);
 
         /**
@@ -6037,8 +6057,8 @@ class Blocks {
          * @param {number} loadToken - this request's token, as returned by
          *   loadNewBlocks() (see there for why it's distinct from
          *   _activeLoadGeneration)
-         * @param {boolean} merge - Whether to merge into the open project.
-         * @param {boolean} queued - Whether the caller already received its token.
+         * @param {boolean} merge - Whether the blocks are merged into the current project
+         * @param {boolean} [queued=false] - Whether the request waited in the load queue
          * @returns {void}
          */
         this._loadNewBlocksNow = (blockObjs, loadToken, merge, queued = false) => {
@@ -6261,7 +6281,11 @@ class Blocks {
                 const currentStoreinNames = [];
                 const currentTemperamentNames = [];
                 for (let b = 0; b < this.blockList.length; b++) {
-                    if (!this.blockList[b] || this.blockList[b].trash) {
+                    if (
+                        !this.blockList[b] ||
+                        this.blockList[b].trash ||
+                        this.blockList[b]._loadAttempt?.abandoned
+                    ) {
                         continue;
                     }
 
@@ -6286,7 +6310,10 @@ class Blocks {
                     }
                 }
 
-                if (merge || this.blockList.some(blk => blk && !blk.trash)) {
+                if (
+                    merge ||
+                    this.blockList.some(blk => blk && !blk.trash && !blk._loadAttempt?.abandoned)
+                ) {
                     currentTemperamentNames.push(...getTemperamentKeys());
                 }
 
@@ -7085,11 +7112,18 @@ class Blocks {
                             try {
                                 processChunk();
                             } catch (e) {
+                                // Blocks past this one belong to the next queued load.
+                                const endBlock = this.blockList.length;
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
                                 this._undoCustomChordRestore();
                                 try {
-                                    pubsub.emit("loadFailed", { token: loadToken, error: e });
+                                    pubsub.emit("loadFailed", {
+                                        token: loadToken,
+                                        firstBlock,
+                                        endBlock,
+                                        error: e
+                                    });
                                 } finally {
                                     this._advanceLoadQueue(loadToken, e);
                                 }
@@ -7110,13 +7144,20 @@ class Blocks {
                     processChunk();
                 }
             } catch (e) {
+                const firstBlock = this._activeLoadFirstBlock;
+                const endBlock = this.blockList.length;
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
                 this._undoCustomChordRestore();
                 // A queued caller already has its token and cannot catch this throw.
                 if (queued) {
                     try {
-                        pubsub.emit("loadFailed", { token: loadToken, error: e });
+                        pubsub.emit("loadFailed", {
+                            token: loadToken,
+                            firstBlock,
+                            endBlock,
+                            error: e
+                        });
                     } finally {
                         this._advanceLoadQueue(loadToken, e);
                     }
@@ -8143,7 +8184,11 @@ class Blocks {
                 /** Do a final check on the action and boxes palettes. */
                 let updatePalettes = false;
                 for (const blk of Object.keys(this.blockList)) {
-                    if (this.blockList[blk]?.name === "action" && !this.blockList[blk].trash) {
+                    if (
+                        this.blockList[blk]?.name === "action" &&
+                        !this.blockList[blk].trash &&
+                        !this.blockList[blk]._loadAttempt?.abandoned
+                    ) {
                         const myBlock = this.blockList[blk];
                         const c = myBlock.connections[1];
                         if (
@@ -8173,7 +8218,7 @@ class Blocks {
                 const checkedBoxNames = new Set();
                 for (const blk of Object.keys(this.blockList)) {
                     const myBlock = this.blockList[blk];
-                    if (!myBlock || myBlock.trash) {
+                    if (!myBlock || myBlock.trash || myBlock._loadAttempt?.abandoned) {
                         continue;
                     }
                     let rawBoxName = null;
@@ -8654,7 +8699,7 @@ class Blocks {
          * @returns {{parent: number|null, slot: number|null}}
          */
         this.dockOf = myBlock => {
-            const parent = myBlock.connections[0];
+            const parent = myBlock.connections[0] ?? null;
             return {
                 parent,
                 slot:
@@ -8833,6 +8878,7 @@ class Blocks {
             }
 
             const action = this.actionHistory.pop();
+            const redoHistory = this.redoActionHistory;
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
@@ -8877,7 +8923,7 @@ class Blocks {
                 }
             }
 
-            this.redoActionHistory.push(action);
+            redoHistory.push(action);
             this.isUndoingOrRedoing = false;
 
             // Cache DOM element reference for performance
@@ -8895,6 +8941,7 @@ class Blocks {
             }
 
             const action = this.redoActionHistory.pop();
+            const history = this.actionHistory;
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
@@ -8928,7 +8975,7 @@ class Blocks {
                 }
             }
 
-            this.actionHistory.push(action);
+            history.push(action);
             this.isUndoingOrRedoing = false;
         };
 
@@ -8976,7 +9023,7 @@ class Blocks {
             this.trimTrashHistory();
 
             /** Disconnect block. */
-            const parentBlock = myBlock.connections[0];
+            const parentBlock = myBlock.connections[0] ?? null;
             if (parentBlock !== null) {
                 for (const c of Object.keys(this.blockList[parentBlock].connections)) {
                     if (this.blockList[parentBlock].connections[c] === thisBlock) {

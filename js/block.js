@@ -1251,7 +1251,7 @@ class Block {
                 that.activity.refreshCanvas();
                 const thisBlock = that.blockIndex;
 
-                if (that._loadAttempt?.abandoned) {
+                if (that._loadAttempt?.abandoned || (firstTime && that.trash)) {
                     that.postProcess = null;
                     return;
                 }

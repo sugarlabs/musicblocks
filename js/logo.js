@@ -1620,6 +1620,31 @@ class Logo {
         });
     }
 
+    /**
+     * Runs a stack without writing it to the notation or the MIDI buffer, for
+     * blocks that only count or measure the notes in it.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @param {Function} run - Runs the stack.
+     * @returns {void}
+     */
+    runWithoutNotation(turtle, run) {
+        const staging = this.notation.setStagingAside(turtle);
+        const midi = this._midiData[turtle];
+        this._midiData[turtle] = [];
+
+        try {
+            run();
+        } finally {
+            this.notation.restoreStaging(turtle, staging);
+            if (midi === undefined) {
+                delete this._midiData[turtle];
+            } else {
+                this._midiData[turtle] = midi;
+            }
+        }
+    }
+
     // ========================================================================
 
     /**
@@ -2374,13 +2399,26 @@ class Logo {
         // would pull the rug out from a project that set its own level.
         this.deps.Singer.resetMasterVolume(this);
 
-        this.prepSynths();
+        // Find the stacks once, for both the audio setup here and the execution below.
+        this.blocks.findStacks();
+        // Don't start on a start block in the trash
+        const startBlocks = this.blocks.stackList.filter(
+            blk =>
+                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                !this.blockList[blk].trash
+        );
 
-        if (this.synth.transport.isAvailable) {
-            this.synth.transport.start();
-            const transportNow = this.synth.transport.seconds;
-            for (const turtle of this.activity.turtles.turtleList) {
-                turtle._transportTime = transportNow;
+        // With no stack to run, there is no need to set up the synths or start the transport.
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null || startBlocks.length > 0) {
+            this.prepSynths();
+
+            if (this.synth.transport.isAvailable) {
+                this.synth.transport.start();
+                const transportNow = this.synth.transport.seconds;
+                for (const turtle of this.activity.turtles.turtleList) {
+                    turtle._transportTime = transportNow;
+                }
             }
         }
 
@@ -2488,26 +2526,15 @@ class Logo {
         // Execute turtle code here
         /*
         ===========================================================================
-        (1) Find the start block (or the top of each stack) and build a list
-            of all of the named action stacks.
+        (1) Build a list of all of the named action stacks. The start blocks
+            were found above, before the audio setup.
         ===========================================================================
         */
-        const startBlocks = [];
-        this.blocks.findStacks();
         this.actions = {};
 
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
-            if (
-                ["start", "drum", "status", "oscilloscope"].includes(
-                    this.blockList[this.blocks.stackList[blk]].name
-                )
-            ) {
-                // Don't start on a start block in the trash
-                if (!this.blockList[this.blocks.stackList[blk]].trash) {
-                    startBlocks.push(this.blocks.stackList[blk]);
-                }
-            } else if (this.blockList[this.blocks.stackList[blk]].name === "action") {
+            if (this.blockList[this.blocks.stackList[blk]].name === "action") {
                 // Does the action stack have a name?
                 const c = this.blockList[this.blocks.stackList[blk]].connections[1];
                 // Is there a block in the action clamp?
@@ -2692,7 +2719,16 @@ class Logo {
             cleanupRecording();
             if (wasRecording) {
                 this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            } else {
+                this.deps.textMsg(_("There is nothing to run. Add a Start block."));
             }
+            // Play shows the Stop button after this returns, so reset it afterwards.
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.onStopTurtle();
+                }
+            }, 0);
         }
 
         this.deps.refreshCanvas();
@@ -3314,6 +3350,21 @@ class Logo {
                 }
             }
 
+            // We don't update parameter blocks when running full speed.
+            // This also runs after the last block, so its parameters are shown.
+            if (logo.turtleDelay !== 0) {
+                let updatedParameterBlocks = false;
+                for (const pblk in tur.parameterQueue) {
+                    if (logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])) {
+                        updatedParameterBlocks = true;
+                    }
+                }
+
+                if (updatedParameterBlocks) {
+                    logo.deps.refreshCanvas();
+                }
+            }
+
             // eslint-disable-next-line eqeqeq
             if (nextBlock != null) {
                 if (parentBlk !== blk) {
@@ -3393,29 +3444,18 @@ class Logo {
                     }
                 }
 
-                // We don't update parameter blocks when running full speed.
-                if (logo.turtleDelay !== 0) {
-                    let updatedParameterBlocks = false;
-                    for (const pblk in tur.parameterQueue) {
-                        if (
-                            logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])
-                        ) {
-                            updatedParameterBlocks = true;
-                        }
-                    }
-
-                    if (updatedParameterBlocks) {
-                        logo.deps.refreshCanvas();
-                    }
-                }
-
                 if (isflow) {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
-                    // A calculated action must finish before its Calculate returns.
+                    // A calculated action must finish before its Calculate returns, and a
+                    // counted stack before its count is read.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
+                    if (
+                        logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS &&
+                        tur.calculating === 0 &&
+                        tur.singer.justCounting.length === 0
+                    ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(

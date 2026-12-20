@@ -737,44 +737,47 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
-    it("ignores a 'loadFailed' event tagged with a different load's token", async () => {
-        // loadNewBlocks() tags "loadFailed"/"finishedLoading" with the token
-        // it returned for the request they belong to; a listener registered
-        // for one load must not react to some other, unrelated load's event
-        // just because the names match (review comment on issue #8855's
-        // fix). The token comes from loadNewBlocks()'s own return value —
-        // not some "currently active load" counter read afterward — since
-        // this request could still be sitting queued behind an unrelated
-        // one at that point.
-        const sessionData = JSON.stringify([{ name: "start" }]);
-        const activity = makeActivity({
-            storage: {
-                currentProject: "Test",
-                ["SESSIONTest"]: sessionData,
-                removeItem: jest.fn()
-            }
-        });
-        activity.sessionData = sessionData;
-        activity.blocks.loadNewBlocks = jest.fn(() => 7);
-        const pm = new ProjectManager(activity);
-        await pm._loadStart(activity);
+    it.each(["loadFailed", "loadFinalizationFailed"])(
+        "recovers only the matching startup token on %s",
+        async event => {
+            // loadNewBlocks() tags "loadFailed"/"finishedLoading" with the token
+            // it returned for the request they belong to; a listener registered
+            // for one load must not react to some other, unrelated load's event
+            // just because the names match (review comment on issue #8855's
+            // fix). The token comes from loadNewBlocks()'s own return value —
+            // not some "currently active load" counter read afterward — since
+            // this request could still be sitting queued behind an unrelated
+            // one at that point.
+            const sessionData = JSON.stringify([{ name: "start" }]);
+            const activity = makeActivity({
+                storage: {
+                    currentProject: "Test",
+                    ["SESSIONTest"]: sessionData,
+                    removeItem: jest.fn()
+                }
+            });
+            activity.sessionData = sessionData;
+            activity.blocks.loadNewBlocks = jest.fn(() => 7);
+            const pm = new ProjectManager(activity);
+            await pm._loadStart(activity);
 
-        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
 
-        global.pubsub.emit("loadFailed", { token: 999, error: new Error("unrelated") });
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(activity.justLoadStart).not.toHaveBeenCalled();
-        expect(global.ErrorHandler.recoverable).not.toHaveBeenCalled();
+            global.pubsub.emit("loadFailed", { token: 999, error: new Error("unrelated") });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(activity.justLoadStart).not.toHaveBeenCalled();
+            expect(global.ErrorHandler.recoverable).not.toHaveBeenCalled();
 
-        const deferredError = new Error("deferred chunk failure");
-        global.pubsub.emit("loadFailed", { token: 7, error: deferredError });
-        await new Promise(resolve => setTimeout(resolve, 0));
+            const deferredError = new Error("deferred chunk failure");
+            global.pubsub.emit(event, { token: 7, error: deferredError });
+            await new Promise(resolve => setTimeout(resolve, 0));
 
-        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(deferredError, {
-            operation: "loadSessionData"
-        });
-        expect(activity.justLoadStart).toHaveBeenCalled();
-    });
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(deferredError, {
+                operation: "loadSessionData"
+            });
+            expect(activity.justLoadStart).toHaveBeenCalled();
+        }
+    );
 
     it("watches its own request's token, not whatever load is active, when queued behind another (issue #8855)", async () => {
         // Reproduces the race a reviewer flagged: loadNewBlocks() queues

@@ -59,9 +59,25 @@ const _ABC_MODE_MAP = {
 };
 
 /**
+ * ABC's two Highland bagpipe keys. Both sound F♯ and C♯, the notes of A mixolydian. K:Hp
+ * shows them in the key signature. K:HP doesn't, and abcjs lists no accidentals for it.
+ */
+const _ABC_BAGPIPE_KEYS = ["HP", "Hp"];
+const _ABC_BAGPIPE_ACCIDENTALS = [
+    { acc: "sharp", note: "f" },
+    { acc: "sharp", note: "c" }
+];
+
+/**
  * abcjs bar types for |:, :| and ::.
  */
 const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat"];
+
+/**
+ * Whether an abcjs element is a "y", which only adds space between notes on the page.
+ * abcjs gives it a duration like a rest, but it takes no time.
+ */
+const _isSpacer = element => element.rest?.type === "spacer";
 
 /**
  * Strips ABC inline accidental prefixes (^, ^^, _, __, =) and octave
@@ -90,8 +106,12 @@ function _adjustPitch(note, keySignature, inlineAccidental) {
         return bare + _ABC_ACCIDENTAL_SUFFIX[inlineAccidental];
     }
 
-    // Fall back to the key signature.
-    const ksa = keySignature.accidentals.find(acc => {
+    // Fall back to the key signature. Accidentals written in a bagpipe key's header, such as
+    // K:HP =c, come first, so they win over the key's own.
+    const keyAccidentals = _ABC_BAGPIPE_KEYS.includes(keySignature.root)
+        ? [...keySignature.accidentals, ..._ABC_BAGPIPE_ACCIDENTALS]
+        : keySignature.accidentals;
+    const ksa = keyAccidentals.find(acc => {
         const noteToCompare = _stripAbcAccidentalPrefix(acc.note);
         return noteToCompare.toLowerCase() === bare.toLowerCase();
     });
@@ -309,15 +329,15 @@ function _shareTempoChanges(organizedStaffs) {
     };
     const advance = (state, element) => {
         if (element.el_type !== "note") return;
-        const spacer = element.rest?.type === "spacer";
         if (element.startTriplet !== null && element.startTriplet !== undefined) {
             state.tuplet = {
                 multiplier: element.tripletMultiplier ?? 1,
                 remaining: element.tripletR ?? element.startTriplet
             };
         }
-        state.position += element.duration * (spacer ? 1 : (state.tuplet?.multiplier ?? 1));
-        if (state.tuplet && !spacer) {
+        if (_isSpacer(element)) return;
+        state.position += element.duration * (state.tuplet?.multiplier ?? 1);
+        if (state.tuplet) {
             state.tuplet.remaining--;
             if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
         }
@@ -356,12 +376,11 @@ function _shareTempoChanges(organizedStaffs) {
                     output.push(tempoForVoice(ordered[state.next++]));
                 }
                 const change = ordered[state.next];
-                const multiplier =
-                    element.rest?.type === "spacer"
-                        ? 1
-                        : element.startTriplet !== null && element.startTriplet !== undefined
-                          ? (element.tripletMultiplier ?? 1)
-                          : (state.tuplet?.multiplier ?? 1);
+                const multiplier = _isSpacer(element)
+                    ? 0
+                    : element.startTriplet !== null && element.startTriplet !== undefined
+                      ? (element.tripletMultiplier ?? 1)
+                      : (state.tuplet?.multiplier ?? 1);
                 const totalDuration = element.duration * multiplier;
                 if (change && change.position < state.position + totalDuration - 1e-9) {
                     const changes = [];
@@ -441,6 +460,9 @@ function _keyNamesOf(key) {
     // K:none has no key signature, which reads the same as C major.
     if (key.root === "none") {
         return { root: "C", mode: "major" };
+    }
+    if (_ABC_BAGPIPE_KEYS.includes(key.root)) {
+        return { root: "A", mode: "mixolydian" };
     }
     return {
         root: key.root + (_ABC_KEY_ACC_SUFFIX[key.acc] || ""),
@@ -660,7 +682,6 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
 
     voice.forEach(element => {
         if (element.el_type === "note") {
-            const isSpacerRest = element.rest?.type === "spacer";
             if (element?.startTriplet !== null && element?.startTriplet !== undefined) {
                 // abcjs supplies the ratio, including explicit p:q:r tuplets.
                 // Apply it to each written duration, independently of the meter.
@@ -669,6 +690,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     remaining: element.tripletR ?? element.startTriplet
                 };
             }
+
+            if (_isSpacer(element)) return;
 
             // Every note of a chord ([CEG]) is played, each with its own
             // carried accidental; reading pitches[0] alone kept just the first.
@@ -686,8 +709,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     return _createPitchBlocks(
                         chord,
                         noteId,
-                        element.duration *
-                            (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                        element.duration * (tuplets[voiceIdx]?.multiplier ?? 1),
                         staffRecord.keySignature,
                         actionBlock,
                         accidentals,
@@ -746,7 +768,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 blockId += addNote(blockId);
             }
 
-            if (tuplets[voiceIdx] && !isSpacerRest) {
+            if (tuplets[voiceIdx]) {
                 // abcjs can omit endTriplet when the group crosses a staff line.
                 tuplets[voiceIdx].remaining--;
                 if (element.endTriplet || tuplets[voiceIdx].remaining === 0) {

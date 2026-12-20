@@ -162,16 +162,15 @@ const setupActivityIdleWatcher = activityInstance => {
                     if (
                         activity.blocks &&
                         (activity.blocks._loadInProgress ||
-                            activity.blocks._lastLoadFailed ||
-                            activity.blocks.hasAbandonedBlocks?.())
+                            (activity.blocks.hasAbandonedBlocks?.() ??
+                                activity.blocks._lastLoadFailed))
                     ) {
                         return;
                     }
 
                     // Fix #7: Use saveSessionAsync (IndexedDB) when available;
-                    // fall back to saveLocally. In both cases, call
-                    // gitDropdownUI.onSaveLocally() so mbGitLastSavedHash is
-                    // updated and the "Mark This Moment" button stays accurate.
+                    // fall back to saveLocally. The storage delegates update
+                    // the Git hash only after a successful write.
                     if (typeof activity.saveSessionAsync === "function") {
                         activity.saveSessionAsync().catch(e => {
                             ErrorHandler.recoverable(e, { operation: "autoSaveAsync" });
@@ -204,14 +203,6 @@ const setupActivityIdleWatcher = activityInstance => {
                         activity.saveLocally !== undefined
                     ) {
                         activity.saveLocally();
-                    }
-
-                    // Always update the git dirty-check hash after any autosave
-                    if (
-                        activity.gitDropdownUI &&
-                        typeof activity.gitDropdownUI.onSaveLocally === "function"
-                    ) {
-                        activity.gitDropdownUI.onSaveLocally();
                     }
                 } catch (e) {
                     ErrorHandler.recoverable(e, { operation: "autoSave" });

@@ -68,6 +68,8 @@ class Notation {
      */
     set notationStaging(notationStaging) {
         this._notationStaging = notationStaging;
+        // Text still waiting for a note belongs to the run that was staged before.
+        this._markup = {};
     }
 
     /**
@@ -110,6 +112,98 @@ class Notation {
      Notation Utility
     =======================================================
      */
+
+    /**
+     * Sets aside what a turtle has notated so far and starts it empty, for
+     * runs that only count or measure notes.
+     *
+     * @param turtle
+     * @returns {Object} what was set aside, for restoreStaging.
+     */
+    setStagingAside(turtle) {
+        const saved = {
+            _notationStaging: this._notationStaging[turtle],
+            _notationDrumStaging: this._notationDrumStaging[turtle],
+            _markup: this._markup[turtle],
+            _pickupPOW2: this._pickupPOW2[turtle],
+            _pickupPoint: this._pickupPoint[turtle]
+        };
+
+        const temporary = [];
+        this._notationStaging[turtle] = temporary;
+        this._notationDrumStaging[turtle] = [];
+        this._markup[turtle] = [];
+        this._pickupPoint[turtle] = null;
+
+        return { saved, temporary };
+    }
+
+    /**
+     * Puts back what setStagingAside set aside, dropping anything notated since
+     * except the key and tempo it ends with.
+     *
+     * @param turtle
+     * @param {Object} aside - what setStagingAside returned.
+     * @returns {void}
+     */
+    restoreStaging(turtle, { saved, temporary }) {
+        // A turtle restarted in between has new staging, so its notation starts over.
+        if (this._notationStaging[turtle] !== temporary) {
+            this._markup[turtle] = [];
+            return;
+        }
+
+        for (const store in saved) {
+            if (saved[store] === undefined) {
+                delete this[store][turtle];
+            } else {
+                this[store][turtle] = saved[store];
+            }
+        }
+
+        // The meter is put back after a count, but a key or tempo set in it still plays.
+        const settings = this._lastKeyAndTempo(temporary);
+        if (settings.length > 0) {
+            if (this._notationStaging[turtle] === undefined) {
+                this._notationStaging[turtle] = [];
+            }
+            for (const [entry, first, second] of settings) {
+                if (entry === "key") {
+                    this.notationKey(turtle, first, second);
+                } else {
+                    this._notationStaging[turtle].push(entry, first, second);
+                }
+            }
+        }
+    }
+
+    /**
+     * Finds the last key and the last tempo in a staging list, in the order
+     * they were notated.
+     *
+     * @param {Array} staging
+     * @returns {Array} each as [entry, first argument, second argument].
+     */
+    _lastKeyAndTempo(staging) {
+        // How many arguments follow each entry that takes any.
+        const ARGUMENTS = { key: 2, tempo: 2, meter: 2, pickup: 1, markup: 1, markdown: 1 };
+        const last = {};
+
+        for (let i = 0; i < staging.length; i++) {
+            const entry = staging[i];
+            if (typeof entry !== "string" || !Object.hasOwn(ARGUMENTS, entry)) {
+                continue;
+            }
+            if (entry === "key" || entry === "tempo") {
+                last[entry] = { at: i, setting: staging.slice(i, i + 3) };
+            }
+            i += ARGUMENTS[entry];
+        }
+
+        return Object.values(last)
+            .sort((a, b) => a.at - b.at)
+            .map(({ setting }) => setting);
+    }
 
     /**
      * Sets the notation markup.

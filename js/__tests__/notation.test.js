@@ -104,6 +104,16 @@ describe("Notation Class", () => {
             expect(notation._markup[turtle]).toEqual([]);
         });
 
+        it("should drop queued markup when a new run starts its staging", () => {
+            const turtle = "turtle1";
+            // The last run was stopped before the note of this text was staged.
+            notation.notationMarkup(turtle, "left over");
+            notation.notationStaging = { [turtle]: [] };
+            notation.doUpdateNotation(["A4"], 4, turtle, false, "");
+            expect(notation.notationStaging[turtle]).toHaveLength(1);
+            expect(notation.notationStaging[turtle][0][0]).toEqual(["A4"]);
+        });
+
         it("should correctly return pickupPOW2 and pickupPoint", () => {
             expect(notation.pickupPOW2).toEqual({ turtle1: false });
             expect(notation.pickupPoint).toEqual({ turtle1: null });
@@ -457,6 +467,79 @@ describe("Notation Class", () => {
             notation.notationRemoveTie(turtle);
             expect(notation._notationStaging[turtle].length).toBe(initialLength - 1);
             expect(notation._pickupPoint[turtle]).toBeNull();
+        });
+    });
+
+    describe("setStagingAside and restoreStaging", () => {
+        it("should drop everything notated in between", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 1 / 4);
+            notation.notationMarkup(turtle, "kept");
+
+            const saved = notation.setStagingAside(turtle);
+            notation.notationMarkup(turtle, "dropped");
+            notation.notationMeter(turtle, 3, 4);
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, ["kick drum"]);
+            notation.restoreStaging(turtle, saved);
+
+            expect(notation.notationStaging[turtle]).toEqual(["pickup", 4]);
+            expect(notation.notationDrumStaging[turtle]).toEqual([]);
+            expect(notation._markup[turtle]).toEqual(["kept"]);
+            expect(notation.pickupPOW2[turtle]).toBe(true);
+            expect(notation.pickupPoint[turtle]).toBe(0);
+        });
+
+        it("should start the turtle empty, so removing a tie cannot reach an earlier note", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
+
+            const saved = notation.setStagingAside(turtle);
+            expect(notation.notationStaging[turtle]).toEqual([]);
+            notation.notationRemoveTie(turtle);
+            notation.restoreStaging(turtle, saved);
+
+            expect(notation.notationStaging[turtle]).toHaveLength(1);
+        });
+
+        it("should keep the last key and tempo, which still play after a count", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
+            const before = notation.notationStaging[turtle].slice();
+            notation.notationPickup(turtle, 1 / 4);
+
+            const saved = notation.setStagingAside(turtle);
+            notation.notationKey(turtle, "C", "major");
+            notation.notationTempo(turtle, 90, 1 / 4);
+            notation.notationMarkup(turtle, "key");
+            notation.notationMeter(turtle, 3, 4);
+            notation.doUpdateNotation(["G4"], 4, turtle, -1, []);
+            notation.notationKey(turtle, "D", "major");
+            notation.notationTempo(turtle, 140, 1 / 4);
+            notation.restoreStaging(turtle, saved);
+
+            expect(notation.notationStaging[turtle]).toEqual([
+                ...before,
+                "pickup",
+                4,
+                "key",
+                "D",
+                "major",
+                "tempo",
+                140,
+                4
+            ]);
+            expect(notation.pickupPoint[turtle]).toBeNull();
+        });
+
+        it("should leave a turtle that had nothing notated without entries", () => {
+            const saved = notation.setStagingAside("turtle2");
+            notation.notationPickup("turtle2", 1 / 4);
+            notation.restoreStaging("turtle2", saved);
+
+            expect(notation.notationStaging).not.toHaveProperty("turtle2");
+            expect(notation.notationDrumStaging).not.toHaveProperty("turtle2");
+            expect(notation.pickupPOW2).not.toHaveProperty("turtle2");
+            expect(notation.pickupPoint).not.toHaveProperty("turtle2");
         });
     });
 

@@ -1442,6 +1442,16 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
+/* The logo opens the same page as Help, and browsers have their own install
+   control, so leave both out where the toolbar would otherwise be wider than
+   the screen. */
+@media (max-width: 600px) {
+    #mb-logo,
+    #installButton {
+        display: none !important;
+    }
+}
+
 @media (max-width: 480px) {
     #toolbars .main-nav-container {
         padding: 0 4px !important;
@@ -1498,6 +1508,33 @@ body.highcontrast #themedropdown li > a:hover {
     #aux-toolbar .aux-group > li > a > .codemap-toolbar-icon {
         width: 18px !important;
         height: 18px !important;
+    }
+}
+
+/* Advanced mode has the most buttons, so squeeze them a little more to keep
+   Help and the menu on screen down to 320px. */
+@media (max-width: 360px) {
+    #toolbars .main-nav-container {
+        padding: 0 2px !important;
+        gap: 2px !important;
+    }
+    .toolbar-section.left-section,
+    .toolbar-section.right-section {
+        gap: 2px;
+    }
+    .toolbar-pill-group > li > a {
+        min-width: 24px !important;
+        padding: 0 1px !important;
+    }
+    .toolbar-pill-group > li > a > .material-icons,
+    .toolbar-pill-group > li > a > .material-icons.md-48 {
+        font-size: 18px !important;
+    }
+    #play .material-icons {
+        font-size: 22px !important;
+    }
+    #recordDropdownArrow {
+        min-width: 10px !important;
     }
 }
 
@@ -2932,7 +2969,10 @@ input.timbreName {
 }
 
 .insideDivSynth input[type="range"] + .thumb,
-.insideDivFilter input[type="range"] + .thumb {
+.insideDivFilter input[type="range"] + .thumb,
+.insideDivEnv input[type="range"] + .thumb,
+.insideDivOsc input[type="range"] + .thumb,
+.insideDivEffects input[type="range"] + .thumb {
     display: none !important;
 }
 
@@ -3976,4 +4016,69 @@ body.highcontrast .codemap-node.codemap-node-recursive.codemap-node-selected .co
     font-weight: 700;
     fill: var(--color-notification-text, #ffffff);
     pointer-events: none;
+}
+
+/* Take a Tour active slide element highlighting */
+@keyframes helpTourHighlightPulse {
+    0%,
+    100% {
+        box-shadow:
+            inset 0 0 0 3px #fbbf24,
+            0 0 0 3px rgba(251, 191, 36, 0.55),
+            0 0 14px rgba(251, 191, 36, 0.75);
+    }
+    50% {
+        box-shadow:
+            inset 0 0 0 3px #fde68a,
+            0 0 0 6px rgba(251, 191, 36, 0.3),
+            0 0 20px rgba(251, 191, 36, 0.9);
+    }
+}
+
+@keyframes helpTourHighlightPulseHighContrast {
+    0%,
+    100% {
+        box-shadow:
+            inset 0 0 0 3px #ffff00,
+            0 0 0 3px rgba(255, 255, 0, 0.55),
+            0 0 14px rgba(255, 255, 0, 0.75);
+    }
+    50% {
+        box-shadow:
+            inset 0 0 0 3px #ffff99,
+            0 0 0 6px rgba(255, 255, 0, 0.3),
+            0 0 20px rgba(255, 255, 0, 0.9);
+    }
+}
+
+#toolbars .help-tour-highlighted,
+#aux-toolbar .help-tour-highlighted,
+.help-tour-highlighted {
+    outline: 3px solid #fbbf24 !important;
+    outline-offset: -2px !important;
+    border-radius: 8px !important;
+    z-index: 10002 !important;
+    box-shadow:
+        inset 0 0 0 3px #fbbf24,
+        0 0 0 3px rgba(251, 191, 36, 0.55),
+        0 0 14px rgba(251, 191, 36, 0.75);
+    animation: helpTourHighlightPulse 1.6s ease-in-out infinite;
+}
+
+body.highcontrast #toolbars .help-tour-highlighted,
+body.highcontrast #aux-toolbar .help-tour-highlighted,
+body.highcontrast .help-tour-highlighted {
+    outline-color: #ffff00 !important;
+    box-shadow:
+        inset 0 0 0 3px #ffff00,
+        0 0 0 4px rgba(255, 255, 0, 0.55);
+    animation-name: helpTourHighlightPulseHighContrast;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #toolbars .help-tour-highlighted,
+    #aux-toolbar .help-tour-highlighted,
+    .help-tour-highlighted {
+        animation: none;
+    }
 }

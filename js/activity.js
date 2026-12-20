@@ -1181,9 +1181,7 @@ class Activity {
 
             if (deleted) {
                 // 1. Remove from session memory
-                if (this.pluginObjs && this.pluginObjs["PALETTEPLUGINS"]) {
-                    delete this.pluginObjs["PALETTEPLUGINS"][paletteName];
-                }
+                this.pluginController.deletePluginFromSession(paletteName, protoList);
 
                 // 2. Remove from palettes dictionary and hide it if it's currently showing
                 if (this.palettes && this.palettes.dict) {
@@ -2193,6 +2191,8 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.actionHistory = [];
+            this.blocks.redoActionHistory = [];
             this.blocks.trimTrashHistory();
 
             // A new or opened project starts with its blocks shown, even if
@@ -2202,6 +2202,7 @@ class Activity {
             }
 
             if (addStartBlock) {
+                this.blocks.beginReplacement?.();
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);
             } else if (!doNotSave) {
@@ -2691,9 +2692,13 @@ class Activity {
                 const projectId = this.planet?.getCurrentProjectID?.();
                 const projectName = this.storage?.currentProject;
                 do {
-                    await new Promise((resolve, reject) => {
-                        this.blocks.runAfterLoad(resolve, reject);
+                    const loaded = await new Promise(resolve => {
+                        this.blocks.runAfterLoad(
+                            () => resolve(true),
+                            () => resolve(false)
+                        );
                     });
+                    if (!loaded) return false;
                     if (
                         projectId !== this.planet?.getCurrentProjectID?.() ||
                         projectName !== this.storage?.currentProject

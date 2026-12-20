@@ -3103,6 +3103,44 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        const prepSynths = jest.spyOn(logo, "prepSynths");
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["skips audio setup when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
@@ -4649,6 +4687,20 @@ describe("Logo runFromBlockNow", () => {
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
+
+    test("updates parameter displays after the last block of the program", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 33);
+        // A flow block with nothing below it, like the last print in a start stack.
+        logo.blockList = [makeFlowBlock("print")];
+        turtle0.parameterQueue = [10];
+        logo.turtleDelay = 10;
+        mockActivity.blocks.updateParameterBlock.mockReturnValue(true);
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runCalculation ──────────────────────────────────────────────────────
@@ -4868,6 +4920,42 @@ describe("Logo runCalculation", () => {
         expect(turtle0.calculating).toBe(0);
         expect(turtle0.actionBoundaries).toBe(actionBoundaries);
         expect(turtle0.butNotThese).toBe(butNotThese);
+    });
+});
+
+describe("Logo counted runs", () => {
+    let logo;
+    let turtle0;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        activity.logo = logo;
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = makeFlowBlock("print");
+        last.connections = [0, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["runs the whole stack while counting", [true], 1, 0],
+        ["still yields otherwise", [], 0, 1]
+    ])("%s when the engine is due to yield", (_label, justCounting, ran, yields) => {
+        turtle0.singer.justCounting = justCounting;
+        const yieldSpy = jest
+            .spyOn(logo._timerManager, "setGuardedTimeout")
+            .mockImplementation(() => {});
+
+        logo.runFromBlockNow(logo, 0, 0, true, [], 0);
+
+        expect(logo.blockList[1].protoblock.flow).toHaveBeenCalledTimes(ran);
+        expect(yieldSpy).toHaveBeenCalledTimes(yields);
     });
 });
 
@@ -5882,6 +5970,77 @@ describe("Logo notationMIDI", () => {
                 key: "B♭ minor"
             }
         ]);
+    });
+});
+
+describe("Logo runWithoutNotation", () => {
+    let logo;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        logo = new Logo(activity);
+        const Notation = jest.requireActual("../notation");
+        logo._notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: ["tie"] };
+        logo.notation.notationDrumStaging = { 0: [] };
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const note = name => logo.notationMIDI([name], null, 4, 0, 90, "piano");
+
+    test("drops what the stack notates and keeps what came before", () => {
+        note("C4");
+
+        logo.runWithoutNotation(0, () => {
+            note("G4");
+            logo.notation.notationSwing(0);
+        });
+
+        expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("keeps a key the stack sets, since it still plays after it", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationKey(0, "D", "major");
+            note("F4");
+        });
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie", "key", "D", "major"]);
+    });
+
+    test("leaves the notation empty when the stack restarts the turtle", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationSwing(0);
+            logo.notation.notationMarkup(0, "counted");
+            logo.initTurtle(0);
+        });
+
+        expect(logo.notation.notationStaging[0]).toEqual([]);
+        expect(logo.notation._markup[0]).toEqual([]);
+    });
+
+    test("keeps the notation when the turtle is stopped during the stack", () => {
+        logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
+
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("puts the notation back for nested runs and for a stack that throws", () => {
+        expect(() =>
+            logo.runWithoutNotation(0, () => {
+                note("G4");
+                logo.runWithoutNotation(0, () => note("A4"));
+                expect(logo._midiData[0]).toHaveLength(1);
+                throw new Error("stack failed");
+            })
+        ).toThrow("stack failed");
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 });
 

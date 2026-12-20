@@ -371,6 +371,7 @@ describe("musicutils-pitch", () => {
                 TextEncoder,
                 _: value => value,
                 isUnsafeObjectKey,
+                clampNumber: require("../utils-logic").clampNumber,
                 localStorage: { getItem: () => null },
                 window: { btoa: value => Buffer.from(value, "binary").toString("base64") }
             };

@@ -474,17 +474,14 @@ describe("PlanetInterface", () => {
         expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
-    test("loadProjectFromData preserves retained trash and undo history", () => {
+    test("loadProjectFromData keeps the retained trash", () => {
         planetInterface.closePlanet = jest.fn();
         mockActivity.blocks.trashStacks = ["3", "7"];
-        mockActivity.blocks.actionHistory = [{ type: "trash", blockId: 3 }];
-        mockActivity.blocks.redoActionHistory = [{ type: "trash", blockId: 7 }];
 
         planetInterface.loadProjectFromData(JSON.stringify([]));
 
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(mockActivity.blocks.trashStacks).toEqual(["3", "7"]);
-        expect(mockActivity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 3 }]);
-        expect(mockActivity.blocks.redoActionHistory).toEqual([{ type: "trash", blockId: 7 }]);
     });
 
     test("loadProjectFromData keeps the trash history when merging", () => {
@@ -551,6 +548,43 @@ describe("PlanetInterface", () => {
         planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), true);
 
         expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, true);
+    });
+
+    test("hands the file picker to the editor only after Planet reconciles its selection", async () => {
+        const input = document.getElementById("myOpenFile");
+        input.click = jest.fn();
+        planetInterface.iframe = { style: { display: "block" } };
+        planetInterface.planet = { closeButton: jest.fn() };
+        await planetInterface.loadProjectFromFile();
+        expect(input.click).not.toHaveBeenCalled();
+        planetInterface.planet.closeButton.mockImplementation(async () => {
+            await Promise.resolve();
+            planetInterface.iframe.style.display = "none";
+        });
+        await planetInterface.loadProjectFromFile();
+        expect(input.click).toHaveBeenCalledTimes(1);
+    });
+
+    test("a late Planet save cannot replace a newer restore hash", async () => {
+        const git = { restoreGeneration: 0, onSaveLocally: jest.fn() };
+        mockActivity.gitDropdownUI = git;
+        let finish;
+        const saveLocally = jest.fn(
+            () =>
+                new Promise(resolve => {
+                    finish = resolve;
+                })
+        );
+        planetInterface.planet = {
+            ProjectStorage: { saveLocally, getCurrentProjectID: () => "A" }
+        };
+        doSVG.mockReturnValue("");
+        const pending = planetInterface.saveLocally();
+        git.restoreGeneration++;
+        finish();
+        await pending;
+        expect(git.onSaveLocally).not.toHaveBeenCalled();
+        delete mockActivity.gitDropdownUI;
     });
 
     test("loadProjectFromFile focuses, clicks, scrolls", () => {

@@ -457,6 +457,7 @@ class ProjectManager {
     }
 
     justLoadStart() {
+        this.activity.blocks.beginReplacement?.();
         this.activity.blocks.loadNewBlocks(DATAOBJS);
     }
 
@@ -677,6 +678,7 @@ class ProjectManager {
             const stopWatching = () => {
                 pubsub.off("finishedLoading", onSucceeded);
                 pubsub.off("loadFailed", onFailed);
+                pubsub.off("loadFinalizationFailed", onFailed);
             };
             const onFailed = payload => {
                 if (!belongsToThisLoad(payload)) return;
@@ -692,6 +694,7 @@ class ProjectManager {
             };
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);
+            pubsub.on("loadFinalizationFailed", onFailed);
         };
 
         // Runs the delete-and-fallback recovery for a failed session load,
@@ -1543,6 +1546,7 @@ class ProjectManager {
             pubsub.on("loadFailed", onFailed);
             pubsub.on("loadFinalizationFailed", onFailed);
             try {
+                that.blocks.beginReplacement?.();
                 loadToken = that.blocks.loadNewBlocks(obj);
             } catch (error) {
                 stopWatching();

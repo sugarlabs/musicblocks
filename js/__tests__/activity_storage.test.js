@@ -193,10 +193,10 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             expect(done).toHaveBeenCalledTimes(1);
         });
 
-        it("propagates a failed load without saving its prefix", async () => {
+        it("refuses a save after a failed load without saving its prefix", async () => {
             const { activity, pending, fail } = loadingSession();
             fail(new Error("load failed"));
-            await expect(pending).rejects.toThrow("load failed");
+            await expect(pending).resolves.toBe(false);
             expect(activity.__saveLocally).not.toHaveBeenCalled();
             expect(activity.prepareExport).not.toHaveBeenCalled();
         });

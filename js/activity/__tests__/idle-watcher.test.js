@@ -317,7 +317,7 @@ describe("setupActivityIdleWatcher", () => {
 
             expect(mockActivity.saveSessionAsync).toHaveBeenCalledTimes(1);
             expect(mockActivity.saveLocally).not.toHaveBeenCalled();
-            expect(mockActivity.gitDropdownUI.onSaveLocally).toHaveBeenCalled();
+            expect(mockActivity.gitDropdownUI.onSaveLocally).not.toHaveBeenCalled();
         });
 
         it("also saves the project to Planet, the copy a restart loads", async () => {
@@ -409,7 +409,7 @@ describe("setupActivityIdleWatcher", () => {
             jest.advanceTimersByTime(15 * 1000);
 
             expect(mockActivity.saveLocally).toHaveBeenCalledTimes(1);
-            expect(mockActivity.gitDropdownUI.onSaveLocally).toHaveBeenCalled();
+            expect(mockActivity.gitDropdownUI.onSaveLocally).not.toHaveBeenCalled();
         });
 
         it("does not save if logo is already running", () => {
@@ -443,6 +443,19 @@ describe("setupActivityIdleWatcher", () => {
 
             expect(mockActivity.saveSessionAsync).not.toHaveBeenCalled();
             expect(mockActivity.saveLocally).not.toHaveBeenCalled();
+        });
+
+        it("resumes saving after the last abandoned append block is removed", () => {
+            setupActivityIdleWatcher(mockActivity);
+            mockActivity.blocks = {
+                _lastLoadFailed: true,
+                hasAbandonedBlocks: jest.fn().mockReturnValueOnce(true).mockReturnValue(false)
+            };
+            mockActivity._initAutoSave();
+            jest.advanceTimersByTime(15000);
+            expect(mockActivity.saveSessionAsync).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(15000);
+            expect(mockActivity.saveSessionAsync).toHaveBeenCalledTimes(1);
         });
 
         it("saves normally once a load has completed successfully", () => {

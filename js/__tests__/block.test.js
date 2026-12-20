@@ -720,7 +720,9 @@ describe("Block Foundation", () => {
                 (generation, count) => {
                     const block = new Block({ ...mockProtoBlock, name: "start" }, mockBlocks);
                     block.blocks._activeLoadGeneration = 4;
-                    block._loadAttempt = { abandoned: generation !== 4 };
+                    block.blocks._loadAttempt = { abandoned: false };
+                    block._loadAttempt =
+                        generation === 4 ? block.blocks._loadAttempt : { abandoned: true };
                     block._loadGeneration = generation;
                     const postProcess = jest.fn();
                     block.postProcess = postProcess;
@@ -729,6 +731,7 @@ describe("Block Foundation", () => {
                     expect(postProcess).toHaveBeenCalledTimes(count);
                     expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(count);
                     expect(block.postProcess).toBeNull();
+                    delete block.blocks._loadAttempt;
                 }
             );
 
@@ -741,8 +744,12 @@ describe("Block Foundation", () => {
                 block._finalizeBlockPostProcess();
                 expect(init).toHaveBeenCalledTimes(1);
                 expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
-                block._loadAttempt = block.blocks._loadAttempt;
-                block._finalizeBlockPostProcess();
+                const batch = new Block({ ...mockProtoBlock, name: "nameddo" }, mockBlocks);
+                batch._loadAttempt = block.blocks._loadAttempt;
+                batch.postProcess = jest.fn();
+                const initializeBatch = batch.postProcess;
+                batch._finalizeBlockPostProcess();
+                expect(initializeBatch).toHaveBeenCalledTimes(1);
                 expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(1);
                 delete block.blocks._loadAttempt;
             });
@@ -768,6 +775,8 @@ describe("Block Foundation", () => {
                 block.activity.refreshCanvas = jest.fn();
                 block._loadGeneration = 4;
                 block.blocks.cleanupAfterLoad = jest.fn();
+                block.blocks._loadAttempt = { abandoned: false };
+                block._loadAttempt = block.blocks._loadAttempt;
                 block.blocks.failBlockLoad = jest.fn();
                 const postError = new Error("postProcess failed");
                 block.postProcess = jest.fn(() => {
@@ -776,6 +785,7 @@ describe("Block Foundation", () => {
 
                 expect(() => block._finishImageLoad()).toThrow(postError);
                 expect(block.blocks.failBlockLoad).toHaveBeenCalledWith(4, postError);
+                delete block.blocks._loadAttempt;
                 expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
             });
 

@@ -261,6 +261,7 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
+                        if (!merge) this.activity.blocks.beginReplacement?.();
                         this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
@@ -277,7 +278,13 @@ class PlanetInterface {
          * Focuses on the file input element and clicks it to trigger file selection.
          * Scrolls the window to the top.
          */
-        this.loadProjectFromFile = () => {
+        this.loadProjectFromFile = async () => {
+            // Planet may have selected or deleted the editor's project. Its close
+            // action reconciles that selection before the importer checkpoints it.
+            if (this.iframe?.style.display === "block") {
+                await this.planet.closeButton();
+                if (this.iframe.style.display === "block") return;
+            }
             document.querySelector("#myOpenFile").focus();
             document.querySelector("#myOpenFile").click();
             window.scroll(0, 0);
@@ -356,6 +363,7 @@ class PlanetInterface {
 
             this.activity.stage.update();
             const data = this.activity.prepareExport();
+            const restoreGeneration = this.activity.gitDropdownUI?.restoreGeneration;
             const projectStorage = this.planet.ProjectStorage;
             const currentProjectId =
                 typeof projectStorage.getCurrentProjectID === "function"
@@ -429,7 +437,12 @@ class PlanetInterface {
                 };
                 const saveProject = image =>
                     Promise.resolve(persistProject(image)).then(result => {
-                        if (result !== null && result !== false && projectId !== undefined) {
+                        if (
+                            result !== null &&
+                            result !== false &&
+                            projectId !== undefined &&
+                            restoreGeneration === this.activity.gitDropdownUI?.restoreGeneration
+                        ) {
                             this.activity.gitDropdownUI?.onSaveLocally?.(projectId, data);
                         }
                         return result;

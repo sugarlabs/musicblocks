@@ -81,7 +81,7 @@ global.getTextWidth = jest.fn().mockReturnValue(100);
 
 // Mock Block dependency (we just modularized it, but we can mock for isolation)
 global.Block = jest.fn();
-global.ProtoBlock = jest.fn().mockImplementation(name => ({
+const fakeProtoBlock = name => ({
     name,
     defaults: [],
     staticLabels: [],
@@ -91,7 +91,8 @@ global.ProtoBlock = jest.fn().mockImplementation(name => ({
     twoArgBlock: jest.fn(),
     parameterBlock: jest.fn(),
     zeroArgBlock: jest.fn()
-}));
+});
+global.ProtoBlock = jest.fn().mockImplementation(fakeProtoBlock);
 
 // Use the real ConnectionValidator so dock connection behavior stays accurate.
 global.ConnectionValidator = require("../connection-validator");
@@ -1839,6 +1840,45 @@ describe("Blocks Foundation", () => {
                 expect(blocks.redoActionHistory.length).toBe(1);
             });
 
+            it("keeps a step that finishes after the history was replaced out of the new history", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                const docking = [];
+                blocks.blockMoved = jest.fn(
+                    blk =>
+                        new Promise(resolve => {
+                            docking.push(() => {
+                                snap(blk);
+                                resolve();
+                            });
+                        })
+                );
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                const redo = blocks.redoAction();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                blocks.actionHistory = [];
+                blocks.redoActionHistory = [];
+                docking.shift()();
+                await redo;
+
+                expect(blocks.actionHistory).toEqual([]);
+                expect(blocks.redoActionHistory).toEqual([]);
+            });
+
             it("renames the callers back when undo restores an action's old name", async () => {
                 const host = {
                     ...shape(),
@@ -3115,7 +3155,8 @@ describe("Blocks Foundation", () => {
         });
 
         afterEach(() => {
-            global.ProtoBlock.mockReset();
+            // Put the shared fake back, so later tests can still build blocks
+            global.ProtoBlock.mockImplementation(fakeProtoBlock);
         });
 
         it.each([4, 0])(
@@ -5691,6 +5732,37 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
+            const bad = makeBatch(1);
+            const processOneBlock = blocks._processOneBlock;
+            blocks._processOneBlock = jest.fn((b, blockObjs, ...rest) => {
+                if (blockObjs === bad) throw new Error("bad block");
+                return processOneBlock(b, blockObjs, ...rest);
+            });
+
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks(bad);
+            // Earlier tests' loads can still report on this bus, so match the error too.
+            await new Promise(resolve =>
+                global.pubsub.on("loadFailed", ({ token: failed, error }) => {
+                    if (failed === token && error.message === "bad block") resolve();
+                })
+            );
+
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("still throws to the caller when a direct load's first chunk throws", () => {
+            blocks._processOneBlock = jest.fn(() => {
+                throw new Error("bad block");
+            });
+            const onFailed = jest.fn();
+            global.pubsub.on("loadFailed", onFailed);
+
+            expect(() => blocks.loadNewBlocks(makeBatch(1))).toThrow("bad block");
+            expect(onFailed).not.toHaveBeenCalled();
+        });
+
         it("loads a project when an evicted trash stack left a null slot in blockList", () => {
             blocks.blockList = [null];
 
@@ -6176,6 +6248,37 @@ describe("Blocks Foundation", () => {
             expect(blocks._processOneBlock).toHaveBeenCalledTimes(4);
         });
 
+        it("blocks saves after a rejected replacement until another replacement succeeds", async () => {
+            blocks.beginReplacement();
+            const failure = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks([null]);
+            await failure;
+            expect(blocks.hasAbandonedBlocks()).toBe(true);
+            blocks.loadNewBlocks([]);
+            expect(blocks.hasAbandonedBlocks()).toBe(true);
+            blocks.beginReplacement();
+            blocks.loadNewBlocks([]);
+            expect(blocks.hasAbandonedBlocks()).toBe(false);
+        });
+
+        it("hides unfinished blocks and ignores incomplete abandoned actions on append", () => {
+            const unfinished = { loadComplete: false, hide: jest.fn(), postProcess: jest.fn() };
+            const action = { name: "action", connections: [null, 90, null], loadComplete: true };
+            blocks._processOneBlock = jest.fn().mockImplementationOnce(() => {
+                unfinished._loadAttempt = action._loadAttempt = blocks._creatingLoadBlock;
+                blocks.blockList.push(unfinished, action);
+            });
+            const token = blocks.loadNewBlocks(makeBatch(1));
+            blocks.cancelLoad(token);
+            expect(unfinished.hide).toHaveBeenCalled();
+            expect(unfinished.trash).toBe(true);
+            expect(unfinished.postProcess).toBeNull();
+            expect(() => blocks.loadNewBlocks([])).not.toThrow();
+            expect(blocks.hasAbandonedBlocks()).toBe(true);
+            action.trash = true;
+            expect(blocks.hasAbandonedBlocks()).toBe(false);
+        });
+
         it("cancels only the requested restore and drops its remaining chunks", () => {
             const pending = [];
             blocks.setTimeout = callback => pending.push(callback);
@@ -6256,8 +6359,16 @@ describe("Blocks Foundation", () => {
             expect(onFailure).toHaveBeenCalledWith(err);
             expect(failedEvents).toEqual([{ token, error: err }]);
 
-            // Stale completions from the abandoned generation are ignored.
+            const finished = jest.fn();
+            global.pubsub.on("finishedLoading", finished);
+            blocks._processOneBlock = jest.fn();
+            const successor = blocks.loadNewBlocks(makeBatch(1));
             blocks.cleanupAfterLoad(initialGen);
+            expect(finished).not.toHaveBeenCalled();
+            expect(blocks.isLoading()).toBe(true);
+            blocks.cleanupAfterLoad(blocks._activeLoadGeneration);
+            expect(finished).toHaveBeenCalledTimes(1);
+            expect(finished).toHaveBeenCalledWith(expect.objectContaining({ token: successor }));
             expect(blocks.isLoading()).toBe(false);
         });
 
@@ -6359,7 +6470,9 @@ describe("Blocks Foundation", () => {
                     if (e.token === next) resolve();
                 })
             );
-            expect(failed).toHaveBeenCalledWith({ token, error: expect.any(Error) });
+            expect(failed).toHaveBeenCalledWith(
+                expect.objectContaining({ token, error: expect.any(Error) })
+            );
             expect(blocks.isLoading()).toBe(false);
         });
 
@@ -7702,6 +7815,27 @@ describe("Blocks Foundation", () => {
             } finally {
                 document.getElementById = originalGetElementById;
             }
+        });
+
+        it("should trash a block a failed load left without connections", () => {
+            const blocksInstance = new Blocks({
+                palettes: { dict: {} },
+                refreshCanvas: jest.fn(),
+                trashcan: { stopHighlightAnimation: jest.fn() }
+            });
+            const mockBlock = {
+                blockIndex: 1,
+                connections: [],
+                container: { uncache: jest.fn() },
+                protoblock: { style: "normal", parameter: false, staticLabels: ["print"] },
+                hide: jest.fn()
+            };
+            blocksInstance.blockList[1] = mockBlock;
+            blocksInstance.captureStackPreview = jest.fn().mockReturnValue(null);
+
+            expect(blocksInstance.dockOf(mockBlock)).toEqual({ parent: null, slot: null });
+            expect(() => blocksInstance.sendStackToTrash(mockBlock, false)).not.toThrow();
+            expect(mockBlock.trash).toBe(true);
         });
 
         it("should click #hideContents when it exists in DOM", () => {
