@@ -1148,6 +1148,76 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(order).toEqual(["notes", "handlers"]);
     });
 
+    test("closing an inactive keyboard leaves the foreground keyboard's held notes alone", () => {
+        const baseWindow = global.window.widgetWindows.windowFor();
+        global.window.widgetWindows.windowFor.mockImplementation(() => ({
+            ...baseWindow,
+            onclose: null
+        }));
+        const openKeyboard = () => {
+            const keyboard = new MusicKeyboard(mockActivity);
+            keyboard._keysLayout = jest.fn().mockReturnValue([]);
+            keyboard.init();
+            keyboard.instrumentMapper = { whiteRow0: "electronic synth" };
+            keyboard.blockNumberMapper = { whiteRow0: 1 };
+            keyboard._createTable = jest.fn();
+            keyboard._updateWidgetWindowSize = jest.fn();
+            keyboard._mkbEl = id =>
+                id === "whiteRow0" ? { style: {}, getAttribute: () => "do__4" } : null;
+            return keyboard;
+        };
+
+        const background = openKeyboard();
+        const foreground = openKeyboard();
+        foreground._focusKeyboardInput();
+
+        // Hold a key on the foreground keyboard.
+        document.onkeydown({ key: "a", keyCode: 65, shiftKey: false, preventDefault: jest.fn() });
+
+        background.widgetWindow.onclose();
+
+        // The held note is untouched and the foreground keyboard keeps input.
+        expect(foreground._notesPlayed).toHaveLength(0);
+        expect(background._notesPlayed).toHaveLength(0);
+        expect(document.onkeyup).toBe(foreground._boundKeyUp);
+
+        // Releasing the key still finishes the note once, on the right keyboard.
+        document.onkeyup({ key: "a", keyCode: 65 });
+        expect(foreground._notesPlayed).toHaveLength(1);
+        expect(background._notesPlayed).toHaveLength(0);
+
+        foreground.widgetWindow.onclose();
+    });
+
+    test("closing the keyboard that holds a key records that note once", () => {
+        const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._keysLayout = jest.fn().mockReturnValue([]);
+        keyboard.init();
+        keyboard.instrumentMapper = { whiteRow0: "electronic synth" };
+        keyboard.blockNumberMapper = { whiteRow0: 1 };
+        keyboard._createTable = jest.fn();
+        keyboard._updateWidgetWindowSize = jest.fn();
+        keyboard._mkbEl = id =>
+            id === "whiteRow0" ? { style: {}, getAttribute: () => "do__4" } : null;
+
+        document.onkeydown({ key: "a", keyCode: 65, shiftKey: false, preventDefault: jest.fn() });
+        const keyUp = document.onkeyup;
+
+        keyboard.widgetWindow.onclose();
+
+        expect(keyboard._notesPlayed).toHaveLength(1);
+        expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+        expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(
+            0,
+            "electronic synth",
+            "do4"
+        );
+
+        // A keyup that arrives after the close does not record it again.
+        keyUp({ key: "a", keyCode: 65 });
+        expect(keyboard._notesPlayed).toHaveLength(1);
+    });
+
     test("pointerup forwards event to activeKey when released on a different key", () => {
         const keyboard = new MusicKeyboard(mockActivity);
         keyboard.displayLayout = [
