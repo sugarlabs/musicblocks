@@ -1281,7 +1281,7 @@ class Logo {
         const tur = this.turtles.ithTurtle(turtle);
 
         let nextBlock = null;
-        if (!tur.singer.inDuplicate && tur.singer.backward.length > 0) {
+        if (tur.singer.backward.length > 0) {
             const c =
                 this.blockList[this.deps.utils.last(tur.singer.backward)].name === "backward"
                     ? 1
