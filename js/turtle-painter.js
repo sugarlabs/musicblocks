@@ -125,7 +125,7 @@ class Painter {
     }
 
     /**
-     * Resets transient bezier control-point state for consecutive runs.
+     * Resets transient bezier control-point and wrap state for consecutive runs.
      * Closes any open SVG path while preserving accumulated SVG output
      * and persistent pen styling attributes (color, value, chroma, stroke, font).
      *
@@ -139,6 +139,8 @@ class Painter {
         this.cp1y = 100;
         this.cp2x = 100;
         this.cp2y = 100;
+        this.wrap = null;
+        this._wrapStack = [];
     }
 
     // ========= Setters, Getters =============================================
@@ -1584,11 +1586,27 @@ class Painter {
 
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // Clamp scroll position so the visible area stays inside the buffer canvas
+        // When the visible area would leave the buffer canvas on an axis, move the
+        // buffer's contents by whole pixels so that axis is back in the middle,
+        // keeping its fraction, and keep scrolling
         const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
         const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
-        turtles.gx = clampNumber(turtles.gx, 0, maxScrollX);
-        turtles.gy = clampNumber(turtles.gy, 0, maxScrollY);
+        const recenterShift = (offset, max) =>
+            offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
+        const shiftX = recenterShift(turtles.gx, maxScrollX);
+        const shiftY = recenterShift(turtles.gy, maxScrollY);
+        if (shiftX !== 0 || shiftY !== 0) {
+            const bufferData = turtles.c1ctx.getImageData(
+                0,
+                0,
+                turtles.canvas1.width,
+                turtles.canvas1.height
+            );
+            turtles.c1ctx.clearRect(0, 0, turtles.canvas1.width, turtles.canvas1.height);
+            turtles.c1ctx.putImageData(bufferData, shiftX, shiftY);
+            turtles.gx += shiftX;
+            turtles.gy += shiftY;
+        }
 
         const newImgData = turtles.c1ctx.getImageData(
             turtles.gx,

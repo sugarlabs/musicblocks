@@ -12,7 +12,7 @@
 /*
    global
 
-   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery
+   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment
 */
 /*
    exported
@@ -25,8 +25,6 @@ class GlobalCard {
         this.Planet = Planet;
         this.ProjectData = null;
         this.id = null;
-        this.likeTimeout = null;
-        this.likePending = false;
         this.clipboard = null;
         this._tooltipped = null;
         this._shareRepositionHandler = null;
@@ -154,10 +152,13 @@ class GlobalCard {
         }
     }
 
-    render() {
+    render(previousElement) {
         const Planet = this.Planet;
-        const html = this.renderData.replace(new RegExp("{ID}", "g"), this.id);
-        const frag = document.createRange().createContextualFragment(html);
+        const renderCardFragment =
+            typeof createCardFragment === "function"
+                ? createCardFragment
+                : require("./helper").createCardFragment;
+        const frag = renderCardFragment(this.renderData, this.id);
 
         // ── Thumbnail (lazy) ─────────────────────────────────────────────
         // Cards render immediately with a shimmer placeholder.
@@ -375,7 +376,10 @@ class GlobalCard {
         });
 
         this._tooltipped = frag.querySelectorAll(".tooltipped");
-        document.getElementById("global-projects").appendChild(frag);
+        const copyButton = frag.querySelector(".copyshareurl");
+        this.element = frag.firstElementChild;
+        if (previousElement) previousElement.replaceWith(frag);
+        else document.getElementById("global-projects").appendChild(frag);
         jQuery(this._tooltipped).tooltip({ delay: 50 });
         updateCheckboxes(`global-sharebox-${this.id}`);
 
@@ -383,19 +387,21 @@ class GlobalCard {
             this.clipboard.destroy();
         }
 
-        this.clipboard = new ClipboardJS(`.copyshareurl[data-clipboard-text*="${this.id}"]`);
+        this.clipboard = copyButton ? new ClipboardJS(copyButton) : null;
 
-        this.clipboard.on("success", e => {
-            console.info("Copied:", e.text);
-            this.showToast(_("Link copied to clipboard!"));
-            e.clearSelection();
-        });
+        if (this.clipboard) {
+            this.clipboard.on("success", e => {
+                console.info("Copied:", e.text);
+                this.showToast(_("Link copied to clipboard!"));
+                e.clearSelection();
+            });
 
-        this.clipboard.on("error", e => {
-            console.warn("Failed to copy to clipboard");
-            console.error("Failed to copy:", e.action);
-            this.showToast(_("Failed to copy link to clipboard"), true);
-        });
+            this.clipboard.on("error", e => {
+                console.warn("Failed to copy to clipboard");
+                console.error("Failed to copy:", e.action);
+                this.showToast(_("Failed to copy link to clipboard"), true);
+            });
+        }
     }
 
     /**
@@ -466,11 +472,6 @@ class GlobalCard {
             this._shareRepositionFrame = null;
         }
 
-        if (this.likeTimeout) {
-            clearTimeout(this.likeTimeout);
-            this.likeTimeout = null;
-        }
-
         if (this.clipboard) {
             this.clipboard.destroy();
             this.clipboard = null;
@@ -481,27 +482,29 @@ class GlobalCard {
     }
 
     like() {
-        if (this.likePending) return;
         const Planet = this.Planet;
-        clearTimeout(this.likeTimeout);
-        const like = !Planet.ProjectStorage.isLiked(this.id);
-        this.likePending = true;
-        // Optimistic UI update — only when card DOM is present
-        const likesEl = document.getElementById(`global-project-likes-${this.id}`);
-        if (likesEl) this.setLike(like);
-        this.likeTimeout = setTimeout(() => {
-            // GitServerInterface.likeProject uses repoName (this.id) directly
-            Planet.ServerInterface.likeProject(this.id, like, data => {
-                this.likePending = false;
+        const { pendingLikes, cache } = Planet.GlobalPlanet;
+        const id = this.id;
+        if (pendingLikes.has(id)) return;
+        pendingLikes.add(id);
+        const like = !Planet.ProjectStorage.isLiked(id);
+        const previousCount = this.ProjectData.ProjectLikes;
+        this.setLike(like);
+        // A refresh may replace the card before the timer or request finishes.
+        setTimeout(() => {
+            Planet.ServerInterface.likeProject(id, like, data => {
+                pendingLikes.delete(id);
+                const currentLikes = document.getElementById(`global-project-likes-${id}`);
+                const icon = document.getElementById(`global-like-icon-${id}`);
+                const liked = data.success ? like : !like;
+                if (icon) icon.textContent = liked ? "favorite" : "favorite_border";
                 if (data.success && Number.isFinite(data.likes)) {
-                    this.ProjectData.ProjectLikes = data.likes;
-                    const currentLikes = document.getElementById(`global-project-likes-${this.id}`);
+                    if (cache[id]) cache[id].ProjectLikes = data.likes;
                     if (currentLikes) currentLikes.textContent = data.likes.toString();
                 } else if (!data.success) {
-                    // Roll back optimistic update on failure
-                    if (document.getElementById(`global-project-likes-${this.id}`)) {
-                        this.setLike(!like);
-                    }
+                    Planet.ProjectStorage.like(id, !like);
+                    if (currentLikes)
+                        currentLikes.textContent = String(cache[id]?.ProjectLikes ?? previousCount);
                 }
             });
         }, 500);

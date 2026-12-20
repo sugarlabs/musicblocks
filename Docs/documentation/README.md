@@ -164,7 +164,10 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
         custom JavaScript code.<br>
 6. *Record*: Adds a "Record" button to the main palette, enabling
         users to record their compositions directly (Not supported on
-        Firefox and Safari browsers).
+        Firefox and Safari browsers).<br>
+7. *Code Map*: Visualizes Action definitions, Start/Drum stacks, missing
+        or dynamic calls, and recursive cycles in an interactive call graph
+        (see the [Code Map Guide](../code-map-guide.md)).
 
 - **Select Language**: Offers a multilingual interface, allowing users
       to change the language as per their preference.
@@ -340,6 +343,7 @@ For further details on how to use these toolbars effectively, you can refer to t
 | `Ctrl + Z`                | `Control + Z`              | Undo the last block action.                            |
 | `Ctrl + Y` or `Ctrl + Shift + Z` | `Control + Y` or `Control + Shift + Z` | Redo the last undone block action. |
 | `Shift + Space`           | `Shift + Space`            | Toggle the zoom level of the stage.                    |
+| `Ctrl + F`                | `Command + F`              | Open or refocus Block Search when workspace shortcuts are enabled and no widget window is open. |
 | `ESC`                     | `ESC`                     | Hide the block search bar when the search input is focused. |
 | `Shift + Enter` or `Shift + Space` | `Shift + Return` or `Shift + Space` | Collapse or expand the focused block, when a collapsible block (such as Start, Action or Note) has keyboard focus. `Enter` or `Space` on its own still activates the block. |
 

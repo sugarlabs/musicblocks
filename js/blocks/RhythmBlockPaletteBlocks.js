@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2019 Bottersnike
+// Copyright (c) 2019 Bottersnike
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the The GNU Affero General Public
@@ -70,6 +70,21 @@ function setupRhythmBlockPaletteBlocks(activity) {
         const processNote = () => Singer.processNote(activity, beat, false, blk, turtle, callback);
 
         logo._timerManager.setGuardedTimeout(processNote, timeout, () => logo.stopTurtle);
+    };
+
+    /**
+     * Cleans up note-block state once a scheduled rhythm sequence completes.
+     * @param {object} tur - The turtle instance.
+     * @param {number|string} blk - The block ID.
+     */
+    const cleanupRhythmNoteBlock = (tur, blk) => {
+        if (tur.singer.noteDrums) {
+            delete tur.singer.noteDrums[blk];
+        }
+        const idx = tur.singer.inNoteBlock.indexOf(blk);
+        if (idx !== -1) {
+            tur.singer.inNoteBlock.splice(idx, 1);
+        }
     };
 
     /**
@@ -266,10 +281,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
 
                 for (let i = 0; i < arg0; i++) {
                     if (i === arg0 - 1) {
-                        __callback = () => {
-                            delete tur.singer.noteDrums[blk];
-                            tur.singer.inNoteBlock.splice(tur.singer.inNoteBlock.indexOf(blk), 1);
-                        };
+                        __callback = () => cleanupRhythmNoteBlock(tur, blk);
                     } else {
                         __callback = null;
                     }
@@ -945,13 +957,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             beatValue = bpmFactor / thisBeat;
 
                             if (i === beatValues.length - 1) {
-                                __callback = () => {
-                                    delete tur.singer.noteDrums[blk];
-                                    tur.singer.inNoteBlock.splice(
-                                        tur.singer.inNoteBlock.indexOf(blk),
-                                        1
-                                    );
-                                };
+                                __callback = () => cleanupRhythmNoteBlock(tur, blk);
                             } else {
                                 __callback = null;
                             }
@@ -1167,7 +1173,11 @@ function setupRhythmBlockPaletteBlocks(activity) {
                                 ? logo.addingNotesToTuplet[turtle]
                                 : logo.addingNotesToTuplet;
                         if (!addingNotes) {
-                            tRhythms.push(["notes", 0]);
+                            const paramIndex =
+                                Array.isArray(tParams) && tParams.length > 0
+                                    ? tParams.length - 1
+                                    : 0;
+                            tRhythms.push(["notes", paramIndex]);
                             if (
                                 typeof logo.addingNotesToTuplet === "object" &&
                                 logo.addingNotesToTuplet !== null
@@ -1182,7 +1192,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     }
                 } else {
                     tParams.push([1, noteBeatValue]);
-                    const obj = ["simple", 0];
+                    const obj = ["simple", tParams.length - 1];
                     for (let i = 0; i < arg0; i++) {
                         obj.push((1 / arg1) * activity.turtles.ithTurtle(turtle).singer.beatFactor);
                     }
@@ -1208,10 +1218,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 let __callback = null;
                 for (let i = 0; i < arg0; i++) {
                     if (i === arg0 - 1) {
-                        __callback = () => {
-                            delete tur.singer.noteDrums[blk];
-                            tur.singer.inNoteBlock.splice(tur.singer.inNoteBlock.indexOf(blk), 1);
-                        };
+                        __callback = () => cleanupRhythmNoteBlock(tur, blk);
                     } else {
                         __callback = null;
                     }

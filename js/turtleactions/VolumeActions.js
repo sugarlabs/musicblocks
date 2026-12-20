@@ -109,6 +109,11 @@ function setupVolumeActions(activity) {
         }
     };
 
+    const removeVolumeClamp = (tur, clamp) => {
+        const index = tur.singer.volumeClamps.indexOf(clamp);
+        if (index !== -1) tur.singer.volumeClamps.splice(index, 1);
+    };
+
     Singer.VolumeActions = class {
         /**
          * Increases/decreases the volume of the contained notes by a specified amount for every note played.
@@ -124,6 +129,9 @@ function setupVolumeActions(activity) {
             value = clampNumber(value, 0, 100);
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            // A crescendo starts each synth at its current volume: a change of 0%.
+            const clamp = { change: 0, synths: synthList };
+            tur.singer.volumeClamps.push(clamp);
 
             tur.singer.crescendoDelta.push(type === "crescendo" ? value : -value);
 
@@ -161,7 +169,8 @@ function setupVolumeActions(activity) {
                 }
 
                 tur.singer.crescendoDelta.pop();
-                for (const synth of synthList) {
+                removeVolumeClamp(tur, clamp);
+                for (const synth of clamp.synths) {
                     tur.singer.synthVolume[synth].pop();
                     if (
                         tur.singer.crescendoInitialVolume[synth] &&
@@ -194,6 +203,8 @@ function setupVolumeActions(activity) {
             if (!Number.isFinite(volume)) return;
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            const clamp = { change: volume, synths: synthList };
+            tur.singer.volumeClamps.push(clamp);
 
             for (const synth of synthList) {
                 let newVolume = (last(tur.singer.synthVolume[synth]) * (100 + volume)) / 100;
@@ -232,7 +243,8 @@ function setupVolumeActions(activity) {
                 cleanedUp = true;
                 cleanupTurtleListener(tur, listenerName, __listener);
 
-                for (const synth of synthList) {
+                removeVolumeClamp(tur, clamp);
+                for (const synth of clamp.synths) {
                     tur.singer.synthVolume[synth].pop();
                     Singer.setSynthVolume(
                         activity.logo,
@@ -248,6 +260,35 @@ function setupVolumeActions(activity) {
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+        }
+
+        /**
+         * Gives a synth its first volume entry. Crescendo and set relative volume clamps push
+         * an entry for every synth when they start and pop it when they end, so a synth first
+         * played inside them (a drum, for example) gets an entry for each of them too.
+         * Otherwise the clamp neither changes its volume nor restores it at the end.
+         *
+         * @param {String} synth - synth name
+         * @param {Number} volume - the synth's volume outside any clamp
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {void}
+         */
+        static initSynthVolume(synth, volume, turtle) {
+            const tur = activity.turtles.ithTurtle(turtle);
+            const volumes = [volume];
+
+            for (const clamp of tur.singer.volumeClamps) {
+                const newVolume = (last(volumes) * (100 + clamp.change)) / 100;
+                volumes.push(clampNumber(newVolume, 0, 100));
+                clamp.synths.push(synth);
+            }
+
+            tur.singer.synthVolume[synth] = volumes;
+            tur.singer.crescendoInitialVolume[synth] = [volume];
+
+            if (volumes.length > 1 && !tur.singer.suppressOutput) {
+                Singer.setSynthVolume(activity.logo, turtle, synth, last(volumes));
+            }
         }
 
         /**
@@ -315,7 +356,7 @@ function setupVolumeActions(activity) {
             }
 
             if (synth === null) {
-                activity.errorMsg(`${_("Synth not found: %s").replace(/%s/g, synthname)}`);
+                activity.errorMsg(`${_("Synth not found: %s").replace(/%s/g, () => synthname)}`);
                 synth = DEFAULTVOICE;
             }
 

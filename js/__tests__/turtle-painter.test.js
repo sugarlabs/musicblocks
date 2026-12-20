@@ -152,6 +152,8 @@ describe("Painter Class", () => {
             painter._svgOutput = '<path d="M 0 0 ';
             painter.color = 75;
             painter.stroke = 12;
+            painter.wrap = true;
+            painter._wrapStack = [null, false];
 
             painter.reset();
 
@@ -163,6 +165,8 @@ describe("Painter Class", () => {
             expect(painter._svgOutput).toContain('<path d="M 0 0 ');
             expect(painter.color).toBe(75);
             expect(painter.stroke).toBe(12);
+            expect(painter.wrap).toBeNull();
+            expect(painter._wrapStack).toEqual([]);
         });
 
         test("should initialize value to DEFAULTVALUE (50)", () => {
@@ -1309,15 +1313,25 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
         expect(painter.svgOutput).toContain("none;");
     });
 
-    test.each([0.5, 1, 2])("SVG pen width uses drawing units at scale %s", scale => {
-        painter.stroke = 12;
-        painter.turtles.scale = scale;
-        painter._svgPath = true;
-        painter.svgOutput = ' <path d="M 0,0 100,0 ';
-        painter.closeSVG();
-        expect(painter.svgOutput).toContain(`stroke-width:${12 * scale};`);
-        expect(painter.svgOutput).not.toContain("pt;");
-    });
+    test.each([
+        [12, 1, "stroke-width:12;"],
+        [12, 0.5, "stroke-width:6;"],
+        [12, 2, "stroke-width:24;"]
+    ])(
+        "closeSVG emits unitless stroke-width in drawing units for stroke %s at scale %s",
+        (stroke, scale, expected) => {
+            mockTurtle.turtles.scale = scale;
+            painter.stroke = stroke;
+            painter._svgPath = true;
+            painter._fillState = false;
+            painter.svgOutput = '<path d="M 0,0 100,0 ';
+
+            painter.closeSVG();
+
+            expect(painter.svgOutput).toContain(expected);
+            expect(painter.svgOutput).not.toMatch(/stroke-width:[^;"]*pt;/);
+        }
+    );
 });
 
 describe("doSetXY operations", () => {
@@ -1576,10 +1590,10 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(mockTurtle.ctx.lineTo).toHaveBeenCalledWith(10, 20);
         expect(mockTurtle.ctx.stroke).toHaveBeenCalled();
 
-        // Test scroll coordinates clamping to boundary bounds
+        // Past the edge of the buffer, the scroll recenters instead of stopping
         painter.doScrollXY(1000, 1000);
-        expect(painter.turtles.gx).toBe(0);
-        expect(painter.turtles.gy).toBe(0);
+        expect(painter.turtles.gx).toBe(400);
+        expect(painter.turtles.gy).toBe(300);
     });
 
     test("doScrollXY with negative values keeps the read inside the scroll buffer", () => {
@@ -1588,6 +1602,7 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         const bufferCtx = {
             rect: jest.fn(),
             fill: jest.fn(),
+            clearRect: jest.fn(),
             putImageData: jest.fn(),
             getImageData: jest.fn(() => bufferImage)
         };
@@ -1601,12 +1616,69 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(mockTurtle.ctx.putImageData).toHaveBeenLastCalledWith(bufferImage, 0, 0);
 
         painter.doScrollXY(-1000, -1000);
-        expect(bufferCtx.getImageData).toHaveBeenLastCalledWith(800, 600, 800, 600);
+        expect(bufferCtx.getImageData).toHaveBeenLastCalledWith(400, 300, 800, 600);
+    });
+
+    test("doScrollXY keeps scrolling past the edge of the scroll buffer", () => {
+        const bufferCtx = {
+            rect: jest.fn(),
+            fill: jest.fn(),
+            clearRect: jest.fn(),
+            putImageData: jest.fn(),
+            getImageData: jest.fn((x, y, width, height) => ({ width, height, data: [] }))
+        };
+        HTMLCanvasElement.prototype.getContext.mockReturnValueOnce(bufferCtx);
+
+        for (let i = 0; i < 40; i++) {
+            painter.doScrollXY(10, 0);
+        }
+        expect(painter.turtles.gx).toBe(0);
+        expect(bufferCtx.clearRect).not.toHaveBeenCalled();
+
+        // The next scroll would leave the buffer: its contents move 410 px right,
+        // so the drawing keeps moving and the view is back in the middle
+        bufferCtx.getImageData.mockClear();
+        painter.doScrollXY(10, 0);
+        const [bufferImage, viewImage] = bufferCtx.getImageData.mock.results.map(r => r.value);
+        expect(bufferCtx.getImageData.mock.calls).toEqual([
+            [0, 0, 1600, 1200],
+            [400, 300, 800, 600]
+        ]);
+        expect(bufferCtx.clearRect).toHaveBeenCalledWith(0, 0, 1600, 1200);
+        expect(bufferCtx.putImageData).toHaveBeenLastCalledWith(bufferImage, 410, 0);
+        expect(mockTurtle.ctx.putImageData).toHaveBeenLastCalledWith(viewImage, 0, 0);
+        expect(painter.turtles.gx).toBe(400);
+        expect(painter.turtles.gy).toBe(300);
+
+        painter.doScrollXY(10, 0);
+        expect(painter.turtles.gx).toBe(390);
+    });
+
+    test("doScrollXY recenters only the axis that leaves the buffer and keeps fractions", () => {
+        const bufferCtx = {
+            rect: jest.fn(),
+            fill: jest.fn(),
+            clearRect: jest.fn(),
+            putImageData: jest.fn(),
+            getImageData: jest.fn((x, y, width, height) => ({ width, height, data: [] }))
+        };
+        HTMLCanvasElement.prototype.getContext.mockReturnValueOnce(bufferCtx);
+
+        // A half-pixel vertical scroll, then a horizontal scroll past the edge
+        painter.doScrollXY(0, 0.5);
+        expect(painter.turtles.gy).toBe(299.5);
+        painter.doScrollXY(400.5, 0);
+
+        // x moves back by whole pixels and keeps its half pixel; y does not move
+        expect(bufferCtx.putImageData).toHaveBeenLastCalledWith(expect.anything(), 401, 0);
+        expect(painter.turtles.gx).toBe(400.5);
+        expect(painter.turtles.gy).toBe(299.5);
+        expect(bufferCtx.getImageData).toHaveBeenLastCalledWith(400.5, 299.5, 800, 600);
     });
 
     test("doClear with resetPosition moves the scroll back to the middle of the buffer", () => {
-        painter.doScrollXY(-1000, -1000);
-        expect(painter.turtles.gx).toBe(800);
+        painter.doScrollXY(-300, -200);
+        expect(painter.turtles.gx).toBe(700);
 
         painter.doClear(false, false, true);
         expect(painter.turtles.gx).toBe(400);

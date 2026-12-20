@@ -392,6 +392,16 @@ requirejs.config({
         },
         "widgets/aidebugger": {
             deps: ["utils/ai-widget-lifecycle", "utils/ai-markdown"]
+        },
+        "widgets/CallGraphAnalyzer": {
+            exports: "CallGraphAnalyzer"
+        },
+        "widgets/CallGraphLayout": {
+            exports: "CallGraphLayout"
+        },
+        "widgets/CallGraphWidget": {
+            deps: ["widgets/widgetWindows", "widgets/CallGraphAnalyzer", "widgets/CallGraphLayout"],
+            exports: "CallGraphWidget"
         }
     },
     paths: {
@@ -458,7 +468,81 @@ requirejs.config({
     packages: []
 });
 
-requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBackend) {
+const BOOT_RETRIES_KEY = "mbBootRetries";
+const MAX_BOOT_RETRIES = 2;
+
+/**
+ * Forgets the reloads counted by handleBootFailure().
+ * @returns {void}
+ */
+function clearBootRetries() {
+    try {
+        window.sessionStorage.removeItem(BOOT_RETRIES_KEY);
+    } catch (e) {
+        // Storage is blocked, so nothing was counted.
+    }
+}
+
+/**
+ * Recovers when a script needed to start Music Blocks fails to load. Reloads the
+ * page up to MAX_BOOT_RETRIES times, then replaces the loading text with a message
+ * and a button. The page is reloaded rather than the module requested again, because
+ * the shimmed scripts declare top-level consts and cannot run twice.
+ * @param {Function} [reload] - Reloads the page.
+ * @returns {void}
+ */
+function handleBootFailure(reload = () => window.location.reload()) {
+    // Without storage the reloads cannot be counted and would never stop.
+    let retries = MAX_BOOT_RETRIES;
+    try {
+        retries = Number(window.sessionStorage.getItem(BOOT_RETRIES_KEY)) || 0;
+        if (retries < MAX_BOOT_RETRIES) {
+            window.sessionStorage.setItem(BOOT_RETRIES_KEY, String(retries + 1));
+        }
+    } catch (e) {
+        retries = MAX_BOOT_RETRIES;
+    }
+    if (retries < MAX_BOOT_RETRIES) {
+        reload();
+        return;
+    }
+
+    // _() may not have loaded, and t_ was set before it could.
+    const translate = text => {
+        if (typeof _ === "function") return _(text);
+        const translated = window.i18next?.isInitialized ? window.i18next.t(text) : text;
+        return typeof translated === "string" ? translated : text;
+    };
+
+    const container = document.getElementById("loading-image-container");
+    if (!container || document.getElementById("bootFailure")) return;
+
+    // The splash screen keeps writing to the loading text, so hide it.
+    const loadingText = document.getElementById("loadingText");
+    if (loadingText) loadingText.style.display = "none";
+    // The splash picture can fill a short window and push the message out of view.
+    const loadingMedia = document.getElementById("loading-media");
+    if (loadingMedia) loadingMedia.style.display = "none";
+
+    const failure = document.createElement("div");
+    failure.id = "bootFailure";
+    failure.setAttribute("role", "alert");
+    failure.style.cssText =
+        "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
+    const message = document.createElement("p");
+    message.textContent = translate("Failed to load Music Blocks. Please refresh the page.");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = translate("Refresh");
+    button.addEventListener("click", () => {
+        clearBootRetries();
+        reload();
+    });
+    failure.append(message, button);
+    container.appendChild(failure);
+}
+
+const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     const perfTracker = (() => {
         const canUsePerformance =
             typeof window !== "undefined" &&
@@ -644,29 +728,41 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
 
     function initializeI18next(lang) {
         return new Promise(resolve => {
-            i18next.use(i18nextHttpBackend).init(
-                {
-                    lng: lang,
-                    fallbackLng: "en",
-                    keySeparator: false,
-                    nsSeparator: false,
-                    interpolation: {
-                        escapeValue: false
-                    },
-                    backend: {
-                        loadPath: ASSET_VERSION
-                            ? `locales/{{lng}}.json?${ASSET_VERSION}`
-                            : "locales/{{lng}}.json"
-                    }
-                },
-                function (err) {
-                    if (err) {
-                        console.error("i18next init failed:", err);
-                    }
-                    window.i18next = i18next;
-                    resolve(i18next);
+            const isFileProtocol =
+                typeof window !== "undefined" &&
+                window.location &&
+                window.location.protocol === "file:";
+
+            const initOptions = {
+                lng: lang,
+                fallbackLng: "en",
+                keySeparator: false,
+                nsSeparator: false,
+                interpolation: {
+                    escapeValue: false
                 }
-            );
+            };
+
+            const onInit = function (err) {
+                if (err) {
+                    console.error("i18next init failed:", err);
+                }
+                window.i18next = i18next;
+                resolve(i18next);
+            };
+
+            if (isFileProtocol) {
+                initOptions.resources = {};
+                i18next.init(initOptions, onInit);
+                return;
+            }
+
+            initOptions.backend = {
+                loadPath: ASSET_VERSION
+                    ? `locales/{{lng}}.json?${ASSET_VERSION}`
+                    : "locales/{{lng}}.json"
+            };
+            i18next.use(i18nextHttpBackend).init(initOptions, onInit);
         });
     }
 
@@ -772,6 +868,7 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
                         ["activity/activity"],
                         function () {
                             perfTracker.mark("loader.activity_module.ready");
+                            clearBootRetries();
 
                             // Pie-menu drawing libraries. They cannot be needed
                             // until a block is interacted with, so they are
@@ -793,17 +890,13 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
                         },
                         function (err) {
                             console.error("Failed to load activity/activity:", err);
-                            alert(t_("Failed to load Music Blocks. Please refresh the page."));
+                            handleBootFailure();
                         }
                     );
                 },
                 function (err) {
                     console.error("Core bootstrap failed:", err);
-                    alert(
-                        t_(
-                            "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-                        ).replace(/%s/g, err.message || err)
-                    );
+                    handleBootFailure();
                 }
             );
         } catch (e) {
@@ -812,4 +905,12 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
     }
 
     main().catch(err => console.error("Main execution failed:", err));
+};
+
+requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
+    handleBootFailure();
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = { handleBootFailure };
+}

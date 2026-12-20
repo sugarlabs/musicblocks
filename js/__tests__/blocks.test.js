@@ -81,7 +81,18 @@ global.getTextWidth = jest.fn().mockReturnValue(100);
 
 // Mock Block dependency (we just modularized it, but we can mock for isolation)
 global.Block = jest.fn();
-global.ProtoBlock = jest.fn();
+const fakeProtoBlock = name => ({
+    name,
+    defaults: [],
+    staticLabels: [],
+    dockTypes: [],
+    adjustWidthToLabel: jest.fn(),
+    oneArgBlock: jest.fn(),
+    twoArgBlock: jest.fn(),
+    parameterBlock: jest.fn(),
+    zeroArgBlock: jest.fn()
+});
+global.ProtoBlock = jest.fn().mockImplementation(fakeProtoBlock);
 
 // Use the real ConnectionValidator so dock connection behavior stays accurate.
 global.ConnectionValidator = require("../connection-validator");
@@ -122,7 +133,9 @@ global.deleteTemperamentFromList = jest.fn();
 global.getDrumSynthName = jest.fn();
 global.getNoiseName = jest.fn();
 global.getNoiseSynthName = jest.fn();
-global.getTemperamentsList = jest.fn();
+global.getTemperamentKeys = jest.fn(() => []);
+global.normalizeBoxName = require("../blocks/BoxesBlocks").normalizeBoxName;
+global.getTemperamentsList = jest.fn(() => []);
 global.getVoiceSynthName = jest.fn();
 global.i18nSolfege = jest.fn();
 global.MathUtility = {
@@ -787,6 +800,30 @@ describe("Viewport Culling", () => {
         expect(mockActivity.refreshCanvas).toHaveBeenCalled();
     });
 
+    it("should stop ticking the blocks container while hidden and restore on show", () => {
+        blocks.blockList = [];
+        blocks.hide();
+
+        expect(mockActivity.blocksContainer.visible).toBe(false);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(false);
+        expect(blocks.visible).toBe(false);
+
+        blocks.show();
+
+        expect(mockActivity.blocksContainer.visible).toBe(true);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(true);
+        expect(blocks.visible).toBe(true);
+    });
+
+    it("should hide and show without a blocks container", () => {
+        blocks.blockList = [];
+        delete mockActivity.blocksContainer;
+
+        expect(() => blocks.hide()).not.toThrow();
+        expect(() => blocks.show()).not.toThrow();
+        expect(blocks.visible).toBe(true);
+    });
+
     it("should update culling during setBlockScale", async () => {
         blocks.blockList = [];
         await blocks.setBlockScale(0.8);
@@ -1300,6 +1337,35 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.storage).toBe(deps.storage);
             expect(typeof blocks.activity.refreshCanvas).toBe("function");
         });
+
+        it("reads activity.macroDict live, even when it is set or replaced after Blocks", () => {
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            expect(blocks.macroDict).toBeUndefined();
+
+            const loaded = { old: [] };
+            mockActivity.macroDict = loaded;
+            expect(blocks.macroDict).toBe(loaded);
+
+            const replaced = { other: [] };
+            mockActivity.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+        });
+
+        it("reads deps.macroDict live through Blocks and its activity shim", () => {
+            // turtles and tick make the constructor take this as explicit deps.
+            const deps = { storage: {}, turtles: {}, tick: jest.fn(), macroDict: { old: [] } };
+            const blocks = new Blocks(deps);
+            expect(blocks.deps).toBe(deps);
+            expect(blocks.activity).not.toBe(deps);
+            expect(blocks.macroDict).toBe(deps.macroDict);
+            expect(blocks.activity.macroDict).toBe(deps.macroDict);
+
+            const replaced = { other: [] };
+            deps.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+            expect(blocks.activity.macroDict).toBe(replaced);
+        });
     });
 
     describe("Basic State Management", () => {
@@ -1410,7 +1476,7 @@ describe("Blocks Foundation", () => {
 
             // Let undo and redo dock through the real drag controller
             const dockForReal = () => {
-                blocks.blockMoved = blk => blocks.blockDragController.blockMoved(blk);
+                blocks.blockMoved = (...args) => blocks.blockDragController.blockMoved(...args);
                 blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
                 blocks.activity.turtles = { running: () => false };
             };
@@ -1459,7 +1525,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[4].connections[1]).toBeNull();
                 expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 140);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 0,
+                    connectionIndex: 1
+                });
             });
 
             it("resizes the clamp a stack left only once the stack is docked again", async () => {
@@ -1525,7 +1594,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[0].connections).toEqual([null, 1]);
                 expect(blocks.blockList[1].connections[0]).toBe(0);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 220);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 2,
+                    connectionIndex: 1
+                });
             });
 
             it.each([
@@ -1619,6 +1691,36 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[2].connections[1]).toBe(1);
                 expect(blocks.blockList[1].connections[0]).toBe(2);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(1, 400, 140);
+            });
+
+            it("redocks onto the recorded dock, not the first one, when two docks overlap", async () => {
+                // Hosts 0 and 1 have their connection at the same spot; the block went into 1.
+                blocks.blockList = [
+                    flow(400, 100, [null, null]),
+                    flow(400, 100, [null, 2]),
+                    flow(400, 140, [1, null])
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 2,
+                    oldX: 100,
+                    oldY: 300,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: null, slot: null },
+                    bottom: 2,
+                    to: { parent: 1, slot: 1 }
+                });
+                dockForReal();
+
+                await blocks.undoAction();
+                expect(blocks.blockList[1].connections[1]).toBeNull();
+                expect(blocks.blockList[2].connections[0]).toBeNull();
+
+                await blocks.redoAction();
+                expect(blocks.blockList[1].connections[1]).toBe(2);
+                expect(blocks.blockList[2].connections[0]).toBe(1);
+                expect(blocks.blockList[0].connections[1]).toBeNull();
             });
 
             it("reconnects a stack restored by undoing its trash", async () => {
@@ -1738,6 +1840,45 @@ describe("Blocks Foundation", () => {
                 expect(blocks.redoActionHistory.length).toBe(1);
             });
 
+            it("keeps a step that finishes after the history was replaced out of the new history", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                const docking = [];
+                blocks.blockMoved = jest.fn(
+                    blk =>
+                        new Promise(resolve => {
+                            docking.push(() => {
+                                snap(blk);
+                                resolve();
+                            });
+                        })
+                );
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                const redo = blocks.redoAction();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                blocks.actionHistory = [];
+                blocks.redoActionHistory = [];
+                docking.shift()();
+                await redo;
+
+                expect(blocks.actionHistory).toEqual([]);
+                expect(blocks.redoActionHistory).toEqual([]);
+            });
+
             it("renames the callers back when undo restores an action's old name", async () => {
                 const host = {
                     ...shape(),
@@ -1753,9 +1894,10 @@ describe("Blocks Foundation", () => {
                 const chorus = { trash: false, value: "chorus", connections: [0] };
                 const verse = { trash: true, value: "verse", connections: [null] };
                 blocks.blockList = [host, chorus, verse];
-                const proto = { name: "nameddo", staticLabels: ["chorus"] };
-                const palette = { protoList: [proto], remove: jest.fn() };
-                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
                 blocks.activity._restoreTrashById = jest.fn(blk => {
                     blocks.blockList[blk].trash = false;
                 });
@@ -1783,8 +1925,60 @@ describe("Blocks Foundation", () => {
                 expect(blocks.renameNameddos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.renameDos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.newNameddoBlock).toHaveBeenCalledWith("verse", false, false);
-                expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
+                expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                    "chorus"
+                );
                 expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
+            });
+
+            it("removes the palette entry of an action named by a number on undo", async () => {
+                const host = {
+                    ...shape(),
+                    name: "action",
+                    trash: false,
+                    container: { x: 0, y: 0 },
+                    docks: [
+                        [0, 0, "unavailable"],
+                        [20, 0, "anyin"]
+                    ],
+                    connections: [null, 1, null, null]
+                };
+                const seven = { trash: false, value: 7, connections: [0] };
+                const verse = { trash: true, value: "verse", connections: [null] };
+                blocks.blockList = [host, seven, verse];
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                blocks.protoBlockDict["myDo_7"] = {};
+                blocks.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+                blocks.newNameddoBlock = jest.fn();
+                blocks.renameNameddos = jest.fn();
+                blocks.renameDos = jest.fn();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    displaced: 2,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                const { removeActionPrototype } = blocks.activity.palettes;
+                expect(removeActionPrototype).toHaveBeenCalledWith(7);
+                expect(removeActionPrototype.mock.invocationCallOrder[0]).toBeLessThan(
+                    blocks.newNameddoBlock.mock.invocationCallOrder[0]
+                );
+                expect(blocks.protoBlockDict["myDo_7"]).toBeUndefined();
             });
         });
 
@@ -2307,6 +2501,94 @@ describe("Blocks Foundation", () => {
             ]);
         });
 
+        describe("Phrase Maker and Rhythm Ruler cells", () => {
+            const makeBlock = (name, connections, extra) => ({
+                name,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(false),
+                ...extra
+            });
+            const matrixStack = extra => [
+                makeBlock("start", [null, 1, null]),
+                makeBlock("matrix", [0, 2, null], extra),
+                makeBlock("pitch", [1, null, null, 3]),
+                makeBlock("rhythm2", [2, null, null, null])
+            ];
+
+            beforeEach(() => {
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+            });
+
+            it("copies the Phrase Maker cells, moving the block ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({
+                    matrixCells: [
+                        [2, [3, 0], 0],
+                        // The second pass of a pitch block inside a repeat.
+                        [1000002, [3, 0], 1],
+                        // A pitch block outside the copy.
+                        [9, [3, 0], 0],
+                        // A rhythm block outside the copy.
+                        [2, [9, 0], 0]
+                    ]
+                });
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    {
+                        matrixCells: [
+                            [1, [2, 0], 0],
+                            [1000001, [2, 0], 1]
+                        ]
+                    }
+                ]);
+            });
+
+            it("copies the Phrase Maker cells clicked in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [[2, [3, 0], 1]] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    { matrixCells: [[1, [2, 0], 1]] }
+                ]);
+            });
+
+            it("copies no cells when every cell was cleared in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual(["matrix", { matrixCells: [] }]);
+            });
+
+            it("copies the Rhythm Ruler edits, moving the drum ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [
+                    makeBlock("start", [null, 1, null]),
+                    makeBlock("rhythmruler2", [0, 2, null], {
+                        rulerHistory: [
+                            [[2, [0, 3]], 2],
+                            // A drum outside the copy.
+                            [[4], 9]
+                        ]
+                    }),
+                    makeBlock("setdrum", [1, null, null, null])
+                ];
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "rhythmruler2",
+                    { rulerHistory: [[[2, [0, 3]], 1]] }
+                ]);
+            });
+        });
+
         describe("sound and image data", () => {
             const sound = "data:audio/wav;base64,UklGRg==";
             const image = "data:image/png;base64,iVBORw0KGgo=";
@@ -2477,6 +2759,43 @@ describe("Blocks Foundation", () => {
                     global._ = origTranslate;
                 }
             });
+        });
+
+        it("saves a stack to My Blocks when macroDict is set up after Blocks", () => {
+            // At startup Blocks is built before doPluginsAndPaletteCols()
+            // creates activity.macroDict and the saved macros are loaded into it.
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            const oldMacro = [[0, "forward", 0, 0, [null, null]]];
+            mockActivity.macroDict = { old: oldMacro };
+            mockActivity.storage.macros = JSON.stringify({ old: oldMacro });
+
+            global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+            mockActivity.palettes.updatePalettes = jest.fn();
+            mockActivity.blocksContainer.x = 0;
+            mockActivity.blocksContainer.y = 0;
+            blocks.addToMyPalette = jest.fn();
+            const makeBlock = (name, value, connections, isValue) => ({
+                name,
+                value,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(isValue)
+            });
+            blocks.blockList = [
+                makeBlock("action", null, [null, 1, 2, null], false),
+                makeBlock("text", "chorus", [0], true),
+                makeBlock("forward", null, [0, null, null], false)
+            ];
+            blocks.selectedStack = 0;
+
+            expect(() => blocks.saveStack()).not.toThrow();
+
+            const saved = JSON.parse(mockActivity.storage.macros);
+            expect(Object.keys(saved).sort()).toEqual(["chorus", "old"]);
+            expect(saved.old).toEqual(oldMacro);
+            // My Blocks expands saved stacks from activity.macroDict.
+            expect(mockActivity.macroDict.chorus).toEqual(saved.chorus);
+            expect(blocks.addToMyPalette).toHaveBeenCalledWith("chorus");
         });
     });
 
@@ -2814,6 +3133,69 @@ describe("Blocks Foundation", () => {
         });
     });
 
+    describe("Palette entries for boxes and actions named by a number", () => {
+        let blocks;
+
+        beforeEach(() => {
+            global.ProtoBlock.mockImplementation(function (name) {
+                this.name = name;
+                this.defaults = [];
+                this.staticLabels = [];
+                this.dockTypes = [];
+                this.adjustWidthToLabel = jest.fn();
+                this.oneArgBlock = jest.fn();
+                this.zeroArgBlock = jest.fn();
+                this.parameterBlock = jest.fn();
+            });
+            mockActivity.palettes = {
+                dict: { boxes: { add: jest.fn() }, action: { add: jest.fn() } },
+                updatePalettes: jest.fn()
+            };
+            blocks = new Blocks(mockActivity);
+        });
+
+        afterEach(() => {
+            // Put the shared fake back, so later tests can still build blocks
+            global.ProtoBlock.mockImplementation(fakeProtoBlock);
+        });
+
+        it.each([4, 0])(
+            "labels store in and box blocks named %s with text and keeps the name as their value",
+            name => {
+                blocks.newStorein2Block(name);
+                blocks.newNamedboxBlock(name);
+
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].staticLabels).toEqual([
+                    String(name)
+                ]);
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].defaults).toEqual([name]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].staticLabels).toEqual([String(name)]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].defaults).toEqual([name]);
+            }
+        );
+
+        it.each([null, undefined])("adds no store in or box block for a %s name", name => {
+            blocks.newStorein2Block(name);
+            blocks.newNamedboxBlock(name);
+
+            expect(blocks.protoBlockDict[`yourStorein2_${name}`]).toBeUndefined();
+            expect(blocks.protoBlockDict[`myBox_${name}`]).toBeUndefined();
+            expect(mockActivity.palettes.dict.boxes.add).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [false, false, "myDo_7"],
+            [true, false, "myCalc_7"],
+            [false, true, "myDoArg_7"],
+            [true, true, "myCalcArg_7"]
+        ])("labels the action block with text (return %s, args %s)", (hasReturn, hasArgs, key) => {
+            expect(blocks.newNameddoBlock(7, hasReturn, hasArgs)).toBe(true);
+
+            expect(blocks.protoBlockDict[key].staticLabels).toEqual(["7"]);
+            expect(blocks.protoBlockDict[key].defaults).toEqual([7]);
+        });
+    });
+
     describe("cleanupAfterLoad – finishedLoading emission", () => {
         const { PubSub } = require("../pubsub");
         let loadContainer;
@@ -2845,6 +3227,25 @@ describe("Blocks Foundation", () => {
             await blocks.cleanupAfterLoad();
 
             expect(listener).toHaveBeenCalledTimes(1);
+        });
+
+        it("tells listeners which block the finished load started at", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks._loadCounter = 1;
+            blocks.blockList = [];
+            blocks.blocksToCollapse = [];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._activeLoadToken = 9;
+            blocks._activeLoadFirstBlock = 4;
+
+            const listener = jest.fn();
+            global.pubsub.on("finishedLoading", listener);
+
+            await blocks.cleanupAfterLoad();
+
+            expect(listener).toHaveBeenCalledWith({ token: 9, firstBlock: 4 });
         });
 
         it("does not emit finishedLoading when _loadCounter is still positive", async () => {
@@ -3072,6 +3473,18 @@ describe("Blocks Foundation", () => {
             expect(() => blocks.loadNewBlocks(wellFormed)).not.toThrow();
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
             expect(blocks._makeNewBlockWithConnections).toHaveBeenCalled();
+        });
+
+        it("records the index its blocks start at, after the blocks already there", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [{ name: "earlier" }, { name: "earlier too" }];
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+
+            blocks.loadNewBlocks([[0, "vibrato", 200, 200, [null, null, null, null]]]);
+
+            expect(blocks._activeLoadFirstBlock).toBe(2);
         });
 
         it("restores manualAccidental when loading value blocks (Issue #9003)", () => {
@@ -3387,6 +3800,66 @@ describe("Blocks Foundation", () => {
                 expect(built).toHaveLength(8);
                 expect(built.filter(([name]) => name === "hidden")).toHaveLength(1);
                 expect(built[1]).toEqual(["switch", [0, 2, 3, 7]]);
+            });
+        });
+
+        // The Dot block hooks the end of its dot onto the block after it
+        // (Logo.setDispatchBlock). Without a hidden block there, a note
+        // after the Dot reads the dotted beat factor before it is reset,
+        // so it plays dotted too.
+        describe("hidden block after a dot", () => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "rhythmicdot2", "print", "hidden"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            const dotStack = next => [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, "rhythmicdot2", 0, 0, [0, 2, 3, next]],
+                [2, ["number", { value: 1 }], 0, 0, [1]],
+                [3, "print", 0, 0, [1, 4, null]],
+                [4, ["text", { value: "hi" }], 0, 0, [3]]
+            ];
+
+            it("adds one when the dot is last in its stack", () => {
+                const built = load(dotStack(null));
+                expect(built[5]).toEqual(["hidden", [1, null]]);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 5]]);
+            });
+
+            it("puts one between the dot and the block after it", () => {
+                const project = dotStack(5);
+                project.push([5, "print", 0, 0, [1, 6, null]]);
+                project.push([6, ["text", { value: "after" }], 0, 0, [5]]);
+
+                const built = load(project);
+                expect(built[7]).toEqual(["hidden", [1, 5]]);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 7]]);
+                expect(built[5]).toEqual(["print", [7, 6, null]]);
+            });
+
+            it("leaves a dot that already has its hidden block alone", () => {
+                const project = dotStack(5);
+                project.push([5, "hidden", 0, 0, [1, null]]);
+
+                const built = load(project);
+                expect(built).toHaveLength(6);
+                expect(built.filter(([name]) => name === "hidden")).toHaveLength(1);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 5]]);
             });
         });
 
@@ -3939,6 +4412,462 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // The Temperament widget names the first temperament of every project
+        // "custom", so merging two such projects must not let one tuning
+        // overwrite the other in the TEMPERAMENT dictionary.
+        describe("custom temperament renames when merging", () => {
+            let blocks;
+            const merge = (
+                workspaceName,
+                project,
+                workspace = [],
+                registered = [],
+                merging = false
+            ) => {
+                global.getTemperamentKeys.mockReturnValue(registered);
+                blocks = new Blocks(mockActivity);
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.blockList = workspaceName
+                    ? [
+                          { name: "temperament1", trash: false, connections: [null, 1, null] },
+                          { name: "text", value: workspaceName, trash: false, connections: [0] },
+                          ...workspace
+                      ]
+                    : workspace;
+                blocks.protoBlockDict = { custompitch: { hidden: true } };
+                for (const name of [
+                    "start",
+                    "temperament1",
+                    "text",
+                    "settemperament",
+                    "temperamentname",
+                    "temperament",
+                    "modename",
+                    "storein2",
+                    "storein",
+                    "namedbox",
+                    "box",
+                    "print",
+                    "notename",
+                    "number",
+                    "hidden"
+                ]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._updateSpatialGrid = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn(
+                    (name, offset, conns, postProcess, args) => {
+                        if (name === "temperament1") {
+                            blocks.blockList[args[0]] = { name, connections: [], container: {} };
+                            postProcess(args);
+                        }
+                    }
+                );
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project, merging);
+                return project;
+            };
+
+            const notes = { pitchNumber: 1, 0: [1, "C", 4] };
+            const definition = (id, name) => [
+                [
+                    id,
+                    [
+                        "temperament1",
+                        {
+                            customName: name,
+                            customTemperamentNotes: { ...notes },
+                            octaveSpace: 2
+                        }
+                    ],
+                    0,
+                    0,
+                    [null, id + 1, id + 2, null]
+                ],
+                [id + 1, ["text", { value: name }], 0, 0, [id]],
+                [id + 2, "hidden", 0, 0, [id, null]]
+            ];
+            const selection = (id, name) => [
+                [id, "settemperament", 0, 0, [null, id + 1, id + 2, id + 3, null]],
+                [id + 1, ["temperamentname", { value: name }], 0, 0, [id]],
+                [id + 2, ["notename", { value: "C" }], 0, 0, [id]],
+                [id + 3, ["number", { value: 4 }], 0, 0, [id]]
+            ];
+
+            it("registers a merged temperament under a new name", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[0][1][1].customName).toBe("custom1");
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledTimes(1);
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith("custom1", {
+                    octaveRatio: 2,
+                    ...notes
+                });
+                expect(global.deleteTemperamentFromList).not.toHaveBeenCalledWith("custom");
+            });
+
+            it("points a merged temperament widget at the renamed temperament", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, "temperament", 0, 0, [null, 4, null, null]],
+                    [4, ["temperamentname", { value: "custom" }], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("keeps each selection on the temperament it chose", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...definition(3, "custom1"),
+                    ...selection(6, "custom"),
+                    ...selection(10, "custom1")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[4][1][1]).toEqual({ value: "custom11" });
+                expect(project[7][1][1]).toEqual({ value: "custom1" });
+                expect(project[11][1][1]).toEqual({ value: "custom11" });
+                expect(global.addTemperamentToDictionary.mock.calls.map(call => call[0])).toEqual([
+                    "custom1",
+                    "custom11"
+                ]);
+            });
+
+            it("renames a definition whose label was saved as a plain value", () => {
+                const project = definition(0, "custom");
+                project[1][1][1] = "custom";
+                merge("custom", project);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "custom1",
+                    expect.any(Object)
+                );
+            });
+
+            it("keeps the names of a project loaded into an empty workspace", () => {
+                const project = merge(null, [
+                    ...definition(0, "custom"),
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+                expect(project[4][1][1]).toEqual({ value: "custom" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "custom",
+                    expect.any(Object)
+                );
+            });
+
+            it("leaves selections of other temperaments alone", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...selection(3, "equal")
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "equal" });
+            });
+
+            it.each([
+                ["settemperament", { value: "custom" }],
+                ["settemperament", "custom"],
+                ["temperament", { value: "custom" }],
+                ["temperament", "custom"]
+            ])("renames a %s selection saved as %p", (blockName, value) => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, blockName, 0, 0, [null, 4, null]],
+                    [4, ["temperamentname", value], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("keeps the name of a pasted temperament that shares its tuning", () => {
+                const project = merge("custom", [
+                    [0, "temperament1", 0, 0, [null, 1, 2, null]],
+                    [1, ["text", { value: "custom" }], 0, 0, [0]],
+                    [2, "hidden", 0, 0, [0, null]],
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+                expect(project[4][1][1]).toEqual({ value: "custom" });
+                expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
+            });
+
+            it("does not take a registered tuning missing from the temperament list", () => {
+                global.getTemperamentsList.mockReturnValue([]);
+                const project = merge("custom", definition(0, "custom"), [], ["custom1"]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom2" });
+            });
+
+            it("keeps the names of a project loaded over a trashed one", () => {
+                const project = merge(
+                    null,
+                    definition(0, "custom"),
+                    [{ name: "start", trash: true, connections: [] }],
+                    ["custom"]
+                );
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+            });
+
+            it("keeps registered tunings when merging into a trashed workspace", () => {
+                const project = merge(
+                    null,
+                    definition(0, "custom"),
+                    [{ name: "start", trash: true, connections: [] }],
+                    ["custom"],
+                    true
+                );
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("renames a definition saved without a label", () => {
+                const project = merge("custom", [
+                    [
+                        0,
+                        [
+                            "temperament1",
+                            { customName: "custom", customTemperamentNotes: { ...notes } }
+                        ],
+                        0,
+                        0,
+                        [null, null, 1, null]
+                    ],
+                    [1, "hidden", 0, 0, [0, null]]
+                ]);
+
+                expect(project[0][1][1].customName).toBe("custom1");
+                expect(blocks.blockList[2].privateData).toBe("custom1");
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "custom1",
+                    expect.any(Object)
+                );
+            });
+
+            it("renames a definition whose label has no value", () => {
+                const project = definition(0, "custom");
+                project[1][1][1] = null;
+                merge("custom", project);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[0][1][1].customName).toBe("custom1");
+            });
+
+            it("renames a definition label only once", () => {
+                const project = [
+                    ...definition(0, "custom"),
+                    ...definition(3, "custom1"),
+                    ...selection(6, "custom1")
+                ];
+                project[1][1][0] = "temperamentname";
+                merge("custom", project);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[0][1][1].customName).toBe("custom1");
+                expect(project[7][1][1]).toEqual({ value: "custom11" });
+            });
+
+            it("renames a text name stored in a box that a selection reads", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "tuning" }], 0, 0, [null, 4, 5]],
+                    [4, ["text", { value: "custom" }], 0, 0, [3]],
+                    [5, "settemperament", 0, 0, [3, 6, null]],
+                    [6, ["namedbox", { value: "tuning" }], 0, 0, [5]],
+                    [7, ["storein2", { value: "label" }], 0, 0, [null, 8, null]],
+                    [8, ["text", { value: "custom" }], 0, 0, [7]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+                expect(project[6][1][1]).toEqual({ value: "tuning" });
+                expect(project[8][1][1]).toEqual({ value: "custom" });
+            });
+
+            it.each([
+                [
+                    "a storein block",
+                    [
+                        [3, "storein", 0, 0, [null, 4, 5, 6]],
+                        [4, ["text", { value: "tuning" }], 0, 0, [3]],
+                        [5, ["text", { value: "custom" }], 0, 0, [3]],
+                        [6, "settemperament", 0, 0, [3, 7, null]],
+                        [7, ["namedbox", { value: "tuning" }], 0, 0, [6]]
+                    ],
+                    5
+                ],
+                [
+                    "a box name with spaces around it",
+                    [
+                        [3, ["storein2", { value: " tuning " }], 0, 0, [null, 4, 5]],
+                        [4, ["text", { value: "custom" }], 0, 0, [3]],
+                        [5, "settemperament", 0, 0, [3, 6, null]],
+                        [6, ["namedbox", { value: "tuning" }], 0, 0, [5]]
+                    ],
+                    4
+                ]
+            ])("renames a text name stored through %s", (_, stack, stored) => {
+                const project = merge("custom", [...definition(0, "custom"), ...stack]);
+
+                expect(project[stored][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("leaves a stored text name alone when its box name is not a literal", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, "storein", 0, 0, [null, 4, 5, 6]],
+                    [4, ["number", { value: 2 }], 0, 0, [3]],
+                    [5, ["text", { value: "custom" }], 0, 0, [3]],
+                    [6, "settemperament", 0, 0, [3, 7, null]],
+                    [7, "box", 0, 0, [6, 8]],
+                    [8, ["number", { value: 1 }], 0, 0, [7]]
+                ]);
+
+                expect(project[5][1][1]).toEqual({ value: "custom" });
+            });
+
+            it("leaves a stored text name alone when something else reads the box", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "tuning" }], 0, 0, [null, 4, 5]],
+                    [4, ["text", { value: "custom" }], 0, 0, [3]],
+                    [5, "settemperament", 0, 0, [3, 6, 7]],
+                    [6, ["namedbox", { value: "tuning" }], 0, 0, [5]],
+                    [7, "print", 0, 0, [5, 8, null]],
+                    [8, ["namedbox", { value: "tuning" }], 0, 0, [7]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom" });
+            });
+
+            it("renames a temperament name stored in a box", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "tuning" }], 0, 0, [null, 4, null]],
+                    [4, ["temperamentname", { value: "custom" }], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it.each(
+                ["settemperament", "temperament"].flatMap(blockName =>
+                    ["text", "string"].flatMap(literal =>
+                        ["custom", { value: "custom" }].map(value => [blockName, literal, value])
+                    )
+                )
+            )("renames a %s name given as %s %p", (blockName, literal, value) => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, blockName, 0, 0, [null, 4, null]],
+                    [4, [literal, value], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it.each([
+                ["keeps copies of a definition on one name when loaded", null, "custom"],
+                ["renames copies of a definition to one name when merged", "custom", "custom1"]
+            ])("%s", (_, workspaceName, name) => {
+                const project = merge(workspaceName, [
+                    ...definition(0, "custom"),
+                    ...definition(3, "custom"),
+                    ...selection(6, "custom")
+                ]);
+
+                expect([project[1], project[4], project[7]].map(block => block[1][1])).toEqual([
+                    { value: name },
+                    { value: name },
+                    { value: name }
+                ]);
+                expect(global.addTemperamentToDictionary.mock.calls.map(call => call[0])).toEqual([
+                    name,
+                    name
+                ]);
+                expect(global.deleteTemperamentFromList.mock.calls.map(call => call[0])).toEqual([
+                    name,
+                    name
+                ]);
+            });
+
+            it("leaves a box named like the temperament alone", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "custom" }], 0, 0, [null, 4, 5]],
+                    [4, ["temperamentname", { value: "equal" }], 0, 0, [3]],
+                    [5, "settemperament", 0, 0, [3, 6, null]],
+                    [6, ["namedbox", { value: "custom" }], 0, 0, [5]]
+                ]);
+
+                expect(project[3][1][1]).toEqual({ value: "custom" });
+                expect(project[6][1][1]).toEqual({ value: "custom" });
+            });
+
+            describe("with a custom mode", () => {
+                beforeEach(() => {
+                    global.MUSICALMODES = {};
+                    global.getSavedCustomModes =
+                        require("../utils/musicutils-modewheel").getSavedCustomModes;
+                    global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                    ({
+                        PITCH_COLLECTIONS: global.PITCH_COLLECTIONS,
+                        PITCH_COLLECTION_ALIASES: global.PITCH_COLLECTION_ALIASES
+                    } = require("../utils/musicutils-constants"));
+                    localStorage.clear();
+                });
+
+                afterEach(() => {
+                    delete global.MUSICALMODES;
+                    delete global.getSavedCustomModes;
+                    delete global.isUnsafeObjectKey;
+                    delete global.PITCH_COLLECTIONS;
+                    delete global.PITCH_COLLECTION_ALIASES;
+                    localStorage.clear();
+                });
+
+                it("points a merged custom mode at the renamed temperament", () => {
+                    merge("custom", [
+                        ...definition(0, "custom"),
+                        [
+                            3,
+                            [
+                                "modename",
+                                {
+                                    value: "tuned",
+                                    customMode: {
+                                        pattern: [2, 3],
+                                        edo: 5,
+                                        temperamentKey: "custom"
+                                    }
+                                }
+                            ],
+                            0,
+                            0,
+                            [null]
+                        ]
+                    ]);
+
+                    expect(JSON.parse(localStorage.getItem("customModes"))).toEqual([
+                        { name: "tuned", pattern: [2, 3], edo: 5, temperamentKey: "custom1" }
+                    ]);
+                });
+            });
+        });
+
         it("accepts valid parent-child stacks without false cycle detection", () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];
@@ -4283,7 +5212,8 @@ describe("Blocks Foundation", () => {
                     connections: conns || [],
                     container: { x: 0, y: 0 },
                     privateData: null,
-                    unknownBlock: null
+                    unknownBlock: null,
+                    regenerateArtwork: jest.fn()
                 });
                 if (typeof post === "function") {
                     post(arg !== undefined ? arg : b.blockList.length - 1);
@@ -4432,6 +5362,293 @@ describe("Blocks Foundation", () => {
             );
             expect(blocks.blockList.length).toBe(0);
         });
+
+        it("registers boxes palette entries and refreshes boxes palette for storein2 and namedbox", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, [
+                "start",
+                "storein2",
+                "namedbox",
+                "storein",
+                "text"
+            ]);
+            const blockObjs = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, ["storein2", { value: "tonic" }], 0, 0, [0, 2, null]],
+                [2, ["namedbox", { value: "score" }], 0, 0, [1]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("tonic");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("tonic");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("score");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("skips built-in box names when loading storein2 and namedbox blocks", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            const blockObjs = [
+                [0, ["storein2", { value: "box1" }], 0, 0, [null, 1, null]],
+                [1, ["namedbox", { value: "box2" }], 0, 0, [0]],
+                [2, ["namedbox", { value: "box" }], 0, 0, [null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("restores missing namedbox and storein2 palette entries during cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: "raga", trash: false, connections: [null] },
+                {
+                    name: "storein2",
+                    privateData: "saMode",
+                    trash: false,
+                    connections: [null, null, null]
+                },
+                { name: "namedbox", privateData: "ignoredTrash", trash: true, connections: [null] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("raga");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("raga");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("saMode");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("saMode");
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalledWith("ignoredTrash");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("populates protoBlockDict and adds storein2/namedbox entries to boxes palette", () => {
+            const activity = makeActivity();
+            const boxesPalette = { add: jest.fn() };
+            activity.palettes.dict.boxes = boxesPalette;
+            const blocks = new Blocks(activity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {};
+            for (const name of ["storein2", "namedbox"]) {
+                blocks.protoBlockDict[name] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, ["storein2", { value: "raga" }], 0, 0, [null, null, null]],
+                [1, ["namedbox", { value: "shruti" }], 0, 0, [null]]
+            ]);
+
+            expect(blocks.protoBlockDict["yourStorein2_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["yourStorein2_shruti"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_shruti"]).toBeDefined();
+            expect(boxesPalette.add).toHaveBeenCalledTimes(4);
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("ignores undefined or non-string privateData on storein2/namedbox in cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: undefined, trash: false, connections: [null] },
+                {
+                    name: "storein2",
+                    privateData: null,
+                    trash: false,
+                    connections: [null, null, null]
+                },
+                { name: "namedbox", privateData: "", trash: false, connections: [null] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("restores missing palette entries when workspace block already shares the name", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: "melody", trash: false, connections: [null] }
+            ];
+
+            blocks.loadNewBlocks([[0, ["namedbox", { value: "melody" }], 0, 0, [null]]]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("melody");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("melody");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("ignores bare storein2 and namedbox type strings without metadata arrays", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+
+            blocks.loadNewBlocks([
+                [0, "storein2", 0, 0, [null, null, null]],
+                [1, "namedbox", 0, 0, [null]]
+            ]);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("registers numeric box names for storein in loadNewBlocks and cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein", "number"]);
+            blocks.updateBlockText = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, "storein", 0, 0, [null, 1, null]],
+                [1, ["number", { value: 1 }], 0, 0, [0]]
+            ]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("1");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("1");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+            blocks.newStorein2Block.mockClear();
+            blocks.newNamedboxBlock.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks.blockList = [
+                { name: "storein", trash: false, connections: [null, 1, null] },
+                { name: "number", value: 2, trash: false, connections: [0] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("2");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("2");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("accepts finite 0 and rejects non-finite numbers and live object-wrapped names", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein", "number", "text", "namedbox"]);
+            blocks.updateBlockText = jest.fn();
+            blocks.newStorein2Block = jest.fn(name => {
+                blocks.protoBlockDict[`yourStorein2_${name}`] = {};
+            });
+            blocks.newNamedboxBlock = jest.fn(name => {
+                blocks.protoBlockDict[`myBox_${name}`] = {};
+            });
+
+            blocks.loadNewBlocks([
+                [0, "storein", 0, 0, [null, 1, null]],
+                [1, ["number", { value: 0 }], 0, 0, [0]],
+                [2, "storein", 0, 0, [null, 3, null]],
+                [3, ["number", { value: NaN }], 0, 0, [2]],
+                [4, "storein", 0, 0, [null, 5, null]],
+                [5, ["number", { value: Infinity }], 0, 0, [4]],
+                [6, "storein", 0, 0, [null, 7, null]],
+                [7, ["number", { value: -Infinity }], 0, 0, [6]],
+                [8, ["namedbox", NaN], 0, 0, [null]],
+                [9, ["namedbox", Infinity], 0, 0, [null]],
+                [10, ["namedbox", -Infinity], 0, 0, [null]]
+            ]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledTimes(1);
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("0");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
+
+            blocks.newStorein2Block.mockClear();
+            blocks.newNamedboxBlock.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks.blockList = [
+                { name: "storein", trash: false, connections: [null, 1, null] },
+                { name: "number", value: NaN, trash: false, connections: [0] },
+                { name: "storein", trash: false, connections: [null, 3, null] },
+                { name: "number", value: Infinity, trash: false, connections: [2] },
+                { name: "storein", trash: false, connections: [null, 5, null] },
+                { name: "number", value: -Infinity, trash: false, connections: [4] },
+                { name: "storein", trash: false, connections: [null, 7, null] },
+                { name: "text", value: { value: "raga" }, trash: false, connections: [6] },
+                {
+                    name: "namedbox",
+                    privateData: { value: "tempo" },
+                    trash: false,
+                    connections: [null]
+                }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("preserves existing half-registered prototypes and avoids duplicate palette additions", () => {
+            const activity = makeActivity();
+            const boxesPalette = { add: jest.fn() };
+            activity.palettes.dict.boxes = boxesPalette;
+            const blocks = new Blocks(activity);
+            blocks.blockList = [];
+            const existingStorein2 = { name: "storein2", sentinel: "keep-storein2" };
+            const existingNamedbox = { name: "namedbox", sentinel: "keep-namedbox" };
+            blocks.protoBlockDict = {
+                yourStorein2_raga: existingStorein2,
+                myBox_tempo: existingNamedbox
+            };
+            for (const name of ["storein2", "namedbox"]) {
+                blocks.protoBlockDict[name] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, ["namedbox", { value: "raga" }], 0, 0, [null]],
+                [1, ["storein2", { value: "tempo" }], 0, 0, [null, null, null]]
+            ]);
+
+            expect(blocks.protoBlockDict["yourStorein2_raga"]).toBe(existingStorein2);
+            expect(blocks.protoBlockDict["myBox_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_tempo"]).toBe(existingNamedbox);
+            expect(blocks.protoBlockDict["yourStorein2_tempo"]).toBeDefined();
+            expect(boxesPalette.add).toHaveBeenCalledTimes(2);
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+            boxesPalette.add.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks._loadInProgress = false;
+            blocks.loadNewBlocks([[0, ["namedbox", { value: "raga" }], 0, 0, [null]]]);
+
+            expect(blocks._loadInProgress).toBe(true);
+            expect(boxesPalette.add).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
     });
 
     describe("loadNewBlocks re-entrancy (#8392)", () => {
@@ -4513,6 +5730,37 @@ describe("Blocks Foundation", () => {
             await new Promise(r => setTimeout(r, 50));
             loadContainer.remove();
             delete global.pubsub;
+        });
+
+        it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
+            const bad = makeBatch(1);
+            const processOneBlock = blocks._processOneBlock;
+            blocks._processOneBlock = jest.fn((b, blockObjs, ...rest) => {
+                if (blockObjs === bad) throw new Error("bad block");
+                return processOneBlock(b, blockObjs, ...rest);
+            });
+
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks(bad);
+            // Earlier tests' loads can still report on this bus, so match the error too.
+            await new Promise(resolve =>
+                global.pubsub.on("loadFailed", ({ token: failed, error }) => {
+                    if (failed === token && error.message === "bad block") resolve();
+                })
+            );
+
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("still throws to the caller when a direct load's first chunk throws", () => {
+            blocks._processOneBlock = jest.fn(() => {
+                throw new Error("bad block");
+            });
+            const onFailed = jest.fn();
+            global.pubsub.on("loadFailed", onFailed);
+
+            expect(() => blocks.loadNewBlocks(makeBatch(1))).toThrow("bad block");
+            expect(onFailed).not.toHaveBeenCalled();
         });
 
         it("loads a project when an evicted trash stack left a null slot in blockList", () => {
@@ -5134,6 +6382,46 @@ describe("Blocks Foundation", () => {
             expect(blocks.isLoading()).toBe(false);
             expect(blocks._lastLoadFailed).toBe(false);
             expect(callback).not.toHaveBeenCalled();
+        });
+
+        it("runAfterLoad calls the failure callback when the load fails partway", async () => {
+            let callCount = 0;
+            const loadError = new Error("deferred chunk failure");
+
+            blocks._processOneBlock = jest.fn((b, blockObjs, blockOffset) => {
+                callCount++;
+
+                if (callCount === 21) {
+                    throw loadError;
+                }
+
+                blocks.blockList[blockOffset + b] = {
+                    connections: null,
+                    trash: false
+                };
+
+                setTimeout(() => blocks.cleanupAfterLoad(), 0);
+            });
+
+            const onWindowError = event => event.preventDefault();
+            window.addEventListener("error", onWindowError);
+
+            const onSuccess = jest.fn();
+            const onFailure = jest.fn();
+
+            try {
+                blocks.loadNewBlocks(makeBatch(25));
+
+                blocks.runAfterLoad(onSuccess, onFailure);
+
+                await new Promise(resolve => setTimeout(resolve, 50));
+            } finally {
+                window.removeEventListener("error", onWindowError);
+            }
+
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(onFailure).toHaveBeenCalledTimes(1);
+            expect(onFailure).toHaveBeenCalledWith(loadError);
         });
 
         it("runAfterLoad drops its callbacks when a load fails and a queued one then succeeds", async () => {
@@ -6124,6 +7412,20 @@ describe("Blocks Foundation", () => {
             expect(mockBlock.container.updateCache).toHaveBeenCalled();
         });
 
+        it.each([
+            ["a listed temperament by its label", "equal", "12EDO"],
+            ["a custom temperament not registered yet by its name", "custom1", "custom1"],
+            ["no temperament as equal", "", "equal"]
+        ])("labels %s", (_, value, label) => {
+            global.getTemperamentsList.mockReturnValue([["12EDO", "equal", "equal"]]);
+            const mockBlock = createMockBlock({ name: "temperamentname", value });
+
+            blocks.blockList = [mockBlock];
+            blocks.updateBlockText(0);
+
+            expect(mockBlock.text.text).toBe(label);
+        });
+
         it("truncates non-empty audiofile filename exceeding default maxLength", () => {
             const mockBlock = createMockBlock({
                 name: "audiofile",
@@ -6306,6 +7608,27 @@ describe("Blocks Foundation", () => {
             } finally {
                 document.getElementById = originalGetElementById;
             }
+        });
+
+        it("should trash a block a failed load left without connections", () => {
+            const blocksInstance = new Blocks({
+                palettes: { dict: {} },
+                refreshCanvas: jest.fn(),
+                trashcan: { stopHighlightAnimation: jest.fn() }
+            });
+            const mockBlock = {
+                blockIndex: 1,
+                connections: [],
+                container: { uncache: jest.fn() },
+                protoblock: { style: "normal", parameter: false, staticLabels: ["print"] },
+                hide: jest.fn()
+            };
+            blocksInstance.blockList[1] = mockBlock;
+            blocksInstance.captureStackPreview = jest.fn().mockReturnValue(null);
+
+            expect(blocksInstance.dockOf(mockBlock)).toEqual({ parent: null, slot: null });
+            expect(() => blocksInstance.sendStackToTrash(mockBlock, false)).not.toThrow();
+            expect(mockBlock.trash).toBe(true);
         });
 
         it("should click #hideContents when it exists in DOM", () => {
@@ -6903,6 +8226,84 @@ describe("Spatial grid indexing", () => {
 
             expect(cellsHolding(0)).toEqual(["0,0"]);
             expect(blocks._getNearbyBlocks(0, 0)).toEqual([0]);
+        });
+
+        it("trims trash history to the newest 100 stacks and disposes evicted stacks", () => {
+            const trimBlocks = new Blocks(mockActivity);
+
+            trimBlocks.trashStacks = Array.from({ length: 102 }, (_, index) => index);
+            trimBlocks.actionHistory = [
+                { type: "trash", blockId: 0 },
+                { type: "trash", blockId: 1 },
+                { type: "trash", blockId: 2 },
+                { type: "move", blockId: 0 },
+                { type: "move", blockId: 3, from: { parent: 1000 } },
+                { type: "value_change", blockId: "1001" },
+                { type: "move", blockId: 4 }
+            ];
+
+            trimBlocks.redoActionHistory = [
+                { type: "trash", blockId: "0" },
+                { type: "move", blockId: 5, displaced: 1 },
+                { type: "trash", blockId: 2 }
+            ];
+            trimBlocks.trashPreviews = {
+                0: "oldest-preview",
+                1: "second-oldest-preview",
+                2: "retained-preview"
+            };
+
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root, root + 1000];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toHaveLength(100);
+            expect(trimBlocks.trashStacks[0]).toBe(2);
+            expect(trimBlocks.trashStacks[99]).toBe(101);
+            expect(trimBlocks.actionHistory).toEqual([
+                { type: "trash", blockId: 2 },
+                { type: "move", blockId: 4 }
+            ]);
+
+            expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 2 }]);
+
+            expect(trimBlocks.trashPreviews[0]).toBeUndefined();
+            expect(trimBlocks.trashPreviews[1]).toBeUndefined();
+            expect(trimBlocks.trashPreviews[2]).toBe("retained-preview");
+
+            expect(trimBlocks.findDragGroup).toHaveBeenNthCalledWith(1, 0);
+            expect(trimBlocks.findDragGroup).toHaveBeenNthCalledWith(2, 1);
+
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(0);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1000);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
+        });
+
+        it("keeps retained trash history restorable after trimming", async () => {
+            const trimBlocks = new Blocks(mockActivity);
+
+            trimBlocks.trashStacks = Array.from({ length: 101 }, (_, index) => index);
+            trimBlocks.actionHistory = [{ type: "trash", blockId: 100 }];
+
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+            trimBlocks.activity._restoreTrashById = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toHaveLength(100);
+            expect(trimBlocks.trashStacks).toContain(100);
+
+            await trimBlocks.undoAction();
+
+            expect(trimBlocks.activity._restoreTrashById).toHaveBeenCalledWith(100);
+            expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 100 }]);
         });
 
         it("empty-grid fallback also skips an undefined slot, not just a disposed (null) one", () => {
