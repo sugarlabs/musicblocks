@@ -1358,6 +1358,74 @@ describe("Palettes Class", () => {
             expect(palette.model.blocks).toEqual([]);
         });
 
+        test("remove deletes custom storein2 and namedbox model blocks without removing built-in namedbox", () => {
+            palettes.add("boxes");
+            const palette = palettes.dict.boxes;
+            const builtInNamedbox = { name: "namedbox", defaults: [] };
+            const customStorein2 = {
+                name: "storein2",
+                defaults: ["score"],
+                staticLabels: ["score"]
+            };
+            const customNamedbox = {
+                name: "namedbox",
+                defaults: ["score"],
+                staticLabels: ["score"]
+            };
+            const customLiterallyNamedbox = {
+                name: "namedbox",
+                defaults: ["namedbox"],
+                staticLabels: ["namedbox"]
+            };
+
+            palette.protoList = [
+                builtInNamedbox,
+                customStorein2,
+                customNamedbox,
+                customLiterallyNamedbox
+            ];
+            palette.model.blocks = [
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: builtInNamedbox
+                },
+                {
+                    blkname: "storein2",
+                    modname: "store in2 score",
+                    label: "store in score",
+                    protoblock: customStorein2
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "score",
+                    label: "score",
+                    protoblock: customNamedbox
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: customLiterallyNamedbox
+                }
+            ];
+
+            palette.remove(customStorein2, "score");
+            palette.remove(customNamedbox, "score");
+            palette.remove(customLiterallyNamedbox, "namedbox");
+
+            expect(palette.protoList).toEqual([builtInNamedbox]);
+            expect(palette.model.blocks).toEqual([
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: builtInNamedbox
+                }
+            ]);
+        });
+
         test("add ignores duplicates", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
@@ -2977,6 +3045,127 @@ describe("Palettes Class", () => {
             expect(palettes.dict.action.remove).toHaveBeenCalledTimes(1);
             expect(palettes.dict.action.remove).toHaveBeenCalledWith(byNumber, 7);
             expect(mockActivity.blocks.protoBlockDict["myDoArg_7"]).toBeUndefined();
+        });
+    });
+
+    describe("clearCustomBoxPrototypes method", () => {
+        test("does not throw when protoBlockDict or boxes palette is missing", () => {
+            mockActivity.blocks = null;
+            expect(() => palettes.clearCustomBoxPrototypes()).not.toThrow();
+
+            mockActivity.blocks = { protoBlockDict: { yourStorein2_score: { name: "storein2" } } };
+            palettes.dict = {};
+            expect(() => palettes.clearCustomBoxPrototypes()).not.toThrow();
+            expect(mockActivity.blocks.protoBlockDict.yourStorein2_score).toBeUndefined();
+        });
+
+        test("removes custom yourStorein2_ and myBox_ entries while preserving built-in boxes blocks", () => {
+            const updateSpy = jest.spyOn(palettes, "updatePalettes").mockImplementation(() => {});
+            palettes.add("boxes");
+            const boxesPalette = palettes.dict.boxes;
+
+            const builtInBox = { name: "namedbox", defaults: [] };
+            const builtInBox1 = { name: "box1", defaults: [] };
+            const builtInStorein2 = { name: "storein2", defaults: [4] };
+            const customStorein2 = {
+                name: "storein2",
+                defaults: ["score"],
+                staticLabels: ["score"]
+            };
+            const customNamedbox = {
+                name: "namedbox",
+                defaults: ["score"],
+                staticLabels: ["score"]
+            };
+            const numericNamedbox = { name: "namedbox", defaults: [0], staticLabels: [0] };
+            const emptyStorein2 = {
+                name: "storein2",
+                defaults: [""],
+                staticLabels: [""]
+            };
+            const emptyNamedbox = {
+                name: "namedbox",
+                defaults: [""],
+                staticLabels: [""]
+            };
+
+            boxesPalette.protoList = [
+                builtInBox,
+                builtInBox1,
+                builtInStorein2,
+                customStorein2,
+                customNamedbox,
+                numericNamedbox,
+                emptyStorein2,
+                emptyNamedbox
+            ];
+            boxesPalette.model.blocks = [
+                { blkname: "namedbox", modname: "namedbox", label: "box" },
+                { blkname: "box1", modname: "box1", label: "box1" },
+                { blkname: "storein2", modname: "store in2 store in box", label: "store in box" },
+                { blkname: "storein2", modname: "store in2 score", label: "store in score" },
+                { blkname: "namedbox", modname: "score", label: "score" },
+                { blkname: "namedbox", modname: 0, label: "0" },
+                {
+                    blkname: "storein2",
+                    modname: "store in2 ",
+                    label: "store in ",
+                    protoblock: emptyStorein2
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "",
+                    label: "",
+                    protoblock: emptyNamedbox
+                }
+            ];
+            mockActivity.blocks.protoBlockDict = {
+                namedbox: builtInBox,
+                box1: builtInBox1,
+                storein2: builtInStorein2,
+                yourStorein2_score: customStorein2,
+                myBox_score: customNamedbox,
+                myBox_0: numericNamedbox,
+                yourStorein2_: emptyStorein2,
+                myBox_: emptyNamedbox
+            };
+            palettes.activePalette = "boxes";
+
+            palettes.clearCustomBoxPrototypes();
+
+            expect(boxesPalette.protoList).toEqual([builtInBox, builtInBox1, builtInStorein2]);
+            expect(boxesPalette.model.blocks).toEqual([
+                { blkname: "namedbox", modname: "namedbox", label: "box" },
+                { blkname: "box1", modname: "box1", label: "box1" },
+                { blkname: "storein2", modname: "store in2 store in box", label: "store in box" }
+            ]);
+            expect(Object.keys(mockActivity.blocks.protoBlockDict)).toEqual([
+                "namedbox",
+                "box1",
+                "storein2"
+            ]);
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+            expect(updateSpy).toHaveBeenCalledWith("boxes");
+        });
+
+        test("does not call updatePalettes when no custom boxes exist or another palette is active", () => {
+            const updateSpy = jest.spyOn(palettes, "updatePalettes").mockImplementation(() => {});
+            palettes.add("boxes");
+
+            mockActivity.blocks.protoBlockDict = { box1: { name: "box1" } };
+            palettes.activePalette = "boxes";
+            palettes.clearCustomBoxPrototypes();
+            expect(updateSpy).not.toHaveBeenCalled();
+
+            const customNamedbox = { name: "namedbox", defaults: ["tempo"] };
+            palettes.dict.boxes.protoList = [customNamedbox];
+            mockActivity.blocks.protoBlockDict = { myBox_tempo: customNamedbox };
+            palettes.activePalette = "number";
+            palettes.clearCustomBoxPrototypes();
+
+            expect(mockActivity.blocks.protoBlockDict.myBox_tempo).toBeUndefined();
+            expect(palettes.dict.boxes.protoList).toEqual([]);
+            expect(updateSpy).not.toHaveBeenCalled();
         });
     });
 
