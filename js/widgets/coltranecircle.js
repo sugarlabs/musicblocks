@@ -502,8 +502,13 @@ class ColtraneCircle {
 
         this._presetSelect = document.createElement("select");
         this._presetSelect.id = "coltranePresetSelect";
+        this._presetSelect.className = "coltrane-preset-select browser-default";
         this._presetSelect.setAttribute("aria-label", _("Sequence preset"));
         Object.assign(this._presetSelect.style, {
+            display: "inline-block",
+            width: "auto",
+            height: "auto",
+            margin: "0",
             fontSize: "11px",
             fontWeight: "600",
             padding: "3px 6px",
