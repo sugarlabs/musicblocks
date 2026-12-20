@@ -453,6 +453,31 @@ describe("ASTUtils", () => {
             });
         });
 
+        it("should keep the full name of a text target that looks like a box tag", () => {
+            const args = [["text", ["box_testIdentifier"]], 1];
+            const result = ASTUtils._getIncrementStmntAST(args, true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: {
+                        type: "Identifier",
+                        name: "box_testIdentifier"
+                    },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: {
+                            type: "Identifier",
+                            name: "box_testIdentifier"
+                        },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
         it.each(["class", "await"])(
             "should fall back to incrementBox when box name is reserved word %p",
             reserved => {
@@ -739,6 +764,24 @@ describe("ASTUtils", () => {
                 {
                     type: "Identifier",
                     name: "testBox"
+                }
+            ]);
+        });
+
+        it("should keep text arguments that look like box or boolean tags as strings", () => {
+            const args = [
+                ["text", ["box_score"]],
+                ["text", ["bool_true"]]
+            ];
+            const result = ASTUtils._getArgsAST(args);
+            expect(result).toEqual([
+                {
+                    type: "Literal",
+                    value: "box_score"
+                },
+                {
+                    type: "Literal",
+                    value: "bool_true"
                 }
             ]);
         });
@@ -1196,6 +1239,11 @@ describe("ASTUtils", () => {
                     [["print", ["storein"]]]
                 ];
                 expect(ASTUtils.getBoxNames(trees)).toEqual(["pitch", "count"]);
+            });
+
+            it("finds a box stored through a text name that looks like a tag", () => {
+                const trees = [[["storein", [["text", ["box_score"]], 5]]]];
+                expect(ASTUtils.getBoxNames(trees)).toEqual(["box_score"]);
             });
         });
     });

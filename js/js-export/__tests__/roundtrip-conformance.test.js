@@ -170,6 +170,50 @@ MusicBlocks.run();`;
         });
     });
 
+    describe("Tag-like text values", () => {
+        const printText = value => [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, ["text", { value }], 0, 0, [1]]
+        ];
+
+        test.each([["box_score"], ["box_my box"], ["box_"], ["bool_true"], ["bool_hello"]])(
+            "exports text %p as a string literal",
+            value => {
+                expect(exportBlocksToJS(printText(value))).toContain(
+                    `await mouse.print(${JSON.stringify(value)});`
+                );
+            }
+        );
+
+        test("keeps real named boxes and booleans as references", () => {
+            const namedBox = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, ["namedbox", { value: "score" }], 0, 0, [1]]
+            ];
+            const boolean = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "print", 0, 0, [0, 2, null]],
+                [2, ["boolean", { value: true }], 0, 0, [1]]
+            ];
+            expect(exportBlocksToJS(namedBox)).toContain("await mouse.print(score);");
+            expect(exportBlocksToJS(boolean)).toContain("await mouse.print(true);");
+        });
+
+        test("exports a tag-like text store target as that box, not a truncated reference", () => {
+            const blocks = [
+                [0, "start", 200, 200, [null, 1, null]],
+                [1, "storein", 0, 0, [0, 2, 3, null]],
+                [2, ["text", { value: "box_score" }], 0, 0, [1]],
+                [3, ["number", { value: 5 }], 0, 0, [1]]
+            ];
+            const code = exportBlocksToJS(blocks);
+            expect(code).toContain("var box_score = 5;");
+            expect(code).not.toContain("mouse.setBox(score");
+        });
+    });
+
     describe("Normalization Engine", () => {
         test("parses block name info correctly for both scalar strings and complex value arrays", () => {
             expect(parseBlockNameInfo("start")).toEqual({
