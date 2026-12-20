@@ -141,6 +141,7 @@ global._ = jest.fn(s => s);
 global.announceToScreenReader = jest.fn();
 global.Tone = {
     start: jest.fn().mockResolvedValue(),
+    ToneAudioBuffer: { loaded: jest.fn().mockResolvedValue() },
     context: { state: "running" }
 };
 global.last = arr => arr[arr.length - 1];
