@@ -315,6 +315,25 @@ function _organizeStaffs(lines) {
     return organizedStaffs;
 }
 
+// Moves a voice's position past one element, by the time the importer plays it for. A
+// spacer (y) takes no time, and a tuplet ends after its note count, as abcjs can leave
+// out endTriplet when the group crosses a staff line.
+function _advancePosition(state, element) {
+    if (element.el_type !== "note") return;
+    if (element.startTriplet !== null && element.startTriplet !== undefined) {
+        state.tuplet = {
+            multiplier: element.tripletMultiplier ?? 1,
+            remaining: element.tripletR ?? element.startTriplet
+        };
+    }
+    if (_isSpacer(element)) return;
+    state.position += element.duration * (state.tuplet?.multiplier ?? 1);
+    if (state.tuplet) {
+        state.tuplet.remaining--;
+        if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
+    }
+}
+
 // Collect tempo changes by musical position, then apply them to every voice.
 function _shareTempoChanges(organizedStaffs) {
     const timelines = new Map();
@@ -327,21 +346,6 @@ function _shareTempoChanges(organizedStaffs) {
             });
         });
     };
-    const advance = (state, element) => {
-        if (element.el_type !== "note") return;
-        if (element.startTriplet !== null && element.startTriplet !== undefined) {
-            state.tuplet = {
-                multiplier: element.tripletMultiplier ?? 1,
-                remaining: element.tripletR ?? element.startTriplet
-            };
-        }
-        if (_isSpacer(element)) return;
-        state.position += element.duration * (state.tuplet?.multiplier ?? 1);
-        if (state.tuplet) {
-            state.tuplet.remaining--;
-            if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
-        }
-    };
     visit((key, voice) => {
         lastVoiceLines.set(key, voice);
         const state = timelines.get(key) ?? { position: 0, tuplet: null };
@@ -353,7 +357,7 @@ function _shareTempoChanges(organizedStaffs) {
                 }
                 events.get(position).byVoice.set(key, element);
             }
-            advance(state, element);
+            _advancePosition(state, element);
         });
         timelines.set(key, state);
     });
@@ -401,12 +405,12 @@ function _shareTempoChanges(organizedStaffs) {
                             changes
                         }
                     });
-                    advance(state, element);
+                    _advancePosition(state, element);
                     return;
                 }
             }
             output.push(element);
-            advance(state, element);
+            _advancePosition(state, element);
         });
         while (
             voice === lastVoiceLines.get(key) &&
@@ -445,6 +449,41 @@ function _meterOf(staff) {
     if (named !== undefined) return named;
     const value = meter?.value?.[0];
     return { num: Number(value?.num) || 4, den: Number(value?.den) || 4 };
+}
+
+/**
+ * The pickup a voice starts with: a first bar shorter than the meter's, with more music
+ * after it. abcjs has tune.getPickupLength(), but it reads the bar length its own way, so
+ * this measures against the same meter the voice's meter block is built from, and counts
+ * time the way the voice is played.
+ * @param {Array} voice - the voice's elements across all its lines, each line's meter
+ *   change included as a meter element
+ * @param {{num: number, den: number}} meter - the voice's meter
+ * @returns {?Array<number>} the pickup as [numerator, denominator], or null if the first
+ *   bar is full, there is no bar line to end it, or nothing follows it
+ */
+function _pickupOf(voice, meter) {
+    let barLength = meter.num / meter.den;
+    const state = { position: 0, tuplet: null };
+    // A note or rest, as opposed to a spacer (y), which only adds space on the page.
+    const written = element => element.el_type === "note" && !_isSpacer(element);
+    for (const [index, element] of voice.entries()) {
+        // A meter set before the first note is the meter of the first bar.
+        if (element.el_type === "meter" && state.position <= 1e-8) {
+            const opening = _meterOf({ meter: element });
+            barLength = opening.num / opening.den;
+        }
+        if (element.el_type === "bar") {
+            // A bar line before any note, such as an opening |:, doesn't end the first bar.
+            if (state.position <= 1e-8) continue;
+            // A tune that is one short bar has no full bar for a pickup to lead into.
+            const followed = voice.slice(index + 1).some(written);
+            const short = barLength - state.position > 1e-8;
+            return short && followed ? toFraction(state.position) : null;
+        }
+        _advancePosition(state, element);
+    }
+    return null;
 }
 
 function _tempoOf(tempo) {
@@ -521,12 +560,15 @@ function _createAbcTempoBlocks(element, blockId, actionBlock) {
     return 6;
 }
 
-function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo) {
+function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo, pickup) {
     const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
     const meter = _meterOf(staff);
-    const tempoId = blockId + 14;
+    // After the key come the optional pickup, then the optional tempo, then the timbre.
+    const pickupId = blockId + 14;
+    const tempoId = pickupId + (pickup ? 5 : 0);
     const timbreId = tempoId + (tempo ? 6 : 0);
-    const beforeTimbreId = tempo ? tempoId + 5 : blockId + 11;
+    const beforeTempoId = pickup ? pickupId + 4 : blockId + 11;
+    const beforeTimbreId = tempo ? tempoId + 5 : beforeTempoId;
 
     const startBlock = [
         [blockId, ["start", { collapsed: false }], 100, 100, [null, blockId + 1, null]],
@@ -549,11 +591,23 @@ function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo
         [timbreId + 2, "hidden", 0, 0, [timbreId, null]]
     ];
 
-    if (tempo) {
+    if (pickup) {
         startBlock.splice(
             14,
             0,
-            [tempoId, "setbpm3", 0, 0, [blockId + 11, tempoId + 1, tempoId + 2, tempoId + 5]],
+            [pickupId, "pickup", 0, 0, [blockId + 11, pickupId + 1, pickupId + 4]],
+            [pickupId + 1, "divide", 0, 0, [pickupId, pickupId + 2, pickupId + 3]],
+            [pickupId + 2, ["number", { value: pickup[0] }], 0, 0, [pickupId + 1]],
+            [pickupId + 3, ["number", { value: pickup[1] }], 0, 0, [pickupId + 1]],
+            [pickupId + 4, "vspace", 0, 0, [pickupId, tempoId]]
+        );
+    }
+
+    if (tempo) {
+        startBlock.splice(
+            pickup ? 19 : 14,
+            0,
+            [tempoId, "setbpm3", 0, 0, [beforeTempoId, tempoId + 1, tempoId + 2, tempoId + 5]],
             [tempoId + 1, ["number", { value: tempo.bpm }], 0, 0, [tempoId]],
             [tempoId + 2, "divide", 0, 0, [tempoId, tempoId + 3, tempoId + 4]],
             [tempoId + 3, ["number", { value: tempo.duration[0] }], 0, 0, [tempoId + 2]],
@@ -926,19 +980,28 @@ const setupActivityAbcParser = activityInstance => {
         _shareTempoChanges(organizedStaffs);
         Object.keys(organizedStaffs).forEach(staffIdx => {
             const staffVoices = new Map();
-            organizedStaffs[staffIdx].arrangedBlocks?.forEach(staff => {
+            const lines = organizedStaffs[staffIdx].arrangedBlocks;
+            // A voice's first bar can run on to its next line, so read it across them all,
+            // with the meter a line starts with, if it changes there.
+            const voiceAcrossLines = voiceIdx =>
+                lines.flatMap(line => [
+                    ...(line.meter ? [{ el_type: "meter", ...line.meter }] : []),
+                    ...(line.voices[voiceIdx] ?? [])
+                ]);
+            lines.forEach(staff => {
                 staff.voices.forEach((voice, voiceIdx) => {
                     if (!staffVoices.has(voiceIdx)) {
                         voiceNumber += 1;
+                        const staffMeter = _meterOf(staff);
                         const { startBlock, newBlockId } = _buildStartBlock(
                             blockId,
                             staff,
                             title,
                             instruction,
                             voiceNumber,
-                            tempo
+                            tempo,
+                            _pickupOf(voiceAcrossLines(voiceIdx), staffMeter)
                         );
-                        const staffMeter = _meterOf(staff);
                         staffVoices.set(voiceIdx, {
                             voiceNumber,
                             meterNum: staffMeter.num,

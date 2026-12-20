@@ -105,6 +105,154 @@ afterEach(() => {
     jest.clearAllMocks();
 });
 
+describe("Pickup", () => {
+    // Every connection points back, as loadNewBlocks needs.
+    const expectLinked = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        blocks.forEach(block => {
+            block[4].forEach(connection => {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            });
+        });
+    };
+
+    // The pickup block's value, as [numerator, denominator], one per pickup block. Checks
+    // the links first, so every test that reads a pickup also checks them.
+    const pickupsOf = blocks => {
+        expectLinked(blocks);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocksOfType(blocks, "pickup").map(pickup => {
+            const divide = byId.get(pickup[4][1]);
+            return [byId.get(divide[4][1])[1][1].value, byId.get(divide[4][2])[1][1].value];
+        });
+    };
+
+    // The flow under the start block, by block name, up to the timbre.
+    const preambleOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const names = [];
+        let block = byId.get(blocksOfType(blocks, "meter")[0][0]);
+        while (block && names[names.length - 1] !== "settimbre") {
+            const name = Array.isArray(block[1]) ? block[1][0] : block[1];
+            if (name !== "vspace" && name !== "hidden") names.push(name);
+            block = byId.get(block[4][block[4].length - 1]);
+        }
+        return names;
+    };
+
+    test("imports the short first bar that Save as ABC writes for a pickup", async () => {
+        // Meter 3/4 with a quarter-note pickup, as the ABC export writes it.
+        const tune = ABCJS.parseOnly("X:1\nM:C\nL:1/16\nK:C\nM:3/4\nG4 | c4 c4 d4 | e8 c4 |")[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+    });
+
+    test("puts the pickup between the key and the header tempo", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:3/4\nL:1/4\nQ:1/4=90\nK:G\nD | G A B | c2 |")[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "setbpm3", "settimbre"]);
+    });
+
+    test.each([
+        ["an opening repeat", "M:2/4\nL:1/8\nK:D\n|: A | d2 f2 | a4 :|", [1, 8]],
+        ["a triplet", "M:2/4\nL:1/8\nK:C\n(3ABc | d2 e2 | f4 |", [1, 4]],
+        ["a dotted note in 6/8", "M:6/8\nL:1/8\nK:C\nE3 | F3 G3 | A6 |", [3, 8]]
+    ])("measures a pickup that starts with %s", async (_name, body, pickup) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
+        expect(pickupsOf(blocks)).toEqual([pickup]);
+    });
+
+    test("finds the pickup when the tune goes on on the next line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nG |\nc d e f | g4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
+    });
+
+    test("finds the pickup when its bar line is on the next line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC\nD | E F G A | B4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test("counts a spacer as no time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:3/4\nL:1/4\nK:C\ny G | C C D |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
+    });
+
+    test("ends a triplet that runs on to the next line after its three notes", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\n(3C\nDE F | G4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
+    test("counts a tuplet that comes without a ratio at its written length", async () => {
+        const tune = makeTune();
+        tune.lines[0].staff[0].voices = [
+            [
+                makeNote("C", 0, 0.25, { startTriplet: 3 }),
+                makeNote("D", 1),
+                makeNote("E", 2, 0.25, { endTriplet: true }),
+                makeBar(),
+                makeNote("F", 3, 1),
+                makeBar()
+            ]
+        ];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
+    test("does not count an inline tempo as time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC [Q:1/4=60] D | E F G A |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test.each([
+        ["a full first bar", "|: [M:2/4] C D | E F :|", []],
+        ["a pickup", "[M:3/4] G | c c d | e3 |", [[1, 4]]],
+        ["a full first bar on the next line", "|:\nM:2/4\nC D | E F :|", []]
+    ])("measures %s against a meter set before the first note", async (_name, body, pickups) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${body}`)[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual(pickups);
+    });
+
+    test("gives every voice the pickup it starts with", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:3/4\nL:1/4\nK:C\nV:1\nG | c d e | f3 |\nV:2\nE | C D E | F3 |"
+        )[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    test("measures a voice that joins on a later line", async () => {
+        const staff = voices => ({
+            meter: { value: [{ num: 4, den: 4 }] },
+            key: { root: "C", mode: "major", accidentals: [] },
+            voices
+        });
+        const bar = [makeNote("C", 0), makeBar(), makeNote("D", 1, 1), makeBar()];
+        const tune = makeTune();
+        tune.lines = [{ staff: [staff([bar])] }, { staff: [staff([bar, bar])] }];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    test.each([
+        ["a full first bar", "M:3/4\nL:1/4\nK:C\nC D E | F G A |"],
+        ["no bar line", "M:4/4\nL:1/4\nK:C\nC D E F G"],
+        ["a single note", "M:4/4\nL:1/4\nK:C\nC"],
+        ["one short bar and nothing after it", "M:6/8\nL:1/8\nK:C\nCDE|"],
+        ["a spacer before a full first bar", "M:2/4\nL:1/4\nK:C\ny C D | E F |"]
+    ])("adds no pickup for %s", async (_name, body) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
+        expect(blocksOfType(blocks, "pickup")).toHaveLength(0);
+        expectLinked(blocks);
+    });
+});
+
 // ---------------------------------------------------------------------------
 // Test 1 — Simple melody (single voice, G major, 4/4)
 // ---------------------------------------------------------------------------
