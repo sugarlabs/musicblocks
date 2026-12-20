@@ -2075,11 +2075,14 @@ describe("PhraseMaker Widget", () => {
         phraseMaker._headcols = [];
         phraseMaker._labelcols = [];
         phraseMaker._blockMap = {};
+        phraseMaker._outputAsTuplet = [[3, 4]];
 
         phraseMaker.init(mockActivity);
 
         expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
         expect(phraseMaker.isInitial).toBe(false);
+        // _save reads these by column, so the last run's would give the new notes its values.
+        expect(phraseMaker._outputAsTuplet).toEqual([]);
     });
 
     test("init shows the Export button only outside beginner mode", () => {
@@ -2822,6 +2825,65 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker._tupletValueLabel.textContent).toBe("tuplet value");
             expect(phraseMaker._notesToPlay.length).toBe(3);
             expect(phraseMaker._outputAsTuplet.length).toBe(3);
+        });
+
+        test("addTuplet gives each note of an uneven tuplet its own value", () => {
+            // The Tuplet block's default: six 1/16s and a 1/4 in a 1/2, so 1/20s and a 1/5.
+            phraseMaker.addTuplet([
+                [1, 2],
+                [16, 16, 16, 16, 16, 16, 4]
+            ]);
+
+            const cells = phraseMaker._rows[0].cells;
+            const alts = Array.from(cells)
+                .slice(-7)
+                .map(cell => Number(cell.getAttribute("alt")));
+            expect(alts.map(alt => Math.round(1 / alt))).toEqual([20, 20, 20, 20, 20, 20, 5]);
+            // Not seven equal notes, so none is saved as 1 / (7 x 2).
+            expect(phraseMaker._outputAsTuplet).toEqual(Array(7).fill([1, 2]));
+        });
+
+        test("an uneven tuplet saves note values that add up to the tuplet", () => {
+            global.PhraseMakerAudio = require("../PhraseMakerAudio");
+            phraseMaker._colBlocks = Array(7).fill([0, 0]);
+            phraseMaker.activity = {
+                blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+                refreshCanvas: jest.fn(),
+                textMsg: jest.fn(),
+                logo: { synth: { inTemperament: "equal" } }
+            };
+            phraseMaker.addTuplet([
+                [1, 2],
+                [16, 16, 16, 16, 16, 16, 4]
+            ]);
+            // The cell the describe's row starts with is not a note.
+            phraseMaker._rows[0].deleteCell(0);
+            phraseMaker._save();
+
+            const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
+            const valueOf = blk => stack[blk][1][1].value;
+            const values = stack
+                .filter(([, name]) => name === "divide")
+                .map(([, , , , [, num, den]]) => [valueOf(num), Math.round(valueOf(den))]);
+            expect(values).toEqual([...Array(6).fill([1, 20]), [1, 5]]);
+            expect(values.reduce((sum, [num, den]) => sum + num / den, 0)).toBeCloseTo(1 / 2);
+        });
+
+        test("addTuplet still saves an even tuplet as n equal notes", () => {
+            // A real least common multiple: the describe's LCD stand-in is not one.
+            const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+            phraseMaker._deps.LCD = (a, b) => (a * b) / gcd(a, b);
+            phraseMaker.addTuplet([
+                [1, 4],
+                [8, 8, 8]
+            ]);
+
+            const cells = phraseMaker._rows[0].cells;
+            const alts = Array.from(cells)
+                .slice(-3)
+                .map(cell => Number(cell.getAttribute("alt")));
+            expect(alts.map(alt => Math.round(1 / alt))).toEqual([12, 12, 12]);
+            expect(phraseMaker._outputAsTuplet).toEqual(Array(3).fill([3, 4]));
         });
 
         test("addTuplet calculates bar style as solid when at the start of a measure", () => {
