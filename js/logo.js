@@ -2040,11 +2040,18 @@ class Logo {
             if (comp !== null && comp !== undefined) {
                 const compTurtle = this.turtles.getTurtle(comp);
                 compTurtle.running = false;
+                compTurtle.everyBeatActive = false;
                 if (compTurtle.interval !== undefined) {
                     if (!this._timerManager.clearInterval(compTurtle.interval)) {
                         clearInterval(compTurtle.interval);
                     }
                     compTurtle.interval = undefined;
+                }
+                if (compTurtle.everyBeatTimeout !== undefined) {
+                    if (!this._timerManager.clearTimeout(compTurtle.everyBeatTimeout)) {
+                        clearTimeout(compTurtle.everyBeatTimeout);
+                    }
+                    compTurtle.everyBeatTimeout = undefined;
                 }
             }
         }
@@ -3545,6 +3552,7 @@ class Logo {
         if (comp !== null && comp !== undefined) {
             const compTurtle = logo.turtles.getTurtle(comp);
             compTurtle.running = false;
+            compTurtle.everyBeatActive = false;
             // Null tur.interval after cancel — mirrors fix at doStopTurtles
             // (~line 1123) to prevent stale-ID no-op on next Play.
             if (compTurtle.interval !== undefined) {
@@ -3552,6 +3560,12 @@ class Logo {
                     clearInterval(compTurtle.interval);
                 }
                 compTurtle.interval = undefined;
+            }
+            if (compTurtle.everyBeatTimeout !== undefined) {
+                if (!logo._timerManager.clearTimeout(compTurtle.everyBeatTimeout)) {
+                    clearTimeout(compTurtle.everyBeatTimeout);
+                }
+                compTurtle.everyBeatTimeout = undefined;
             }
         }
         // Because flow can come from calc blocks, we are not

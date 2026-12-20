@@ -148,8 +148,8 @@ function setupMeterActions(activity) {
         };
 
         if (preserveProgress && progress >= 1) {
-            dispatchAndMarkTick();
             startSteadyInterval();
+            dispatchAndMarkTick();
             return;
         }
 
@@ -164,8 +164,8 @@ function setupMeterActions(activity) {
             companionTurtle.everyBeatTimeout = activity.logo._timerManager.setGuardedTimeout(
                 () => {
                     companionTurtle.everyBeatTimeout = undefined;
-                    dispatchAndMarkTick();
                     startSteadyInterval();
+                    dispatchAndMarkTick();
                 },
                 remainingMs,
                 guard
@@ -183,12 +183,7 @@ function setupMeterActions(activity) {
             return;
         }
         const companionTurtle = activity.turtles.ithTurtle(turOrg.companionTurtle);
-        if (
-            !companionTurtle ||
-            (companionTurtle.interval === undefined &&
-                companionTurtle.everyBeatTimeout === undefined) ||
-            !companionTurtle.everyBeatEventName
-        ) {
+        if (!companionTurtle || !companionTurtle.everyBeatActive || !companionTurtle.everyBeatEventName) {
             return;
         }
         const durationMs = _getBeatDurationMs(turOrg);
@@ -419,6 +414,8 @@ function setupMeterActions(activity) {
             // Always null tur.interval after cancellation to prevent
             // stale ID no-op on the next Play.
             _clearBeatTimers(tur);
+            tur.everyBeatActive = true;
+            tur.everyBeatEventName = eventName;
             activity.stage.dispatchEvent(eventName);
             const turOrg = activity.turtles.ithTurtle(orgTurtle);
             _scheduleBeatInterval(turOrg, tur, eventName);
