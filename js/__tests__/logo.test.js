@@ -2412,6 +2412,38 @@ describe("Logo doStopTurtles", () => {
     });
 
     describe("recursive Skip Notes dispatch", () => {
+        test("dispatches a different clamp before deferring outer skip", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const volume = Logo.constructListenerName("volume", 11, 0);
+            const signals = [outer, inner, volume];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[volume], [inner]]);
+            expect(signals).toEqual([outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[volume], [inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
+        test("preserves outer clamp signals behind recursive skip", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const volume = Logo.constructListenerName("volume", 11, 0);
+            const signals = [volume, outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner]]);
+            expect(signals).toEqual([volume, outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer], [volume]]);
+            expect(signals).toEqual([]);
+        });
+
         test("dispatches only one activation of the same skip clamp per visit", () => {
             const outer = Logo.constructListenerName("skip", 10, 0);
             const inner = Logo.constructListenerName("skip", 10, 0);
