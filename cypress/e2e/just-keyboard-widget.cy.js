@@ -76,7 +76,7 @@ describe("Just Intonation 2D Lattice Keyboard widget", () => {
         });
     });
 
-    it("opens via block execution, renders the 35-cell lattice, and supports Chord Hold 4:5:6", () => {
+    it("opens via block execution in calm Starter (3x3) mode, expands to 35-cell lattice, and supports Chord Hold 4:5:6", () => {
         openJustKeyboardWidget();
 
         justKeyboardFrame().should("be.visible");
@@ -85,8 +85,14 @@ describe("Just Intonation 2D Lattice Keyboard widget", () => {
             .should("be.visible")
             .and("contain.text", "just keyboard");
 
-        justKeyboardFrame().find(".just-lattice-cell").should("have.length", 35);
+        justKeyboardFrame()
+            .find("#justLatticeContainer")
+            .should("have.class", "just-lattice-simple");
+        justKeyboardFrame().find(".just-lattice-cell").should("have.length", 9);
         justKeyboardFrame().find('.just-lattice-cell-root[data-cell-key="0,0,0"]').should("exist");
+
+        justKeyboardFrame().find("#justLatticeModeFullBtn").click({ scrollBehavior: false });
+        justKeyboardFrame().find(".just-lattice-cell").should("have.length", 35);
 
         // Latch a pure major triad: 1/1 (C) + 5/4 (E-) + 3/2 (G)
         justKeyboardFrame().find("#justLatticeLatchBtn").click({ scrollBehavior: false });
@@ -116,6 +122,8 @@ describe("Just Intonation 2D Lattice Keyboard widget", () => {
 
     it("highlights Wolf vs Pure Fifth & 7-limit presets, supports Dark Mode, exports blocks, and closes cleanly", () => {
         openJustKeyboardWidget();
+
+        justKeyboardFrame().find("#justLatticeModeFullBtn").click({ scrollBehavior: false });
 
         // Highlight Wolf vs Pure Fifth comparison in Dark Mode
         justKeyboardFrame()

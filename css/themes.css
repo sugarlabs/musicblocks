@@ -1906,6 +1906,43 @@ table.black > tbody > tr > td.spacer {
     user-select: none;
 }
 
+.just-lattice-widget.just-lattice-simple {
+    min-width: 360px;
+    gap: 8px;
+}
+
+.just-lattice-simple .just-lattice-advanced,
+.just-lattice-simple .just-lattice-legend,
+.just-lattice-simple .just-lattice-cell-cents {
+    display: none;
+}
+
+.just-lattice-simple .just-lattice-row {
+    grid-template-columns: repeat(3, minmax(96px, 1fr));
+    gap: 8px;
+}
+
+.just-lattice-simple .just-lattice-cell {
+    min-height: 58px;
+    padding: 6px 4px;
+    gap: 3px;
+}
+
+.just-lattice-mode-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    gap: 2px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--radius-sm, 4px);
+    background-color: var(--color-bg-primary);
+}
+
+.just-lattice-mode-btn {
+    border-color: transparent;
+    padding: 4px 9px;
+}
+
 .just-lattice-controls,
 .just-lattice-actions {
     display: flex;

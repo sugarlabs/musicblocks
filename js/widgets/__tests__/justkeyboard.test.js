@@ -68,8 +68,8 @@ describe("JustKeyboardWidget", () => {
         jest.useRealTimers();
     });
 
-    test("initializes ARIA grid lattice, roving tabindex, and center 1/1 root cell", () => {
-        new JustKeyboardWidget(activity);
+    test("opens in calm Starter (3x3) mode by default and expands to Full Lattice (7x5)", () => {
+        const widget = new JustKeyboardWidget(activity);
 
         expect(window.widgetWindows.windowFor).toHaveBeenCalledWith(
             expect.any(JustKeyboardWidget),
@@ -78,11 +78,14 @@ describe("JustKeyboardWidget", () => {
             true
         );
 
+        const root = body.querySelector("#justLatticeContainer");
+        expect(root.classList.contains("just-lattice-simple")).toBe(true);
+
         const grid = body.querySelector("#justLatticeGrid");
         expect(grid.getAttribute("role")).toBe("grid");
 
-        const cells = body.querySelectorAll(".just-lattice-cell");
-        expect(cells).toHaveLength(35);
+        let cells = body.querySelectorAll(".just-lattice-cell");
+        expect(cells).toHaveLength(9);
 
         const focusable = Array.from(cells).filter(el => el.getAttribute("tabindex") === "0");
         expect(focusable).toHaveLength(1);
@@ -91,10 +94,23 @@ describe("JustKeyboardWidget", () => {
         const rootCell = body.querySelector(".just-lattice-cell-root");
         expect(rootCell).not.toBeNull();
         expect(rootCell.textContent).toContain("1/1");
+
+        body.querySelector("#justLatticeModeFullBtn").click();
+        expect(widget.advancedMode).toBe(true);
+        expect(root.classList.contains("just-lattice-simple")).toBe(false);
+        cells = body.querySelectorAll(".just-lattice-cell");
+        expect(cells).toHaveLength(35);
+
+        body.querySelector("#justLatticeModeStarterBtn").click();
+        expect(widget.advancedMode).toBe(false);
+        expect(body.querySelectorAll(".just-lattice-cell")).toHaveLength(9);
+
+        body.querySelector("#justLatticeQuickTriadBtn").click();
+        expect(widget.activePreset).toBe("major-triad");
     });
 
     test("supports 2D arrow-key spatial navigation and leaves boundary arrows unhandled", () => {
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         const startCell = body.querySelector('.just-lattice-cell[data-cell-key="0,0,0"]');
         const focusSpy = jest.fn();
         body.querySelectorAll(".just-lattice-cell").forEach(btn => {
@@ -151,7 +167,7 @@ describe("JustKeyboardWidget", () => {
     });
 
     test("switches root, base Hz, octave, 7-limit layer, and harmony presets", async () => {
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
 
         const rootSelect = body.querySelector("#justLatticeRootSelect");
         rootSelect.value = "A";
@@ -179,7 +195,7 @@ describe("JustKeyboardWidget", () => {
             }
         };
 
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         body.querySelector("#justLatticeRecordBtn").click();
 
         const thirdCell = body.querySelector('.just-lattice-cell[data-cell-key="0,1,0"]');
@@ -208,7 +224,7 @@ describe("JustKeyboardWidget", () => {
 
     test("labels a lattice started from a hertz value with the nearest root", () => {
         activity.logo._pendingJustBaseFreq = 440;
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         expect(widget.baseFreq).toBe(440);
         expect(widget.rootName).toBe("A");
     });
@@ -223,7 +239,7 @@ describe("JustKeyboardWidget", () => {
             singer: { keySignature: "G major" }
         }));
 
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         expect(widget.rootName).toBe("G");
         expect(widget.baseFreq).toBeCloseTo(391.9954, 2);
 
@@ -258,7 +274,7 @@ describe("JustKeyboardWidget", () => {
     test("handles window/visibility/Escape listeners, root overrides, and syncFromTurtle", async () => {
         activity.logo._pendingJustBaseFreq = 440;
         activity.logo._pendingJustRoot = "F#";
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         activity.logo.justKeyboard = widget;
         expect(widget.rootName).toBe("F#");
         expect(widget.baseFreq).toBe(440);
@@ -327,7 +343,7 @@ describe("JustKeyboardWidget", () => {
         };
         activity.turtles.ithTurtle = jest.fn(() => null);
         activity.logo.synth.startingPitch = 440;
-        const widget = new JustKeyboardWidget(activity);
+        const widget = new JustKeyboardWidget(activity, { advancedMode: true });
         expect(widget.baseFreq).toBe(440);
 
         // Frequency input valid + invalid
