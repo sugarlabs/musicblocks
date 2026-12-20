@@ -364,7 +364,8 @@ class Singer {
         this.noteHertz = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
-        this.delayedNotes = [];
+        // Whole notes played so far inside each open note, by nesting depth.
+        this.nestedNoteTime = [];
         this.noteGroupTiming = null;
         this.lastNotePlayed = null;
         this.lastNoteTransposition = 0;
@@ -558,7 +559,7 @@ class Singer {
         this.noteHertz = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
-        this.delayedNotes = [];
+        this.nestedNoteTime = [];
         this.inNoteBlock = [];
         this.multipleVoices = false;
     }
@@ -1002,6 +1003,7 @@ class Singer {
         const savePrevTurtleTime = tur.singer.previousTurtleTime;
         const saveTurtleTime = tur.singer.turtleTime;
         const saveNoteGroupTiming = tur.singer.noteGroupTiming;
+        const saveNestedNoteTime = [...tur.singer.nestedNoteTime];
 
         const saveLastNotePlayed = tur.singer.lastNotePlayed;
         const savePrevNotePlayed = tur.singer.previousNotePlayed;
@@ -1067,6 +1069,7 @@ class Singer {
         tur.singer.previousTurtleTime = savePrevTurtleTime;
         tur.singer.turtleTime = saveTurtleTime;
         tur.singer.noteGroupTiming = saveNoteGroupTiming;
+        tur.singer.nestedNoteTime = saveNestedNoteTime;
 
         tur.singer.lastNotePlayed = saveLastNotePlayed;
         tur.singer.previousNotePlayed = savePrevNotePlayed;
@@ -2694,6 +2697,9 @@ class Singer {
                         tieDelay = 0;
 
                         const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                        const nested = tur.singer.nestedNoteTime;
+                        const innerDepth = tur.singer.inNoteBlock.length - 1;
+                        const innerTime = nested[innerDepth] ?? 0;
                         Singer.processNote(
                             activity,
                             tur.singer.tieNoteExtras[7], // rawDurationValue
@@ -2703,6 +2709,9 @@ class Singer {
                             undefined,
                             pendingBpmFactor
                         );
+                        // It was played inside the current note, but it comes before it.
+                        nested[innerDepth - 1] =
+                            (nested[innerDepth - 1] ?? 0) + nested[innerDepth] - innerTime;
 
                         tur.singer.inNoteBlock.pop();
 
@@ -2890,6 +2899,12 @@ class Singer {
                 tur.singer.noteGroupTiming.audioStart === null
                     ? 0
                     : Math.max(tur.singer.noteGroupTiming.audioStart - Tone.now(), 0);
+            // A note inside other notes starts after the ones played before it at each depth.
+            const depth = tur.singer.inNoteBlock.length - 1;
+            const nestedNoteTime = tur.singer.nestedNoteTime;
+            const nestedStart = nestedNoteTime
+                .slice(0, depth + 1)
+                .reduce((sum, time) => sum + time, 0);
             // For the outermost note (when nesting), calculate the time for the next note
             if (duration > 0) {
                 tur.singer.previousTurtleTime = tur.singer.turtleTime;
@@ -2901,28 +2916,17 @@ class Singer {
                 } else {
                     // Notes within Notes need to be played in the "future".
                     noteInNote = true;
-                    const delayedNotes = tur.singer.delayedNotes;
-                    const starts = new Map([[rootNote, 0]]);
-                    const siblingDurations = new Map();
-                    for (const [note, value, parent = rootNote] of delayedNotes) {
-                        const start =
-                            (starts.get(parent) ?? 0) + (siblingDurations.get(parent) ?? 0);
-                        starts.set(note, start);
-                        siblingDurations.set(parent, (siblingDurations.get(parent) ?? 0) + value);
-                        if (note === blk) {
-                            future += bpmFactor * start;
-                            break;
-                        }
-                    }
+                    future += bpmFactor * nestedStart;
                 }
             }
-            // Clear the delayed-notes list once the outermost note in this group has
-            // finished, regardless of its own duration. The first note of a Tie pair
-            // has duration 0 (its time is deferred to the second tied note), but any
-            // nested notes it contained may still have pushed onto delayedNotes, and
-            // those entries must not leak into the next, unrelated note group.
-            if (tur.singer.inNoteBlock.length === 1) {
-                tur.singer.delayedNotes = [];
+            if (depth > 0) {
+                // The first note of a Tie adds nothing here: its time is in the second one.
+                nestedNoteTime.length = depth + 1;
+                nestedNoteTime[depth] =
+                    (nestedNoteTime[depth] ?? 0) + (duration > 0 ? 1 / duration : 0);
+            } else {
+                // The outermost note in this group has finished, whatever its own duration.
+                tur.singer.nestedNoteTime = [];
                 tur.singer.noteGroupTiming = null;
             }
             let forceSilence = false;
