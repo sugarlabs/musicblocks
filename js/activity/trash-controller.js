@@ -106,6 +106,7 @@ class TrashController {
             const blk = activity.blocks.dragGroup[b];
             const block = activity.blocks.blockList[blk];
             block.trash = false;
+            block.resumePendingArtwork?.();
 
             const savedPos = activity.blocks.trashPositions && activity.blocks.trashPositions[blk];
             if (

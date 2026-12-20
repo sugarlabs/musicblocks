@@ -110,6 +110,24 @@ describe("ProjectStorage", () => {
     });
 
     describe("save()", () => {
+        it("persists the first caller's data when a later queued edit fails", async () => {
+            storage.data = { Projects: { p: { ProjectData: "old" } } };
+            const write = mockLocalforage.setItem.getMockImplementation();
+            let primaryWrites = 0;
+            mockLocalforage.setItem.mockImplementation(async (key, value) => {
+                if (key === storage.LocalStorageKey && ++primaryWrites === 2) {
+                    throw new Error("quota");
+                }
+                return write(key, value);
+            });
+            const first = storage.saveLocally("A", undefined, "p");
+            const second = storage.saveLocally("B", undefined, "p");
+            await first;
+            await expect(second).rejects.toThrow("quota");
+            expect((await storage.get(storage.LocalStorageKey)).Projects.p.ProjectData).toBe("A");
+            expect(storage.data.Projects.p.ProjectData).toBe("B");
+        });
+
         it("should save data under the primary key", async () => {
             storage.data = { Projects: {}, LikedProjects: {} };
             await storage.save();

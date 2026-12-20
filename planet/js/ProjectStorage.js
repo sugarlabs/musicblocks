@@ -481,7 +481,10 @@ class ProjectStorage {
     // Ancillary Functions
 
     async set(key, obj) {
-        const jsonobj = JSON.stringify(obj);
+        return this._setSerialized(key, JSON.stringify(obj));
+    }
+
+    async _setSerialized(key, jsonobj) {
         await this.LocalStorage.setItem(key, jsonobj);
         const savedjsonobj = await this.LocalStorage.getItem(key);
 
@@ -505,6 +508,8 @@ class ProjectStorage {
     }
 
     async save() {
+        // Capture before waiting on the queue: later edits mutate the same project object.
+        const snapshot = JSON.stringify(this.data);
         const run = this._saveQueue.then(async () => {
             this._saveInProgress = true;
             try {
@@ -514,7 +519,7 @@ class ProjectStorage {
                     await this.set(this.BackupStorageKey, existing);
                 }
 
-                await this.set(this.LocalStorageKey, this.data);
+                await this._setSerialized(this.LocalStorageKey, snapshot);
                 this.TimeLastSaved = Date.now();
             } finally {
                 this._saveInProgress = false;

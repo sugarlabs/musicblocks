@@ -1208,7 +1208,29 @@ class Block {
         }
     }
 
+    _initializeArtwork() {
+        this._loadEventHandlers();
+        if (this.image !== null) this._addImage();
+        this._finishImageLoad();
+    }
+
+    resumePendingArtwork() {
+        if (this.trash || !this._pendingArtwork) return;
+        const pending = this._pendingArtwork;
+        this._pendingArtwork = null;
+        if (this._loadAttempt?.abandoned) return;
+        this.postProcess = pending.callback;
+        this.postProcessArg = pending.arg;
+        this._initializeArtwork();
+    }
+
     _discardPendingArtwork() {
+        if (this._loadAttempt?.abandoned) {
+            this._pendingArtwork = null;
+        } else if (this.trash && !this._pendingArtwork) {
+            this._pendingArtwork = { callback: this.postProcess, arg: this.postProcessArg };
+            this._artworkDetachedFromLoad = true;
+        }
         this.postProcess = null;
         // Trashing a pending block must still release its slot in the active batch.
         if (
@@ -1270,12 +1292,7 @@ class Block {
                     return;
                 }
                 if (firstTime) {
-                    that._loadEventHandlers();
-                    if (that.image !== null) {
-                        that._addImage();
-                    }
-
-                    that._finishImageLoad();
+                    that._initializeArtwork();
                 } else {
                     if (that.isCollapsible()) {
                         that._ensureDecorationOnTop();
@@ -1713,7 +1730,8 @@ class Block {
             return;
         }
         const ownsLoad =
-            !this.blocks._loadAttempt || this._loadAttempt === this.blocks._loadAttempt;
+            !this._artworkDetachedFromLoad &&
+            (!this.blocks._loadAttempt || this._loadAttempt === this.blocks._loadAttempt);
         this.loadComplete = true;
         try {
             if (this.postProcess !== null) {

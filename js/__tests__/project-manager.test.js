@@ -775,9 +775,43 @@ describe("_loadStart", () => {
             expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(deferredError, {
                 operation: "loadSessionData"
             });
-            expect(activity.justLoadStart).toHaveBeenCalled();
+            if (event === "loadFinalizationFailed") {
+                expect(activity.storage.removeItem).not.toHaveBeenCalled();
+                expect(activity.justLoadStart).not.toHaveBeenCalled();
+                expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+            } else {
+                expect(activity.justLoadStart).toHaveBeenCalled();
+            }
         }
     );
+
+    it("keeps the newest IndexedDB session after a palette finalization error", async () => {
+        const sessionStorageManager = {
+            loadSession: jest
+                .fn()
+                .mockResolvedValue({ data: '[[0,"start",0,0,[null]]]', timestamp: 10 }),
+            deleteSession: jest.fn()
+        };
+        const activity = makeActivity({
+            sessionStorageManager,
+            storage: { currentProject: "Test", SESSIONTest: '[["older"]]', removeItem: jest.fn() }
+        });
+        activity.blocks.beginReplacement = jest.fn();
+        activity.blocks.loadNewBlocks = jest.fn(() => 7);
+        await new ProjectManager(activity)._loadStart(activity);
+        expect(activity.blocks.beginReplacement).toHaveBeenCalledTimes(1);
+        global.pubsub.emit("loadFinalizationFailed", { token: 7, error: new Error("palette") });
+        global.pubsub.emit("loadFailed", { token: 7, error: new Error("late") });
+        await Promise.resolve();
+        expect(sessionStorageManager.deleteSession).not.toHaveBeenCalled();
+        expect(activity.storage.removeItem).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([[0, "start", 0, 0, [null]]]);
+        expect(activity.justLoadStart).not.toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("did not finish loading")
+        );
+    });
 
     it("watches its own request's token, not whatever load is active, when queued behind another (issue #8855)", async () => {
         // Reproduces the race a reviewer flagged: loadNewBlocks() queues
@@ -3647,7 +3681,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         await jest.advanceTimersByTimeAsync(0);
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot load project from the file. Please check the file type."
+            "The previous project failed to load. Please open the selected file again."
         );
 
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
@@ -3954,9 +3988,14 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(listeners.trashsignal).toBe(firstTrashListener);
     });
 
-    it.each([true, false])(
-        "requires explicit consent to discard an abandoned workspace (%s)",
-        async consent => {
+    it.each([
+        [true, false],
+        [false, false],
+        [true, true],
+        [false, true]
+    ])(
+        "requires consent (%s) to discard an abandoned workspace after waiting (%s)",
+        async (consent, waiting) => {
             origFileReader = global.FileReader;
             global.FileReader = class {
                 readAsText() {
@@ -3967,6 +4006,11 @@ describe("_setupFileHandlers inner callbacks", () => {
             const confirm = jest.spyOn(window, "confirm").mockReturnValue(consent);
             const activity = makeActivity({ saveLocally: jest.fn() });
             activity.blocks.hasAbandonedBlocks = () => true;
+            activity.blocks.isLoading = jest
+                .fn()
+                .mockReturnValueOnce(waiting)
+                .mockReturnValue(false);
+            activity.blocks.runAfterLoad = (_, fail) => fail(new Error("previous load failed"));
             const handlers = captureHandlers(activity);
             new ProjectManager(activity)._setupFileHandlers();
             activity.fileChooser.files = [{ name: "recovered.tb" }];

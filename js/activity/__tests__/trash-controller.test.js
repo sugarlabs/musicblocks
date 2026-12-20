@@ -233,6 +233,7 @@ describe("TrashController.restoreTrashById", () => {
         const activity = makeActivity();
         const block = makeBlock();
         block.container.bitmapCache = null;
+        block.resumePendingArtwork = jest.fn(() => expect(block.trash).toBe(false));
         activity.blocks.blockList.blk1 = block;
         activity.blocks.trashStacks = ["blk1"];
         activity.blocks.blockArt.blk1 = undefined;
@@ -240,6 +241,7 @@ describe("TrashController.restoreTrashById", () => {
 
         controller.restoreTrashById("blk1");
 
+        expect(block.resumePendingArtwork).toHaveBeenCalledTimes(1);
         expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
         expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40);
     });

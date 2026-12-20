@@ -620,6 +620,7 @@ class ProjectManager {
                 return null;
             }
             window.loadedSession = data;
+            that.blocks.beginReplacement?.();
             return that.blocks.loadNewBlocks(parsed);
         };
 
@@ -678,7 +679,21 @@ class ProjectManager {
             const stopWatching = () => {
                 pubsub.off("finishedLoading", onSucceeded);
                 pubsub.off("loadFailed", onFailed);
-                pubsub.off("loadFinalizationFailed", onFailed);
+                pubsub.off("loadFinalizationFailed", onFinalizationFailed);
+            };
+            // Editor finalization can fail even when the saved session is valid.
+            const onFinalizationFailed = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
+                pubsub.off("finishedLoading", __afterLoad);
+                ErrorHandler.recoverable(payload?.error || new Error("loadNewBlocks failed"), {
+                    operation: "loadSessionData"
+                });
+                that.errorMsg(
+                    _(
+                        "This project did not finish loading. Restore another version or open a saved project before saving."
+                    )
+                );
             };
             const onFailed = payload => {
                 if (!belongsToThisLoad(payload)) return;
@@ -694,7 +709,7 @@ class ProjectManager {
             };
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);
-            pubsub.on("loadFinalizationFailed", onFailed);
+            pubsub.on("loadFinalizationFailed", onFinalizationFailed);
         };
 
         // Runs the delete-and-fallback recovery for a failed session load,
@@ -1567,9 +1582,22 @@ class ProjectManager {
                 throw new Error("The file does not contain a Music Blocks project.");
             }
             if (that.blocks.isLoading()) {
-                await new Promise((resolve, reject) => {
-                    that.blocks.runAfterLoad(resolve, reject);
+                const finished = await new Promise(resolve => {
+                    that.blocks.runAfterLoad(
+                        () => resolve(true),
+                        () => resolve(false)
+                    );
                 });
+                // The failed load may have started a queued successor. Never replace it mid-load.
+                if (!finished && (that.blocks.isLoading() || !that.blocks.hasAbandonedBlocks?.())) {
+                    that.errorMsg(
+                        _(
+                            "The previous project failed to load. Please open the selected file again."
+                        )
+                    );
+                    finishLoading();
+                    return;
+                }
             }
 
             const recovering = that.blocks.hasAbandonedBlocks?.();

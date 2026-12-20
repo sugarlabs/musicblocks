@@ -735,6 +735,34 @@ describe("Block Foundation", () => {
                 }
             );
 
+            it.each(["palette", "batch", "abandoned"])("defers %s artwork until restore", kind => {
+                const block = new Block({ ...mockProtoBlock, name: "nameddo" }, mockBlocks);
+                block.blocks = { ...mockBlocks, cleanupAfterLoad: jest.fn() };
+                if (kind !== "palette") {
+                    block._loadAttempt = block.blocks._loadAttempt = { abandoned: false };
+                }
+                block.trash = true;
+                block._loadEventHandlers = jest.fn();
+                block._finishImageLoad = () => block._finalizeBlockPostProcess();
+                block.postProcess = () => {
+                    block.privateData = "chorus";
+                };
+                block._discardPendingArtwork();
+                block.resumePendingArtwork();
+                expect(block._loadEventHandlers).not.toHaveBeenCalled();
+                if (kind === "abandoned") block._loadAttempt.abandoned = true;
+                block.trash = false;
+                block.resumePendingArtwork();
+                block.resumePendingArtwork();
+                expect(block._loadEventHandlers).toHaveBeenCalledTimes(
+                    kind === "abandoned" ? 0 : 1
+                );
+                expect(block.privateData).toBe(kind === "abandoned" ? null : "chorus");
+                expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(
+                    kind === "palette" ? 0 : 1
+                );
+            });
+
             it("does not count palette artwork toward a live restore", () => {
                 const block = new Block({ ...mockProtoBlock, name: "nameddo" }, mockBlocks);
                 block.blocks._loadAttempt = { abandoned: false };
