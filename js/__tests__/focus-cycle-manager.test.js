@@ -757,6 +757,7 @@ describe("FocusCycleManager module", () => {
 
             const manager = new FocusCycleManager();
             manager.init();
+            manager._keyboardMode = true;
             input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 
             expect(focusSpy).not.toHaveBeenCalled();
