@@ -1430,6 +1430,10 @@ function getNote(
             transpositionFloor = solfegeNote[2];
         }
 
+        if (octaveLength === 31 && !numericPitchInput && note === "C" + FLAT) {
+            octave -= 1;
+        }
+
         if (transpositionFloor && transpositionFloor !== 0) {
             let deltaOctave, deltaNote;
             if (transpositionFloor < 0) {
@@ -1468,7 +1472,7 @@ function getNote(
             }
         }
 
-        if (numericPitchInput && note === "C" + FLAT) {
+        if (note === "C" + FLAT && (numericPitchInput || octaveLength === 31)) {
             octave += 1;
         }
 

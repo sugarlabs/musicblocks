@@ -1956,6 +1956,47 @@ describe("numberToPitchSharp", () => {
             0
         ]);
     });
+    it("keeps C-flat in the correct octave when named notes and solfege are transposed in 31-EDO", () => {
+        const pentatonicSteps = getModePattern("minor pentatonic", 31);
+        const namedSequence = [["D" + FLAT, 4]];
+        for (const step of pentatonicSteps) {
+            const [note, octave] = namedSequence[namedSequence.length - 1];
+            namedSequence.push(
+                getNote(
+                    note,
+                    octave,
+                    step,
+                    "D" + FLAT + " minor pentatonic",
+                    false,
+                    undefined,
+                    undefined,
+                    "equal31",
+                    true
+                )
+            );
+        }
+        expect(namedSequence).toEqual([
+            ["D" + FLAT, 4],
+            ["F" + FLAT, 4, 0],
+            ["G" + FLAT, 4, 0],
+            ["A" + FLAT, 4, 0],
+            ["C" + FLAT, 5, 0],
+            ["D" + FLAT, 5, 0]
+        ]);
+        expect(
+            getNote("C" + FLAT, 4, 0, "C major", false, undefined, undefined, "equal31")
+        ).toEqual(["C" + FLAT, 4, 0]);
+        expect(
+            getNote("C", 4, -1, "C major", false, undefined, undefined, "equal31", true).slice(0, 2)
+        ).toEqual(["C" + FLAT, 4]);
+
+        expect(getNote("ti", 4, 2, "C major", true, undefined, undefined, "equal31", true)).toEqual(
+            ["C" + FLAT, 5, 0]
+        );
+        expect(
+            getNote("do", 4, -1, "C major", true, undefined, undefined, "equal31", true).slice(0, 2)
+        ).toEqual(["C" + FLAT, 4]);
+    });
 });
 
 describe("getNumber", () => {
