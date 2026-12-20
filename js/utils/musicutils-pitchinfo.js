@@ -248,7 +248,14 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         }
         const written = name => name.charAt(0) + name.slice(1).replace(/#/g, SHARP);
         const labels = t.noteLabels.map(written);
-        const index = labels.indexOf(playedPitch);
+        let index = labels.indexOf(playedPitch);
+        let tableOctave = Number(octave);
+        if (index === -1 && labels.length === 12) {
+            // Tables with only sharps play B♭ as A♯, and C♭ as the B of the octave below.
+            const pitchClass = _notePitchClass(playedPitch);
+            index = labels.findIndex(label => _notePitchClass(label) === pitchClass);
+            tableOctave += { ["C" + FLAT]: -1, ["B" + SHARP]: 1 }[playedPitch] ?? 0;
+        }
         if (index === -1) {
             return null;
         }
@@ -258,6 +265,7 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         return {
             steps: labels.length,
             index,
+            octave: tableOctave,
             c: Math.max(labels.indexOf("C"), 0),
             start: Math.max(labels.indexOf(written(startName).replace(/b/g, FLAT)), 0),
             startOctave: startOctave ? Number(startOctave[1]) : 4
@@ -375,12 +383,12 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                 // The number Pitch Number plays this note at, so that the two agree: C4 is
                 // 0 with the default offset. _calculate_pitch_number counts C4 as 60, which
                 // made it 21 here.
-                if (!/^[A-G]/.test(pitch)) {
+                if (!isCustomTemperament(temperament) && !/^[A-G][♯♭]*$/.test(pitch)) {
                     return INVALIDPITCH;
                 }
                 if (table) {
                     return (
-                        (Number(octave) - table.startOctave) * table.steps +
+                        (table.octave - table.startOctave) * table.steps +
                         ((((table.index - table.start) % table.steps) + table.steps) % table.steps)
                     );
                 }

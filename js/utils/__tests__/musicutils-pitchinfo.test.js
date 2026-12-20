@@ -342,8 +342,18 @@ describe("musicutils-pitchinfo", () => {
             expect(converter("equal19", "pitch number", "C𝄫4") - c4).toBe(-2);
         });
 
-        it("has no pitch number for text that isn't a note", () => {
-            expect(converter("equal", "pitch number", "H4")).toBe(INVALIDPITCH);
+        it.each(["H4", "Cat4"])("has no pitch number for %s, which isn't a note", text => {
+            expect(converter("equal", "pitch number", text)).toBe(INVALIDPITCH);
+        });
+
+        it.each([
+            ["B♭4", "A♯4"],
+            ["C♭4", "B3"],
+            ["B♯3", "C4"],
+            ["F♭4", "E4"]
+        ])("gives %s the number of %s, which sounds the same in just intonation", (a, b) => {
+            const number = note => converter("just intonation", "pitch number", note, "G4");
+            expect(number(a)).toBe(number(b));
         });
 
         it("counts along the note table of quarter-comma meantone", () => {
