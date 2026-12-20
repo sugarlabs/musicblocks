@@ -1533,12 +1533,29 @@ describe("Test 12: Tempo", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it("preserves the third-rest boundary after a backup over recurring thirds", async () => {
+        const rest = "<note><rest/><duration>0.3333333333333333</duration></note>";
+        const xml = scorePartwise(
+            rest.repeat(26) +
+                '<backup><duration>8</duration></backup><sound tempo="90"/>' +
+                rest.repeat(3),
+            "<divisions>1</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempo[4][0]).toBe(notes[1][4][3]);
+        expect(notes[2][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     const hugeDivisions = `1${"0".repeat(308)}`;
     it.each([
         ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],
         ["a fractional cursor", "5", "<duration>0.3</duration>", 26, "7.5", 1],
         ["an integer offset from a fractional cursor", "5", "<duration>0.1</duration>", 81, "8", 1],
         ["round-off in the beat cursor", "5", "<duration>0.1</duration>", 41, "4", 1],
+        ["a recurring third", "1", "<duration>0.3333333333333333</duration>", 26, "8", 2],
         ["cursor overflow", hugeDivisions, "<type>quarter</type>", 4, hugeDivisions, 3]
     ])(
         "places a negative offset at the correct rest despite %s",
