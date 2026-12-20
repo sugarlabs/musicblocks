@@ -572,6 +572,13 @@ describe("Palettes Class", () => {
             expect(palettes.getPluginMacroExpansion("zero", 0, 0)).toBeNull();
             expect(palettes.getPluginMacroExpansion("empty", 0, 0)).toBeNull();
         });
+
+        test("returns null when the first block has no connections array", () => {
+            palettes.pluginMacros = { noBlock: [[]], noConns: [[0]] };
+
+            expect(palettes.getPluginMacroExpansion("noBlock", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("noConns", 0, 0)).toBeNull();
+        });
     });
 
     describe("countProtoBlocks method", () => {
@@ -1662,6 +1669,31 @@ describe("Palettes Class", () => {
             expect(fromPalette).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
             expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
+        });
+
+        test("makeBlockFromSearch skips the callback for a rejected plugin macro", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box", defaults: ["box1"] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            const callback = jest.fn();
+
+            for (const bad of [0, [], [[]], [[0]]]) {
+                palettes.pluginMacros = { box1: bad };
+                expect(() => palette.makeBlockFromSearch(protoblk, "box1", callback)).not.toThrow();
+            }
+
+            expect(callback).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
 
         test("hideMenu removes outside click listener", () => {

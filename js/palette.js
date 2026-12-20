@@ -1185,9 +1185,10 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        // A macro is a non-empty block list; reject anything else (undefined,
-        // null, 0, ...) so the caller never loads invalid data.
-        if (!Array.isArray(obj) || !Array.isArray(obj[0])) {
+        // A macro is a non-empty block list whose first block has a connections
+        // array; reject anything else (undefined, null, 0, [[]], [[0]], ...) so
+        // the caller never loads invalid data.
+        if (!Array.isArray(obj) || !Array.isArray(obj[0]) || !Array.isArray(obj[0][4])) {
             return null;
         }
 
@@ -2465,7 +2466,10 @@ class Palette {
             ) &&
             blkname in this.palettes.pluginMacros
         ) {
-            this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100);
+            if (this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100) === false) {
+                // The plugin macro was rejected, so no block exists at lastBlock.
+                return null;
+            }
             callback(lastBlock);
             return lastBlock;
         } else {
@@ -2651,8 +2655,8 @@ class Palette {
                             // The plugin macro data was rejected. Stop here: falling
                             // through reaches _makeBlockFromPalette, which sees the
                             // name in pluginMacros and calls back into this method,
-                            // forever.
-                            return;
+                            // forever. Report the rejection to the caller.
+                            return false;
                         }
                     }
                 }
