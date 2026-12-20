@@ -2203,6 +2203,9 @@ class Activity {
 
             if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
                 this.palettes.clearCustomBoxPrototypes();
+                if (typeof this.hideSearchWidget === "function") {
+                    this.hideSearchWidget();
+                }
             }
 
             if (addStartBlock) {

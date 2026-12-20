@@ -3074,6 +3074,16 @@ describe("Palettes Class", () => {
                 staticLabels: ["score"]
             };
             const numericNamedbox = { name: "namedbox", defaults: [0], staticLabels: [0] };
+            const emptyStorein2 = {
+                name: "storein2",
+                defaults: [""],
+                staticLabels: [""]
+            };
+            const emptyNamedbox = {
+                name: "namedbox",
+                defaults: [""],
+                staticLabels: [""]
+            };
 
             boxesPalette.protoList = [
                 builtInBox,
@@ -3081,7 +3091,9 @@ describe("Palettes Class", () => {
                 builtInStorein2,
                 customStorein2,
                 customNamedbox,
-                numericNamedbox
+                numericNamedbox,
+                emptyStorein2,
+                emptyNamedbox
             ];
             boxesPalette.model.blocks = [
                 { blkname: "namedbox", modname: "namedbox", label: "box" },
@@ -3089,7 +3101,19 @@ describe("Palettes Class", () => {
                 { blkname: "storein2", modname: "store in2 store in box", label: "store in box" },
                 { blkname: "storein2", modname: "store in2 score", label: "store in score" },
                 { blkname: "namedbox", modname: "score", label: "score" },
-                { blkname: "namedbox", modname: 0, label: "0" }
+                { blkname: "namedbox", modname: 0, label: "0" },
+                {
+                    blkname: "storein2",
+                    modname: "store in2 ",
+                    label: "store in ",
+                    protoblock: emptyStorein2
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "",
+                    label: "",
+                    protoblock: emptyNamedbox
+                }
             ];
             mockActivity.blocks.protoBlockDict = {
                 namedbox: builtInBox,
@@ -3097,7 +3121,9 @@ describe("Palettes Class", () => {
                 storein2: builtInStorein2,
                 yourStorein2_score: customStorein2,
                 myBox_score: customNamedbox,
-                myBox_0: numericNamedbox
+                myBox_0: numericNamedbox,
+                yourStorein2_: emptyStorein2,
+                myBox_: emptyNamedbox
             };
             palettes.activePalette = "boxes";
 

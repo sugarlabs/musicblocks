@@ -1022,7 +1022,9 @@ describe("Activity Toolbar Integration", () => {
 
         test("sendAllToTrash clears custom box prototypes on palettes", () => {
             const clearCustomBoxPrototypes = jest.fn();
+            const hideSearchWidget = jest.fn();
             activity.palettes = { dict: {}, clearCustomBoxPrototypes };
+            activity.hideSearchWidget = hideSearchWidget;
             activity.blocks = {
                 palettes: activity.palettes,
                 blockList: [],
@@ -1043,6 +1045,7 @@ describe("Activity Toolbar Integration", () => {
             activity.sendAllToTrash(false, true, false);
 
             expect(clearCustomBoxPrototypes).toHaveBeenCalledTimes(1);
+            expect(hideSearchWidget).toHaveBeenCalledTimes(1);
         });
 
         test("clearCache skips empty and trashed slots in blockList", () => {
