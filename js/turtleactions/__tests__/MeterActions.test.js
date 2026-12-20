@@ -18,6 +18,7 @@
  */
 
 const setupMeterActions = require("../MeterActions");
+const ManagedTimer = require("../../utils/ManagedTimer");
 const { getMeasurePosition, getMeterAnchor } = require("../../utils/musicutils-rhythm");
 
 describe("setupMeterActions", () => {
@@ -759,6 +760,59 @@ describe("setupMeterActions", () => {
             4000,
             expect.any(Function)
         );
+    });
+
+    describe("on every beat do after a tempo or meter change", () => {
+        let companion;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            targetTurtle.companionTurtle = 1;
+            targetTurtle.singer.noteValuePerBeat = 4;
+            Singer.masterBPM = 120;
+            companion = { id: 1, singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockImplementation(id => [targetTurtle, companion][id]);
+            activity.logo._timerManager = new ManagedTimer();
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            activity.stage.dispatchEvent.mockClear();
+        });
+
+        afterEach(() => jest.useRealTimers());
+
+        // The times of the beats in the next `ms`, counted from now.
+        const beatsIn = ms => {
+            const start = Date.now();
+            const times = [];
+            activity.stage.dispatchEvent.mockImplementation(() => times.push(Date.now() - start));
+            jest.advanceTimersByTime(ms);
+            return times;
+        };
+
+        it.each([
+            ["a turtle's tempo", () => targetTurtle.singer.bpm.push(240)],
+            ["the master tempo", () => (Singer.masterBPM = 240)],
+            ["the beat value", () => (targetTurtle.singer.noteValuePerBeat = 8)]
+        ])("follows %s from where the beat is", (_name, change) => {
+            expect(beatsIn(1100)).toEqual([500, 1000]);
+            change();
+            Singer.MeterActions.updateBeats(0);
+            // 400 of 500 ms were left, so 200 of 250 ms are.
+            expect(beatsIn(800)).toEqual([200, 450, 700]);
+        });
+
+        it("keeps the beats when nothing has changed", () => {
+            beatsIn(1100);
+            Singer.MeterActions.updateBeats(0);
+            expect(beatsIn(1000)).toEqual([400, 900]);
+        });
+
+        it("doesn't restart beats that have been stopped", () => {
+            activity.logo._timerManager.clearInterval(companion.interval);
+            companion.interval = undefined;
+            Singer.masterBPM = 240;
+            Singer.MeterActions.updateBeats(0);
+            expect(beatsIn(1000)).toEqual([]);
+        });
     });
 
     it("should set a listener for every note", () => {

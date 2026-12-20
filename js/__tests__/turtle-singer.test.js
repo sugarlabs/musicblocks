@@ -2728,6 +2728,26 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     });
 
+    test("a note lets the mouse's On every beat do follow its tempo", () => {
+        const updateBeats = jest.fn();
+        Singer.MeterActions = { updateBeats };
+        try {
+            seedNoteBlock(singer, "note1");
+            singer.inNoteBlock = ["note1"];
+            const play = () => Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+            play();
+            expect(updateBeats).not.toHaveBeenCalled();
+            turtleMock.companionTurtle = 1;
+            play();
+            expect(updateBeats).toHaveBeenCalledWith(0);
+            singer.suppressOutput = true;
+            play();
+            expect(updateBeats).toHaveBeenCalledTimes(1);
+        } finally {
+            delete Singer.MeterActions;
+        }
+    });
+
     test("a muted mouse keeps time and its Status but sends nothing to the synth", () => {
         const play = (blk, mute, drums = []) => {
             turtleMock.muted = mute;
