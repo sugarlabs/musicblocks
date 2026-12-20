@@ -258,8 +258,7 @@ function setupFlowBlocks(activity) {
                     } else {
                         const blockList = activity.blocks.blockList;
                         let child = activity.blocks.findBottomBlock(args[1]);
-                        // eslint-disable-next-line eqeqeq
-                        while (child != blk) {
+                        while (child !== blk) {
                             const childBlk = blockList[child];
                             if (childBlk.name !== "hidden") {
                                 const queueBlock = new Queue(child, factor, blk, receivedArg);

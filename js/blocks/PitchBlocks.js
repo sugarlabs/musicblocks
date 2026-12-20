@@ -780,8 +780,7 @@ function setupPitchBlocks(activity) {
             const cblk = activity.blocks.blockList[blk].connections[1];
             const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
 
-            // eslint-disable-next-line eqeqeq
-            if (cblk == null && receivedArg === undefined) {
+            if ((cblk === null || cblk === undefined) && receivedArg === undefined) {
                 logo.stopTurtle = true;
                 return;
             }
