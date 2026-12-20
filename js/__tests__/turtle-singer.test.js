@@ -2891,6 +2891,10 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
     });
 
     test("a Tie of different pitches inside a Note leaves the clock to that Note", () => {
+        let endOfTie;
+        activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
+            endOfTie = cb;
+        });
         Singer.RhythmActions.doTie(0, "outerTie");
         for (const [blk, pitch] of [
             ["note1", "C"],
@@ -2900,7 +2904,13 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
             singer.inNoteBlock = ["outerNote", blk];
             Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         }
+        // The Tie ends while the outer note is still open, and plays the second note.
+        singer.inNoteBlock = ["outerNote"];
+        endOfTie();
+
+        expect(getScheduledEvents()).toHaveLength(2);
         expect(singer.turtleTime).toBe(0);
+        expect(turtleMock.doWait).not.toHaveBeenCalled();
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
