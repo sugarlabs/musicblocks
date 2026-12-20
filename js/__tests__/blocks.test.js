@@ -81,7 +81,7 @@ global.getTextWidth = jest.fn().mockReturnValue(100);
 
 // Mock Block dependency (we just modularized it, but we can mock for isolation)
 global.Block = jest.fn();
-global.ProtoBlock = jest.fn().mockImplementation(name => ({
+const fakeProtoBlock = name => ({
     name,
     defaults: [],
     staticLabels: [],
@@ -91,7 +91,8 @@ global.ProtoBlock = jest.fn().mockImplementation(name => ({
     twoArgBlock: jest.fn(),
     parameterBlock: jest.fn(),
     zeroArgBlock: jest.fn()
-}));
+});
+global.ProtoBlock = jest.fn().mockImplementation(fakeProtoBlock);
 
 // Use the real ConnectionValidator so dock connection behavior stays accurate.
 global.ConnectionValidator = require("../connection-validator");
@@ -1839,6 +1840,45 @@ describe("Blocks Foundation", () => {
                 expect(blocks.redoActionHistory.length).toBe(1);
             });
 
+            it("keeps a step that finishes after the history was replaced out of the new history", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                const docking = [];
+                blocks.blockMoved = jest.fn(
+                    blk =>
+                        new Promise(resolve => {
+                            docking.push(() => {
+                                snap(blk);
+                                resolve();
+                            });
+                        })
+                );
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                const redo = blocks.redoAction();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                blocks.actionHistory = [];
+                blocks.redoActionHistory = [];
+                docking.shift()();
+                await redo;
+
+                expect(blocks.actionHistory).toEqual([]);
+                expect(blocks.redoActionHistory).toEqual([]);
+            });
+
             it("renames the callers back when undo restores an action's old name", async () => {
                 const host = {
                     ...shape(),
@@ -3115,7 +3155,8 @@ describe("Blocks Foundation", () => {
         });
 
         afterEach(() => {
-            global.ProtoBlock.mockReset();
+            // Put the shared fake back, so later tests can still build blocks
+            global.ProtoBlock.mockImplementation(fakeProtoBlock);
         });
 
         it.each([4, 0])(
@@ -3368,6 +3409,147 @@ describe("Blocks Foundation", () => {
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
                 "Cannot load project: circular block connection detected."
             );
+        });
+
+        it("rejects retained blocks with array-like connection objects in loadNewBlocks and hasCycle", () => {
+            const cyclicArrayLike = [
+                [0, "forward", 0, 0, { 0: null, 1: 0, length: 2 }],
+                [1, "note", 0, 0, [null, null]]
+            ];
+
+            expect(Blocks.hasCycle(cyclicArrayLike)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(cyclicArrayLike);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it.each([
+            ["array-like connection object", [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]],
+            ["string connections field", [1, "forward", 0, 0, "bad"]],
+            ["truncated record", [1, "forward"]],
+            ["malformed numeric record", [1, 99, "bad"]]
+        ])("rejects a valid forward block followed by a %s in loadNewBlocks", (_label, tail) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks([[0, "forward", 0, 0, [null, null]], tail]);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("rejects out-of-range dock targets before repair blocks are added", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+
+            const badTargets = [[0, "forward", 0, 0, [null, 99]]];
+            expect(Blocks.findOutOfRangeConnection(badTargets)).toEqual({
+                blockIndex: 0,
+                blockData: badTargets[0],
+                connId: 99
+            });
+
+            blocks.loadNewBlocks(badTargets);
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("still strips supported trailing _saved_font_scale metadata and playbackQueue entries", () => {
+            expect(Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, 1])).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, "forward", 0, 0, 1])).toBe(false);
+            expect(
+                Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, { length: 0 }])
+            ).toBe(false);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, [0, "penup"]])).toBe(true);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
+        });
+
+        it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
+            const parentCycle = [
+                [0, "start", 0, 0, [1, null]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(parentCycle)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            const emitted = [];
+            const origEmit = global.pubsub.emit;
+            global.pubsub.emit = jest.fn((event, payload) => {
+                emitted.push({ event, payload });
+                if (typeof origEmit === "function") origEmit(event, payload);
+            });
+            try {
+                blocks.loadNewBlocks(parentCycle);
+            } finally {
+                global.pubsub.emit = origEmit;
+            }
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
+            const repairable = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+            expect(
+                Blocks.findOutOfRangeConnection(repairable, { ignoreRepairedParents: true })
+            ).toBeNull();
+            expect(Blocks.findOutOfRangeConnection(repairable)).toEqual({
+                blockIndex: 1,
+                blockData: repairable[1],
+                connId: 99
+            });
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            expect(Blocks.findIncompleteLegacyRecord([[0, "note", 0, 0, [null, null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "note", 0, 0, [null, null]],
+                name: "note"
+            });
+            expect(Blocks.findIncompleteLegacyRecord([[0, "vibrato", 0, 0, [null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "vibrato", 0, 0, [null]],
+                name: "vibrato"
+            });
+        });
+
+        it("marks strict loader rejections with preserveSession so startup recovery keeps saved data", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            let failedPayload = null;
+            const onFailed = payload => {
+                failedPayload = payload;
+            };
+            global.pubsub.on("loadFailed", onFailed);
+            try {
+                blocks.loadNewBlocks([[0, "forward", 0, 0, [null, 99]]]);
+                await new Promise(resolve => setTimeout(resolve, 20));
+            } finally {
+                global.pubsub.off("loadFailed", onFailed);
+            }
+            expect(failedPayload).not.toBeNull();
+            expect(failedPayload.error.preserveSession).toBe(true);
         });
 
         it.each(["vibrato", "tuplet2", "staccato", "setbpm"])(
@@ -5691,6 +5873,37 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
+            const bad = makeBatch(1);
+            const processOneBlock = blocks._processOneBlock;
+            blocks._processOneBlock = jest.fn((b, blockObjs, ...rest) => {
+                if (blockObjs === bad) throw new Error("bad block");
+                return processOneBlock(b, blockObjs, ...rest);
+            });
+
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks(bad);
+            // Earlier tests' loads can still report on this bus, so match the error too.
+            await new Promise(resolve =>
+                global.pubsub.on("loadFailed", ({ token: failed, error }) => {
+                    if (failed === token && error.message === "bad block") resolve();
+                })
+            );
+
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("still throws to the caller when a direct load's first chunk throws", () => {
+            blocks._processOneBlock = jest.fn(() => {
+                throw new Error("bad block");
+            });
+            const onFailed = jest.fn();
+            global.pubsub.on("loadFailed", onFailed);
+
+            expect(() => blocks.loadNewBlocks(makeBatch(1))).toThrow("bad block");
+            expect(onFailed).not.toHaveBeenCalled();
+        });
+
         it("loads a project when an evicted trash stack left a null slot in blockList", () => {
             blocks.blockList = [null];
 
@@ -7226,6 +7439,148 @@ describe("Blocks Foundation", () => {
         });
     });
 
+    describe("_extractBlock with a block that has a single connection", () => {
+        let blocks;
+
+        const makeBlock = (name, connections, dockTypes) => ({
+            name,
+            connections,
+            docks: (dockTypes || connections.map(() => "in")).map(type => [0, 0, type]),
+            hasValueDrivenLabel: () => false
+        });
+
+        beforeEach(() => {
+            blocks = new Blocks({});
+            blocks.findNestedClampBlocks = jest.fn();
+            blocks.moveStackRelative = jest.fn();
+            blocks.blockMoved = jest.fn();
+            blocks.adjustDocks = jest.fn();
+        });
+
+        it("detaches a reporter from its parent without linking the parent to itself", async () => {
+            // plus (0) has [parent, left arg, right arg]; the "x" reporter (1) sits in the left slot.
+            blocks.blockList = [makeBlock("plus", [null, 1, null]), makeBlock("x", [0])];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null]);
+        });
+
+        it("keeps the parent's own parent link when extracting a reporter", async () => {
+            // start (0) -> setxy (1); the "x" reporter (2) sits in setxy's first argument slot.
+            blocks.blockList = [
+                makeBlock("start", [null, 1]),
+                makeBlock("setxy", [0, 2, null, null]),
+                makeBlock("x", [1])
+            ];
+
+            await blocks._extractBlock(2, false);
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+        });
+
+        it("clears the slot of a multi-argument reporter whose last argument is filled", async () => {
+            // setxy (0) holds plus (1) in its first slot. plus has two arguments (2 and 3).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("plus", [0, 2, 3], ["numberout", "numberin", "numberin"]),
+                makeBlock("number", [1], ["numberout"]),
+                makeBlock("number", [1], ["numberout"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2, 3]);
+        });
+
+        it("extract() detaches the active reporter and adjusts docks like the real UI path", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("setxy", [0, 2, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("x", [1], ["numberout"])
+            ];
+            blocks.insideExpandableBlock = jest.fn().mockReturnValue(null);
+            blocks.activeBlock = 2;
+
+            blocks.extract();
+            await Promise.resolve();
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+        });
+
+        it("keeps the enclosed flow of a notecounter reporter inside it", async () => {
+            // setxy (0) holds notecounter (1) in its first slot. notecounter encloses a note (2).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("notecounter", [0, 2], ["numberout", "in"]),
+                makeBlock("note", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2]);
+            expect(blocks.blockList[2].connections).toEqual([1, null]);
+        });
+
+        it("splices a Space block out of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("forward", [null, null, 1], ["out", "numberin", "in"]),
+                makeBlock("vspace", [0, 2], ["vspaceout", "vspacein"]),
+                makeBlock("right", [1, null, null], ["out", "numberin", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("splices a Case block out of a Switch", async () => {
+            blocks.blockList = [
+                makeBlock("switch", [null, null, 1], ["out", "anyin", "in"]),
+                makeBlock("case", [0, null, 2, 2], ["caseout", "anyin", "in", "casein"]),
+                makeBlock("default", [1, null, null], ["caseout", "in", "casein"])
+            ];
+            blocks.blockList[1].connections = [0, null, null, 2];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("leaves an unattached reporter unchanged", async () => {
+            blocks.blockList = [makeBlock("x", [null], ["numberout"])];
+
+            await blocks._extractBlock(0, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null]);
+        });
+
+        it("still splices a flow block out of the middle of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("forward", [0, 2], ["out", "in"]),
+                makeBlock("right", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null]);
+        });
+    });
+
     describe("updateBlockText error handling", () => {
         let blocks;
         let originalTranslate;
@@ -7536,6 +7891,27 @@ describe("Blocks Foundation", () => {
             } finally {
                 document.getElementById = originalGetElementById;
             }
+        });
+
+        it("should trash a block a failed load left without connections", () => {
+            const blocksInstance = new Blocks({
+                palettes: { dict: {} },
+                refreshCanvas: jest.fn(),
+                trashcan: { stopHighlightAnimation: jest.fn() }
+            });
+            const mockBlock = {
+                blockIndex: 1,
+                connections: [],
+                container: { uncache: jest.fn() },
+                protoblock: { style: "normal", parameter: false, staticLabels: ["print"] },
+                hide: jest.fn()
+            };
+            blocksInstance.blockList[1] = mockBlock;
+            blocksInstance.captureStackPreview = jest.fn().mockReturnValue(null);
+
+            expect(blocksInstance.dockOf(mockBlock)).toEqual({ parent: null, slot: null });
+            expect(() => blocksInstance.sendStackToTrash(mockBlock, false)).not.toThrow();
+            expect(mockBlock.trash).toBe(true);
         });
 
         it("should click #hideContents when it exists in DOM", () => {

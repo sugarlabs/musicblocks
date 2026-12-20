@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global frequencyToPitch,getMidiDrum,saveMxmlOutput:writable */
+/* global frequencyToPitch,getMidiDrum,MIDI_INSTRUMENTS,saveMxmlOutput:writable */
 /* exported saveMxmlOutput */
 
 // Indices into a notationStaging entry that this file cares about beyond the note-value
@@ -19,6 +19,7 @@
 const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
+const MXML_VOICE = 8;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -201,6 +202,27 @@ const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
 /**
+ * Counts the slurs that end and begin between two notes. A slur that does both there covers
+ * no notes, so it is left out.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @param {number} start - index of the first entry after a note, or 0
+ * @returns {{ended: number, begun: number}}
+ */
+const _slursUntilNextNote = (notes, start) => {
+    let ended = 0,
+        begun = 0;
+    for (const marker of _markersUntilNextNote(notes, start)) {
+        if (marker === "begin slur") {
+            begun++;
+        } else if (marker === "end slur") {
+            if (begun > 0) begun--;
+            else ended++;
+        }
+    }
+    return { ended, begun };
+};
+
+/**
  * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
  * staging is in the order the blocks ran, so the blocks around a note are read here, before
  * nested notes are taken apart into voices and their markers are moved. A slur starts on the
@@ -226,8 +248,8 @@ const _noteScopes = notes => {
             scopes.set(entry, {
                 accent: accents > 0,
                 harmonic: harmonics > 0,
-                slurStart: _markersUntilNextNote(notes, previous + 1).includes("begin slur"),
-                slurStop: _markersUntilNextNote(notes, i + 1).includes("end slur")
+                slurStart: _slursUntilNextNote(notes, previous + 1).begun > 0,
+                slurStop: _slursUntilNextNote(notes, i + 1).ended > 0
             });
             previous = i;
         }
@@ -803,6 +825,12 @@ class MusicXMLExporter {
         if (marks.tieStart) this.add('<tie type="start"/>');
         if (part.isPercussion && obj[MXML_DRUM]) {
             this.add(`<instrument id="${part.instruments.get(p)}"/>`);
+        } else if (!part.isPercussion && !isRest) {
+            const instrumentId = part.instruments.get(obj[MXML_VOICE]);
+
+            if (instrumentId) {
+                this.add(`<instrument id="${instrumentId}"/>`);
+            }
         }
         if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
         // A tuplet note's duration is scaled by its ratio, so the written
@@ -911,7 +939,25 @@ class MusicXMLExporter {
                 entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
             );
             if (drums.length === 0 || hasPitches) {
-                parts.push({ id: `P${partNum}`, notes, isPercussion: false });
+                const voices = [
+                    ...new Set(
+                        notes
+                            .filter(Array.isArray)
+                            .map(entry => entry[MXML_VOICE])
+                            .filter(name => typeof name === "string" && name.trim() !== "")
+                    )
+                ];
+
+                const instruments = new Map(
+                    voices.map((name, index) => [name, `P${partNum}-I${index + 1}`])
+                );
+
+                parts.push({
+                    id: `P${partNum}`,
+                    notes,
+                    isPercussion: false,
+                    instruments
+                });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
@@ -974,6 +1020,29 @@ class MusicXMLExporter {
                             this.indent++;
                             this.add("<midi-channel>10</midi-channel>");
                             this.add(`<midi-unpitched>${midiNote + 1}</midi-unpitched>`);
+                            this.indent--;
+                            this.add("</midi-instrument>");
+                        }
+                    });
+                } else {
+                    part.instruments.forEach((id, name) => {
+                        this.add(`<score-instrument id="${id}">`);
+                        this.indent++;
+                        this.add(`<instrument-name>${_escapeWords(name)}</instrument-name>`);
+                        this.indent--;
+                        this.add("</score-instrument>");
+                    });
+
+                    part.instruments.forEach((id, name) => {
+                        const program =
+                            typeof MIDI_INSTRUMENTS !== "undefined"
+                                ? MIDI_INSTRUMENTS[name]
+                                : undefined;
+
+                        if (Number.isInteger(program) && program >= 0 && program <= 127) {
+                            this.add(`<midi-instrument id="${id}">`);
+                            this.indent++;
+                            this.add(`<midi-program>${program + 1}</midi-program>`);
                             this.indent--;
                             this.add("</midi-instrument>");
                         }

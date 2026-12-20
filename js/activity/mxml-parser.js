@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
+/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES */
 
 /* exported setupActivityMxmlParser */
 
@@ -817,6 +817,17 @@ function _initialTempo(tempoChanges) {
 }
 
 /**
+ * Compare beat positions while allowing arithmetic round-off, without treating
+ * a genuinely small positive duration as beat zero.
+ */
+function _compareTempoOffsets(a, b) {
+    if (a === b) return 0;
+    const difference = a - b;
+    const tolerance = Number.EPSILON * 8 * Math.max(Math.abs(a), Math.abs(b));
+    return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
+}
+
+/**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
  * every part even when their <divisions> values differ.
@@ -830,15 +841,19 @@ function _tempoChanges(partEls) {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
             let offset = 0;
-            let pastFirstVoice = false;
+            let offsetError = 0;
+            const advanceOffset = beats => {
+                const adjusted = beats - offsetError;
+                const next = offset + adjusted;
+                offsetError = next - offset - adjusted;
+                offset = next;
+            };
             for (const child of measureEl.children) {
-                if (child.tagName === "backup") pastFirstVoice = true;
                 if (child.tagName === "attributes") {
                     const divisionsText = _text(child, "divisions");
                     if (divisionsText !== null) divisions = Number(divisionsText);
                     continue;
                 }
-                if (pastFirstVoice) continue;
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -873,10 +888,30 @@ function _tempoChanges(partEls) {
                     continue;
                 }
 
-                if (child.tagName === "forward") {
+                if (child.tagName === "forward" || child.tagName === "backup") {
                     const length = Number(_text(child, "duration"));
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                        offset += length / divisions;
+                        const beats = length / divisions;
+                        if (child.tagName === "backup") {
+                            // Fractional beats can leave a rounding residue at measure start.
+                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                                offset = 0;
+                                offsetError = 0;
+                            } else {
+                                // Subtract in the current division units before converting back.
+                                const units = offset * divisions;
+                                const nearestUnit = Math.round(units);
+                                const stableUnits =
+                                    Math.abs(units - nearestUnit) <=
+                                    Number.EPSILON * 2 * Math.abs(units)
+                                        ? nearestUnit
+                                        : units;
+                                offset = (stableUnits - length) / divisions;
+                                offsetError = 0;
+                            }
+                        } else {
+                            advanceOffset(beats);
+                        }
                     }
                     continue;
                 }
@@ -886,19 +921,19 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    offset += (numerator * 4) / denominator;
+                    advanceOffset((numerator * 4) / denominator);
                 }
             }
         });
     });
 
     return changes
-        .sort((a, b) => a.measureIndex - b.measureIndex || a.offset - b.offset)
+        .sort((a, b) => a.measureIndex - b.measureIndex || _compareTempoOffsets(a.offset, b.offset))
         .filter(
             (change, index) =>
                 index === 0 ||
                 change.measureIndex !== changes[index - 1].measureIndex ||
-                change.offset !== changes[index - 1].offset ||
+                _compareTempoOffsets(change.offset, changes[index - 1].offset) !== 0 ||
                 change.tempoBpm !== changes[index - 1].tempoBpm
         );
 }
@@ -1091,16 +1126,17 @@ function _createTempoBlocks(blockId, tempoBpm, timeSignature, prevId, nextFlowId
 }
 
 /**
- * Builds a set-synth-volume block for the imported voice's guitar timbre.
+ * Builds a set-synth-volume block for the imported voice's instrument.
  * @param {number} blockId - this volume block's starting id
  * @param {number} volume - volume in Music Blocks' 0..100 range
  * @param {number} prevId - the previous flow block's id
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {Array} the block literals
  */
-function _createVolumeBlocks(blockId, volume, prevId) {
+function _createVolumeBlocks(blockId, volume, prevId, instrumentName) {
     return [
         [blockId, "setsynthvolume", 0, 0, [prevId, blockId + 1, blockId + 2, null]],
-        [blockId + 1, ["voicename", { value: "guitar" }], 0, 0, [blockId]],
+        [blockId + 1, ["voicename", { value: instrumentName }], 0, 0, [blockId]],
         [blockId + 2, ["number", { value: volume }], 0, 0, [blockId]]
     ];
 }
@@ -1202,6 +1238,94 @@ function _pickupLength(partEl, timeSignature) {
 }
 
 /**
+ * Resolves the instrument of the first playable pitch in the imported stream.
+ * @param {Document} doc - MusicXML document
+ * @param {Element} partEl - MusicXML part
+ * @returns {string} resolved Music Blocks instrument name
+ */
+function _pitchedInstrumentName(doc, partEl) {
+    const partId = partEl.getAttribute("id");
+
+    const scorePart = Array.from(doc.querySelectorAll("part-list > score-part")).find(
+        part => part.getAttribute("id") === partId
+    );
+
+    if (!scorePart) return "electronic synth";
+
+    // Follow the same first-voice boundary as _processPart.
+    let firstPitchedNote = null;
+    outer: for (const measure of partEl.querySelectorAll(":scope > measure")) {
+        for (const note of measure.children) {
+            if (note.tagName === "backup") break;
+            if (note.tagName !== "note") continue;
+            if (
+                note.querySelector(":scope > pitch") !== null &&
+                note.querySelector(":scope > cue, :scope > grace, :scope > chord") === null
+            ) {
+                firstPitchedNote = note;
+                break outer;
+            }
+        }
+    }
+
+    if (!firstPitchedNote) return "electronic synth";
+
+    const referencedId = firstPitchedNote.querySelector(":scope > instrument")?.getAttribute("id");
+
+    const scoreInstruments = Array.from(scorePart.querySelectorAll(":scope > score-instrument"));
+
+    const scoreInstrument = referencedId
+        ? scoreInstruments.find(instrument => instrument.getAttribute("id") === referencedId)
+        : scoreInstruments[0];
+
+    const name = scoreInstrument
+        ?.querySelector(":scope > instrument-name")
+        ?.textContent?.trim()
+        .toLowerCase();
+
+    // Prefer a recognized Music Blocks instrument name.
+    if (name) {
+        const knownVoice =
+            typeof VOICENAMES !== "undefined" && VOICENAMES.some(voice => voice[1] === name);
+
+        const knownMidiVoice =
+            typeof MIDI_INSTRUMENTS !== "undefined" &&
+            name !== "default" &&
+            Object.hasOwn(MIDI_INSTRUMENTS, name);
+
+        if (knownVoice || knownMidiVoice) return name;
+    }
+
+    // If the name is unknown, try the corresponding MIDI program.
+    const instrumentId = referencedId ?? scoreInstrument?.getAttribute("id");
+
+    const midiInstruments = Array.from(scorePart.querySelectorAll(":scope > midi-instrument"));
+
+    const midiInstrument = instrumentId
+        ? midiInstruments.find(instrument => instrument.getAttribute("id") === instrumentId)
+        : midiInstruments[0];
+
+    const programText = midiInstrument?.querySelector(":scope > midi-program")?.textContent?.trim();
+
+    const program = programText ? Number(programText) : NaN;
+
+    if (
+        typeof MIDI_INSTRUMENTS !== "undefined" &&
+        Number.isInteger(program) &&
+        program >= 1 &&
+        program <= 128
+    ) {
+        const matchedVoice = Object.entries(MIDI_INSTRUMENTS).find(
+            ([voice, number]) => voice !== "default" && number === program - 1
+        );
+
+        if (matchedVoice) return matchedVoice[0];
+    }
+
+    return "electronic synth";
+}
+
+/**
  * Builds the start/turtlename/meter/setkey2/[pickup]/[tempo]/settimbre preamble for one
  * part, in the same spirit js/activity/abc-parser.js's _buildStartBlock uses --
  * but computed from named segment-start ids rather than literal numbers or
@@ -1216,6 +1340,7 @@ function _pickupLength(partEl, timeSignature) {
  * @param {{root: string, mode: string}} keySignature
  * @param {number|null} tempoBpm - quarter notes per minute, or null to omit
  *     the tempo block entirely (MusicXML tempo is optional)
+ * @param {string} instrumentName - resolved instrument for the part
  * @param {[number, number]|null} [pickup] - the pickup's length in whole notes,
  *     or null to omit the pickup block
  * @returns {{preamble: Array, settimbreId: number, nextBlockId: number}}
@@ -1227,6 +1352,7 @@ function _buildPreamble(
     timeSignature,
     keySignature,
     tempoBpm,
+    instrumentName,
     pickup = null
 ) {
     const startSeg = startId; // start, print, text, setturtlename2, text -- 5 blocks
@@ -1262,7 +1388,7 @@ function _buildPreamble(
         // Connection to the first note/rest is resolved by the caller, once it
         // knows whether the part produced any note blocks at all.
         [timbreSeg, "settimbre", 0, 0, [beforeTimbreSeg, timbreSeg + 1, null, timbreSeg + 2]],
-        [timbreSeg + 1, ["voicename", { value: "guitar" }], 0, 0, [timbreSeg]],
+        [timbreSeg + 1, ["voicename", { value: instrumentName }], 0, 0, [timbreSeg]],
         [timbreSeg + 2, "hidden", 0, 0, [timbreSeg, null]]
     ];
 
@@ -1838,6 +1964,7 @@ function _splitPartVoices(partEl) {
  * @param {number|null} initialTempoBpm
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{noteBlocks: Array, lastBlockId: number, producedNotes: boolean,
  *     firstBlockId: number}}
  */
@@ -1848,7 +1975,8 @@ function _processPart(
     timeSignature,
     initialTempoBpm,
     tempoChanges,
-    instrumentMap
+    instrumentMap,
+    instrumentName
 ) {
     const startingBlockId = blockId;
     const noteBlocks = [];
@@ -1907,7 +2035,7 @@ function _processPart(
             pendingKey = null;
         }
         pendingVolumes.forEach(volume => {
-            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
+            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId, instrumentName);
             noteBlocks.push(...volumeBlocks);
             if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
             previousVolumeBlock = volumeBlocks[0];
@@ -1962,7 +2090,7 @@ function _processPart(
             nextTempoIndex < tempoChanges.length &&
             (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
                 (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
-                    tempoChanges[nextTempoIndex].offset <= offset))
+                    _compareTempoOffsets(tempoChanges[nextTempoIndex].offset, offset) <= 0))
         ) {
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
@@ -1975,6 +2103,13 @@ function _processPart(
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         let offset = 0;
+        let offsetError = 0;
+        const advanceOffset = beats => {
+            const adjusted = beats - offsetError;
+            const next = offset + adjusted;
+            offsetError = next - offset - adjusted;
+            offset = next;
+        };
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
@@ -2020,7 +2155,7 @@ function _processPart(
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
                     flushTie();
                     emitNote([length, divisions * 4], null);
-                    offset += length / divisions;
+                    advanceOffset(length / divisions);
                 }
                 continue;
             }
@@ -2194,7 +2329,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    offset += (duration[0] * 4) / duration[1];
+                    advanceOffset((duration[0] * 4) / duration[1]);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2238,7 +2373,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato);
             }
 
-            offset += (duration[0] * 4) / duration[1];
+            advanceOffset((duration[0] * 4) / duration[1]);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }
@@ -2290,6 +2425,7 @@ function _processPart(
  * @param {number|null} tempoBpm - initial score-wide tempo, if present
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{blocks: Array, nextBlockId: number}}
  */
 function _buildPartBlocks(
@@ -2299,7 +2435,8 @@ function _buildPartBlocks(
     voiceLabel,
     tempoBpm,
     tempoChanges,
-    instrumentMap
+    instrumentMap,
+    instrumentName
 ) {
     const timeSignature = _initialTimeSignature(partEl);
     const keySignature = _keySignature(partEl);
@@ -2310,6 +2447,7 @@ function _buildPartBlocks(
         timeSignature,
         keySignature,
         tempoBpm,
+        instrumentName,
         _pickupLength(partEl, timeSignature)
     );
     const { noteBlocks, producedNotes, lastBlockId, firstBlockId } = _processPart(
@@ -2319,7 +2457,8 @@ function _buildPartBlocks(
         timeSignature,
         tempoBpm,
         tempoChanges,
-        instrumentMap
+        instrumentMap,
+        instrumentName
     );
 
     if (producedNotes) {
@@ -2436,6 +2575,7 @@ const setupActivityMxmlParser = activityInstance => {
         try {
             for (const partEl of partEls) {
                 for (const voicePart of _splitPartVoices(partEl)) {
+                    const instrumentName = _pitchedInstrumentName(doc, voicePart);
                     const { blocks, nextBlockId } = _buildPartBlocks(
                         voicePart,
                         blockId,
@@ -2443,7 +2583,8 @@ const setupActivityMxmlParser = activityInstance => {
                         `Voice ${++voiceIndex}`,
                         tempoBpm,
                         tempoChanges,
-                        instrumentMap
+                        instrumentMap,
+                        instrumentName
                     );
                     allBlocks.push(...blocks);
                     blockId = nextBlockId;

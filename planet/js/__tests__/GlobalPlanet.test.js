@@ -808,6 +808,83 @@ describe("GlobalPlanet", () => {
         });
     });
 
+    describe("status messages", () => {
+        it("renders the offline message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwOfflineError();
+
+            expect(el.children).toHaveLength(1);
+            const message = el.firstElementChild;
+            expect(message.tagName).toBe("DIV");
+            expect(message.classList.contains("container")).toBe(true);
+            expect(message.classList.contains("center-align")).toBe(true);
+            expect(message.textContent).toBe(
+                "Feature unavailable - cannot connect to server. Reload Music Blocks to try again."
+            );
+        });
+
+        it("renders the no-projects message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwNoProjectsError();
+
+            expect(el.children).toHaveLength(1);
+            expect(el.firstElementChild.className).toBe("container center-align");
+            expect(el.firstElementChild.textContent).toBe("No results found.");
+        });
+
+        it("names Turtle Blocks in the offline message when not in Music Blocks", () => {
+            mockPlanet.IsMusicBlocks = false;
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwOfflineError();
+
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "Reload Turtle Blocks"
+            );
+        });
+
+        it("inserts translated text as text, not markup", () => {
+            global._.mockImplementation(str =>
+                str === "No results found." ? "<b>No results</b>" : str
+            );
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwNoProjectsError();
+
+            const message = document.getElementById("global-projects").firstElementChild;
+            expect(message.querySelector("b")).toBeNull();
+            expect(message.textContent).toBe("<b>No results</b>");
+            global._.mockImplementation(str => str);
+        });
+
+        it("is removed by cleanContainer before cards render", () => {
+            gp.throwNoProjectsError();
+
+            gp.cleanContainer();
+
+            expect(document.getElementById("global-projects").children).toHaveLength(0);
+        });
+
+        it("shows the offline message in globalcontents when init runs offline", () => {
+            mockPlanet.ConnectedToServer = false;
+            const contents = document.getElementById("globalcontents");
+            contents.appendChild(document.createElement("span"));
+
+            gp.init();
+
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+            expect(contents.children).toHaveLength(1);
+            expect(contents.firstElementChild.className).toBe("container center-align");
+            expect(contents.textContent).toContain("Feature unavailable");
+        });
+    });
+
     describe("afterAddProjects", () => {
         it("should increment index by page size", () => {
             gp.index = 0;

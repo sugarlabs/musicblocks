@@ -77,7 +77,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.width / (2.0 * activity.turtles.scale));
+            return toFixed2(
+                activity.turtles._canvas.width /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale)
+            );
         }
 
         /**
@@ -92,7 +96,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.width / (2.0 * activity.turtles.scale);
+            return (
+                activity.turtles._canvas.width /
+                activity.turtleBlocksScale /
+                (2.0 * activity.turtles.scale)
+            );
         }
     }
 
@@ -153,7 +161,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(-1 * (activity.turtles._canvas.width / (2.0 * activity.turtles.scale)));
+            return toFixed2(
+                -1 *
+                    (activity.turtles._canvas.width /
+                        activity.turtleBlocksScale /
+                        (2.0 * activity.turtles.scale))
+            );
         }
 
         /**
@@ -168,7 +181,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return -1 * (activity.turtles._canvas.width / (2.0 * activity.turtles.scale));
+            return (
+                -1 *
+                (activity.turtles._canvas.width /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale))
+            );
         }
     }
 
@@ -228,7 +246,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.height / (2.0 * activity.turtles.scale));
+            return toFixed2(
+                activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale)
+            );
         }
 
         /**
@@ -243,7 +265,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.height / (2.0 * activity.turtles.scale);
+            return (
+                activity.turtles._canvas.height /
+                activity.turtleBlocksScale /
+                (2.0 * activity.turtles.scale)
+            );
         }
     }
 
@@ -304,7 +330,10 @@ function setupMediaBlocks(activity) {
                 return 0;
             }
             return toFixed2(
-                -1 * (activity.turtles._canvas.height / (2.0 * activity.turtles.scale))
+                -1 *
+                    (activity.turtles._canvas.height /
+                        activity.turtleBlocksScale /
+                        (2.0 * activity.turtles.scale))
             );
         }
 
@@ -320,7 +349,12 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return -1 * (activity.turtles._canvas.height / (2.0 * activity.turtles.scale));
+            return (
+                -1 *
+                (activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    (2.0 * activity.turtles.scale))
+            );
         }
     }
 
@@ -362,7 +396,9 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.width / activity.turtles.scale);
+            return toFixed2(
+                activity.turtles._canvas.width / activity.turtleBlocksScale / activity.turtles.scale
+            );
         }
 
         /**
@@ -377,7 +413,9 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.width / activity.turtles.scale;
+            return (
+                activity.turtles._canvas.width / activity.turtleBlocksScale / activity.turtles.scale
+            );
         }
     }
 
@@ -419,7 +457,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return toFixed2(activity.turtles._canvas.height / activity.turtles.scale);
+            return toFixed2(
+                activity.turtles._canvas.height /
+                    activity.turtleBlocksScale /
+                    activity.turtles.scale
+            );
         }
 
         /**
@@ -434,7 +476,11 @@ function setupMediaBlocks(activity) {
             ) {
                 return 0;
             }
-            return activity.turtles._canvas.height / activity.turtles.scale;
+            return (
+                activity.turtles._canvas.height /
+                activity.turtleBlocksScale /
+                activity.turtles.scale
+            );
         }
     }
 

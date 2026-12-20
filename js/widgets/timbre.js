@@ -195,6 +195,7 @@ class TimbreWidget {
         }
 
         this._undoStack = [];
+        this._keyHandlers = new Map();
 
         this.blockNo = null; // index no. of the timbre widget block
         this.instrumentName = "custom";
@@ -223,6 +224,23 @@ class TimbreWidget {
 
     /**
      * @private
+     * Removes any active keydown listener from the widget body.
+     * @param {Object} widgetBody
+     * @returns {void}
+     */
+    _detachKeyHandler(widgetBody) {
+        if (!widgetBody || !this._keyHandlers) {
+            return;
+        }
+        const existingHandler = this._keyHandlers.get(widgetBody);
+        if (existingHandler && typeof widgetBody.removeEventListener === "function") {
+            widgetBody.removeEventListener("keydown", existingHandler);
+        }
+        this._keyHandlers.delete(widgetBody);
+    }
+
+    /**
+     * @private
      * Creates and configures the timbre widget window.
      * @param {Object} activity
      * @returns {Object} the created widgetWindow.
@@ -243,14 +261,58 @@ class TimbreWidget {
         const w = window.innerWidth;
         this._cellScale = w / 1200;
 
-        widgetWindow.getWidgetBody().append(this.timbreTableDiv);
-        widgetWindow.getWidgetBody().style.height = "500px";
-        widgetWindow.getWidgetBody().style.width = "600px";
-        widgetWindow.getWidgetBody().style.overflowY = "auto";
+        const widgetBody = widgetWindow.getWidgetBody();
+        this._detachKeyHandler(widgetBody);
+        widgetBody.append(this.timbreTableDiv);
+        widgetBody.style.height = "500px";
+        widgetBody.style.width = "600px";
+        widgetBody.style.overflowY = "auto";
+        widgetBody.tabIndex = -1;
+
+        const keyHandler = event => {
+            if (event.key !== " " && event.code !== "Space" && event.keyCode !== 32) {
+                return;
+            }
+            if (
+                this.activity &&
+                this.activity.turtles &&
+                typeof this.activity.turtles.running === "function" &&
+                this.activity.turtles.running()
+            ) {
+                return;
+            }
+            const target = event.target;
+            const tag = target && target.tagName ? target.tagName.toUpperCase() : "";
+            const type = target && typeof target.type === "string" ? target.type.toLowerCase() : "";
+            const isTextOrNativeSpaceControl =
+                tag === "TEXTAREA" ||
+                tag === "SELECT" ||
+                tag === "BUTTON" ||
+                tag === "A" ||
+                (target && target.isContentEditable) ||
+                (target && target.getAttribute && target.getAttribute("role") === "button") ||
+                (tag === "INPUT" && type !== "range");
+            if (isTextOrNativeSpaceControl) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) {
+                this._play();
+            }
+        };
+        if (typeof widgetBody.addEventListener === "function") {
+            widgetBody.addEventListener("keydown", keyHandler);
+            if (!this._keyHandlers) {
+                this._keyHandlers = new Map();
+            }
+            this._keyHandlers.set(widgetBody, keyHandler);
+        }
 
         widgetWindow.onclose = () => {
             this._playing = false;
             this._clearWidgetTimers();
+            this._detachKeyHandler(widgetBody);
             // Clean up all event listeners
             this._cleanupEventListeners();
             this._undoStack = [];

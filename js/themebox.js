@@ -392,7 +392,7 @@ class ThemeBox {
                     // Re-cache the bitmap to apply the new filter
                     if (grid.visible) {
                         grid.uncache();
-                        grid.cache(0, 0, 1200, 900);
+                        grid.cache(0, 0, 1200, 900, this.activity.turtleBlocksScale);
                         grid.updateCache();
                     }
                 }

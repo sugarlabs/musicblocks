@@ -877,8 +877,18 @@ function setupPitchActions(activity) {
                         activity.logo.synth.inTemperament
                     ) - previousValue;
                 if (outType === "deltapitch") {
-                    // half-step difference
-                    return delta;
+                    const temperament = activity.logo.synth.inTemperament;
+                    if (getCurrentEDO(temperament) === 12) return delta;
+                    // Outside twelve steps delta counts steps of the temperament, not half steps.
+                    const semitones = ([note, oct]) =>
+                        Singer.semitonesFromA4(
+                            activity.logo.synth,
+                            note,
+                            oct,
+                            0,
+                            tur.singer.keySignature
+                        );
+                    return Math.round(semitones(lastObj) - semitones(prevObj));
                 } else {
                     // convert to scalar steps
                     let scalarDelta = 0;

@@ -136,7 +136,13 @@ class TrashController {
             // Re-cache the container if it was uncached to save
             // memory in sendStackToTrash().
             if (block.container && !block.container.bitmapCache) {
-                block.container.cache(0, 0, Math.max(block.width, 1), Math.max(block.height, 1));
+                block.container.cache(
+                    0,
+                    0,
+                    Math.max(block.width, 1),
+                    Math.max(block.height, 1),
+                    activity.turtleBlocksScale
+                );
             }
 
             activity.blocks.blockList[blk].show();

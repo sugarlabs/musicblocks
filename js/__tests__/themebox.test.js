@@ -93,6 +93,7 @@ describe("ThemeBox", () => {
 
     beforeEach(() => {
         mockActivity = {
+            turtleBlocksScale: 2,
             storage: {
                 themePreference: "light"
             },
@@ -488,7 +489,7 @@ describe("ThemeBox", () => {
             expect(global.createjs.ColorFilter).toHaveBeenCalledWith(-1, -1, -1, 1, 255, 255, 255);
             expect(visibleGrid.filters).toHaveLength(1);
             expect(visibleGrid.uncache).toHaveBeenCalled();
-            expect(visibleGrid.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+            expect(visibleGrid.cache).toHaveBeenCalledWith(0, 0, 1200, 900, 2);
             expect(visibleGrid.updateCache).toHaveBeenCalled();
             expect(hiddenGrid.filters).toHaveLength(1);
             expect(hiddenGrid.cache).not.toHaveBeenCalled();
@@ -511,7 +512,7 @@ describe("ThemeBox", () => {
 
             expect(grid.filters).toEqual([]);
             expect(global.createjs.ColorFilter).not.toHaveBeenCalled();
-            expect(grid.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+            expect(grid.cache).toHaveBeenCalledWith(0, 0, 1200, 900, 2);
         });
 
         test("posts the new theme to the planet iframe", () => {
