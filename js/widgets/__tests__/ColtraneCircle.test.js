@@ -715,26 +715,109 @@ describe("ColtraneCircle widget", () => {
         ).toHaveLength(3);
     });
 
-    it("preserves playback mix during run and restores idle gain after preview", () => {
+    it("preserves playback mix during run and restores idle gain after preview, rapid clicks, close, and new runs", () => {
         turtleList[0] = mouse([]);
         widget.playPitchClass(0);
         expect(activity.logo.synth.setMasterVolume).not.toHaveBeenCalled();
 
         turtleList[0].running = false;
-        global.Tone = { Destination: { volume: { value: -6, rampTo: jest.fn() } } };
-        global.instruments = [{ [DEFAULTVOICE]: { volume: { value: -10, rampTo: jest.fn() } } }];
+        activity.logo.runGeneration = 1;
+        const masterVol = {
+            value: -6,
+            rampTo: jest.fn(v => {
+                masterVol.value = v;
+            })
+        };
+        const voiceVol = {
+            value: -10,
+            rampTo: jest.fn(v => {
+                voiceVol.value = v;
+            })
+        };
+        activity.logo.synth.setMasterVolume = jest.fn(v => {
+            masterVol.value = v;
+        });
+        activity.logo.synth.setVolume = jest.fn((_t, _v, db) => {
+            voiceVol.value = db;
+        });
+        global.Tone = { Destination: { volume: masterVol } };
+        global.instruments = [{ [DEFAULTVOICE]: { volume: voiceVol } }];
         try {
+            // Rapid double click keeps initial pre-preview gain rather than snapshotting PREVIEWVOLUME.
             widget.playPitchClass(4);
-            expect(activity.logo.synth.setMasterVolume).toHaveBeenCalledWith(PREVIEWVOLUME);
+            jest.advanceTimersByTime(100);
+            widget.playPitchClass(7);
             jest.advanceTimersByTime(200);
-            expect(global.Tone.Destination.volume.rampTo).toHaveBeenCalledWith(-6, 0.02);
-            expect(global.instruments[0][DEFAULTVOICE].volume.rampTo).toHaveBeenCalledWith(
-                -10,
-                0.02
-            );
+            expect(masterVol.value).toBe(-6);
+            expect(voiceVol.value).toBe(-10);
+
+            // Closing mid-preview restores initial gain immediately.
+            widget.playPitchClass(0);
+            expect(masterVol.value).toBe(PREVIEWVOLUME);
+            widget.close();
+            expect(masterVol.value).toBe(-6);
+            expect(voiceVol.value).toBe(-10);
+
+            // If a new run starts before preview timer fires, timer must not overwrite the new run's mix.
+            widget.closed = false;
+            widget.playPitchClass(4);
+            activity.logo.runGeneration = 2;
+            masterVol.value = -2;
+            jest.advanceTimersByTime(200);
+            expect(masterVol.value).toBe(-2);
         } finally {
             delete global.Tone;
             delete global.instruments;
         }
+    });
+
+    it("restores hovered axis hint after playback finishes", () => {
+        play(0, "C4", 1);
+        frame();
+        widget._setHover(null, 4);
+        expect(body().querySelector(".coltrane-info").textContent).toBe("Now playing: C");
+
+        turtleList[0] = mouse([]);
+        now += 400 + ColtraneCircle.GRACE + 1;
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toContain("Axis [2]");
+    });
+
+    it("prefers audible mice over muted mice on shared pitch classes and clears ripples on layout change", () => {
+        turtleList[0] = {
+            ...mouse([{ notes: ["C4"], start: 1, startsAt: now, endsAt: now + 300 }]),
+            muted: true
+        };
+        turtleList[1] = mouse([{ notes: ["C4"], start: 1, startsAt: now, endsAt: now + 300 }]);
+        frame();
+        expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(1);
+        widget.setLayout("fifths");
+        expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(0);
+    });
+
+    it("triggers distinct onset ripples for consecutive same-pitch notes across grace overlap", () => {
+        play(0, "C4", 1);
+        frame();
+        expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(1);
+        play(0, "C4", 2);
+        frame();
+        expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(2);
+    });
+
+    it("walks through sequences, exports Coltrane clamp stacks, and serializes SVG", () => {
+        activity.blocks = { loadNewBlocks: jest.fn() };
+        activity.textMsg = jest.fn();
+        widget.walkSequence([0, 4, 8]);
+        expect(body().querySelector("#coltraneWalkBtn").getAttribute("aria-pressed")).toBe("true");
+        expect(body().querySelector(".coltrane-info").textContent).toContain("Walk 1/3: C");
+        jest.advanceTimersByTime(ColtraneCircle.WALK_MS);
+        expect(body().querySelector(".coltrane-info").textContent).toContain("Walk 2/3: E");
+        widget.stopWalk();
+        expect(body().querySelector("#coltraneWalkBtn").getAttribute("aria-pressed")).toBe("false");
+
+        const stack = widget.saveAsStack();
+        expect(stack[0][1]).toBe("coltranecircle");
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(stack);
+        expect(widget.exportSvg()).toContain("<svg");
     });
 });

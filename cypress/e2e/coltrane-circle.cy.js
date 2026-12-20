@@ -86,13 +86,15 @@ describe("Coltrane circle widget", () => {
         cy.get("#play").click();
         frame().should("be.visible");
 
-        // Resizing the browser must keep the SVG dial square and within the window.
-        cy.window().then(win => win.dispatchEvent(new win.Event("resize")));
+        // Shrinking the viewport must shrink the SVG dial cleanly while keeping it square.
+        cy.viewport(1400, 520);
         inFrame("svg.coltrane-svg").should($svg => {
             const rect = $svg[0].getBoundingClientRect();
             expect(Math.round(rect.width)).to.equal(Math.round(rect.height));
-            expect(rect.height).to.be.at.most(420);
+            expect(rect.height).to.be.lessThan(420);
+            expect(rect.height).to.be.at.least(240);
         });
+        cy.viewport(1400, 1000);
         inFrame(".coltrane-info").should("be.visible");
         inFrame("button[data-pc]")
             .first()
@@ -112,10 +114,29 @@ describe("Coltrane circle widget", () => {
         inFrame("#coltraneAxesToggle").click();
         inFrame("#coltraneAxesToggle").should("have.attr", "aria-pressed", "true");
 
+        cy.window().should(win => {
+            const widget = win.ActivityContext.getActivity().logo.coltraneCircle;
+            expect(widget._isRunning()).to.equal(false);
+        });
+        inFrame("#coltraneWalkBtn").click();
+        inFrame(".coltrane-info").should("contain.text", "Walk");
+        inFrame("#coltraneWalkBtn").click();
+        inFrame("#coltraneSaveStackBtn").click();
+        cy.window().should(win => {
+            const blocks = win.ActivityContext.getActivity().blocks;
+            const ctCount = blocks.blockList.filter(
+                b => b.name === "coltranecircle" && !b.trash
+            ).length;
+            expect(ctCount).to.be.at.least(2);
+        });
+
         cy.window().then(win => {
             const blocks = win.ActivityContext.getActivity().blocks;
-            const blk = blocks.blockList.findIndex(b => b.name === "coltranecircle");
-            blocks.sendStackToTrash(blocks.blockList[blk]);
+            for (const b of blocks.blockList) {
+                if (b && b.name === "coltranecircle" && !b.trash) {
+                    blocks.sendStackToTrash(b);
+                }
+            }
         });
         cy.get('.windowFrame[aria-label="coltrane circle"]').should("not.exist");
     });

@@ -77,6 +77,15 @@ class ColtraneCircle {
 
     static _nextUid = 0;
 
+    static PRESETS = {
+        trail: { label: "Recorded / Axis", pcs: [0, 4, 8, 0] },
+        giantSteps: { label: "Giant Steps", pcs: [11, 2, 7, 10, 3, 6, 11] },
+        fifths: { label: "Circle of Fifths", pcs: [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5, 0] },
+        axis: { label: "Coltrane Triad Axis", pcs: [0, 4, 8, 0] }
+    };
+
+    static WALK_MS = 450;
+
     /**
      * The name of a note as the project spells it, without the octave: "G#4"
      * gives "G♯", so a G♯ is not shown as A♭. Null for a frequency.
@@ -264,6 +273,14 @@ class ColtraneCircle {
         this._hoverPc = null;
         this._hoverAxis = null;
         this._prevLitPcs = new Set();
+        this._pendingOnsets = [];
+        this._clickedSeq = [];
+        this._selectedPreset = "trail";
+        this._walkSeq = [];
+        this._walkStep = -1;
+        this._walkPc = null;
+        this._walkInfo = "";
+        this._walkTimerId = null;
         this._staticKey = "";
         this._legendKey = "";
         this._svgUid = ++ColtraneCircle._nextUid;
@@ -271,6 +288,7 @@ class ColtraneCircle {
         this._timeoutId = null;
         this._sampleId = null;
         this._previewTimerId = null;
+        this._previewRestore = null;
         // The block runs (and opens or clears this) a moment before the mice
         // start, so keep reading the notes for a while even if none is running yet.
         this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
@@ -481,6 +499,78 @@ class ColtraneCircle {
         });
         this._axesToggle.addEventListener("click", () => this.toggleAxes());
         this._toolbar.appendChild(this._axesToggle);
+
+        this._presetSelect = document.createElement("select");
+        this._presetSelect.id = "coltranePresetSelect";
+        this._presetSelect.setAttribute("aria-label", _("Sequence preset"));
+        Object.assign(this._presetSelect.style, {
+            fontSize: "11px",
+            fontWeight: "600",
+            padding: "3px 6px",
+            borderRadius: "7px",
+            border: "1px solid var(--color-border-primary, #999)",
+            cursor: "pointer"
+        });
+        for (const [key, preset] of Object.entries(ColtraneCircle.PRESETS)) {
+            const opt = document.createElement("option");
+            opt.value = key;
+            opt.textContent = _(preset.label);
+            this._presetSelect.appendChild(opt);
+        }
+        this._presetSelect.addEventListener("change", () => {
+            this._selectedPreset = this._presetSelect.value;
+            if (this._walkTimerId !== null) {
+                this.stopWalk();
+            }
+        });
+        this._toolbar.appendChild(this._presetSelect);
+
+        this._walkButton = document.createElement("button");
+        this._walkButton.type = "button";
+        this._walkButton.id = "coltraneWalkBtn";
+        this._walkButton.textContent = "▶ " + _("Walk");
+        this._walkButton.setAttribute("aria-pressed", "false");
+        Object.assign(this._walkButton.style, {
+            fontSize: "11px",
+            fontWeight: "600",
+            padding: "4px 9px",
+            borderRadius: "7px",
+            border: "1px solid var(--color-border-primary, #999)",
+            cursor: "pointer"
+        });
+        this._walkButton.addEventListener("click", () => this.toggleWalk());
+        this._toolbar.appendChild(this._walkButton);
+
+        this._saveStackButton = document.createElement("button");
+        this._saveStackButton.type = "button";
+        this._saveStackButton.id = "coltraneSaveStackBtn";
+        this._saveStackButton.textContent = _("Save Stack");
+        Object.assign(this._saveStackButton.style, {
+            fontSize: "11px",
+            fontWeight: "600",
+            padding: "4px 9px",
+            borderRadius: "7px",
+            border: "1px solid var(--color-border-primary, #999)",
+            cursor: "pointer"
+        });
+        this._saveStackButton.addEventListener("click", () => this.saveAsStack());
+        this._toolbar.appendChild(this._saveStackButton);
+
+        this._exportSvgButton = document.createElement("button");
+        this._exportSvgButton.type = "button";
+        this._exportSvgButton.id = "coltraneExportSvgBtn";
+        this._exportSvgButton.textContent = _("Save SVG");
+        Object.assign(this._exportSvgButton.style, {
+            fontSize: "11px",
+            fontWeight: "600",
+            padding: "4px 9px",
+            borderRadius: "7px",
+            border: "1px solid var(--color-border-primary, #999)",
+            cursor: "pointer"
+        });
+        this._exportSvgButton.addEventListener("click", () => this.exportSvg());
+        this._toolbar.appendChild(this._exportSvgButton);
+
         body.appendChild(this._toolbar);
 
         this._svg = this._svgEl("svg", {
@@ -528,7 +618,7 @@ class ColtraneCircle {
             button.type = "button";
             button.dataset.pc = String(pc);
             button.textContent = _("Play") + " " + ColtraneMath.NAMES[pc];
-            button.addEventListener("click", () => this.playPitchClass(pc));
+            button.addEventListener("click", () => this.playPitchClass(pc, { record: true }));
             button.addEventListener("focus", () => {
                 this._focusPc = pc;
                 this._render();
@@ -574,7 +664,11 @@ class ColtraneCircle {
      * @param {string} layout - "coltrane", "fifths" or "chromatic".
      */
     setLayout(layout) {
-        this.layout = ColtraneMath.ORDERS[layout] ? layout : "coltrane";
+        const nextLayout = ColtraneMath.ORDERS[layout] ? layout : "coltrane";
+        if (nextLayout !== this.layout) {
+            this._pulsesGroup?.replaceChildren();
+        }
+        this.layout = nextLayout;
         const titles = {
             coltrane: _("Coltrane tone circle (two whole-tone rings)"),
             fifths: _("Circle of fifths"),
@@ -634,16 +728,46 @@ class ColtraneCircle {
             this._axesToggle.style.color = this.showAxes ? pal.accentWarm : pal.text;
             this._axesToggle.style.borderColor = this.showAxes ? pal.accentWarm : pal.border;
         }
+        if (this._presetSelect) {
+            this._presetSelect.style.backgroundColor = pal.surface;
+            this._presetSelect.style.color = pal.text;
+            this._presetSelect.style.borderColor = pal.border;
+        }
+        if (this._walkButton) {
+            const walking = this._walkTimerId !== null;
+            this._walkButton.setAttribute("aria-pressed", walking ? "true" : "false");
+            this._walkButton.textContent = walking ? "■ " + _("Stop") : "▶ " + _("Walk");
+            this._walkButton.style.backgroundColor = walking
+                ? pal.isDark
+                    ? "rgba(56, 189, 248, 0.22)"
+                    : pal.ink
+                : "transparent";
+            this._walkButton.style.color = walking
+                ? pal.isDark
+                    ? pal.accentCool
+                    : pal.surface
+                : pal.text;
+            this._walkButton.style.borderColor = walking ? pal.accentCool : pal.border;
+        }
+        for (const btn of [this._saveStackButton, this._exportSvgButton]) {
+            if (!btn) continue;
+            btn.style.backgroundColor = "transparent";
+            btn.style.color = pal.text;
+            btn.style.borderColor = pal.border;
+        }
     }
 
     /** Forgets the trails, for a new run or the Clear button. */
     reset() {
+        this.stopWalk();
         this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
         this._trails.clear();
+        this._clickedSeq = [];
         this._seen.clear();
         this._held.clear();
         this._pending = [];
         this._sounding = [];
+        this._pendingOnsets = [];
         this._prevLitPcs = new Set();
         this._lastStep = null;
         this._pulsesGroup?.replaceChildren();
@@ -660,6 +784,7 @@ class ColtraneCircle {
      */
     _catchUp(sounds) {
         const synth = this.activity?.logo?.synth;
+        const turtles = this.activity?.turtles?.turtleList || [];
         for (const [sound, mouse] of sounds || []) {
             const turtleList = [];
             turtleList[mouse] = {
@@ -673,6 +798,50 @@ class ColtraneCircle {
                 this._seen
             );
             this._pending.push(...scheduled);
+            if (!turtles[mouse]?.muted) {
+                const color = this._mouseColor(mouse);
+                for (const item of scheduled) {
+                    for (const pc of item.pitchClasses) {
+                        this._pendingOnsets.push({ pc, color });
+                    }
+                }
+            }
+        }
+    }
+
+    /** @private Restores or clears pre-preview output gain without clobbering active runs. */
+    _restorePreviewGain(applyGain = true) {
+        if (this._previewTimerId !== null) {
+            clearTimeout(this._previewTimerId);
+            this._previewTimerId = null;
+        }
+        const snapshot = this._previewRestore;
+        if (!snapshot) return;
+        this._previewRestore = null;
+        if (!applyGain) return;
+        if (this._isRunning() || this.activity?.logo?.runGeneration !== snapshot.runGeneration) {
+            return;
+        }
+        try {
+            if (
+                snapshot.masterDb !== undefined &&
+                typeof Tone !== "undefined" &&
+                Tone.Destination?.volume
+            ) {
+                Tone.Destination.volume.rampTo(snapshot.masterDb, 0.02);
+            }
+            if (
+                snapshot.voiceDb !== undefined &&
+                typeof instruments !== "undefined" &&
+                instruments[0]?.[DEFAULTVOICE]?.volume &&
+                typeof Tone !== "undefined"
+            ) {
+                const voiceVol = instruments[0][DEFAULTVOICE].volume;
+                if (typeof voiceVol.rampTo === "function") voiceVol.rampTo(snapshot.voiceDb, 0.02);
+                else voiceVol.value = snapshot.voiceDb;
+            }
+        } catch (e) {
+            // Audio context may already be disposed on close.
         }
     }
 
@@ -680,8 +849,17 @@ class ColtraneCircle {
      * Plays a pitch class in octave 4, restoring prior volume if idle so active
      * playback mix is never left at preview gain.
      * @param {number} pc
+     * @param {{record?: boolean}} [options]
      */
-    playPitchClass(pc) {
+    playPitchClass(pc, options = {}) {
+        if (options.record && !this._isRunning()) {
+            this._clickedSeq.push(pc);
+            while (this._clickedSeq.length > ColtraneCircle.TRAIL + 1) {
+                this._clickedSeq.shift();
+            }
+            this._pendingOnsets.push({ pc, color: this._buildPalette().accentCool });
+            this._render();
+        }
         const synth = this.activity?.logo?.synth;
         if (!synth) return;
         const name = ColtraneMath.NAMES[pc].replace("♯", "#").replace("♭", "b");
@@ -693,54 +871,195 @@ class ColtraneCircle {
                 synth.loadSynth(0, DEFAULTVOICE);
             }
             const playing = this._isRunning();
-            const prevMasterDb =
-                typeof Tone !== "undefined" ? Tone.Destination?.volume?.value : undefined;
-            const prevVoiceDb =
-                typeof instruments !== "undefined"
-                    ? instruments[0]?.[DEFAULTVOICE]?.volume?.value
-                    : undefined;
+            if (!playing && this._previewRestore === null) {
+                const masterDb =
+                    typeof Tone !== "undefined" ? Tone.Destination?.volume?.value : undefined;
+                const voiceDb =
+                    typeof instruments !== "undefined"
+                        ? instruments[0]?.[DEFAULTVOICE]?.volume?.value
+                        : undefined;
+                if (masterDb !== undefined || voiceDb !== undefined) {
+                    this._previewRestore = {
+                        masterDb,
+                        voiceDb,
+                        runGeneration: this.activity?.logo?.runGeneration
+                    };
+                }
+            }
             if (!playing) {
                 synth.setMasterVolume(PREVIEWVOLUME);
                 synth.setVolume(0, DEFAULTVOICE, PREVIEWVOLUME);
             }
             synth.trigger(0, name + "4", 1 / 8, DEFAULTVOICE, null, null);
-            if (!playing && (prevMasterDb !== undefined || prevVoiceDb !== undefined)) {
+            if (!playing && this._previewRestore !== null) {
                 if (this._previewTimerId !== null) clearTimeout(this._previewTimerId);
-                this._previewTimerId = setTimeout(() => {
-                    this._previewTimerId = null;
-                    if (
-                        prevMasterDb !== undefined &&
-                        typeof Tone !== "undefined" &&
-                        Tone.Destination?.volume
-                    ) {
-                        Tone.Destination.volume.rampTo(prevMasterDb, 0.02);
-                    }
-                    if (
-                        prevVoiceDb !== undefined &&
-                        typeof instruments !== "undefined" &&
-                        instruments[0]?.[DEFAULTVOICE]?.volume &&
-                        typeof Tone !== "undefined"
-                    ) {
-                        const voiceVol = instruments[0][DEFAULTVOICE].volume;
-                        if (typeof voiceVol.rampTo === "function")
-                            voiceVol.rampTo(prevVoiceDb, 0.02);
-                        else voiceVol.value = prevVoiceDb;
-                    }
-                }, 200);
+                this._previewTimerId = setTimeout(() => this._restorePreviewGain(true), 200);
             }
         } catch (e) {
             // A preview that cannot play is not worth interrupting the user for.
         }
     }
 
+    /** Returns the active pitch-class sequence for Walk and Save Stack. */
+    _getActiveSequence() {
+        const presetKey = this._selectedPreset || "trail";
+        if (presetKey !== "trail" && ColtraneCircle.PRESETS[presetKey]) {
+            return [...ColtraneCircle.PRESETS[presetKey].pcs];
+        }
+        for (const trail of this._trails.values()) {
+            if (trail.length > 0) return [...trail];
+        }
+        if (this._clickedSeq.length > 0) return [...this._clickedSeq];
+        return [...ColtraneCircle.PRESETS.axis.pcs];
+    }
+
+    /** Toggles stepping & playing through the active pitch-class sequence. */
+    toggleWalk() {
+        if (this._walkTimerId !== null) {
+            this.stopWalk();
+            return true;
+        }
+        return this.walkSequence();
+    }
+
+    /** Walks step-by-step through a sequence, lighting nodes and playing pitches. */
+    walkSequence(sequence) {
+        this.stopWalk();
+        if (this.closed) return false;
+        if (this._isRunning() && typeof this.activity?.logo?.doStopTurtles === "function") {
+            this.activity.logo.doStopTurtles();
+        }
+        const seq =
+            Array.isArray(sequence) && sequence.length > 0
+                ? [...sequence]
+                : this._getActiveSequence();
+        if (seq.length === 0) return false;
+        this._walkSeq = seq;
+        this._walkStep = -1;
+        const advance = () => {
+            if (this.closed || this._isRunning()) {
+                this.stopWalk();
+                return;
+            }
+            this._walkStep += 1;
+            if (this._walkStep >= this._walkSeq.length) {
+                this.stopWalk();
+                return;
+            }
+            const pc = ColtraneMath.mod12(this._walkSeq[this._walkStep]);
+            const prevPc =
+                this._walkStep > 0 ? ColtraneMath.mod12(this._walkSeq[this._walkStep - 1]) : null;
+            this._walkPc = pc;
+            const stepInterval = prevPc !== null ? ColtraneMath.intervalClass(prevPc, pc) : null;
+            const intervalSuffix =
+                stepInterval && stepInterval.semitones > 0
+                    ? " — " + ColtraneCircle.label(stepInterval.name)
+                    : "";
+            this._walkInfo =
+                _("Walk") +
+                " " +
+                (this._walkStep + 1) +
+                "/" +
+                this._walkSeq.length +
+                ": " +
+                ColtraneMath.NAMES[pc] +
+                intervalSuffix;
+            this._pendingOnsets.push({ pc, color: this._buildPalette().accentCool });
+            this.playPitchClass(pc);
+            this._syncInfoLine();
+            this._render();
+        };
+        advance();
+        if (!this.closed && this._walkSeq.length > 1) {
+            this._walkTimerId = setInterval(advance, ColtraneCircle.WALK_MS);
+            this._syncToolbarState();
+        } else {
+            this._walkTimerId = null;
+        }
+        return true;
+    }
+
+    /** Stops an in-progress sequence walk and restores idle display state. */
+    stopWalk() {
+        if (this._walkTimerId !== null) {
+            clearInterval(this._walkTimerId);
+            this._walkTimerId = null;
+        }
+        this._walkSeq = [];
+        this._walkStep = -1;
+        this._walkPc = null;
+        this._walkInfo = "";
+        this._syncToolbarState();
+        this._syncInfoLine();
+        if (!this.closed) this._render();
+    }
+
+    /** Exports the active Coltrane sequence as a runnable `coltranecircle` clamp stack. */
+    saveAsStack() {
+        const blocks = this.activity?.blocks;
+        if (!blocks || typeof blocks.loadNewBlocks !== "function") return null;
+        const seq = this._getActiveSequence();
+        const newStack = [[0, "coltranecircle", 150, 150, [null, 1, null]]];
+        let prevId = 0;
+        let prevConnIdx = 1;
+        for (const rawPc of seq) {
+            const pc = ColtraneMath.mod12(rawPc);
+            const noteStr = ColtraneMath.NAMES[pc].replace("♯", "#").replace("♭", "b");
+            const noteId = newStack.length;
+            const durId = noteId + 1;
+            const numId = noteId + 2;
+            const denId = noteId + 3;
+            const pitchId = noteId + 4;
+            const nameId = noteId + 5;
+            const octId = noteId + 6;
+            const endId = noteId + 7;
+            newStack.push([noteId, ["newnote", {}], 0, 0, [prevId, durId, pitchId, endId]]);
+            newStack.push([durId, ["divide", {}], 0, 0, [noteId, numId, denId]]);
+            newStack.push([numId, ["number", { value: 1 }], 0, 0, [durId]]);
+            newStack.push([denId, ["number", { value: 4 }], 0, 0, [durId]]);
+            newStack.push([pitchId, ["pitch", {}], 0, 0, [noteId, nameId, octId, null]]);
+            newStack.push([nameId, ["notename", { value: noteStr }], 0, 0, [pitchId]]);
+            newStack.push([octId, ["number", { value: 4 }], 0, 0, [pitchId]]);
+            newStack.push([endId, ["hidden", {}], 0, 0, [noteId, null]]);
+            newStack[prevId][4][prevConnIdx] = noteId;
+            prevId = endId;
+            prevConnIdx = 1;
+        }
+        const outerEndId = newStack.length;
+        newStack.push([outerEndId, "hiddennoflow", 0, 0, [0, null]]);
+        newStack[0][4][2] = outerEndId;
+        blocks.loadNewBlocks(newStack);
+        this.activity?.textMsg?.(_("Coltrane sequence stack added to workspace."), 3000);
+        return newStack;
+    }
+
+    /** Downloads the current Coltrane Circle SVG diagram. */
+    exportSvg() {
+        if (!this._svg) return null;
+        const markup = this._svg.outerHTML || "";
+        if (!markup || typeof document === "undefined" || typeof Blob === "undefined") {
+            return markup;
+        }
+        const urlObj = typeof URL !== "undefined" && URL.createObjectURL ? URL : null;
+        if (!urlObj) return markup;
+        const blob = new Blob([markup], { type: "image/svg+xml;charset=utf-8" });
+        const href = urlObj.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = "coltrane-circle-" + this.layout + ".svg";
+        document.body?.appendChild(link);
+        link.click();
+        link.remove();
+        if (typeof urlObj.revokeObjectURL === "function") urlObj.revokeObjectURL(href);
+        return markup;
+    }
+
     /** Stops drawing and lets the window go. */
     close() {
         this.closed = true;
+        this.stopWalk();
         this._cancelFrame();
-        if (this._previewTimerId !== null) {
-            clearTimeout(this._previewTimerId);
-            this._previewTimerId = null;
-        }
+        this._restorePreviewGain(true);
         document.removeEventListener("visibilitychange", this._onVisibility);
         this.widgetWindow.destroy();
     }
@@ -821,7 +1140,11 @@ class ColtraneCircle {
     _update() {
         const logo = this.activity?.logo;
         const synth = logo?.synth;
+        const turtles = this.activity?.turtles?.turtleList || [];
         const now = Date.now();
+        if (this._isRunning()) {
+            this._restorePreviewGain(false);
+        }
         let sounding = [];
         if (logo?.stopTurtle) {
             this._pending = [];
@@ -856,6 +1179,12 @@ class ColtraneCircle {
         }
         while (this._pending.length > 0 && this._pending[0].startsAt <= now) {
             const { mouse, pitchClasses } = this._pending.shift();
+            if (!turtles[mouse]?.muted) {
+                const color = this._mouseColor(mouse);
+                for (const pc of pitchClasses) {
+                    this._pendingOnsets.push({ pc, color });
+                }
+            }
             const trail = this._trails.get(mouse) || [];
             const last = trail[trail.length - 1];
             if (last !== undefined) {
@@ -872,11 +1201,42 @@ class ColtraneCircle {
         this._updateLegend();
     }
 
+    /** @private Computes the current hover hint text for axis or pitch-class nodes. */
+    _hoverHintText() {
+        if (this._hoverAxis !== null) {
+            const axis = this._hoverAxis;
+            const axisLabel = axis === 0 ? "1" : axis === 4 ? "2" : "5";
+            const triad = [axis, ColtraneMath.mod12(axis + 4), ColtraneMath.mod12(axis + 8)]
+                .map(n => ColtraneMath.NAMES[n])
+                .join(", ");
+            return _("Axis") + " [" + axisLabel + "] — " + triad;
+        }
+        if (this._hoverPc !== null) {
+            const pc = this._hoverPc;
+            const m3 = [pc, ColtraneMath.mod12(pc + 4), ColtraneMath.mod12(pc + 8)]
+                .map(n => ColtraneMath.NAMES[n])
+                .join(", ");
+            const p4 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 5)];
+            const p5 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 7)];
+            return ColtraneMath.NAMES[pc] + " — M3: " + m3 + " · P5: " + p4 + " / " + p5;
+        }
+        return "";
+    }
+
+    /** @private Updates the info line preserving playback > walk > hover hint priority. */
+    _syncInfoLine() {
+        if (!this._infoLine) return;
+        this._infoLine.textContent = this._walkInfo || this._info || this._hoverHintText();
+    }
+
     /** @private */
     _setInfo(text) {
-        if (text === this._info) return;
+        if (text === this._info) {
+            if (!text) this._syncInfoLine();
+            return;
+        }
         this._info = text;
-        this._infoLine.textContent = text;
+        this._syncInfoLine();
     }
 
     /** @private The mice heard so far, each in its colour. */
@@ -944,7 +1304,11 @@ class ColtraneCircle {
             const height = window.innerHeight - body.getBoundingClientRect().top - others - 16;
             available = Math.min(body.clientWidth - 16, height);
         }
-        this._size = Math.max(240, Math.floor(available || ColtraneCircle.SIZE));
+        const nextSize = Math.max(240, Math.floor(available || ColtraneCircle.SIZE));
+        if (nextSize !== this._size) {
+            this._pulsesGroup?.replaceChildren();
+        }
+        this._size = nextSize;
         this._canvasHolder.style.width = this._size + "px";
         this._canvasHolder.style.height = this._size + "px";
         this._svg?.setAttribute("viewBox", "0 0 " + this._size + " " + this._size);
@@ -976,7 +1340,7 @@ class ColtraneCircle {
         for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
             const p = this._point(pc);
             if (Math.hypot(x - p.x, y - p.y) <= p.r * 1.3) {
-                this.playPitchClass(pc);
+                this.playPitchClass(pc, { record: true });
                 return;
             }
         }
@@ -987,25 +1351,7 @@ class ColtraneCircle {
         if (this._hoverPc === pc && this._hoverAxis === axis) return;
         this._hoverPc = pc;
         this._hoverAxis = axis;
-        if (!this._info) {
-            if (axis !== null) {
-                const axisLabel = axis === 0 ? "1" : axis === 4 ? "2" : "5";
-                const triad = [axis, ColtraneMath.mod12(axis + 4), ColtraneMath.mod12(axis + 8)]
-                    .map(n => ColtraneMath.NAMES[n])
-                    .join(", ");
-                this._infoLine.textContent = _("Axis") + " [" + axisLabel + "] — " + triad;
-            } else if (pc !== null) {
-                const m3 = [pc, ColtraneMath.mod12(pc + 4), ColtraneMath.mod12(pc + 8)]
-                    .map(n => ColtraneMath.NAMES[n])
-                    .join(", ");
-                const p4 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 5)];
-                const p5 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 7)];
-                this._infoLine.textContent =
-                    ColtraneMath.NAMES[pc] + " — M3: " + m3 + " · P5: " + p4 + " / " + p5;
-            } else {
-                this._infoLine.textContent = "";
-            }
-        }
+        this._syncInfoLine();
         this._renderHover(this._buildPalette());
     }
 
@@ -1617,7 +1963,8 @@ class ColtraneCircle {
                 );
             }
             group.pitchClasses.forEach((pc, i) => {
-                if (!lit.has(pc)) {
+                const existing = lit.get(pc);
+                if (!existing || (existing.muted && !group.muted)) {
                     lit.set(pc, {
                         color: group.color,
                         muted: group.muted,
@@ -1626,16 +1973,30 @@ class ColtraneCircle {
                 }
             });
         }
+        if (this._walkPc !== null && !lit.has(this._walkPc)) {
+            lit.set(this._walkPc, {
+                color: pal.accentCool,
+                muted: false,
+                name: ColtraneMath.NAMES[this._walkPc]
+            });
+        }
 
         // Pitch-class double-ring medallions + onset ripples.
         this._nodesGroup.replaceChildren();
         const fontSize = Math.max(11, Math.round(this._size * 0.036));
         const nextLitPcs = new Set(lit.keys());
+        const emittedOnsets = new Set();
+        for (const onset of this._pendingOnsets) {
+            const op = this._point(onset.pc);
+            this._spawnPulse(op, op.r * 1.12, onset.color || pal.accentCool);
+            emittedOnsets.add(onset.pc);
+        }
+        this._pendingOnsets = [];
         for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
             const p = this._point(pc);
             const on = lit.get(pc);
             const nodeR = on ? p.r * 1.12 : p.r;
-            if (on && !on.muted && !this._prevLitPcs.has(pc)) {
+            if (on && !on.muted && !this._prevLitPcs.has(pc) && !emittedOnsets.has(pc)) {
                 this._spawnPulse(p, nodeR, on.color);
             }
 
@@ -1727,7 +2088,7 @@ class ColtraneCircle {
 
             nodeGroup.addEventListener("pointerenter", () => this._setHover(pc, null));
             nodeGroup.addEventListener("pointerleave", () => this._setHover(null, null));
-            nodeGroup.addEventListener("click", () => this.playPitchClass(pc));
+            nodeGroup.addEventListener("click", () => this.playPitchClass(pc, { record: true }));
         }
         this._prevLitPcs = nextLitPcs;
 

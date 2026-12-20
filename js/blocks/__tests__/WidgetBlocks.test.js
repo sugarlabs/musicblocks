@@ -799,6 +799,7 @@ describe("setupWidgetBlocks", () => {
             global.ColtraneCircle.mockClear();
             logo.coltraneCircle = null;
             logo.stopTurtle = false;
+            logo.runGeneration = 0;
         });
         afterEach(() => jest.useRealTimers());
 
@@ -809,11 +810,15 @@ describe("setupWidgetBlocks", () => {
             expect(global.ColtraneCircle).toHaveBeenCalledWith(activity, expect.any(Map));
         });
 
-        it("clears the open widget for a new run instead of opening another", () => {
-            const open = { closed: false, reset: jest.fn() };
+        it("clears the open widget for a new run instead of opening another, and keeps it across blocks in one run", () => {
+            const open = { closed: false, reset: jest.fn(), _runGeneration: -1 };
             logo.coltraneCircle = open;
-            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk1");
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk2");
             expect(open.reset).toHaveBeenCalledTimes(1);
+            logo.runGeneration = 1;
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk2");
+            expect(open.reset).toHaveBeenCalledTimes(2);
             expect(global.ColtraneCircle).not.toHaveBeenCalled();
         });
 
@@ -824,8 +829,10 @@ describe("setupWidgetBlocks", () => {
         });
 
         it("opens one widget for two blocks", () => {
+            const block = getBlock("coltranecircle");
+            block._loadingRun = logo.runGeneration;
             logo.coltraneCircle = "loading";
-            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            block.flow(["childBlk"], logo, 0, "ctBlk");
             expect(global.ColtraneCircle).not.toHaveBeenCalled();
             expect(logo.coltraneCircle).toBe("loading");
         });
@@ -844,6 +851,20 @@ describe("setupWidgetBlocks", () => {
                 delete global.define;
                 delete global.requirejs;
                 delete activity.turtles.turtleList;
+                delete activity.blocks;
+            });
+
+            it("cancels pending widget open when all requesting blocks are trashed during load", () => {
+                activity.blocks = {
+                    blockList: [{ name: "coltranecircle", trash: false }]
+                };
+                getBlock("coltranecircle").flow(["childBlk"], logo, 0, 0);
+                expect(logo.coltraneCircle).toBe("loading");
+                activity.blocks.blockList[0].trash = true;
+                finish();
+                expect(global.ColtraneCircle).not.toHaveBeenCalled();
+                expect(logo.coltraneCircle).toBeNull();
+                expect(jest.getTimerCount()).toBe(0);
             });
 
             it("hands the widget the notes the mice played meanwhile", () => {
