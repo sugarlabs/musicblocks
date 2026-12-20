@@ -659,5 +659,27 @@ describe("LanguageBox Class", () => {
                 hideSpy.mockRestore();
             }
         });
+
+        it("should show Hiragana message in hide() even when kanaPreference write throws", () => {
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                get() {
+                    return "kanji";
+                },
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>言語設定を変更するにはブラウザを更新してください。</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
     });
 });
