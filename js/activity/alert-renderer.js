@@ -421,6 +421,7 @@ class AlertRenderer {
             );
         }
 
+        activity.errorText.style.display = "";
         activity.errorText.classList.add("show");
         activity.errorTextContent.textContent = msg;
 
@@ -504,7 +505,26 @@ class AlertRenderer {
      * Hides the error message visually from the screen.
      */
     hideErrorMsg() {
-        this.hideAlertUI();
+        const activity = this.activity;
+        if (!activity.errorMsgText || !activity.errorText) {
+            return;
+        }
+
+        this.hideErrorUI();
+        activity.refreshCanvas();
+    }
+
+    /**
+     * Hides error-specific UI elements.
+     */
+    hideErrorUI() {
+        const activity = this.activity;
+        activity.errorMsgText.parent.visible = false;
+        activity.errorText.classList.remove("show");
+        this.hideArrows();
+        for (const i in activity.errorArtwork) {
+            activity.errorArtwork[i].visible = false;
+        }
     }
 
     /**
@@ -521,15 +541,10 @@ class AlertRenderer {
             return;
         }
 
-        activity.errorMsgText.parent.visible = false;
-        activity.errorText.classList.remove("show");
-        this.hideArrows();
+        this.hideErrorUI();
 
         activity.msgText.parent.visible = false;
         activity.printText.classList.remove("show");
-        for (const i in activity.errorArtwork) {
-            activity.errorArtwork[i].visible = false;
-        }
 
         activity.refreshCanvas();
     }

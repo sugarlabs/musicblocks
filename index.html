@@ -316,30 +316,38 @@
             ></canvas>
 
             <!--hidden at the beginning whilst everything loads-->
-            <div class="popupMsg" id="printText" tabindex="-1" aria-live="polite" role="status">
-                <div class="contentWrapper">
-                    <span id="printTextContent"></span>
-                    <button
-                        class="msgCloseIcon"
-                        onclick="hidePrintText()"
-                        aria-label="Close notification"
-                        tabindex="0"
-                    >
-                        <img src="images/close.svg" alt="" aria-hidden="true" />
-                    </button>
+            <div id="notificationStack">
+                <div class="popupMsg" id="printText" tabindex="-1" aria-live="polite" role="status">
+                    <div class="contentWrapper">
+                        <span id="printTextContent"></span>
+                        <button
+                            class="msgCloseIcon"
+                            onclick="hidePrintText()"
+                            aria-label="Close notification"
+                            tabindex="0"
+                        >
+                            <img src="images/close.svg" alt="" aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
-            </div>
-            <div class="popupMsg" id="errorText" tabindex="-1" aria-live="assertive" role="alert">
-                <div class="contentWrapper">
-                    <span id="errorTextContent"></span>
-                    <button
-                        class="msgCloseIcon"
-                        onclick="hideErrorText()"
-                        aria-label="Close error message"
-                        tabindex="0"
-                    >
-                        <img src="images/close.svg" alt="" aria-hidden="true" />
-                    </button>
+                <div
+                    class="popupMsg"
+                    id="errorText"
+                    tabindex="-1"
+                    aria-live="assertive"
+                    role="alert"
+                >
+                    <div class="contentWrapper">
+                        <span id="errorTextContent"></span>
+                        <button
+                            class="msgCloseIcon"
+                            onclick="hideErrorText()"
+                            aria-label="Close error message"
+                            tabindex="0"
+                        >
+                            <img src="images/close.svg" alt="" aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
             </div>
             <div id="hideContents" style="display: none" tabindex="-1">

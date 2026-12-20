@@ -194,7 +194,7 @@ function makeMockActivity() {
             appendChild: jest.fn(),
             textContent: ""
         },
-        errorText: { classList: { add: jest.fn(), remove: jest.fn() } },
+        errorText: { classList: { add: jest.fn(), remove: jest.fn() }, style: { display: "" } },
         errorTextContent: { textContent: "" },
         refreshCanvas: jest.fn()
     };
@@ -679,6 +679,13 @@ describe("AlertRenderer error message display logic", () => {
         expect(activity.errorTextContent.textContent).toBe("An unknown error occurred");
     });
 
+    test("showErrorMsg restores a previously hidden DOM error banner", () => {
+        activity.errorText.style.display = "none";
+        renderer.showErrorMsg("Missing argument.");
+        expect(activity.errorText.style.display).toBe("");
+        expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
+    });
+
     test("showErrorMsg re-centers the box for the current canvas width", () => {
         activity.errorMsgText = { parent: new global.createjs.Container(), text: "" };
         activity.canvas.width = 1280;
@@ -716,6 +723,19 @@ describe("AlertRenderer hide methods", () => {
         expect(activity.errorArtwork.nomicrophone.visible).toBe(false);
         expect(activity.errorArtwork.notastring.visible).toBe(false);
         expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.refreshCanvas).toHaveBeenCalled();
+    });
+
+    test("hideErrorMsg leaves the text notification visible", () => {
+        renderer.hideErrorMsg();
+
+        expect(activity.errorMsgText.parent.visible).toBe(false);
+        expect(activity.errorText.classList.remove).toHaveBeenCalledWith("show");
+        expect(activity.errorArtwork.nomicrophone.visible).toBe(false);
+        expect(activity.errorArtwork.notastring.visible).toBe(false);
+        expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.msgText.parent.visible).toBe(true);
+        expect(activity.printText.classList.remove).not.toHaveBeenCalled();
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
 });

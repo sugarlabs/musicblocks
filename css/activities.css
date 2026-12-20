@@ -3345,6 +3345,38 @@ table {
     max-height: 60vh;
 }
 
+#notificationStack {
+    position: fixed;
+    top: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    pointer-events: none;
+}
+
+#notificationStack .popupMsg {
+    position: static;
+    top: auto;
+    left: auto;
+    transform: none;
+    z-index: auto;
+    margin: 0;
+    flex: 0 0 auto;
+    max-width: 100%;
+    pointer-events: auto;
+}
+
+#notificationStack .popupMsg:not(.show) {
+    display: none;
+}
+
 #errorText {
     position: fixed;
     z-index: 100;
@@ -3354,6 +3386,8 @@ table {
     width: fit-content;
     min-width: 0;
     max-width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
     margin-left: 0;
     margin-right: 0;
     box-sizing: border-box;
