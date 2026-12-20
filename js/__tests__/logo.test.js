@@ -6783,6 +6783,38 @@ describe("Logo.processSpeak", () => {
             expect(tur.queue).toEqual([new Queue(1, 1, null, null)]);
         });
 
+        test("Return keeps the outer Skip Notes active until its own exit", () => {
+            const ret = makeFlowBlock("return", [null, null, true]);
+            ret.connections = [null, null, 1];
+            const end = makeFlowBlock("print");
+            end.connections = [0, null, null];
+            logo.blockList = [ret, end];
+            const tur = logo.turtles.ithTurtle(0);
+            // Both calls reach the same end block. Only the inner call returns early.
+            tur.queue = [new Queue(1, 1, null, null)];
+            tur.actionBoundaries = [1];
+            tur.endOfClampSignals[1] = ["_skip_0_10_1", "_skip_0_10_2"];
+            tur.singer.skipFactor = 6;
+            tur.singer.skipIndex = 3;
+            logo.stage = {
+                dispatchEvent: jest.fn(signal => {
+                    const inner = signal === "_skip_0_10_2";
+                    tur.singer.skipFactor -= inner ? 3 : 2;
+                    tur.singer.skipIndex += inner ? 2 : 4;
+                })
+            };
+            const resumed = [];
+            end.protoblock.flow = jest.fn(() => {
+                resumed.push([tur.singer.skipFactor, tur.singer.skipIndex]);
+            });
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            expect(resumed).toEqual([[3, 5]]);
+            expect(tur.singer.skipFactor).toBe(1);
+            expect(tur.singer.skipIndex).toBe(9);
+        });
+
         test("dispatches endOfClampSignals when unwinding queued blocks on return", () => {
             const returnBlock = {
                 ...makeFlowBlock("return", [null, null, true]),

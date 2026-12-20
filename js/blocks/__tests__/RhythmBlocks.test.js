@@ -194,6 +194,7 @@ describe("RhythmBlocks", () => {
     let turtle;
 
     const makeTurtle = () => ({
+        listeners: {},
         singer: {
             skipFactor: 0,
             swing: [],
@@ -233,6 +234,7 @@ describe("RhythmBlocks", () => {
                     `_${prefix}_${turtle}_${blk}_${logo.constructListenerName.mock.calls.length}`
             ),
             setDispatchBlock: jest.fn(),
+            stage: { removeEventListener: jest.fn() },
             setTurtleListener: jest.fn(),
             inStatusMatrix: false,
             statusFields: []
@@ -662,7 +664,7 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([2, 3])("restores recursive skip state with inner factor %i", inner => {
-            const listeners = {};
+            const listeners = turtle.listeners;
             logo.setTurtleListener.mockImplementation((t, name, fn) => (listeners[name] = fn));
             turtle.singer.skipFactor = 1;
             turtle.singer.skipIndex = 4;
@@ -674,10 +676,18 @@ describe("RhythmBlocks", () => {
 
             const [outerSignal, innerSignal] = Object.keys(listeners);
             expect(outerSignal).not.toBe(innerSignal);
-            listeners[innerSignal]();
+            const innerListener = listeners[innerSignal];
+            innerListener();
+            expect(logo.stage.removeEventListener).toHaveBeenCalledWith(
+                innerSignal,
+                innerListener,
+                false
+            );
+            expect(Object.keys(listeners)).toEqual([outerSignal]);
             expect(turtle.singer.skipFactor).toBe(3);
             expect(turtle.singer.skipIndex).toBe(5);
             listeners[outerSignal]();
+            expect(listeners).toEqual({});
             expect(turtle.singer.skipFactor).toBe(1);
             expect(turtle.singer.skipIndex).toBe(9);
         });

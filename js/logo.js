@@ -3234,12 +3234,10 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }

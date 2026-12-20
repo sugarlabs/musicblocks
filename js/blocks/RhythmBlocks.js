@@ -524,6 +524,8 @@ function setupRhythmBlocks(activity) {
             // Use the validated, floored `arg` so the listener undoes exactly
             // what was added above — no residual drift in skipFactor.
             const __listener = () => {
+                logo.stage.removeEventListener(listenerName, __listener, false);
+                delete tur.listeners[listenerName];
                 tur.singer.skipFactor -= arg;
                 tur.singer.skipIndex = outerSkipIndex + tur.singer.skipIndex;
             };
