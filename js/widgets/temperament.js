@@ -1940,7 +1940,12 @@ function TemperamentWidget() {
         const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
-        const octaveFraction = rationalToFraction(this.powerBase);
+        // A bounded fraction can round a playable pitch to unison or the period.
+        const exactFraction = ratio => {
+            const [numerator, denominator] = rationalToFraction(ratio);
+            return numerator / denominator === ratio ? [numerator, denominator] : [ratio, 1];
+        };
+        const octaveFraction = exactFraction(this.powerBase);
         const newStack = [
             [
                 0,
@@ -2045,8 +2050,7 @@ function TemperamentWidget() {
                     [idx + 1]
                 ]);
                 newStack.push([idx + 3, ["divide"], 0, 0, [idx + 1, idx + 4, idx + 5]]);
-                // Cache rationalToFraction result to avoid duplicate calls
-                const ratioFraction = rationalToFraction(this.ratios[i]);
+                const ratioFraction = exactFraction(this.ratios[i]);
                 newStack.push([idx + 4, ["number", { value: ratioFraction[0] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 5, ["number", { value: ratioFraction[1] }], 0, 0, [idx + 3]]);
                 newStack.push([idx + 6, "vspace", 0, 0, [idx, idx + 7]]);

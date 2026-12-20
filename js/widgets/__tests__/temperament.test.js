@@ -658,6 +658,40 @@ describe("TemperamentWidget basic tests", () => {
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });
 
+    test("_save preserves all 57 playable ratios in Define Frequency blocks", () => {
+        setupSaveMocks();
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        global.rationalToFraction = require("../../utils/utils-logic").rationalToFraction;
+        widget.typeOfEdit = "nonequal";
+        widget.powerBase = 2;
+        widget.pitchNumber = 57;
+        widget.ratios = Array.from({ length: 56 }, (_, i) => 1 + i / 56);
+        widget.ratios[1] = 1.0000005;
+        widget.ratios.push(1.9999995, widget.powerBase);
+        widget.frequencies = widget.ratios.map(ratio => (440 * ratio).toFixed(2));
+        jest.useFakeTimers();
+        try {
+            widget._save();
+            jest.advanceTimersByTime(500);
+        } finally {
+            jest.useRealTimers();
+        }
+
+        const entry = global.addTemperamentToDictionary.mock.calls[0][1];
+        const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+        const fractions = stack
+            .filter(block => block[1] === "definefrequency")
+            .map(block => {
+                const multiply = stack[block[4][1]];
+                const divide = stack[multiply[4][2]];
+                return divide[4].slice(1).map(id => stack[id][1][1].value);
+            });
+        expect(fractions).toHaveLength(57);
+        expect(fractions[28]).toEqual([3, 2]);
+        expect(fractions.map(([n, d]) => n / d)).toEqual(widget.ratios.slice(0, 57));
+        expect(entry[56][0]).toBe(1.9999995);
+    });
+
     test("_save keeps an edited octave space with that temperament only", () => {
         jest.useFakeTimers();
         global.Singer.clearPitchToFrequencyCache = jest.fn();
