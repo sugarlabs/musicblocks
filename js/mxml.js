@@ -292,12 +292,17 @@ const _splitVoices = notes => {
 };
 
 /**
- * Escapes free text for a <words> element.
+ * Escapes free text for a <words> element. Characters that XML 1.0 doesn't allow, such as
+ * control characters, are left out, since one of them makes the whole file unreadable.
  * @param {string|number} text
  * @returns {string}
  */
 const _escapeWords = text =>
-    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    String(text)
+        .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
 /**
  * Reduces a tuplet note's staging fields to a MusicXML actual-notes/normal-notes pair.
@@ -802,8 +807,14 @@ class MusicXMLExporter {
         if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
         // A tuplet note's duration is scaled by its ratio, so the written
         // note only survives in <type>; Lilypond's importer stops without
-        // one. That note is the power of two it was rounded down to.
-        const noteType = MXML_NOTE_TYPES.get(timeModification ? obj[MXML_ROUNDDOWN] : obj[1]);
+        // one. That note is the power of two it was rounded down to. An
+        // unwritable tuplet (no <time-modification>) is also emitted as a plain
+        // note, but its staged note value is still the sentinel, so use the
+        // rounded-down value it was written with.
+        const unwritableTuplet = timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
+        const noteType = MXML_NOTE_TYPES.get(
+            timeModification || unwritableTuplet ? obj[MXML_ROUNDDOWN] : obj[1]
+        );
         if (noteType !== undefined) {
             this.add(`<type>${noteType}</type>`);
             if (!timeModification) {
@@ -896,24 +907,28 @@ class MusicXMLExporter {
             const drums = [
                 ...new Set(notes.filter(Array.isArray).flatMap(entry => entry[MXML_DRUM] || []))
             ];
-            if (
-                drums.length === 0 ||
-                notes.some(
-                    entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
-                )
-            ) {
+            const hasPitches = notes.some(
+                entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
+            );
+            if (drums.length === 0 || hasPitches) {
                 parts.push({ id: `P${partNum}`, notes, isPercussion: false });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
-            const drumNotes = notes.map(entry => {
-                if (!Array.isArray(entry)) return entry;
-                const drumEntry = entry.slice();
-                drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                return drumEntry;
-            });
+            const drumNotes = [];
+            for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                const entry = notes[i];
+                if (Array.isArray(entry)) {
+                    const drumEntry = entry.slice();
+                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                    drumNotes.push(drumEntry);
+                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                    // The pitched part already has the text, so it isn't written twice.
+                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                }
+            }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
 
@@ -1138,8 +1153,9 @@ class MusicXMLExporter {
                                     entry[MXML_TUPLETVALUE] = null;
                                     entry[MXML_ROUNDDOWN] = null;
                                 }
-                                // The staccato is written on the first part only.
-                                if (!first) entry[6] = false;
+                                // A staccato shortens the end of the note, so it is
+                                // written on the last part only.
+                                if (!last || crosses) entry[6] = false;
                                 return {
                                     entry,
                                     length: {
@@ -1158,11 +1174,9 @@ class MusicXMLExporter {
                                 };
                             });
                             if (crosses) {
-                                const entry = note.entry.slice();
-                                entry[6] = false;
                                 voiceNotes.push({
                                     start: until,
-                                    entry,
+                                    entry: note.entry.slice(),
                                     length: {
                                         preciseDur: length - fits,
                                         dur: Math.round(length - fits),
@@ -1239,7 +1253,10 @@ class MusicXMLExporter {
                     pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
-                const repeatStart = notes.lastIndexOf("begin repeat");
+                let repeatStart = -1;
+                for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                    if (notes[i] === "begin repeat") repeatStart = i;
+                }
                 // A forward repeat waiting for the next measure to open.
                 let repeatPending = false;
                 // A repeat that starts mid-measure splits it. The second half is implicit and
@@ -1321,7 +1338,7 @@ class MusicXMLExporter {
                         newBeatType = notes[i + 2];
                         newDivisions = newBeats * (1 / newBeatType / (1 / divisionsPerWholeNote));
                         i += 2;
-                        beatsChanged = true;
+                        beatsChanged = newBeats !== beats || newBeatType !== beatType;
                         continue;
                     }
 
@@ -1399,9 +1416,12 @@ class MusicXMLExporter {
                             divisionsPerWholeNote
                         );
 
-                        // A forward repeat can only start a measure.
+                        // A meter change starts a new measure even if the next note
+                        // would still fit in the old one. A forward repeat does too.
                         if (
-                            (repeatPending || divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
+                            (beatsChanged ||
+                                repeatPending ||
+                                divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
                             !isChordNote
                         ) {
                             if (openedMeasureTag) {

@@ -239,6 +239,18 @@ describe("TempoControls", () => {
             expect(Singer.masterBPM).toBe(99);
         });
 
+        test("a whole-number row below BPM 5 still steps by 10%", () => {
+            // Beat value 100 allows whole BPM 1 to 2; a rounded 10% step would be 0.
+            makeRow("setmasterbpm2", 1, 100);
+
+            tempo.speedUp(0);
+            expect(tempo.BPMs[0]).toBeCloseTo(1.1);
+
+            tempo.BPMs[0] = 2;
+            tempo.slowDown(0);
+            expect(tempo.BPMs[0]).toBeCloseTo(1.8);
+        });
+
         test("change the tempo by the given step", () => {
             makeRow("setmasterbpm2", 100);
 
@@ -280,6 +292,59 @@ describe("TempoControls", () => {
                 expect(tempo._beatValue(0)).toBe(0.25);
             }
         );
+
+        test.each([249, 250])(
+            "a beat value of %s at the cap boundary keeps whole BPM limits",
+            beatValue => {
+                tempo.beatValues = [beatValue];
+
+                expect(tempo._beatValue(0)).toBe(beatValue);
+                expect(tempo._bpmLimits(0)).toEqual([1, 1]);
+            }
+        );
+
+        test.each([251, 300, 1e9, 1e12])(
+            "a beat value of %s is kept, with fractional BPM limits that do not invert",
+            beatValue => {
+                tempo.beatValues = [beatValue];
+
+                expect(tempo._beatValue(0)).toBe(beatValue);
+                const [minBPM, maxBPM] = tempo._bpmLimits(0);
+                expect(minBPM).toBe(7.5 / beatValue);
+                expect(maxBPM).toBe(250 / beatValue);
+                expect(minBPM).toBeLessThan(maxBPM);
+                // Converted back, the limits are exactly the 30 to 1000 quarter-note range,
+                // even when the fractional BPM itself is far below 1e-9.
+                expect((minBPM * beatValue) / 0.25).toBeCloseTo(30);
+                expect((maxBPM * beatValue) / 0.25).toBeCloseTo(1000);
+            }
+        );
+
+        test("speeding up a row with a beat value above 250 stays at the tempo cap", () => {
+            // 90 beats of 300 plays at the 1000 quarter-note cap, which is a BPM of
+            // 250/300 counted in beats of 300; the row must not clamp to 0 or run
+            // past the cap, and one beat takes 72 seconds at that BPM.
+            makeRow("setmasterbpm2", 90, 300);
+            tempo.BPMs[0] = 250 / 300;
+
+            tempo.speedUp(0);
+
+            expect(tempo.BPMs[0]).toBeCloseTo(250 / 300);
+            expect(numberBlock.value).toBeCloseTo(250 / 300);
+            expect(Singer.masterBPM).toBeCloseTo(1000);
+            expect(tempo._intervals[0]).toBeCloseTo(72000, 0);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "maximum 300/1 beats per minute is 0.83",
+                null,
+                null,
+                3000
+            );
+
+            tempo.slowDown(0);
+
+            expect(tempo.BPMs[0]).toBeCloseTo(0.75);
+            expect(Singer.masterBPM).toBeCloseTo(900);
+        });
 
         test("a row past the end of the beat values counts quarter notes", () => {
             tempo.beatValues = [];
@@ -340,6 +405,28 @@ describe("TempoControls", () => {
             tempo._bpmRangeError(0, "unused", true);
             expect(activity.errorMsg).toHaveBeenLastCalledWith(
                 "maximum 1/2 beats per minute is 500",
+                null,
+                null,
+                3000
+            );
+        });
+
+        test("_bpmRangeError keeps a limit too small for 2 decimal places visible", () => {
+            // A beat value of 100000 allows 0.000075 to 0.0025 BPM; rounding those
+            // limits to 2 places would report both ends of the range as 0.
+            tempo.beatValues = [100000];
+
+            tempo._bpmRangeError(0, "unused", false);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "100000/1 beats per minute must be greater than 0.000075",
+                null,
+                null,
+                3000
+            );
+
+            tempo._bpmRangeError(0, "unused", true);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "maximum 100000/1 beats per minute is 0.0025",
                 null,
                 null,
                 3000

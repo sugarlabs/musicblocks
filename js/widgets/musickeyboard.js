@@ -176,6 +176,7 @@ function MusicKeyboard(activity) {
             if (stack.length === 0) {
                 MusicKeyboard._baseKeyDown = document.onkeydown;
                 MusicKeyboard._baseKeyUp = document.onkeyup;
+                window.addEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
             } else {
                 // Opening a new keyboard takes input from the previous owner;
                 // finish any note it is still holding.
@@ -205,6 +206,9 @@ function MusicKeyboard(activity) {
         const wasActive =
             document.onkeydown === this._boundKeyDown && document.onkeyup === this._boundKeyUp;
         stack.splice(existing, 1);
+        if (stack.length === 0) {
+            window.removeEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
+        }
         if (!wasActive) return;
         const owner = stack[stack.length - 1];
         document.onkeydown = owner ? owner._boundKeyDown : MusicKeyboard._baseKeyDown;
@@ -1626,6 +1630,9 @@ function MusicKeyboard(activity) {
 MusicKeyboard._keyHandlerStack = [];
 MusicKeyboard._baseKeyDown = undefined;
 MusicKeyboard._baseKeyUp = undefined;
+MusicKeyboard._releaseNotesOnWindowBlur = () => {
+    MusicKeyboard._keyHandlerStack.at(-1)?._releaseActiveNotes?.();
+};
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = MusicKeyboard;

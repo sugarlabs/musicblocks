@@ -161,6 +161,9 @@ describe("FlowBlocks integration", () => {
         };
 
         logo = {
+            constructListenerName: jest.fn((prefix, blk, turtle) =>
+                [prefix, blk, turtle, logo.setDispatchBlock.mock.calls.length].join("_")
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             doBreak: jest.fn(),
@@ -418,32 +421,84 @@ describe("FlowBlocks integration", () => {
         expect(logo.connectionStoreLock).toBe(false);
     });
 
-    test.each([
-        [2, 1],
-        [1, 0.5]
-    ])(
+    test.each([2, 3])("Duplicate %i keeps E disconnected until the outer exit", factor => {
+        const { Logo } = require("../../logo");
+        const tur = activity.turtles.ithTurtle(0);
+        const blocks = {
+            0: { name: "duplicatenotes", connections: [null, null, 1, 4] },
+            1: { name: "note", connections: [0, 2] },
+            2: { name: "if", connections: [1, null, null, 3] },
+            3: { name: "note", connections: [2, null] },
+            4: { name: "hidden", connections: [0, null] }
+        };
+        activity.blocks.blockList = blocks;
+        activity.blocks.findBottomBlock.mockReturnValueOnce(3).mockReturnValue(1);
+        logo.turtles = activity.turtles;
+        logo.blockList = blocks;
+        logo.deps = { utils: { last } };
+        logo.constructListenerName.mockImplementation(Logo.constructListenerName);
+        logo.setDispatchBlock.mockImplementation(Logo.prototype.setDispatchBlock.bind(logo));
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+            listeners[name] = fn;
+        });
+        const stage = { dispatchEvent: name => listeners[name]() };
+        const duplicate = getBlock("duplicatenotes");
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        const signals = tur.endOfClampSignals[4];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(1);
+        expect(tur.singer.duplicateFactor).toBe(factor);
+        // E is already queued. Reconnecting the if block would play it again.
+        expect(blocks[2].connections[3]).toBeNull();
+        expect(tur.queue.filter(item => item.blk === 3).map(item => item.count)).toEqual([
+            factor,
+            factor
+        ]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(0);
+        expect(blocks[2].connections[3]).toBe(3);
+        expect(tur.singer.duplicateFactor).toBe(1);
+    });
+
+    test.each([1, 2, 3])(
         "DuplicateBlock handles recursive completion with outer factor %i",
-        (outerFactor, remainingFactor) => {
+        outerFactor => {
             activity.blocks.blockList = {
                 0: { name: "duplicatenotes", connections: [null, null, 1, 2] },
-                1: { name: "if", connections: [0, null, null, null] },
+                1: { name: "note", connections: [0, 3] },
+                3: { name: "note", connections: [1, null] },
                 2: { name: "hidden", connections: [0, null] }
             };
-            activity.blocks.findBottomBlock.mockReturnValue(1);
+            activity.blocks.findBottomBlock.mockReturnValueOnce(3).mockReturnValue(1);
 
-            // A recursive Action re-enters the same clamp on the same turtle.
             getBlock("duplicatenotes").flow([outerFactor, 1], logo, 0, 0, []);
             getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
             expect(turtles[0].singer.duplicateFactor).toBe(outerFactor * 2);
 
-            // Both signals dispatch the most recent listener and unwind the inner factor.
-            const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
-            expect(outerSignal).toBe(innerSignal);
-            const finish = logo.setTurtleListener.mock.lastCall[2];
-            finish();
+            const [[, outer, finishOuter], [, inner, finishInner]] =
+                logo.setTurtleListener.mock.calls;
+
+            expect(outer).not.toBe(inner);
+            expect(logo.setDispatchBlock.mock.calls).toEqual([
+                [0, 0, outer],
+                [0, 0, inner]
+            ]);
+            expect(turtles[0].queue.map(item => item.blk)).toEqual([3, 1, 3, 1]);
+
+            finishInner();
+            expect(turtles[0].singer.duplicateFactor).toBe(outerFactor);
+            expect(turtles[0].singer.inDuplicate).toBe(true);
+            expect(activity.blocks.blockList[1].connections[1]).toBeNull();
+
+            finishOuter();
+            expect(activity.blocks.blockList[1].connections[1]).toBe(3);
+            expect(activity.blocks.blockList[3].connections[0]).toBe(1);
             expect(logo.connectionStore[0]).toEqual({});
-            finish();
-            expect(turtles[0].singer.duplicateFactor).toBe(remainingFactor);
+            expect(turtles[0].singer.duplicateFactor).toBe(1);
             expect(turtles[0].singer.inDuplicate).toBe(false);
             expect(logo.connectionStoreLock).toBe(false);
         }

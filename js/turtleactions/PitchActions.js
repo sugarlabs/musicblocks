@@ -269,14 +269,12 @@ function setupPitchActions(activity) {
             // Position of a note within the octave, in EDO steps counted from C (0-based),
             // since octave numbers change at C. pitchToNumber counts from A, so measure the
             // distance from C in the same octave rather than taking it modulo the EDO.
+            // It is not wrapped: B♯ is one octave of steps above C and C♭ is one step
+            // below it, so the octave follows the letter the note is written with.
             const temperament = activity.logo.synth.inTemperament;
-            const edo = getCurrentEDO(temperament);
             const cNumber = pitchToNumber("C", 4, tur.singer.keySignature, temperament);
-            const positionInOctave = pitch => {
-                const steps =
-                    pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
-                return ((steps % edo) + edo) % edo;
-            };
+            const positionInOctave = pitch =>
+                pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
 
             // Reference position of the key note within the octave.
             const ref = positionInOctave(obj[0]);
@@ -413,12 +411,13 @@ function setupPitchActions(activity) {
 
             Singer.processPitch(activity, note, octave, cents, turtle, blk);
             if (tur.singer.inNoteBlock.length > 0) {
-                if (activity.logo.runningLilypond) {
+                const { runningLilypond, runningAbc, runningMxml } = activity.logo;
+                if (runningLilypond || runningAbc || runningMxml) {
                     let transformedHertz = hertz;
                     // processPitch applies all pitch transformations (transpose, scalar, invert, etc.)
                     // and stores the resulting pitch in the note block buffers.
                     // The original hertz input may not match the rendered pitch, so
-                    // Lilypond export must use the transformed pitch instead of raw input.
+                    // the exports must use the transformed pitch instead of raw input.
                     if (
                         blockId !== null &&
                         tur.singer.notePitches &&
@@ -878,8 +877,18 @@ function setupPitchActions(activity) {
                         activity.logo.synth.inTemperament
                     ) - previousValue;
                 if (outType === "deltapitch") {
-                    // half-step difference
-                    return delta;
+                    const temperament = activity.logo.synth.inTemperament;
+                    if (getCurrentEDO(temperament) === 12) return delta;
+                    // Outside twelve steps delta counts steps of the temperament, not half steps.
+                    const semitones = ([note, oct]) =>
+                        Singer.semitonesFromA4(
+                            activity.logo.synth,
+                            note,
+                            oct,
+                            0,
+                            tur.singer.keySignature
+                        );
+                    return Math.round(semitones(lastObj) - semitones(prevObj));
                 } else {
                     // convert to scalar steps
                     let scalarDelta = 0;

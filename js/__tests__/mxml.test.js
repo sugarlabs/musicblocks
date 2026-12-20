@@ -1088,6 +1088,69 @@ describe("saveMxmlOutput notation markers", () => {
         expect(stepsOf(second)).toEqual(["F"]);
     });
 
+    it("starts the new meter at the next note even when the old measure has room", () => {
+        const doc = parseScore(
+            exportVoice([
+                "meter",
+                4,
+                4,
+                note("C4"),
+                "meter",
+                3,
+                4,
+                note("D4"),
+                note("E4"),
+                note("F4")
+            ])
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures.map(stepsOf)).toEqual([["C"], ["D", "E", "F"]]);
+        expect(measures.map(m => m.querySelector("beats").textContent)).toEqual(["4", "3"]);
+    });
+
+    it("uses the new measure capacity after a mid-measure meter change", () => {
+        const doc = parseScore(
+            exportVoice([
+                "meter",
+                4,
+                4,
+                note("C4"),
+                "meter",
+                2,
+                4,
+                note("D4"),
+                note("E4"),
+                note("F4")
+            ])
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures.map(stepsOf)).toEqual([["C"], ["D", "E"], ["F"]]);
+        expect(measures[1].querySelector("beats").textContent).toBe("2");
+        expect(measures[1].querySelector("beat-type").textContent).toBe("4");
+        expect(notesOf(doc).map(n => n.querySelector("duration").textContent)).toEqual([
+            "8",
+            "8",
+            "8",
+            "8"
+        ]);
+    });
+
+    it("starts a new measure when only the beat value changes", () => {
+        const doc = parseScore(exportVoice([note("C4"), "meter", 4, 8, note("D4", 8)]));
+        const measures = measuresOf(doc);
+
+        expect(measures.map(stepsOf)).toEqual([["C"], ["D"]]);
+        expect(measures[1].querySelector("beat-type").textContent).toBe("8");
+    });
+
+    it("keeps the current measure when the same meter is restated", () => {
+        const doc = parseScore(exportVoice(["meter", 3, 4, note("C4"), "meter", 3, 4, note("D4")]));
+
+        expect(measuresOf(doc).map(stepsOf)).toEqual([["C", "D"]]);
+    });
+
     it.each([
         ["4", 120],
         ["8", 60],
@@ -1444,6 +1507,37 @@ describe("saveMxmlOutput notation markers", () => {
         expect(stepsOf(words[0].parentNode.parentNode.nextElementSibling)).toEqual(["C"]);
     });
 
+    it("writes the text of a voice with pitches and drums once, on the pitched part", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(
+            exportVoice([note("C4"), "markdown", "markup", hit, "markdown", "hit", "markup", 440])
+        );
+        const wordsOf = id =>
+            Array.from(doc.querySelectorAll(`part[id="${id}"] words`)).map(w => w.textContent);
+
+        expect(wordsOf("P1")).toEqual(["markup", "hit", "440"]);
+        expect(wordsOf("D1")).toEqual([]);
+        expect(doc.querySelectorAll('part[id="D1"] unpitched')).toHaveLength(1);
+        expect(doc.querySelectorAll('part[id="D1"] note')).toHaveLength(2);
+    });
+
+    it("repeats the drum part after a custom mode called markup", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice(["key", "C", "markup", "begin repeat", hit]));
+
+        expect(doc.querySelectorAll('part[id="P1"] repeat')).toHaveLength(2);
+        expect(doc.querySelectorAll('part[id="D1"] repeat')).toHaveLength(2);
+    });
+
+    it("keeps the text of a voice with only drum hits on its drum part", () => {
+        const hit = [["R"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice([hit, "markdown", "hit", hit]));
+        const words = doc.querySelectorAll('part[id="D1"] words');
+
+        expect(doc.querySelector('part[id="P1"]')).toBeNull();
+        expect(Array.from(words).map(w => w.textContent)).toEqual(["hit"]);
+    });
+
     describe("ties and slurs between notes", () => {
         const marksOf = n =>
             ["tie", "slur"].flatMap(tag =>
@@ -1583,6 +1677,15 @@ describe("saveMxmlOutput notation markers", () => {
 
         expect(words).toHaveLength(1);
         expect(words[0].textContent).toBe("swing");
+    });
+
+    it("leaves out characters that XML doesn't allow in markup text", () => {
+        const text = "a\u0000b\u0007c\u001Fd\uFFFFe\uD800f ド 🎵 ♯";
+        const doc = parseScore(exportVoice([note("C4"), "markdown", text]));
+
+        expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+        expect(doc.getElementsByTagName("words")[0].textContent).toBe("abcdef ド 🎵 ♯");
+        expect(doc.getElementsByTagName("step")[0].textContent).toBe("C");
     });
 
     it("keeps markup text intact through XML escaping", () => {
@@ -1883,6 +1986,20 @@ describe("saveMxmlOutput - forever repeats", () => {
         expect(stepsOf(measures[0])).toEqual(["G", "E"]);
     });
 
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        const repeatsOf = staged =>
+            Array.from(exportVoice(staged).getElementsByTagName("repeat")).map(repeat =>
+                repeat.getAttribute("direction")
+            );
+
+        expect(repeatsOf([note("C4"), ...text, note("G4")])).toEqual([]);
+        expect(repeatsOf(["begin repeat", note("C4"), ...text, note("G4")])).toEqual([
+            "forward",
+            "backward"
+        ]);
+    });
+
     it("splits the measure where a forever starts mid-measure", () => {
         const measures = measuresOf(exportVoice([note("C4"), "begin repeat", note("G4")]));
 
@@ -1985,6 +2102,29 @@ describe("saveMxmlOutput - written note types", () => {
     it("takes a tuplet note's type from the value it rounds down to", () => {
         expect(typesOf([tuplet([3, 4], 8)])).toEqual(["eighth"]);
         expect(typesOf([tuplet([5, 4], 16)])).toEqual(["16th"]);
+    });
+
+    // A note crossing a bar line is staged as a part that still fits the tuplet and a
+    // leftover that doesn't (5 in the space of 4 leaves 1/20 + 3/20 here). The leftover
+    // is written as a plain note, but its staged note value is still the tuplet sentinel,
+    // so <type> has to come from the value it rounded down to -- not from that sentinel.
+    it("takes an unwritable tuplet's type from the value it rounds down to", () => {
+        const tupletPart = tuplet([2.5, 8], 16);
+        const leftover = tuplet([13.333333333333334, 0.5], 4);
+        const staging = [tupletPart, leftover];
+        const output = exportOf(staging);
+
+        expect(typesOf(staging)).toEqual(["16th", "quarter"]);
+
+        // MusicXML keeps playback duration separate from the displayed type. Both
+        // fragments must still add up to the original 4/20 of a whole note (32
+        // divisions), and only the writable tuplet gets a <time-modification>.
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(match =>
+            Number(match[1])
+        );
+        expect(durations).toEqual([8, 24]);
+        expect(durations.reduce((total, duration) => total + duration, 0)).toBe(32);
+        expect(output.match(/<time-modification>/g)).toHaveLength(1);
     });
 
     it("leaves a tuplet note undotted", () => {
@@ -2356,8 +2496,8 @@ describe("saveMxmlOutput - nested notes", () => {
     });
 
     it("keeps the marks of a cut nested note on the right part of it", () => {
-        // A tie into the next nested note stays on the last part, the print text and the
-        // staccato on the first.
+        // A tie into the next nested note and the staccato stay on the last part, the
+        // print text on the first.
         const staccato = [["E4"], 2, 0, null, null, -1, true, null];
         const measures = measuresOf([
             note("C4", 2, 1),
@@ -2377,8 +2517,8 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(notesOf(measures[1])).toEqual(["D4 1@0", "E4 2@0~", "E4 2@1"]);
         expect(measures[0].querySelector("words").textContent).toBe("held");
         expect(measures[1].querySelector("words")).toBeNull();
-        expect(measures[0].querySelectorAll("staccato")).toHaveLength(1);
-        expect(measures[1].querySelectorAll("staccato")).toHaveLength(0);
+        expect(measures[0].querySelectorAll("staccato")).toHaveLength(0);
+        expect(measures[1].querySelectorAll("staccato")).toHaveLength(1);
         expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(2);
     });
 

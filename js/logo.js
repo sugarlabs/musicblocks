@@ -88,6 +88,34 @@ const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 const NOTATION_TOLERANCE = 1e-9;
 
 /**
+ * Splits a length that no single note can show, such as 5/8, into the notes that are tied
+ * together to write it, longest first: 1/2 and 1/8. Lengths that are one note, dotted or not,
+ * and lengths that aren't made of 128th notes, such as triplets, are returned whole.
+ * @param {number} time - the length in whole notes
+ * @returns {number[]} lengths that add up to `time`
+ */
+const tiedNoteLengths = time => {
+    let left = Math.round(time * 128);
+    // A breve with two dots, 448 of them, is the longest note there is.
+    if (left > 448 || Math.abs(time * 128 - left) > 1e-6) return [time];
+
+    const lengths = [];
+    while (left > 0) {
+        let longest = 0;
+        for (let plain = 256; plain >= 1; plain /= 2) {
+            for (const length of [plain, plain * 1.5, plain * 1.75]) {
+                if (Number.isInteger(length) && length <= left) {
+                    longest = Math.max(longest, length);
+                }
+            }
+        }
+        lengths.push(longest / 128);
+        left -= longest;
+    }
+    return lengths.length > 1 ? lengths : [time];
+};
+
+/**
  * @class
  * @classdesc Queue entry for managing running blocks.
  */
@@ -272,6 +300,8 @@ class Logo {
         this.boxes = {};
         this.actions = {};
         this.returns = {};
+        // Set by the Return block, read by runCalculation
+        this.returned = {};
         this.turtleHeaps = {};
         this.turtleDicts = {};
 
@@ -1112,6 +1142,20 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
+    static dispatchClampSignals(signals, stage) {
+        // Recursive Duplicate calls share an end block. Each visit ends one call.
+        let finishedDuplicate = false;
+        while (signals.length > 0) {
+            const signal = signals[signals.length - 1];
+            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
+                if (finishedDuplicate) break;
+                finishedDuplicate = true;
+            }
+            signals.pop();
+            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+        }
+    }
+
     /**
      * Instance wrapper for {@link Logo.constructListenerName}.
      *
@@ -1228,17 +1272,34 @@ class Logo {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
         }
 
+        // A Return in an action run with Do leaves its value on the stack, so
+        // the stack alone can't tell whether this action reached a Return.
+        // The action may also pop an old value with returnValue before it
+        // returns, so the net stack length can't tell either.
+        const returns = this.returns[turtle];
+        const returnsLength = returns.length;
+        const returnedBefore = this.returned[turtle];
+        let returned;
+
+        this.returned[turtle] = false;
         tur.calculating++;
         try {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
         } finally {
+            returned = this.returned[turtle] === true;
+            this.returned[turtle] = returnedBefore;
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
             tur.loopFrames = loopFrames;
             tur.butNotThese = butNotThese;
         }
 
-        return this.returns[turtle].pop();
+        const value = returned ? returns.pop() : undefined;
+        // Drop any extra values pushed during the run.
+        if (returns.length > returnsLength) {
+            returns.length = returnsLength;
+        }
+        return value;
     }
 
     /**
@@ -1420,6 +1481,9 @@ class Logo {
      * barlines is written whole instead.  Recursion stops when
      * `split` is false, which all recursive calls pass explicitly.
      *
+     * A length that no single note can show, such as 5/8, is then written as
+     * tied notes (see tiedNoteLengths).
+     *
      * @param {string[]} note - Pitch names (e.g. `["G4"]`), or `["R"]` for a
      *     rest.
      * @param {number} duration - Reciprocal note duration (e.g. 4 for a
@@ -1428,10 +1492,12 @@ class Logo {
      * @param {boolean} insideChord - Whether this note is part of a chord.
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
-     *     `false` to write the note directly without further splitting.
+     *     `false` for a note that has already been cut at the barlines.
+     * @param {boolean} [continues=false] - true for the parts of a note before its
+     *     last, as only the last, where the note ends, carries its staccato.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1440,6 +1506,9 @@ class Logo {
         if (split == undefined) split = true;
 
         const tur = this.turtles.ithTurtle(turtle);
+        const isRest = note[0] === "R";
+        // Rests aren't tied, so a drum without a pitch is only struck on the first part.
+        const drumOfPart = i => (i > 0 && isRest ? [] : drum);
 
         // Check to see if this note straddles a measure boundary
         const durationTime = 1 / duration;
@@ -1477,17 +1546,45 @@ class Logo {
                 .filter(obj => obj[0] > 0);
 
             fractions.forEach((obj, i) => {
-                if (i > 0 && note[0] !== "R") {
+                if (i > 0 && !isRest) {
                     // Don't tie rests
                     this.notation.notationInsertTie(turtle);
-                    this.notation.notationDrumStaging[turtle].push("tie");
+                    this.notation.notationInsertDrumTie(turtle);
                 }
-                this.updateNotation(note, obj[1] / obj[0], turtle, insideChord, drum, false);
+                this.updateNotation(
+                    note,
+                    obj[1] / obj[0],
+                    turtle,
+                    insideChord,
+                    drumOfPart(i),
+                    false,
+                    i < fractions.length - 1
+                );
             });
-        } else {
-            // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(...arguments);
+            return;
         }
+
+        const lengths = tiedNoteLengths(durationTime);
+        if (lengths.length === 1) {
+            // .. otherwise proceed as normal
+            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
+            return;
+        }
+
+        lengths.forEach((length, i) => {
+            if (i > 0 && !isRest) {
+                this.notation.notationInsertTie(turtle);
+                this.notation.notationInsertDrumTie(turtle);
+            }
+            this.notation.doUpdateNotation(
+                note,
+                1 / length,
+                turtle,
+                insideChord,
+                drumOfPart(i),
+                continues || i < lengths.length - 1
+            );
+        });
     }
 
     /**
@@ -1521,6 +1618,31 @@ class Logo {
             volume,
             key
         });
+    }
+
+    /**
+     * Runs a stack without writing it to the notation or the MIDI buffer, for
+     * blocks that only count or measure the notes in it.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @param {Function} run - Runs the stack.
+     * @returns {void}
+     */
+    runWithoutNotation(turtle, run) {
+        const staging = this.notation.setStagingAside(turtle);
+        const midi = this._midiData[turtle];
+        this._midiData[turtle] = [];
+
+        try {
+            run();
+        } finally {
+            this.notation.restoreStaging(turtle, staging);
+            if (midi === undefined) {
+                delete this._midiData[turtle];
+            } else {
+                this._midiData[turtle] = midi;
+            }
+        }
     }
 
     // ========================================================================
@@ -1861,6 +1983,7 @@ class Logo {
         this.switchCases[turtle] = {};
         this.switchBlocks[turtle] = [];
         this.returns[turtle] = [];
+        this.returned[turtle] = false;
 
         this.notation.notationStaging[turtle] = [];
         this.notation.notationDrumStaging[turtle] = [];
@@ -2276,13 +2399,26 @@ class Logo {
         // would pull the rug out from a project that set its own level.
         this.deps.Singer.resetMasterVolume(this);
 
-        this.prepSynths();
+        // Find the stacks once, for both the audio setup here and the execution below.
+        this.blocks.findStacks();
+        // Don't start on a start block in the trash
+        const startBlocks = this.blocks.stackList.filter(
+            blk =>
+                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                !this.blockList[blk].trash
+        );
 
-        if (this.synth.transport.isAvailable) {
-            this.synth.transport.start();
-            const transportNow = this.synth.transport.seconds;
-            for (const turtle of this.activity.turtles.turtleList) {
-                turtle._transportTime = transportNow;
+        // With no stack to run, there is no need to set up the synths or start the transport.
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null || startBlocks.length > 0) {
+            this.prepSynths();
+
+            if (this.synth.transport.isAvailable) {
+                this.synth.transport.start();
+                const transportNow = this.synth.transport.seconds;
+                for (const turtle of this.activity.turtles.turtleList) {
+                    turtle._transportTime = transportNow;
+                }
             }
         }
 
@@ -2390,26 +2526,15 @@ class Logo {
         // Execute turtle code here
         /*
         ===========================================================================
-        (1) Find the start block (or the top of each stack) and build a list
-            of all of the named action stacks.
+        (1) Build a list of all of the named action stacks. The start blocks
+            were found above, before the audio setup.
         ===========================================================================
         */
-        const startBlocks = [];
-        this.blocks.findStacks();
         this.actions = {};
 
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
-            if (
-                ["start", "drum", "status", "oscilloscope"].includes(
-                    this.blockList[this.blocks.stackList[blk]].name
-                )
-            ) {
-                // Don't start on a start block in the trash
-                if (!this.blockList[this.blocks.stackList[blk]].trash) {
-                    startBlocks.push(this.blocks.stackList[blk]);
-                }
-            } else if (this.blockList[this.blocks.stackList[blk]].name === "action") {
+            if (this.blockList[this.blocks.stackList[blk]].name === "action") {
                 // Does the action stack have a name?
                 const c = this.blockList[this.blocks.stackList[blk]].connections[1];
                 // Is there a block in the action clamp?
@@ -2594,7 +2719,16 @@ class Logo {
             cleanupRecording();
             if (wasRecording) {
                 this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            } else {
+                this.deps.textMsg(_("There is nothing to run. Add a Start block."));
             }
+            // Play shows the Stop button after this returns, so reset it afterwards.
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.onStopTurtle();
+                }
+            }, 0);
         }
 
         this.deps.refreshCanvas();
@@ -3115,13 +3249,7 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    while (tur.endOfClampSignals[blk].length > 0) {
-                        const signal = tur.endOfClampSignals[blk].pop();
-                        // eslint-disable-next-line eqeqeq
-                        if (signal != null) {
-                            logo.stage.dispatchEvent(signal);
-                        }
-                    }
+                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
                 }
             }
 
@@ -3180,7 +3308,9 @@ class Logo {
             let parentBlk = null;
             let passArg = null;
 
-            if (
+            // Nested Do calls that end together leave several boundaries at the
+            // same depth, so drop every boundary that has finished.
+            while (
                 tur.actionBoundaries &&
                 tur.actionBoundaries.length > 0 &&
                 tur.queue.length <= logo.deps.utils.last(tur.actionBoundaries)
@@ -3217,6 +3347,21 @@ class Logo {
                     } else {
                         break;
                     }
+                }
+            }
+
+            // We don't update parameter blocks when running full speed.
+            // This also runs after the last block, so its parameters are shown.
+            if (logo.turtleDelay !== 0) {
+                let updatedParameterBlocks = false;
+                for (const pblk in tur.parameterQueue) {
+                    if (logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])) {
+                        updatedParameterBlocks = true;
+                    }
+                }
+
+                if (updatedParameterBlocks) {
+                    logo.deps.refreshCanvas();
                 }
             }
 
@@ -3299,29 +3444,18 @@ class Logo {
                     }
                 }
 
-                // We don't update parameter blocks when running full speed.
-                if (logo.turtleDelay !== 0) {
-                    let updatedParameterBlocks = false;
-                    for (const pblk in tur.parameterQueue) {
-                        if (
-                            logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])
-                        ) {
-                            updatedParameterBlocks = true;
-                        }
-                    }
-
-                    if (updatedParameterBlocks) {
-                        logo.deps.refreshCanvas();
-                    }
-                }
-
                 if (isflow) {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
-                    // A calculated action must finish before its Calculate returns.
+                    // A calculated action must finish before its Calculate returns, and a
+                    // counted stack before its count is read.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
+                    if (
+                        logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS &&
+                        tur.calculating === 0 &&
+                        tur.singer.justCounting.length === 0
+                    ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(

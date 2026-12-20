@@ -56,6 +56,7 @@ global.MusicBlocks = exp.MusicBlocks;
 global.Mouse = exp.Mouse;
 
 global.Singer = {
+    semitonesFromA4: require("../../turtle-singer").semitonesFromA4,
     processPitch: jest.fn(),
     addScalarTransposition: jest.fn().mockReturnValue(["C", 4]),
     calculateInvert: jest.fn().mockReturnValue(2)
@@ -821,7 +822,12 @@ describe("Tests for Singer.PitchActions setup", () => {
             ["D major", [0, 1, 2, 3, 4, 5, 6, 7], "D4 E4 F#4 G4 A4 B4 C#5 D5"],
             ["F major", [0, 1, 2, 3, 4, 5, 6, 7], "F4 G4 A4 Bb4 C5 D5 E5 F5"],
             ["A minor", [0, 1, 2, 3, 4, 5, 6, 7], "A4 B4 C5 D5 E5 F5 G5 A5"],
-            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"]
+            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"],
+            // B♯ and E♯ are written in the octave of their letter, so B♯4 sounds as C5.
+            ["G♯ major pentatonic", [0, 1, 2, 3, 4, 5], "G#4 A#4 B#4 D#5 E#5 G#5"],
+            // C♭5 sounds as B4: the note after A♭4, not an octave below it.
+            ["D♭ minor pentatonic", [0, 1, 2, 3, 4, 5], "Db4 Fb4 Gb4 Ab4 Cb5 Db5"],
+            ["C♭ major", [0, 1, 2, 7, -1], "Cb4 Db4 Eb4 Cb5 Bb3"]
         ])("%s scale in octave 4, degrees %j, plays %s", (keySignature, degrees, expected) => {
             global.keySignatureToMode = musicUtils.keySignatureToMode;
             turtle.singer.keySignature = keySignature;
@@ -1042,6 +1048,34 @@ describe("Tests for Singer.PitchActions setup", () => {
         expect(spyMark).not.toHaveBeenCalled();
 
         spyMark.mockRestore();
+    });
+
+    test.each([
+        ["runningLilypond", 1],
+        ["runningAbc", 1],
+        ["runningMxml", 1],
+        ["runningMIDI", 0]
+    ])("playHertz while %s labels a microtonal note %i time(s)", (flag, count) => {
+        const flags = ["runningLilypond", "runningAbc", "runningMxml", "runningMIDI"];
+        const saved = flags.map(name => activity.logo[name]);
+        flags.forEach(name => (activity.logo[name] = name === flag));
+        turtle.singer.inNoteBlock = [1];
+        turtle.singer.notePitches = { 1: [] };
+        turtle.singer.noteOctaves = { 1: [] };
+        turtle.singer.noteCents = { 1: [] };
+        Singer.processPitch.mockImplementation(() => {
+            turtle.singer.notePitches[1].push("A");
+            turtle.singer.noteOctaves[1].push(4);
+            turtle.singer.noteCents[1].push(20);
+        });
+        const spyMark = jest.spyOn(activity.logo.notation, "notationMarkup");
+        spyMark.mockClear();
+
+        Singer.PitchActions.playHertz(445, 0, blkId);
+
+        expect(spyMark).toHaveBeenCalledTimes(count);
+        spyMark.mockRestore();
+        flags.forEach((name, i) => (activity.logo[name] = saved[i]));
     });
 
     describe("playHertz Lilypond guard — individual condition checks", () => {
@@ -1886,6 +1920,25 @@ describe("Tests for Singer.PitchActions setup", () => {
             global.getStepSizeUp = originalUp;
             global.getStepSizeDown = originalDown;
         });
+    });
+
+    describe("deltaPitch counts half steps in every temperament", () => {
+        const change = (from, to, temperament) => {
+            activity.logo.synth.inTemperament = temperament;
+            turtle.singer.previousNotePlayed = [from, 4];
+            turtle.singer.lastNotePlayed = [to, 4];
+            return Singer.PitchActions.deltaPitch("deltapitch", 0);
+        };
+
+        test.each(["equal", "equal19", "equal31", "1/3 comma meantone", "just intonation"])(
+            "%s",
+            temperament => {
+                expect(change("C4", "G4", temperament)).toBe(7);
+                expect(change("C4", "C5", temperament)).toBe(12);
+                expect(change("E4", "C4", temperament)).toBe(-4);
+                expect(change("C4", "C4", temperament)).toBe(0);
+            }
+        );
     });
 
     describe("nested clamp isolation", () => {

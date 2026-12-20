@@ -25,7 +25,8 @@ global.Notation = jest.fn().mockImplementation(() => ({
     pickupPoint: {},
     pickupPOW2: {},
     doUpdateNotation: jest.fn(),
-    notationInsertTie: jest.fn()
+    notationInsertTie: jest.fn(),
+    notationInsertDrumTie: jest.fn()
 }));
 global.Synth = jest.fn().mockImplementation(() => ({
     newTone: jest.fn(),
@@ -3102,6 +3103,44 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        const prepSynths = jest.spyOn(logo, "prepSynths");
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["skips audio setup when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
@@ -4648,6 +4687,20 @@ describe("Logo runFromBlockNow", () => {
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
+
+    test("updates parameter displays after the last block of the program", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 33);
+        // A flow block with nothing below it, like the last print in a start stack.
+        logo.blockList = [makeFlowBlock("print")];
+        turtle0.parameterQueue = [10];
+        logo.turtleDelay = 10;
+        mockActivity.blocks.updateParameterBlock.mockReturnValue(true);
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runCalculation ──────────────────────────────────────────────────────
@@ -4662,6 +4715,7 @@ describe("Logo runCalculation", () => {
         block.connections = [null, null, next];
         block.protoblock.flow = jest.fn(() => {
             logo.returns[0].push(value);
+            logo.returned[0] = true;
             return [null, null, true];
         });
         return block;
@@ -4674,6 +4728,7 @@ describe("Logo runCalculation", () => {
         logo = new Logo(mockActivity);
         mockActivity.logo = logo;
         logo.returns = { 0: [] };
+        logo.returned = { 0: false };
         logo.onStopTurtle = jest.fn();
     });
 
@@ -4686,6 +4741,103 @@ describe("Logo runCalculation", () => {
 
         expect(logo.runCalculation(0, 0, [])).toBe(0.25);
         expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("does not return a value left by an action run with Do", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [makeFlowBlock("print")];
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("returns its own value even when an earlier value is on the stack", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [returnBlock(3)];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("drops extra values pushed while the action runs", () => {
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            logo.returns[0].push(4, 5);
+            logo.returned[0] = true;
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(5);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("returns its value when the action reads an old value with returnValue first", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // returnValue pops the 7, then Return pushes 3: [7] -> [] -> [3]
+            logo.returns[0].pop();
+            logo.returns[0].push(3);
+            logo.returned[0] = true;
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("does not return an old value when a nested Do's value is read with returnValue", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // A Do inside the action returns 3 (its Return doesn't mark this
+            // Calculate), then returnValue reads it: [7] -> [7, 3] -> [7]
+            logo.returns[0].push(3);
+            logo.returns[0].pop();
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("does not count a Return reached by a nested Calculate", () => {
+        logo.blockList = [makeFlowBlock("print"), returnBlock(3)];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation((_, turtle, blk) => {
+            if (blk === 0) {
+                expect(logo.runCalculation(turtle, 1, [])).toBe(3);
+            } else {
+                logo.blockList[blk].protoblock.flow();
+            }
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("returns after nested Do calls that end together", () => {
+        // A: Do B; Return 100. B: Do C. C: Print 1.
+        // B and C end at the same time, so both of their boundaries must go
+        // before A's Return runs, or the Return is taken as one of theirs.
+        const doB = { ...makeFlowBlock("do", [1, 1]), connections: [null, null, 2] };
+        const doC = { ...makeFlowBlock("do", [3, 1]), connections: [null, null, null] };
+        const ret100 = returnBlock(100);
+        ret100.connections = [0, null, null];
+        ret100.protoblock.flow = jest.fn(() => {
+            logo.returns[0].push(100);
+            if (turtle0.actionBoundaries.length === 0) {
+                logo.returned[0] = true;
+            }
+            return [null, null, true];
+        });
+        const print1 = { ...makeFlowBlock("print"), connections: [1, null, null] };
+        logo.blockList = [doB, doC, ret100, print1];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(100);
+        expect(print1.protoblock.flow).toHaveBeenCalled();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("restores the Return flag after it runs", () => {
+        logo.returned[0] = true;
+        logo.blockList = [returnBlock(3)];
+
+        logo.runCalculation(0, 0, []);
+        expect(logo.returned[0]).toBe(true);
     });
 
     test("passes the action args to the action", () => {
@@ -4768,6 +4920,42 @@ describe("Logo runCalculation", () => {
         expect(turtle0.calculating).toBe(0);
         expect(turtle0.actionBoundaries).toBe(actionBoundaries);
         expect(turtle0.butNotThese).toBe(butNotThese);
+    });
+});
+
+describe("Logo counted runs", () => {
+    let logo;
+    let turtle0;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        activity.logo = logo;
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = makeFlowBlock("print");
+        last.connections = [0, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["runs the whole stack while counting", [true], 1, 0],
+        ["still yields otherwise", [], 0, 1]
+    ])("%s when the engine is due to yield", (_label, justCounting, ran, yields) => {
+        turtle0.singer.justCounting = justCounting;
+        const yieldSpy = jest
+            .spyOn(logo._timerManager, "setGuardedTimeout")
+            .mockImplementation(() => {});
+
+        logo.runFromBlockNow(logo, 0, 0, true, [], 0);
+
+        expect(logo.blockList[1].protoblock.flow).toHaveBeenCalledTimes(ran);
+        expect(yieldSpy).toHaveBeenCalledTimes(yields);
     });
 });
 
@@ -5616,6 +5804,116 @@ describe("Logo updateNotation", () => {
             expect(ties).toBe(0);
         });
 
+        test.each([
+            ["5/8", 5 / 8, [1 / 2, 1 / 8]],
+            ["5/16", 5 / 16, [1 / 4, 1 / 16]],
+            ["9/16", 9 / 16, [1 / 2, 1 / 16]],
+            ["11/16", 11 / 16, [1 / 2, 3 / 16]],
+            ["13/16", 13 / 16, [3 / 4, 1 / 16]],
+            ["21/32", 21 / 32, [1 / 2, 1 / 8, 1 / 32]]
+        ])("ties the notes that make up a length of %s", (_name, length, pieces) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, length)).toEqual({ pieces, ties: pieces.length - 1 });
+            expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(pieces.length - 1);
+        });
+
+        test.each([3 / 4, 7 / 8, 3 / 8, 7 / 16, 1 / 128, 1 / 6, 1 / 20, 1 / 7])(
+            "keeps a length of %d whole",
+            length => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                const { pieces, ties } = stage(["C4"], 0, length);
+                expect(pieces).toHaveLength(1);
+                expect(pieces[0]).toBeCloseTo(length, 10);
+                expect(ties).toBe(0);
+            }
+        );
+
+        test("keeps a breve whole and ties a longer note to it", () => {
+            // 9/4, so neither note crosses a barline
+            Object.assign(singer, { beatsPerMeasure: 9, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, 2)).toEqual({ pieces: [2], ties: 0 });
+            logo.notation.doUpdateNotation.mockClear();
+            expect(stage(["C4"], 0, 9 / 4)).toEqual({ pieces: [2, 1 / 4], ties: 1 });
+        });
+
+        test.each([
+            ["just under two dots on a breve", 447 / 128, true],
+            ["just over two dots on a breve", 449 / 128, false],
+            ["5/8 with rounding noise", 5 / 8 + 1e-9, true],
+            ["slightly more than 5/8", 5 / 8 + 1e-7, false]
+        ])("decides whether to split a length of %s", (_name, length, isSplit) => {
+            // 16/4, so the note doesn't cross a barline
+            Object.assign(singer, { beatsPerMeasure: 16, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 0, length);
+            expect(pieces.length > 1).toBe(isSplit);
+            expect(ties).toBe(pieces.length - 1);
+            expect(pieces.reduce((sum, piece) => sum + piece, 0)).toBeCloseTo(length, 8);
+        });
+
+        test("marks every part before the last as continuing", () => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 0, 21 / 32);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => call[5])).toEqual([true, true, false]);
+        });
+
+        test("ties the notes of each part cut at a barline", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 1 / 2, 9 / 8)).toEqual({
+                pieces: [1 / 2, 1 / 2, 1 / 8],
+                ties: 2
+            });
+        });
+
+        test("strikes a drum once when its note is written as several rests", () => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [5, 8]
+            });
+            logo.updateNotation(["R"], 8 / 5, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [call[0], 1 / call[1], call[4]])).toEqual([
+                [["R"], 1 / 2, ["snare drum"]],
+                [["R"], 1 / 8, []]
+            ]);
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
+        });
+
+        test("ends a note once when it is cut at a barline and then tied", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 1 / 2, 9 / 8);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [1 / call[1], call[5]])).toEqual([
+                [1 / 2, true],
+                [1 / 2, true],
+                [1 / 8, false]
+            ]);
+        });
+
+        test.each([
+            ["a barline", 1, [1 / 2, 1 / 2]],
+            ["a barline and a tie", 9 / 8, [1 / 2, 1 / 2, 1 / 8]],
+            ["two barlines", 7 / 4, [1 / 2, 1, 1 / 4]]
+        ])("strikes a drum once when its note is cut by %s", (_name, length, pieces) => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [(1 / 2 + length) * 8, 8]
+            });
+            logo.updateNotation(["R"], 1 / length, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => 1 / call[1])).toEqual(pieces);
+            expect(calls.map(call => call[4])).toEqual(
+                pieces.map((_piece, i) => (i === 0 ? ["snare drum"] : []))
+            );
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
+        });
+
         test("does not hang on a very small meter", () => {
             // Each measure is too short to change the remaining time when subtracted.
             Object.assign(singer, { beatsPerMeasure: 1e-20, noteValuePerBeat: 4 });
@@ -5672,6 +5970,77 @@ describe("Logo notationMIDI", () => {
                 key: "B♭ minor"
             }
         ]);
+    });
+});
+
+describe("Logo runWithoutNotation", () => {
+    let logo;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        logo = new Logo(activity);
+        const Notation = jest.requireActual("../notation");
+        logo._notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: ["tie"] };
+        logo.notation.notationDrumStaging = { 0: [] };
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const note = name => logo.notationMIDI([name], null, 4, 0, 90, "piano");
+
+    test("drops what the stack notates and keeps what came before", () => {
+        note("C4");
+
+        logo.runWithoutNotation(0, () => {
+            note("G4");
+            logo.notation.notationSwing(0);
+        });
+
+        expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("keeps a key the stack sets, since it still plays after it", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationKey(0, "D", "major");
+            note("F4");
+        });
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie", "key", "D", "major"]);
+    });
+
+    test("leaves the notation empty when the stack restarts the turtle", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationSwing(0);
+            logo.notation.notationMarkup(0, "counted");
+            logo.initTurtle(0);
+        });
+
+        expect(logo.notation.notationStaging[0]).toEqual([]);
+        expect(logo.notation._markup[0]).toEqual([]);
+    });
+
+    test("keeps the notation when the turtle is stopped during the stack", () => {
+        logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
+
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("puts the notation back for nested runs and for a stack that throws", () => {
+        expect(() =>
+            logo.runWithoutNotation(0, () => {
+                note("G4");
+                logo.runWithoutNotation(0, () => note("A4"));
+                expect(logo._midiData[0]).toHaveLength(1);
+                throw new Error("stack failed");
+            })
+        ).toThrow("stack failed");
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 });
 

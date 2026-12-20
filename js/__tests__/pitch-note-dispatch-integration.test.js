@@ -146,6 +146,7 @@ Object.assign(global, {
     FLAT: musicUtils.FLAT,
     getCurrentEDO: musicUtils.getCurrentEDO,
     edoTransposition: musicUtils.edoTransposition,
+    transposeInRatioTable: musicUtils.transposeInRatioTable,
     edoTranspositionCents: musicUtils.edoTranspositionCents,
     getModeLength: musicUtils.getModeLength,
     getInterval: musicUtils.getInterval,

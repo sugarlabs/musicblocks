@@ -2185,6 +2185,37 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget._isProcessing).toBe(false);
             errorSpy.mockRestore();
         });
+
+        test("surfaces server reply error message on non-OK HTTP response", async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: false,
+                status: 429,
+                statusText: "Too Many Requests",
+                json: jest.fn().mockResolvedValue({ error: "Please wait before sending again." })
+            });
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            debuggerWidget._sendToBackend("Prompt");
+
+            await flushPromises();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("Please wait before sending again.");
+            expect(debuggerWidget.chatLog.textContent).toContain(
+                "Please wait before sending again."
+            );
+            expect(debuggerWidget._isProcessing).toBe(false);
+            errorSpy.mockRestore();
+        });
+
+        test("_getErrorReason falls back to reply.error when extractErrorReason is unavailable", () => {
+            delete debuggerWidget._lifecycle.extractErrorReason;
+
+            expect(
+                debuggerWidget._getErrorReason({ reply: { error: "  stale helper error  " } })
+            ).toBe("stale helper error");
+            expect(debuggerWidget._getErrorReason({ reply: { error: 42 } })).toBe("");
+            expect(debuggerWidget._getErrorReason(null)).toBe("");
+        });
     });
 
     describe("Window Scaling (_scale)", () => {

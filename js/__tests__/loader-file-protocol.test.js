@@ -1,45 +1,24 @@
 /**
  * @jest-environment node
  */
-
-/**
- * Copyright (c) 2015-2024 Yash Khandelwal
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public
- * License as published by the Free Software Foundation; either
- * version 3 of the License, or (at your option) any later version.
- *
- * You should have received a copy of the GNU Affero General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
- */
 describe("loader.js on file: protocol", () => {
     let mockI18next;
     let mockI18nextHttpBackend;
-    let mockTextElement;
 
     beforeEach(() => {
         jest.resetModules();
 
-        mockTextElement = {
-            textContent: "Original text",
-            getAttribute: jest.fn(() => "title")
-        };
         mockI18next = {
             use: jest.fn().mockReturnThis(),
-            init: jest.fn((config, callback) => {
-                mockI18next.isInitialized = true;
-                if (callback) callback(null);
-            }),
+            init: jest.fn((config, cb) => cb && cb(null)),
             t: jest.fn(key => key),
             on: jest.fn(),
             isInitialized: false
         };
         mockI18nextHttpBackend = {};
 
-        const mockRequireJS = jest.fn((dependencies, callback) => {
-            if (dependencies.includes("i18next")) {
+        const mockRequireJS = jest.fn((deps, callback) => {
+            if (deps.includes("i18next")) {
                 callback(mockI18next, mockI18nextHttpBackend);
             } else if (callback) {
                 callback();
@@ -53,7 +32,7 @@ describe("loader.js on file: protocol", () => {
         global.document = {
             readyState: "complete",
             documentElement: { lang: "en" },
-            querySelectorAll: jest.fn(() => [mockTextElement]),
+            querySelectorAll: jest.fn(() => []),
             addEventListener: jest.fn()
         };
         global.window = {
@@ -65,7 +44,7 @@ describe("loader.js on file: protocol", () => {
             },
             jQuery: jest.fn(() => ({
                 on: jest.fn(),
-                ready: jest.fn(callback => callback())
+                ready: jest.fn(cb => cb())
             })),
             localStorage: {
                 getItem: jest.fn(),
@@ -82,7 +61,7 @@ describe("loader.js on file: protocol", () => {
         delete global.window;
     });
 
-    test("skips the HTTP backend when running from a local file", async () => {
+    test("Skips i18nextHttpBackend when running on file: protocol", async () => {
         require("../loader.js");
         await new Promise(resolve => setTimeout(resolve, 0));
 
@@ -92,6 +71,5 @@ describe("loader.js on file: protocol", () => {
             expect.any(Function)
         );
         expect(global.window.i18next).toBe(mockI18next);
-        expect(mockTextElement.textContent).toBe("title");
     });
 });

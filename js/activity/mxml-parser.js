@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
+/* global _, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
 
 /* exported setupActivityMxmlParser */
 
@@ -64,6 +64,9 @@ const _MXML_DYNAMIC_VOLUMES = {
 // Blocks repeat clamp has no final-pass branch. Keep that expansion bounded;
 // larger repeat counts retain the existing repeat-clamp representation.
 const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
+const _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION = 20000;
+
+class MxmlEndingExpansionError extends Error {}
 
 const _text = (parent, tag) => parent.querySelector(`:scope > ${tag}`)?.textContent ?? null;
 
@@ -357,7 +360,7 @@ const _timeModification = noteEl => {
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
  *
  * @param {Element} noteEl - a MusicXML <note> element
- * @param {number} divisions - <divisions> in force for this measure (divisions
+ * @param {number} divisions - <divisions> in force for this note (divisions
  *     per quarter note)
  * @returns {[number, number]} [numerator, denominator]
  */
@@ -814,6 +817,17 @@ function _initialTempo(tempoChanges) {
 }
 
 /**
+ * Compare beat positions while allowing arithmetic round-off, without treating
+ * a genuinely small positive duration as beat zero.
+ */
+function _compareTempoOffsets(a, b) {
+    if (a === b) return 0;
+    const difference = a - b;
+    const tolerance = Number.EPSILON * 8 * Math.max(Math.abs(a), Math.abs(b));
+    return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
+}
+
+/**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
  * every part even when their <divisions> values differ.
@@ -826,14 +840,20 @@ function _tempoChanges(partEls) {
     partEls.forEach(partEl => {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
-            const divisionsText = measureEl.querySelector(
-                ":scope > attributes > divisions"
-            )?.textContent;
-            if (divisionsText !== undefined) divisions = Number(divisionsText);
-
             let offset = 0;
+            let offsetError = 0;
+            const advanceOffset = beats => {
+                const adjusted = beats - offsetError;
+                const next = offset + adjusted;
+                offsetError = next - offset - adjusted;
+                offset = next;
+            };
             for (const child of measureEl.children) {
-                if (child.tagName === "backup") break;
+                if (child.tagName === "attributes") {
+                    const divisionsText = _text(child, "divisions");
+                    if (divisionsText !== null) divisions = Number(divisionsText);
+                    continue;
+                }
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -868,10 +888,30 @@ function _tempoChanges(partEls) {
                     continue;
                 }
 
-                if (child.tagName === "forward") {
+                if (child.tagName === "forward" || child.tagName === "backup") {
                     const length = Number(_text(child, "duration"));
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                        offset += length / divisions;
+                        const beats = length / divisions;
+                        if (child.tagName === "backup") {
+                            // Fractional beats can leave a rounding residue at measure start.
+                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                                offset = 0;
+                                offsetError = 0;
+                            } else {
+                                // Subtract in the current division units before converting back.
+                                const units = offset * divisions;
+                                const nearestUnit = Math.round(units);
+                                const stableUnits =
+                                    Math.abs(units - nearestUnit) <=
+                                    Number.EPSILON * 2 * Math.abs(units)
+                                        ? nearestUnit
+                                        : units;
+                                offset = (stableUnits - length) / divisions;
+                                offsetError = 0;
+                            }
+                        } else {
+                            advanceOffset(beats);
+                        }
                     }
                     continue;
                 }
@@ -881,19 +921,19 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    offset += (numerator * 4) / denominator;
+                    advanceOffset((numerator * 4) / denominator);
                 }
             }
         });
     });
 
     return changes
-        .sort((a, b) => a.measureIndex - b.measureIndex || a.offset - b.offset)
+        .sort((a, b) => a.measureIndex - b.measureIndex || _compareTempoOffsets(a.offset, b.offset))
         .filter(
             (change, index) =>
                 index === 0 ||
                 change.measureIndex !== changes[index - 1].measureIndex ||
-                change.offset !== changes[index - 1].offset ||
+                _compareTempoOffsets(change.offset, changes[index - 1].offset) !== 0 ||
                 change.tempoBpm !== changes[index - 1].tempoBpm
         );
 }
@@ -1221,11 +1261,9 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  * chain, simplified here since this file builds one flat newnote chain per
  * part rather than a chain of per-line action blocks.
  *
- * Deliberately simple: ranges are assumed non-overlapping and non-nested (a
- * second forward repeat seen before a backward one just moves the pending
- * start forward, rather than stacking). A simple first/second ending is
- * flattened into its playable note sequence because a Music Blocks repeat
- * clamp has no conditional final-iteration branch.
+ * Inner ranges close first, so an outer range can wrap the flow they built.
+ * A first/second ending is flattened into its playable note sequence because
+ * a Music Blocks repeat clamp has no conditional final-iteration branch.
  *
  * @param {Array<{startIndex: number, endIndex: number, times: number,
  *     firstEndingStartIndex: number|null,
@@ -1265,6 +1303,13 @@ function _applyRepeats(
     // range's "prev" to resolve to the first range's own repeat block.
     const byId = new Map(noteBlocks.map(block => [block[0], block]));
     const repeatBlocks = [];
+    const flowStarts = noteStartIds.slice();
+    const flowEnds = noteEndIds.slice();
+    const resolvedRepeats = [];
+    const setNext = (block, nextId) => {
+        const connections = block[4];
+        connections[connections.length - 1] = nextId;
+    };
 
     const cloneNotes = (
         startIndex,
@@ -1275,19 +1320,30 @@ function _applyRepeats(
     ) => {
         const firstId = noteStartIds[startIndex];
         const lastId = noteEndIds[endIndex];
-        let sourceBlocks = noteBlocks
-            .filter(block => block[0] >= firstId && block[0] <= lastId)
-            .map(block => [
+        const notes = noteBlocks.filter(block => block[0] >= firstId && block[0] <= lastId);
+        const nestedRepeats = resolvedRepeats.filter(
+            repeat => repeat.startIndex >= startIndex && repeat.endIndex <= endIndex
+        );
+        const blockCount = nestedRepeats.reduce(
+            (count, repeat) => count + repeat.blocks.length,
+            notes.length
+        );
+        if (blockId + blockCount > _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION) {
+            throw new MxmlEndingExpansionError();
+        }
+        let sourceBlocks = [...notes, ...nestedRepeats.flatMap(repeat => repeat.blocks)].map(
+            block => [
                 block[0],
                 Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
                 block[2],
                 block[3],
                 block[4].slice()
-            ]);
+            ]
+        );
         const cloneNoteStartIds = new Map(
             Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
                 startIndex + index,
-                noteStartIds[startIndex + index]
+                flowStarts[startIndex + index]
             ])
         );
         const cloneNoteIds = new Map(
@@ -1299,7 +1355,7 @@ function _applyRepeats(
         const cloneNoteEndIds = new Map(
             Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
                 startIndex + index,
-                noteEndIds[startIndex + index]
+                flowEnds[startIndex + index]
             ])
         );
 
@@ -1338,7 +1394,9 @@ function _applyRepeats(
             if (cloneNoteStartIds.get(index) === wrapper[0]) {
                 cloneNoteStartIds.set(index, note[0]);
             }
-            cloneNoteEndIds.set(index, innerHidden[0]);
+            if (cloneNoteEndIds.get(index) === outerHidden[0]) {
+                cloneNoteEndIds.set(index, innerHidden[0]);
+            }
         }
 
         const idMap = new Map(sourceBlocks.map((block, index) => [block[0], blockId + index]));
@@ -1356,7 +1414,7 @@ function _applyRepeats(
             block => block[0] === idMap.get(cloneNoteEndIds.get(endIndex))
         );
         firstBlock[4][0] = prevId;
-        lastBlock[4][1] = null;
+        setNext(lastBlock, null);
         durationOverrides.forEach(({ index, duration }) => {
             if (index >= startIndex && index <= endIndex) {
                 _setNoteDuration(blocks, idMap.get(cloneNoteIds.get(index)), duration);
@@ -1373,11 +1431,11 @@ function _applyRepeats(
         firstEndingStartIndex = null,
         bodyTieDurations = []
     } of repeats) {
-        const startNote = byId.get(noteStartIds[startIndex]);
-        const endHidden = byId.get(noteEndIds[endIndex]);
-        const prevId = startNote[4][0];
+        const startBlock = byId.get(flowStarts[startIndex]);
+        const endBlock = byId.get(flowEnds[endIndex]);
+        const prevId = startBlock[4][0];
         const prevBlock = byId.get(prevId);
-        const nextFlowId = endHidden[4][1];
+        const nextFlowId = endBlock[4].at(-1);
         const startTempoBpm = noteTempoBpms[startIndex];
         const startKey = noteKeys[startIndex];
         const needsKeyReset = noteKeys
@@ -1395,7 +1453,7 @@ function _applyRepeats(
             // The original flow already plays the first ending once. Replay
             // its body and first ending for every extra non-final pass, then
             // replay only the body before falling through to the second ending.
-            let previousEnd = endHidden;
+            let previousEnd = endBlock;
             const copies = [];
             const clonePass = (
                 cloneStartIndex,
@@ -1410,7 +1468,7 @@ function _applyRepeats(
                     : [];
                 blockId += resetKeyBlocks.length;
                 if (needsKeyReset) {
-                    previousEnd[4][1] = resetKeyBlocks[0][0];
+                    setNext(previousEnd, resetKeyBlocks[0][0]);
                     clonePrevId = resetKeyBlocks[0][0];
                 }
                 if (Number.isFinite(startTempoBpm)) {
@@ -1422,7 +1480,7 @@ function _applyRepeats(
                     );
                     blockId += resetTempoBlocks.length;
                     if (needsKeyReset) resetKeyBlocks[0][4][3] = resetTempoBlocks[0][0];
-                    else previousEnd[4][1] = resetTempoBlocks[0][0];
+                    else setNext(previousEnd, resetTempoBlocks[0][0]);
                     clonePrevId = resetTempoBlocks[5][0];
                 }
                 const copy = cloneNotes(
@@ -1434,7 +1492,7 @@ function _applyRepeats(
                 );
                 if (resetTempoBlocks.length === 0) {
                     if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
-                    else previousEnd[4][1] = copy.firstId;
+                    else setNext(previousEnd, copy.firstId);
                 } else {
                     resetTempoBlocks[5][4][1] = copy.firstId;
                 }
@@ -1459,18 +1517,22 @@ function _applyRepeats(
             if (nextKey && needsKeyReset) {
                 const restore = _createMxmlKeyBlocks(blockId, nextKey, previousEnd[0], nextFlowId);
                 blockId += restore.length;
-                previousEnd[4][1] = restore[0][0];
+                setNext(previousEnd, restore[0][0]);
                 byId.get(nextFlowId)[4][0] = restore[0][0];
                 copies.push(...restore);
+                previousEnd = restore[0];
             } else {
-                previousEnd[4][1] = nextFlowId;
+                setNext(previousEnd, nextFlowId);
                 byId.get(nextFlowId)[4][0] = previousEnd[0];
             }
             copies.forEach(block => byId.set(block[0], block));
             noteBlocks.push(...copies);
+            flowEnds[endIndex] = previousEnd[0];
+            resolvedRepeats.push({ startIndex, endIndex, blocks: copies });
             continue;
         }
 
+        const repeatBlockOffset = repeatBlocks.length;
         const repeatId = blockId;
         const countId = blockId + 1;
         const resetKeyId = needsKeyReset ? blockId + 2 : null;
@@ -1484,7 +1546,7 @@ function _applyRepeats(
             "repeat",
             0,
             0,
-            [prevId, countId, resetKeyId ?? resetTempoId ?? startNote[0], nextFlowId]
+            [prevId, countId, resetKeyId ?? resetTempoId ?? startBlock[0], nextFlowId]
         ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
@@ -1495,7 +1557,7 @@ function _applyRepeats(
                     resetKeyId,
                     startKey,
                     repeatId,
-                    resetTempoId ?? startNote[0]
+                    resetTempoId ?? startBlock[0]
                 )
             );
 
@@ -1506,7 +1568,7 @@ function _applyRepeats(
                     startTempoBpm,
                     timeSignature,
                     resetKeyId ?? repeatId,
-                    startNote[0]
+                    startBlock[0]
                 )
             );
         }
@@ -1522,14 +1584,19 @@ function _applyRepeats(
             // prevBlock is that *repeat* block instead (4-element
             // connections, slot 3 is its flow-next) -- a fixed [4][1] would
             // silently corrupt that repeat's count-argument slot instead.
-            const prevSlot = prevBlock[4].indexOf(startNote[0]);
+            const prevSlot = prevBlock[4].indexOf(startBlock[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startNote[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
-        endHidden[4][1] = null;
+        startBlock[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
+        setNext(endBlock, null);
         if (nextFlowId !== null) {
             byId.get(nextFlowId)[4][0] = repeatId;
         }
+        flowStarts[startIndex] = repeatId;
+        flowEnds[endIndex] = repeatId;
+        const blocks = repeatBlocks.slice(repeatBlockOffset);
+        blocks.forEach(block => byId.set(block[0], block));
+        resolvedRepeats.push({ startIndex, endIndex, blocks });
     }
 
     return { blocks: repeatBlocks, nextBlockId: blockId, firstBlockId };
@@ -1579,15 +1646,15 @@ function _splitPartVoices(partEl) {
         for (const child of measure.children) {
             const eventOrder = order++;
             if (child.tagName === "backup") {
-                cursor -= Number(_text(child, "duration")) || 0;
+                cursor -= (Number(_text(child, "duration")) || 0) / divisions;
                 implicitVoice++;
                 lastNoteStart = cursor;
             } else if (child.tagName === "attributes") {
                 const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
+                if (Number(divisionsText) > 0) divisions = Number(divisionsText);
                 attributes.push({ note: child, position: cursor, order: eventOrder });
             } else if (child.tagName === "forward") {
-                cursor += Number(_text(child, "duration")) || 0;
+                cursor += (Number(_text(child, "duration")) || 0) / divisions;
                 measureLength = Math.max(measureLength, cursor);
             } else if (child.tagName === "direction") {
                 const voice =
@@ -1612,20 +1679,17 @@ function _splitPartVoices(partEl) {
                 const position = chord ? lastNoteStart : cursor;
                 const durationText = _text(child, "duration");
                 const fraction = _noteDuration(child, divisions);
-                const writtenDuration = durationText?.trim()
-                    ? Number(durationText)
-                    : (fraction[0] / fraction[1]) * divisions * 4;
-                const fallbackDuration = (fraction[0] / fraction[1]) * divisions * 4;
+                const writtenDuration = Number(durationText);
                 const duration = grace
                     ? 0
                     : Number.isFinite(writtenDuration) && writtenDuration > 0
-                      ? writtenDuration
-                      : fallbackDuration;
+                      ? writtenDuration / divisions
+                      : (fraction[0] / fraction[1]) * 4;
                 voices.add(voice);
                 if (!events.has(voice)) events.set(voice, []);
                 events
                     .get(voice)
-                    .push({ note: child, position, duration, chord, order: eventOrder });
+                    .push({ note: child, position, duration, chord, divisions, order: eventOrder });
                 if (!chord) {
                     lastNoteStart = position;
                     cursor += duration;
@@ -1641,6 +1705,7 @@ function _splitPartVoices(partEl) {
 
     return [...voices].map(voice => {
         const part = partEl.cloneNode(false);
+        let voiceDivisions = 1;
         for (const { measure, events, attributes, measureLength } of timelines) {
             const voiceMeasure = measure.cloneNode(false);
 
@@ -1659,16 +1724,32 @@ function _splitPartVoices(partEl) {
                 (a, b) => a.position - b.position || a.order - b.order
             );
             for (const event of voiceEvents) {
-                if (event.position > position) {
-                    appendForward(voiceMeasure, event.position - position);
+                if (event.position - position > 1e-10) {
+                    appendForward(voiceMeasure, (event.position - position) * voiceDivisions);
                     position = event.position;
                 }
-                voiceMeasure.appendChild(event.note.cloneNode(true));
+                const copy = event.note.cloneNode(true);
+                if (copy.tagName === "attributes") {
+                    const value = Number(_text(copy, "divisions"));
+                    if (value > 0) voiceDivisions = value;
+                } else if (copy.tagName === "note" && event.divisions !== voiceDivisions) {
+                    // Shared attributes may sort ahead of a note from another voice.
+                    // Express its source duration in the units active in this stream.
+                    const length = copy.querySelector(":scope > duration");
+                    if (length) {
+                        length.textContent = String(
+                            (Number(length.textContent) * voiceDivisions) / event.divisions
+                        );
+                    }
+                }
+                voiceMeasure.appendChild(copy);
                 if (event.note.tagName === "note" && !event.chord) {
                     position = Math.max(position, event.position + event.duration);
                 }
             }
-            appendForward(voiceMeasure, measureLength - position);
+            if (measureLength - position > 1e-10) {
+                appendForward(voiceMeasure, (measureLength - position) * voiceDivisions);
+            }
 
             for (const barline of barlines) {
                 if (
@@ -1731,10 +1812,9 @@ function _processPart(
     const noteTempoBpms = [];
     const noteKeys = [];
     const repeats = [];
-    let repeatPendingStart = null;
-    let firstEndingStartIndex = null;
+    const repeatStack = [{ startIndex: null, firstEndingStartIndex: null, bodyTieDurations: [] }];
+    const openEndings = [];
     let firstEndingBodyTie = null;
-    let bodyTieDurations = [];
     // The last note index any repeat range (explicit or implicit) has
     // already covered, so a second unpaired backward repeat starts right
     // after the first one instead of both claiming to start from 0 --
@@ -1836,7 +1916,7 @@ function _processPart(
             nextTempoIndex < tempoChanges.length &&
             (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
                 (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
-                    tempoChanges[nextTempoIndex].offset <= offset))
+                    _compareTempoOffsets(tempoChanges[nextTempoIndex].offset, offset) <= 0))
         ) {
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
@@ -1848,12 +1928,14 @@ function _processPart(
     };
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
-        const divisionsText = measureEl.querySelector(
-            ":scope > attributes > divisions"
-        )?.textContent;
-        if (divisionsText !== undefined) divisions = Number(divisionsText);
-
         let offset = 0;
+        let offsetError = 0;
+        const advanceOffset = beats => {
+            const adjusted = beats - offsetError;
+            const next = offset + adjusted;
+            offsetError = next - offset - adjusted;
+            offset = next;
+        };
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
@@ -1862,6 +1944,8 @@ function _processPart(
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
+                const divisionsText = _text(child, "divisions");
+                if (divisionsText !== null) divisions = Number(divisionsText);
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));
@@ -1897,7 +1981,7 @@ function _processPart(
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
                     flushTie();
                     emitNote([length, divisions * 4], null);
-                    offset += length / divisions;
+                    advanceOffset(length / divisions);
                 }
                 continue;
             }
@@ -1906,10 +1990,20 @@ function _processPart(
                 const repeatEl = child.querySelector(":scope > repeat");
                 const endingEl = child.querySelector(":scope > ending");
                 const direction = repeatEl?.getAttribute("direction");
-                const startsFirstEnding =
-                    endingEl?.getAttribute("type") === "start" &&
-                    endingEl.getAttribute("number")?.trim() === "1";
-                if (startsFirstEnding) {
+                if (direction === "forward") {
+                    repeatStack.push({
+                        startIndex: noteStartIds.length,
+                        firstEndingStartIndex: null,
+                        bodyTieDurations: []
+                    });
+                }
+                const repeat = repeatStack.at(-1);
+                const endingType = endingEl?.getAttribute("type");
+                const endingNumber = endingEl?.getAttribute("number")?.trim();
+                if (endingType === "start") {
+                    openEndings.push({ number: endingNumber, repeat });
+                }
+                if (endingType === "start" && endingNumber === "1") {
                     // A tie may legitimately continue from the repeat body
                     // into the first ending. Emit its body note now so it is
                     // part of the final-pass clone, then extend that note if
@@ -1930,52 +2024,62 @@ function _processPart(
                                 interval
                             );
                         emitNote(tieDuration, tieContent, tieLyrics, staccato);
-                        firstEndingBodyTie = { index, duration, content };
-                        bodyTieDurations.push({ index, duration, bodyStaccato });
+                        firstEndingBodyTie = { index, duration, content, repeat };
+                        repeat.bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
                         tieLyrics = [];
                         tieStaccato = false;
                     }
-                    firstEndingStartIndex = noteStartIds.length;
+                    repeat.firstEndingStartIndex = noteStartIds.length;
                 }
-                if (direction === "forward") {
-                    repeatPendingStart = noteStartIds.length;
-                } else if (direction === "backward") {
-                    if (firstEndingStartIndex !== null && tieDuration !== null) {
+                if (direction === "backward") {
+                    if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
                     const parsedTimes = Number(repeatEl.getAttribute("times"));
                     const times =
                         Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
-                    const startIndex = repeatPendingStart ?? lastRepeatEnd + 1;
+                    const startIndex = repeat.startIndex ?? lastRepeatEnd + 1;
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {
                         repeats.push({
                             startIndex,
                             endIndex,
                             times,
-                            firstEndingStartIndex,
-                            bodyTieDurations
+                            firstEndingStartIndex: repeat.firstEndingStartIndex,
+                            bodyTieDurations: repeat.bodyTieDurations
                         });
                         lastRepeatEnd = endIndex;
                     }
-                    repeatPendingStart = null;
-                    firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
-                    bodyTieDurations = [];
-                } else if (
-                    firstEndingStartIndex !== null &&
-                    (endingEl?.getAttribute("type") === "stop" ||
-                        endingEl?.getAttribute("type") === "discontinue")
-                ) {
-                    // An ending can close without a backward repeat. Do not
-                    // let that unrelated marker affect a later repeat.
-                    firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
-                    bodyTieDurations = [];
+                    if (repeat.startIndex !== null) repeatStack.pop();
+                    else {
+                        repeat.firstEndingStartIndex = null;
+                        repeat.bodyTieDurations = [];
+                    }
+                    if (firstEndingBodyTie?.repeat === repeat) {
+                        applyDeferredKey();
+                        firstEndingBodyTie = null;
+                    }
+                }
+                if (endingType === "stop" || endingType === "discontinue") {
+                    const endingIndex = openEndings.findLastIndex(
+                        ending => ending.number === endingNumber
+                    );
+                    if (endingIndex !== -1) {
+                        const [{ repeat: owner }] = openEndings.splice(endingIndex, 1);
+                        if (
+                            endingNumber === "1" &&
+                            (direction !== "backward" || owner !== repeat)
+                        ) {
+                            owner.firstEndingStartIndex = null;
+                            owner.bodyTieDurations = [];
+                            if (firstEndingBodyTie?.repeat === owner) {
+                                applyDeferredKey();
+                                firstEndingBodyTie = null;
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -2051,7 +2155,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    offset += (duration[0] * 4) / duration[1];
+                    advanceOffset((duration[0] * 4) / duration[1]);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2095,7 +2199,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato);
             }
 
-            offset += (duration[0] * 4) / duration[1];
+            advanceOffset((duration[0] * 4) / duration[1]);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }
@@ -2268,13 +2372,13 @@ const setupActivityMxmlParser = activityInstance => {
         const doc = new DOMParser().parseFromString(xmlText, "application/xml");
         const parserError = doc.querySelector("parsererror");
         if (parserError) {
-            this.errorMsg(`Could not parse the MusicXML file: ${parserError.textContent}`);
+            this.errorMsg(`${_("Could not parse the MusicXML file:")} ${parserError.textContent}`);
             return null;
         }
 
         const partEls = _scoreParts(doc);
         if (partEls.length === 0) {
-            this.errorMsg("Could not find a part to import in this MusicXML file.");
+            this.errorMsg(_("Could not find a part to import in this MusicXML file."));
             return null;
         }
 
@@ -2289,21 +2393,29 @@ const setupActivityMxmlParser = activityInstance => {
         let blockId = 0;
         const allBlocks = [];
         let voiceIndex = 0;
-        partEls.forEach(partEl => {
-            for (const voicePart of _splitPartVoices(partEl)) {
-                const { blocks, nextBlockId } = _buildPartBlocks(
-                    voicePart,
-                    blockId,
-                    title,
-                    `Voice ${++voiceIndex}`,
-                    tempoBpm,
-                    tempoChanges,
-                    instrumentMap
-                );
-                allBlocks.push(...blocks);
-                blockId = nextBlockId;
+        try {
+            for (const partEl of partEls) {
+                for (const voicePart of _splitPartVoices(partEl)) {
+                    const { blocks, nextBlockId } = _buildPartBlocks(
+                        voicePart,
+                        blockId,
+                        title,
+                        `Voice ${++voiceIndex}`,
+                        tempoBpm,
+                        tempoChanges,
+                        instrumentMap
+                    );
+                    allBlocks.push(...blocks);
+                    blockId = nextBlockId;
+                }
             }
-        });
+        } catch (error) {
+            if (!(error instanceof MxmlEndingExpansionError)) throw error;
+            this.errorMsg(
+                "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+            );
+            return null;
+        }
 
         // Blocks.loadNewBlocks() resolves every connection by adding it to the
         // array's own position (_makeNewBlockWithConnections: connections[c] +

@@ -865,20 +865,15 @@ describe("Test 4: Triplets", () => {
             [0.1, 0.1, 0.1, 0.1, 0.1, 1 / 8]
         ],
         ["a rest in a tuplet", "4/4", "1/4", "(3CzE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
-        [
-            "a spacer within a tuplet",
-            "4/4",
-            "1/4",
-            "(3CyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
-        ],
+        ["a spacer within a tuplet", "4/4", "1/4", "(3CyDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "a spacer across tuplet staff lines",
             "4/4",
             "1/4",
             "(3C\nyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
+            [1 / 6, 1 / 6, 1 / 6, 1 / 4]
         ],
+        ["a spacer that starts a tuplet", "4/4", "1/4", "(3yCDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "unequal note lengths in a tuplet",
             "4/4",
@@ -1440,6 +1435,29 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
         expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
         expect(blocksOfType(blocks, "rest2")).toHaveLength(1);
         expect(blocksOfType(blocks, "pitch")).toHaveLength(0);
+    });
+
+    test("a y adds no block, since it is only space on the page", async () => {
+        const parse = music =>
+            parseAndCapture(ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${music}`)[0]);
+
+        expect(await parse('CyD y2 E "Am"yF|')).toEqual(await parse("CDEF|"));
+        expect(await parse("CzDE|")).not.toEqual(await parse("CDE|"));
+    });
+
+    test("a y in one voice doesn't move a tempo change in the other", async () => {
+        const parse = first =>
+            parseAndCapture(
+                ABCJS.parseOnly(
+                    "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                        `[V:1] ${first}|\n[V:2] GA [Q:1/4=60] Bc|`
+                )[0]
+            );
+        // The boxes that hold each tempo are numbered per import.
+        const shape = blocks =>
+            blocks.map(([id, name, , , links]) => [id, [].concat(name)[0], links]);
+
+        expect(shape(await parse("CyDyEF"))).toEqual(shape(await parse("CDEF")));
     });
 
     test("ABC rest keeps block ids contiguous for following notes", async () => {
@@ -2141,6 +2159,44 @@ describe("Key and meter changes inside a tune", () => {
         expect(scoreOrder(blocks)).toEqual(notes);
     });
 
+    test.each(["HP", "Hp"])("the bagpipe key K:%s is imported as A mixolydian", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key}\nG c f g | =c ^g C F |]\n`);
+        const byId = new Map(blocks.map(b => [b[0], b]));
+        const keyBlock = blocksOfType(blocks, "setkey2")[0];
+
+        expect(byId.get(keyBlock[4][1])[1][1].value).toBe("A");
+        expect(byId.get(keyBlock[4][2])[1][1].value).toBe("mixolydian");
+        expect(scoreOrder(blocks)).toEqual(["G4", "C♯5", "F♯5", "G5", "C5", "G♯5", "C♯4", "F♯4"]);
+    });
+
+    test.each(["HP", "Hp"])("K:%s keeps the accidentals written after it", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key} =c ^g\nc f g a |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "F♯5", "G♯5", "A5"]);
+    });
+
+    test.each(["HP", "Hp"])("an accidental in K:%s lasts until the bar line", async key => {
+        const blocks = await parse(`X:1\nM:3/4\nL:1/4\nK:${key}\n=c c f | c =f f |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "C5", "F♯5", "C♯5", "F5", "F5"]);
+    });
+
+    test("a change to and from a bagpipe key", async () => {
+        const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nc f | [K:HP] c f | [K:C] c f |]\n");
+
+        expect(scoreOrder(blocks)).toEqual([
+            "C5",
+            "F5",
+            "K:A mixolydian",
+            "C♯5",
+            "F♯5",
+            "K:C major",
+            "C5",
+            "F5"
+        ]);
+        expectLinked(blocks);
+    });
+
     test("an inline [M:] becomes a meter block where it is written", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F | [M:3/4] G A B |]\n");
 
@@ -2331,7 +2387,9 @@ describe("octave-transposing ABC clefs", () => {
         ["treble-8", 3],
         ["treble+8", 5],
         ["bass-8", 3],
-        ["bass+8", 5]
+        ["bass+8", 5],
+        ["treble-16", 2],
+        ["tenor-16", 2]
     ])("imports %s at sounding octave %i", async (clef, octave) => {
         const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
         const original = JSON.stringify(tune);
@@ -2399,6 +2457,42 @@ describe("octave-transposing ABC clefs", () => {
                 if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
             }
         }
+    });
+
+    test("applies an inline double-octave clef change", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C\nC [K:C clef=treble-16] D [K:C clef=treble] E|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 4],
+            ["D", 2],
+            ["E", 4]
+        ]);
+    });
+
+    test("shifts both pieces of a tempo-split note under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-16\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D/2 E|\n" +
+                "[V:2] G A|"
+        )[0];
+        const voiceTwo = pitchesOf(await parseAndCapture(tune)).slice(-3);
+        expect(voiceTwo).toEqual([
+            ["G", 2],
+            ["G", 2],
+            ["A", 2]
+        ]);
+    });
+
+    test("shifts every chord member under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-16\n[CEG] F, c'|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["E", 2],
+            ["G", 2],
+            ["F♯", 1],
+            ["C", 4]
+        ]);
     });
 });
 

@@ -371,6 +371,7 @@ describe("musicutils-pitch", () => {
                 TextEncoder,
                 _: value => value,
                 isUnsafeObjectKey,
+                clampNumber: require("../utils-logic").clampNumber,
                 localStorage: { getItem: () => null },
                 window: { btoa: value => Buffer.from(value, "binary").toString("base64") }
             };
@@ -408,5 +409,73 @@ describe("musicutils-pitch", () => {
             const sandbox = load(order);
             expect(sandbox.window.MusicUtilsPitch.getNumber("C", 4, "equal")).toBe(37);
         });
+    });
+
+    describe("frequencyToPitch defensive bounds and temperament fallbacks", () => {
+        it("falls back cleanly to [A, 0, 0] on non-finite, zero, negative, or non-number inputs", () => {
+            const invalidInputs = [NaN, Infinity, -Infinity, 0, -440, null, undefined, "440"];
+            for (const hz of invalidInputs) {
+                expect(pitch.frequencyToPitch(hz, "equal")).toEqual(["A", 0, 0]);
+                expect(pitch.frequencyToPitch(hz, "just")).toEqual(["A", 0, 0]);
+            }
+        });
+
+        it("clamps frequencies below A0 and above C10 in both EDO and non-EDO temperaments", () => {
+            expect(pitch.frequencyToPitch(10, "equal")).toEqual(["A", 0, 0]);
+            expect(pitch.frequencyToPitch(10, "just")).toEqual(["A", 0, 0]);
+            expect(pitch.frequencyToPitch(20000, "equal")).toEqual(["C", 10, 0]);
+            expect(pitch.frequencyToPitch(20000, "just")).toEqual(["C", 10, 0]);
+        });
+
+        it("resolves pitches accurately in non-12 EDOs including EDOs without an A label", () => {
+            expect(pitch.frequencyToPitch(440, "equal19")).toEqual(["A", 4, 0]);
+            const res5 = pitch.frequencyToPitch(440, "equal5");
+            expect(res5[0]).toBeTruthy();
+            expect(Number.isFinite(res5[1])).toBe(true);
+            expect(Number.isFinite(res5[2])).toBe(true);
+            expect(pitch.frequencyToPitch(440, { isEDO: true, pitchNumber: 4 })).toEqual([
+                "G",
+                4,
+                0
+            ]);
+        });
+
+        it("skips invalid ratios and falls back to EDO when non-EDO lacks an A label", () => {
+            const { TEMPERAMENT } = require("../musicutils-temperament");
+            TEMPERAMENT.__test_bad_ratio = {
+                isEDO: false,
+                noteLabels: ["C", "X", "A"],
+                ratios: [1, -1, 5 / 3]
+            };
+            TEMPERAMENT.__test_no_a = {
+                isEDO: false,
+                noteLabels: ["C", "D"],
+                ratios: [1, 9 / 8]
+            };
+            try {
+                expect(pitch.frequencyToPitch(440, "__test_bad_ratio")).toEqual(["A", 4, 0]);
+                expect(pitch.frequencyToPitch(440, "__test_no_a")).toEqual(["A", 4, 0]);
+            } finally {
+                delete TEMPERAMENT.__test_bad_ratio;
+                delete TEMPERAMENT.__test_no_a;
+            }
+        });
+
+        it.each([0, -1, NaN, Infinity, Number.MIN_VALUE, Number.MAX_VALUE, 1e-300])(
+            "falls back to EDO when non-EDO A-reference ratio is invalid (%p)",
+            badRatio => {
+                const { TEMPERAMENT } = require("../musicutils-temperament");
+                TEMPERAMENT.__test_bad_a_ratio = {
+                    isEDO: false,
+                    noteLabels: ["C", "A"],
+                    ratios: [1, badRatio]
+                };
+                try {
+                    expect(pitch.frequencyToPitch(440, "__test_bad_a_ratio")).toEqual(["A", 4, 0]);
+                } finally {
+                    delete TEMPERAMENT.__test_bad_a_ratio;
+                }
+            }
+        );
     });
 });
