@@ -43,16 +43,24 @@ class StringHelper {
             ["local-import-backup-label", _("Import")],
             [
                 "local-export-backup",
-                _("Export all local projects as a backup (.json)"),
+                _("Export all local projects as a backup (.zip)"),
                 "data-tooltip"
             ],
-            ["local-import-backup", _("Import a Music Blocks backup (.json)"), "data-tooltip"],
+            [
+                "local-import-backup",
+                _("Import a Music Blocks backup (.zip or .json)"),
+                "data-tooltip"
+            ],
             [
                 "local-export-backup",
-                _("Export all local projects as a backup (.json)"),
+                _("Export all local projects as a backup (.zip)"),
                 "aria-label"
             ],
-            ["local-import-backup", _("Import a Music Blocks backup (.json)"), "aria-label"],
+            [
+                "local-import-backup",
+                _("Import a Music Blocks backup (.zip or .json)"),
+                "aria-label"
+            ],
             ["publisher-ptitle", _("Publish project")],
             ["publish-title-label", _("Project title")],
             ["publish-tags-label", _("Tags (max 5)")],

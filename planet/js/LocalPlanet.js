@@ -12,7 +12,7 @@
 /*
    global
 
-   jQuery, LocalCard, Publisher, _
+   jQuery, LocalCard, Publisher, ZipHelper, _
 */
 /*
    exported
@@ -207,6 +207,115 @@ class LocalPlanet {
         }
     }
 
+    _getZipHelper() {
+        if (typeof ZipHelper !== "undefined") {
+            return ZipHelper;
+        }
+        if (typeof require === "function") {
+            return require("./ZipHelper");
+        }
+        throw new Error("ZipHelper is not available");
+    }
+
+    _sanitizeBackupFilename(name, usedNames) {
+        const raw = typeof name === "string" ? name.trim() : "";
+        const safeChars = Array.from(raw, ch => (ch.charCodeAt(0) < 32 ? "_" : ch)).join("");
+        let base = safeChars
+            .replace(/[\\/:*?"<>|]+/g, "_")
+            .replace(/^\.+|\.+$/g, "")
+            .trim();
+        if (!base) {
+            base = "project";
+        }
+        let candidate = `${base}.tb`;
+        let counter = 2;
+        while (usedNames.has(candidate.toLowerCase())) {
+            candidate = `${base} (${counter}).tb`;
+            counter++;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return candidate;
+    }
+
+    async _parseBackupFile(file) {
+        const zipHelper = this._getZipHelper();
+        let bytes = null;
+        if (typeof file.arrayBuffer === "function") {
+            bytes = new Uint8Array(await file.arrayBuffer());
+        }
+        const isZip =
+            (bytes &&
+                bytes.length >= 4 &&
+                bytes[0] === 0x50 &&
+                bytes[1] === 0x4b &&
+                (bytes[2] === 0x03 || bytes[2] === 0x05)) ||
+            (typeof file.name === "string" && file.name.toLowerCase().endsWith(".zip"));
+
+        if (isZip) {
+            if (!bytes) {
+                throw new Error("Unable to read ZIP backup");
+            }
+            const entries = await zipHelper.parseZip(bytes);
+            const entryMap = new Map();
+            let manifestEntry = null;
+            for (const entry of entries) {
+                entryMap.set(entry.name, entry.data);
+                if (entry.name.toLowerCase() === "manifest.json") {
+                    manifestEntry = entry;
+                }
+            }
+            if (manifestEntry) {
+                const manifest = JSON.parse(zipHelper.decodeUtf8(manifestEntry.data));
+                if (manifest && typeof manifest === "object" && Array.isArray(manifest.projects)) {
+                    manifest.projects = manifest.projects.map(proj => {
+                        if (
+                            proj &&
+                            typeof proj === "object" &&
+                            proj.ProjectData === undefined &&
+                            typeof proj.file === "string" &&
+                            entryMap.has(proj.file)
+                        ) {
+                            return Object.assign({}, proj, {
+                                ProjectData: zipHelper.decodeUtf8(entryMap.get(proj.file))
+                            });
+                        }
+                        return proj;
+                    });
+                }
+                return manifest;
+            }
+            const projects = [];
+            for (const entry of entries) {
+                const normalizedPath = entry.name.replace(/\\/g, "/");
+                const baseName = normalizedPath.split("/").pop();
+                if (
+                    !baseName ||
+                    normalizedPath.startsWith("__MACOSX/") ||
+                    baseName.startsWith("._")
+                ) {
+                    continue;
+                }
+                if (!/\.(tb|json)$/i.test(baseName)) {
+                    continue;
+                }
+                projects.push({
+                    ProjectName: baseName.replace(/\.(tb|json)$/i, ""),
+                    ProjectData: zipHelper.decodeUtf8(entry.data),
+                    ProjectImage: null
+                });
+            }
+            return {
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects
+            };
+        }
+
+        const rawText =
+            typeof file.text === "function" ? await file.text() : zipHelper.decodeUtf8(bytes);
+        return JSON.parse(rawText);
+    }
+
     async exportBackup() {
         const storage = this.Planet.ProjectStorage;
         if (!storage || typeof storage.exportBackup !== "function") {
@@ -218,14 +327,49 @@ class LocalPlanet {
                 this._notify(_("No local projects to export."));
                 return false;
             }
+            const zipHelper = this._getZipHelper();
+            const usedNames = new Set(["manifest.json"]);
+            const zipEntries = [];
+            const manifestProjects = [];
+            for (const project of backup.projects) {
+                const filename = this._sanitizeBackupFilename(project.ProjectName, usedNames);
+                const hasStringData = typeof project.ProjectData === "string";
+                zipEntries.push({
+                    name: filename,
+                    data: hasStringData ? project.ProjectData : "",
+                    modified: project.DateLastModified
+                });
+                const manifestItem = {
+                    file: filename,
+                    ProjectName: project.ProjectName,
+                    ProjectImage: project.ProjectImage,
+                    DateLastModified: project.DateLastModified
+                };
+                if (!hasStringData) {
+                    manifestItem.ProjectData = project.ProjectData;
+                }
+                manifestProjects.push(manifestItem);
+            }
+            const manifest = {
+                format: backup.format,
+                version: backup.version,
+                exportedAt: backup.exportedAt,
+                projects: manifestProjects
+            };
+            zipEntries.unshift({
+                name: "manifest.json",
+                data: JSON.stringify(manifest, null, 2)
+            });
+
+            const zipBytes = zipHelper.createZip(zipEntries);
             const dateStamp = new Date().toISOString().slice(0, 10);
-            const blob = new Blob([JSON.stringify(backup, null, 2)], {
-                type: "application/json"
+            const blob = new Blob([zipBytes], {
+                type: "application/zip"
             });
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `musicblocks-projects-backup-${dateStamp}.json`;
+            link.download = `musicblocks-projects-backup-${dateStamp}.zip`;
             link.style.display = "none";
             document.body.appendChild(link);
             link.click();
@@ -249,13 +393,12 @@ class LocalPlanet {
         }
         let parsed;
         try {
-            const rawText = await file.text();
-            parsed = JSON.parse(rawText);
+            parsed = await this._parseBackupFile(file);
         } catch (e) {
             console.error("[LocalPlanet] Failed to read/parse backup:", e);
             this._notify(
                 _(
-                    "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                    "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
                 ),
                 true
             );
@@ -285,7 +428,7 @@ class LocalPlanet {
             const message =
                 e && e.message === "Invalid Music Blocks backup file"
                     ? _(
-                          "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                          "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
                       )
                     : _("Failed to save imported projects. Storage may be full.");
             this._notify(message, true);

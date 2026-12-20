@@ -435,13 +435,27 @@ describe("LocalPlanet", () => {
     });
 
     describe("exportBackup and importBackupFile", () => {
-        it("exports a JSON backup file when projects exist", async () => {
+        it("exports a ZIP backup file with individual .tb projects and manifest.json", async () => {
+            const ZipHelper = require("../ZipHelper");
             mockPlanet.SaveInterface = { showToast: jest.fn() };
             mockPlanet.ProjectStorage.exportBackup = jest.fn().mockResolvedValue({
                 format: "musicblocks-planet-backup",
                 version: 1,
                 exportedAt: "2026-12-16T00:00:00.000Z",
-                projects: [{ ProjectName: "Project 1", ProjectData: "data1" }]
+                projects: [
+                    {
+                        ProjectName: "My Song",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: 1700000000000
+                    },
+                    {
+                        ProjectName: "My Song",
+                        ProjectData: '[[0,["start"],10,10,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: 1700000001000
+                    }
+                ]
             });
             const createObjectURL = jest.fn(() => "blob:backup-url");
             const revokeObjectURL = jest.fn();
@@ -456,10 +470,27 @@ describe("LocalPlanet", () => {
 
             expect(ok).toBe(true);
             expect(createObjectURL).toHaveBeenCalledTimes(1);
+            const blob = createObjectURL.mock.calls[0][0];
+            expect(blob.type).toBe("application/zip");
+            const zipBuffer = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsArrayBuffer(blob);
+            });
+            const zipBytes = new Uint8Array(zipBuffer);
+            const entries = await ZipHelper.parseZip(zipBytes);
+            const names = entries.map(e => e.name);
+            expect(names).toEqual(["manifest.json", "My Song.tb", "My Song (2).tb"]);
+            const manifest = JSON.parse(ZipHelper.decodeUtf8(entries[0].data));
+            expect(manifest.format).toBe("musicblocks-planet-backup");
+            expect(manifest.projects[0].file).toBe("My Song.tb");
+            expect(manifest.projects[1].file).toBe("My Song (2).tb");
+            expect(ZipHelper.decodeUtf8(entries[1].data)).toBe('[[0,["start"],0,0,[]]]');
             expect(clickSpy).toHaveBeenCalledTimes(1);
             expect(revokeObjectURL).toHaveBeenCalledWith("blob:backup-url");
             expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
-                "Exported 1 project(s).",
+                "Exported 2 project(s).",
                 false
             );
             clickSpy.mockRestore();
@@ -525,7 +556,7 @@ describe("LocalPlanet", () => {
             expect(result).toBeNull();
             expect(mockPlanet.ProjectStorage.importBackup).not.toHaveBeenCalled();
             expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
-                "Failed to import backup file. Please select a Music Blocks backup (.json) file.",
+                "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file.",
                 true
             );
         });
@@ -625,6 +656,144 @@ describe("LocalPlanet", () => {
             await Promise.resolve();
 
             expect(importSpy).toHaveBeenCalledWith(fakeFile);
+        });
+
+        it("imports a ZIP backup containing manifest.json and .tb files", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            const updateSpy = jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "manifest.json",
+                    data: JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: [
+                            {
+                                file: "Song.tb",
+                                ProjectName: "Song",
+                                ProjectImage: null,
+                                DateLastModified: 1700000000000
+                            }
+                        ]
+                    })
+                },
+                {
+                    name: "Song.tb",
+                    data: '[[0,["start"],0,0,[]]]'
+                }
+            ]);
+
+            const file = {
+                name: "backup.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 1, skipped: 0 });
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        file: "Song.tb",
+                        ProjectName: "Song",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: 1700000000000
+                    }
+                ]
+            });
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("imports a plain ZIP of .tb files without manifest.json", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                { name: "__MACOSX/._Song.tb", data: "ignored" },
+                { name: "projects/Waltz.tb", data: '[[0,["start"],0,0,[]]]' }
+            ]);
+
+            const file = {
+                name: "projects.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 1, skipped: 0 });
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Waltz",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
+
+        it("parses DEFLATE-compressed ZIP entries in ZipHelper", async () => {
+            const zlib = require("zlib");
+            const ZipHelper = require("../ZipHelper");
+            const content = Buffer.from('[[0,["start"],0,0,[]]]', "utf8");
+            const compressed = zlib.deflateRawSync(content);
+            const nameBytes = Buffer.from("deflated.tb", "utf8");
+
+            // Compute CRC-32 via zlib.crc32 if available, else via createZip on uncompressed
+            const storeZip = ZipHelper.createZip([{ name: "deflated.tb", data: content }]);
+            const crc = new DataView(storeZip.buffer).getUint32(14, true);
+
+            const localHeader = Buffer.alloc(30 + nameBytes.length);
+            localHeader.writeUInt32LE(0x04034b50, 0);
+            localHeader.writeUInt16LE(20, 4);
+            localHeader.writeUInt16LE(0x0800, 6);
+            localHeader.writeUInt16LE(8, 8);
+            localHeader.writeUInt32LE(crc, 14);
+            localHeader.writeUInt32LE(compressed.length, 18);
+            localHeader.writeUInt32LE(content.length, 22);
+            localHeader.writeUInt16LE(nameBytes.length, 26);
+            nameBytes.copy(localHeader, 30);
+
+            const centralOffset = localHeader.length + compressed.length;
+            const centralHeader = Buffer.alloc(46 + nameBytes.length);
+            centralHeader.writeUInt32LE(0x02014b50, 0);
+            centralHeader.writeUInt16LE(20, 4);
+            centralHeader.writeUInt16LE(20, 6);
+            centralHeader.writeUInt16LE(0x0800, 8);
+            centralHeader.writeUInt16LE(8, 10);
+            centralHeader.writeUInt32LE(crc, 16);
+            centralHeader.writeUInt32LE(compressed.length, 20);
+            centralHeader.writeUInt32LE(content.length, 24);
+            centralHeader.writeUInt16LE(nameBytes.length, 28);
+            centralHeader.writeUInt32LE(0, 42);
+            nameBytes.copy(centralHeader, 46);
+
+            const eocd = Buffer.alloc(22);
+            eocd.writeUInt32LE(0x06054b50, 0);
+            eocd.writeUInt16LE(1, 8);
+            eocd.writeUInt16LE(1, 10);
+            eocd.writeUInt32LE(centralHeader.length, 12);
+            eocd.writeUInt32LE(centralOffset, 16);
+
+            const fullZip = Buffer.concat([localHeader, compressed, centralHeader, eocd]);
+            const parsed = await ZipHelper.parseZip(new Uint8Array(fullZip));
+            expect(parsed).toHaveLength(1);
+            expect(parsed[0].name).toBe("deflated.tb");
+            expect(ZipHelper.decodeUtf8(parsed[0].data)).toBe(content.toString("utf8"));
         });
     });
 });
