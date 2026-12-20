@@ -1176,6 +1176,104 @@ describe("setupMeterActions", () => {
         expect(intervalMs).toBe(500);
     });
 
+    it("should reschedule onEveryBeatDo interval when setBPM changes", () => {
+        const durations = [];
+        let nextId = 100;
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.setBPM(240, 0.25, 0, 1);
+
+        expect(durations).toEqual([500, 250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(100);
+    });
+
+    it("should reschedule onEveryBeatDo interval when setMasterBPM changes", () => {
+        const durations = [];
+        let nextId = 200;
+        const masterOwner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: { ...targetTurtle.singer, bpm: [], noteValuePerBeat: 4 }
+        };
+        const customOwner = {
+            ...targetTurtle,
+            id: 2,
+            companionTurtle: 3,
+            singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+        };
+        const masterCompanion = { ...targetTurtle, id: 1, interval: undefined };
+        const customCompanion = { ...targetTurtle, id: 3, interval: undefined };
+        const byId = [masterOwner, masterCompanion, customOwner, customCompanion];
+        activity.turtles.turtleList = byId;
+        activity.turtles.getTurtle.mockImplementation(i => byId[i]);
+        activity.turtles.ithTurtle.mockImplementation(i => byId[i]);
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+        Singer.masterBPM = 120;
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 2, 1);
+        activity.logo._timerManager.clearInterval.mockClear();
+        durations.length = 0;
+
+        Singer.MeterActions.setMasterBPM(240, 0.25, 1);
+
+        expect(durations).toEqual([250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(200);
+    });
+
+    it("should reschedule onEveryBeatDo interval only when meter beat value changes", () => {
+        const durations = [];
+        let nextId = 300;
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.setMeter(3, 0.25, 0);
+        Singer.MeterActions.setMeter(6, 0.125, 0);
+
+        expect(durations).toEqual([500, 250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledTimes(1);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(300);
+    });
+
     it("should set listener when Mouse.getMouseFromTurtle returns null", () => {
         global.MusicBlocks = { isRun: true };
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);

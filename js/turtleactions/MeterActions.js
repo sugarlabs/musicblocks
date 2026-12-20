@@ -80,6 +80,57 @@ function setupMeterActions(activity) {
         }
     }
 
+    function _getBeatDurationMs(turOrg) {
+        const bpm = turOrg.singer.bpm.length > 0 ? last(turOrg.singer.bpm) : Singer.masterBPM;
+        const noteValuePerBeat = turOrg.singer.noteValuePerBeat || 4;
+        return (60 / bpm) * (4 / noteValuePerBeat) * 1000;
+    }
+
+    function _scheduleBeatInterval(turOrg, companionTurtle, eventName) {
+        const durationMs = _getBeatDurationMs(turOrg);
+        if (companionTurtle.interval !== undefined) {
+            activity.logo._timerManager.clearInterval(companionTurtle.interval);
+            companionTurtle.interval = undefined;
+        }
+        companionTurtle.everyBeatEventName = eventName;
+        companionTurtle.everyBeatDurationMs = durationMs;
+        // Use ManagedTimer.setGuardedInterval instead of raw setInterval
+        // so doStopTurtles clearAll() cancels this interval in one sweep.
+        // The aborted() predicate auto-destructs the interval on Stop.
+        companionTurtle.interval = activity.logo._timerManager.setGuardedInterval(
+            () => activity.stage.dispatchEvent(eventName),
+            durationMs,
+            () => activity.logo.stopTurtle
+        );
+    }
+
+    function _syncBeatInterval(turOrg) {
+        if (!turOrg || turOrg.companionTurtle === undefined || turOrg.companionTurtle === null) {
+            return;
+        }
+        const companionTurtle = activity.turtles.ithTurtle(turOrg.companionTurtle);
+        if (
+            !companionTurtle ||
+            companionTurtle.interval === undefined ||
+            !companionTurtle.everyBeatEventName
+        ) {
+            return;
+        }
+        if (_getBeatDurationMs(turOrg) === companionTurtle.everyBeatDurationMs) {
+            return;
+        }
+        _scheduleBeatInterval(turOrg, companionTurtle, companionTurtle.everyBeatEventName);
+    }
+
+    function _syncAllBeatIntervals() {
+        if (!activity.turtles || !Array.isArray(activity.turtles.turtleList)) {
+            return;
+        }
+        for (const turOrg of activity.turtles.turtleList) {
+            _syncBeatInterval(turOrg);
+        }
+    }
+
     Singer.MeterActions = class {
         /**
          * @param {Number} beatCount
@@ -148,6 +199,7 @@ function setupMeterActions(activity) {
                 tur.singer.beatsPerMeasure,
                 tur.singer.noteValuePerBeat
             );
+            _syncBeatInterval(tur);
         }
 
         static setPickup(value, turtle) {
@@ -183,7 +235,9 @@ function setupMeterActions(activity) {
                 _bpm = 1000;
             }
 
-            activity.turtles.ithTurtle(turtle).singer.bpm.push(_bpm);
+            const tur = activity.turtles.ithTurtle(turtle);
+            tur.singer.bpm.push(_bpm);
+            _syncBeatInterval(tur);
             // The tempo in use, counted in the given beat value, for the notation.
             return (_bpm * 0.25) / beatValue;
         }
@@ -212,6 +266,7 @@ function setupMeterActions(activity) {
             }
 
             Singer.defaultBPMFactor = TONEBPM / Singer.masterBPM;
+            _syncAllBeatIntervals();
             return (Singer.masterBPM * 0.25) / beatValue;
         }
 
@@ -274,13 +329,6 @@ function setupMeterActions(activity) {
             activity.logo.initTurtle(turtle);
             activity.logo.setTurtleListener(turtle, eventName, __listener);
 
-            // Calculate the duration of every beat
-            const turOrg = activity.turtles.ithTurtle(orgTurtle);
-            let duration =
-                60 / (turOrg.singer.bpm.length > 0 ? last(turOrg.singer.bpm) : Singer.masterBPM);
-            // Consider meter when calculating duration.
-            duration = (duration * 4) / turOrg.singer.noteValuePerBeat;
-
             // Clear any existing interval and set a new one.
             // Always null tur.interval after cancellation to prevent
             // stale ID no-op on the next Play.
@@ -289,14 +337,8 @@ function setupMeterActions(activity) {
                 tur.interval = undefined;
             }
             activity.stage.dispatchEvent(eventName);
-            // Use ManagedTimer.setGuardedInterval instead of raw setInterval
-            // so doStopTurtles clearAll() cancels this interval in one sweep.
-            // The aborted() predicate auto-destructs the interval on Stop.
-            tur.interval = activity.logo._timerManager.setGuardedInterval(
-                () => activity.stage.dispatchEvent(eventName),
-                duration * 1000,
-                () => activity.logo.stopTurtle
-            );
+            const turOrg = activity.turtles.ithTurtle(orgTurtle);
+            _scheduleBeatInterval(turOrg, tur, eventName);
         }
 
         static onStrongBeatDo(beat, action, isflow, receivedArg, turtle, blk) {
