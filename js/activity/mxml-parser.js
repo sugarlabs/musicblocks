@@ -833,22 +833,22 @@ function _subtractTempoDuration(offset, duration, divisions) {
     const units = offset * divisions;
     if (!Number.isFinite(units)) return offset - duration / divisions;
     if (_compareTempoOffsets(units, duration) === 0) return 0;
-    const nearestUnit = Math.round(units);
-    const stableUnits =
-        Math.abs(units - nearestUnit) <= Number.EPSILON * 2 * Math.abs(units) ? nearestUnit : units;
-    // Subtract decimal durations in a common integer scale when possible.
-    // For example, 15 - 14.7 should leave exactly 3 tenths of a division.
-    if (!Number.isInteger(duration)) {
-        const fraction = _decimalToFraction(duration);
-        if (fraction) {
-            const [numerator, scale] = fraction;
-            const scaled = stableUnits * scale;
-            if (Number.isSafeInteger(scaled) && Number.isSafeInteger(numerator)) {
-                return (scaled - numerator) / scale / divisions;
-            }
+
+    // Find the smallest decimal scale that represents both operands as safe
+    // integers. Only the accumulated cursor can carry arithmetic round-off.
+    for (let scale = 1; Number.isFinite(scale); scale *= 10) {
+        const scaled = units * scale;
+        const cursor = Math.round(scaled);
+        const length = Math.round(duration * scale);
+        if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(length)) break;
+        if (
+            length / scale === duration &&
+            Math.abs(scaled - cursor) <= Number.EPSILON * 2 * Math.abs(scaled)
+        ) {
+            return (cursor - length) / scale / divisions;
         }
     }
-    return (stableUnits - duration) / divisions;
+    return offset - duration / divisions;
 }
 
 /**

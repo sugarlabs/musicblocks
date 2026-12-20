@@ -1536,6 +1536,9 @@ describe("Test 12: Tempo", () => {
     const hugeDivisions = `1${"0".repeat(308)}`;
     it.each([
         ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],
+        ["a fractional cursor", "5", "<duration>0.3</duration>", 26, "7.5", 1],
+        ["an integer offset from a fractional cursor", "5", "<duration>0.1</duration>", 81, "8", 1],
+        ["round-off in the beat cursor", "5", "<duration>0.1</duration>", 41, "4", 1],
         ["cursor overflow", hugeDivisions, "<type>quarter</type>", 4, hugeDivisions, 3]
     ])(
         "places a negative offset at the correct rest despite %s",
