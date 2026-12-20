@@ -693,4 +693,85 @@ describe("RhythmRulerEditing", () => {
             expect(widget.Rulers[0][1]).toHaveLength(0);
         });
     });
+
+    describe("__endTapping", () => {
+        const utilsLogic = require("../../utils/utils-logic.js");
+
+        function makeTapWidget(noteValue, tapTimes, endTime = 1000, bpmFactor = 4000) {
+            const table = document.createElement("table");
+            const row = table.insertRow();
+            row.setAttribute("data-row", "0");
+            const cell = row.insertCell();
+            const widget = {
+                Rulers: [[[noteValue], []]],
+                _tapTimes: tapTimes.slice(0, -1),
+                _tapCell: cell,
+                _tapEndTime: endTime,
+                _bpmFactor: bpmFactor,
+                _tapButton: {},
+                _tapMode: true,
+                _progressBar: null,
+                _getDissectNumber: () => 2,
+                __divideFromList: jest.fn(),
+                _setButtonIcon: jest.fn()
+            };
+            const lastTime = tapTimes[tapTimes.length - 1];
+            return { widget, cell, lastTime };
+        }
+
+        beforeEach(() => {
+            global._ = text => text;
+            global.last = utilsLogic.last;
+            global.nearestBeat = utilsLogic.nearestBeat;
+            global.rationalToFraction = utilsLogic.rationalToFraction;
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test.each([
+            [
+                "two eighth-note taps fill a quarter-note cell without Infinity",
+                4,
+                [0, 400, 800, 1000],
+                [8, 8],
+                0.25
+            ],
+            [
+                "six rapid taps on a quarter-note cell never emit negative rests",
+                4,
+                [0, 160, 320, 480, 640, 800, 1000],
+                [16, 16, 16, 16],
+                0.25
+            ],
+            [
+                "very fast taps rounding to 0 stay at 1/minimumBeat without inflating duration",
+                4,
+                [0, 80, 160, 240, 1000],
+                [16, 16, 16, 16],
+                0.25
+            ],
+            [
+                "whole-note cell tapping keeps total duration equal to 1",
+                1,
+                [0, 1000, 2000, 3000, 4000],
+                [4, 4, 4, 4],
+                1
+            ]
+        ])("%s", (_, noteValue, tapTimes, expectedValues, expectedDuration) => {
+            const endTime = tapTimes[tapTimes.length - 1];
+            const { widget, cell, lastTime } = makeTapWidget(noteValue, tapTimes, endTime);
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(lastTime);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(widget.__divideFromList).toHaveBeenCalledTimes(1);
+            const [, values] = widget.__divideFromList.mock.calls[0];
+            expect(values).toEqual(expectedValues);
+            expect(values.every(v => Number.isFinite(v) && v > 0)).toBe(true);
+            const total = values.reduce((acc, v) => acc + 1 / v, 0);
+            expect(total).toBeCloseTo(expectedDuration, 10);
+        });
+    });
 });
