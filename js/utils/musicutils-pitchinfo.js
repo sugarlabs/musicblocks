@@ -196,6 +196,7 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
     // scale takes that spelling (A♯ is B♭ in F major). One whose enharmonic is off the scale
     // too keeps the spelling it was given; swapping it anyway turned E♭ in F major into D♯.
     pitch = pitch.replaceAll("#", SHARP).replaceAll("b", FLAT);
+    const playedPitch = pitch;
     if (getCurrentEDO(temperament) === 12) {
         const scale = buildScale(tur.singer.keySignature)[0];
         if (!scale.includes(pitch)) {
@@ -235,7 +236,7 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         }
         const written = name => name.charAt(0) + name.slice(1).replace(/#/g, SHARP);
         const labels = t.noteLabels.map(written);
-        const index = labels.indexOf(pitch);
+        const index = labels.indexOf(playedPitch);
         if (index === -1) {
             return null;
         }
@@ -263,11 +264,11 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                 let syllable;
                 if (tur.singer.movable === false) {
                     syllable = SOLFEGECONVERSIONTABLE[pitch];
-                    // The table has no E♯ or F♭, so build those from the letter.
+                    // The table has no E♯, F♭ or C♯♯ (31 EDO), so build those from the letter.
                     if (
                         syllable === undefined &&
                         "CDEFGAB".includes(pitch[0]) &&
-                        [SHARP, FLAT].includes(pitch.slice(1))
+                        [SHARP, FLAT, SHARP + SHARP, FLAT + FLAT].includes(pitch.slice(1))
                     ) {
                         syllable = SOLFEGECONVERSIONTABLE[pitch[0]] + pitch.slice(1);
                     }
@@ -308,8 +309,8 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                     return syllable
                         .replace(DOUBLESHARP, "")
                         .replace(DOUBLEFLAT, "")
-                        .replace(SHARP, "")
-                        .replace(FLAT, "");
+                        .replaceAll(SHARP, "")
+                        .replaceAll(FLAT, "");
                 }
                 return syllable;
             }

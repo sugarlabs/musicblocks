@@ -1067,7 +1067,8 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
                 startPitch = startPitch.slice(0, -octMatch[1].length);
             }
             const normalized = startPitch.replace(/#/g, SHARP).replace(/b/g, FLAT);
-            const pos = noteNames.indexOf(normalized);
+            // Just intonation and Pythagorean write their sharps as "C#".
+            const pos = noteNames.findIndex(name => name.replace(/#/g, SHARP) === normalized);
             if (pos !== -1) {
                 startPos = pos;
             }

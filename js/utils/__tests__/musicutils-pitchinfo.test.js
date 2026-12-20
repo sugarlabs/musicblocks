@@ -257,12 +257,12 @@ describe("musicutils-pitchinfo", () => {
     });
 
     describe("the Pitch Converter's pitch number and pitch class match Pitch Number", () => {
-        const converter = (temperament, type, note) =>
+        const converter = (temperament, type, note, startingPitch = "C4", key = "C major") =>
             pitchinfo.getPitchInfo(
-                { logo: { synth: { inTemperament: temperament, startingPitch: "C4" } } },
+                { logo: { synth: { inTemperament: temperament, startingPitch } } },
                 type,
                 note,
-                { singer: { ...singerTur().singer, pitchNumberOffset: 39 } }
+                { singer: { ...singerTur().singer, keySignature: key, pitchNumberOffset: 39 } }
             );
 
         it("gives C4 the pitch number 0 and A4 the pitch number 9 in 12 EDO", () => {
@@ -283,6 +283,26 @@ describe("musicutils-pitchinfo", () => {
                 }
             }
         );
+
+        it.each([
+            ["just intonation", "D4", "F major"], // A♯ is shown as B♭ in this key
+            ["just intonation", "C♯3", "C major"],
+            ["Pythagorean", "C♯3", "C major"],
+            ["1/4 comma meantone", "B♭3", "F major"]
+        ])("reads back the number played in %s from %s in %s", (temperament, start, key) => {
+            for (let n = -12; n <= 24; n++) {
+                const [name, octave] = musicutils.numberToPitch(n + 39, temperament, start, 39);
+                const number = converter(temperament, "pitch number", name + octave, start, key);
+                expect([n, number]).toEqual([n, n]);
+            }
+        });
+
+        it("names a doubled step in fixed solfege in 31 EDO", () => {
+            expect(converter("equal31", "solfege syllable", "C𝄪4")).toBe("do♯♯");
+            expect(converter("equal31", "solfege class", "C𝄪4")).toBe("do");
+            expect(converter("equal31", "solfege syllable", "D𝄫4")).toBe("re♭♭");
+            expect(converter("equal31", "solfege class", "D𝄫4")).toBe("re");
+        });
 
         it("counts the pitch class in steps of the temperament", () => {
             // 19 EDO: C D E F G A B sit at steps 0 3 6 8 11 14 17.
