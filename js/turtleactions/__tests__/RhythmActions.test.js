@@ -1877,14 +1877,47 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(Singer.processNote).toHaveBeenCalled();
-            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2; waitSeconds = bpmFactor / rawDuration = 2 / 2 = 1
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(1);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(6);
+            expect(Singer.processNote).toHaveBeenCalledWith(activity, 2, false, 5, 0, undefined, 2);
+            // Timing and lag-compensated waiting are owned by Singer.processNote, not duplicated here.
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(5);
             expect(targetTurtle.singer.tie).toBe(false);
             expect(targetTurtle.singer.tieNotePitches).toEqual([]);
             expect(targetTurtle.singer.tieNoteExtras).toEqual([]);
             expect(targetTurtle.singer.notePitches[5]).toBeUndefined();
+        });
+
+        it("does not double-advance turtleTime or overwrite lag-compensated doWait from processNote", () => {
+            let listener;
+            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
+                listener = cb;
+            });
+            targetTurtle.doWait = jest.fn();
+            activity.blocks.blockList[5] = { name: "note" };
+
+            Singer.RhythmActions.doTie(0, 1);
+
+            targetTurtle.singer.inNoteBlock = [];
+            targetTurtle.singer.justCounting = [];
+            targetTurtle.singer.tieCarryOver = 4;
+            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
+            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 4, 1];
+            targetTurtle.singer.bpm = [];
+            targetTurtle.singer.turtleTime = 0;
+
+            // Simulate Singer.processNote advancing turtleTime by bpmFactor/duration (0.25)
+            // and applying lag compensation (turtleLag = 0.25 -> doWait(0)).
+            Singer.processNote.mockImplementationOnce(() => {
+                targetTurtle.singer.turtleTime += 0.25;
+                targetTurtle.doWait(0);
+            });
+
+            listener();
+
+            expect(Singer.processNote).toHaveBeenCalledWith(activity, 4, false, 5, 0, undefined, 1);
+            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.25);
+            expect(targetTurtle.doWait).toHaveBeenCalledTimes(1);
+            expect(targetTurtle.doWait).toHaveBeenCalledWith(0);
         });
 
         it("does not count the replayed carried-over note twice", () => {
@@ -1938,12 +1971,21 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            // bpmFactor = 120 / 80 = 1.5; waitSeconds = 1.5 / 2 = 0.75
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.75);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.75);
+            // bpmFactor = 120 / 80 = 1.5; passed to Singer.processNote without double-waiting here.
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                2,
+                false,
+                5,
+                0,
+                undefined,
+                1.5
+            );
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(0);
         });
 
-        it("uses rawDuration/1000 (not the bpm factor) as the wait when the tied note was osctime", () => {
+        it("passes rawDuration and isOsc=true to processNote without double-waiting when tied note was osctime", () => {
             let listener;
             activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
                 listener = cb;
@@ -1963,8 +2005,17 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.5);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.5);
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                500,
+                true,
+                5,
+                0,
+                undefined,
+                expect.any(Number)
+            );
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(0);
         });
 
         it("does not wait or advance turtleTime when output is suppressed", () => {
