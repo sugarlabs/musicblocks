@@ -2880,6 +2880,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         singer.inNoteBlock = ["note1"];
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
+        singer.inNoteBlock = [];
         singer.bpm.push(60);
         cleanup();
 
@@ -3077,6 +3078,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(4);
 
         // Outer clamp exits -> listener flushes Note 3 at its original quarter-note duration (0.25s)
+        singer.inNoteBlock = [];
         outerCleanupListener();
 
         expect(getScheduledEvents()).toHaveLength(2);
