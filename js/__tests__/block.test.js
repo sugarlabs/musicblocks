@@ -2630,8 +2630,10 @@ describe("Block Foundation", () => {
                 block.blocks.syncDragGroupSpatialGrid = jest.fn();
                 block.blocks._updateViewportCulling = jest.fn();
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
                 block.activity.blocksContainer = { y: 0 };
                 block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
                 block.activity.refreshCanvas = jest.fn();
                 block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
                 block._setDragGroupTrashHoverScale = jest.fn();
@@ -2684,8 +2686,10 @@ describe("Block Foundation", () => {
                 block.blocks._updateViewportCulling = jest.fn();
                 block.blocks.scheduleCheckBounds = jest.fn();
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
                 block.activity.blocksContainer = { y: 0 };
                 block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
                 block.activity.refreshCanvas = jest.fn();
                 block.activity.trashcan = {
                     show: jest.fn(),
@@ -2744,8 +2748,10 @@ describe("Block Foundation", () => {
                 block.blocks._updateViewportCulling = jest.fn();
                 block.blocks.scheduleCheckBounds = jest.fn();
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
                 block.activity.blocksContainer = { y: 0 };
                 block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
                 block.activity.refreshCanvas = jest.fn();
                 block.activity.trashcan = {
                     show: jest.fn(),
@@ -2818,7 +2824,12 @@ describe("Block Foundation", () => {
                 block.blocks.invalidateTopBlockCache = jest.fn();
                 block.blocks.raiseStackToTop = jest.fn();
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
-                block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                block.activity.turtleBlocksScale = 1;
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false)
+                };
                 global.docById = jest.fn(id => ({
                     style: { display: id === "wheelDiv" ? "block" : "none" }
                 }));
@@ -2858,6 +2869,7 @@ describe("Block Foundation", () => {
                     block.blocks.syncDragGroupSpatialGrid = jest.fn();
                     block.blocks._updateViewportCulling = jest.fn();
                     block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                    block.activity.turtleBlocksScale = 1;
                     block.activity.blocksContainer = { y: 0 };
                     block.activity.scrollBlockContainer = false;
                     block.activity.refreshCanvas = jest.fn();
