@@ -302,6 +302,17 @@ describe("doSmallerBlocks", () => {
 // ---------------------------------------------------------------------------
 
 describe("resize debounce", () => {
+    const expectErrorCooldown = async (activity, retry) => {
+        expect(activity.resizeDebounce).toBe(true);
+        jest.advanceTimersByTime(199);
+        await activity[retry]();
+        expect(activity.blocks.setBlockScale).toHaveBeenCalledTimes(1);
+        expect(activity.resizeDebounce).toBe(true);
+
+        jest.advanceTimersByTime(1);
+        expect(activity.resizeDebounce).toBe(false);
+    };
+
     afterEach(() => {
         jest.useRealTimers();
     });
@@ -317,8 +328,7 @@ describe("resize debounce", () => {
         activity.blocks.setBlockScale.mockRejectedValueOnce(error);
 
         await expect(activity[resize]()).rejects.toBe(error);
-        jest.advanceTimersByTime(200);
-        expect(activity.resizeDebounce).toBe(false);
+        await expectErrorCooldown(activity, retry);
         expect(activity.blockscale).toBe(DEFAULT_INDEX);
 
         await activity[retry]();
@@ -337,7 +347,7 @@ describe("resize debounce", () => {
         });
 
         await expect(activity.doLargerBlocks()).rejects.toThrow("bounds failed");
-        jest.advanceTimersByTime(200);
+        await expectErrorCooldown(activity, "doSmallerBlocks");
         await activity.doSmallerBlocks();
         expect(activity.blocks.setBlockScale).toHaveBeenCalledTimes(2);
         expect(activity.blockscale).toBe(DEFAULT_INDEX);
