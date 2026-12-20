@@ -2316,9 +2316,9 @@ describe("transcribeMidi", () => {
                     [0, 120],
                     [480, 60]
                 ],
-                "5/4"
+                ["1/4", "1/2", "1/4"]
             ],
-            [[[480, 60]], "5/4"]
+            [[[480, 60]], ["1/4", "1/2", "1/4"]]
         ])("times pedal release across tempo changes %j", async (tempos, expected) => {
             const midi = new Midi();
             midi.header.tempos = tempos.map(([ticks, bpm]) => ({ ticks, bpm }));
@@ -2329,7 +2329,11 @@ describe("transcribeMidi", () => {
             track.addCC({ number: 64, ticks: 0, value: 1 });
             track.addCC({ number: 64, ticks: 1440, value: 0 });
             const blocks = await importBlocks(new Midi(midi.toArray()));
-            expect(noteValues(blocks)).toEqual([expected, "1/4"]);
+            expect(noteValues(blocks)).toEqual(expected);
+            expect(readPlayback(blocks).map(({ start, end }) => [start, end])).toEqual([
+                [0, 2.5],
+                [2.5, 3.5]
+            ]);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
 
@@ -3464,8 +3468,8 @@ describe("transcribeMidi", () => {
                 const bpms = blocks
                     .filter(b => Array.isArray(b[1]) && b[1][0] === "setbpm3")
                     .map(b => blocks[b[4][1]][1][1].value);
-                // Mid-track setbpm3 transitions precede finalizeTracks()'s initial setbpm3 in blocks[].
-                expect(bpms).toEqual([initialBpm, initialBpm]);
+                // An invalid event retaining the same BPM needs no extra tempo block.
+                expect(bpms).toEqual([initialBpm]);
 
                 const durations = blocks
                     .filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")
@@ -3652,7 +3656,7 @@ describe("transcribeMidi", () => {
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
             expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(2);
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")).toHaveLength(
-                3
+                2
             );
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "start")).toHaveLength(1);
         });
@@ -4033,8 +4037,8 @@ describe("transcribeMidi", () => {
             const bpms = blocks
                 .filter(b => Array.isArray(b[1]) && b[1][0] === "setbpm3")
                 .map(b => blocks[b[4][1]][1][1].value);
-            // Sorted mid-track transitions (120 at tick 480, 60 at tick 960) precede start's 120 BPM.
-            expect(bpms).toEqual([120, 60, 120]);
+            // The 120 BPM event at tick 480 is redundant. Only 60 BPM changes the flow.
+            expect(bpms).toEqual([60, 120]);
 
             const durations = blocks
                 .filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")
