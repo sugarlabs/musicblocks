@@ -850,6 +850,51 @@ describe("transcribeMidi", () => {
                 })
         );
 
+        it("preserves a leading rest split by a tempo change", async () => {
+            const blocks = await importFile([], [{ ticks: 384, durationTicks: 480 }], {
+                tempos: [
+                    { ticks: 0, bpm: 120 },
+                    { ticks: 288, bpm: 60 }
+                ]
+            });
+            const notes = readPlayback(blocks);
+            const pitch = notes.find(note => note.pitches.length);
+            expect(pitch.start).toBeCloseTo(0.5, 5);
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
+        });
+
+        it.each([
+            [0, 4],
+            [4, 4]
+        ])(
+            "ignores an invalid or redundant early meter %j when rounding chord boundaries",
+            async (numerator, denominator) => {
+                const blocks = await importFile(
+                    [{ ticks: 2, timeSignature: [numerator, denominator] }],
+                    [
+                        { midi: 60, ticks: 480, durationTicks: 480 },
+                        { midi: 64, ticks: 481, durationTicks: 479 }
+                    ]
+                );
+                const notes = readPlayback(blocks).filter(note => note.pitches.length);
+                expect(notes).toHaveLength(1);
+                expect(notes[0].pitches).toHaveLength(2);
+            }
+        );
+
+        it("collapses same-rounded-time tempo changes before enforcing the note limit", async () => {
+            const blocks = await importFile([], [{ ticks: 0, durationTicks: 3840 }], {
+                tempos: [
+                    { ticks: 0, bpm: 120 },
+                    { ticks: 480, bpm: 60 },
+                    { ticks: 481, bpm: 120 }
+                ],
+                limit: "1"
+            });
+            expect(readPlayback(blocks).filter(note => note.pitches.length)).toHaveLength(1);
+            expect(activity.textMsg).not.toHaveBeenCalled();
+        });
+
         it("keeps a preceding note and a tempo-split tie on the same clock", async () => {
             const blocks = await importFile(
                 [],

@@ -339,13 +339,12 @@ class MidiTranscriber {
         // lookup in noteSeconds() and consistent segment generation in buildTempoSegments().
         this.tempoTimeline = this.buildTempoTimeline();
         // Preserve early meter changes that would otherwise round to time zero.
-        const signatures = Array.isArray(this.midi.header.timeSignatures)
-            ? this.midi.header.timeSignatures
-            : [];
+        const signatures = this.validMeterEvents();
+        let previousMeter = [4, 4];
         this.timePrecision = signatures.some(signature => {
-            if (!signature || !Number.isFinite(signature.ticks) || signature.ticks <= 0) {
-                return false;
-            }
+            const changed = signature.timeSignature.some((value, i) => value !== previousMeter[i]);
+            previousMeter = signature.timeSignature;
+            if (!changed || signature.ticks <= 0) return false;
             const seconds = this.normSecondsAtTick(signature.ticks);
             return seconds > 0 && seconds < 0.005;
         })
@@ -371,9 +370,8 @@ class MidiTranscriber {
         return Math.round(this.normSecondsAtTick(ticks) * this.timePrecision) / this.timePrecision;
     }
 
-    buildMeterSegments() {
-        const segments = [{ start: 0, timeSignature: [4, 4] }];
-        const timeSignatures = (
+    validMeterEvents() {
+        return (
             Array.isArray(this.midi.header.timeSignatures) ? this.midi.header.timeSignatures : []
         )
             .filter(
@@ -386,7 +384,11 @@ class MidiTranscriber {
                     signature.ticks >= 0
             )
             .sort((a, b) => a.ticks - b.ticks);
-        for (const { ticks, timeSignature } of timeSignatures) {
+    }
+
+    buildMeterSegments() {
+        const segments = [{ start: 0, timeSignature: [4, 4] }];
+        for (const { ticks, timeSignature } of this.validMeterEvents()) {
             const start = ticks === 0 ? 0 : this.tickSeconds(ticks);
             if (!Number.isFinite(start) || start < 0) continue;
             const segment = { start, timeSignature };
@@ -558,6 +560,7 @@ class MidiTranscriber {
                     start: boundaries[i],
                     end: boundaries[i + 1],
                     required: i === 0 ? boundaries.length - 1 : 1,
+                    splitInterval: boundaries.length > 2,
                     tieStart: tied && i === 0,
                     tieEnd: tied && i === boundaries.length - 2,
                     tieContinues: tied && i < boundaries.length - 2
@@ -574,10 +577,16 @@ class MidiTranscriber {
         if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
             return [{ start: 0, bpm: this.currentMidiTempoBpm }];
         }
-        const segments = this.tempoTimeline.map(entry => ({
-            start: Math.round(entry.normSeconds * this.timePrecision) / this.timePrecision,
-            bpm: entry.normBpm
-        }));
+        const segments = [];
+        for (const entry of this.tempoTimeline) {
+            const segment = {
+                start: Math.round(entry.normSeconds * this.timePrecision) / this.timePrecision,
+                bpm: entry.normBpm
+            };
+            if (segments.length && segments[segments.length - 1].start === segment.start)
+                segments[segments.length - 1] = segment;
+            else segments.push(segment);
+        }
         return segments.filter((segment, i) => i === 0 || segment.bpm !== segments[i - 1].bpm);
     }
 
@@ -908,7 +917,7 @@ class MidiTranscriber {
         preserveDuration =
             preserveDuration ||
             this.meterSegments.length > 1 ||
-            sched.some(fragment => fragment.tieStart);
+            sched.some(fragment => fragment.splitInterval);
         let k = 0;
 
         this.noteblockCount = 0;
