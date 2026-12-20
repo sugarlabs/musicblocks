@@ -594,8 +594,16 @@ class MidiTranscriber {
         return [note.time, note.time + note.duration];
     }
 
+    // Channel 9 is always drums, even when the file leaves out the instrument
+    isPercussionTrack(track) {
+        return (
+            track.channel === 9 ||
+            Boolean(track.instrument?.percussion && (track.channel === 9 || track.channel === 10))
+        );
+    }
+
     pedalEventsFor(track) {
-        if (track.instrument.percussion) return [];
+        if (this.isPercussionTrack(track)) return [];
         return this.sustainGroups.get(track).pedal;
     }
 
@@ -634,17 +642,21 @@ class MidiTranscriber {
                 this.noteTimes.set(note, times);
                 if (Number.isFinite(times[1]))
                     patterns.get(patternId).end = Math.max(patterns.get(patternId).end, times[1]);
-                if (!track.instrument.percussion) group.notes.push(note);
+                if (!this.isPercussionTrack(track)) group.notes.push(note);
             }
         });
+        // Pedal times use the same tempo clock as the notes in noteSeconds()
+        const ppq = this.midi.header.ppq;
+        const hasValidPpq = Number.isFinite(ppq) && ppq > 0;
         for (const pattern of patterns.values()) {
             for (const group of pattern.channels.values()) {
                 group.pedal = group.pedal
                     .map(event => ({
                         ticks: event.ticks,
-                        time: Number.isFinite(event.ticks)
-                            ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
-                            : event.time,
+                        time:
+                            hasValidPpq && Number.isFinite(event.ticks) && event.ticks >= 0
+                                ? this.normSecondsAtTick(event.ticks)
+                                : event.time,
                         down: event.value >= 0.5
                     }))
                     .filter(event => Number.isFinite(event.time))
@@ -845,9 +857,7 @@ class MidiTranscriber {
         this.noteblockCount = 0;
         this.trackNames[this.trackCount] = trackName;
         const r = this.jsONON.length;
-        const isPercussionTrack =
-            track.channel === 9 ||
-            Boolean(track.instrument?.percussion && (track.channel === 9 || track.channel === 10));
+        const isPercussionTrack = this.isPercussionTrack(track);
         let instrument = "electronic synth";
         if (track.instrument && !track.instrument.percussion && !isPercussionTrack) {
             const midiInstruments =

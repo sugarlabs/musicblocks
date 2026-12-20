@@ -40,6 +40,12 @@ describe("AST2BlockList Class", () => {
         jest.clearAllMocks();
     });
 
+    test("should convert code with no stacks to no blocks", () => {
+        const AST = acorn.parse("MusicBlocks.run();", { ecmaVersion: 2020 });
+
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual([]);
+    });
+
     // Test calling unsupported function should throw an error.
     test("should throw error for unsupported call", () => {
         const code = `

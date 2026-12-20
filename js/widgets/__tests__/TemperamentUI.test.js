@@ -440,6 +440,25 @@ describe("TemperamentUI module", () => {
             expect(mockTW.notesCircle.removeWheel).not.toHaveBeenCalled();
         });
 
+        test("Equal commits the current divisions after switching to Ratio and back", () => {
+            document.getElementById("userEdit").remove();
+            global.docById = id => document.getElementById(id);
+            TemperamentUI.edit(mockTW);
+            const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+            document.getElementById("divisions").value = "7";
+
+            tabs[1].click();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            tabs[0].click();
+            document.getElementById("divisions").value = "4";
+            document.getElementById("done_").click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(4);
+            expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("edit menu tabs switch between equal, ratio, arbitrary, and octave modes", () => {
             const spyEqual = jest.spyOn(TemperamentUI, "equalEdit");
             const spyRatio = jest.spyOn(TemperamentUI, "ratioEdit");
@@ -466,6 +485,186 @@ describe("TemperamentUI module", () => {
             spyRatio.mockRestore();
             spyArbitrary.mockRestore();
             spyOctave.mockRestore();
+        });
+    });
+
+    describe("incomplete edit panels", () => {
+        beforeEach(() => {
+            global.docById = id => document.getElementById(id);
+        });
+
+        test.each([
+            ["equalEdit", "octaveOut"],
+            ["equalEdit", "divisions"],
+            ["ratioEdit", "ratioOut"],
+            ["ratioEdit", "recursion"],
+            ["octaveSpaceEdit", "endNote"]
+        ])("%s ignores Done without %s", (edit, field) => {
+            TemperamentUI[edit](mockTW);
+            document.getElementById(field).remove();
+            const button = edit === "octaveSpaceEdit" ? "divAppend" : "done_";
+            document.getElementById(button).click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each(["equalEdit", "ratioEdit", "arbitraryEdit", "octaveSpaceEdit"])(
+            "%s leaves the tuning alone when the panel is already gone",
+            edit => {
+                const ratios = mockTW.ratios.slice();
+                const frequencies = mockTW.frequencies.slice();
+                const { editMode, pitchNumber } = mockTW;
+                document.getElementById("userEdit").remove();
+
+                expect(() => TemperamentUI[edit](mockTW)).not.toThrow();
+                expect(mockTW).toMatchObject({ editMode, pitchNumber, ratios, frequencies });
+                expect(global.wheelnav).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([0, 1])(
+            "switching tabs during preview on tab %i keeps the new form active",
+            from => {
+                document.getElementById("userEdit").remove();
+                TemperamentUI.edit(mockTW);
+                const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+                tabs[from].click();
+                const createWheel = TemperamentUI.createMainWheel;
+                const render = jest
+                    .spyOn(TemperamentUI, "createMainWheel")
+                    .mockImplementationOnce((...args) => {
+                        createWheel(...args);
+                        tabs[1 - from].click();
+                    });
+                try {
+                    document.getElementById("preview").click();
+                    expect(render).toHaveBeenCalledTimes(1);
+                } finally {
+                    render.mockRestore();
+                }
+                expect(document.querySelector("#userEdit #wheelDiv2")).toBeNull();
+                expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+                expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+                if (from === 0) {
+                    document.getElementById("ratioIn").value = "5";
+                    document.getElementById("ratioOut").value = "4";
+                } else {
+                    document.getElementById("divisions").value = "4";
+                }
+                document.getElementById("done_").click();
+                if (from === 0) {
+                    expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                } else {
+                    expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+                }
+                expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test.each(["equalEdit", "ratioEdit"])(
+            "%s recovers after losing its preview panel",
+            edit => {
+                TemperamentUI[edit](mockTW);
+                const panel = document.getElementById("userEdit");
+                if (edit === "equalEdit") {
+                    document.getElementById("divisions").value = "7";
+                } else {
+                    document.getElementById("ratioIn").value = "4";
+                    document.getElementById("ratioOut").value = "3";
+                }
+                const createWheel = TemperamentUI.createMainWheel;
+                const render = jest
+                    .spyOn(TemperamentUI, "createMainWheel")
+                    .mockImplementationOnce((...args) => {
+                        createWheel(...args);
+                        panel.remove();
+                    });
+                try {
+                    document.getElementById("preview").click();
+                    expect(render).toHaveBeenCalled();
+                    expect(panel.querySelector("#divAppend")).toBeNull();
+                    expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                    expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                    expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+                } finally {
+                    render.mockRestore();
+                }
+
+                TemperamentUI.edit(mockTW);
+                if (edit === "ratioEdit") {
+                    mockTW.temperamentTableDiv.querySelectorAll(".editMenus")[1].click();
+                    document.getElementById("ratioIn").value = "5";
+                    document.getElementById("ratioOut").value = "4";
+                } else {
+                    document.getElementById("divisions").value = "4";
+                }
+                expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+                expect(mockTW.frequencies).toEqual([440, 660, 880]);
+                expect(mockTW.pitchNumber).toBe(3);
+                expect(mockTW._visualizerView).not.toHaveBeenCalled();
+
+                document.getElementById("done_").click();
+
+                expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+                expect(mockTW.pitchNumber).toBe(4);
+                if (edit === "ratioEdit") {
+                    expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                } else {
+                    expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+                }
+                expect(mockTW.checkTemperament).toHaveBeenCalledTimes(1);
+                expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test("an unavailable action bar stops preview before callbacks are installed", () => {
+            TemperamentUI.equalEdit(mockTW);
+            global.docById = id => (id === "divAppend" ? null : document.getElementById(id));
+            mockTW.performEqualEdit({ target: { textContent: "preview" } });
+
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(document.getElementById("done_").onclick).toBeNull();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ["equalEdit", "preview"],
+            ["equalEdit", "done_"],
+            ["ratioEdit", "preview"],
+            ["ratioEdit", "done_"]
+        ])("%s stops when %s cannot be found during preview", (edit, missing) => {
+            TemperamentUI[edit](mockTW);
+            global.docById = id => (id === missing ? null : document.getElementById(id));
+            expect(() => document.getElementById("preview").click()).not.toThrow();
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each(["frequencySlider", "frequencydiv"])(
+            "ignores a slider update without %s",
+            missing => {
+                const other = document.createElement("input");
+                other.id = missing === "frequencySlider" ? "frequencydiv" : "frequencySlider";
+                document.body.appendChild(other);
+                TemperamentUI.refreshInnerWheel(mockTW);
+                expect(mockTW._logo.synth.trigger).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([
+            ["createMainWheel", "wheelDiv2"],
+            ["createOuterWheel", "wheelDiv3"],
+            ["createInnerWheel", "wheelDiv4"]
+        ])("%s skips a removed wheel container", (create, id) => {
+            document.getElementById(id).remove();
+            TemperamentUI[create](mockTW);
+            expect(global.wheelnav).not.toHaveBeenCalled();
         });
     });
 

@@ -195,6 +195,13 @@ describe("LegoBricksExport", () => {
         expect(message).toContain('"label":"High C (Do)"');
     });
 
+    test("_exportPhrase preserves $-replacement tokens literally in phrase data", () => {
+        widget.matrixData.rows = [{ type: "note", label: "C4 $& $$ $'" }];
+        widget._exportPhrase();
+        const message = widget.activity.textMsg.mock.calls[0][0];
+        expect(message).toContain('"label":"C4 $& $$ $\'"');
+    });
+
     describe("_clearPhrase", () => {
         test("drops the scan, the column lines and the selected cells", () => {
             widget.gridOverlay = document.createElement("div");

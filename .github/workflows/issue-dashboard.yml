@@ -1,0 +1,54 @@
+name: Issue dashboard
+
+# Keeps one issue ("Issue dashboard") up to date with a table of open issues,
+# grouped by category, with the pull requests linked to each one. The issue is
+# created on the first run. See .github/scripts/issue-dashboard.py for the rules.
+#
+# It refreshes:
+#   - when an issue is opened, closed, reopened, labelled, or assigned, so new
+#     issues and triage show up within minutes;
+#   - every 6 hours, which picks up pull request activity (new PRs, reviews,
+#     CodeRabbit, CI) without running untrusted pull request events;
+#   - on demand from the Actions tab (Run workflow).
+# A burst of issue events collapses into one run: a newer run cancels an older
+# one that is still in progress. Edits made with GITHUB_TOKEN do not trigger
+# workflows, so updating the dashboard issue never re-triggers this workflow.
+
+on:
+    issues:
+        types: [opened, closed, reopened, labeled, unlabeled, assigned, unassigned]
+    schedule:
+        - cron: "41 */6 * * *" # every 6 hours
+    workflow_dispatch:
+        inputs:
+            source_repo:
+                description: Repository to read open issues and PRs from
+                default: sugarlabs/musicblocks
+
+concurrency:
+    group: issue-dashboard
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+    issues: write
+
+jobs:
+    dashboard:
+        if: github.repository == 'sugarlabs/musicblocks'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+            - name: Update the dashboard issue
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  SOURCE_REPO: ${{ inputs.source_repo || github.repository }}
+                  ISSUE_REPO: ${{ github.repository }}
+              run: >
+                  python3 .github/scripts/issue-dashboard.py
+                  --source-repo "$SOURCE_REPO"
+                  --issue-repo "$ISSUE_REPO"
+                  --summary-file "$GITHUB_STEP_SUMMARY"

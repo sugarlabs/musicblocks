@@ -690,6 +690,26 @@ describe("aux toolbar collapse and expand", () => {
         expect(activityMock.__tick).toHaveBeenCalled();
     });
 
+    test("collapsed canvas drag reads the pixel ratio on each mousedown", () => {
+        activityMock.turtleBlocksScale = 1;
+        turtles.collapse();
+        const handler = type =>
+            activityMock.stage.on.mock.calls.filter(([evt]) => evt === type).pop()[1];
+        const mousedown = handler("mousedown");
+        const pressmove = handler("pressmove");
+
+        // The window moved to a devicePixelRatio 2 screen after the drag was set up.
+        activityMock.turtleBlocksScale = 2;
+        activityMock.stage.x = 100;
+        activityMock.stage.y = 100;
+        mousedown({ stageX: 400, stageY: 400 });
+        pressmove({ stageX: 600, stageY: 500 });
+
+        // Moved by (600 - 400) / 2 and (500 - 400) / 2 CSS pixels.
+        expect(activityMock.stage.x).toBe(200);
+        expect(activityMock.stage.y).toBe(150);
+    });
+
     test("collapse does not resize widget windows when auxiliary toolbar is already hidden", () => {
         const auxToolbar = document.getElementById("aux-toolbar");
         auxToolbar.style.display = "none";

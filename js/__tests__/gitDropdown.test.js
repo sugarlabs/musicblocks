@@ -804,6 +804,235 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
+
+        test.each([
+            ["empty plain object", {}],
+            ["plain object with blocks property", { blocks: [] }],
+            ["serialized plain object", "{}"],
+            ["array containing null", [null]],
+            ["serialized array containing null", "[null]"],
+            ["array containing primitive", [123]],
+            ["array containing empty block tuple", [[]]],
+            ["incomplete block record missing connections", [[0, "start"]]],
+            ["serialized incomplete block record", '[[0, "start"]]'],
+            [
+                "incomplete block record before valid block",
+                [
+                    [0, "start"],
+                    [1, "note", 0, 0, [null, null]]
+                ]
+            ],
+            ["block entry with non-array connections field", [[0, "start", 0, 0, "bad"]]],
+            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]],
+            [
+                "valid block followed by malformed trailing block record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "note", 0, 0, "bad"]
+                ]
+            ],
+            [
+                "valid block followed by array-like trailing connection object",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]
+                ]
+            ],
+            [
+                "valid block followed by malformed numeric record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, 99, "bad"]
+                ]
+            ],
+            ["out-of-range positive dock target", [[0, "start", 0, 0, [null, 99]]]],
+            ["out-of-range negative dock target", [[0, "start", 0, 0, [null, -1]]]],
+            ["non-integer dock target", [[0, "start", 0, 0, [null, 1.5]]]],
+            [
+                "incomplete legacy note with fewer than 3 connections",
+                [[0, "note", 0, 0, [null, null]]]
+            ],
+            [
+                "incomplete legacy vibrato with fewer than 2 connections",
+                [[0, "vibrato", 0, 0, [null]]]
+            ]
+        ])(
+            "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
+            async (_label, badPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "bad-struct-sha",
+                    message: "Structurally Invalid Moment",
+                    projectData: badPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit preserves valid blocks followed by trailing legacy metadata", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "_saved_font_scale", 0, 0, 1]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-meta-sha",
+                message: "Legacy Moment",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
+        });
+
+        test("_restoreCommit preserves valid blocks followed by deprecated playbackQueue entries", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, 2, [0, "penup"]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-pq-sha",
+                message: "Legacy Playback Queue",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-pq-sha");
+        });
+
+        test.each([
+            ["self-referencing block on child dock", [[0, "start", 0, 0, [null, 0]]]],
+            ["self-referencing block on parent dock", [[0, "start", 0, 0, [0, null]]]],
+            ["serialized self-referencing block", JSON.stringify([[0, "start", 0, 0, [null, 0]]])],
+            [
+                "self-referencing block followed by trailing legacy metadata",
+                [
+                    [0, "start", 0, 0, [null, 0]],
+                    [1, "_saved_font_scale", 0, 0, 1]
+                ]
+            ],
+            [
+                "two-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "note", 0, 0, [0, 0]]
+                ]
+            ],
+            [
+                "two-block parent-dock circular connection",
+                [
+                    [0, "start", 0, 0, [1, null]],
+                    [1, "forward", 0, 0, [0, null]]
+                ]
+            ],
+            [
+                "three-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "repeat", 0, 0, [0, 2, null]],
+                    [2, "note", 0, 0, [1, 1]]
+                ]
+            ]
+        ])(
+            "_restoreCommit rejects %s before clearing workspace, SHA, or draft",
+            async (_label, cyclicPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "cyclic-sha",
+                    message: "Cyclic Moment",
+                    projectData: cyclicPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit still restores valid parent-child block trees", async () => {
+            const treeProjectData = [
+                [0, "start", 0, 0, [null, 1]],
+                [1, "note", 0, 0, [0, 2, null]],
+                [2, "number", 0, 0, [1, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "valid-tree-sha",
+                message: "Valid Tree",
+                projectData: treeProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(treeProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("valid-tree-sha");
+        });
+
+        test("_restoreCommit preserves repairable clamp successor with stale out-of-range parent pointer", async () => {
+            const repairableProjectData = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "repairable-clamp-sha",
+                message: "Repairable Clamp",
+                projectData: repairableProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(repairableProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("repairable-clamp-sha");
+        });
     });
 
     test("does not restore a different draft with the same message", async () => {
@@ -828,7 +1057,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     test("restores the exact SHA when commit messages are identical", async () => {
-        const projectData = [["correct-block"]];
+        const projectData = [[0, "start", 0, 0, [null, null]]];
 
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
@@ -836,7 +1065,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 {
                     sha: "wrong-sha",
                     message: "Test",
-                    projectData: [["wrong-block"]]
+                    projectData: [[0, "note", 0, 0, [null, null]]]
                 },
                 {
                     sha: "target-sha",
@@ -855,11 +1084,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     test("restores the matching offline draft when messages are identical", async () => {
-        const projectData = [["correct-block"]];
+        const projectData = [[0, "start", 0, 0, [null, null]]];
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
             data: [
-                { draftId: "other", message: "Test", projectData: [["wrong-block"]] },
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                },
                 { draftId: "target", message: "Test", projectData }
             ]
         });
@@ -874,7 +1107,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     test("keeps the project intact when the requested offline draft is missing", async () => {
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
-            data: [{ draftId: "other", message: "Test", projectData: [["wrong-block"]] }]
+            data: [
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                }
+            ]
         });
 
         await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });

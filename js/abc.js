@@ -546,7 +546,10 @@ class AbcExporter {
                 }
                 break;
             case "end slur":
-                if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
+                if (this.queueSlur > 0) {
+                    // No note since the slur began, so there is nothing to slur.
+                    this.queueSlur--;
+                } else if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                     if (this.parts.length > 1 && this.parts[this.parts.length - 2].endsWith(" ")) {
                         const last = this.parts[this.parts.length - 2];
                         this.parts[this.parts.length - 2] = last.slice(0, -1) + ") ";
