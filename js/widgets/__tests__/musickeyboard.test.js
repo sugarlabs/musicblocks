@@ -2847,6 +2847,35 @@ describe("MusicKeyboard widget timer lifecycle", () => {
             expect(synth.loop).toHaveBeenCalledTimes(1);
         });
 
+        test("cancels a pending metronome start when project Stop runs while the cow bell loads", async () => {
+            const keyboard = makeKeyboard();
+            synth._stopEpoch = 0;
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            synth._stopEpoch += 1;
+            loads[0]();
+            await Promise.resolve();
+
+            expect(synth.loop).not.toHaveBeenCalled();
+            expect(keyboard.metronomeON).toBe(false);
+        });
+
+        test("keeps a pending metronome start when only a widget closes while the cow bell loads", async () => {
+            const keyboard = makeKeyboard();
+            synth._stopEpoch = 0;
+            synth._instrumentEpoch = 0;
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            synth._instrumentEpoch += 1;
+            loads[0]();
+            await Promise.resolve();
+
+            expect(synth.loop).toHaveBeenCalledTimes(1);
+            expect(keyboard.metronomeON).toBe(true);
+        });
+
         test("turns the metronome off when the cow bell loop cannot be made", async () => {
             const keyboard = makeKeyboard();
             synth.loop.mockReturnValue(null);

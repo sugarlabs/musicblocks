@@ -926,6 +926,15 @@ describe("Utility Functions (logic-only)", () => {
             expect(instruments.closedWidgetTurtle[sourceName]).toBeUndefined();
         });
 
+        test("should advance the Stop epoch on Stop but not when a widget's instruments are disposed", () => {
+            const stopEpoch = Synth._stopEpoch;
+            Synth.disposeOwnedInstruments();
+            expect(Synth._stopEpoch).toBe(stopEpoch);
+
+            Synth.disposeAllInstruments();
+            expect(Synth._stopEpoch).toBe(stopEpoch + 1);
+        });
+
         test("should still create the synth from the raw sample when decoding fails", async () => {
             const sourceName = "undecodableVoice";
             const data = "data:audio/ogg;base64,QmFk";

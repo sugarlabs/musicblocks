@@ -3596,6 +3596,7 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        this._stopEpoch++;
         this._requestedVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
@@ -3708,6 +3709,8 @@ function Synth() {
     };
 
     this._instrumentEpoch = 0;
+    // Counts project Stops only, unlike _instrumentEpoch, which a widget closing also advances.
+    this._stopEpoch = 0;
     this._pendingEffectNodes = new Set();
     // The last volume asked for each instrument in this run, by turtle and instrument name
     this._requestedVolumes = {};

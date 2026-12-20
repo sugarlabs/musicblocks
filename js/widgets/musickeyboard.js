@@ -878,13 +878,20 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
+                            const synth = this.activity.logo.synth;
+                            const stopEpoch = synth._stopEpoch;
                             const metronomeStart = (this._metronomeStart = {});
-                            this.activity.logo.synth.loadSynth(0, "cow bell").then(() => {
+                            synth.loadSynth(0, "cow bell").then(() => {
                                 // Stopped, or stopped and started again, while the cow bell loaded.
                                 if (!this.metronomeON || this._metronomeStart !== metronomeStart) {
                                     return;
                                 }
-                                this.loopTick = this.activity.logo.synth.loop(
+                                // Project Stop disposed the instruments while the cow bell loaded.
+                                if (synth._stopEpoch !== stopEpoch) {
+                                    this.stopMetronome();
+                                    return;
+                                }
+                                this.loopTick = synth.loop(
                                     0,
                                     "cow bell",
                                     "C5",
