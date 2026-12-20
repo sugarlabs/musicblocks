@@ -957,17 +957,27 @@ function setupWidgetBlocks(activity) {
          * @param {object} logo - The logo object.
          * @returns {number[]} - The processed arguments.
          */
-        flow(args, logo) {
+        flow(args, logo, turtle, blk) {
             const open = logo.coltraneCircle;
-            if (open === "loading" && this._loadingRun === logo.runGeneration) {
+            const gen = logo.runGeneration;
+            if (open === "loading" && this._loadingRun === gen) {
                 // Another Coltrane circle block in the same run is already opening the widget.
+                if (this._pendingBlocks && blk !== undefined && blk !== null) {
+                    this._pendingBlocks.add(blk);
+                }
             } else if (open instanceof Object && !open.closed) {
-                open.reset();
+                if (open._runGeneration !== gen) {
+                    open._runGeneration = gen;
+                    open.reset();
+                }
             } else {
                 // The first time, the widget takes a moment to load while the mice
                 // start to play, so keep the notes they play meanwhile for it.
-                const loadingRun = logo.runGeneration;
+                const loadingRun = gen;
                 this._loadingRun = loadingRun;
+                const pendingBlocks = new Set();
+                if (blk !== undefined && blk !== null) pendingBlocks.add(blk);
+                this._pendingBlocks = pendingBlocks;
                 const early = new Map();
                 const record = setInterval(() => {
                     if (
@@ -994,13 +1004,28 @@ function setupWidgetBlocks(activity) {
                     ),
                     () => {
                         clearInterval(record);
-                        if (this._loadingRun === loadingRun) this._loadingRun = null;
-                        return new ColtraneCircle(activity, early);
+                        const activeLoad = this._loadingRun === loadingRun;
+                        if (activeLoad) {
+                            this._loadingRun = null;
+                            this._pendingBlocks = null;
+                        }
+                        const blockList = activity.blocks?.blockList;
+                        const hasLiveRequester =
+                            !Array.isArray(blockList) ||
+                            pendingBlocks.size === 0 ||
+                            [...pendingBlocks].some(id => blockList[id] && !blockList[id].trash);
+                        if (!hasLiveRequester) return null;
+                        const widget = new ColtraneCircle(activity, early);
+                        widget._runGeneration = loadingRun;
+                        return widget;
                     },
                     null,
                     () => {
                         clearInterval(record);
-                        if (this._loadingRun === loadingRun) this._loadingRun = null;
+                        if (this._loadingRun === loadingRun) {
+                            this._loadingRun = null;
+                            this._pendingBlocks = null;
+                        }
                     }
                 );
             }
