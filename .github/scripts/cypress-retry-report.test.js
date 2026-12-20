@@ -1,3 +1,25 @@
+/**
+ * MusicBlocks v3.8.0
+ *
+ * @author Utkarsh Anand
+ *
+ * @copyright 2026 Utkarsh Anand
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -118,11 +140,11 @@ describe("formatAnnotation", () => {
             spec: "a,b:c.cy.js",
             title: "50% done\nnext",
             attempts: 3,
-            state: "failed"
+            state: "passed"
         });
         expect(line).toBe(
             "::warning file=a%2Cb%3Ac.cy.js,title=Retried Cypress test::" +
-                "50%25 done%0Anext failed after attempt 3."
+                "50%25 done%0Anext passed only on attempt 3."
         );
     });
 });
@@ -134,7 +156,24 @@ describe("reportRetries", () => {
     });
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-    test("writes the job summary and annotations on GitHub Actions", () => {
+    test.each([undefined, { status: "failed" }, { runs: null }, { runs: [] }])(
+        "skips reporting without run data (%j)",
+        results => {
+            const summaryPath = path.join(dir, "summary.md");
+            const log = jest.fn();
+            expect(reportRetries(results, { GITHUB_STEP_SUMMARY: summaryPath }, log)).toEqual([]);
+            expect(log).not.toHaveBeenCalled();
+            expect(fs.existsSync(summaryPath)).toBe(false);
+        }
+    );
+
+    test("reports a completed run with no retries", () => {
+        const log = jest.fn();
+        reportRetries({ runs: [{ tests: [RESULTS.runs[0].tests[0]] }] }, {}, log);
+        expect(log).toHaveBeenCalledWith(expect.stringContaining("No test needed a retry."));
+    });
+
+    test("summarizes all retries but warns only for flaky passes on GitHub Actions", () => {
         const summaryPath = path.join(dir, "summary.md");
         const log = jest.fn();
         const retried = reportRetries(
@@ -143,9 +182,9 @@ describe("reportRetries", () => {
             log
         );
         expect(retried).toHaveLength(2);
-        expect(fs.readFileSync(summaryPath, "utf8")).toContain("### Cypress retries");
+        expect(fs.readFileSync(summaryPath, "utf8")).toContain("changes BPM | 3 | failed");
         const annotations = log.mock.calls.filter(([line]) => line.startsWith("::warning"));
-        expect(annotations).toHaveLength(2);
+        expect(annotations).toEqual([[formatAnnotation(retried[0])]]);
     });
 
     test("only prints to the terminal outside GitHub Actions", () => {
@@ -160,5 +199,14 @@ describe("reportRetries", () => {
         const missing = path.join(dir, "no-such-dir", "summary.md");
         expect(() => reportRetries(RESULTS, { GITHUB_STEP_SUMMARY: missing }, log)).not.toThrow();
         expect(log.mock.calls.at(-1)[0]).toContain("Could not report Cypress retries");
+    });
+
+    test("never throws when the logger fails to print the report and diagnostic", () => {
+        const log = jest.fn(() => {
+            throw new Error("logger failed");
+        });
+
+        expect(reportRetries(RESULTS, {}, log)).toEqual([]);
+        expect(log).toHaveBeenLastCalledWith("Could not report Cypress retries: logger failed");
     });
 });
