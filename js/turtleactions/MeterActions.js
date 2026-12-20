@@ -80,28 +80,102 @@ function setupMeterActions(activity) {
         }
     }
 
+    const MAX_TIMER_DELAY_MS = 2147483647;
+
     function _getBeatDurationMs(turOrg) {
         const bpm = turOrg.singer.bpm.length > 0 ? last(turOrg.singer.bpm) : Singer.masterBPM;
         const noteValuePerBeat = turOrg.singer.noteValuePerBeat || 4;
         return (60 / bpm) * (4 / noteValuePerBeat) * 1000;
     }
 
-    function _scheduleBeatInterval(turOrg, companionTurtle, eventName) {
-        const durationMs = _getBeatDurationMs(turOrg);
+    function _isValidBeatDelay(delayMs) {
+        return Number.isFinite(delayMs) && delayMs >= 1 && delayMs <= MAX_TIMER_DELAY_MS;
+    }
+
+    function _clearBeatTimers(companionTurtle) {
         if (companionTurtle.interval !== undefined) {
             activity.logo._timerManager.clearInterval(companionTurtle.interval);
             companionTurtle.interval = undefined;
         }
+        if (
+            companionTurtle.everyBeatTimeout !== undefined &&
+            typeof activity.logo._timerManager.clearTimeout === "function"
+        ) {
+            activity.logo._timerManager.clearTimeout(companionTurtle.everyBeatTimeout);
+            companionTurtle.everyBeatTimeout = undefined;
+        }
+    }
+
+    function _scheduleBeatInterval(turOrg, companionTurtle, eventName, options = {}) {
+        const durationMs = _getBeatDurationMs(turOrg);
+        if (!_isValidBeatDelay(durationMs)) {
+            return;
+        }
+
+        const now = Date.now();
+        const preserveProgress = Boolean(options.preserveProgress);
+        const prevDurationMs = companionTurtle.everyBeatDurationMs;
+        let progress = 0;
+
+        if (
+            preserveProgress &&
+            _isValidBeatDelay(prevDurationMs) &&
+            typeof companionTurtle.everyBeatLastTickAt === "number"
+        ) {
+            const elapsedMs = Math.max(0, now - companionTurtle.everyBeatLastTickAt);
+            progress = (companionTurtle.everyBeatProgress || 0) + elapsedMs / prevDurationMs;
+        }
+
+        _clearBeatTimers(companionTurtle);
         companionTurtle.everyBeatEventName = eventName;
         companionTurtle.everyBeatDurationMs = durationMs;
-        // Use ManagedTimer.setGuardedInterval instead of raw setInterval
-        // so doStopTurtles clearAll() cancels this interval in one sweep.
-        // The aborted() predicate auto-destructs the interval on Stop.
-        companionTurtle.interval = activity.logo._timerManager.setGuardedInterval(
-            () => activity.stage.dispatchEvent(eventName),
-            durationMs,
-            () => activity.logo.stopTurtle
-        );
+
+        // Use ManagedTimer instead of raw setInterval/setTimeout
+        // so doStopTurtles clearAll() cancels these timers in one sweep.
+        // The aborted() predicate auto-destructs them on Stop.
+        const guard = () => activity.logo.stopTurtle;
+        const dispatchAndMarkTick = () => {
+            companionTurtle.everyBeatLastTickAt = Date.now();
+            companionTurtle.everyBeatProgress = 0;
+            activity.stage.dispatchEvent(eventName);
+        };
+        const startSteadyInterval = () => {
+            companionTurtle.interval = activity.logo._timerManager.setGuardedInterval(
+                dispatchAndMarkTick,
+                durationMs,
+                guard
+            );
+        };
+
+        if (preserveProgress && progress >= 1) {
+            dispatchAndMarkTick();
+            startSteadyInterval();
+            return;
+        }
+
+        if (
+            preserveProgress &&
+            progress > 0 &&
+            typeof activity.logo._timerManager.setGuardedTimeout === "function"
+        ) {
+            const remainingMs = Math.max(0, (1 - progress) * durationMs);
+            companionTurtle.everyBeatLastTickAt = now;
+            companionTurtle.everyBeatProgress = progress;
+            companionTurtle.everyBeatTimeout = activity.logo._timerManager.setGuardedTimeout(
+                () => {
+                    companionTurtle.everyBeatTimeout = undefined;
+                    dispatchAndMarkTick();
+                    startSteadyInterval();
+                },
+                remainingMs,
+                guard
+            );
+            return;
+        }
+
+        companionTurtle.everyBeatLastTickAt = now;
+        companionTurtle.everyBeatProgress = 0;
+        startSteadyInterval();
     }
 
     function _syncBeatInterval(turOrg) {
@@ -111,15 +185,19 @@ function setupMeterActions(activity) {
         const companionTurtle = activity.turtles.ithTurtle(turOrg.companionTurtle);
         if (
             !companionTurtle ||
-            companionTurtle.interval === undefined ||
+            (companionTurtle.interval === undefined &&
+                companionTurtle.everyBeatTimeout === undefined) ||
             !companionTurtle.everyBeatEventName
         ) {
             return;
         }
-        if (_getBeatDurationMs(turOrg) === companionTurtle.everyBeatDurationMs) {
+        const durationMs = _getBeatDurationMs(turOrg);
+        if (!_isValidBeatDelay(durationMs) || durationMs === companionTurtle.everyBeatDurationMs) {
             return;
         }
-        _scheduleBeatInterval(turOrg, companionTurtle, companionTurtle.everyBeatEventName);
+        _scheduleBeatInterval(turOrg, companionTurtle, companionTurtle.everyBeatEventName, {
+            preserveProgress: true
+        });
     }
 
     function _syncAllBeatIntervals() {
@@ -270,6 +348,14 @@ function setupMeterActions(activity) {
             return (Singer.masterBPM * 0.25) / beatValue;
         }
 
+        static syncBeatInterval(turtle) {
+            _syncBeatInterval(activity.turtles.ithTurtle(turtle));
+        }
+
+        static syncAllBeatIntervals() {
+            _syncAllBeatIntervals();
+        }
+
         static onEveryNoteDo(action, isflow, receivedArg, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
@@ -329,13 +415,10 @@ function setupMeterActions(activity) {
             activity.logo.initTurtle(turtle);
             activity.logo.setTurtleListener(turtle, eventName, __listener);
 
-            // Clear any existing interval and set a new one.
+            // Clear any existing beat timers and set a new interval.
             // Always null tur.interval after cancellation to prevent
             // stale ID no-op on the next Play.
-            if (tur.interval !== undefined) {
-                activity.logo._timerManager.clearInterval(tur.interval);
-                tur.interval = undefined;
-            }
+            _clearBeatTimers(tur);
             activity.stage.dispatchEvent(eventName);
             const turOrg = activity.turtles.ithTurtle(orgTurtle);
             _scheduleBeatInterval(turOrg, tur, eventName);
