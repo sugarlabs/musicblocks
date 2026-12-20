@@ -11,8 +11,6 @@
 
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
 const { setupAlertRenderer, AlertRenderer } = require("../alert-renderer.js");
 const { setupAlertController } = require("../alert-controller.js");
 
@@ -61,7 +59,6 @@ global.createjs = {
             this.x = 0;
             this.y = 0;
             this.hitArea = null;
-            this.bitmapCache = null;
             this._listeners = {};
         }
         addChild(child) {
@@ -81,17 +78,7 @@ global.createjs = {
             });
             this.children = [];
         }
-        cache() {
-            this.bitmapCache = {};
-        }
-        updateCache() {
-            if (!this.bitmapCache) {
-                throw "cache() must be called before updateCache()";
-            }
-        }
-        getChildByName(name) {
-            return this.children.find(child => child.name === name) || null;
-        }
+        cache() {}
         getBounds() {
             return { x: 0, y: 0, width: 100, height: 100 };
         }
@@ -562,226 +549,63 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
             container: { x: 120, y: 240 },
             protoblock: { staticLabels: ["note"] }
         };
-        activity.blocks.blockList["block-long"] = {
-            name: "very_long_internal_name",
-            collapsed: false,
-            container: { x: 140, y: 260 },
-            protoblock: { staticLabels: ["a   very   long   custom   block   label"] }
-        };
-        activity.blocks.blockList["block-no-label"] = {
-            name: "forward",
-            collapsed: false,
-            container: { x: 160, y: 280 },
-            protoblock: { staticLabels: [""] }
-        };
         activity.blocks.blockList["block-null"] = null;
         setupAlertRenderer(activity);
         renderer = activity.alertRenderer;
-        activity.errorMsgText = { parent: { visible: false }, text: "" };
-        const makeNamedArtwork = () => {
-            const container = new global.createjs.Container();
-            container.visible = false;
-            container.cache(0, 0, 100, 100);
-            container.updateCache = jest.fn();
-            const label = new global.createjs.Text("", "20px Sans", "#000000");
-            label.name = "labelText";
-            container.labelText = label;
-            container.addChild(new global.createjs.Bitmap({}));
-            container.addChild(label);
-            return container;
-        };
+        activity.errorMsgText = { parent: { visible: false, updateCache: jest.fn() }, text: "" };
         activity.errorArtwork = {
             nomicrophone: { visible: false },
             notastring: { visible: false },
             emptyheap: { visible: false },
             negroot: { visible: false },
             nostack: { visible: false, children: [{}, { text: "" }], updateCache: jest.fn() },
-            emptybox: makeNamedArtwork(),
+            emptybox: { visible: false, children: [{}, { text: "" }], updateCache: jest.fn() },
             zerodivide: { visible: false },
             notanumber: { visible: false },
-            noinput: makeNamedArtwork()
+            noinput: { visible: false, updateCache: jest.fn() }
         };
+        activity.stage.addChild(activity.errorMsgText.parent);
         activity.stage.addChild(activity.errorArtwork.nostack);
         activity.stage.addChild(activity.errorArtwork.emptybox);
         activity.stage.addChild(activity.errorArtwork.noinput);
     });
 
-    test("images/noinput.svg omits hardcoded ??? placeholder and widens banner for label", () => {
-        const svgPath = path.resolve(__dirname, "../../../images/noinput.svg");
-        const svgContent = fs.readFileSync(svgPath, "utf8");
-
-        expect(svgContent).not.toContain("???");
-        expect(svgContent).toMatch(/width="400"/);
-        expect(svgContent).toMatch(/height="42"/);
-        expect(svgContent).toContain('transform="translate(109)"');
-    });
-
-    test("makeErrorArtwork configures named labelText and avoids overlapping cyan block on noinput", () => {
-        jest.useFakeTimers();
-        renderer.makeErrorArtwork("noinput");
-        renderer.makeErrorArtwork("nostack");
-        jest.advanceTimersByTime(1);
-
-        const noinput = activity.errorArtwork.noinput;
-        expect(noinput.labelText).toBeInstanceOf(global.createjs.Text);
-        expect(noinput.labelText.name).toBe("labelText");
-        expect(noinput.getChildByName("labelText")).toBe(noinput.labelText);
-        expect(noinput.labelText.x).toBeGreaterThanOrEqual(160);
-        expect(noinput.labelText.maxWidth).toBeGreaterThan(0);
-
-        const nostack = activity.errorArtwork.nostack;
-        expect(nostack.labelText).toBeUndefined();
-        expect(nostack.children[1].x).toBe(70);
-        expect(nostack.children[1].y).toBe(10);
-        jest.useRealTimers();
-    });
-
-    test("showErrorMsg(NOINPUTERRORMSG, blk) renders block static label and updates cache", () => {
+    test("showErrorMsg(NOINPUTERRORMSG, blk) shows only the text banner and arrow without legacy SVG", () => {
         renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
 
-        expect(activity.errorArtwork.noinput.visible).toBe(true);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input: note");
-        expect(activity.errorArtwork.noinput.updateCache).toHaveBeenCalledTimes(1);
-        expect(activity.errorMsgText.text).toBe("noinput (note)");
-        expect(activity.errorTextContent.textContent).toBe("noinput (note)");
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
+        expect(activity.errorArtwork.noinput.updateCache).not.toHaveBeenCalled();
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorMsgText.parent.updateCache).toHaveBeenCalledTimes(1);
         expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
-        expect(activity.stage.children[activity.stage.children.length - 1]).toBe(
-            activity.errorArtwork.noinput
-        );
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorMsgArrow).toBeInstanceOf(global.createjs.Container);
+        expect(activity.errorMsgArrow.children.length).toBe(2);
+        expect(activity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
 
-    test("showErrorMsg(NOINPUTERRORMSG, blk) does not expose internal block.name when staticLabels is empty", () => {
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-no-label");
+    test("showErrorMsg(NOINPUTERRORMSG, blk, text) keeps the message without appending block or override text", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", "duration");
 
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
         expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
         expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
     });
 
-    test("showErrorMsg(NOINPUTERRORMSG) falls back cleanly when blk and text are absent", () => {
-        renderer.showErrorMsg(global.NOINPUTERRORMSG);
-
-        expect(activity.errorArtwork.noinput.visible).toBe(true);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
-        expect(activity.errorArtwork.noinput.updateCache).toHaveBeenCalledTimes(1);
+    test("showErrorMsg(NOINPUTERRORMSG) handles null block slots, missing blk, and missing noinput artwork safely", () => {
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-null")).not.toThrow();
+        expect(activity.errorMsgArrow).toBeNull();
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
         expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
-        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
-
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "missing-id", "   ");
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
-        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
-
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-null");
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
-        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
-    });
-
-    test("showErrorMsg(NOINPUTERRORMSG, blk, text) prioritizes explicit text and truncates long labels", () => {
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", "  duration  ");
-        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input: duration");
-        expect(activity.errorMsgText.text).toBe("noinput (duration)");
-        expect(activity.errorTextContent.textContent).toBe("noinput (duration)");
-
-        const exact24 = "abcdefghijklmnopqrstuvwx";
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", exact24);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe(`Missing input: ${exact24}`);
-        expect(activity.errorMsgText.text).toBe(`noinput (${exact24})`);
-        expect(activity.errorTextContent.textContent).toBe(`noinput (${exact24})`);
-
-        const exact25 = "abcdefghijklmnopqrstuvwxy";
-        const expectedTruncated = "abcdefghijklmnopqrstu...";
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", exact25);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe(
-            `Missing input: ${expectedTruncated}`
-        );
-        expect(activity.errorMsgText.text).toBe(`noinput (${expectedTruncated})`);
-        expect(activity.errorTextContent.textContent).toBe(`noinput (${expectedTruncated})`);
-
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-long");
-        const renderedLabel = activity.errorArtwork.noinput.labelText.text;
-        expect(renderedLabel).toBe("Missing input: a very long custom bl...");
-        expect(activity.errorMsgText.text).toBe("noinput (a very long custom bl...)");
-        expect(activity.errorTextContent.textContent).toBe("noinput (a very long custom bl...)");
-
-        // Truncation must follow Unicode code points so surrogate pairs are not split
-        const exact24WithEmoji = "x".repeat(23) + "🎵";
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", exact24WithEmoji);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe(
-            `Missing input: ${exact24WithEmoji}`
-        );
-        expect(activity.errorMsgText.text).toBe(`noinput (${exact24WithEmoji})`);
-        expect(activity.errorTextContent.textContent).toBe(`noinput (${exact24WithEmoji})`);
-
-        const emojiAtBoundary = "x".repeat(20) + "🎵label";
-        const expectedEmojiTruncated = "x".repeat(20) + "🎵...";
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", emojiAtBoundary);
-        expect(activity.errorArtwork.noinput.labelText.text).toBe(
-            `Missing input: ${expectedEmojiTruncated}`
-        );
-        expect(activity.errorMsgText.text).toBe(`noinput (${expectedEmojiTruncated})`);
-        expect(activity.errorTextContent.textContent).toBe(`noinput (${expectedEmojiTruncated})`);
-    });
-
-    test("retains pending label when error fires before artwork image loads and clears it on hide", () => {
-        jest.useFakeTimers();
-        renderer.makeErrorArtwork("noinput");
-
-        const noinput = activity.errorArtwork.noinput;
-        const cacheSpy = jest.spyOn(noinput, "cache");
-        const updateCacheSpy = jest.spyOn(noinput, "updateCache");
-
-        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note")).not.toThrow();
-        expect(noinput.visible).toBe(true);
-        expect(noinput.bitmapCache).toBeNull();
-        expect(activity.errorMsgText.text).toBe("noinput (note)");
-        expect(activity.errorTextContent.textContent).toBe("noinput (note)");
-        expect(updateCacheSpy).not.toHaveBeenCalled();
-
-        jest.advanceTimersByTime(1);
-
-        expect(cacheSpy).toHaveBeenCalledTimes(1);
-        expect(noinput.bitmapCache).not.toBeNull();
-        expect(noinput.labelText.text).toBe("Missing input: note");
-        expect(noinput._pendingLabelText).toBeUndefined();
-        expect(activity.refreshCanvas).toHaveBeenCalledTimes(2);
-
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
-        expect(updateCacheSpy).toHaveBeenCalledTimes(1);
-        expect(noinput.labelText.text).toBe("Missing input: note");
-
-        // Dismissing before an uncached noinput artwork finishes loading clears any pending label
-        renderer.makeErrorArtwork("noinput");
-        const deferredNoinput = activity.errorArtwork.noinput;
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
-        expect(deferredNoinput._pendingLabelText).toBe("Missing input: note");
-        activity.msgText = { parent: { visible: false } };
-        renderer.hideAlertUI();
-        expect(deferredNoinput._pendingLabelText).toBeUndefined();
-
-        jest.advanceTimersByTime(1);
-        expect(deferredNoinput.visible).toBe(false);
-        expect(deferredNoinput.labelText.text).toBe("");
-        jest.useRealTimers();
-    });
-
-    test("handles minimal/missing noinput artwork safely and preserves NOACTION/NOBOX/statelessness", () => {
-        const namedOnlyContainer = new global.createjs.Container();
-        namedOnlyContainer.visible = false;
-        const childLabel = new global.createjs.Text("", "20px Sans", "#000000");
-        childLabel.name = "labelText";
-        namedOnlyContainer.addChild(childLabel);
-        activity.errorArtwork.noinput = namedOnlyContainer;
-        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
-        expect(childLabel.text).toBe("Missing input: note");
-        expect(namedOnlyContainer.visible).toBe(true);
-
-        activity.errorArtwork.noinput = { visible: false };
-        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note")).not.toThrow();
-        expect(activity.errorArtwork.noinput.visible).toBe(true);
 
         delete activity.errorArtwork.noinput;
-        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note")).not.toThrow();
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG)).not.toThrow();
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+    });
 
+    test("preserves NOACTIONERRORMSG, NOBOXERRORMSG, and AlertRenderer statelessness", () => {
         renderer.showErrorMsg(global.NOACTIONERRORMSG, null, null);
         expect(activity.errorArtwork.nostack.visible).toBe(true);
         expect(activity.errorArtwork.nostack.children[1].text).toBe("foo");
