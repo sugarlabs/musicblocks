@@ -1145,11 +1145,22 @@ class Logo {
     static dispatchClampSignals(signals, stage) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
+        let visitedClamps;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
             if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
                 if (finishedDuplicate) break;
                 finishedDuplicate = true;
+            }
+            // A shared exit ends one invocation per block. Ignore only the unique
+            // listener suffix so distinct blocks can still unwind on the same visit.
+            const match =
+                typeof signal === "string" && /^(_(?:pitchinvert|glide)_\d+_.+)_\d+$/.exec(signal);
+            if (match) {
+                const clamp = match[1];
+                if (!visitedClamps) visitedClamps = new Set();
+                if (visitedClamps.has(clamp)) break;
+                visitedClamps.add(clamp);
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
