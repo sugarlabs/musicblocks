@@ -2274,6 +2274,17 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 })
             );
 
+        test("the default name for a saved moment goes through _()", async () => {
+            window.MBDialog.prompt.mockResolvedValueOnce(null);
+            localStorage.setItem("mbGitRepoName", "my-song");
+
+            await gitDropdown._showCommitFlow();
+
+            const { defaultValue } = window.MBDialog.prompt.mock.calls[0][0];
+            expect(defaultValue).toMatch(/^\[Saved at .+ on .+\]$/);
+            expect(defaultValue).not.toContain("%s");
+        });
+
         test("the track my project dialog goes through _()", async () => {
             window.MBDialog.prompt.mockResolvedValueOnce(null);
 

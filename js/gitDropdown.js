@@ -2181,7 +2181,9 @@ class GitDropdownUI {
             month: "short",
             year: "numeric"
         });
-        return `Saved at ${time} on ${date}`;
+        return _("Saved at %s on %s")
+            .replace("%s", () => time)
+            .replace("%s", () => date);
     }
 
     _relativeTime(isoDate) {
