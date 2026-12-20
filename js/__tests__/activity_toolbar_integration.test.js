@@ -880,6 +880,7 @@ describe("Activity Toolbar Integration", () => {
                     visible,
                     _beginDeferCheckBounds: jest.fn(),
                     _endDeferCheckBounds: jest.fn(),
+                    trimTrashHistory: jest.fn(),
                     trashPreviews: {},
                     trashStacks: [],
                     blockArt: {},
