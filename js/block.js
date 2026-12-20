@@ -400,7 +400,14 @@ class Block {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Cache at canvas resolution so text and edges stay sharp.
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
                 callback(that, args);
             },
             onRetry: () => {
@@ -3541,7 +3548,7 @@ class Block {
 
             let topBlk;
 
-            const dx = event.stageX / that.activity.getStageScale() - that.container.x;
+            const dx = event.stageX / that.activity.turtleBlocksScale - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
             } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
@@ -3668,8 +3675,8 @@ class Block {
 
             moved = false;
             that.original = {
-                x: event.stageX / that.activity.getStageScale(),
-                y: event.stageY / that.activity.getStageScale()
+                x: event.stageX / that.activity.turtleBlocksScale,
+                y: event.stageY / that.activity.turtleBlocksScale
             };
 
             that.offset = {
@@ -3744,10 +3751,10 @@ class Block {
 
             if (window.hasMouse) {
                 const movedDx = Math.abs(
-                    event.stageX / that.activity.getStageScale() - that.original.x
+                    event.stageX / that.activity.turtleBlocksScale - that.original.x
                 );
                 const movedDy = Math.abs(
-                    event.stageY / that.activity.getStageScale() - that.original.y
+                    event.stageY / that.activity.turtleBlocksScale - that.original.y
                 );
                 if (movedDx + movedDy > 5) {
                     moved = true;
@@ -3764,9 +3771,9 @@ class Block {
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
                     moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
+                        Math.abs(event.stageX / that.activity.turtleBlocksScale - that.original.x) +
                             Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
+                                event.stageY / that.activity.turtleBlocksScale - that.original.y
                             ) >
                             20 && !window.hasMouse;
                     getInput = !moved;
@@ -3782,10 +3789,10 @@ class Block {
             const oldY = that.container.y;
 
             const dx = Math.round(
-                event.stageX / that.activity.getStageScale() + that.offset.x - oldX
+                event.stageX / that.activity.turtleBlocksScale + that.offset.x - oldX
             );
             let dy = Math.round(
-                event.stageY / that.activity.getStageScale() + that.offset.y - oldY
+                event.stageY / that.activity.turtleBlocksScale + that.offset.y - oldY
             );
 
             const finalPos = oldY + dy;
@@ -3796,20 +3803,23 @@ class Block {
             // Edge-scroll: throttled to ~60fps (16ms) to avoid
             // running moveAllBlocksExcept on every mouse event.
             const now = Date.now();
+            // Compare in CSS pixels: stageX is in canvas pixels.
+            const pointerX = event.stageX / that.activity.turtleBlocksScale;
+            const pointerY = event.stageY / that.activity.turtleBlocksScale;
             if (now - that.blocks._lastEdgeScrollTime >= 16) {
-                if (event.stageX < 10 && that.activity.scrollBlockContainer) {
+                if (pointerX < 10 && that.activity.scrollBlockContainer) {
                     that.blocks.moveAllBlocksExcept(that, 10, 0);
                     that.blocks._lastEdgeScrollTime = now;
                 } else if (
-                    event.stageX > window.innerWidth - 10 &&
+                    pointerX > window.innerWidth - 10 &&
                     that.activity.scrollBlockContainer
                 ) {
                     that.blocks.moveAllBlocksExcept(that, -10, 0);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY > window.innerHeight - 10) {
+                } else if (pointerY > window.innerHeight - 10) {
                     that.blocks.moveAllBlocksExcept(that, 0, -10);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY < 60) {
+                } else if (pointerY < 60) {
                     that.blocks.moveAllBlocksExcept(that, 0, 10);
                     that.blocks._lastEdgeScrollTime = now;
                 }
@@ -3835,8 +3845,8 @@ class Block {
 
             // If we are over the trash, warn the user.
             const overTrash = that.activity.trashcan.overTrashcan(
-                event.stageX / that.activity.getStageScale(),
-                event.stageY / that.activity.getStageScale()
+                event.stageX / that.activity.turtleBlocksScale,
+                event.stageY / that.activity.turtleBlocksScale
             );
             if (overTrash) {
                 that.activity.trashcan.startHighlightAnimation();
@@ -4046,8 +4056,8 @@ class Block {
             // Check if block is in the trash.
             if (
                 this.activity.trashcan.overTrashcan(
-                    event.stageX / this.activity.getStageScale(),
-                    event.stageY / this.activity.getStageScale()
+                    event.stageX / this.activity.turtleBlocksScale,
+                    event.stageY / this.activity.turtleBlocksScale
                 )
             ) {
                 this.blocks.sendStackToTrash(this);
@@ -4102,10 +4112,10 @@ class Block {
             // Did the mouse move out off the block? If so, hide the
             // label DOM element.
             if (
-                event.stageX / this.activity.getStageScale() < this.container.x ||
-                event.stageX / this.activity.getStageScale() > this.container.x + this.width ||
-                event.stageY < this.container.y ||
-                event.stageY > this.container.y + this.hitHeight
+                event.stageX / this.activity.turtleBlocksScale < this.container.x ||
+                event.stageX / this.activity.turtleBlocksScale > this.container.x + this.width ||
+                event.stageY / this.activity.turtleBlocksScale < this.container.y ||
+                event.stageY / this.activity.turtleBlocksScale > this.container.y + this.hitHeight
             ) {
                 // There are lots of special cases where we want to
                 // use piemenus. Make sure this is not one of them.
@@ -5594,10 +5604,8 @@ class Block {
         if (!this.container) {
             return;
         }
-        const scale =
-            this.activity && typeof this.activity.getStageScale === "function"
-                ? this.activity.getStageScale()
-                : 1;
+        // Synthesized pointer events are in canvas pixels, like EaselJS's.
+        const scale = (this.activity && this.activity.turtleBlocksScale) || 1;
         const event = {
             type: "click",
             stageX: ((this.container.x || 0) + 50) * scale,

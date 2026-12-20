@@ -373,10 +373,12 @@ describe("Turtle", () => {
                 cache: jest.fn()
             };
 
+            turtle.activity = { turtleBlocksScale: 2 };
+
             await turtle._createCache();
 
             expect(turtle.bounds).toEqual(mockBounds);
-            expect(turtle.container.cache).toHaveBeenCalledWith(5, 15, 80, 80);
+            expect(turtle.container.cache).toHaveBeenCalledWith(5, 15, 80, 80, 2);
         });
 
         it("updateCache should update container cache and refresh canvas", async () => {
@@ -1188,13 +1190,14 @@ describe("Turtle.TurtleView", () => {
 
         it("marks the skin as changed and recaches against the new bounds", () => {
             const view = makeView();
+            view.activity.turtleBlocksScale = 2;
 
             view.doTurtleShell(55, "shell.png");
             images[0].onload();
 
             expect(view._skinChanged).toBe(true);
             expect(view.container.uncache).toHaveBeenCalled();
-            expect(view.container.cache).toHaveBeenCalledWith(-30, -30, 60, 60);
+            expect(view.container.cache).toHaveBeenCalledWith(-30, -30, 60, 60, 2);
         });
 
         it("rebuilds the hit area to match the new bounds", () => {

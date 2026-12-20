@@ -111,7 +111,9 @@ const setWheelSize = (i = 400) => {
  */
 const getPieMenuSize = block => {
     const canvas = block.blocks.turtles._canvas;
-    return Math.min(canvas.width, canvas.height);
+    // Menus are sized in CSS pixels; the canvas has devicePixelRatio pixels per CSS pixel.
+    const ratio = canvas.width / (canvas.clientWidth || canvas.width);
+    return Math.min(canvas.width, canvas.height) / ratio;
 };
 
 // Debounce resize handler for performance
@@ -237,14 +239,16 @@ const getWheelSafeBounds = block => {
 
     const turtleCanvas =
         (block && block.blocks && block.blocks.turtles && block.blocks.turtles._canvas) || null;
+    // Canvas pixels per CSS pixel; the clamping below is in CSS pixels.
+    const ratio = (block && block.activity && block.activity.turtleBlocksScale) || 1;
     const canvasWidth =
-        (turtleCanvas && turtleCanvas.width) ||
-        (block && block.activity && block.activity.canvas && block.activity.canvas.width) ||
-        1200;
+        ((turtleCanvas && turtleCanvas.width) ||
+            (block && block.activity && block.activity.canvas && block.activity.canvas.width) ||
+            1200 * ratio) / ratio;
     const canvasHeight =
-        (turtleCanvas && turtleCanvas.height) ||
-        (block && block.activity && block.activity.canvas && block.activity.canvas.height) ||
-        900;
+        ((turtleCanvas && turtleCanvas.height) ||
+            (block && block.activity && block.activity.canvas && block.activity.canvas.height) ||
+            900 * ratio) / ratio;
 
     const viewportWidth = (typeof window !== "undefined" && window.innerWidth) || canvasWidth;
     const viewportHeight = (typeof window !== "undefined" && window.innerHeight) || canvasHeight;
@@ -3974,12 +3978,17 @@ const piemenuGrid = activity => {
     docById("wheelDivptm").style.height = "400px";
     docById("wheelDivptm").style.width = "400px";
     docById("wheelDivptm").style.left =
-        Math.min(activity.turtles._canvas.width - 200, Math.max(0, x * activity.getStageScale())) -
+        Math.min(
+            activity.turtles._canvas.width / activity.turtleBlocksScale - 200,
+            Math.max(0, x * activity.getStageScale())
+        ) -
         350 +
         "px";
     docById("wheelDivptm").style.top =
-        Math.min(activity.turtles._canvas.height - 250, Math.max(0, y * activity.getStageScale())) +
-        "px";
+        Math.min(
+            activity.turtles._canvas.height / activity.turtleBlocksScale - 250,
+            Math.max(0, y * activity.getStageScale())
+        ) + "px";
     docById("wheelDivptm").style.display = "";
 
     let grids, gridLabels;

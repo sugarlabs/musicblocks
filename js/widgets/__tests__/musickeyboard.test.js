@@ -308,6 +308,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [],
                 loadNewBlocks
@@ -336,6 +337,7 @@ describe("MusicKeyboard add-row submenu", () => {
             new MusicKeyboard({
                 canvas: { width: 800, height: 600 },
                 getStageScale: () => 1,
+                turtleBlocksScale: 1,
                 blocks: { blockList: [], loadNewBlocks: jest.fn() }
             });
         const first = makeKeyboard();
@@ -363,6 +365,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: { blockList: [], loadNewBlocks: jest.fn() }
         });
         // The toolbar button lives outside the scoped window body.
@@ -388,6 +391,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: { blockList: [], loadNewBlocks: jest.fn() }
         });
         // A scoped body that does not contain the toolbar button.
@@ -403,6 +407,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [],
                 loadNewBlocks
@@ -434,6 +439,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [],
                 loadNewBlocks
@@ -460,6 +466,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [],
                 loadNewBlocks: jest.fn()
@@ -496,6 +503,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [],
                 loadNewBlocks
@@ -534,6 +542,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             errorMsg: jest.fn(),
             turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) },
             blocks: {
@@ -597,6 +606,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             errorMsg: jest.fn(),
             blocks: { blockList: [], loadNewBlocks }
         });
@@ -678,6 +688,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             refreshCanvas: jest.fn(),
             turtles: {
                 ithTurtle: () => ({ singer: { keySignature: "C" } })
@@ -728,6 +739,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             refreshCanvas: jest.fn(),
             turtles: {
                 ithTurtle: () => ({ singer: { keySignature: "C" } })
@@ -770,6 +782,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             textMsg: jest.fn(),
             errorMsg: jest.fn(),
             logo: { synth: { inTemperament: "equal" } }
@@ -804,7 +817,8 @@ describe("MusicKeyboard add-row submenu", () => {
 
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
-            getStageScale: () => 1
+            getStageScale: () => 1,
+            turtleBlocksScale: 1
         });
 
         expect(() => {
@@ -828,6 +842,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [{ connections: [null, 1, null] }, { value: 392 }]
             }
@@ -846,6 +861,57 @@ describe("MusicKeyboard add-row submenu", () => {
         expect(window.configureExitWheel).toHaveBeenCalledWith(keyboard._exitWheel);
     });
 
+    describe.each([1, 2])("pie menus clamp to the CSS canvas edge at ratio %p", ratio => {
+        // An 800x600 CSS canvas whose backing store is ratio times larger,
+        // with every anchor at (700, 400): past the right and bottom limits.
+        const makeKeyboard = () =>
+            new MusicKeyboard({
+                canvas: { width: 800 * ratio, height: 600 * ratio },
+                getStageScale: () => 1,
+                turtleBlocksScale: ratio,
+                blocks: {
+                    blockList: [{ connections: [null, 1, null] }, { value: 392 }],
+                    loadNewBlocks: jest.fn()
+                }
+            });
+        const anchor = () => ({ x: 700, y: 400 });
+
+        beforeEach(() => {
+            window.configureExitWheel = jest.fn();
+            document.body.innerHTML =
+                '<div id="wheelDivptm"></div><div id="addnotes"></div><div id="_exitWheel"></div>' +
+                '<div id="_tabsWheel"></div><div id="_durationWheel"></div>' +
+                '<div id="cell-0"></div><div id="labelcol0"></div>';
+            ["addnotes", "cell-0", "labelcol0"].forEach(id => {
+                document.getElementById(id).getBoundingClientRect = anchor;
+            });
+        });
+
+        test("note menu", () => {
+            makeKeyboard()._createpiesubmenu("cell-0", "0");
+            // min(800 - 200, 700) and min(600 - 250, 400)
+            expect(docById("wheelDivptm").style.left).toBe("600px");
+            expect(docById("wheelDivptm").style.top).toBe("350px");
+        });
+
+        test("add-row menu", () => {
+            const keyboard = makeKeyboard();
+            keyboard.layout = [{ noteName: "hertz", noteOctave: 392, blockNumber: 100001 }];
+            keyboard._createAddRowPieSubmenu();
+            // min(800 - 200, 700) and min(600 - 300, 400)
+            expect(docById("wheelDivptm").style.left).toBe("600px");
+            expect(docById("wheelDivptm").style.top).toBe("300px");
+        });
+
+        test("column menu", () => {
+            const keyboard = makeKeyboard();
+            keyboard.layout = [{ noteName: "hertz", noteOctave: 392, blockNumber: 0 }];
+            keyboard._createColumnPieSubmenu(0, "synthsblocks");
+            expect(docById("wheelDivptm").style.left).toBe("600px");
+            expect(docById("wheelDivptm").style.top).toBe("300px");
+        });
+    });
+
     test("creates column pie submenu with pitchblocks condition and sets octavesWheel tooltips", () => {
         window.configureExitWheel = jest.fn();
         global.platformColor = {
@@ -860,6 +926,7 @@ describe("MusicKeyboard add-row submenu", () => {
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
             getStageScale: () => 1,
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: [{ connections: [null, 1, 2] }, { value: "C" }, { value: 4 }]
             }
@@ -886,7 +953,8 @@ describe("MusicKeyboard add-row submenu", () => {
         global.FLAT = "♭";
         const keyboard = new MusicKeyboard({
             canvas: { width: 800, height: 600 },
-            getStageScale: () => 1
+            getStageScale: () => 1,
+            turtleBlocksScale: 1
         });
 
         keyboard.keyboardDiv = document.createElement("div");
