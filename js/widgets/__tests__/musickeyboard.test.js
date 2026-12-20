@@ -1148,7 +1148,9 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(order).toEqual(["notes", "handlers"]);
     });
 
-    test("closing an inactive keyboard leaves the foreground keyboard's held notes alone", () => {
+    test("closing an inactive keyboard leaves the foreground keyboard's held-note state alone", () => {
+        // This covers note state and key input only. The close path's
+        // voice-wide stopSound calls predate this change and are not asserted.
         const baseWindow = global.window.widgetWindows.windowFor();
         global.window.widgetWindows.windowFor.mockImplementation(() => ({
             ...baseWindow,
@@ -1197,8 +1199,21 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         keyboard.blockNumberMapper = { whiteRow0: 1 };
         keyboard._createTable = jest.fn();
         keyboard._updateWidgetWindowSize = jest.fn();
-        keyboard._mkbEl = id =>
-            id === "whiteRow0" ? { style: {}, getAttribute: () => "do__4" } : null;
+        // The key element disappears once onclose clears the key rows, so a
+        // release that ran after the teardown would find no key to finish.
+        let keyRowsCleared = false;
+        const keyRow = {
+            replaceChildren: () => {
+                keyRowsCleared = true;
+            }
+        };
+        keyboard._mkbEl = id => {
+            if (id === "myrow" || id === "myrow2") return keyRow;
+            if (id === "whiteRow0" && !keyRowsCleared) {
+                return { style: {}, getAttribute: () => "do__4" };
+            }
+            return null;
+        };
 
         document.onkeydown({ key: "a", keyCode: 65, shiftKey: false, preventDefault: jest.fn() });
         const keyUp = document.onkeyup;
