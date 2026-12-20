@@ -585,6 +585,15 @@ class ASTUtils {
 
         if (Array.isArray(target)) {
             if (target[0] === "box") {
+                if (typeof target[1] === "string" || typeof target[1] === "number") {
+                    // A named box, tagged by JSGenerate as ["box", name]. The
+                    // "box" block itself arrives as ["box", [args]] below.
+                    const name = String(target[1]);
+                    if (ASTUtils._isValidIdentifier(name)) {
+                        return { identifier: name, nameAst: null };
+                    }
+                    return { identifier: null, nameAst: { type: "Literal", value: name } };
+                }
                 const boxArg =
                     Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
                 if (boxArg !== undefined && boxArg !== null) {
@@ -598,8 +607,9 @@ class ASTUtils {
             return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
         }
 
-        const identifier =
-            typeof target === "string" && target.startsWith("box_") ? target.slice(4) : target;
+        // A plain string is literal text naming the box; named boxes arrive
+        // tagged as ["box", name], so no prefix is stripped here.
+        const identifier = target;
         if (ASTUtils._isValidIdentifier(identifier)) {
             return { identifier, nameAst: null };
         }
@@ -980,6 +990,29 @@ class ASTUtils {
                     type: "Literal",
                     value: null
                 });
+            } else if (Array.isArray(arg) && arg[0] === "bool" && typeof arg[1] === "boolean") {
+                ASTs.push({
+                    type: "Literal",
+                    value: arg[1]
+                });
+            } else if (Array.isArray(arg) && arg[0] === "box" && typeof arg[1] === "string") {
+                // A named box, tagged by JSGenerate. The "box" block itself
+                // arrives as ["box", [args]], so a string name can't be one.
+                if (ASTUtils._isValidIdentifier(arg[1])) {
+                    ASTs.push({
+                        type: "Identifier",
+                        name: arg[1]
+                    });
+                } else {
+                    ASTs.push(
+                        ASTUtils._getMouseCallExpression("getBox", [
+                            {
+                                type: "Literal",
+                                value: arg[1]
+                            }
+                        ])
+                    );
+                }
             } else if (typeof arg === "object") {
                 if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
@@ -991,43 +1024,10 @@ class ASTUtils {
                     );
                 }
             } else {
-                if (typeof arg === "string" && arg.includes("_")) {
-                    const sepIndex = arg.indexOf("_");
-                    const type = arg.slice(0, sepIndex);
-                    const argVal = arg.slice(sepIndex + 1);
-                    if (type === "bool") {
-                        ASTs.push({
-                            type: "Literal",
-                            value: argVal === "true"
-                        });
-                    } else if (type === "box") {
-                        if (ASTUtils._isValidIdentifier(argVal)) {
-                            ASTs.push({
-                                type: "Identifier",
-                                name: argVal
-                            });
-                        } else {
-                            ASTs.push(
-                                ASTUtils._getMouseCallExpression("getBox", [
-                                    {
-                                        type: "Literal",
-                                        value: argVal
-                                    }
-                                ])
-                            );
-                        }
-                    } else {
-                        ASTs.push({
-                            type: "Literal",
-                            value: arg
-                        });
-                    }
-                } else {
-                    ASTs.push({
-                        type: "Literal",
-                        value: arg
-                    });
-                }
+                ASTs.push({
+                    type: "Literal",
+                    value: arg
+                });
             }
         }
 

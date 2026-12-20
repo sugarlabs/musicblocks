@@ -247,7 +247,7 @@ describe("ASTUtils", () => {
         // Repeat works out its count once before running the body, so a body
         // that changes the value the count came from mustn't change it.
         it("should work out a non-literal count once, before the loop runs", () => {
-            const code = astring.generate(ASTUtils._getForLoopAST(["box_n"], [], 0));
+            const code = astring.generate(ASTUtils._getForLoopAST([["box", "n"]], [], 0));
             let runs = 0;
             new Function(
                 "MathUtility",
@@ -340,7 +340,7 @@ describe("ASTUtils", () => {
 
     describe("_getIncrementStmntAST", () => {
         it("should return the AST for an increment statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = true;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -366,7 +366,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a decrement statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = false;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -388,6 +388,20 @@ describe("ASTUtils", () => {
                         operator: "-"
                     }
                 }
+            });
+        });
+
+        it("should keep a named box called box_x as identifier box_x", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "box_x"], 1], true);
+            expect(result.expression.left).toEqual({ type: "Identifier", name: "box_x" });
+        });
+
+        it("should pass a non-identifier named box name to incrementBox", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "my score"], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Literal",
+                value: "my score"
             });
         });
 
@@ -424,7 +438,7 @@ describe("ASTUtils", () => {
         });
 
         it("should pass resolved dynamic expression to incrementBox for indirect box blocks", () => {
-            const result = ASTUtils._getIncrementStmntAST([["box", ["box_target"]], 1], true);
+            const result = ASTUtils._getIncrementStmntAST([["box", [["box", "target"]]], 1], true);
             expect(result.expression.argument.callee.property.name).toBe("incrementBox");
             expect(result.expression.argument.arguments[0]).toEqual({
                 type: "Identifier",
@@ -433,10 +447,7 @@ describe("ASTUtils", () => {
         });
 
         it("should treat literal text box_x values as identifier box_x instead of variable x", () => {
-            const result = ASTUtils._getIncrementStmntAST(
-                [["box", [["text", ["box_x"]]]], 1],
-                true
-            );
+            const result = ASTUtils._getIncrementStmntAST([["box", ["box_x"]], 1], true);
             expect(result).toEqual({
                 type: "ExpressionStatement",
                 expression: {
@@ -672,8 +683,8 @@ describe("ASTUtils", () => {
                 return new Function("MathUtility", `return ${astring.generate(ast)}`)(MathUtility);
             };
 
-            expect(compare("bool_true", "bool_false", "bool_true")).toBe(true);
-            expect(compare(1, 2, "bool_false")).toBe(true);
+            expect(compare(["bool", true], ["bool", false], ["bool", true])).toBe(true);
+            expect(compare(1, 2, ["bool", false])).toBe(true);
             expect(compare(0, 2, 2)).toBe(true);
         });
 
@@ -722,7 +733,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a boolean argument", () => {
-            const args = ["bool_true"];
+            const args = [["bool", true]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -733,7 +744,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a box argument", () => {
-            const args = ["box_testBox"];
+            const args = [["box", "testBox"]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -742,6 +753,20 @@ describe("ASTUtils", () => {
                 }
             ]);
         });
+
+        // Text that merely looks like the old box_/bool_ encoding is text:
+        // only the tagged ["box", name] / ["bool", value] forms are special.
+        it.each(["box_foo", "box_my box", "box_1", "bool_true", "bool_false"])(
+            "should export the literal text %p as a string",
+            text => {
+                expect(ASTUtils._getArgsAST([text])).toEqual([
+                    {
+                        type: "Literal",
+                        value: text
+                    }
+                ]);
+            }
+        );
 
         it("should return the AST for a getter argument", () => {
             const args = [{ 0: "getter_testGetter" }];
@@ -1217,12 +1242,12 @@ describe("ASTUtils", () => {
             const body = ASTUtils._getBlockAST([
                 ["storein", [name, 5]],
                 ["storein2_" + name, [5]],
-                ["increment", ["box_" + name, 2]],
-                ["decrementOne", ["box_" + name]]
+                ["increment", [["box", name], 2]],
+                ["decrementOne", [["box", name]]]
             ]);
             body.push({
                 type: "ExpressionStatement",
-                expression: ASTUtils._getArgsAST(["box_" + name])[0]
+                expression: ASTUtils._getArgsAST([["box", name]])[0]
             });
             const code = astring.generate({ type: "Program", body });
             acorn.parse(`(async mouse => { ${code} })`, { ecmaVersion: 2020 });
