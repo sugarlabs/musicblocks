@@ -1080,6 +1080,9 @@ function setupActionBlocks(activity) {
                                     : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
                         }
 
+                        // The turtle is running again until the action ends, so the
+                        // run isn't cleaned up under it and the next event queues.
+                        tur.running = true;
                         logo.runFromBlockNow(
                             logo,
                             turtle,

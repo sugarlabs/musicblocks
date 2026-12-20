@@ -1029,6 +1029,7 @@ describe("ActionBlocks", () => {
             const listenerFn = listenerCall[2];
             listenerFn({});
             expect(tur.singer.runningFromEvent).toBe(true);
+            expect(tur.running).toBe(true);
             expect(logo.runFromBlockNow).toHaveBeenCalled();
         });
 
