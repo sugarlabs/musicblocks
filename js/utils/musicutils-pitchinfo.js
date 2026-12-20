@@ -334,14 +334,8 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                     activity.logo.synth.changeInTemperament
                 );
             case "pitch to color":
-                if (NOTESSHARP.includes(pitch)) {
-                    return NOTESSHARP.indexOf(pitch) * 8.33;
-                } else if (NOTESFLAT.includes(pitch)) {
-                    return NOTESFLAT.indexOf(pitch) * 8.33;
-                }
-
-                console.debug("Pitch not found: " + pitch);
-                return 0;
+                // By sound, so E♯, F♭ and C♭ take the colors of F, E and B.
+                return (_notePitchClass(pitch) || 0) * 8.33;
             case "pitch to shade":
                 // B♯ and C♭ sound in the next and previous octave (B♯4 is C5, C♭4 is B3).
                 if (pitch === "B" + SHARP) {

@@ -1181,9 +1181,7 @@ class Activity {
 
             if (deleted) {
                 // 1. Remove from session memory
-                if (this.pluginObjs && this.pluginObjs["PALETTEPLUGINS"]) {
-                    delete this.pluginObjs["PALETTEPLUGINS"][paletteName];
-                }
+                this.pluginController.deletePluginFromSession(paletteName, protoList);
 
                 // 2. Remove from palettes dictionary and hide it if it's currently showing
                 if (this.palettes && this.palettes.dict) {
@@ -2193,6 +2191,8 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.actionHistory = [];
+            this.blocks.redoActionHistory = [];
             this.blocks.trimTrashHistory();
 
             // A new or opened project starts with its blocks shown, even if

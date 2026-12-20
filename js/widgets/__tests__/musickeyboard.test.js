@@ -24,7 +24,9 @@ const MusicKeyboard = require("../musickeyboard.js");
 
 // Shared across instances. reset between tests.
 afterEach(() => {
-    MusicKeyboard._keyHandlerStack.length = 0;
+    while (MusicKeyboard._keyHandlerStack.length > 0) {
+        MusicKeyboard._keyHandlerStack.at(-1)._releaseDocumentKeyHandlers();
+    }
     MusicKeyboardEditing._wheelMenuOwner = null;
 });
 
@@ -43,7 +45,6 @@ describe("MusicKeyboard document key handler ownership", () => {
     afterEach(() => {
         document.onkeydown = originalOnKeyDown;
         document.onkeyup = originalOnKeyUp;
-        MusicKeyboard._keyHandlerStack.length = 0;
     });
 
     test("an open keyboard owns the document key handlers", () => {
@@ -193,7 +194,10 @@ describe("MusicKeyboard document key handler ownership", () => {
         );
     });
 
-    test("a key held while focus moves is finished by the keyboard that started it", () => {
+    test.each([
+        ["focus moves to another keyboard", second => second._focusKeyboardInput()],
+        ["the browser loses focus", () => window.dispatchEvent(new Event("blur"))]
+    ])("the keyboard finishes a held note when %s", (_, loseFocus) => {
         const originalPlatformColor = global.platformColor;
         global.platformColor = { orange: "orange" };
         try {
@@ -223,15 +227,14 @@ describe("MusicKeyboard document key handler ownership", () => {
                 preventDefault: jest.fn()
             });
 
-            // Focus moves to the other keyboard while the key is still held.
-            second._focusKeyboardInput();
+            loseFocus(second);
 
-            // The held note is ended by its own keyboard with a real duration.
+            expect(first.activity.logo.synth.stopSound).toHaveBeenCalledTimes(1);
             expect(first._notesPlayed).toHaveLength(1);
             expect(Number.isFinite(first._notesPlayed[0].duration)).toBe(true);
 
-            // The later release must not record a bogus note on the second keyboard.
             document.onkeyup({ key: "a", keyCode: 65 });
+            expect(first._notesPlayed).toHaveLength(1);
             expect(second._notesPlayed).toHaveLength(0);
         } finally {
             global.platformColor = originalPlatformColor;
