@@ -1173,10 +1173,10 @@ class Palettes {
 
     getSearchPos() {
         return {
-            x: this.cellSize * this.activity.turtleBlocksScale * 1.5,
+            x: this.cellSize * this.activity.getStageScale() * 1.5,
             y:
                 (this.top + this.cellSize * 0.95 + (this.activity.toolbarHeight || 0)) *
-                this.activity.turtleBlocksScale
+                this.activity.getStageScale()
         };
     }
 

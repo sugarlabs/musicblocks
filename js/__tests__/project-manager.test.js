@@ -763,7 +763,7 @@ describe("_loadStart", () => {
 
             expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
 
-            global.pubsub.emit("loadFailed", { token: 999, error: new Error("unrelated") });
+            global.pubsub.emit(event, { token: 999, error: new Error("unrelated") });
             await new Promise(resolve => setTimeout(resolve, 0));
             expect(activity.justLoadStart).not.toHaveBeenCalled();
             expect(global.ErrorHandler.recoverable).not.toHaveBeenCalled();
@@ -776,6 +776,7 @@ describe("_loadStart", () => {
                 operation: "loadSessionData"
             });
             if (event === "loadFinalizationFailed") {
+                expect(activity.keyboardEnableFlag).toBe(1);
                 expect(activity.storage.removeItem).not.toHaveBeenCalled();
                 expect(activity.justLoadStart).not.toHaveBeenCalled();
                 expect(activity.sendAllToTrash).not.toHaveBeenCalled();
@@ -809,7 +810,7 @@ describe("_loadStart", () => {
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([[0, "start", 0, 0, [null]]]);
         expect(activity.justLoadStart).not.toHaveBeenCalled();
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("did not finish loading")
+            expect.stringContaining("Restore another version")
         );
     });
 
@@ -4498,6 +4499,8 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         activity.fileChooser.files = [{ name: "song.mxl", size: archive.byteLength }];
         handlers.change();
+        global.pubsub.emit("loadFinalizationFailed", { token: 90, error: new Error("unrelated") });
+        expect(activity.loading).toBe(true);
         await readers[3].promise;
 
         expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(activity.fileChooser.files[0]);
@@ -4574,6 +4577,32 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
+    it.each(["finishedLoading", "loadFailed", "loadFinalizationFailed"])(
+        "replays matching synchronous MusicXML %s after parse returns the token",
+        async event => {
+            origFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsText() {
+                    this.result = "<score-partwise/>";
+                    this.onload();
+                }
+            };
+            const activity = makeActivity();
+            activity.parseMXML.mockImplementationOnce(() => {
+                global.pubsub.emit("loadFailed", { token: 1 });
+                global.pubsub.emit(event, { token: 2 });
+                return 2;
+            });
+            const handlers = captureHandlers(activity);
+            new ProjectManager(activity)._setupFileHandlers();
+            activity.fileChooser.files = [{ name: "song.xml" }];
+            handlers.change();
+            await jest.advanceTimersByTimeAsync(200);
+            expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(event === "finishedLoading" ? 0 : 1);
+        }
+    );
+
     it("change handler waits for the deferred block load before finishing a MusicXML import", async () => {
         origFileReader = global.FileReader;
         const readers = [];
@@ -4592,7 +4621,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        activity.parseMXML.mockImplementationOnce(async () => {
+            global.pubsub.emit("loadFinalizationFailed", { token: 999, error: new Error("other") });
+            global.pubsub.emit("finishedLoading", { token: 998 });
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -5278,6 +5311,8 @@ describe("_setupFileHandlers inner callbacks", () => {
             preventDefault: jest.fn(),
             dataTransfer: { files: [file] }
         });
+        global.pubsub.emit("loadFinalizationFailed", { token: 90, error: new Error("unrelated") });
+        expect(activity.loading).toBe(true);
         await readers[3].promise;
 
         expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(file);
@@ -5350,7 +5385,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
+        activity.parseMXML.mockImplementationOnce(async () => {
+            global.pubsub.emit("loadFinalizationFailed", { token: 999, error: new Error("other") });
+            global.pubsub.emit("finishedLoading", { token: 998 });
+            return 42;
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();

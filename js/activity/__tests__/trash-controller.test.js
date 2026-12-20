@@ -45,6 +45,7 @@ function makeActivity() {
     const blockList = {};
 
     const activity = {
+        turtleBlocksScale: 2,
         blocks: {
             trashStacks: [],
             trashPreviews: {},
@@ -95,7 +96,7 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// restoreTrash() — toolbar restore-icon handler
+// restoreTrash() â€” toolbar restore-icon handler
 // ---------------------------------------------------------------------------
 
 describe("TrashController.restoreTrash", () => {
@@ -131,7 +132,7 @@ describe("TrashController.restoreTrash", () => {
 });
 
 // ---------------------------------------------------------------------------
-// restoreLastFromTrash() — restores the most recently trashed block
+// restoreLastFromTrash() â€” restores the most recently trashed block
 // ---------------------------------------------------------------------------
 
 describe("TrashController.restoreLastFromTrash", () => {
@@ -170,7 +171,7 @@ describe("TrashController.restoreLastFromTrash", () => {
 });
 
 // ---------------------------------------------------------------------------
-// restoreTrashById() — restores a specific block by id
+// restoreTrashById() â€” restores a specific block by id
 // ---------------------------------------------------------------------------
 
 describe("TrashController.restoreTrashById", () => {
@@ -229,22 +230,49 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.blocks.trashPositions.blk2).toBeUndefined();
     });
 
-    test("regenerates artwork and re-caches the container when they were freed by trashing", () => {
-        const activity = makeActivity();
-        const block = makeBlock();
-        block.container.bitmapCache = null;
-        block.resumePendingArtwork = jest.fn(() => expect(block.trash).toBe(false));
-        activity.blocks.blockList.blk1 = block;
-        activity.blocks.trashStacks = ["blk1"];
-        activity.blocks.blockArt.blk1 = undefined;
-        const controller = new TrashController(activity);
+    test.each([1, 2])(
+        "regenerates artwork and re-caches the container at scale %p when they were freed by trashing",
+        scale => {
+            const activity = makeActivity();
+            activity.turtleBlocksScale = scale;
+            const block = makeBlock();
+            block.container.bitmapCache = null;
+            block.resumePendingArtwork = jest.fn(() => expect(block.trash).toBe(false));
+            activity.blocks.blockList.blk1 = block;
+            activity.blocks.trashStacks = ["blk1"];
+            activity.blocks.blockArt.blk1 = undefined;
+            const controller = new TrashController(activity);
 
-        controller.restoreTrashById("blk1");
+            controller.restoreTrashById("blk1");
 
-        expect(block.resumePendingArtwork).toHaveBeenCalledTimes(1);
-        expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
-        expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40);
-    });
+            expect(block.resumePendingArtwork).toHaveBeenCalledTimes(1);
+            expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
+            expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40, scale);
+        }
+    );
+
+    test.each(["start", "drum"])(
+        "waits for %s collapse artwork before restoring turtle zero",
+        name => {
+            const activity = makeActivity();
+            const block = makeBlock({ name });
+            block.value = null;
+            block.resumePendingArtwork = jest.fn();
+            activity.blocks.blockList.blk1 = block;
+            activity.blocks.trashStacks = ["blk1"];
+            const turtle = { inTrash: true, container: { visible: false } };
+            activity.turtles.getTurtle.mockImplementation(id => {
+                if (id !== 0) throw new Error("missing turtle");
+                return turtle;
+            });
+            new TrashController(activity).restoreTrashById("blk1");
+            expect(activity.turtles.getTurtle).not.toHaveBeenCalled();
+            block.value = 0;
+            block.afterArtworkRestore();
+            expect(turtle.inTrash).toBe(false);
+            expect(turtle.container.visible).toBe(true);
+        }
+    );
 
     test("restores the primary and companion turtle for a trashed start block", () => {
         const activity = makeActivity();
@@ -399,7 +427,7 @@ describe("TrashController.restoreTrashById", () => {
 });
 
 // ---------------------------------------------------------------------------
-// renderTrashView() — renders the trash panel
+// renderTrashView() â€” renders the trash panel
 // ---------------------------------------------------------------------------
 
 describe("TrashController.renderTrashView", () => {
@@ -536,7 +564,7 @@ describe("TrashController click-outside handling", () => {
 });
 
 // ---------------------------------------------------------------------------
-// setupTrashController() — wiring onto the activity object
+// setupTrashController() â€” wiring onto the activity object
 // ---------------------------------------------------------------------------
 
 describe("TrashController construction", () => {

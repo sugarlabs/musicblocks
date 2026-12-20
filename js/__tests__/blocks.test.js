@@ -2997,6 +2997,25 @@ describe("Blocks Foundation", () => {
             });
 
             it.each([
+                ["findUniqueActionName", "action"],
+                ["findUniqueCustomName", "pitch"],
+                ["findUniqueTemperamentName", "temperament1"]
+            ])("%s ignores abandoned and missing parents but checks live names", (method, name) => {
+                const abandoned = { abandoned: true };
+                blocks.blockList = [
+                    { name: "text", value: "song", connections: [99], _loadAttempt: abandoned },
+                    { name: "text", value: "song", connections: [2] },
+                    { name, _loadAttempt: abandoned },
+                    { name: "text", value: "song", connections: [88] },
+                    { name: "text", value: "song", connections: [5], _loadAttempt: abandoned },
+                    { name }
+                ];
+                expect(blocks[method]("song")).toBe("song");
+                blocks.blockList.push({ name: "text", value: "song", connections: [5] });
+                expect(blocks[method]("song")).toBe("song1");
+            });
+
+            it.each([
                 ["updateBlockPositions", b => b.updateBlockPositions()],
                 ["bringToTop", b => b.bringToTop()],
                 ["checkBounds", b => b.checkBounds()],

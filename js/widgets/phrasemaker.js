@@ -1388,11 +1388,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -1728,11 +1728,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -1996,11 +1996,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -2361,11 +2361,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -4194,11 +4194,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             250,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );

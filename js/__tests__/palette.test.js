@@ -537,7 +537,7 @@ describe("Palettes Class", () => {
 
             expect(pos.y).toBe(
                 (palettes.top + palettes.cellSize * 0.95 + mockActivity.toolbarHeight) *
-                    mockActivity.turtleBlocksScale
+                    mockActivity.getStageScale()
             );
         });
     });

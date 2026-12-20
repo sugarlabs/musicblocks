@@ -142,6 +142,50 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             expect(activity.storage.SESSION_TIMESTAMPSong).toBe("42");
         });
 
+        it.each(["idb", "local", "failed"])(
+            "keeps the newest successful hash after a later %s save",
+            async mode => {
+                let finish;
+                const git = { restoreGeneration: 1, onSaveLocally: jest.fn() };
+                const activity = {
+                    gitDropdownUI: git,
+                    storage: { currentProject: "Song" },
+                    __saveLocally: () => false,
+                    prepareExport: () => "A",
+                    sessionStorageManager: {
+                        saveSession: jest.fn().mockImplementationOnce(
+                            () =>
+                                new Promise(resolve => {
+                                    finish = resolve;
+                                })
+                        )
+                    }
+                };
+                const first = saveSessionAsync.call(activity);
+                activity.prepareExport = () => "B";
+                if (mode === "local") {
+                    activity.__saveLocally = () => {
+                        git.onSaveLocally(undefined, "B");
+                        return true;
+                    };
+                }
+                if (mode === "failed")
+                    activity.sessionStorageManager.saveSession.mockRejectedValueOnce(
+                        new Error("quota")
+                    );
+                const second = saveSessionAsync.call(activity);
+                if (mode === "failed") await expect(second).rejects.toThrow("quota");
+                else await second;
+                finish();
+                await first;
+                expect(git.onSaveLocally).toHaveBeenCalledTimes(1);
+                expect(git.onSaveLocally).toHaveBeenCalledWith(
+                    undefined,
+                    mode === "failed" ? "A" : "B"
+                );
+            }
+        );
+
         it.each(["same", "switched", "restored", "failed", "planet"])(
             "acknowledges an IndexedDB-only snapshot after persistence (%s)",
             async mode => {

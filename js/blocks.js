@@ -160,6 +160,9 @@ class Blocks {
                 },
                 blocksContainer: deps.blocksContainer,
                 canvas: deps.canvas,
+                get turtleBlocksScale() {
+                    return deps.turtleBlocksScale;
+                },
                 refreshCanvas: () => deps.refreshCanvas(),
                 errorMsg: (msg, blk) => deps.errorMsg(msg, blk),
                 setSelectionMode: selection => deps.setSelectionMode(selection),
@@ -188,6 +191,9 @@ class Blocks {
                 },
                 blocksContainer: activity.blocksContainer,
                 canvas: activity.canvas,
+                get turtleBlocksScale() {
+                    return activity.turtleBlocksScale;
+                },
                 refreshCanvas: () => activity.refreshCanvas(),
                 errorMsg: (msg, blk) => activity.errorMsg(msg, blk),
                 setSelectionMode: selection => activity.setSelectionMode(selection),
@@ -4023,12 +4029,14 @@ class Blocks {
             // Use Set for O(1) lookup instead of Array.includes() O(n)
             const actionNames = new Set();
             for (const block of this.blockList) {
-                if (block && (block.name === "text" || block.name === "string") && !block.trash) {
-                    const c = block.connections[0];
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
+                if (block.name === "text" || block.name === "string") {
+                    const c = block.connections?.[0];
+                    const parent = this.blockList[c];
                     if (
-                        c !== null &&
-                        this.blockList[c].name === "action" &&
-                        !this.blockList[c].trash
+                        parent?.name === "action" &&
+                        !parent.trash &&
+                        !parent._loadAttempt?.abandoned
                     ) {
                         if (actionBlk !== c) {
                             actionNames.add(block.value);
@@ -4057,12 +4065,14 @@ class Blocks {
             // Use Set for O(1) lookup instead of Array.includes() O(n)
             const noteNames = new Set();
             for (const block of this.blockList) {
-                if (block && block.name === "text" && !block.trash) {
-                    const c = block.connections[0];
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
+                if (block.name === "text") {
+                    const c = block.connections?.[0];
+                    const parent = this.blockList[c];
                     if (
-                        c !== null &&
-                        this.blockList[c].name === "pitch" &&
-                        !this.blockList[c].trash
+                        parent?.name === "pitch" &&
+                        !parent.trash &&
+                        !parent._loadAttempt?.abandoned
                     ) {
                         noteNames.add(block.value);
                     }
@@ -4088,12 +4098,14 @@ class Blocks {
             // Use Set for O(1) lookup instead of Array.includes() O(n)
             const temperamentNames = new Set();
             for (const block of this.blockList) {
-                if (block && block.name === "text" && !block.trash) {
-                    const c = block.connections[0];
+                if (!block || block.trash || block._loadAttempt?.abandoned) continue;
+                if (block.name === "text") {
+                    const c = block.connections?.[0];
+                    const parent = this.blockList[c];
                     if (
-                        c !== null &&
-                        this.blockList[c].name === "temperament1" &&
-                        !this.blockList[c].trash
+                        parent?.name === "temperament1" &&
+                        !parent.trash &&
+                        !parent._loadAttempt?.abandoned
                     ) {
                         temperamentNames.add(block.value);
                     }
@@ -8128,8 +8140,10 @@ class Blocks {
                         if (
                             blkData[2] < 0 ||
                             blkData[3] < 0 ||
-                            blkData[2] > this.activity.canvas.width ||
-                            blkData[3] > this.activity.canvas.height
+                            blkData[2] >
+                                this.activity.canvas.width / this.activity.turtleBlocksScale ||
+                            blkData[3] >
+                                this.activity.canvas.height / this.activity.turtleBlocksScale
                         ) {
                             this.activity.setHomeContainers(true);
                         }
@@ -8635,7 +8649,13 @@ class Blocks {
 
                     // Re-cache if it was cached (though sendStackToTrash will uncache it anyway)
                     if (wasCached) {
-                        block.container.cache(0, 0, block.width, block.height);
+                        block.container.cache(
+                            0,
+                            0,
+                            block.width,
+                            block.height,
+                            this.activity.turtleBlocksScale || 1
+                        );
                     }
 
                     ctx.restore();

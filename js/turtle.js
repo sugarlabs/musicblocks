@@ -117,7 +117,13 @@ class Turtle {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
             },
             maxRetries: MAX_RETRIES,
             initialDelay: INITIAL_DELAY,
@@ -939,7 +945,13 @@ Turtle.TurtleView = class {
 
             this.container.uncache();
             const bounds = this.container.getBounds();
-            this.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            this.container.cache(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                this.activity.turtleBlocksScale
+            );
 
             // Recalculate the hit area as well
             const hitArea = new createjs.Shape();

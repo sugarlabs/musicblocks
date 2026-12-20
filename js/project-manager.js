@@ -686,14 +686,11 @@ class ProjectManager {
                 if (!belongsToThisLoad(payload)) return;
                 stopWatching();
                 pubsub.off("finishedLoading", __afterLoad);
+                that.keyboardEnableFlag = 1;
                 ErrorHandler.recoverable(payload?.error || new Error("loadNewBlocks failed"), {
                     operation: "loadSessionData"
                 });
-                that.errorMsg(
-                    _(
-                        "This project did not finish loading. Restore another version or open a saved project before saving."
-                    )
-                );
+                that.errorMsg(_("Load failed. Restore another version or reopen the file."));
             };
             const onFailed = payload => {
                 if (!belongsToThisLoad(payload)) return;
@@ -1310,7 +1307,11 @@ class ProjectManager {
             p = activity.storage.currentProject;
             activity.storage["SESSION" + p] = data;
             activity.storage["SESSION_TIMESTAMP" + p] = Date.now().toString();
-            if (!activity.planet) activity.gitDropdownUI?.onSaveLocally?.(undefined, data);
+            if (!activity.planet) {
+                activity._sessionSaveId = (activity._sessionSaveId || 0) + 1;
+                activity._savedSessionId = activity._sessionSaveId;
+                activity.gitDropdownUI?.onSaveLocally?.(undefined, data);
+            }
         } catch (e) {
             // If it hits QuotaExceededError, it fails gracefully because saveSessionAsync
             // (IndexedDB) handles large payloads.
@@ -1327,7 +1328,7 @@ class ProjectManager {
             activity.turtles,
             320,
             240,
-            320 / activity.canvas.width
+            (320 * activity.turtleBlocksScale) / activity.canvas.width
         );
 
         img.onload = () => {
@@ -1470,6 +1471,55 @@ class ProjectManager {
         const getProjectName = file => {
             const extensionIndex = file.name.lastIndexOf(".");
             return extensionIndex === -1 ? file.name : file.name.slice(0, extensionIndex);
+        };
+
+        const importMusicXML = async result => {
+            let token;
+            let parsing = true;
+            let settled = false;
+            const pending = [];
+            const finish = error => {
+                if (settled) return;
+                settled = true;
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+                pubsub.off("loadFinalizationFailed", onFailed);
+                if (error) {
+                    ErrorHandler.capture(error, { operation: "mxmlImport" });
+                    that.errorMsg(
+                        _("Cannot load project from the file. Please check the file type.")
+                    );
+                }
+                finishLoading();
+            };
+            const receive = (payload, error) => {
+                if (parsing) {
+                    pending.push({ payload, error });
+                } else if (!payload || payload.token === token) {
+                    finish(error);
+                }
+            };
+            const onFinished = payload => receive(payload);
+            const onFailed = payload =>
+                receive(payload, payload?.error || new Error("loadNewBlocks failed"));
+            try {
+                const xml = _isArrayBuffer(result) ? await extractMXMLFromMXL(result) : result;
+                // A small score can finish inside parseMXML before it returns its load token.
+                pubsub.on("finishedLoading", onFinished);
+                pubsub.on("loadFailed", onFailed);
+                pubsub.on("loadFinalizationFailed", onFailed);
+                token = await that.parseMXML(xml);
+                parsing = false;
+                if (token === null) {
+                    // The parser already reported the error and did not start a load.
+                    finish();
+                    return;
+                }
+                for (const { payload, error } of pending) receive(payload, error);
+                pending.length = 0;
+            } catch (error) {
+                finish(error);
+            }
         };
 
         const readMXMLFile = (file, reader) => {
@@ -1792,77 +1842,7 @@ class ProjectManager {
                     document.body.style.cursor = "wait";
                     that.doLoadAnimation();
 
-                    // loadNewBlocks() (js/blocks.js) processes blocks in
-                    // chunks across setTimeout(0) boundaries and reports
-                    // completion asynchronously via the "finishedLoading"/
-                    // "loadFailed" pubsub events (tagged with the token it
-                    // returns), rather than returning only once every block
-                    // is in place. parseMXML's own promise resolving is not
-                    // enough to know the import is actually finished.
-                    // Listeners are registered before parseMXML runs so a
-                    // load that happens to finish synchronously (small
-                    // scores) is still observed.
-                    let loadToken = null;
-                    let settled = false;
-                    const belongsToThisLoad = payload =>
-                        loadToken === null || !payload || payload.token === loadToken;
-                    const stopWatching = () => {
-                        pubsub.off("finishedLoading", onFinished);
-                        pubsub.off("loadFailed", onFailed);
-                        pubsub.off("loadFinalizationFailed", onFailed);
-                    };
-                    const onFinished = payload => {
-                        if (settled || !belongsToThisLoad(payload)) return;
-                        settled = true;
-                        stopWatching();
-                        finishLoading();
-                    };
-                    const onFailed = payload => {
-                        if (settled || !belongsToThisLoad(payload)) return;
-                        settled = true;
-                        stopWatching();
-                        const error =
-                            (payload && payload.error) || new Error("loadNewBlocks failed");
-                        ErrorHandler.capture(error, { operation: "mxmlImport" });
-                        that.errorMsg(
-                            _("Cannot load project from the file. Please check the file type.")
-                        );
-                        finishLoading();
-                    };
-
-                    pubsub.on("finishedLoading", onFinished);
-                    pubsub.on("loadFailed", onFailed);
-                    pubsub.on("loadFinalizationFailed", onFailed);
-
-                    try {
-                        const result =
-                            (event && event.target && event.target.result) || mxmlReader.result;
-                        const mxmlData = _isArrayBuffer(result)
-                            ? await extractMXMLFromMXL(result)
-                            : result;
-
-                        loadToken = await that.parseMXML(mxmlData);
-
-                        // A null token means parseMXML never reached
-                        // loadNewBlocks() (malformed XML, no part found) --
-                        // it already reported that via its own errorMsg
-                        // call, so no pubsub event is coming for it.
-                        if (loadToken === null && !settled) {
-                            settled = true;
-                            stopWatching();
-                            finishLoading();
-                        }
-                    } catch (e) {
-                        if (!settled) {
-                            settled = true;
-                            stopWatching();
-                            ErrorHandler.capture(e, { operation: "mxmlImport" });
-                            that.errorMsg(
-                                _("Cannot load project from the file. Please check the file type.")
-                            );
-                            finishLoading();
-                        }
-                    }
+                    await importMusicXML(event?.target?.result ?? mxmlReader.result);
                 };
 
                 const file = that.fileChooser.files[0];
@@ -1981,65 +1961,7 @@ class ProjectManager {
                 that.loading = true;
                 document.body.style.cursor = "wait";
 
-                // See the matching comment on the file-chooser's mxmlReader
-                // handler above: loadNewBlocks() finishes asynchronously, so
-                // completion is tracked via the "finishedLoading"/
-                // "loadFailed" pubsub events rather than parseMXML's own
-                // promise resolving.
-                let loadToken = null;
-                let settled = false;
-                const belongsToThisLoad = payload =>
-                    loadToken === null || !payload || payload.token === loadToken;
-                const stopWatching = () => {
-                    pubsub.off("finishedLoading", onFinished);
-                    pubsub.off("loadFailed", onFailed);
-                    pubsub.off("loadFinalizationFailed", onFailed);
-                };
-                const onFinished = payload => {
-                    if (settled || !belongsToThisLoad(payload)) return;
-                    settled = true;
-                    stopWatching();
-                    finishLoading();
-                };
-                const onFailed = payload => {
-                    if (settled || !belongsToThisLoad(payload)) return;
-                    settled = true;
-                    stopWatching();
-                    const error = (payload && payload.error) || new Error("loadNewBlocks failed");
-                    ErrorHandler.capture(error, { operation: "mxmlImport" });
-                    that.errorMsg(
-                        _("Cannot load project from the file. Please check the file type.")
-                    );
-                    finishLoading();
-                };
-
-                pubsub.on("finishedLoading", onFinished);
-                pubsub.on("loadFailed", onFailed);
-                pubsub.on("loadFinalizationFailed", onFailed);
-
-                try {
-                    const mxmlData = _isArrayBuffer(event.target.result)
-                        ? await extractMXMLFromMXL(event.target.result)
-                        : event.target.result;
-
-                    loadToken = await that.parseMXML(mxmlData);
-
-                    if (loadToken === null && !settled) {
-                        settled = true;
-                        stopWatching();
-                        finishLoading();
-                    }
-                } catch (e) {
-                    if (!settled) {
-                        settled = true;
-                        stopWatching();
-                        ErrorHandler.capture(e, { operation: "mxmlImport" });
-                        that.errorMsg(
-                            _("Cannot load project from the file. Please check the file type.")
-                        );
-                        finishLoading();
-                    }
-                }
+                await importMusicXML(event.target.result);
             };
 
             if (files[0] !== undefined) {

@@ -2268,12 +2268,7 @@ class GitDropdownUI {
         const blocks = this.activity.blocks;
         const loading = blocks?.isLoading?.();
         if (!loading && blocks?.hasAbandonedBlocks?.()) {
-            this._showToast(
-                _(
-                    "This project did not finish loading. Restore another version or open a saved project before saving."
-                ),
-                "error"
-            );
+            this._showToast(_("Load failed. Restore another version or reopen the file."), "error");
             return null;
         }
         if (loading) {
