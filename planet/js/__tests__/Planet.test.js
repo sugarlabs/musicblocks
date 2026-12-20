@@ -87,22 +87,46 @@ describe("Planet", () => {
             expect(console.warn).toHaveBeenCalledWith("Local Planet unavailable");
         });
 
-        it("should update LocalPlanet and set oldCurrentProjectID if LocalPlanet exists", () => {
+        it("should update LocalPlanet and set oldCurrentProjectID if LocalPlanet exists", async () => {
             const mockLocalPlanet = {
                 setCurrentProjectImage: jest.fn(),
                 updateProjects: jest.fn()
             };
             const mockProjectStorage = {
-                getCurrentProjectID: jest.fn().mockReturnValue("project-123")
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123"),
+                sync: jest.fn().mockResolvedValue()
             };
             planet.LocalPlanet = mockLocalPlanet;
             planet.ProjectStorage = mockProjectStorage;
 
             planet.open("test-image");
+            await Promise.resolve();
 
             expect(mockLocalPlanet.setCurrentProjectImage).toHaveBeenCalledWith("test-image");
+            expect(mockProjectStorage.sync).toHaveBeenCalled();
             expect(mockLocalPlanet.updateProjects).toHaveBeenCalled();
             expect(planet.oldCurrentProjectID).toBe("project-123");
+        });
+
+        it("should list the projects only after reading what other tabs saved", async () => {
+            let finishSync;
+            const mockLocalPlanet = {
+                setCurrentProjectImage: jest.fn(),
+                updateProjects: jest.fn()
+            };
+            planet.LocalPlanet = mockLocalPlanet;
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn(),
+                sync: jest.fn(() => new Promise(resolve => (finishSync = resolve)))
+            };
+
+            planet.open("test-image");
+            await Promise.resolve();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+
+            finishSync();
+            await Promise.resolve();
+            expect(mockLocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
         });
     });
 
