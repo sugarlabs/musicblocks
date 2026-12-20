@@ -175,6 +175,18 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         // and D♭♭), which the name tables write as two signs. The 12-EDO enharmonic
         // turned C♯♯ into D.
         pitch = pitch.replace(DOUBLESHARP, SHARP + SHARP).replace(DOUBLEFLAT, FLAT + FLAT);
+        // 19 EDO has no name for it, so take the name two steps from the letter (C♯♯ is D♭).
+        const names =
+            getTemperament(temperament)?.noteLabels ??
+            generateNoteNames(getCurrentEDO(temperament));
+        const letter = names.indexOf(pitch[0]);
+        const doubled = [SHARP + SHARP, FLAT + FLAT].includes(pitch.slice(1));
+        if (doubled && letter !== -1 && !names.includes(pitch)) {
+            const position = letter + (pitch[1] === SHARP ? 2 : -2);
+            const octaveShift = Math.floor(position / names.length);
+            pitch = names[position - octaveShift * names.length];
+            octave = Number(octave) + octaveShift;
+        }
     } else if (pitch.includes(DOUBLESHARP)) {
         pitch = pitch.replace(DOUBLESHARP, "");
         if (pitch === "B") {
@@ -363,6 +375,9 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                 // The number Pitch Number plays this note at, so that the two agree: C4 is
                 // 0 with the default offset. _calculate_pitch_number counts C4 as 60, which
                 // made it 21 here.
+                if (!/^[A-G]/.test(pitch)) {
+                    return INVALIDPITCH;
+                }
                 if (table) {
                     return (
                         (Number(octave) - table.startOctave) * table.steps +

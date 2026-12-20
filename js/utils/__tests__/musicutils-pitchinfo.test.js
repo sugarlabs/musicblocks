@@ -323,6 +323,29 @@ describe("musicutils-pitchinfo", () => {
             ).toBe(2);
         });
 
+        it.each([
+            ["equal19", "C𝄪4", 2],
+            ["equal19", "D𝄫4", 1],
+            ["equal19", "B𝄪4", 0],
+            ["equal19", "C𝄫4", 17],
+            ["1/4 comma meantone", "C𝄪4", 2]
+        ])(
+            "takes a double accidental as two steps where it has no name: %s %s",
+            (t, note, step) => {
+                expect(converter(t, "pitch class", note)).toBe(step);
+            }
+        );
+
+        it("moves the octave with a double accidental that crosses C in 19 EDO", () => {
+            const c4 = converter("equal19", "pitch number", "C4");
+            expect(converter("equal19", "pitch number", "B𝄪4") - c4).toBe(19);
+            expect(converter("equal19", "pitch number", "C𝄫4") - c4).toBe(-2);
+        });
+
+        it("has no pitch number for text that isn't a note", () => {
+            expect(converter("equal", "pitch number", "H4")).toBe(INVALIDPITCH);
+        });
+
         it("counts along the note table of quarter-comma meantone", () => {
             // C C♯ D♭ D D♯ E♭ E ...: E is the sixth note above C, an octave up is 21 more.
             expect(converter("1/4 comma meantone", "pitch number", "E4")).toBe(6);
