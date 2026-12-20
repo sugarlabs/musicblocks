@@ -896,7 +896,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             }));
             const drops = [];
             for (let i = 1; i < played.length; i++) {
-                if (played[i].number <= played[i - 1].number) {
+                if (!Number.isFinite(played[i].number) || played[i].number <= played[i - 1].number) {
                     drops.push(`${degrees[i]}: ${played[i - 1].name} -> ${played[i].name}`);
                 }
             }
