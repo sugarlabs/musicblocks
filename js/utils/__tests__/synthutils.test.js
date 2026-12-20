@@ -935,6 +935,16 @@ describe("Utility Functions (logic-only)", () => {
             expect(Synth._stopEpoch).toBe(stopEpoch + 1);
         });
 
+        test("should advance only the Stop epoch when pending starts are cancelled", () => {
+            const stopEpoch = Synth._stopEpoch;
+            const instrumentEpoch = Synth._instrumentEpoch;
+
+            Synth.cancelPendingStarts();
+
+            expect(Synth._stopEpoch).toBe(stopEpoch + 1);
+            expect(Synth._instrumentEpoch).toBe(instrumentEpoch);
+        });
+
         test("should still create the synth from the raw sample when decoding fails", async () => {
             const sourceName = "undecodableVoice";
             const data = "data:audio/ogg;base64,QmFk";

@@ -3587,6 +3587,17 @@ function Synth() {
     };
 
     /**
+     * Cancels starts that are waiting for a sample to load, such as the keyboard metronome.
+     * Project Stop calls this even when its cleanup has already run and has nothing to dispose.
+     * @function
+     * @memberof Synth
+     * @returns {void}
+     */
+    this.cancelPendingStarts = () => {
+        this._stopEpoch++;
+    };
+
+    /**
      * Disposes all Tone.js instruments, filters, and effects for every turtle
      * to free audio memory (decoded AudioBuffers, Web Audio nodes, etc.).
      * Instruments will be re-created by prepSynths() on the next run.
@@ -3596,7 +3607,7 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
-        this._stopEpoch++;
+        this.cancelPendingStarts();
         this._requestedVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
