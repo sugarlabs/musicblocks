@@ -7298,6 +7298,148 @@ describe("Blocks Foundation", () => {
         });
     });
 
+    describe("_extractBlock with a block that has a single connection", () => {
+        let blocks;
+
+        const makeBlock = (name, connections, dockTypes) => ({
+            name,
+            connections,
+            docks: (dockTypes || connections.map(() => "in")).map(type => [0, 0, type]),
+            hasValueDrivenLabel: () => false
+        });
+
+        beforeEach(() => {
+            blocks = new Blocks({});
+            blocks.findNestedClampBlocks = jest.fn();
+            blocks.moveStackRelative = jest.fn();
+            blocks.blockMoved = jest.fn();
+            blocks.adjustDocks = jest.fn();
+        });
+
+        it("detaches a reporter from its parent without linking the parent to itself", async () => {
+            // plus (0) has [parent, left arg, right arg]; the "x" reporter (1) sits in the left slot.
+            blocks.blockList = [makeBlock("plus", [null, 1, null]), makeBlock("x", [0])];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null]);
+        });
+
+        it("keeps the parent's own parent link when extracting a reporter", async () => {
+            // start (0) -> setxy (1); the "x" reporter (2) sits in setxy's first argument slot.
+            blocks.blockList = [
+                makeBlock("start", [null, 1]),
+                makeBlock("setxy", [0, 2, null, null]),
+                makeBlock("x", [1])
+            ];
+
+            await blocks._extractBlock(2, false);
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+        });
+
+        it("clears the slot of a multi-argument reporter whose last argument is filled", async () => {
+            // setxy (0) holds plus (1) in its first slot. plus has two arguments (2 and 3).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("plus", [0, 2, 3], ["numberout", "numberin", "numberin"]),
+                makeBlock("number", [1], ["numberout"]),
+                makeBlock("number", [1], ["numberout"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2, 3]);
+        });
+
+        it("extract() detaches the active reporter and adjusts docks like the real UI path", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("setxy", [0, 2, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("x", [1], ["numberout"])
+            ];
+            blocks.insideExpandableBlock = jest.fn().mockReturnValue(null);
+            blocks.activeBlock = 2;
+
+            blocks.extract();
+            await Promise.resolve();
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+        });
+
+        it("keeps the enclosed flow of a notecounter reporter inside it", async () => {
+            // setxy (0) holds notecounter (1) in its first slot. notecounter encloses a note (2).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("notecounter", [0, 2], ["numberout", "in"]),
+                makeBlock("note", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2]);
+            expect(blocks.blockList[2].connections).toEqual([1, null]);
+        });
+
+        it("splices a Space block out of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("forward", [null, null, 1], ["out", "numberin", "in"]),
+                makeBlock("vspace", [0, 2], ["vspaceout", "vspacein"]),
+                makeBlock("right", [1, null, null], ["out", "numberin", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("splices a Case block out of a Switch", async () => {
+            blocks.blockList = [
+                makeBlock("switch", [null, null, 1], ["out", "anyin", "in"]),
+                makeBlock("case", [0, null, 2, 2], ["caseout", "anyin", "in", "casein"]),
+                makeBlock("default", [1, null, null], ["caseout", "in", "casein"])
+            ];
+            blocks.blockList[1].connections = [0, null, null, 2];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("leaves an unattached reporter unchanged", async () => {
+            blocks.blockList = [makeBlock("x", [null], ["numberout"])];
+
+            await blocks._extractBlock(0, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null]);
+        });
+
+        it("still splices a flow block out of the middle of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("forward", [0, 2], ["out", "in"]),
+                makeBlock("right", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null]);
+        });
+    });
+
     describe("updateBlockText error handling", () => {
         let blocks;
         let originalTranslate;
