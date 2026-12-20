@@ -1202,11 +1202,18 @@ class Logo {
     static dispatchClampSignals(signals, stage) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
+        const finishedWraps = new Set();
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
             if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
                 if (finishedDuplicate) break;
                 finishedDuplicate = true;
+            }
+            if (typeof signal === "string" && signal.startsWith("_wrap_")) {
+                // Ignore the activation ID so each visit exits one call per Wrap block.
+                const clamp = signal.slice(0, signal.lastIndexOf("_"));
+                if (finishedWraps.has(clamp)) break;
+                finishedWraps.add(clamp);
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
