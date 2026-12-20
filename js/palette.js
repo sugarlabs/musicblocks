@@ -1185,10 +1185,15 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        // A macro is a non-empty block list whose first block has a connections
-        // array; reject anything else (undefined, null, 0, [[]], [[0]], ...) so
-        // the caller never loads invalid data.
-        if (!Array.isArray(obj) || !Array.isArray(obj[0]) || !Array.isArray(obj[0][4])) {
+        // A macro is a non-empty block list in which every row is a block
+        // array with a connections array (index 4). Reject anything else
+        // (undefined, null rows, 0, [[]], [[0]], ...) before touching the
+        // coordinates, so the caller never loads invalid data.
+        if (
+            !Array.isArray(obj) ||
+            obj.length === 0 ||
+            !obj.every(row => Array.isArray(row) && Array.isArray(row[4]))
+        ) {
             return null;
         }
 

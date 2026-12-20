@@ -579,6 +579,33 @@ describe("Palettes Class", () => {
             expect(palettes.getPluginMacroExpansion("noBlock", 0, 0)).toBeNull();
             expect(palettes.getPluginMacroExpansion("noConns", 0, 0)).toBeNull();
         });
+
+        test("returns null when any later row is invalid, without moving the first block", () => {
+            const valid = [0, "block", 5, 6, [null]];
+            palettes.pluginMacros = {
+                nullRow: [valid, null],
+                noConnsRow: [valid, [1, "block", 0, 0]],
+                badConnsRow: [valid, [1, "block", 0, 0, "x"]],
+                numRow: [valid, 7]
+            };
+
+            for (const name of Object.keys(palettes.pluginMacros)) {
+                expect(palettes.getPluginMacroExpansion(name, 100, 200)).toBeNull();
+            }
+            expect(valid[2]).toBe(5);
+            expect(valid[3]).toBe(6);
+        });
+
+        test("accepts a multi-row macro when every row has connections", () => {
+            palettes.pluginMacros = {
+                ok: [
+                    [0, "a", 0, 0, [null, 1]],
+                    [1, "b", 0, 0, [0, null]]
+                ]
+            };
+
+            expect(palettes.getPluginMacroExpansion("ok", 10, 20)).toHaveLength(2);
+        });
     });
 
     describe("countProtoBlocks method", () => {
