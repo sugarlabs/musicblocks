@@ -3258,6 +3258,8 @@ input.timbreName {
     text-overflow: ellipsis;
     cursor: pointer;
     visibility: hidden;
+    /* Above a focused widget window (10000, see widgetWindows.js). */
+    z-index: 10001;
 }
 
 .popupMsg a {
@@ -3281,7 +3283,6 @@ table {
 
 #printText {
     border: 2px solid rgb(150, 150, 150);
-    z-index: 100;
     width: auto;
     word-wrap: break-word;
     overflow: auto;
