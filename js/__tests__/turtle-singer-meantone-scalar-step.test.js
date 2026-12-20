@@ -102,6 +102,7 @@ describe("scalar interval measure in meantone", () => {
             });
             expect(measure("C major", temperament, ["E", 4], ["C", 4])).toBe(-2);
             expect(measure("C major", temperament, ["G", 4], ["D", 5])).toBe(4);
+            expect(measure("C major", temperament, ["C", 4], ["B", 3])).toBe(-1);
         }
     );
 
@@ -118,6 +119,25 @@ describe("scalar interval measure in meantone", () => {
             }
         }
     );
+
+    test("measures a custom temperament that starts on A4", () => {
+        const names = ["A", "B♭", "B", "C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭"];
+        const { ratios } = getTemperament("just intonation");
+        const custom = { pitchNumber: 12, isEDO: false };
+        names.forEach((name, i) => (custom[i] = [ratios[i], name, i < 3 ? 4 : 5]));
+        addTemperamentToDictionary("custom on A4", custom);
+        try {
+            for (const origin of [
+                ["C", 4],
+                ["A", 4]
+            ]) {
+                expect(measure("C major", "custom on A4", ["A", 4], ["D", 5], origin)).toBe(3);
+                expect(measure("C major", "custom on A4", ["C", 4], ["A", 3], origin)).toBe(-2);
+            }
+        } finally {
+            deleteTemperamentFromList("custom on A4");
+        }
+    });
 
     test("stops at a step that doesn't move instead of counting to the limit", () => {
         const stuck = jest
