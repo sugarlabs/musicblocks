@@ -893,6 +893,26 @@ describe("transcribeMidi", () => {
             }
         );
 
+        it("does not spend the note limit on repeated equal-BPM events", async () => {
+            const blocks = await importFile(
+                [],
+                [
+                    { ticks: 0, durationTicks: 3840 },
+                    { midi: 64, ticks: 3840, durationTicks: 480 }
+                ],
+                {
+                    tempos: [0, 960, 1920, 2880].map(ticks => ({ ticks, bpm: 120 })),
+                    limit: "2"
+                }
+            );
+            expect(readPlayback(blocks).map(({ start, end }) => [start, end])).toEqual([
+                [0, 4],
+                [4, 4.5]
+            ]);
+            expect(activity.textMsg).not.toHaveBeenCalled();
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
+        });
+
         it("preserves long fragments and the following attack across a tempo change", async () => {
             const blocks = await importFile(
                 [],

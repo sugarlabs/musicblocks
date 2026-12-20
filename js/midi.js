@@ -574,10 +574,11 @@ class MidiTranscriber {
         if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
             return [{ start: 0, bpm: this.currentMidiTempoBpm }];
         }
-        return this.tempoTimeline.map(entry => ({
+        const segments = this.tempoTimeline.map(entry => ({
             start: Math.round(entry.normSeconds * this.timePrecision) / this.timePrecision,
             bpm: entry.normBpm
         }));
+        return segments.filter((segment, i) => i === 0 || segment.bpm !== segments[i - 1].bpm);
     }
 
     // Index into this.tempoSegments of the tempo in force at a given point in the file.
