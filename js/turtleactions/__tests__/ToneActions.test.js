@@ -680,6 +680,41 @@ describe("setupToneActions", () => {
                     30
                 );
             });
+
+            it("rebases a later clamp's index when an earlier clamp exits first", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 41);
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 42);
+                Singer.ToneActions.setTimbre("piano", 0, 43);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 12.5]);
+                expect(targetTurtle.singer.volumeClamps[0].synthIndices[synthName]).toBe(1);
+                expect(targetTurtle.singer.volumeClamps[1].synthIndices[synthName]).toBe(2);
+
+                // Simulate setSynthVolume("piano", 80) pushing onto the stack inside both clamps.
+                targetTurtle.singer.synthVolume[synthName].push(80);
+
+                // Exit the outer clamp first so removeClampVolumeEntry must rebase the inner index.
+                listenerCallbacks["_articulation_0_41"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 12.5, 80]);
+                expect(targetTurtle.singer.volumeClamps).toHaveLength(1);
+                expect(targetTurtle.singer.volumeClamps[0].synthIndices[synthName]).toBe(1);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    80
+                );
+
+                // Exit the remaining clamp and confirm the explicit push is still preserved.
+                listenerCallbacks["_articulation_0_42"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    80
+                );
+            });
         });
     });
 
