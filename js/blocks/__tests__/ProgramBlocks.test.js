@@ -1673,53 +1673,70 @@ describe("ProgramBlocks", () => {
         });
 
         describe("in a language other than English", () => {
-            const spanish = {
-                note: "nota",
-                start: "comienzo",
-                silence: "silencio",
-                tempo: "pulso",
-                volume: "volumen",
-                instrument: "instrumento"
+            const german = {
+                note: "Note",
+                start: "Starten",
+                silence: "Stille",
+                tempo: "Geschwindigkeit",
+                volume: "Volumen",
+                instrument: "Instrument"
             };
             const created = [
-                ["note", "newnote"],
-                ["start", "start"],
-                ["silence", "rest2"],
-                ["tempo", "setbpm3"],
-                ["volume", "setsynthvolume"],
-                ["instrument", "settimbre"]
+                ["note", "newnote", ["sol"]],
+                ["start", "start", [1]],
+                ["silence", "rest2", [1]],
+                ["tempo", "setbpm3", [90]],
+                ["volume", "setsynthvolume", ["piano", 50]],
+                ["instrument", "settimbre", ["piano"]]
             ];
             let english;
 
             beforeEach(() => {
                 english = global._;
-                global._ = s => spanish[s] || s;
+                global._ = s => german[s] || s;
+                activity.blocks.protoBlockDict.start = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.protoBlockDict.tempo = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.palettes.getProtoNameAndPalette.mockImplementation(name => {
+                    if (name === "start") return ["start", "action", "start"];
+                    if (name === "tempo") return ["tempo", "widgets", "tempo"];
+                    return [null, null, null];
+                });
             });
 
             afterEach(() => {
                 global._ = english;
             });
 
-            test.each(created)("creates a '%s' block from its translated name", (key, proto) => {
-                setupArg(spanish[key]);
-                getBlock("makeblock").arg(logo, 0, 0, null);
-                expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
-                expect(activity.errorMsg).not.toHaveBeenCalled();
-            });
+            test.each(created)(
+                "creates a '%s' block from its translated name",
+                (key, proto, args) => {
+                    setupArg(german[key], args);
+                    getBlock("makeblock").arg(logo, 0, 0, null);
+                    expect(activity.errorMsg).not.toHaveBeenCalled();
+                    expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                    expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                    expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
+                }
+            );
 
-            test.each(created)("creates a '%s' block from its English name", (key, proto) => {
-                setupArg(key);
+            test.each(created)("creates a '%s' block from its English name", (key, proto, args) => {
+                setupArg(key, args);
                 getBlock("makeblock").arg(logo, 0, 0, null);
-                expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
                 expect(activity.errorMsg).not.toHaveBeenCalled();
+                expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
             });
 
             test("still reports a name that is neither English nor translated", () => {
                 setupArg("nothing");
-                activity.blocks.palettes.getProtoNameAndPalette.mockReturnValue([null, null, null]);
                 const result = getBlock("makeblock").arg(logo, 0, 0, null);
                 expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
-                expect(activity.errorMsg).toHaveBeenCalled();
+                expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find block nothing", 0);
                 expect(result).toBe(0);
             });
         });
