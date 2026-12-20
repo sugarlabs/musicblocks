@@ -697,14 +697,20 @@ class SaveInterface {
             meter[1] > 0 &&
             (meter[1] & (meter[1] - 1)) === 0;
 
-        // Calls back with each note that is written and the second it starts at.
+        // Calls back with each note that is written and the second it starts at. Notes inside
+        // a Note come before it, one after another from the second it starts at.
         const forEachWrittenNote = (notes, callback) => {
-            let time = 0;
+            const played = []; // the seconds played so far at each depth
             notes.forEach(noteData => {
                 const duration = noteSeconds(noteData);
                 if (duration === null) return;
-                callback(noteData, time);
-                time += duration;
+                const depth = noteData.depth || 0;
+                played.length = depth + 1;
+                callback(
+                    noteData,
+                    played.reduce((sum, seconds) => sum + seconds, 0)
+                );
+                played[depth] = (played[depth] || 0) + duration;
             });
         };
 
@@ -801,11 +807,9 @@ class SaveInterface {
                 // Kept apart, so an instrument named like a drum gets its own track.
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
-                let globalTime = 0;
 
-                notes.forEach(noteData => {
+                forEachWrittenNote(notes, (noteData, globalTime) => {
                     const duration = noteSeconds(noteData);
-                    if (duration === null) return;
                     const instrument = noteData.instrument || "default";
 
                     const drums = Array.isArray(noteData.drum)
@@ -934,9 +938,7 @@ class SaveInterface {
                             }
                         });
                     }
-                    globalTime += duration;
                 });
-                globalTime = 0;
 
                 // The empty track still writes a program change: give it the one its first
                 // instrument part writes, or the drum channel's, so it changes no instrument.

@@ -1670,7 +1670,12 @@ class Logo {
             this._midiData[turtle] = [];
         }
         const drums = drum && drum.length > 0 ? [...drum] : null;
+        // A Tie plays its held note from the next one when their pitches differ, but the
+        // held note isn't inside it.
+        const { inNoteBlock, tie, tieCarryOver } = this.turtles.ithTurtle(turtle).singer;
+        const replayed = !tie && tieCarryOver > 0 ? 1 : 0;
         this._midiData[turtle].push({
+            depth: Math.max(inNoteBlock.length - 1 - replayed, 0),
             note,
             duration,
             bpm,
