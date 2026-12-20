@@ -1207,7 +1207,7 @@ describe("RhythmBlocks", () => {
                 block.flow([nonFinite, 1], logo, 0, 5, null);
 
                 expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 5);
-                expect(turtle.singer.delayedNotes).toContainEqual([5, 1 / 4]);
+                expect(turtle.singer.delayedNotes).toContainEqual([5, 1 / 4, 1]);
                 expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
                     1 / 4,
                     "newnote",
