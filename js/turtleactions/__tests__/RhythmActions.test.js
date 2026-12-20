@@ -364,6 +364,16 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.noteValue[1]).toBeCloseTo(0.125);
     });
 
+    it.each([
+        ["Dot", "doRhythmicDot", 1, 750],
+        ["Multiply note value", "multiplyNoteValue", 2, 1000]
+    ])("makes a Milliseconds note longer inside %s", (_name, action, factor, milliseconds) => {
+        Singer.RhythmActions[action](factor, 0, 1);
+        Singer.RhythmActions.playNote(500, "osctime", 0, 2);
+
+        expect(1 / targetTurtle.singer.noteValue[2]).toBeCloseTo(milliseconds);
+    });
+
     it("pushes to both neighbor beat arrays with correct values when nextBeat is valid", () => {
         targetTurtle.singer.inNeighbor = [1];
         targetTurtle.singer.neighborNoteValue = [0.25];
@@ -1360,15 +1370,15 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
     });
 
-    it("rejects a millisecond note whose scaled value overflows at a huge beatFactor", () => {
+    it("rejects a note whose scaled value overflows at a huge beatFactor", () => {
         activity.errorMsg = jest.fn();
 
         // A beatFactor the multiply guard accepts (below its cutoff) can
-        // still overflow a long millisecond note: 2000 * 1.5e305 is
+        // still overflow a 1/2000 note: 2000 * 1.5e305 is
         // Infinity, which would store a note value of 1 / Infinity === 0
         // and hand processNote a zero beat duration.
         targetTurtle.singer.beatFactor = 1.5e305;
-        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+        Singer.RhythmActions.playNote(2000, "note", 0, 1);
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
             "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
@@ -1380,7 +1390,7 @@ describe("setupRhythmActions", () => {
 
         // The same note at an ordinary beatFactor is stored finite.
         targetTurtle.singer.beatFactor = 1;
-        expect(Singer.RhythmActions.playNote(2000, "osctime", 0, 1)).toBe(true);
+        expect(Singer.RhythmActions.playNote(2000, "note", 0, 1)).toBe(true);
         expect(targetTurtle.singer.noteValue[1]).toBe(1 / 2000);
         expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
     });
@@ -1394,7 +1404,7 @@ describe("setupRhythmActions", () => {
         // position untouched.
         targetTurtle.singer.beatList = ["everybeat"];
         targetTurtle.singer.beatFactor = 1.5e305;
-        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+        Singer.RhythmActions.playNote(2000, "note", 0, 1);
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
             "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
@@ -1415,7 +1425,7 @@ describe("setupRhythmActions", () => {
         // when the note is handed to processNote gives Infinity, which
         // converts back to a zero beat duration.
         targetTurtle.singer.beatFactor = Number.MAX_VALUE / 2048;
-        Singer.RhythmActions.playNote(2048, "osctime", 0, 1);
+        Singer.RhythmActions.playNote(2048, "note", 0, 1);
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
             "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
