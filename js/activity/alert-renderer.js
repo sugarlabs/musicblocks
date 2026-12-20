@@ -354,7 +354,8 @@ class AlertRenderer {
         }
 
         const container = activity.errorMsgText.parent;
-        container.visible = true;
+        // keep the canvas box hidden so the same message is not shown twice.
+        container.visible = false;
         activity.errorMsgText.text = msg;
         this.positionMsgContainer(container, activity.errorMsgText);
         if (typeof container.uncache === "function") {

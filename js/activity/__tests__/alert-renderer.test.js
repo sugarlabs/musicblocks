@@ -399,6 +399,62 @@ describe("AlertRenderer creation and caching", () => {
         expect(container.scaleY).toBe(1);
     });
 
+    test("showErrorMsg scales the box when remaining height is below the minimum", () => {
+        activity.canvas.width = 1000;
+        activity.canvas.height = 150;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Missing argument.");
+
+        const container = activity.errorMsgText.parent;
+        const expectedScale = (150 - 130) / 42;
+        const renderedWidth = 1000 * container.msgBlock.scaleX * container.scaleX;
+
+        expect(container.hitArea.bounds.height).toBe(42);
+        expect(container.scaleX).toBeCloseTo(expectedScale);
+        expect(container.scaleY).toBeCloseTo(expectedScale);
+        expect(container.x + renderedWidth / 2).toBeCloseTo(activity.canvas.width / 2);
+        expect(container.y + container.hitArea.bounds.height * container.scaleY).toBeCloseTo(150);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
+    });
+
+    test("showErrorMsg collapses the box when no height remains", () => {
+        activity.canvas.width = 1000;
+        activity.canvas.height = 130;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Missing argument.");
+
+        const container = activity.errorMsgText.parent;
+
+        expect(container.hitArea.bounds.height).toBe(42);
+        expect(container.scaleX).toBe(0);
+        expect(container.scaleY).toBe(0);
+        expect(container.x).toBeCloseTo(activity.canvas.width / 2);
+        expect(container.y + container.hitArea.bounds.height * container.scaleY).toBe(130);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
+    });
+
     test("showErrorMsg wraps an oversized token on a very narrow canvas", () => {
         activity.canvas.width = 50;
         renderer.createMsgContainer(

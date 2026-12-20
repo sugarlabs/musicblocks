@@ -3347,6 +3347,7 @@ table {
 
 #errorText {
     position: fixed;
+    z-index: 100;
     left: 50%;
     right: auto;
     transform: translateX(-50%);
