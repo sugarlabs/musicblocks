@@ -1524,6 +1524,23 @@ describe("TemperamentUI module", () => {
             expect(mockTW.pitchNumber).toBe(57);
         });
 
+        test("a rejected 58th pitch restores the slider and label to the accepted pitch", () => {
+            mockTW.ratios = Array.from({ length: 57 }, (_, i) => 2 ** (i / 57));
+            mockTW.pitchNumber = 57;
+            mockTW.frequencies = mockTW.computeFrequencies(mockTW.ratios, 440, 57);
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(56);
+            const label = document.getElementById("frequencydiv");
+            const initial = slider.value;
+            slider.value = "875";
+            slider.dispatchEvent(new Event("input"));
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(slider.value).toBe(initial);
+            expect(label.textContent).toBe(mockTW.frequencies[56]);
+        });
+
         test("Arbitrary final interval allows the exact closing octave at the cap", () => {
             const original = selectFinalFrequency(57, 880);
             expect(mockTW.ratios).toEqual([...original, 2]);

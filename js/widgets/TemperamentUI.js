@@ -557,7 +557,7 @@ const TemperamentUI = {
                 slider.dataset.lowerRatio = String(ratios[i]);
                 slider.dataset.upperRatio = String(upperRatio);
                 slider.max = (upperRatio * frequency).toFixed(2);
-                slider.setAttribute("value", "30");
+                slider.value = slider.min;
                 centerNode.appendChild(slider);
                 noteInfo1.appendChild(centerNode);
 
@@ -613,7 +613,6 @@ const TemperamentUI = {
         const frequencyLabel = docById("frequencydiv");
         if (!slider || !frequencyLabel) return;
         const frequency = slider.value;
-        frequencyLabel.textContent = frequency;
         // Endpoints keep their exact ratios even when the displayed frequencies round together.
         let ratio = frequency / tw.frequencies[0];
         if (slider.dataset.upperRatio && Number(frequency) === Number(slider.max)) {
@@ -639,9 +638,12 @@ const TemperamentUI = {
         const pitchNumber = tw.tempRatios.length;
         if (tw.overDivisionCap(tw.activity, pitchNumber)) {
             tw.tempRatios = tw.tempRatios1.slice();
+            slider.value = slider.min;
+            frequencyLabel.textContent = slider.min;
             TemperamentUI.createInnerWheel(tw, tw.tempRatios, count);
             return;
         }
+        frequencyLabel.textContent = frequency;
         if (count < tw.tempRatios1.length || ratio === tw.powerBase) {
             tw.tempRatios.push(tw.powerBase);
         }
