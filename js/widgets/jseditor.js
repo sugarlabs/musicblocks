@@ -441,6 +441,9 @@ class JSEditor {
             };
 
             const hideTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                }
                 tooltip.style.opacity = "0";
                 hideTimer = setTimeout(() => {
                     tooltip.style.visibility = "hidden";

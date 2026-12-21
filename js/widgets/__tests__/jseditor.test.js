@@ -418,6 +418,15 @@ describe("JSEditor", () => {
                 helpBtn.dispatchEvent(new FocusEvent("blur"));
                 jest.advanceTimersByTime(250);
                 expect(tooltips[0].style.visibility).toBe("hidden");
+
+                // Overlapping mouseout + blur followed by hover keeps tooltip visible
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(100);
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(50);
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
             } finally {
                 jest.useRealTimers();
             }
