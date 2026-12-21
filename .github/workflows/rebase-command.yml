@@ -70,6 +70,8 @@ jobs:
 
                       // Write access is checked through the API rather than
                       // author_association, which hides private org membership.
+                      // "permission" is the base level: maintain shows as write,
+                      // and custom roles show the level they are built on.
                       let canWrite = false;
                       try {
                           const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -77,7 +79,7 @@ jobs:
                               repo,
                               username: commenter
                           });
-                          canWrite = ['admin', 'maintain', 'write'].includes(data.role_name);
+                          canWrite = ['admin', 'write'].includes(data.permission);
                       } catch (error) {
                           core.info(`Could not read the permission of ${commenter}: ${error.message}`);
                       }
@@ -86,6 +88,7 @@ jobs:
                           core.info(`${commenter} is neither the author nor a maintainer; ignoring.`);
                           return;
                       }
+                      core.setOutput('authorized', 'true');
 
                       try {
                           await github.rest.reactions.createForIssueComment({
@@ -254,7 +257,7 @@ jobs:
                               .slice(0, 10)
                               .map(name => name.replace(/[`\r\n]/g, ''));
                           try { git(['rebase', '--abort']); } catch {}
-                          finish('conflict', files.join('\n'));
+                          finish(files.length > 0 ? 'conflict' : 'rebasefailed', files.join('\n'));
                           return;
                       }
 
@@ -290,7 +293,7 @@ jobs:
                       finish('rebased', git(['rev-parse', '--short', 'HEAD']));
 
             - name: Report the result
-              if: always() && (steps.request.outputs.go == 'true' || steps.request.outputs.refusal != '')
+              if: always() && steps.request.outputs.authorized == 'true'
               uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
               env:
                   REFUSAL: ${{ steps.request.outputs.refusal }}
