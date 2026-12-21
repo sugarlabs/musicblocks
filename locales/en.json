@@ -1531,8 +1531,6 @@
   "The custom mode does not fit the new tuning, so it was reset.": "The custom mode does not fit the new tuning, so it was reset.",
   "Scalar transpositions are equal to Semitone transpositions for custom temperament.": "Scalar transpositions are equal to Semitone transpositions for custom temperament.",
   "beats per minute must be greater than %s": "beats per minute must be greater than %s",
-  "%1 beats per minute must be greater than %2": "%1 beats per minute must be greater than %2",
-  "maximum %1 beats per minute is %2": "maximum %1 beats per minute is %2",
   "maximum": "maximum",
   "beats per minute is %s": "beats per minute is %s",
   "Vibrato intensity must be between 1 and 100.": "Vibrato intensity must be between 1 and 100.",
