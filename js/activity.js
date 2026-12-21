@@ -2251,6 +2251,13 @@ class Activity {
                 this._changeBlockVisibility();
             }
 
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+                if (typeof this.hideSearchWidget === "function") {
+                    this.hideSearchWidget();
+                }
+            }
+
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);

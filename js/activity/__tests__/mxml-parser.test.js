@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 global.GCD = require("../../utils/utils-logic.js").GCD;
+global.convertFactor = require("../../utils/musicutils-rhythm.js").convertFactor;
 
 const { setupActivityMxmlParser } = require("../mxml-parser.js");
 
@@ -971,6 +972,228 @@ describe("Test 8: Title and meter extraction", () => {
         const meter = blocks.find(b => blockName(b) === "meter");
         const numBlock = blocks.find(b => b[0] === meter[4][1]);
         expect(numBlock[1][1].value).toBe(4);
+    });
+});
+
+describe("Test 8b: Pickup", () => {
+    const THREE_FOUR =
+        "<divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time>";
+    // One <measure> per string, the first one implicit and holding the attributes.
+    const pickupScore = (measures, attributes = THREE_FOUR) =>
+        '<score-partwise><part id="P1">' +
+        measures
+            .map((notes, index) =>
+                index === 0
+                    ? `<measure number="0" implicit="yes"><attributes>${attributes}</attributes>${notes}</measure>`
+                    : `<measure number="${index}">${notes}</measure>`
+            )
+            .join("") +
+        "</part></score-partwise>";
+    const quarters = (...steps) => steps.map(step => SIMPLE_NOTE(step, 4, "quarter")).join("");
+
+    // Each pickup block's [numerator, denominator].
+    const pickupsOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => blockName(block) === "pickup")
+            .map(pickup => {
+                const divide = byId.get(pickup[4][1]);
+                return [byId.get(divide[4][1])[1][1].value, byId.get(divide[4][2])[1][1].value];
+            });
+    };
+
+    // The blocks from the meter down to settimbre, following each one's next link.
+    const preambleOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const names = [];
+        let block = blocks.find(b => blockName(b) === "meter");
+        while (block !== undefined) {
+            if (blockName(block) !== "vspace") names.push(blockName(block));
+            if (blockName(block) === "settimbre") break;
+            block = byId.get(block[4].at(-1));
+        }
+        return names;
+    };
+
+    it("imports a short first measure as a pickup block", async () => {
+        const { blocks } = await parseAndCapture(
+            pickupScore([quarters("G"), quarters("C", "D", "E"), quarters("F", "G", "A")])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+        expect(noteValues(blocks)).toHaveLength(7);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("puts the pickup between the key and the tempo", async () => {
+        const tempo =
+            "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            '<per-minute>90</per-minute></metronome></direction-type><sound tempo="90"/></direction>';
+        const { blocks } = await parseAndCapture(
+            pickupScore([tempo + quarters("G"), quarters("C", "D", "E")])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "setbpm3", "settimbre"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("measures the pickup from its notes and gaps, not chord tones or grace notes", async () => {
+        const eighth = (step, extra = "") =>
+            `<note>${extra}<pitch><step>${step}</step><octave>4</octave></pitch>` +
+            "<duration>2</duration><type>eighth</type></note>";
+        const grace =
+            "<note><grace/><pitch><step>B</step><octave>3</octave></pitch><type>16th</type></note>";
+        const { blocks } = await parseAndCapture(
+            pickupScore(
+                [
+                    grace +
+                        eighth("C") +
+                        eighth("E", "<chord/>") +
+                        "<forward><duration>1</duration></forward>",
+                    quarters("C", "D", "E")
+                ],
+                "<divisions>4</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[3, 16]]);
+    });
+
+    it("leaves out the pickup when the first measure is full or is the only one", async () => {
+        const full = await parseAndCapture(
+            pickupScore([quarters("C", "D", "E"), quarters("F", "G", "A")])
+        );
+        const alone = await parseAndCapture(pickupScore([quarters("G")]));
+
+        expect(pickupsOf(full.blocks)).toEqual([]);
+        expect(preambleOf(full.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
+        expect(pickupsOf(alone.blocks)).toEqual([]);
+    });
+
+    it("leaves out the pickup when the first measure has no length", async () => {
+        const empty = await parseAndCapture(pickupScore(["", quarters("C", "D", "E")]));
+        const blankForward = await parseAndCapture(
+            pickupScore(["<forward><duration></duration></forward>", quarters("C", "D", "E")])
+        );
+
+        for (const { blocks } of [empty, blankForward]) {
+            expect(pickupsOf(blocks)).toEqual([]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it("leaves out a pickup that the Pickup block would save as rests", async () => {
+        // Save as MusicXML, ABC and Lilypond write a 1/32 or a triplet-eighth Pickup
+        // block as a run of rests, so these import as before, without one.
+        const thirtySecond =
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>1</duration><type>32nd</type></note>";
+        const tripletEighth =
+            "<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration>" +
+            "<type>eighth</type><time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const short = await parseAndCapture(
+            pickupScore(
+                [thirtySecond, quarters("C", "D", "E")],
+                "<divisions>8</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+        const triplet = await parseAndCapture(
+            pickupScore(
+                [tripletEighth, quarters("C", "D", "E")],
+                "<divisions>3</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+
+        expect(pickupsOf(short.blocks)).toEqual([]);
+        expect(pickupsOf(triplet.blocks)).toEqual([]);
+        expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
+    });
+
+    it("gives a voice that rests through the pickup the same pickup", async () => {
+        const voice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
+        const bass =
+            "<backup><duration>3</duration></backup>" +
+            "<note><pitch><step>C</step><octave>3</octave></pitch><voice>2</voice>" +
+            "<duration>3</duration><type>half</type><dot/></note>";
+        const { blocks } = await parseAndCapture(
+            pickupScore([voice(1, quarters("G")), voice(1, quarters("C", "D", "E")) + bass])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("gives both voices the pickup when only the second one plays in it", async () => {
+        const inVoice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
+        const back = duration => `<backup><duration>${duration}</duration></backup>`;
+        const full =
+            inVoice(1, quarters("C", "D", "E")) + back(3) + inVoice(2, quarters("E", "F", "G"));
+        const rest =
+            "<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type></note>";
+        const gap = "<forward><duration>1</duration></forward>";
+
+        for (const firstVoice of [rest, gap]) {
+            const { blocks } = await parseAndCapture(
+                pickupScore([firstVoice + back(1) + inVoice(2, quarters("G")), full])
+            );
+
+            expect(pickupsOf(blocks)).toEqual([
+                [1, 4],
+                [1, 4]
+            ]);
+            // Each voice has its quarter of pickup and then three quarters.
+            expect(noteValues(blocks)).toEqual(Array(8).fill([1, 4]));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it("reimports the pickup that the exporter writes", async () => {
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
+        global.getMidiDrum = () => ({});
+        const saveMxmlOutput = require("../../mxml");
+        const note = (pitch, value = 4) => [[pitch], value, 0, null, null, false, false, null];
+
+        const exported = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [
+                        "meter",
+                        3,
+                        4,
+                        "pickup",
+                        "4",
+                        note("G4"),
+                        note("C5"),
+                        note("C5"),
+                        note("D5"),
+                        note("E5", 2),
+                        note("E5")
+                    ]
+                }
+            }
+        });
+        expect(exported).toContain('implicit="yes"');
+
+        const { blocks } = await parseAndCapture(exported);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 2],
+            [1, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 });
 

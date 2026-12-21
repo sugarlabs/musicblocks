@@ -3726,11 +3726,12 @@ class Block {
             that.blocks.raiseStackToTop(thisBlock);
 
             // And possibly the collapse button.
-            // eslint-disable-next-line eqeqeq
-            if (that.collapseContainer != null) {
+            if (that.collapseContainer !== null && that.collapseContainer !== undefined) {
                 // Ensure the blocksContainer still exisits.
-                // eslint-disable-next-line eqeqeq
-                if (that.activity.blocksContainer != null) {
+                if (
+                    that.activity.blocksContainer !== null &&
+                    that.activity.blocksContainer !== undefined
+                ) {
                     that.activity.blocksContainer.setChildIndex(
                         that.collapseContainer,
                         that.activity.blocksContainer.children.length - 1
@@ -3768,8 +3769,7 @@ class Block {
             // mouse move event.
             _dragHasRest2 = false;
             let checkBlock = that.blocks.blockList[that.connections[1]];
-            // eslint-disable-next-line eqeqeq
-            while (checkBlock != null) {
+            while (checkBlock !== null && checkBlock !== undefined) {
                 if (checkBlock?.name === "rest2") {
                     _dragHasRest2 = true;
                     break;
@@ -3985,8 +3985,10 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
+                if (
+                    that.blocks.longPressTimeout !== null &&
+                    that.blocks.longPressTimeout !== undefined
+                ) {
                     if (typeof that.blocks.clearTimeout === "function") {
                         that.blocks.clearTimeout(that.blocks.longPressTimeout);
                     } else {

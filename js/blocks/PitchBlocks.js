@@ -647,7 +647,9 @@ function setupPitchBlocks(activity) {
                                     notePlayed = arg1 + foundOctave;
                                 }
                             } else {
-                                notePlayed = arg1;
+                                // A name not listed above, such as D♯♯ in 31 EDO, keeps its
+                                // octave too; without it the note was read in octave 4.
+                                notePlayed = arg1 + foundOctave;
                             }
                         } else {
                             // less than 55 hertz (A1)
@@ -780,8 +782,7 @@ function setupPitchBlocks(activity) {
             const cblk = activity.blocks.blockList[blk].connections[1];
             const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
 
-            // eslint-disable-next-line eqeqeq
-            if (cblk == null && receivedArg === undefined) {
+            if ((cblk === null || cblk === undefined) && receivedArg === undefined) {
                 logo.stopTurtle = true;
                 return;
             }

@@ -17,10 +17,9 @@
    NOTATIONSTACCATO, plainUnwritableTuplets
 */
 
-/* exported saveAbcOutput */
+/* exported saveAbcOutput, ABCHEADER */
 
-// This header is prepended to the Abc output.
-const ABCHEADER = "X:1\nT:Music Blocks composition\nC:Mr. Mouse\nL:1/16\nM:C\n";
+const DEFAULT_ABC_TITLE = "Music Blocks composition";
 // abcjs, which this exporter is tested against, reads no larger a tuplet count.
 const ABC_MAX_TUPLET = 9;
 const OCTAVE_NOTATION_MAP = {
@@ -159,31 +158,35 @@ const lilypondDurationToAbcLengths = duration => {
     return lengths.join(" ");
 };
 
+// abcjs treats % as a comment and a trailing backslash as a continuation.
+// Use fullwidth forms and drop lone surrogates that would break encodeURIComponent.
+const abcSingleLineText = text =>
+    String(text)
+        .replace(/\p{Surrogate}/gu, "")
+        .replace(/%/g, "\uFF05")
+        .replace(/\\/g, "\uFF3C")
+        .replace(/[\r\n\u2028\u2029]+/g, " ");
+
 /**
- * Formats text as an ABC annotation. abcjs has no escape for "%" (it always starts a
- * comment) and reads "\" before the closing quote as escaping it, so both are written as
- * their fullwidth forms; double quotes are escaped and line breaks become spaces.
+ * Formats text as an ABC annotation.
  * @param {string|number} text
  * @param {string} placement - "^" above the staff, "_" below it.
  * @returns {string}
  */
 const abcAnnotation = (text, placement) =>
-    `"${placement}${String(text)
-        // Half of a surrogate pair can't be URI-encoded, which is how the file is saved.
-        .replace(/\p{Surrogate}/gu, "")
-        .replace(/%/g, "\uFF05")
-        .replace(/\\/g, "\uFF3C")
-        .replace(/"/g, '\\"')
-        .replace(/[\r\n]+/g, " ")}"`;
+    `"${placement}${abcSingleLineText(text).replace(/"/g, '\\"')}"`;
 
 /**
- * Returns the header string used for the ABC notation output.
- * The ABC header includes metadata for a music composition.
- * @returns {string} The ABC header string.
+ * @param {string} [projectName] - Current project name, when available.
+ * @returns {string} The ABC header shared by all voices.
  */
-const getABCHeader = function () {
-    return ABCHEADER;
+const getABCHeader = function (projectName) {
+    const title = typeof projectName === "string" ? abcSingleLineText(projectName).trim() : "";
+    return `X:1\nT:${title || DEFAULT_ABC_TITLE}\nC:Mr. Mouse\nL:1/16\nM:C\n`;
 };
+
+// SaveInterface initializes the recording with the default header.
+const ABCHEADER = getABCHeader();
 
 const isSameTuplet = (a, b) =>
     Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
@@ -943,7 +946,7 @@ const processABCNotes = function (
  * @returns {string} The generated ABC notation output.
  */
 const saveAbcOutput = function (activity) {
-    const outputParts = [getABCHeader()];
+    const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
     let atLineStart = true;
     let voice = 0;

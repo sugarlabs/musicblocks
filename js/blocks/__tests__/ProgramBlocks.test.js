@@ -238,6 +238,7 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalledWith("404: Page not found", 1);
+            expect(logo.turtleHeaps.testHeap).toEqual([]);
         });
 
         test("handles JSON parse error", async () => {
@@ -253,6 +254,36 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalled();
+        });
+
+        test.each([
+            ["HTTP error", () => ({ ok: false, status: 404 })],
+            ["invalid JSON", () => ({ ok: true, text: async () => "[" })],
+            ["network error", () => Promise.reject(new Error("Network error"))]
+        ])("keeps a newer load after a late %s", async (_, fail) => {
+            const block = getBlock("loadHeapFromApp");
+            const args = ["melody", "http://test.com"];
+            logo.turtleHeaps.melody = ["C4"];
+            let finishFirst;
+            const first = new Promise(resolve => {
+                finishFirst = resolve;
+            });
+            global.fetch = jest
+                .fn()
+                .mockReturnValueOnce(first)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    text: async () => '["G4"]'
+                });
+
+            block.flow(args, logo, 0, 1);
+            block.flow(args, logo, 0, 2);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
+
+            finishFirst(fail());
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
         });
 
         test("handles network error", async () => {
@@ -1767,6 +1798,75 @@ describe("ProgramBlocks", () => {
             activity.blocks.protoBlockDict["proto1"] = { dockTypes: [null, "textin"] };
             getBlock("makeblock").arg(logo, 0, 0, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Warning"), 0);
+        });
+
+        describe("in a language other than English", () => {
+            const german = {
+                note: "Note",
+                start: "Starten",
+                silence: "Stille",
+                tempo: "Geschwindigkeit",
+                volume: "Volumen",
+                instrument: "Instrument"
+            };
+            const created = [
+                ["note", "newnote", ["sol"]],
+                ["start", "start", [1]],
+                ["silence", "rest2", [1]],
+                ["tempo", "setbpm3", [90]],
+                ["volume", "setsynthvolume", ["piano", 50]],
+                ["instrument", "settimbre", ["piano"]]
+            ];
+            let english;
+
+            beforeEach(() => {
+                english = global._;
+                global._ = s => german[s] || s;
+                activity.blocks.protoBlockDict.start = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.protoBlockDict.tempo = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.palettes.getProtoNameAndPalette.mockImplementation(name => {
+                    if (name === "start") return ["start", "action", "start"];
+                    if (name === "tempo") return ["tempo", "widgets", "tempo"];
+                    return [null, null, null];
+                });
+            });
+
+            afterEach(() => {
+                global._ = english;
+            });
+
+            test.each(created)(
+                "creates a '%s' block from its translated name",
+                (key, proto, args) => {
+                    setupArg(german[key], args);
+                    getBlock("makeblock").arg(logo, 0, 0, null);
+                    expect(activity.errorMsg).not.toHaveBeenCalled();
+                    expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                    expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                    expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
+                }
+            );
+
+            test.each(created)("creates a '%s' block from its English name", (key, proto, args) => {
+                setupArg(key, args);
+                getBlock("makeblock").arg(logo, 0, 0, null);
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+                expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
+            });
+
+            test("still reports a name that is neither English nor translated", () => {
+                setupArg("nothing");
+                const result = getBlock("makeblock").arg(logo, 0, 0, null);
+                expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find block nothing", 0);
+                expect(result).toBe(0);
+            });
         });
     });
 });
