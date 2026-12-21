@@ -763,6 +763,96 @@ describe("Drawing - doForward", () => {
         delete mockTurtle._updateMediaPositions;
         expect(() => painter.doForward(10)).not.toThrow();
     });
+
+    const getSvgPathDataList = svg =>
+        Array.from(svg.matchAll(/<path\b[^>]*\bd="([^"]*)"/g), match => match[1]);
+
+    const parseSvgPoints = d =>
+        d
+            .replace(/^M\s+/, "")
+            .trim()
+            .split(/\s+/)
+            .map(pair => pair.split(",").map(Number));
+
+    test.each([
+        ["right", 795, 300, 90, 20, [795, 300], [805, 300], [0, 300], [15, 300]],
+        ["left", 5, 300, 270, 20, [5, 300], [-5, 300], [800, 300], [785, 300]],
+        ["bottom", 400, 595, 0, 20, [400, 595], [400, 605], [400, 0], [400, 15]],
+        ["top", 400, 5, 180, 20, [400, 5], [400, -5], [400, 600], [400, 585]]
+    ])(
+        "doForward with wrap ON splits SVG path when wrapping across %s edge",
+        (_edge, startX, startY, heading, steps, firstStart, firstEnd, secondStart, secondEnd) => {
+            painter.wrap = true;
+            mockTurtle.container.x = startX;
+            mockTurtle.container.y = startY;
+            mockTurtle.orientation = heading;
+
+            painter.doForward(steps);
+            painter.closeSVG();
+
+            const dValues = getSvgPathDataList(painter.svgOutput);
+            expect(dValues).toHaveLength(2);
+
+            const pts0 = parseSvgPoints(dValues[0]);
+            const pts1 = parseSvgPoints(dValues[1]);
+            expect(pts0[0][0]).toBeCloseTo(firstStart[0], 5);
+            expect(pts0[0][1]).toBeCloseTo(firstStart[1], 5);
+            expect(pts0[pts0.length - 1][0]).toBeCloseTo(firstEnd[0], 5);
+            expect(pts0[pts0.length - 1][1]).toBeCloseTo(firstEnd[1], 5);
+
+            expect(pts1[0][0]).toBeCloseTo(secondStart[0], 5);
+            expect(pts1[0][1]).toBeCloseTo(secondStart[1], 5);
+            expect(pts1[pts1.length - 1][0]).toBeCloseTo(secondEnd[0], 5);
+            expect(pts1[pts1.length - 1][1]).toBeCloseTo(secondEnd[1], 5);
+        }
+    );
+
+    test("doForward with wrap ON emits exact split path d values across a single multi-wrap move", () => {
+        painter.wrap = true;
+        mockTurtle.container.x = 795;
+        mockTurtle.container.y = 300;
+        mockTurtle.orientation = 90;
+
+        // 795 -> 805 (wrap 1 to 0) -> 805 (wrap 2 to 0) -> 195
+        painter.doForward(1000);
+        painter.closeSVG();
+
+        const dValues = getSvgPathDataList(painter.svgOutput);
+        expect(dValues).toHaveLength(3);
+        expect(dValues[0]).toBe("M 795,300 800,300 805,300 ");
+        expect(dValues[1].startsWith("M 0,300 5,300 ")).toBe(true);
+        expect(dValues[1].endsWith(" 800,300 805,300 ")).toBe(true);
+        expect(dValues[2].startsWith("M 0,300 5,300 ")).toBe(true);
+        expect(dValues[2].endsWith(" 185,300 190,300 ")).toBe(true);
+    });
+
+    test("doForward with wrap ON splits SVG path once on simultaneous corner wrap", () => {
+        painter.wrap = true;
+        mockTurtle.container.x = 799;
+        mockTurtle.container.y = 599;
+        mockTurtle.orientation = 45;
+
+        painter.doForward(10);
+        painter.closeSVG();
+
+        const dValues = getSvgPathDataList(painter.svgOutput);
+        expect(dValues).toHaveLength(2);
+        expect(dValues[0].startsWith("M 799,599 ")).toBe(true);
+        expect(dValues[1].startsWith("M 0,0 ")).toBe(true);
+    });
+
+    test("doForward with wrap ON emits no SVG paths when pen is up", () => {
+        painter.wrap = true;
+        painter.doPenUp();
+        mockTurtle.container.x = 795;
+        mockTurtle.container.y = 300;
+        mockTurtle.orientation = 90;
+
+        painter.doForward(20);
+        painter.closeSVG();
+
+        expect(painter.svgOutput).toBe("");
+    });
 });
 
 describe("Drawing - doArc", () => {
@@ -1519,8 +1609,12 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
 
     test("doClearMedia should return early if no media", () => {
         painter.turtle.media = [];
+        painter.turtle._imageRequestId = 0;
+
         painter.doClearMedia();
+
         expect(painter.turtle.media).toEqual([]);
+        expect(painter.turtle._imageRequestId).toBe(1);
     });
 
     test("doClearMedia should clear image and gif media", () => {
@@ -1762,25 +1856,39 @@ describe("Additional Robustness & Missing Coverage Tests", () => {
         expect(mockTurtle.orientation).toBe(0);
     });
 
-    test("_getCanvasDimensions caching and invalidation behavior", () => {
-        const initialCanvas = mockTurtle.ctx.canvas;
+    test("_getCanvasDimensions reads the current canvas", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas = { width: 1200, height: 1000 };
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 1000 });
+    });
 
-        const dims1 = painter._getCanvasDimensions();
-        expect(dims1).toEqual({ width: 800, height: 600 });
-        expect(painter._cachedCanvas).toBe(initialCanvas);
-        expect(painter._cachedCanvasWidth).toBe(800);
-        expect(painter._cachedCanvasHeight).toBe(600);
+    test("canvas dimensions update when the same canvas is resized", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas.width = 1200;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 600 });
+        mockTurtle.ctx.canvas.height = 730;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 730 });
+    });
 
-        painter._cachedCanvasWidth = 999;
-        painter._cachedCanvasHeight = 999;
-        const dims2 = painter._getCanvasDimensions();
-        expect(dims2).toEqual({ width: 999, height: 999 });
+    test("canvas dimensions update when the same canvas shrinks", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas.width = 500;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 500, height: 600 });
+        mockTurtle.ctx.canvas.height = 400;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 500, height: 400 });
+    });
 
-        const newCanvas = { width: 1200, height: 1000 };
-        mockTurtle.ctx.canvas = newCanvas;
-        const dims3 = painter._getCanvasDimensions();
-        expect(dims3).toEqual({ width: 1200, height: 1000 });
-        expect(painter._cachedCanvas).toBe(newCanvas);
+    test("doForward wraps at the new boundary after the same canvas shrinks", () => {
+        painter.wrap = true;
+        mockTurtle.ctx.canvas.height = 800;
+        painter._getCanvasDimensions();
+        mockTurtle.ctx.canvas.height = 600;
+        mockTurtle.container.y = 595;
+        mockTurtle.orientation = 0;
+
+        // Aligned five-unit segments avoid the separate wrap-distance overshoot bug.
+        painter.doForward(10);
+        expect(mockTurtle.container.y).toBe(5);
     });
 
     test("doForward with wrap ON and negative steps wrapping backwards out of bounds", () => {

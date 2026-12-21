@@ -2381,6 +2381,32 @@ describe("Blocks Foundation", () => {
     });
 
     describe("Stack Copying", () => {
+        it.each([{ midiMeterContinuation: true }, { abcTempoContinuation: true }])(
+            "preserves imported tie markers when copying a stack: %p",
+            flags => {
+                const blocks = new Blocks(mockActivity);
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+                blocks.blockList = [
+                    {
+                        name: "newnote",
+                        connections: [null, null, null, null],
+                        ...flags,
+                        isValueBlock: () => false
+                    }
+                ];
+                blocks.selectedStack = 0;
+                const copied = blocks._copyBlocksToObj();
+                expect(copied[0][1]).toEqual([
+                    "newnote",
+                    {
+                        abcTempoContinuation: flags.abcTempoContinuation === true,
+                        midiMeterContinuation: flags.midiMeterContinuation === true
+                    }
+                ]);
+            }
+        );
+
         it("disconnects a copied nested stack from parents outside the copy", () => {
             const blocks = new Blocks(mockActivity);
             mockActivity.blocksContainer.x = 0;
@@ -3434,6 +3460,147 @@ describe("Blocks Foundation", () => {
             );
         });
 
+        it("rejects retained blocks with array-like connection objects in loadNewBlocks and hasCycle", () => {
+            const cyclicArrayLike = [
+                [0, "forward", 0, 0, { 0: null, 1: 0, length: 2 }],
+                [1, "note", 0, 0, [null, null]]
+            ];
+
+            expect(Blocks.hasCycle(cyclicArrayLike)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(cyclicArrayLike);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it.each([
+            ["array-like connection object", [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]],
+            ["string connections field", [1, "forward", 0, 0, "bad"]],
+            ["truncated record", [1, "forward"]],
+            ["malformed numeric record", [1, 99, "bad"]]
+        ])("rejects a valid forward block followed by a %s in loadNewBlocks", (_label, tail) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks([[0, "forward", 0, 0, [null, null]], tail]);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("rejects out-of-range dock targets before repair blocks are added", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+
+            const badTargets = [[0, "forward", 0, 0, [null, 99]]];
+            expect(Blocks.findOutOfRangeConnection(badTargets)).toEqual({
+                blockIndex: 0,
+                blockData: badTargets[0],
+                connId: 99
+            });
+
+            blocks.loadNewBlocks(badTargets);
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("still strips supported trailing _saved_font_scale metadata and playbackQueue entries", () => {
+            expect(Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, 1])).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, "forward", 0, 0, 1])).toBe(false);
+            expect(
+                Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, { length: 0 }])
+            ).toBe(false);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, [0, "penup"]])).toBe(true);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
+        });
+
+        it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
+            const parentCycle = [
+                [0, "start", 0, 0, [1, null]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(parentCycle)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            const emitted = [];
+            const origEmit = global.pubsub.emit;
+            global.pubsub.emit = jest.fn((event, payload) => {
+                emitted.push({ event, payload });
+                if (typeof origEmit === "function") origEmit(event, payload);
+            });
+            try {
+                blocks.loadNewBlocks(parentCycle);
+            } finally {
+                global.pubsub.emit = origEmit;
+            }
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
+            const repairable = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+            expect(
+                Blocks.findOutOfRangeConnection(repairable, { ignoreRepairedParents: true })
+            ).toBeNull();
+            expect(Blocks.findOutOfRangeConnection(repairable)).toEqual({
+                blockIndex: 1,
+                blockData: repairable[1],
+                connId: 99
+            });
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            expect(Blocks.findIncompleteLegacyRecord([[0, "note", 0, 0, [null, null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "note", 0, 0, [null, null]],
+                name: "note"
+            });
+            expect(Blocks.findIncompleteLegacyRecord([[0, "vibrato", 0, 0, [null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "vibrato", 0, 0, [null]],
+                name: "vibrato"
+            });
+        });
+
+        it("marks strict loader rejections with preserveSession so startup recovery keeps saved data", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            let failedPayload = null;
+            const onFailed = payload => {
+                failedPayload = payload;
+            };
+            global.pubsub.on("loadFailed", onFailed);
+            try {
+                blocks.loadNewBlocks([[0, "forward", 0, 0, [null, 99]]]);
+                await new Promise(resolve => setTimeout(resolve, 20));
+            } finally {
+                global.pubsub.off("loadFailed", onFailed);
+            }
+            expect(failedPayload).not.toBeNull();
+            expect(failedPayload.error.preserveSession).toBe(true);
+        });
+
         it.each(["vibrato", "tuplet2", "staccato", "setbpm"])(
             "rejects a %s block whose connections array is truncated (#8679)",
             name => {
@@ -3575,7 +3742,12 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
-        it("restores imported sustained-note continuation", () => {
+        it.each([
+            { midiMeterContinuation: true },
+            { abcTempoContinuation: true },
+            {},
+            { midiMeterContinuation: false, abcTempoContinuation: false }
+        ])("restores imported sustained-note flags %p independently", flags => {
             const blocks = new Blocks(mockActivity);
             blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
             blocks.setActionProtoVisibility = jest.fn();
@@ -3590,10 +3762,13 @@ describe("Blocks Foundation", () => {
                     postProcess(args);
                 }
             );
-            blocks.loadNewBlocks([
-                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
-            ]);
-            expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
+            blocks.loadNewBlocks([[0, ["newnote", flags], 0, 0, [null, null, null, null]]]);
+            expect(blocks.blockList[0].abcTempoContinuation).toBe(
+                flags.abcTempoContinuation === true
+            );
+            expect(blocks.blockList[0].midiMeterContinuation).toBe(
+                flags.midiMeterContinuation === true
+            );
         });
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
@@ -7564,6 +7739,148 @@ describe("Blocks Foundation", () => {
             blocks._deletePitchBlocks(1);
 
             expect(blocks._extractBlock).toHaveBeenCalledWith(1, false);
+        });
+    });
+
+    describe("_extractBlock with a block that has a single connection", () => {
+        let blocks;
+
+        const makeBlock = (name, connections, dockTypes) => ({
+            name,
+            connections,
+            docks: (dockTypes || connections.map(() => "in")).map(type => [0, 0, type]),
+            hasValueDrivenLabel: () => false
+        });
+
+        beforeEach(() => {
+            blocks = new Blocks({});
+            blocks.findNestedClampBlocks = jest.fn();
+            blocks.moveStackRelative = jest.fn();
+            blocks.blockMoved = jest.fn();
+            blocks.adjustDocks = jest.fn();
+        });
+
+        it("detaches a reporter from its parent without linking the parent to itself", async () => {
+            // plus (0) has [parent, left arg, right arg]; the "x" reporter (1) sits in the left slot.
+            blocks.blockList = [makeBlock("plus", [null, 1, null]), makeBlock("x", [0])];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null]);
+        });
+
+        it("keeps the parent's own parent link when extracting a reporter", async () => {
+            // start (0) -> setxy (1); the "x" reporter (2) sits in setxy's first argument slot.
+            blocks.blockList = [
+                makeBlock("start", [null, 1]),
+                makeBlock("setxy", [0, 2, null, null]),
+                makeBlock("x", [1])
+            ];
+
+            await blocks._extractBlock(2, false);
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+        });
+
+        it("clears the slot of a multi-argument reporter whose last argument is filled", async () => {
+            // setxy (0) holds plus (1) in its first slot. plus has two arguments (2 and 3).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("plus", [0, 2, 3], ["numberout", "numberin", "numberin"]),
+                makeBlock("number", [1], ["numberout"]),
+                makeBlock("number", [1], ["numberout"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2, 3]);
+        });
+
+        it("extract() detaches the active reporter and adjusts docks like the real UI path", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("setxy", [0, 2, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("x", [1], ["numberout"])
+            ];
+            blocks.insideExpandableBlock = jest.fn().mockReturnValue(null);
+            blocks.activeBlock = 2;
+
+            blocks.extract();
+            await Promise.resolve();
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+        });
+
+        it("keeps the enclosed flow of a notecounter reporter inside it", async () => {
+            // setxy (0) holds notecounter (1) in its first slot. notecounter encloses a note (2).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("notecounter", [0, 2], ["numberout", "in"]),
+                makeBlock("note", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2]);
+            expect(blocks.blockList[2].connections).toEqual([1, null]);
+        });
+
+        it("splices a Space block out of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("forward", [null, null, 1], ["out", "numberin", "in"]),
+                makeBlock("vspace", [0, 2], ["vspaceout", "vspacein"]),
+                makeBlock("right", [1, null, null], ["out", "numberin", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("splices a Case block out of a Switch", async () => {
+            blocks.blockList = [
+                makeBlock("switch", [null, null, 1], ["out", "anyin", "in"]),
+                makeBlock("case", [0, null, 2, 2], ["caseout", "anyin", "in", "casein"]),
+                makeBlock("default", [1, null, null], ["caseout", "in", "casein"])
+            ];
+            blocks.blockList[1].connections = [0, null, null, 2];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null, null]);
+        });
+
+        it("leaves an unattached reporter unchanged", async () => {
+            blocks.blockList = [makeBlock("x", [null], ["numberout"])];
+
+            await blocks._extractBlock(0, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null]);
+        });
+
+        it("still splices a flow block out of the middle of a stack", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("forward", [0, 2], ["out", "in"]),
+                makeBlock("right", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, 2]);
+            expect(blocks.blockList[1].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections).toEqual([0, null]);
         });
     });
 

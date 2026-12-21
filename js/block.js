@@ -112,24 +112,89 @@ const _formatMessage = (template, ...args) => {
     return template.replace(/%s/g, () => (idx < args.length ? args[idx++] : "%s"));
 };
 
+// Blocks of the same kind share their artwork, so each distinct SVG is decoded once.
+const MAX_ARTWORK_IMAGES = 512;
+const _artworkImages = new Map();
+
+/**
+ * Get the image for some SVG data, reusing it if the same data was requested before.
+ * @param {string} data - SVG data.
+ * @returns {{img: HTMLImageElement, status: string}} - status is "loading", "ready" or "failed".
+ * @private
+ */
+const _getArtworkImage = data => {
+    let entry = _artworkImages.get(data);
+    if (entry) {
+        return entry;
+    }
+
+    const img = new Image();
+    entry = { img, status: "loading" };
+    img.onload = () => {
+        entry.status = "ready";
+        _scheduleDraw();
+    };
+    img.onerror = () => {
+        entry.status = "failed";
+        // The cache may have dropped this image and loaded the same SVG again since.
+        if (_artworkImages.get(data) === entry) {
+            _artworkImages.delete(data);
+        }
+        _scheduleDraw();
+    };
+
+    if (_artworkImages.size >= MAX_ARTWORK_IMAGES) {
+        _artworkImages.delete(_artworkImages.keys().next().value);
+    }
+    _artworkImages.set(data, entry);
+    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    return entry;
+};
+
+// Draws run in request order, so older artwork never replaces newer artwork, and in
+// short slices: one task per draw is slow for large projects, one big task freezes the page.
+const DRAW_SLICE_MS = 25;
+const _drawQueue = [];
+let _drawTimer = null;
+
+const _canDraw = () => _drawQueue.length > 0 && _drawQueue[0].entry.status !== "loading";
+
+const _scheduleDraw = () => {
+    if (_drawTimer === null && _canDraw()) {
+        _drawTimer = setTimeout(_drawArtwork, 0);
+    }
+};
+
+const _drawArtwork = () => {
+    _drawTimer = null;
+    // Browsers slow timers down in hidden tabs, where there is also no page to freeze.
+    const sliceEnd = document.hidden ? Infinity : performance.now() + DRAW_SLICE_MS;
+    try {
+        while (_canDraw() && performance.now() < sliceEnd) {
+            const { entry, callback, block } = _drawQueue.shift();
+            // dispose() clears the container, so there is nothing left to draw on.
+            if (entry.status === "ready" && block.container !== null) {
+                callback(new createjs.Bitmap(entry.img), block);
+            }
+        }
+    } finally {
+        // Also reached when a callback throws, so one bad block cannot stall the rest.
+        _scheduleDraw();
+    }
+};
+
 /**
  * Async function to create bitmap from SVG data.
  * @param {string} data - SVG data.
  * @param {Function} callback - Callback function.
- * @param {any[]} args - Additional arguments for the callback.
+ * @param {Block} block - The block being drawn, passed on to the callback.
  * @private
  */
-const _blockMakeBitmap = (data, callback, args) => {
+const _blockMakeBitmap = (data, callback, block) => {
     // Async creation of bitmap from SVG data.
     // Works with Chrome, Safari, Firefox (untested on IE).
-    const img = new Image();
-
-    img.onload = () => {
-        const bitmap = new createjs.Bitmap(img);
-        callback(bitmap, args);
-    };
-
-    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    _drawQueue.push({ entry: _getArtworkImage(data), callback, block });
+    _scheduleDraw();
 };
 
 // Optimization: Cache static DOM elements to avoid repetitive querySelector/getElementById calls
@@ -3717,11 +3782,12 @@ class Block {
             that.blocks.raiseStackToTop(thisBlock);
 
             // And possibly the collapse button.
-            // eslint-disable-next-line eqeqeq
-            if (that.collapseContainer != null) {
+            if (that.collapseContainer !== null && that.collapseContainer !== undefined) {
                 // Ensure the blocksContainer still exisits.
-                // eslint-disable-next-line eqeqeq
-                if (that.activity.blocksContainer != null) {
+                if (
+                    that.activity.blocksContainer !== null &&
+                    that.activity.blocksContainer !== undefined
+                ) {
                     that.activity.blocksContainer.setChildIndex(
                         that.collapseContainer,
                         that.activity.blocksContainer.children.length - 1
@@ -3759,8 +3825,7 @@ class Block {
             // mouse move event.
             _dragHasRest2 = false;
             let checkBlock = that.blocks.blockList[that.connections[1]];
-            // eslint-disable-next-line eqeqeq
-            while (checkBlock != null) {
+            while (checkBlock !== null && checkBlock !== undefined) {
                 if (checkBlock?.name === "rest2") {
                     _dragHasRest2 = true;
                     break;
@@ -3976,8 +4041,10 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
+                if (
+                    that.blocks.longPressTimeout !== null &&
+                    that.blocks.longPressTimeout !== undefined
+                ) {
                     if (typeof that.blocks.clearTimeout === "function") {
                         that.blocks.clearTimeout(that.blocks.longPressTimeout);
                     } else {
@@ -6192,4 +6259,5 @@ document.addEventListener(
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Block;
+    module.exports._blockMakeBitmap = _blockMakeBitmap;
 }

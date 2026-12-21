@@ -165,20 +165,13 @@ class JSGenerate {
                             arg.protoblock instanceof window.BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
-                                args.push("bool_" + arg.value);
+                                args.push(["bool", String(arg.value) === "true"]);
                             } else {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push("box_" + arg.privateData);
-                            } else if (
-                                arg.name === "text" &&
-                                typeof arg.value === "string" &&
-                                (arg.value.startsWith("box_") || arg.value.startsWith("bool_"))
-                            ) {
-                                // Keep literal text values out of the namedbox/bool wire prefix space.
-                                args.push(["text", [arg.value]]);
+                                args.push(["box", String(arg.privateData)]);
                             } else {
                                 args.push(arg.value);
                             }
@@ -290,6 +283,13 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
+                    } else if (
+                        Array.isArray(arg) &&
+                        ((arg[0] === "bool" && typeof arg[1] === "boolean") ||
+                            (arg[0] === "box" && typeof arg[1] === "string"))
+                    ) {
+                        // Tagged scalar from ParseArg, not a nested arg list.
+                        str += arg[0] + "(" + arg[1] + ")";
                     } else if (typeof arg === "object") {
                         str += arg[0] + PrintArgs(arg[1]);
                     } else {

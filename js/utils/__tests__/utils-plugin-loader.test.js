@@ -1459,3 +1459,259 @@ describe("parameter and setter plugins", () => {
         expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ food: "#123456" });
     });
 });
+
+describe("bundled Nutrition plugin parameters", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const nutritionJson = fs.readFileSync(
+        path.resolve(__dirname, "../../../plugins/nutrition.json"),
+        "utf8"
+    );
+
+    let processPluginData;
+    let updatePluginObj;
+    let PluginController;
+    let activity;
+    let originalCreateObjectURL;
+    let originalRevokeObjectURL;
+    let originalBlob;
+    let originalGlobalActivity;
+    let originalProtoBlock;
+    let appendChildSpy;
+    let debugSpy;
+
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        jest.resetModules();
+        document.head.innerHTML = "";
+
+        global._ = msg => msg;
+        global.PALETTEICONS = {};
+        global.PALETTEFILLCOLORS = {};
+        global.PALETTESTROKECOLORS = {};
+        global.PALETTEHIGHLIGHTCOLORS = {};
+        global.HIGHLIGHTSTROKECOLORS = {};
+        global.MULTIPALETTES = [[], [], []];
+        global.platformColor = { paletteColors: {} };
+        window.__mb_plugin_registry = {};
+
+        originalCreateObjectURL = URL.createObjectURL;
+        originalRevokeObjectURL = URL.revokeObjectURL;
+        originalBlob = global.Blob;
+        global.Blob = class {
+            constructor(parts) {
+                this.parts = parts;
+            }
+        };
+        const blobs = new Map();
+        URL.createObjectURL = jest.fn(blob => {
+            const url = `blob:plugin-${blobs.size}`;
+            blobs.set(url, blob);
+            return url;
+        });
+        URL.revokeObjectURL = jest.fn();
+
+        // Run each Blob script the way the browser would: as a classic, non-strict script.
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            Function(blobs.get(script.src).parts.join(""))();
+            script.onload();
+            return script;
+        });
+
+        // ProtoBlock.parameterBlock() marks the blocks whose labels updateParameterBlock refreshes.
+        originalProtoBlock = global.ProtoBlock;
+        global.ProtoBlock = class {
+            constructor(name) {
+                this.name = name;
+                this.staticLabels = [];
+                this.dockTypes = [];
+            }
+
+            adjustWidthToLabel() {}
+            parameterBlock() {
+                this.parameter = true;
+            }
+            zeroArgBlock() {}
+            oneArgBlock() {}
+            oneArgMathBlock() {}
+            mediaBlock() {}
+        };
+        debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+
+        ({ processPluginData, updatePluginObj } = require("../plugin-utils.js"));
+        ({ PluginController } = require("../../activity/plugin-controller.js"));
+
+        activity = createActivity();
+        activity.blocks.blockList = [];
+        activity.errorMsg = jest.fn();
+        activity.textMsg = jest.fn();
+        activity.stage = { addEventListener: jest.fn() };
+        activity.palettes.dict = {};
+        activity.palettes.add = jest.fn(name => {
+            activity.palettes.dict[name] = { name };
+        });
+        activity.logo.pluginVars = {};
+        // The plugin's flow, arg and parameter code reads globalActivity.
+        originalGlobalActivity = global.globalActivity;
+        global.globalActivity = activity;
+
+        await processPluginData(activity, nutritionJson, "plugins/nutrition.json");
+    });
+
+    afterEach(() => {
+        appendChildSpy.mockRestore();
+        debugSpy.mockRestore();
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+        global.Blob = originalBlob;
+        global.ProtoBlock = originalProtoBlock;
+        global.globalActivity = originalGlobalActivity;
+        document.head.innerHTML = "";
+        delete window.__mb_plugin_registry;
+        jest.useRealTimers();
+    });
+
+    const parameterBlockNames = () =>
+        Object.values(activity.blocks.protoBlockDict)
+            .filter(protoblock => protoblock.parameter)
+            .map(protoblock => protoblock.name);
+
+    // As Blocks.updateParameterBlock calls it through Logo.safePluginExecute:
+    // code(logo, turtle, blk, name).
+    const parameterValue = name => activity.logo.evalParameterDict[name](activity.logo, 0, 0, name);
+
+    // As Logo evaluates an arg plugin: the code stores its result on the block.
+    const argValue = name => {
+        activity.blocks.blockList = [{ name, value: null }];
+        activity.logo.evalArgDict[name](activity.logo, 0, 0);
+        return activity.blocks.blockList[0].value;
+    };
+
+    const eat = food => {
+        activity.blocks.blockList = [{ name: "eat", connections: [null, 1, null] }, { name: food }];
+        activity.logo.evalFlowDict.eat(activity.logo, 0, 0);
+    };
+
+    it("registers a parameter function under the name of each parameter block", () => {
+        const names = parameterBlockNames();
+        expect(names).toEqual(
+            expect.arrayContaining(["calories", "protein", "carbohydrates", "fiber", "fat"])
+        );
+
+        // Blocks.updateParameterBlock only refreshes a label when the block's name is a key.
+        expect(Object.keys(activity.logo.evalParameterDict).sort()).toEqual([...names].sort());
+        for (const name of names) {
+            expect(typeof activity.logo.evalParameterDict[name]).toBe("function");
+        }
+    });
+
+    // banana [105, 1, 27, 3, 0] + bread [69, 4, 12, 2, 1]
+    it("reports the calories eaten so far under the calories block name", () => {
+        eat("banana");
+        eat("bread");
+
+        expect(activity.logo.evalParameterDict).toHaveProperty("calories");
+        expect(parameterValue("calories")).toBe(174);
+        expect(parameterValue("calories")).toBe(argValue("calories"));
+    });
+
+    it("reports the carbohydrates eaten so far from the plugin's carbohydrate total", () => {
+        eat("banana");
+        eat("bread");
+
+        expect(parameterValue("carbohydrates")).toBe(39);
+        expect(parameterValue("carbohydrates")).toBe(argValue("carbohydrates"));
+    });
+
+    it("reports the same value as the matching arg block for every parameter block", () => {
+        eat("banana");
+        eat("bread");
+
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(argValue(name));
+        }
+    });
+
+    it("shows each total on its block label through Blocks.updateParameterBlock", () => {
+        const originalBlockScale = global.DEFAULTBLOCKSCALE;
+        const originalDragController = global.setupBlockDragController;
+        global.DEFAULTBLOCKSCALE = 1;
+        global.setupBlockDragController = () => {};
+
+        try {
+            const Blocks = require("../../blocks.js");
+            const { Logo } = require("../../logo.js");
+            activity.logo.safePluginExecute = Logo.prototype.safePluginExecute;
+            const blocks = new Blocks({
+                storage: {},
+                trashcan: {},
+                turtles: {},
+                boundary: {},
+                macroDict: {},
+                palettes: activity.palettes,
+                logo: activity.logo,
+                blocksContainer: { addChild() {}, removeChild() {}, children: [] },
+                canvas: {},
+                refreshCanvas() {},
+                errorMsg() {},
+                setSelectionMode() {},
+                stopLoadAnimation() {},
+                setHomeContainers() {},
+                tick() {}
+            });
+
+            eat("banana");
+            eat("bread");
+
+            const names = parameterBlockNames();
+            blocks.blockList = names.map(name => ({
+                name,
+                protoblock: activity.blocks.protoBlockDict[name],
+                text: { text: "" },
+                container: { updateCache: jest.fn() }
+            }));
+            const label = name => blocks.blockList[names.indexOf(name)].text.text;
+
+            names.forEach((name, blk) => {
+                expect(blocks.updateParameterBlock(activity.logo, 0, blk)).toBe(true);
+            });
+            expect(label("calories")).toBe("174");
+            expect(label("carbohydrates")).toBe("39");
+            for (const name of names) {
+                expect(label(name)).toBe(String(argValue(name)));
+            }
+        } finally {
+            global.DEFAULTBLOCKSCALE = originalBlockScale;
+            global.setupBlockDragController = originalDragController;
+        }
+    });
+
+    it("reports 0 rather than an empty label before eating and after digesting", () => {
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(0);
+        }
+
+        eat("cake");
+        activity.blocks.blockList = [{ name: "digest", connections: [null, null] }];
+        activity.logo.evalFlowDict.digest(activity.logo, 0, 0);
+
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(0);
+        }
+    });
+
+    it("removes every parameter entry when the eatme palette is deleted", () => {
+        const controller = new PluginController(activity);
+        controller.initializePluginState();
+        updatePluginObj(activity, JSON.parse(nutritionJson));
+        const protoList = Object.values(activity.blocks.protoBlockDict).filter(
+            protoblock => protoblock.palette === activity.palettes.dict.eatme
+        );
+
+        controller.deletePluginFromSession("eatme", protoList);
+
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({});
+    });
+});

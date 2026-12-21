@@ -116,10 +116,7 @@ class Painter {
         this._penDown = true;
         this.wrap = null;
 
-        // Performance optimizations: DOM caching and RAF-based updates
-        this._cachedCanvas = null;
-        this._cachedCanvasWidth = 0;
-        this._cachedCanvasHeight = 0;
+        // Performance optimization: RAF-based canvas updates
         this._pendingCanvasUpdate = false;
         this._rafId = null;
     }
@@ -286,25 +283,16 @@ class Painter {
     }
 
     /**
-     * Gets cached canvas dimensions, updating cache if canvas reference changed.
-     * Separates read operations to prevent layout thrashing.
+     * Gets the current canvas dimensions.
      *
      * @private
      * @returns {Object} Object with width and height properties
      */
     _getCanvasDimensions() {
-        const currentCanvas = this.turtle.ctx.canvas;
-
-        // Update cache if canvas reference changed or not yet cached
-        if (this._cachedCanvas !== currentCanvas) {
-            this._cachedCanvas = currentCanvas;
-            this._cachedCanvasWidth = currentCanvas.width;
-            this._cachedCanvasHeight = currentCanvas.height;
-        }
-
+        const canvas = this.turtle.ctx.canvas;
         return {
-            width: this._cachedCanvasWidth,
-            height: this._cachedCanvasHeight
+            width: canvas.width,
+            height: canvas.height
         };
     }
 
@@ -930,21 +918,29 @@ class Painter {
             }
 
             while (steps >= 0) {
+                let wrapped = false;
                 if (this.turtle.container.x > w) {
                     this.turtle.container.x = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.x < 0) {
                     this.turtle.container.x = w;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y > h) {
                     this.turtle.container.y = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y < 0) {
                     this.turtle.container.y = h;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
+                }
+                if (wrapped) {
+                    this.closeSVG();
                 }
 
                 // Start a new path for each segment; otherwise every stroke() redraws
@@ -1409,6 +1405,8 @@ class Painter {
      * Clears the media layer
      */
     doClearMedia() {
+        this.turtle._imageRequestId++;
+
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }

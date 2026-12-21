@@ -718,7 +718,12 @@ class ProjectManager {
         let fallbackAttempted = false;
         const recoverFromLoadFailure = async (failedSource, error) => {
             ErrorHandler.recoverable(error, { operation: "loadSessionData" });
-            await deleteFromSource(failedSource);
+            // Preserve session entries rejected by stricter loader validation
+            // so incompatible saves are not permanently deleted during startup
+            // fallback to another storage tier or a new workspace.
+            if (!error || !error.preserveSession) {
+                await deleteFromSource(failedSource);
+            }
 
             // The failed load may have only partially populated blockList
             // before it threw. Clear those leftover blocks before loading
@@ -753,7 +758,9 @@ class ProjectManager {
                     ErrorHandler.recoverable(fallbackErr, {
                         operation: "loadFallbackSessionData"
                     });
-                    await deleteFromSource(fallbackSource);
+                    if (!fallbackErr || !fallbackErr.preserveSession) {
+                        await deleteFromSource(fallbackSource);
+                    }
                 }
             }
 
@@ -1146,6 +1153,9 @@ class ProjectManager {
                         args = { collapsed: myBlock.collapsed };
                         if (myBlock.abcTempoContinuation === true) {
                             args.abcTempoContinuation = true;
+                        }
+                        if (myBlock.midiMeterContinuation === true) {
+                            args.midiMeterContinuation = true;
                         }
                         break;
                     case "interval":

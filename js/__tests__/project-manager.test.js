@@ -631,6 +631,36 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
+    it("preserves rejected session data when loadFailed sets preserveSession", async () => {
+        const removeItem = jest.fn();
+        const sessionData = JSON.stringify([[0, "forward", 0, 0, [null, 99]]]);
+        const storage = {
+            currentProject: "LegacyProject",
+            SESSIONLegacyProject: sessionData,
+            removeItem
+        };
+        const activity = makeActivity({ storage });
+        activity.sessionData = sessionData;
+        activity.blocks.loadNewBlocks = jest.fn(() => {
+            const token = 77;
+            const err = new Error("Out-of-range connection 99 in block 0");
+            err.preserveSession = true;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", { token, error: err });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(removeItem).not.toHaveBeenCalled();
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
     it("deletes the session key when removeItem is not a function", async () => {
         const storage = {
             currentProject: "Bad",
@@ -1159,21 +1189,32 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
     });
 
-    it("preserves imported sustained-note continuation when saving", () => {
+    it.each([
+        { midiMeterContinuation: true },
+        { abcTempoContinuation: true },
+        {},
+        { midiMeterContinuation: false, abcTempoContinuation: false }
+    ])("preserves independent continuation flags %p when saving", flags => {
         const activity = makeActivity();
         activity.blocks.blockList = [
             {
                 name: "newnote",
                 trash: false,
                 collapsed: true,
-                abcTempoContinuation: true,
+                ...flags,
                 container: { x: 0, y: 0 },
                 connections: [null],
                 isValueBlock: () => false
             }
         ];
         const result = JSON.parse(new ProjectManager(activity).prepareExport());
-        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+        expect(result[0][1]).toEqual([
+            "newnote",
+            {
+                collapsed: true,
+                ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value === true))
+            }
+        ]);
     });
 
     it("exports namedbox with privateData", () => {

@@ -22,7 +22,7 @@
  * This file establishes the mocking infrastructure for the core Block logic.
  */
 
-/* global jest, describe, it, expect, beforeEach */
+/* global jest, describe, it, expect, beforeEach, afterEach */
 
 const fs = require("fs");
 const path = require("path");
@@ -667,12 +667,15 @@ describe("Block Foundation", () => {
                 block.blocks.blockCollapseArt = {};
                 block.blocks.cleanupAfterLoad = jest.fn();
 
+                jest.useFakeTimers();
                 try {
                     block._generateCollapseArtwork(null);
+                    jest.runAllTimers();
 
                     expect(block.collapseText.text).toBe("translated chords");
                     expect(global._).toHaveBeenCalledWith("chords");
                 } finally {
+                    jest.useRealTimers();
                     Object.assign(global, savedGlobals);
                     global.createjs.Text = originalText;
                     global._ = originalTranslate;
@@ -883,12 +886,15 @@ describe("Block Foundation", () => {
                 block.blocks.cleanupAfterLoad = jest.fn();
                 const postProcess = jest.fn();
 
+                jest.useFakeTimers();
                 try {
                     block._generateCollapseArtwork(postProcess);
+                    jest.runAllTimers();
 
                     expect(postProcess).toHaveBeenCalledWith(block);
                     expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
                 } finally {
+                    jest.useRealTimers();
                     Object.assign(global, savedGlobals);
                     global.window.base64Encode = originalBase64Encode;
                 }
@@ -5187,5 +5193,169 @@ describe("Block Foundation", () => {
             expect(block.label).not.toBeNull();
             expect(block.label.value).toBe("0");
         });
+    });
+});
+
+describe("_blockMakeBitmap", () => {
+    const { _blockMakeBitmap } = Block;
+    let savedImage;
+    let savedBitmap;
+    let savedBase64Encode;
+    let images;
+    let drawn;
+
+    // Decoded images outlive a test, so every test uses its own SVG strings.
+    const makeBlock = name => ({ name, container: {} });
+    const draw = (svg, block = makeBlock(svg)) =>
+        _blockMakeBitmap(svg, (bitmap, that) => drawn.push([that.name, bitmap]), block);
+    const drawnNames = () => drawn.map(([name]) => name);
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        savedImage = global.Image;
+        savedBitmap = global.createjs.Bitmap;
+        savedBase64Encode = global.window.base64Encode;
+        images = [];
+        drawn = [];
+        global.Image = class {
+            constructor() {
+                images.push(this);
+            }
+        };
+        global.createjs.Bitmap = function (image) {
+            this.image = image;
+        };
+        global.window.base64Encode = text => text;
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+        global.Image = savedImage;
+        global.createjs.Bitmap = savedBitmap;
+        global.window.base64Encode = savedBase64Encode;
+    });
+
+    it("decodes identical artwork once and gives each request its own bitmap", () => {
+        draw("same");
+        draw("same");
+        expect(images).toHaveLength(1);
+
+        images[0].onload();
+        jest.runAllTimers();
+        draw("same");
+        jest.runAllTimers();
+
+        expect(images).toHaveLength(1);
+        expect(drawn).toHaveLength(3);
+        expect(new Set(drawn.map(([, bitmap]) => bitmap)).size).toBe(3);
+        expect(drawn.every(([, bitmap]) => bitmap.image === images[0])).toBe(true);
+    });
+
+    it("draws in request order even when later artwork is ready first", () => {
+        draw("older");
+        draw("newer");
+
+        images[1].onload();
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(0);
+
+        images[0].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["older", "newer"]);
+    });
+
+    it("skips artwork that fails to load and decodes it again next time", () => {
+        draw("broken");
+        draw("after broken");
+        images[1].onload();
+        jest.runAllTimers();
+        images[0].onerror();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after broken"]);
+
+        draw("broken");
+        expect(images).toHaveLength(3);
+        images[2].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after broken", "broken"]);
+    });
+
+    it("keeps drawing after a callback throws", () => {
+        const fail = () => {
+            throw new Error("bad block");
+        };
+        _blockMakeBitmap("throws", fail, makeBlock("throws"));
+        draw("after throw");
+        images.forEach(image => image.onload());
+
+        expect(() => jest.runOnlyPendingTimers()).toThrow("bad block");
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after throw"]);
+    });
+
+    it("yields between slices, but not while the page is hidden", () => {
+        const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(false);
+        let now = 0;
+        jest.spyOn(performance, "now").mockImplementation(() => now);
+        const slowDraws = () => {
+            for (let i = 0; i < 3; i++) {
+                const slowDraw = () => {
+                    drawn.push(["slow"]);
+                    now += 30;
+                };
+                _blockMakeBitmap("slow", slowDraw, makeBlock("slow"));
+            }
+        };
+
+        slowDraws();
+        images[0].onload();
+        jest.runOnlyPendingTimers();
+        expect(drawn).toHaveLength(1);
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(3);
+
+        hidden.mockReturnValue(true);
+        slowDraws();
+        jest.runOnlyPendingTimers();
+        expect(drawn).toHaveLength(6);
+    });
+
+    it("skips blocks that were disposed while waiting", () => {
+        const disposed = makeBlock("disposed");
+        draw("waiting", disposed);
+        draw("waiting");
+        disposed.container = null;
+        images[0].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["waiting"]);
+    });
+
+    it("keeps the newer image when a dropped one fails later", () => {
+        draw("dropped");
+        for (let i = 0; i < 512; i++) draw("other " + i);
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images[0].onerror();
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images.slice(1).forEach(image => image.onload());
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(514);
+    });
+
+    it("drops the oldest image once 512 are kept", () => {
+        for (let i = 0; i < 513; i++) draw("fill " + i);
+        expect(images).toHaveLength(513);
+        draw("fill 512");
+        expect(images).toHaveLength(513);
+        draw("fill 0");
+        expect(images).toHaveLength(514);
+
+        images.forEach(image => image.onload());
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(515);
     });
 });
