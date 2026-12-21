@@ -1072,6 +1072,30 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(first)).toHaveLength(32);
         });
 
+        it("sizes a pickup staged as a fraction of a whole note to its length", () => {
+            const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+            const doc = parseScore(
+                exportVoice([
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "1*1/12",
+                    triplet("G4"),
+                    note("C4"),
+                    note("D4"),
+                    note("E4"),
+                    note("F4")
+                ])
+            );
+            const [pickup, first, second] = measuresOf(doc);
+
+            expect(pickup.getAttribute("implicit")).toBe("yes");
+            expect(stepsOf(pickup)).toEqual(["G"]);
+            expect(stepsOf(first)).toEqual(["C", "D", "E"]);
+            expect(stepsOf(second)).toEqual(["F"]);
+        });
+
         it("treats a pickup of a full measure as an ordinary first measure", () => {
             const doc = parseScore(
                 exportVoice(["pickup", "1", note("C4"), note("D4"), note("E4"), note("F4")])

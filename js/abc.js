@@ -221,6 +221,12 @@ const convertDuration = function (duration, dotCount = 0) {
 const lilypondDurationToWholeNotes = duration => {
     let wholeNotes = 0;
     for (const token of String(duration).trim().split(/\s+/)) {
+        // A pickup with no note value of its own is staged as a fraction of a whole note.
+        const fraction = /^1\*(\d+)\/(\d+)$/.exec(token);
+        if (fraction !== null) {
+            wholeNotes += Number(fraction[1]) / Number(fraction[2]);
+            continue;
+        }
         const match = /^(\d+)(\.*)$/.exec(token);
         if (match === null || Number(match[1]) === 0) return NaN;
         wholeNotes += (1 / Number(match[1])) * (2 - 1 / Math.pow(2, match[2].length));

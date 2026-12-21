@@ -247,6 +247,22 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toEqual(["pickup", 4]);
         });
 
+        it("should add a pickup with no note value of its own as a fraction of a whole note", () => {
+            const turtle = "turtle1";
+            const updateNotation = jest.fn();
+            notation.activity.logo = { ...notation.activity.logo, updateNotation };
+            convertFactor.mockReturnValueOnce(null);
+            rationalToFraction.mockReturnValueOnce([1, 12]);
+
+            notation.notationPickup(turtle, 1 / 12);
+            notation.notationMeter(turtle, 3, 4);
+
+            expect(rationalToFraction).toHaveBeenLastCalledWith(1 / 12);
+            expect(notation._notationStaging[turtle]).toEqual(["meter", 3, 4, "pickup", "1*1/12"]);
+            // It used to be padded with rests, which moved every barline after it.
+            expect(updateNotation).not.toHaveBeenCalled();
+        });
+
         it("should add a voice using notationVoices", () => {
             const turtle = "turtle1";
             const voiceNumber = 2;

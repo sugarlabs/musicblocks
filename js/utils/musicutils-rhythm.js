@@ -287,7 +287,9 @@ var convertFactor = factor => {
  *   meter counting in its own beat value (0 during the pickup).
  */
 var getMeasurePosition = (singer, wholeNotes) => {
-    if (wholeNotes < singer.pickup) {
+    // The tolerance keeps the first note after a pickup such as 1/12, which has no exact float,
+    // from being read as starting a sliver before the pickup ends.
+    if (singer.pickup - wholeNotes > 1e-9) {
         return { beat: 0, measure: 0, timeLeftInMeasure: singer.pickup - wholeNotes, beats: 0 };
     }
 

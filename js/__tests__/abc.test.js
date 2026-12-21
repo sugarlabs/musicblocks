@@ -1673,6 +1673,21 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("bars a pickup staged as a fraction of a whole note", () => {
+        const body = exportBody([
+            "pickup",
+            "1*1/32",
+            note("C4", 32),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4")
+        ]);
+
+        expect(body).toBe("C1/2 | D4 E4 F4 G4 | A4 ");
+    });
+
     it("attaches a tie to the preceding note before the bar line", () => {
         const staged = [
             note("C4"),
