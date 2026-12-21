@@ -1283,6 +1283,25 @@ describe("JSEditor", () => {
                 expect(text).toContain("No valid blocks could be generated from the code.");
             });
 
+            test("_logSkippedStacks shows partial export notice when ASTUtils.skippedBlocks is non-empty", () => {
+                const prevASTUtils = global.ASTUtils;
+                global.ASTUtils = { skippedBlocks: new Set(["turtleshell", "setturtlename2"]) };
+                try {
+                    const editor = createEditor();
+                    editor._generateCode();
+                    const text = document.getElementById("editorConsole").textContent;
+                    expect(text).toContain(
+                        "Partial JavaScript export, skipped blocks without mapping: setturtlename2, turtleshell"
+                    );
+                } finally {
+                    if (prevASTUtils === undefined) {
+                        delete global.ASTUtils;
+                    } else {
+                        global.ASTUtils = prevASTUtils;
+                    }
+                }
+            });
+
             test("_resetCode waits for a conversion in flight", async () => {
                 const editor = createEditor();
                 const { blocks } = editor.activity;

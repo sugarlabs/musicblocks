@@ -58,6 +58,70 @@ describe("ASTUtils", () => {
         });
     });
 
+    describe("_getBlockAST with skipUnsupportedBlocks option", () => {
+        beforeEach(() => {
+            ASTUtils.skippedBlocks.clear();
+        });
+
+        it("keeps surrounding blocks when skipUnsupportedBlocks is true", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    ["setKey", ["C"]],
+                    ["blockWithNoMapping", []],
+                    ["setKey", ["G"]]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["C"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["G"]));
+            expect([...ASTUtils.skippedBlocks]).toEqual(["blockWithNoMapping"]);
+        });
+
+        it("keeps inner blocks of an unsupported clamp and unmapped underscore block", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            const result = ASTUtils._getBlockAST(
+                [
+                    [
+                        "unsupportedClamp",
+                        [],
+                        [["setKey", ["A"]]],
+                        [["unknown_subblock", [], [["setKey", ["B"]]]]]
+                    ]
+                ],
+                1,
+                { skipUnsupportedBlocks: true }
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0]).toEqual(ASTUtils._getSetAST("setKey", ["A"]));
+            expect(result[1]).toEqual(ASTUtils._getSetAST("setKey", ["B"]));
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "unknown_subblock",
+                "unsupportedClamp"
+            ]);
+        });
+
+        it("throws by default for unsupported blocks so stack-level skipping works", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["blockWithNoMapping", []]], 1)).toThrow(
+                'CANNOT PROCESS "blockWithNoMapping" BLOCK'
+            );
+            expect(ASTUtils.skippedBlocks.size).toBe(0);
+        });
+    });
+
     describe("_getSetAST", () => {
         it("should return the AST for a setter statement", () => {
             const identifier = "testIdentifier";

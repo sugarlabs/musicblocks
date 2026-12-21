@@ -1210,6 +1210,13 @@ class JSEditor {
                 "darkorange"
             );
         }
+        if (typeof ASTUtils !== "undefined" && ASTUtils.skippedBlocks?.size > 0) {
+            const skipped = [...ASTUtils.skippedBlocks].sort().join(", ");
+            JSEditor.logConsole(
+                `${_("Partial JavaScript export, skipped blocks without mapping:")} ${skipped}`,
+                "darkorange"
+            );
+        }
     }
 
     /**

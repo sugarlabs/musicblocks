@@ -354,14 +354,18 @@ class JSGenerate {
      * different Abstract Syntax Trees.
      *
      * @static
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks inside stacks
      * @returns {void}
      */
-    static generateCode() {
+    static generateCode(options = {}) {
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
         JSGenerate.generateFailed = false;
         JSGenerate.convertedStacks = [];
         JSGenerate.skippedStacks = [];
         JSGenerate.actionIdentifiers = new Map();
         JSGenerate.stackASTs = new Map();
+        ASTUtils.skippedBlocks?.clear?.();
 
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
 
@@ -391,11 +395,19 @@ class JSGenerate {
             ASTUtils.setStoppingActions(JSGenerate.actionNames, JSGenerate.actionTrees);
             JSGenerate.actionTrees.forEach((tree, i) =>
                 addStack(JSGenerate.actionBlocks[i], JSGenerate.actionNames[i], () =>
-                    ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree, {
+                              skipUnsupportedBlocks: true
+                          })
+                        : ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)
                 )
             );
             JSGenerate.startTrees.forEach((tree, i) =>
-                addStack(JSGenerate.startBlocks[i], null, () => ASTUtils.getMouseAST(tree))
+                addStack(JSGenerate.startBlocks[i], null, () =>
+                    skipUnsupportedBlocks
+                        ? ASTUtils.getMouseAST(tree, { skipUnsupportedBlocks: true })
+                        : ASTUtils.getMouseAST(tree)
+                )
             );
 
             // A stack calling a left out action stays as blocks with it, so the code calls
@@ -447,6 +459,11 @@ class JSGenerate {
             const AST = ASTUtils.BAREBONE_AST;
             AST["body"].splice(0, 0, ASTUtils.getMouseAST([]));
             JSGenerate.code = astring.generate(AST);
+        } else if (ASTUtils.skippedBlocks?.size > 0) {
+            console.warn(
+                "JAVASCRIPT EXPORT IS INCOMPLETE\nNo mapping for: " +
+                    [...ASTUtils.skippedBlocks].sort().join(", ")
+            );
         }
     }
 
@@ -483,9 +500,10 @@ class JSGenerate {
      * @param {Object} activity - the Activity object
      * @param {Boolean} printStacksTree - whether to print the stacks tree in the browser console
      * @param {Boolean} printCode - whether to print the generated code in the browser console
+     * @param {Object} [options] - options forwarded to JSGenerate.generateCode
      * @returns {void}
      */
-    static run(printStacksTree, printCode) {
+    static run(printStacksTree, printCode, options = {}) {
         JSGenerate.generateStacksTree();
         if (printStacksTree) {
             console.log(
@@ -495,7 +513,7 @@ class JSGenerate {
             JSGenerate.printStacksTree();
         }
 
-        JSGenerate.generateCode();
+        JSGenerate.generateCode(options);
 
         if (printStacksTree & printCode) {
             console.log("%c _______________________________________", "color: darkorange");
