@@ -2702,7 +2702,8 @@ class Singer {
 
                         tur.singer.inNoteBlock.pop();
 
-                        if (!tur.singer.suppressOutput) {
+                        // Inside another note, that note moves the clock on for both.
+                        if (!tur.singer.suppressOutput && tur.singer.inNoteBlock.length === 1) {
                             const rawDuration = tur.singer.tieNoteExtras[7];
                             const wasOsc = tur.singer.tieNoteExtras[6];
 
