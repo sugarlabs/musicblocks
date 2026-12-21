@@ -2181,9 +2181,10 @@ class GitDropdownUI {
             month: "short",
             year: "numeric"
         });
-        return _("Saved at %s on %s")
-            .replace("%s", () => time)
-            .replace("%s", () => date);
+        //.TRANS: default name for a saved moment, e.g. "Saved at 03:11 PM on Dec 20, 2026". %1 is the time, %2 is the date; they can be reordered.
+        return _("Saved at %1 on %2")
+            .replace("%1", () => time)
+            .replace("%2", () => date);
     }
 
     _relativeTime(isoDate) {
