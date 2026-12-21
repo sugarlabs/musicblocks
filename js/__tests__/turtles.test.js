@@ -171,6 +171,7 @@ describe("Turtles Class", () => {
 
     test("addTurtleStageProps and addTurtleGraphicProps handle null infoDict with false flag", () => {
         const realTurtles = new Turtles(activityMock);
+        realTurtles.activity = activityMock;
         mixinPrototypes(realTurtles);
         realTurtles._stage = activityMock.turtleContainer;
         realTurtles._canvas = { width: 1200, height: 900, style: {} };
