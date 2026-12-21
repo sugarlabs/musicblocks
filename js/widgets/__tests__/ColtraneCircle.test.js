@@ -336,9 +336,16 @@ describe("ColtraneCircle widget", () => {
         widget._draw();
     };
 
-    it("opens a titled window with the layout and clear buttons", () => {
+    it("opens a titled window with toolbar icon buttons", () => {
         expect(window.widgetWindows.windowFor).toHaveBeenCalledWith(widget, "coltrane circle");
-        expect(win.buttons.map(b => b.dataset.icon)).toEqual(["circle.svg", "erase-button.svg"]);
+        expect(win.buttons.map(b => b.dataset.icon)).toEqual([
+            "circle.svg",
+            "play-button.svg",
+            "media-playlist-repeat.svg",
+            "save-blocks-button.svg",
+            "save-svg.svg",
+            "erase-button.svg"
+        ]);
         expect(body().querySelector(".coltrane-title").textContent).toBe(
             "Coltrane tone circle (two whole-tone rings)"
         );
@@ -521,10 +528,11 @@ describe("ColtraneCircle widget", () => {
         now += 500;
         play(0, "E4", 2);
         frame();
-        win.buttons[1].onclick();
+        const clearBtn = win.buttons.find(b => b.dataset.icon === "erase-button.svg");
+        clearBtn.onclick();
         expect(widget._trails.get(0)).toEqual([4]);
         turtleList[0].singer.pitchStatus = [];
-        win.buttons[1].onclick();
+        clearBtn.onclick();
         expect(widget._trails.size).toBe(0);
         expect(body().querySelector(".coltrane-info").textContent).toBe("");
     });
@@ -804,16 +812,42 @@ describe("ColtraneCircle widget", () => {
         expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(2);
     });
 
-    it("walks through sequences, exports Coltrane clamp stacks, and serializes SVG", () => {
+    it("exposes toolbar icon buttons with tooltips, selectable starting note, Play All fifths cycle, and stack/SVG export", () => {
         activity.blocks = { loadNewBlocks: jest.fn() };
         activity.textMsg = jest.fn();
+        const toolbarBtn = id => widget.widgetWindow.buttons.find(b => b.id === id);
+
+        expect(toolbarBtn("coltraneWalkBtn").title).toBeTruthy();
+        expect(toolbarBtn("coltranePlayAllBtn").title).toBeTruthy();
+        expect(toolbarBtn("coltraneSaveStackBtn").title).toBeTruthy();
+        expect(toolbarBtn("coltraneExportSvgBtn").title).toBeTruthy();
+
+        // Picking G (7) rotates presets & trails cleanly and updates the visual start ring
+        widget.playPitchClass(7, { record: true, setStart: true });
+        expect(body().querySelector("#coltraneStartSelect").value).toBe("7");
+        const gNode = widget._nodesGroup.querySelector('.coltrane-node[data-pc="7"]');
+        expect(gNode.querySelector(".coltrane-start-ring")).not.toBeNull();
+
         widget.walkSequence([0, 4, 8]);
-        expect(body().querySelector("#coltraneWalkBtn").getAttribute("aria-pressed")).toBe("true");
+        expect(toolbarBtn("coltraneWalkBtn").getAttribute("aria-pressed")).toBe("true");
         expect(body().querySelector(".coltrane-info").textContent).toContain("Walk 1/3: C");
         jest.advanceTimersByTime(ColtraneCircle.WALK_MS);
         expect(body().querySelector(".coltrane-info").textContent).toContain("Walk 2/3: E");
         widget.stopWalk();
-        expect(body().querySelector("#coltraneWalkBtn").getAttribute("aria-pressed")).toBe("false");
+        expect(toolbarBtn("coltraneWalkBtn").getAttribute("aria-pressed")).toBe("false");
+
+        // Play All cycles through all 12 fifths starting from the chosen root (G -> D -> ...)
+        widget.togglePlayAll();
+        expect(toolbarBtn("coltranePlayAllBtn").getAttribute("aria-pressed")).toBe("true");
+        expect(body().querySelector(".coltrane-info").textContent).toContain(
+            "Play All (Fifth 1/12: G)"
+        );
+        jest.advanceTimersByTime(ColtraneCircle.WALK_MS * 3);
+        expect(body().querySelector(".coltrane-info").textContent).toContain(
+            "Play All (Fifth 2/12: D)"
+        );
+        widget.togglePlayAll();
+        expect(toolbarBtn("coltranePlayAllBtn").getAttribute("aria-pressed")).toBe("false");
 
         const stack = widget.saveAsStack();
         expect(stack[0][1]).toBe("coltranecircle");

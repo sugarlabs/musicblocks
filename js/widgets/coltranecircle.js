@@ -276,7 +276,10 @@ class ColtraneCircle {
         this._pendingOnsets = [];
         this._clickedSeq = [];
         this._selectedPreset = "trail";
+        this._startPc = 0;
         this._walkSeq = [];
+        this._walkMeta = null;
+        this._walkMode = null;
         this._walkStep = -1;
         this._walkPc = null;
         this._walkInfo = "";
@@ -315,11 +318,46 @@ class ColtraneCircle {
         this._layoutButton.title = _("Change the layout");
         this._layoutButton.onclick = () => this.setLayout(ColtraneMath.nextLayout(this.layout));
 
+        this._walkButton = widgetWindow.addButton(
+            "play-button.svg",
+            ColtraneCircle.ICONSIZE,
+            _("Walk sequence from starting note (click any note on the circle to pick start)")
+        );
+        this._walkButton.id = "coltraneWalkBtn";
+        this._walkButton.setAttribute("aria-pressed", "false");
+        this._walkButton.onclick = () => this.toggleWalk();
+
+        this._playAllButton = widgetWindow.addButton(
+            "media-playlist-repeat.svg",
+            ColtraneCircle.ICONSIZE,
+            _("Play all: cycle through fifths around the circle")
+        );
+        this._playAllButton.id = "coltranePlayAllBtn";
+        this._playAllButton.setAttribute("aria-pressed", "false");
+        this._playAllButton.onclick = () => this.togglePlayAll();
+
+        this._saveStackButton = widgetWindow.addButton(
+            "save-blocks-button.svg",
+            ColtraneCircle.ICONSIZE,
+            _("Save active sequence as a Coltrane Circle block stack")
+        );
+        this._saveStackButton.id = "coltraneSaveStackBtn";
+        this._saveStackButton.onclick = () => this.saveAsStack();
+
+        this._exportSvgButton = widgetWindow.addButton(
+            "save-svg.svg",
+            ColtraneCircle.ICONSIZE,
+            _("Save Coltrane Circle diagram as SVG")
+        );
+        this._exportSvgButton.id = "coltraneExportSvgBtn";
+        this._exportSvgButton.onclick = () => this.exportSvg();
+
         const clearButton = widgetWindow.addButton(
             "erase-button.svg",
             ColtraneCircle.ICONSIZE,
-            _("Clear")
+            _("Clear trails and reset")
         );
+        clearButton.title = _("Clear trails and reset");
         clearButton.onclick = () => this.reset();
 
         this._buildBody(widgetWindow.getWidgetBody());
@@ -372,6 +410,15 @@ class ColtraneCircle {
             "  background-color: var(--color-bg-tertiary, #e5e7eb) !important;",
             "  border-color: var(--color-brand-primary, #3b82f6) !important;",
             "}",
+            ".windowFrame.coltrane-window-frame .wfbtItem.coltrane-tb-active {",
+            "  background-color: rgba(14, 116, 144, 0.16) !important;",
+            "  border-color: #0e7490 !important;",
+            "}",
+            'body:not(.dark) .windowFrame.coltrane-window-frame .wfbtItem img[src*="media-playlist-repeat.svg"],',
+            'body:not(.dark) .windowFrame.coltrane-window-frame .wfbtItem img[src*="save-blocks-button.svg"],',
+            'body:not(.dark) .windowFrame.coltrane-window-frame .wfbtItem img[src*="erase-button.svg"] {',
+            "  filter: invert(0.85);",
+            "}",
             "body.dark .windowFrame.coltrane-window-frame {",
             "  border: 1px solid var(--color-border-primary, #4b5563) !important;",
             "  background-color: var(--color-bg-secondary, #1f2937) !important;",
@@ -391,7 +438,12 @@ class ColtraneCircle {
             "  background-color: var(--color-bg-tertiary, #374151) !important;",
             "  border-color: var(--color-brand-primary, #60a5fa) !important;",
             "}",
-            'body.dark .windowFrame.coltrane-window-frame .wfbtItem img[src*="circle.svg"] {',
+            "body.dark .windowFrame.coltrane-window-frame .wfbtItem.coltrane-tb-active {",
+            "  background-color: rgba(56, 189, 248, 0.22) !important;",
+            "  border-color: #38bdf8 !important;",
+            "}",
+            'body.dark .windowFrame.coltrane-window-frame .wfbtItem img[src*="circle.svg"],',
+            'body.dark .windowFrame.coltrane-window-frame .wfbtItem img[src*="save-svg.svg"] {',
             "  filter: invert(0.9);",
             "}",
             ".coltrane-svg { display: block; width: 100%; height: 100%; user-select: none; }",
@@ -457,16 +509,17 @@ class ColtraneCircle {
         });
         this._layoutButtons = new Map();
         const layoutLabels = [
-            ["coltrane", _("Tone Circle")],
-            ["fifths", _("Fifths")],
-            ["chromatic", _("Chromatic")]
+            ["coltrane", _("Tone Circle"), _("Coltrane whole-tone double circle")],
+            ["fifths", _("Fifths"), _("Circle of fifths")],
+            ["chromatic", _("Chromatic"), _("Chromatic twelve-tone circle")]
         ];
-        for (const [key, text] of layoutLabels) {
+        for (const [key, text, tip] of layoutLabels) {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "coltrane-layout-btn";
             btn.dataset.layout = key;
             btn.textContent = text;
+            btn.title = tip;
             Object.assign(btn.style, {
                 fontSize: "11px",
                 fontWeight: "600",
@@ -487,6 +540,7 @@ class ColtraneCircle {
         this._axesToggle.id = "coltraneAxesToggle";
         this._axesToggle.className = "coltrane-axes-btn";
         this._axesToggle.textContent = _("Axes & Web");
+        this._axesToggle.title = _("Show or hide Coltrane symmetry axes");
         this._axesToggle.setAttribute("aria-pressed", "true");
         Object.assign(this._axesToggle.style, {
             fontSize: "11px",
@@ -504,6 +558,7 @@ class ColtraneCircle {
         this._presetSelect.id = "coltranePresetSelect";
         this._presetSelect.className = "coltrane-preset-select browser-default";
         this._presetSelect.setAttribute("aria-label", _("Sequence preset"));
+        this._presetSelect.title = _("Choose a sequence preset to walk or export");
         Object.assign(this._presetSelect.style, {
             display: "inline-block",
             width: "auto",
@@ -530,51 +585,35 @@ class ColtraneCircle {
         });
         this._toolbar.appendChild(this._presetSelect);
 
-        this._walkButton = document.createElement("button");
-        this._walkButton.type = "button";
-        this._walkButton.id = "coltraneWalkBtn";
-        this._walkButton.textContent = "▶ " + _("Walk");
-        this._walkButton.setAttribute("aria-pressed", "false");
-        Object.assign(this._walkButton.style, {
+        this._startSelect = document.createElement("select");
+        this._startSelect.id = "coltraneStartSelect";
+        this._startSelect.className = "coltrane-start-select browser-default";
+        this._startSelect.setAttribute("aria-label", _("Starting note"));
+        this._startSelect.title = _(
+            "Choose starting note for Walk and Play All (or click any note on the circle)"
+        );
+        Object.assign(this._startSelect.style, {
+            display: "inline-block",
+            width: "auto",
+            height: "auto",
+            margin: "0",
             fontSize: "11px",
             fontWeight: "600",
-            padding: "4px 9px",
+            padding: "3px 6px",
             borderRadius: "7px",
             border: "1px solid var(--color-border-primary, #999)",
             cursor: "pointer"
         });
-        this._walkButton.addEventListener("click", () => this.toggleWalk());
-        this._toolbar.appendChild(this._walkButton);
-
-        this._saveStackButton = document.createElement("button");
-        this._saveStackButton.type = "button";
-        this._saveStackButton.id = "coltraneSaveStackBtn";
-        this._saveStackButton.textContent = _("Save Stack");
-        Object.assign(this._saveStackButton.style, {
-            fontSize: "11px",
-            fontWeight: "600",
-            padding: "4px 9px",
-            borderRadius: "7px",
-            border: "1px solid var(--color-border-primary, #999)",
-            cursor: "pointer"
+        for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
+            const opt = document.createElement("option");
+            opt.value = String(pc);
+            opt.textContent = _("Start") + ": " + ColtraneMath.NAMES[pc];
+            this._startSelect.appendChild(opt);
+        }
+        this._startSelect.addEventListener("change", () => {
+            this.setStartPc(Number(this._startSelect.value));
         });
-        this._saveStackButton.addEventListener("click", () => this.saveAsStack());
-        this._toolbar.appendChild(this._saveStackButton);
-
-        this._exportSvgButton = document.createElement("button");
-        this._exportSvgButton.type = "button";
-        this._exportSvgButton.id = "coltraneExportSvgBtn";
-        this._exportSvgButton.textContent = _("Save SVG");
-        Object.assign(this._exportSvgButton.style, {
-            fontSize: "11px",
-            fontWeight: "600",
-            padding: "4px 9px",
-            borderRadius: "7px",
-            border: "1px solid var(--color-border-primary, #999)",
-            cursor: "pointer"
-        });
-        this._exportSvgButton.addEventListener("click", () => this.exportSvg());
-        this._toolbar.appendChild(this._exportSvgButton);
+        this._toolbar.appendChild(this._startSelect);
 
         body.appendChild(this._toolbar);
 
@@ -623,7 +662,9 @@ class ColtraneCircle {
             button.type = "button";
             button.dataset.pc = String(pc);
             button.textContent = _("Play") + " " + ColtraneMath.NAMES[pc];
-            button.addEventListener("click", () => this.playPitchClass(pc, { record: true }));
+            button.addEventListener("click", () =>
+                this.playPitchClass(pc, { record: true, setStart: true })
+            );
             button.addEventListener("focus", () => {
                 this._focusPc = pc;
                 this._render();
@@ -703,6 +744,22 @@ class ColtraneCircle {
         return this.showAxes;
     }
 
+    /** @private Updates an icon toolbar button's image, tooltip, and active state. */
+    _updateToolbarButton(btn, iconFile, tooltip, active) {
+        if (!btn) return;
+        btn.title = tooltip;
+        btn.setAttribute("aria-label", tooltip);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        btn.dataset.icon = iconFile;
+        btn.classList?.toggle("coltrane-tb-active", !!active);
+        const img = btn.querySelector("img");
+        if (img) {
+            img.src = "header-icons/" + iconFile;
+            img.title = tooltip;
+            img.alt = tooltip;
+        }
+    }
+
     /** @private Syncs segmented layout tabs and geometry toggle appearance. */
     _syncToolbarState() {
         const pal = this._buildPalette();
@@ -733,33 +790,53 @@ class ColtraneCircle {
             this._axesToggle.style.color = this.showAxes ? pal.accentWarm : pal.text;
             this._axesToggle.style.borderColor = this.showAxes ? pal.accentWarm : pal.border;
         }
-        if (this._presetSelect) {
-            this._presetSelect.style.backgroundColor = pal.surface;
-            this._presetSelect.style.color = pal.text;
-            this._presetSelect.style.borderColor = pal.border;
+        for (const sel of [this._presetSelect, this._startSelect]) {
+            if (!sel) continue;
+            sel.style.backgroundColor = pal.surface;
+            sel.style.color = pal.text;
+            sel.style.borderColor = pal.border;
         }
-        if (this._walkButton) {
-            const walking = this._walkTimerId !== null;
-            this._walkButton.setAttribute("aria-pressed", walking ? "true" : "false");
-            this._walkButton.textContent = walking ? "■ " + _("Stop") : "▶ " + _("Walk");
-            this._walkButton.style.backgroundColor = walking
-                ? pal.isDark
-                    ? "rgba(56, 189, 248, 0.22)"
-                    : pal.ink
-                : "transparent";
-            this._walkButton.style.color = walking
-                ? pal.isDark
-                    ? pal.accentCool
-                    : pal.surface
-                : pal.text;
-            this._walkButton.style.borderColor = walking ? pal.accentCool : pal.border;
+        if (this._startSelect) {
+            this._startSelect.value = String(this._startPc);
         }
-        for (const btn of [this._saveStackButton, this._exportSvgButton]) {
-            if (!btn) continue;
-            btn.style.backgroundColor = "transparent";
-            btn.style.color = pal.text;
-            btn.style.borderColor = pal.border;
+        const walkActive = this._walkTimerId !== null && this._walkMode === "walk";
+        this._updateToolbarButton(
+            this._walkButton,
+            walkActive ? "stop-button.svg" : "play-button.svg",
+            walkActive
+                ? _("Stop sequence walk")
+                : _(
+                      "Walk selected sequence from the starting note (click any note on the circle to pick start)"
+                  ),
+            walkActive
+        );
+        const playAllActive = this._walkTimerId !== null && this._walkMode === "all";
+        this._updateToolbarButton(
+            this._playAllButton,
+            playAllActive ? "stop-button.svg" : "media-playlist-repeat.svg",
+            playAllActive
+                ? _("Stop Play All cycle")
+                : _("Play all: cycle through fifths around the circle"),
+            playAllActive
+        );
+    }
+
+    /** Sets the starting pitch class for Walk and Play All. */
+    setStartPc(pc) {
+        const nextPc = ColtraneMath.mod12(pc);
+        if (this._startPc === nextPc && this._startSelect?.value === String(nextPc)) {
+            return nextPc;
         }
+        this._startPc = nextPc;
+        if (this._startSelect) {
+            this._startSelect.value = String(nextPc);
+        }
+        if (this._walkTimerId !== null) {
+            this.stopWalk();
+        } else if (!this.closed) {
+            this._render();
+        }
+        return nextPc;
     }
 
     /** Forgets the trails, for a new run or the Clear button. */
@@ -768,6 +845,8 @@ class ColtraneCircle {
         this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
         this._trails.clear();
         this._clickedSeq = [];
+        this._startPc = 0;
+        if (this._startSelect) this._startSelect.value = "0";
         this._seen.clear();
         this._held.clear();
         this._pending = [];
@@ -857,17 +936,22 @@ class ColtraneCircle {
      * @param {{record?: boolean}} [options]
      */
     playPitchClass(pc, options = {}) {
+        const modPc = ColtraneMath.mod12(pc);
+        if (options.setStart && !this._isRunning()) {
+            this._startPc = modPc;
+            if (this._startSelect) this._startSelect.value = String(modPc);
+        }
         if (options.record && !this._isRunning()) {
-            this._clickedSeq.push(pc);
+            this._clickedSeq.push(modPc);
             while (this._clickedSeq.length > ColtraneCircle.TRAIL + 1) {
                 this._clickedSeq.shift();
             }
-            this._pendingOnsets.push({ pc, color: this._buildPalette().accentCool });
+            this._pendingOnsets.push({ pc: modPc, color: this._buildPalette().accentCool });
             this._render();
         }
         const synth = this.activity?.logo?.synth;
         if (!synth) return;
-        const name = ColtraneMath.NAMES[pc].replace("♯", "#").replace("♭", "b");
+        const name = ColtraneMath.NAMES[modPc].replace("♯", "#").replace("♭", "b");
         try {
             if (!synth.tone) synth.newTone();
             const tur = this.activity.turtles.ithTurtle(0);
@@ -905,30 +989,77 @@ class ColtraneCircle {
         }
     }
 
+    /** Rotates a cyclic pitch trail to begin at startPc if present, else returns null. */
+    _rotateTrailToStart(trail, startPc) {
+        if (!Array.isArray(trail) || trail.length === 0) return null;
+        const closed =
+            trail.length > 1 &&
+            ColtraneMath.mod12(trail[0]) === ColtraneMath.mod12(trail[trail.length - 1]);
+        const body = closed ? trail.slice(0, -1) : trail;
+        const idx = body.findIndex(p => ColtraneMath.mod12(p) === startPc);
+        if (idx === -1) return null;
+        const rotated = [...body.slice(idx), ...body.slice(0, idx)];
+        if (closed) rotated.push(rotated[0]);
+        return rotated;
+    }
+
     /** Returns the active pitch-class sequence for Walk and Save Stack. */
     _getActiveSequence() {
+        const startPc = this._startPc || 0;
         const presetKey = this._selectedPreset || "trail";
         if (presetKey !== "trail" && ColtraneCircle.PRESETS[presetKey]) {
-            return [...ColtraneCircle.PRESETS[presetKey].pcs];
+            return ColtraneCircle.PRESETS[presetKey].pcs.map(p => ColtraneMath.mod12(p + startPc));
         }
         for (const trail of this._trails.values()) {
-            if (trail.length > 0) return [...trail];
+            if (trail.length > 0) {
+                const rotated = this._rotateTrailToStart(trail, startPc);
+                if (rotated) return rotated;
+                return ColtraneCircle.PRESETS.axis.pcs.map(p => ColtraneMath.mod12(p + startPc));
+            }
         }
-        if (this._clickedSeq.length > 0) return [...this._clickedSeq];
-        return [...ColtraneCircle.PRESETS.axis.pcs];
+        if (this._clickedSeq.length > 1) {
+            const rotated = this._rotateTrailToStart(this._clickedSeq, startPc);
+            if (rotated) return rotated;
+        }
+        return ColtraneCircle.PRESETS.axis.pcs.map(p => ColtraneMath.mod12(p + startPc));
     }
 
     /** Toggles stepping & playing through the active pitch-class sequence. */
     toggleWalk() {
-        if (this._walkTimerId !== null) {
+        if (this._walkTimerId !== null && this._walkMode === "walk") {
             this.stopWalk();
             return true;
         }
         return this.walkSequence();
     }
 
+    /** Toggles cycling all 12 fifths with their Coltrane M3 triads around the circle. */
+    togglePlayAll() {
+        if (this._walkTimerId !== null && this._walkMode === "all") {
+            this.stopWalk();
+            return true;
+        }
+        return this.walkAllFifths();
+    }
+
+    /** Cycles through all 12 keys along the circle of fifths, starting from _startPc. */
+    walkAllFifths() {
+        const startPc = this._startPc || 0;
+        const seq = [];
+        const meta = [];
+        for (let k = 0; k < ColtraneMath.PITCH_CLASSES; k++) {
+            const root = ColtraneMath.mod12(startPc + k * 7);
+            const triad = [root, ColtraneMath.mod12(root + 4), ColtraneMath.mod12(root + 8)];
+            for (const pc of triad) {
+                seq.push(pc);
+                meta.push({ fifthIndex: k + 1, root });
+            }
+        }
+        return this.walkSequence(seq, { mode: "all", meta });
+    }
+
     /** Walks step-by-step through a sequence, lighting nodes and playing pitches. */
-    walkSequence(sequence) {
+    walkSequence(sequence, options = {}) {
         this.stopWalk();
         if (this.closed) return false;
         if (this._isRunning() && typeof this.activity?.logo?.doStopTurtles === "function") {
@@ -939,6 +1070,8 @@ class ColtraneCircle {
                 ? [...sequence]
                 : this._getActiveSequence();
         if (seq.length === 0) return false;
+        this._walkMode = options.mode === "all" ? "all" : "walk";
+        this._walkMeta = Array.isArray(options.meta) ? options.meta : null;
         this._walkSeq = seq;
         this._walkStep = -1;
         const advance = () => {
@@ -960,9 +1093,20 @@ class ColtraneCircle {
                 stepInterval && stepInterval.semitones > 0
                     ? " — " + ColtraneCircle.label(stepInterval.name)
                     : "";
+            const stepMeta = this._walkMeta?.[this._walkStep];
+            const prefix =
+                this._walkMode === "all" && stepMeta
+                    ? _("Play All") +
+                      " (" +
+                      _("Fifth") +
+                      " " +
+                      stepMeta.fifthIndex +
+                      "/12: " +
+                      ColtraneMath.NAMES[stepMeta.root] +
+                      ") · "
+                    : _("Walk") + " ";
             this._walkInfo =
-                _("Walk") +
-                " " +
+                prefix +
                 (this._walkStep + 1) +
                 "/" +
                 this._walkSeq.length +
@@ -979,6 +1123,8 @@ class ColtraneCircle {
             this._walkTimerId = setInterval(advance, ColtraneCircle.WALK_MS);
             this._syncToolbarState();
         } else {
+            this._walkMode = null;
+            this._walkMeta = null;
             this._walkTimerId = null;
         }
         return true;
@@ -990,6 +1136,8 @@ class ColtraneCircle {
             clearInterval(this._walkTimerId);
             this._walkTimerId = null;
         }
+        this._walkMode = null;
+        this._walkMeta = null;
         this._walkSeq = [];
         this._walkStep = -1;
         this._walkPc = null;
@@ -2010,6 +2158,26 @@ class ColtraneCircle {
                 { "class": "coltrane-node", "data-pc": pc },
                 this._nodesGroup
             );
+            const nodeTitle = this._svgEl("title", {}, nodeGroup);
+            nodeTitle.textContent =
+                ColtraneMath.NAMES[pc] + " — " + _("Click to play and set as starting note");
+            if (this._startPc === pc && !this._isRunning()) {
+                this._svgEl(
+                    "circle",
+                    {
+                        "cx": p.x,
+                        "cy": p.y,
+                        "r": nodeR + 4,
+                        "fill": "none",
+                        "stroke": pal.accentCool,
+                        "stroke-width": 1.5,
+                        "stroke-dasharray": "3 2.5",
+                        "stroke-opacity": 0.85,
+                        "class": "coltrane-start-ring"
+                    },
+                    nodeGroup
+                );
+            }
             this._svgEl(
                 "circle",
                 {
@@ -2093,7 +2261,9 @@ class ColtraneCircle {
 
             nodeGroup.addEventListener("pointerenter", () => this._setHover(pc, null));
             nodeGroup.addEventListener("pointerleave", () => this._setHover(null, null));
-            nodeGroup.addEventListener("click", () => this.playPitchClass(pc, { record: true }));
+            nodeGroup.addEventListener("click", () =>
+                this.playPitchClass(pc, { record: true, setStart: true })
+            );
         }
         this._prevLitPcs = nextLitPcs;
 
