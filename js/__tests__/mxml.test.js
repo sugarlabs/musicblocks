@@ -2588,6 +2588,32 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(measures[2].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
     });
 
+    it("starts the slurs of a cut nested note on its first part and ends them on its last", () => {
+        // In 2/4, a whole note held under a quarter note on beat 2 runs through two barlines.
+        const measures = measuresOf([
+            "meter",
+            2,
+            4,
+            note("C4"),
+            "voice two",
+            "begin slur",
+            "begin slur",
+            note("E4", 1),
+            "end slur",
+            "end slur",
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+        const slursIn = measure =>
+            Array.from(measure.querySelectorAll("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@1", "E4 2@1~"]);
+        expect(measures.map(slursIn)).toEqual([["start 1", "start 2"], [], ["stop 2", "stop 1"]]);
+    });
+
     it("keeps the marks of a cut nested note on the right part of it", () => {
         // A tie into the next nested note and the staccato stay on the last part, the
         // print text on the first.
