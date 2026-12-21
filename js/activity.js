@@ -464,8 +464,13 @@ class Activity {
 
         this.beginnerMode = true;
         try {
+            const welcomeTourSeen =
+                this.storage.welcomeTourSeen === "true" || this.storage.welcomeTourSeen === true;
             if (this.storage.beginnerMode === undefined) {
-                this.firstTimeUser = true;
+                // Closing the welcome tour saves welcomeTourSeen (see
+                // HelpWidget), so returning users are not shown it again
+                // even if they never toggled Beginner/Advanced mode.
+                this.firstTimeUser = !welcomeTourSeen;
             } else if (this.storage.beginnerMode !== null) {
                 this.beginnerMode = this.storage.beginnerMode;
                 if (typeof this.beginnerMode === "string") {
