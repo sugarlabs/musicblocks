@@ -1393,6 +1393,17 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         );
     });
 
+    test("should restore the time of the notes played so far inside a note", () => {
+        turtleMock.singer.nestedNoteTime = [0, 1 / 4];
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.nestedNoteTime[1] += 1 / 8;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.nestedNoteTime).toEqual([0, 1 / 4]);
+    });
+
     test("should restore the last note's transposition after counting a transposed note", () => {
         turtleMock.singer.lastNotePlayed = ["G4", 4];
         turtleMock.singer.lastNoteTransposition = 0;
@@ -6523,6 +6534,14 @@ describe("processNote — drum mode parent block traversal null and cycle safety
                 play(["first"], "C", 4);
                 play(["second"], "E", 4);
                 expect(singer.nestedNoteTime[1]).toBe(1 / 4);
+            });
+
+            it("counts a depth with no note yet as no time", () => {
+                // Spreading an array with a hole at depth 0 reads it as undefined.
+                const withHole = [];
+                withHole[1] = 1 / 4;
+                singer.nestedNoteTime = [...withHole];
+                expect(play(["second"], "E", 4)).toBe(250);
             });
 
             it("places notes two levels down after the notes before their parent", () => {

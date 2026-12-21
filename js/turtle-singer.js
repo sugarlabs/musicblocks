@@ -1127,7 +1127,8 @@ class Singer {
             lastNoteScalarTransposition: tur.singer.lastNoteScalarTransposition,
             noteCount: tur.singer.notesPlayed,
             meter: saveMeterState(tur.singer),
-            tallyNotes: tur.singer.tallyNotes
+            tallyNotes: tur.singer.tallyNotes,
+            nestedNoteTime: [...tur.singer.nestedNoteTime]
         };
 
         const previousButNotThese = tur.butNotThese;
@@ -1166,7 +1167,8 @@ class Singer {
             lastNoteTransposition: saveState.lastNoteTransposition,
             lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
             whichNoteToCount: saveState.whichNoteToCount,
-            suppressOutput: saveState.suppressOutput
+            suppressOutput: saveState.suppressOutput,
+            nestedNoteTime: saveState.nestedNoteTime
         });
         restoreMeterState(tur.singer, saveState.meter);
 
@@ -2906,7 +2908,8 @@ class Singer {
             const nestedNoteTime = tur.singer.nestedNoteTime;
             const nestedStart = nestedNoteTime
                 .slice(0, depth + 1)
-                .reduce((sum, time) => sum + time, 0);
+                // A depth with no note yet has no time; a copied array reads it as undefined.
+                .reduce((sum, time) => sum + (time ?? 0), 0);
             // For the outermost note (when nesting), calculate the time for the next note
             if (duration > 0) {
                 tur.singer.previousTurtleTime = tur.singer.turtleTime;
