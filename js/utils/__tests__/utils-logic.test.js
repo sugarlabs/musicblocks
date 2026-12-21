@@ -627,6 +627,14 @@ describe("Utility Logic Functions", () => {
             const unescaped = "<div>\"Hello\" & 'World'</div>";
             expect(unescapeHTML(escaped)).toBe(unescaped);
         });
+
+        it("unescapes the &#39; apostrophe written by Planet HTML exports", () => {
+            expect(unescapeHTML("Let&#39;s sing")).toBe("Let's sing");
+        });
+
+        it("unescapes every apostrophe entity to the same character", () => {
+            expect(unescapeHTML("&#39; &#039; &apos;")).toBe("' ' '");
+        });
     });
 
     describe("deepClone()", () => {
