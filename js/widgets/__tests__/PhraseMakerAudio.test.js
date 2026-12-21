@@ -149,6 +149,24 @@ describe("PhraseMakerAudio", () => {
             ]);
         });
 
+        test("keeps the octave of a double sharp or double flat row", () => {
+            // 31 EDO and meantone label these rows D♯♯ and mi♭♭.
+            mockPM._colBlocks = [{}, {}];
+            mockPM.rowLabels = ["D♯♯", "mi♭♭"];
+            mockPM.rowArgs = [4, 5];
+
+            const on = { style: { backgroundColor: "black" }, getAttribute: () => "4" };
+            const off = { style: { backgroundColor: "white" }, getAttribute: () => "4" };
+            mockPM._rows = [{ cells: [on, off] }, { cells: [off, on] }];
+
+            PhraseMakerAudio.collectNotesToPlay(mockPM);
+
+            expect(mockPM._notesToPlay).toEqual([
+                [["D♯♯4"], 0.25],
+                [["E♭♭5"], 0.25]
+            ]);
+        });
+
         test("collects chords correctly", () => {
             mockPM._colBlocks = [{}];
             mockPM.rowLabels = ["C", "E", "G"];
@@ -569,6 +587,22 @@ describe("PhraseMakerAudio", () => {
             jest.runOnlyPendingTimers(); // Run the first note's timeout
             expect(mockPM._spanCounter).toBe(1);
             expect(mockPM._colIndex).toBe(0); // Should not advance yet
+        });
+
+        test("marks highlighted bottom cells with pm-note-playing class", () => {
+            const noteCell = document.createElement("td");
+            noteCell.colSpan = 2;
+            const tupletCell = document.createElement("td");
+            mockPM._noteValueRow.cells = [noteCell];
+            mockPM._tupletNoteValueRow.cells = [tupletCell];
+            mockPM._colIndex = 0;
+            mockPM._notesCounter = 0;
+
+            PhraseMakerAudio.__playNote(mockPM, 0, 0);
+            jest.runOnlyPendingTimers();
+
+            expect(noteCell.classList.contains("pm-note-playing")).toBe(true);
+            expect(tupletCell.classList.contains("pm-note-playing")).toBe(true);
         });
 
         test("does not schedule or execute when _stopOrCloseClicked is true", () => {

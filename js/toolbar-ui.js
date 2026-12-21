@@ -176,6 +176,9 @@ class ToolbarUI {
                 ["save-mxml", _("Save sheet music as MusicXML"), true],
                 ["save-blockartwork-svg", _("Save block artwork as SVG"), true],
                 ["save-blockartwork-png", _("Save block artwork as PNG"), true],
+                ["git-create", _("Track my project"), true],
+                ["git-commit", _("Mark this moment"), true],
+                ["git-history", _("Time travel"), true],
                 ["new-project", _("Confirm"), true],
                 ["enUS", "English (United States)", true],
                 ["enUK", "English (United Kingdom)", true],
@@ -925,8 +928,8 @@ class ToolbarUI {
                         this.activity.canvas,
                         this.activity.logo,
                         this.activity.turtles,
-                        this.activity.canvas.width,
-                        this.activity.canvas.height,
+                        this.activity.canvas.width / this.activity.turtleBlocksScale,
+                        this.activity.canvas.height / this.activity.turtleBlocksScale,
                         1.0
                     );
 
@@ -958,8 +961,8 @@ class ToolbarUI {
                     this.activity.canvas,
                     this.activity.logo,
                     this.activity.turtles,
-                    this.activity.canvas.width,
-                    this.activity.canvas.height,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale,
                     1.0
                 );
 

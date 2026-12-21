@@ -265,6 +265,15 @@ describe("doLoadAnimation", () => {
         jest.advanceTimersByTime(2000);
         expect(messageText.textContent).toMatch(/\.\.\.$/);
     });
+
+    it("keeps a single interval running when called twice", () => {
+        const pm = new ProjectManager(makeActivity());
+        pm.doLoadAnimation();
+        pm.doLoadAnimation();
+        expect(jest.getTimerCount()).toBe(1);
+        pm.stopLoadAnimation();
+        expect(jest.getTimerCount()).toBe(0);
+    });
 });
 
 describe("stopLoadAnimation", () => {
@@ -360,6 +369,40 @@ describe("showContents", () => {
 
         document.getElementById.mockRestore();
     });
+
+    it("cancels pending splash timeout and interval via stopSplashLoadingText", () => {
+        const stopSpy = jest.fn();
+        window.stopSplashLoadingText = stopSpy;
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        expect(() => pm.showContents()).not.toThrow();
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+
+        delete window.stopSplashLoadingText;
+        document.getElementById.mockRestore();
+    });
+
+    it("clears fallback timer globals when stopSplashLoadingText is absent", () => {
+        delete window.stopSplashLoadingText;
+        const timeoutSpy = jest.fn();
+        const intervalSpy = jest.fn();
+        window.splashTimeoutId = setTimeout(timeoutSpy, 3000);
+        window.intervalId = setInterval(intervalSpy, 1500);
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        pm.showContents();
+
+        expect(window.splashTimeoutId).toBeUndefined();
+        expect(window.intervalId).toBeUndefined();
+
+        jest.advanceTimersByTime(10000);
+        expect(timeoutSpy).not.toHaveBeenCalled();
+        expect(intervalSpy).not.toHaveBeenCalled();
+
+        document.getElementById.mockRestore();
+    });
 });
 
 // ---------------------------------------------------------------------------
@@ -407,6 +450,38 @@ describe("loadStartWrapper", () => {
 // ---------------------------------------------------------------------------
 
 describe("_loadStart", () => {
+    it("restores planet git keys through gitStorage", async () => {
+        const shared = { setItem: jest.fn(), removeItem: jest.fn() };
+        window.gitStorage = shared;
+        try {
+            const storage = {
+                currentProject: "Test",
+                removeItem: jest.fn()
+            };
+            const activity = makeActivity({
+                storage,
+                planet: {
+                    openCurrentProject: jest.fn().mockResolvedValue(null),
+                    getCurrentGitRepoData: jest.fn(() => ({
+                        repoName: "restored-repo",
+                        hashedKey: "hk",
+                        projectId: "p1",
+                        displayName: "Restored"
+                    }))
+                }
+            });
+            const pm = new ProjectManager(activity);
+            await pm._loadStart(activity);
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitRepoName", "restored-repo");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitHashedKey", "hk");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitCurrentProjectId", "p1");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitDisplayName", "Restored");
+            expect(storage.mbGitRepoName).toBeUndefined();
+        } finally {
+            delete window.gitStorage;
+        }
+    });
+
     it("falls back to justLoadStart when no session data", async () => {
         const activity = makeActivity({
             storage: { currentProject: undefined, removeItem: jest.fn() }
@@ -551,6 +626,36 @@ describe("_loadStart", () => {
             { operation: "loadSessionData" }
         );
         expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
+    it("preserves rejected session data when loadFailed sets preserveSession", async () => {
+        const removeItem = jest.fn();
+        const sessionData = JSON.stringify([[0, "forward", 0, 0, [null, 99]]]);
+        const storage = {
+            currentProject: "LegacyProject",
+            SESSIONLegacyProject: sessionData,
+            removeItem
+        };
+        const activity = makeActivity({ storage });
+        activity.sessionData = sessionData;
+        activity.blocks.loadNewBlocks = jest.fn(() => {
+            const token = 77;
+            const err = new Error("Out-of-range connection 99 in block 0");
+            err.preserveSession = true;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", { token, error: err });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(removeItem).not.toHaveBeenCalled();
         expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
@@ -1046,21 +1151,65 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
     });
 
-    it("preserves imported sustained-note continuation when saving", () => {
+    it.each([
+        { midiMeterContinuation: true },
+        { abcTempoContinuation: true },
+        {},
+        { midiMeterContinuation: false, abcTempoContinuation: false }
+    ])("preserves independent continuation flags %p when saving", flags => {
         const activity = makeActivity();
         activity.blocks.blockList = [
             {
                 name: "newnote",
                 trash: false,
                 collapsed: true,
-                abcTempoContinuation: true,
+                ...flags,
                 container: { x: 0, y: 0 },
                 connections: [null],
                 isValueBlock: () => false
             }
         ];
         const result = JSON.parse(new ProjectManager(activity).prepareExport());
-        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+        expect(result[0][1]).toEqual([
+            "newnote",
+            {
+                collapsed: true,
+                ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value === true))
+            }
+        ]);
+    });
+
+    it("exports a customNote block with customID if set and omits null customID (Issue #4724)", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            {
+                name: "customNote",
+                trash: false,
+                value: "C(+14¢)",
+                customID: "my_temperament",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            },
+            {
+                name: "customNote",
+                trash: false,
+                value: "D(+0¢)",
+                customID: null,
+                collapsed: false,
+                container: { x: 10, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1]).toEqual([
+            "customNote",
+            { value: "C(+14¢)", customID: "my_temperament" }
+        ]);
+        expect(result[1][1]).toEqual(["customNote", { value: "D(+0¢)" }]);
     });
 
     it("exports namedbox with privateData", () => {
@@ -1732,6 +1881,29 @@ describe("newProject / _afterDelete", () => {
         expect(planet.saveLocally).toHaveBeenCalled();
         expect(planet.initialiseNewProject).toHaveBeenCalled();
         expect(pm._loadStart).toHaveBeenCalled();
+    });
+
+    it("clears git keys through gitStorage when it is loaded", () => {
+        const shared = { setItem: jest.fn(), removeItem: jest.fn() };
+        window.gitStorage = shared;
+        const removeItem = jest.fn(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            const activity = makeActivity({
+                planet: undefined,
+                storage: { removeItem, currentProject: "Test Project" }
+            });
+            const pm = new ProjectManager(activity);
+            jest.useFakeTimers();
+            expect(() => pm._afterDelete()).not.toThrow();
+            expect(shared.removeItem).toHaveBeenCalledWith("mbGitRepoName");
+            expect(shared.removeItem).toHaveBeenCalledWith("mbGitCurrentProjectId");
+            expect(removeItem).not.toHaveBeenCalled();
+            jest.useRealTimers();
+        } finally {
+            delete window.gitStorage;
+        }
     });
 
     it("does not use planet path when project name is 'My Project'", () => {
@@ -2456,6 +2628,26 @@ describe("prepareExport additional block types", () => {
         });
     });
 
+    it("exports temperament1 without a name block under the name it was registered as", () => {
+        const activity = makeActivity();
+        activity.blocks.customTemperamentDefined = true;
+        activity.blocks.blockList = [
+            {
+                name: "temperament1",
+                trash: false,
+                value: null,
+                privateData: "custom1",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null, null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1].customName).toBe("custom1");
+    });
+
     it("exports temperament1 with connected name block", () => {
         const activity = makeActivity();
         activity.blocks.customTemperamentDefined = true;
@@ -2775,6 +2967,50 @@ describe("_midiImportBlocks button handlers", () => {
         const modal = document.body.querySelector("#import-midi");
         if (modal) document.body.removeChild(modal);
     });
+
+    it.each([false, true])(
+        "handles the MIDI import-confirmation result: rejected=%s",
+        async rejected => {
+            // Exercise the browser's AMD callback rather than Jest's CommonJS require.
+            const browser = {
+                module: { exports: {} },
+                document,
+                window,
+                require: global.amdRequire,
+                _: global._,
+                platformColor: global.platformColor,
+                transcribeMidi: global.transcribeMidi,
+                ErrorHandler: global.ErrorHandler
+            };
+            require("vm").runInNewContext(
+                require("fs").readFileSync(
+                    path.resolve(__dirname, "../project-manager.js"),
+                    "utf8"
+                ),
+                browser
+            );
+            const activity = makeActivity();
+            const pm = new browser.module.exports.ProjectManager(activity);
+            const midi = { tracks: [] };
+            const source = new Uint8Array([1, 2, 3]).buffer;
+            const error = new Error("Truncated MIDI track");
+            global.transcribeMidi.mockReturnValueOnce(
+                rejected ? Promise.reject(error) : Promise.resolve()
+            );
+            pm._midiImportBlocks(midi, source);
+            document.body.querySelector(".confirm-button").click();
+            expect(global.transcribeMidi).toHaveBeenCalledWith(midi, "100", source);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (rejected) {
+                expect(global.ErrorHandler.capture).toHaveBeenCalledWith(error, {
+                    operation: "midiImport"
+                });
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project from the file. Please check the file type."
+                );
+            } else expect(activity.errorMsg).not.toHaveBeenCalled();
+        }
+    );
 
     it("confirm button is present and has correct class", () => {
         const pm = new ProjectManager(makeActivity());
@@ -3245,6 +3481,7 @@ describe("_setupFileHandlers inner callbacks", () => {
             )
         };
         let projectData = "latest original data";
+        const replacementOrder = [];
         const saveLocally = jest.fn(() => {
             storage["SESSION" + storage.currentProject] = projectData;
         });
@@ -3255,6 +3492,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const blocks = {
             ...makeActivity().blocks,
             loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
                 projectData = "new imported data";
                 return 7;
             })
@@ -3267,7 +3505,13 @@ describe("_setupFileHandlers inner callbacks", () => {
             saveSessionAsync,
             sessionStorageManager
         });
-        activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
+        activity.blocks.trashStacks = ["0"];
+        activity.blocks.actionHistory = [{ type: "trash", blockId: 0 }];
+        activity.blocks.redoActionHistory = [{ type: "restore", blockId: 0 }];
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -3275,6 +3519,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         activity.fileChooser.files = [{ name: "student-song.tb" }];
         handlers.change();
         await jest.advanceTimersByTimeAsync(200);
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+
+        expect(activity.blocks.trashStacks).toEqual(["0"]);
+        expect(activity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 0 }]);
+        expect(activity.blocks.redoActionHistory).toEqual([{ type: "restore", blockId: 0 }]);
 
         expect(storage["SESSIONOriginal Project"]).toBe("latest original data");
         expect(storage.currentProject).toBe("student-song 3");
@@ -3289,6 +3538,478 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(saveSessionAsync).toHaveBeenCalledTimes(2);
         expect(saveLocally).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
+    });
+
+    it("defers local project replacement while blocks are loading", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const replacementOrder = [];
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(replacementOrder).toEqual([]);
+
+        const [replaceAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        replaceAfterLoad();
+
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+    });
+
+    it("settles deferred local project replacement when the active load fails", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn(),
+            removeAllEventListeners: jest.fn()
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn()
+        };
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn();
+        activity.errorMsg = jest.fn();
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [, failAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        expect(typeof failAfterLoad).toBe("function");
+
+        const loadError = new Error("active project load failed");
+
+        failAfterLoad(loadError);
+
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("serializes multiple local project replacements deferred during block loading", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const replacementOrder = [];
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        let resolveFirstSave;
+        const firstSave = new Promise(resolve => {
+            resolveFirstSave = resolve;
+        });
+
+        const saveSessionAsync = jest
+            .fn()
+            .mockImplementationOnce(() => firstSave)
+            .mockResolvedValue(undefined);
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync,
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [firstAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        firstAfterLoad();
+        await Promise.resolve();
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(1);
+
+        // The second replacement must remain queued while the first one's save
+        // is still pending.
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        resolveFirstSave();
+
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(2);
+        expect(replacementOrder).toEqual([
+            "send-to-trash",
+            "load-import",
+            "send-to-trash",
+            "load-import"
+        ]);
+    });
+
+    it("continues queued local project replacement after the first save fails", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const replacementOrder = [];
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        let rejectFirstSave;
+        const firstSave = new Promise((resolve, reject) => {
+            rejectFirstSave = reject;
+        });
+
+        const saveSessionAsync = jest
+            .fn()
+            .mockImplementationOnce(() => firstSave)
+            .mockResolvedValue(undefined);
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync,
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [firstAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        firstAfterLoad();
+        await Promise.resolve();
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(1);
+
+        const saveError = new Error("first save failed");
+        rejectFirstSave(saveError);
+
+        await Promise.resolve();
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(2);
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+    });
+
+    it("preserves the active trashsignal listener when another replacement is queued", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => false),
+            loadNewBlocks: jest.fn(() => 7)
+        };
+
+        const activity = makeActivity({
+            stage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager: {
+                loadSession: jest.fn(() => Promise.resolve(null))
+            }
+        });
+
+        activity.sendAllToTrash = jest.fn();
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+
+        await jest.advanceTimersByTimeAsync(200);
+        await Promise.resolve();
+
+        expect(activity.sendAllToTrash).toHaveBeenCalledTimes(1);
+
+        const firstTrashListener = listeners.trashsignal;
+
+        expect(typeof firstTrashListener).toBe("function");
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+
+        await jest.advanceTimersByTimeAsync(200);
+        await Promise.resolve();
+
+        expect(listeners.trashsignal).toBe(firstTrashListener);
     });
 
     it("change handler aborts local replacement when the IndexedDB save fails", async () => {
@@ -3399,6 +4120,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         handlers.change();
         jest.advanceTimersByTime(200);
 
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([], true);
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(global.ErrorHandler.capture).toHaveBeenCalledWith(loadError, {
             operation: "loadProjectFromFile"
@@ -3408,15 +4130,16 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
-    it("change handler imports MIDI when .mid file selected", () => {
+    it.each(["change", "drop"])("%s handler preserves the original MIDI bytes", handler => {
         origFileReader = global.FileReader;
+        const source = new Uint8Array([1, 2, 3]).buffer;
         class MockFR {
             constructor() {
                 this.onload = null;
             }
             readAsText() {}
             readAsArrayBuffer() {
-                if (this.onload) this.onload({ target: { result: new ArrayBuffer(0) } });
+                if (this.onload) this.onload({ target: { result: source } });
             }
         }
         global.FileReader = MockFR;
@@ -3428,9 +4151,15 @@ describe("_setupFileHandlers inner callbacks", () => {
         pm._setupFileHandlers();
 
         activity.fileChooser.files = [{ name: "song.mid" }];
-        handlers.change();
+        if (handler === "change") handlers.change();
+        else
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files: activity.fileChooser.files }
+            });
 
-        expect(pm._midiImportBlocks).toHaveBeenCalled();
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source);
     });
 
     it("change handler handles midi reader error", () => {
@@ -3530,6 +4259,219 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("restores +16 clefs from raw ABC, handles inline [K:], and does not leak across tunes", async () => {
+        const realABCJS = require("abcjs");
+        const { setupActivityAbcParser } = require("../activity/abc-parser.js");
+        const origABCJS = global.ABCJS;
+        origFileReader = global.FileReader;
+
+        const runRawAbcImport = async rawAbc => {
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = rawAbc;
+                    this.onload = null;
+                    readers.push(this);
+                }
+                readAsText() {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                }
+                readAsArrayBuffer() {}
+            }
+            global.FileReader = MockFR;
+            global.ensureABCJS.mockResolvedValueOnce(undefined);
+            global.ABCJS = { parseOnly: realABCJS.parseOnly };
+
+            const captured = [];
+            const activity = makeActivity();
+            activity.blocks = {
+                loadNewBlocks: jest.fn(blocks => captured.push(blocks)),
+                clear: jest.fn()
+            };
+            setupActivityAbcParser(activity);
+            const handlers = captureHandlers(activity);
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "plus16.abc" }];
+            handlers.change();
+            await readers[2].promise;
+            return captured.map(blocks => {
+                const byId = new Map(blocks.map(block => [block[0], block]));
+                return blocks
+                    .filter(block => block[1] === "pitch")
+                    .map(block => [
+                        byId.get(block[4][1])[1][1].value,
+                        byId.get(block[4][2])[1][1].value
+                    ]);
+            });
+        };
+
+        try {
+            // 1. Header K:C clef=treble+16 without manual tune mutation
+            expect(await runRawAbcImport("X:1\nL:1/4\nK:C clef=treble+16\nC D|\n")).toEqual([
+                [
+                    ["C", 6],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 2. Inline [K:C clef=treble+16] keeps preceding note at octave 4 and shifts following note to 6
+            expect(await runRawAbcImport("X:1\nL:1/4\nK:C\nC [K:C clef=treble+16] D|\n")).toEqual([
+                [
+                    ["C", 4],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 3. Second tune without +16 stays at octave 4 (no leak from Tune 1)
+            expect(
+                await runRawAbcImport("X:1\nL:1/4\nK:C clef=treble+16\nC|\nX:2\nL:1/4\nK:C\nC|\n")
+            ).toEqual([[["C", 6]], [["C", 4]]]);
+
+            // 4. First voice without an explicit clef stays at octave 4; V:2 +16 shifts only V:2
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1\nV:2 clef=treble+16\nK:C\n[V:1] C|\n[V:2] D|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 4],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 5. Bare [V:1] in the body keeps V:1's header +16 shift across lines
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1 clef=treble+16\nV:2\nK:C\n[V:1] C|\n[V:2] D|\n[V:1] E|\n[V:2] F|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 6],
+                    ["E", 6],
+                    ["D", 4],
+                    ["F", 4]
+                ]
+            ]);
+        } finally {
+            global.ABCJS = origABCJS;
+        }
+    });
+
+    it.each([
+        ["no lines", { metaText: { title: "Empty" }, lines: [] }],
+        ["no tune fields", {}]
+    ])("change handler tells the user when an ABC tune has no notes (%s)", async (_label, tune) => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nT:Empty\nK:C\n";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "empty.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Choose an ABC file containing at least one note."
+        );
+        expect(activity.parseABC).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler skips note-less tunes and imports the rest of a multi-tune file", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nC\n\nX:2\nK:C\n";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const playable = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        const empty = { lines: [] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([empty, playable]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "two.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(playable);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it("change handler imports a tune that contains only rests", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nz4|";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const restOnly = {
+            lines: [{ staff: [{ voices: [[{ el_type: "note", rest: { type: "rest" } }]] }] }]
+        };
+        global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "rests.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(restOnly);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
     });
 
     it("change handler reports rejected ABCJS loading and restores state", async () => {
@@ -4148,7 +5090,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
         global.ensureABCJS.mockResolvedValueOnce(undefined);
-        global.ABCJS.parseOnly.mockReturnValueOnce([{ header: {} }]);
+        const droppedTune = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([droppedTune]);
 
         const activity = makeActivity();
         const handlers = captureHandlers(activity);
@@ -4164,10 +5107,135 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         expect(global.ensureABCJS).toHaveBeenCalledTimes(1);
         expect(global.ABCJS.parseOnly).toHaveBeenCalledWith("X:1\nK:C\nC");
-        expect(activity.parseABC).toHaveBeenCalledWith({ header: {} });
+        expect(activity.parseABC).toHaveBeenCalledWith(droppedTune);
+        expect(activity.doLoadAnimation).toHaveBeenCalled();
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["no lines", { metaText: { title: "Empty" }, lines: [] }],
+        ["no tune fields", {}]
+    ])("drop handler tells the user when an ABC tune has no notes (%s)", async (_label, tune) => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nT:Empty\nK:C\n";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        global.ABCJS.parseOnly.mockReturnValueOnce([tune]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "empty.abc" }] }
+        });
+        await readers[2].promise;
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Choose an ABC file containing at least one note."
+        );
+        expect(activity.parseABC).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler skips note-less tunes and imports the rest of a multi-tune file", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nC\n\nX:2\nK:C\n";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const playable = { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] };
+        const empty = { lines: [] };
+        global.ABCJS.parseOnly.mockReturnValueOnce([empty, playable]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "two.abc" }] }
+        });
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(playable);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it("drop handler imports a tune that contains only rests", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nz4|";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const restOnly = {
+            lines: [{ staff: [{ voices: [[{ el_type: "note", rest: { type: "rest" } }]] }] }]
+        };
+        global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "rests.abc" }] }
+        });
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(restOnly);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
     });
 
     it("drop handler reports rejected ABCJS loading and restores state", async () => {

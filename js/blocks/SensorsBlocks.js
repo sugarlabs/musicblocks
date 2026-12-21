@@ -195,6 +195,14 @@ function setupSensorsBlocks(activity) {
             super("pitchness", _("pitch"));
             this.setPalette("sensors", activity);
             this.parameter = true;
+
+            this.setHelpString([
+                _(
+                    "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+                ),
+                "documentation",
+                ""
+            ]);
         }
 
         /**
