@@ -6030,6 +6030,22 @@ class Blocks {
                         y,
                         []
                     ];
+                } else if (myBlock.name === "print" && myBlock.isLyric === true) {
+                    blockItem = [
+                        b,
+                        [
+                            myBlock.name,
+                            {
+                                isLyric: true,
+                                lyricNumber: myBlock.lyricNumber,
+                                lyricSyllabic: myBlock.lyricSyllabic,
+                                lyricAddedHyphen: myBlock.lyricAddedHyphen
+                            }
+                        ],
+                        x,
+                        y,
+                        []
+                    ];
                 } else {
                     blockItem = [b, myBlock.name, x, y, []];
                 }
@@ -8462,6 +8478,12 @@ class Blocks {
                 }
 
                 if (thisBlock === this.blockList.length - 1) {
+                    if (name === "print" && blkInfo[1]?.isLyric === true) {
+                        this.blockList[thisBlock].isLyric = true;
+                        this.blockList[thisBlock].lyricNumber = blkInfo[1].lyricNumber;
+                        this.blockList[thisBlock].lyricSyllabic = blkInfo[1].lyricSyllabic;
+                        this.blockList[thisBlock].lyricAddedHyphen = blkInfo[1].lyricAddedHyphen;
+                    }
                     if (this.blockList[thisBlock].connections[0] === null) {
                         this.blockList[thisBlock].container.x = blkData[2];
                         this.blockList[thisBlock].container.y = blkData[3];

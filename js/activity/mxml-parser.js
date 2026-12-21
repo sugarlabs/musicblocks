@@ -987,7 +987,7 @@ function _lyricTexts(noteEl) {
         const syllabics = lyricEl.querySelectorAll(":scope > syllabic");
         const syllabic = (syllabics[syllabics.length - 1]?.textContent ?? "").trim();
         const text = _MXML_SYLLABIC_HYPHEN.has(syllabic) && !raw.endsWith("-") ? `${raw}-` : raw;
-        lines.push({ number: lyricEl.getAttribute("number") ?? "1", text });
+        lines.push({ number: lyricEl.getAttribute("number") ?? "1", text, raw, syllabic });
     }
     return lines.sort(_byVerseNumber);
 }
@@ -1076,12 +1076,27 @@ function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], stac
         [blockId + 4, "vspace", 0, 0, [blockId, lyrics.length === 0 ? contentStartId : blockId + 5]]
     ];
 
+    // Mark only imported verses. A user can add ordinary Print blocks to the same note.
     lyrics.forEach((line, index) => {
         const printId = blockId + 5 + index * 2;
         const prevBlockId = index === 0 ? blockId + 4 : printId - 2;
         const nextBlockId = index === lyrics.length - 1 ? contentStartId : printId + 2;
         blocks.push(
-            [printId, "print", 0, 0, [prevBlockId, printId + 1, nextBlockId]],
+            [
+                printId,
+                [
+                    "print",
+                    {
+                        isLyric: true,
+                        lyricNumber: line.number,
+                        lyricSyllabic: line.syllabic,
+                        lyricAddedHyphen: line.text !== line.raw
+                    }
+                ],
+                0,
+                0,
+                [prevBlockId, printId + 1, nextBlockId]
+            ],
             [printId + 1, ["text", { value: line.text }], 0, 0, [printId]]
         );
     });
