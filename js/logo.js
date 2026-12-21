@@ -1635,7 +1635,17 @@ class Logo {
      *     from the barline before it. Found from the notes played when not given.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false, start) {
+    updateNotation(
+        note,
+        duration,
+        turtle,
+        insideChord,
+        drum,
+        split,
+        continues = false,
+        start,
+        noteBlock
+    ) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1697,7 +1707,8 @@ class Logo {
                     false,
                     i < fractions.length - 1,
                     // Only the first part starts inside a measure.
-                    i === 0 ? measureDuration - timeLeftInMeasure : 0
+                    i === 0 ? measureDuration - timeLeftInMeasure : 0,
+                    noteBlock
                 );
             });
             return;
@@ -1709,7 +1720,15 @@ class Logo {
         );
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
+            this.notation.doUpdateNotation(
+                note,
+                duration,
+                turtle,
+                insideChord,
+                drum,
+                continues,
+                ...(noteBlock === undefined ? [] : [noteBlock])
+            );
             return;
         }
 
@@ -1724,7 +1743,8 @@ class Logo {
                 turtle,
                 insideChord,
                 drumOfPart(i),
-                continues || i < lengths.length - 1
+                continues || i < lengths.length - 1,
+                ...(noteBlock === undefined ? [] : [noteBlock])
             );
         });
     }
