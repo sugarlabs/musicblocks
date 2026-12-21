@@ -562,31 +562,41 @@ describe("FlowBlocks integration", () => {
             const factorBlkId = 10;
 
             activity.blocks.blockList = {
-                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
-                1: { name: "note", connections: [0, null] },
+                0: { name: "duplicatenotes", connections: [null, null, 2, null] },
+                2: { name: "duplicatenotes", connections: [0, null, 3, null] },
+                3: { name: "note", connections: [2, null] },
                 [factorBlkId]: {
                     protoblock: factorBlock,
                     connections: [null],
                     value: undefined
                 }
             };
-            activity.blocks.findBottomBlock.mockReturnValue(1);
+            activity.blocks.findBottomBlock.mockImplementation(startBlk => startBlk);
 
+            const tur = activity.turtles.ithTurtle(0);
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
 
-            duplicate.flow([2, 1], logo, 0, 0, []);
+            duplicate.flow([2, 2], logo, 0, 0, []);
             const finishOuter = logo.setTurtleListener.mock.calls.pop()[2];
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+            expect(Object.keys(logo.connectionStore[0])).toEqual(["0"]);
 
-            duplicate.flow([3, 1], logo, 0, 0, []);
+            duplicate.flow([3, 3], logo, 0, 2, []);
             const finishInner = logo.setTurtleListener.mock.calls.pop()[2];
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(6);
+            expect(Object.keys(logo.connectionStore[0]).sort()).toEqual(["0", "2"]);
+            expect(tur.singer.inDuplicate).toBe(true);
 
             finishInner();
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+            expect(Object.keys(logo.connectionStore[0])).toEqual(["0"]);
+            expect(tur.singer.inDuplicate).toBe(true);
 
             finishOuter();
             expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
+            expect(logo.connectionStoreLock).toBe(false);
+            expect(tur.singer.inDuplicate).toBe(false);
         });
     });
 
