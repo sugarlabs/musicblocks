@@ -760,11 +760,15 @@ class MidiTranscriber {
         const chords = new Map();
         for (const note of track.notes) {
             const [noteStart, noteEnd] = this.noteTimes.get(note);
-            const start = Math.round(noteStart * this.timePrecision) / this.timePrecision;
-            const end =
-                Math.round((this.sustainedEnds.get(note) ?? noteEnd) * this.timePrecision) /
-                this.timePrecision;
-            if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+            const release = this.sustainedEnds.get(note) ?? noteEnd;
+            if (noteStart < 0 || !(noteEnd > noteStart)) continue;
+
+            const startStep = Math.round(noteStart * this.timePrecision);
+            const endStep = Math.round(release * this.timePrecision);
+            const start = startStep / this.timePrecision;
+            // Keep short notes that round to zero length on the chord grouping grid.
+            const end = Math.max(endStep, startStep + 1) / this.timePrecision;
+            if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
                 continue;
             }
             const key = `${start}:${end}`;

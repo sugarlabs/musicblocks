@@ -1455,17 +1455,6 @@ describe("transcribeMidi", () => {
                     [1, []],
                     [1, ["E4"]]
                 ]
-            ],
-            [
-                "notes collapsed by centisecond rounding",
-                [
-                    [60, 0, 0.001],
-                    [64, 1, 2]
-                ],
-                [
-                    [1, []],
-                    [1, ["E4"]]
-                ]
             ]
         ])(
             "preserves %s through MIDI decoding and block generation",
@@ -1474,19 +1463,29 @@ describe("transcribeMidi", () => {
                 expect(events).toEqual(expected);
                 expect(attacksOf(playback)).toEqual(
                     parsed.tracks[0].notes
-                        .filter(
-                            note =>
-                                Math.round((note.time + note.duration) * 100) >
-                                Math.round(note.time * 100)
-                        )
+                        .filter(note => note.duration > 0)
                         .map(note => [note.name, note.time, note.time + note.duration])
                         .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
                 );
             }
         );
 
+        it("preserves a note whose release rounds to its onset", async () => {
+            const { playback } = await importNotes([
+                [60, 0, 0.001],
+                [64, 1, 2]
+            ]);
+            const attacks = attacksOf(playback);
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "E4"]);
+            expect(attacks[0][1]).toBe(0);
+            expect(attacks[0][2]).toBeGreaterThan(0);
+            const [, start, end] = attacks[1];
+            expect(start - 1).toBeLessThan(0.02);
+            expect(end - start).toBe(1);
+        });
+
         it("does not create an empty action or start stack for a track with no playable notes", async () => {
-            const { events, blocks } = await importNotes([[60, 0, 0.001]]);
+            const { events, blocks } = await importNotes([[60, 0, 0]]);
             expect(events).toEqual([]);
             expect(blocks).toEqual([]);
         });
@@ -1523,7 +1522,7 @@ describe("transcribeMidi", () => {
         it("skips an unplayable track without mixing subsequent tracks or their instruments", async () => {
             const file = new Midi();
             file.header.setTempo(120);
-            file.addTrack().addNote({ midi: 60, time: 0, duration: 0.001 });
+            file.addTrack().addNote({ midi: 60, time: 0, duration: 0 });
             const piano = file.addTrack();
             piano.instrument.number = 0;
             piano.addNote({ midi: 60, time: 0, duration: 2 });
@@ -2424,6 +2423,58 @@ describe("transcribeMidi", () => {
                     return `${numberOf(byIndex, divide[4][1])}/${numberOf(byIndex, divide[4][2])}`;
                 });
         };
+
+        it.each([
+            ["sequential", 15, 0.015625],
+            ["overlapping", 600, 0.01]
+        ])("preserves a 128th note with %s notes", async (_, firstDuration, duration) => {
+            const midi = new Midi();
+            midi.header.setTempo(240);
+            const track = midi.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: firstDuration });
+            track.addNote({ midi: 62, ticks: 491, durationTicks: 15 });
+            track.addNote({ midi: 64, ticks: 960, durationTicks: PPQ });
+
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            const attacks = attacksOf(readPlayback(blocks));
+
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "D4", "E4"]);
+            const [, start, end] = attacks[1];
+            expect(end - start).toBeCloseTo(duration, 5);
+        });
+
+        it.each([
+            [
+                "staggered attacks",
+                [
+                    [60, 0, 480],
+                    [64, 2, 480],
+                    [67, 4, 480]
+                ],
+                ["C4", "E4", "G4"]
+            ],
+            [
+                "uneven releases",
+                [
+                    [60, 0, 480],
+                    [64, 0, 483]
+                ],
+                ["C4", "E4"]
+            ]
+        ])("imports a quarter-note chord with %s into one voice", async (_, notes, pitches) => {
+            const midi = new Midi();
+            midi.header.setTempo(120);
+            const track = midi.addTrack();
+            for (const [pitch, ticks, durationTicks] of notes) {
+                track.addNote({ midi: pitch, ticks, durationTicks });
+            }
+
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+
+            expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(1);
+            expect(noteValues(blocks)).toEqual(["1/4"]);
+            expect(attacksOf(readPlayback(blocks))).toEqual(pitches.map(pitch => [pitch, 0, 0.5]));
+        });
 
         // Decodes one setbpm3 block's own number into bpm/beatValue/quarterNotesPerMinute
         // (MeterActions.setBPM plays bpm * beatValue / 0.25 quarter notes per minute).
