@@ -524,7 +524,11 @@ class GitDropdownUI {
         const fullDesc = description || `${displayName} — a Music Blocks project`;
 
         try {
-            const saveResult = await this.activity.saveLocally();
+            // Standalone projects can checkpoint in IndexedDB when localStorage is full.
+            const saveResult =
+                !this.activity.planet && typeof this.activity.saveSessionAsync === "function"
+                    ? await this.activity.saveSessionAsync()
+                    : await this.activity.saveLocally();
             if (saveResult === false || saveResult === null) {
                 this._showToast(_("Could not save your project. Please try again."), "error");
                 return;
@@ -1672,7 +1676,13 @@ class GitDropdownUI {
         wrap.insertBefore(svg, wrap.firstChild);
     }
 
-    // Bind dialogs to the workspace that opened them, before any prompt or save.
+    // A reload can replace the workspace without changing the project or repository.
+    _captureRestoreDialogTarget() {
+        const sequence = this._restoreSeq;
+        const isTarget = this._captureRestoreTarget();
+        return () => sequence === this._restoreSeq && isTarget();
+    }
+
     _captureRestoreTarget() {
         const projectId = this._getProjectGitData()?.projectId;
         const repoName = this._getRepoName();
@@ -1693,7 +1703,7 @@ class GitDropdownUI {
     }
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
-        const isCurrent = this._captureRestoreTarget();
+        const isCurrent = this._captureRestoreDialogTarget();
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
@@ -1733,7 +1743,7 @@ class GitDropdownUI {
     }
 
     async _clearChanges(commitTarget, commitMessage) {
-        const isCurrent = this._captureRestoreTarget();
+        const isCurrent = this._captureRestoreDialogTarget();
         const { frame, widget, cleanup } = this._buildSystemDialog(_("Undo Your Changes"));
         this._centerFrame(frame);
 

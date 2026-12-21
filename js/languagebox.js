@@ -299,6 +299,12 @@ class LanguageBox {
                     .saveSessionAsync()
                     .then(saved => {
                         if (saved === false) {
+                            if (this.activity.blocks?.hasAbandonedBlocks?.()) {
+                                this.activity.textMsg?.(
+                                    _("Load failed. Restore another version or reopen the file.")
+                                );
+                                return;
+                            }
                             const retry = document.createElement("button");
                             retry.type = "button";
                             retry.className = "language-link";

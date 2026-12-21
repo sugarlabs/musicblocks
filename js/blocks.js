@@ -6317,13 +6317,29 @@ class Blocks {
             }
             if ((loadError || this._lastLoadFailed) && this._loadAttempt) {
                 this._loadAttempt.abandoned = true;
-                for (const block of this.blockList) {
-                    if (block?._loadAttempt !== this._loadAttempt || block.trash) continue;
-                    // An unfinished block has no handlers, so it cannot be discarded by hand.
-                    if (block.loadComplete === false) {
+                const abandoned = this.blockList.filter(
+                    block => block?._loadAttempt === this._loadAttempt && !block.trash
+                );
+                for (const block of abandoned) {
+                    // Artwork may finish before the chunk containing the parent starts.
+                    const parent = block.connections?.[0] ?? null;
+                    if (
+                        block.loadComplete === false ||
+                        (parent !== null && !this.blockList[parent])
+                    ) {
                         block.trash = true;
                         block.postProcess = null;
                         block.hide?.();
+                    }
+                }
+                // Only after every discard is known can retained stacks be traversed safely.
+                for (const block of abandoned) {
+                    if (block.trash || !Array.isArray(block.connections)) continue;
+                    for (let i = 0; i < block.connections.length; i++) {
+                        const id = block.connections[i];
+                        if (id !== null && (!this.blockList[id] || this.blockList[id].trash)) {
+                            block.connections[i] = null;
+                        }
                     }
                 }
             } else if (token === this._replacementToken) {

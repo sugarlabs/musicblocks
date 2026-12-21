@@ -96,6 +96,22 @@ describe("LanguageBox Class", () => {
             delete mockActivity.saveSessionAsync;
         });
 
+        it("explains how to recover from a failed replacement instead of retrying", async () => {
+            const activity = {
+                ...mockActivity,
+                blocks: { hasAbandonedBlocks: () => true },
+                saveSessionAsync: jest.fn().mockResolvedValue(false)
+            };
+            const box = new LanguageBox(activity);
+            const reload = jest.spyOn(box, "_reloadWindow").mockImplementation(() => {});
+            box.reload();
+            await Promise.resolve();
+            expect(reload).not.toHaveBeenCalled();
+            expect(activity.textMsg).toHaveBeenCalledWith(
+                "Load failed. Restore another version or reopen the file."
+            );
+        });
+
         it("keeps the workspace open when a session save was skipped", async () => {
             const reloadSpy = jest.spyOn(languageBox, "_reloadWindow").mockImplementation(() => {});
             mockActivity.saveSessionAsync = jest.fn().mockResolvedValue(false);

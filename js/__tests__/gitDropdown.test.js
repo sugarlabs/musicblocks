@@ -337,6 +337,23 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
         });
 
+        test.each([true, false])(
+            "requires a standalone session checkpoint (saved: %s)",
+            async saved => {
+                mockActivity.planet = null;
+                mockActivity.saveLocally.mockResolvedValue(false);
+                mockActivity.saveSessionAsync = jest
+                    .fn()
+                    .mockResolvedValue(saved ? undefined : false);
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+
+                await gitDropdown._doCreate("standalone", "Standalone", "");
+
+                expect(mockActivity.saveSessionAsync).toHaveBeenCalledTimes(1);
+                expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledTimes(saved ? 1 : 0);
+            }
+        );
+
         test("saves a fresh project before queuing offline tracking", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
             let finishSave;
@@ -750,6 +767,26 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._confirmTimeTravel({ sha: "old-sha" }, "Old moment");
             await saveFirst();
 
+            expect(restore).not.toHaveBeenCalled();
+        });
+
+        test("drops a save-first restore when the same project reloads during commit", async () => {
+            localStorage.setItem("mbGitRepoName", "my-repo");
+            jest.spyOn(gitDropdown, "_hasUnsavedChanges").mockReturnValue(true);
+            let saveFirst;
+            jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(onSave => {
+                saveFirst = onSave;
+            });
+            const commit = jest.spyOn(gitDropdown, "_doCommit").mockImplementation(async () => {
+                gitDropdown.cancelPendingRestore();
+                return true;
+            });
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+
+            await gitDropdown._confirmTimeTravel({ sha: "old-sha" }, "Old moment");
+            await saveFirst();
+
+            expect(commit).toHaveBeenCalledTimes(1);
             expect(restore).not.toHaveBeenCalled();
         });
 

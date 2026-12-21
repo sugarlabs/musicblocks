@@ -6459,6 +6459,27 @@ describe("Blocks Foundation", () => {
             expect(blocks.hasAbandonedBlocks()).toBe(false);
         });
 
+        it("discards orphan labels and disconnects unfinished parents on cancellation", () => {
+            const orphan = { name: "text", connections: [24], loadComplete: true, hide: jest.fn() };
+            const child = { name: "text", connections: [2], loadComplete: true };
+            const parent = { name: "action", connections: [null, 1], loadComplete: false };
+            blocks._processOneBlock = jest.fn().mockImplementationOnce(() => {
+                for (const block of [orphan, child, parent]) {
+                    block._loadAttempt = blocks._creatingLoadBlock;
+                    blocks.blockList.push(block);
+                }
+            });
+            const token = blocks.loadNewBlocks(makeBatch(1));
+            blocks.cancelLoad(token);
+            expect(orphan.trash).toBe(true);
+            expect(orphan.hide).toHaveBeenCalledTimes(1);
+            expect(parent.trash).toBe(true);
+            expect(child.connections).toEqual([null]);
+            expect(blocks.hasAbandonedBlocks()).toBe(true);
+            child.trash = true;
+            expect(blocks.hasAbandonedBlocks()).toBe(false);
+        });
+
         it("hides unfinished blocks and ignores incomplete abandoned actions on append", () => {
             const unfinished = { loadComplete: false, hide: jest.fn(), postProcess: jest.fn() };
             const action = { name: "action", connections: [null, 90, null], loadComplete: true };
