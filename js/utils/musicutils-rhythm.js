@@ -297,7 +297,7 @@ var getMeasurePosition = (singer, wholeNotes) => {
         singer.meterAnchor && singer.meterAnchor.wholeNotes > singer.pickup
             ? singer.meterAnchor
             : { wholeNotes: singer.pickup, measures: 0, beats: 0 };
-    let beats = (wholeNotes - anchor.wholeNotes) * singer.noteValuePerBeat;
+    let beats = (Math.max(wholeNotes, singer.pickup) - anchor.wholeNotes) * singer.noteValuePerBeat;
     // Keep float error in note durations from being read as a sliver of a beat.
     if (Math.abs(beats - Math.round(beats)) < 1e-9) {
         beats = Math.round(beats);

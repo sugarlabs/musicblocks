@@ -1229,8 +1229,8 @@ function _pickupLength(partEl, timeSignature) {
     if (length === null) return null;
     const [numerator, denominator] = length;
     if (numerator * timeSignature.beatType >= timeSignature.beats * denominator) return null;
-    const divisor = GCD(numerator, denominator);
-    return [numerator / divisor, denominator / divisor];
+    // A <duration> can be a decimal, and the Pickup block takes a whole number over another.
+    return _toIntegerFraction(length);
 }
 
 /**

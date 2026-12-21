@@ -243,6 +243,11 @@ describe("musicutils-rhythm", () => {
             });
         });
 
+        it("takes a moment just short of the pickup's end as its end", () => {
+            const position = rhythm.getMeasurePosition(singer({ pickup: 1 / 12 }), 1 / 12 - 5e-10);
+            expect(position).toEqual({ beat: 1, measure: 1, timeLeftInMeasure: 1, beats: 0 });
+        });
+
         it("counts from the latest meter change", () => {
             // Three beats of 3/4, then 4/4 from measure 2.
             const s = singer({ meterAnchor: { wholeNotes: 0.75, measures: 1, beats: 3 } });

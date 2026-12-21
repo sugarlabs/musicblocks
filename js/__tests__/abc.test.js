@@ -1688,6 +1688,23 @@ describe("processABCNotes - bar lines", () => {
         expect(body).toBe("C1/2 | D4 E4 F4 G4 | A4 ");
     });
 
+    it("bars a pickup that float error leaves a hair longer than its notes", () => {
+        // Five triplet eighths add up to just under 5/12.
+        const tripletEighth = [["G4"], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*5/12",
+            ...Array.from({ length: 5 }, () => [...tripletEighth]),
+            note("C4"),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4")
+        ]);
+
+        expect(body).toBe("(3:2G2G2G2 (3:2:2G2G2 | C4 D4 E4 F4 | G4 ");
+    });
+
     it("attaches a tie to the preceding note before the bar line", () => {
         const staged = [
             note("C4"),

@@ -427,7 +427,7 @@ class AbcExporter {
     __onBarline() {
         if (this.measureSixteenths <= 0 || this.sixteenths <= 0) return false;
         if (this.pickupDuration !== null && this.pickupDuration > 0) {
-            if (this.sixteenths < this.pickupDuration) return false;
+            if (this.pickupDuration - this.sixteenths > 1e-6) return false;
             const into = (this.sixteenths - this.pickupDuration) % this.measureSixteenths;
             return into < 1e-6 || this.measureSixteenths - into < 1e-6;
         }

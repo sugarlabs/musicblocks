@@ -1111,6 +1111,15 @@ describe("Test 8b: Pickup", () => {
         expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
     });
 
+    it("imports a pickup that only a decimal duration gives the length of", async () => {
+        const shortNote =
+            "<note><pitch><step>G</step><octave>4</octave></pitch>" +
+            "<duration>0.1</duration></note>";
+        const { blocks } = await parseAndCapture(pickupScore([shortNote, quarters("C", "D", "E")]));
+
+        expect(pickupsOf(blocks)).toEqual([[1, 40]]);
+    });
+
     it("gives a voice that rests through the pickup the same pickup", async () => {
         const voice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
         const bass =
