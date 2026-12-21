@@ -470,7 +470,7 @@ describe("saveMxmlOutput", () => {
 
         expect(durations).toHaveLength(4);
         durations.slice(0, 3).forEach(duration => {
-            expect(duration / divisions).toBeCloseTo(1 / 48);
+            expect(duration * 48).toBe(divisions);
         });
         expect(durations[3]).toBe(divisions);
     });
