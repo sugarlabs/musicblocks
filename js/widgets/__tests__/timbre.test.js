@@ -1125,6 +1125,125 @@ describe("TimbreWidget", () => {
             expect(timbre._addFilter).toHaveBeenCalled();
         });
 
+        test("add-filter button stays greyed out on non-filter tabs and enables on the filter tab", async () => {
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+
+            mockActivity.blocks = {
+                blockList: [],
+                findBottomBlock: jest.fn(() => null)
+            };
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+
+            try {
+                timbre.init(mockActivity);
+                const addFilterButton = getButton("filter+.svg");
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                getButton("synth.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                getButton("effects.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("oscillator.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("envelope.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("filter.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#ffffff");
+
+                // Switching back to a non-filter tab disables the visual state again
+                getButton("synth.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+            } finally {
+                global.platformColor.widgetButton = origWidgetButton;
+                global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                oscSpy.mockRestore();
+                envSpy.mockRestore();
+                filSpy.mockRestore();
+            }
+        });
+
+        test("rapid double-clicks on oscillator, envelope, and filter create blocks only once", async () => {
+            const originalDelayExecution = global.delayExecution;
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            const loadNewBlocks = jest.fn();
+            const blockConnectionSpy = jest.spyOn(timbre, "blockConnection").mockImplementation();
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks
+            };
+            timbre.blockNo = 0;
+
+            const flushDelays = async () => {
+                while (pendingResolvers.length > 0) {
+                    const resolve = pendingResolvers.shift();
+                    resolve();
+                    await Promise.resolve();
+                    await Promise.resolve();
+                }
+            };
+
+            try {
+                timbre.init(mockActivity);
+
+                const oscBtn = getButton("oscillator.svg");
+                const oscFirst = oscBtn.onclick();
+                const oscSecond = oscBtn.onclick();
+                await flushDelays();
+                await Promise.all([oscFirst, oscSecond]);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(timbre.osc).toHaveLength(1);
+                expect(oscSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingOscillator).toBe(false);
+
+                const envBtn = getButton("envelope.svg");
+                const envFirst = envBtn.onclick();
+                const envSecond = envBtn.onclick();
+                await flushDelays();
+                await Promise.all([envFirst, envSecond]);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(2);
+                expect(timbre.env).toHaveLength(1);
+                expect(envSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingEnvelope).toBe(false);
+
+                const filBtn = getButton("filter.svg");
+                const filFirst = filBtn.onclick();
+                const filSecond = filBtn.onclick();
+                await flushDelays();
+                await Promise.all([filFirst, filSecond]);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(3);
+                expect(timbre.fil).toHaveLength(1);
+                expect(filSpy).toHaveBeenCalledTimes(1);
+                expect(timbre._creatingFilter).toBe(false);
+            } finally {
+                global.delayExecution = originalDelayExecution;
+                blockConnectionSpy.mockRestore();
+                oscSpy.mockRestore();
+                envSpy.mockRestore();
+                filSpy.mockRestore();
+            }
+        });
+
         test("clampConnection, oscillator, envelope, and filter handlers do not throw when timbre block is disposed", async () => {
             mockActivity.blocks = {
                 blockList: [],

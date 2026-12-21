@@ -251,6 +251,9 @@ class TimbreWidget {
 
         this._playing = false;
         this._undoStack = [];
+        this._creatingOscillator = false;
+        this._creatingEnvelope = false;
+        this._creatingFilter = false;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "timbre", "timbre", true);
         announceToScreenReader(_("Timbre Widget opened"));
@@ -383,6 +386,9 @@ class TimbreWidget {
             this._setActiveExclusive("oscillator");
 
             if (this.osc.length === 0) {
+                if (this._creatingOscillator) {
+                    return;
+                }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
@@ -395,18 +401,23 @@ class TimbreWidget {
                     [1, ["number", { value: 6 }], 0, 0, [0]],
                     [2, ["oscillatortype", { value: DEFAULTOSCILLATORTYPE }], 0, 0, [0]]
                 ];
-                this.activity.blocks.loadNewBlocks(OSCILLATOROBJ);
+                this._creatingOscillator = true;
+                try {
+                    this.activity.blocks.loadNewBlocks(OSCILLATOROBJ);
 
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 3;
-                this.osc.push(n);
-                this.oscParams.push(DEFAULTOSCILLATORTYPE);
-                this.oscParams.push(6);
+                    await delayExecution(100);
+                    const n = this.activity.blocks.blockList.length - 3;
+                    this.osc.push(n);
+                    this.oscParams.push(DEFAULTOSCILLATORTYPE);
+                    this.oscParams.push(6);
 
-                await delayExecution(500);
-                this.blockConnection(3, bottomOfClamp);
+                    await delayExecution(500);
+                    this.blockConnection(3, bottomOfClamp);
 
-                this._oscillator(true);
+                    this._oscillator(true);
+                } finally {
+                    this._creatingOscillator = false;
+                }
             } else {
                 this._oscillator(false);
             }
@@ -434,6 +445,9 @@ class TimbreWidget {
             this._setActiveExclusive("envelope");
 
             if (this.env.length === 0) {
+                if (this._creatingEnvelope) {
+                    return;
+                }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
@@ -448,20 +462,25 @@ class TimbreWidget {
                     [3, ["number", { value: 60 }], 0, 0, [0]],
                     [4, ["number", { value: 1 }], 0, 0, [0]]
                 ];
-                this.activity.blocks.loadNewBlocks(ENVOBJ);
+                this._creatingEnvelope = true;
+                try {
+                    this.activity.blocks.loadNewBlocks(ENVOBJ);
 
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 5;
-                this.env.push(n);
-                this.ENVs.push(1);
-                this.ENVs.push(50);
-                this.ENVs.push(60);
-                this.ENVs.push(1);
+                    await delayExecution(100);
+                    const n = this.activity.blocks.blockList.length - 5;
+                    this.env.push(n);
+                    this.ENVs.push(1);
+                    this.ENVs.push(50);
+                    this.ENVs.push(60);
+                    this.ENVs.push(1);
 
-                await delayExecution(500);
-                this.blockConnection(5, bottomOfClamp);
+                    await delayExecution(500);
+                    this.blockConnection(5, bottomOfClamp);
 
-                this._envelope(true); // create a new synth instrument
+                    this._envelope(true); // create a new synth instrument
+                } finally {
+                    this._creatingEnvelope = false;
+                }
             } else {
                 this._envelope(false);
             }
@@ -494,6 +513,9 @@ class TimbreWidget {
             this._setActiveExclusive("filter");
 
             if (this.fil.length === 0) {
+                if (this._creatingFilter) {
+                    return;
+                }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
@@ -507,17 +529,22 @@ class TimbreWidget {
                     [2, ["number", { value: 392 }], 0, 0, [0]],
                     [3, ["filtertype", { value: DEFAULTFILTERTYPE }], 0, 0, [0]]
                 ];
-                this.activity.blocks.loadNewBlocks(FILTEROBJ);
+                this._creatingFilter = true;
+                try {
+                    this.activity.blocks.loadNewBlocks(FILTEROBJ);
 
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 4;
-                this.fil.push(n);
-                this.filterParams.push(DEFAULTFILTERTYPE);
-                this.filterParams.push(-12);
-                this.filterParams.push(392);
+                    await delayExecution(100);
+                    const n = this.activity.blocks.blockList.length - 4;
+                    this.fil.push(n);
+                    this.filterParams.push(DEFAULTFILTERTYPE);
+                    this.filterParams.push(-12);
+                    this.filterParams.push(392);
 
-                await delayExecution(500);
-                this.blockConnection(4, bottomOfClamp);
+                    await delayExecution(500);
+                    this.blockConnection(4, bottomOfClamp);
+                } finally {
+                    this._creatingFilter = false;
+                }
             }
 
             this._filter();
@@ -554,7 +581,8 @@ class TimbreWidget {
         // };
 
         _unhighlightButtons = button => {
-            addFilterButtonCell.style.backgroundColor = platformColor.widgetButton;
+            addFilterButtonCell.style.backgroundColor =
+                button === filterButtonCell ? platformColor.widgetButton : "#808080";
             synthButtonCell.style.backgroundColor = platformColor.widgetButton;
             oscillatorButtonCell.style.backgroundColor = platformColor.widgetButton;
             envelopeButtonCell.style.backgroundColor = platformColor.widgetButton;
