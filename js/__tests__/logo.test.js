@@ -4124,6 +4124,28 @@ describe("Logo runFromBlock", () => {
             expect(ran).toHaveLength(steps);
         });
 
+        test("skips queued export steps when the play request has changed", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo._executionRequest = { owners: [] };
+
+            jest.runAllTimers();
+
+            expect(ran).toEqual([]);
+        });
+
+        test("stops draining export steps when a block replaces the play request", () => {
+            logo.runFromBlockNow.mockImplementationOnce(() => {
+                ran.push([0, 3]);
+                logo._executionRequest = { owners: [] };
+            });
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([[0, 3]]);
+        });
+
         test("keeps running the other turtles when a block throws", () => {
             logo.runFromBlockNow = jest.fn((l, turtle, blk) => {
                 ran.push([turtle, blk]);
