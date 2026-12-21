@@ -425,7 +425,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
             expect(planet.loadProjectFromData).not.toHaveBeenCalled();
@@ -444,7 +447,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
         });
@@ -497,7 +503,10 @@ describe("Planet", () => {
             await planet.closeButton();
 
             // Verifies MB_NEW_PROJECT was posted and loadNewProject called
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(currentGitRepo).toBeNull();
             expect(currentGitKey).toBeNull();
@@ -622,13 +631,13 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Project Beta"
                 },
-                "*"
+                window.location.origin
             );
             expect(parentPostMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({
                     repoName: proj1Git.repoName
                 }),
-                "*"
+                window.location.origin
             );
 
             // Git menu receives project B's repository/key state rather than retaining project A's
@@ -697,7 +706,7 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Remaining Untracked Project"
                 },
-                "*"
+                window.location.origin
             );
 
             // Git menu clears active project's credentials rather than retaining them
@@ -1283,5 +1292,61 @@ describe("Planet", () => {
             expect(document.body.classList.contains("light")).toBe(false);
             expect(document.body.classList.contains("highcontrast")).toBe(false);
         });
+    });
+});
+
+describe("Planet parent message target origin", () => {
+    let planet;
+    let parentPostMessage;
+
+    beforeEach(() => {
+        parentPostMessage = jest.fn();
+        global.window.parent = { postMessage: parentPostMessage };
+        planet = new Planet(true, {});
+        planet.ProjectStorage = {
+            data: {
+                Projects: {
+                    "proj-1": {
+                        ProjectName: "My Song",
+                        GitRepoData: {
+                            repoName: "my-song-12345678",
+                            hashedKey: "hashed-key-proj-1"
+                        }
+                    }
+                }
+            }
+        };
+    });
+
+    it("posts MB_GIT_STATE to the parent origin, not to every origin", () => {
+        planet._postGitState("proj-1");
+
+        expect(parentPostMessage).toHaveBeenCalledWith(
+            {
+                type: "MB_GIT_STATE",
+                repoName: "my-song-12345678",
+                hashedKey: "hashed-key-proj-1",
+                projectId: "proj-1",
+                projectName: "My Song"
+            },
+            window.location.origin
+        );
+        expect(parentPostMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+    });
+
+    it("posts MB_NEW_PROJECT to the parent origin, not to every origin", async () => {
+        planet.loadNewProject = jest.fn();
+        planet.planetClose = jest.fn();
+        planet.oldCurrentProjectID = "gone";
+        planet.ProjectStorage.getCurrentProjectID = jest.fn(() => undefined);
+        planet.ProjectStorage.getCurrentProjectData = jest.fn(async () => null);
+
+        await planet.closeButton();
+
+        expect(parentPostMessage).toHaveBeenCalledWith(
+            { type: "MB_NEW_PROJECT" },
+            window.location.origin
+        );
+        expect(parentPostMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
     });
 });
