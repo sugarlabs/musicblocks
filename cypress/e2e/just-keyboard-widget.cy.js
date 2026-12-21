@@ -91,6 +91,19 @@ describe("Just Intonation 2D Lattice Keyboard widget", () => {
         justKeyboardFrame().find(".just-lattice-cell").should("have.length", 9);
         justKeyboardFrame().find('.just-lattice-cell-root[data-cell-key="0,0,0"]').should("exist");
 
+        // Toggle movable 4:5:6 triad mode in Starter view and click G (1,0,0) to move the triad
+        justKeyboardFrame().find("#justLatticeQuickTriadBtn").click({ scrollBehavior: false });
+        justKeyboardFrame()
+            .find("#justLatticeQuickTriadBtn")
+            .should("have.attr", "aria-pressed", "true");
+        justKeyboardFrame()
+            .find('.just-lattice-cell[data-cell-key="1,0,0"]')
+            .trigger("pointerdown", { scrollBehavior: false });
+        justKeyboardFrame()
+            .find('.just-lattice-cell-preset[data-cell-key="2,0,0"]')
+            .should("exist");
+        justKeyboardFrame().find("#justLatticeQuickTriadBtn").click({ scrollBehavior: false });
+
         justKeyboardFrame().find("#justLatticeModeFullBtn").click({ scrollBehavior: false });
         justKeyboardFrame().find(".just-lattice-cell").should("have.length", 35);
 
