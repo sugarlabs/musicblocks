@@ -388,6 +388,15 @@ describe("HelpWidget", () => {
                     });
                 }
             });
+
+            test("closing contextual block help does not store anything", () => {
+                const activity = createMockActivity();
+                new HelpWidget(activity, true);
+
+                mockWidgetWindow.onclose();
+
+                expect(window.localStorage.beginnerMode).toBeUndefined();
+            });
         });
 
         test("calls windowFor with correct arguments", () => {

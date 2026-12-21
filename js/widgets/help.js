@@ -109,7 +109,7 @@ class HelpWidget {
             widgetWindow.destroy();
             // Remember that the tour has been seen so it is not reopened on
             // every page load.
-            if (!this._usesCustomCard) {
+            if (!this._usesCustomCard && !useActiveBlock) {
                 this._rememberTourSeen();
             }
             // Trigger the hint only if they were on the first page of the tour
