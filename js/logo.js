@@ -3339,6 +3339,12 @@ class Logo {
                 } else {
                     lastQueue.count--;
                 }
+
+                // An action that On event queued starts like a Do call, so a
+                // Return in it stops at what was queued before it.
+                if (logo.blockList[parentBlk]?.name === "listen") {
+                    tur.actionBoundaries.push(tur.queue.length);
+                }
             }
 
             if (Array.isArray(tur.loopFrames)) {

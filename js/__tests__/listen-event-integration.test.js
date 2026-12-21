@@ -307,4 +307,28 @@ describe("On event do action between two mice", () => {
         // ends the first run of the action but the second one still plays.
         expect(log).toEqual(["b1", "m1", "b2", "b3", "m1", "stop", "cleanup"]);
     });
+
+    test("a Return in the queued action keeps the rest of the caller", () => {
+        logo._notation = { notationLineBreak: jest.fn() };
+        logo.returns = { 0: [], 1: [] };
+        logo.returned = { 0: false, 1: false };
+        const [melody, inner, ...starts] = load([
+            ["m1:0.5", ["return", "y"]],
+            ["i1:2", ["return", "x"]],
+            [["listen", "go", "melody"], ["do", "inner"], "tail:0.5"],
+            ["b1:0.5", ["dispatch", "go"], "b2:0.5"]
+        ]);
+        logo.actions.melody = melody;
+        logo.actions.inner = inner;
+        starts.forEach((blk, i) => {
+            turtles[i].startBlock = logo.blockList[blk];
+            turtles[i].running = true;
+            logo.runFromBlock(logo, i, blk, 0, null);
+        });
+        jest.runAllTimers();
+
+        // The broadcast is queued while "inner" plays. The melody runs after
+        // inner returns, and its own Return must not drop "tail".
+        expect(log).toEqual(["b1", "i1", "b2", "m1", "tail", "stop", "cleanup"]);
+    });
 });
