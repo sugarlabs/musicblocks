@@ -129,6 +129,9 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         let name, octave, pitchNumber;
 
         if (typeof noteOrPitch === "number") {
+            if (!Number.isInteger(noteOrPitch) || noteOrPitch < 0) {
+                return { name: null, octave: null, pitchNumber: INVALIDPITCH };
+            }
             const currentEDO = getCurrentEDO(temperament);
             pitchNumber = noteOrPitch;
             octave = Math.floor(pitchNumber / currentEDO) - 1;
@@ -141,7 +144,7 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
             return INVALIDPITCH;
         }
 
-        if (pitchNumber === INVALIDPITCH) {
+        if (pitchNumber === INVALIDPITCH || typeof name !== "string") {
             return { name: null, octave: null, pitchNumber: INVALIDPITCH };
         }
 
