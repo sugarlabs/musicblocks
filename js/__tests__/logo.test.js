@@ -5968,8 +5968,16 @@ describe("Logo updateNotation", () => {
                 // where the note ends, carries the staccato.
                 expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
                 expect(calls.map(call => call[5])).toEqual([true, false]);
-                expect(logo.notation.notationInsertTie).toHaveBeenCalledTimes(1);
-                expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(1);
+                // Each tie joins the two parts, so it has to be staged between them.
+                const [first, last] = logo.notation.doUpdateNotation.mock.invocationCallOrder;
+                for (const tie of [
+                    logo.notation.notationInsertTie,
+                    logo.notation.notationInsertDrumTie
+                ]) {
+                    expect(tie.mock.calls).toEqual([[0]]);
+                    expect(tie.mock.invocationCallOrder[0]).toBeGreaterThan(first);
+                    expect(tie.mock.invocationCallOrder[0]).toBeLessThan(last);
+                }
             }
         );
 
