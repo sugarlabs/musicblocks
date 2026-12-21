@@ -366,6 +366,28 @@ describe("HelpWidget", () => {
                     });
                 }
             });
+
+            test("still closes cleanly when localStorage is unavailable", () => {
+                const original = window.localStorage;
+                Object.defineProperty(window, "localStorage", {
+                    writable: true,
+                    configurable: true,
+                    value: null
+                });
+                try {
+                    const activity = createMockActivity();
+                    const widget = new HelpWidget(activity, false);
+
+                    expect(() => mockWidgetWindow.onclose()).not.toThrow();
+                    expect(widget.isOpen).toBe(false);
+                } finally {
+                    Object.defineProperty(window, "localStorage", {
+                        writable: true,
+                        configurable: true,
+                        value: original
+                    });
+                }
+            });
         });
 
         test("calls windowFor with correct arguments", () => {
