@@ -756,6 +756,7 @@ describe("HarmonyUtils.parseKey", () => {
 
     it("normalizes numeric key signatures using A-based convention (matching numberToPitch)", () => {
         expect(HarmonyUtils.parseKey(0)).toEqual(["A", "major"]);
+        expect(HarmonyUtils.parseKey(1)).toEqual(["B♭", "major"]);
         expect(HarmonyUtils.parseKey(2)).toEqual(["B", "major"]);
         expect(HarmonyUtils.parseKey(3)).toEqual(["C", "major"]);
         expect(HarmonyUtils.parseKey(39)).toEqual(["C", "major"]);
@@ -1116,6 +1117,11 @@ describe("HarmonyUtils.romanNumeral", () => {
             expect(allNumeric).not.toBeNull();
             expect(allNumeric.roman).toBe("I");
             expect(allNumeric.formatted).toBe("I in A major");
+
+            const flatSlash = HarmonyUtils.romanNumeral(39, "major", "C major", 1);
+            expect(flatSlash).not.toBeNull();
+            expect(flatSlash.roman).toBe("I/B♭");
+            expect(flatSlash.inversion).toBe(-1);
 
             expect(HarmonyUtils.romanNumeral(NaN, "major", "C major")).toBeNull();
             expect(HarmonyUtils.romanNumeral(Infinity, "major", "C major")).toBeNull();

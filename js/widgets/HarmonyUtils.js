@@ -447,7 +447,7 @@ const HarmonyUtils = {
      * Converts an A-based Music Blocks pitch number (0 = A0, 3 = C1, 39 = C4)
      * to a pitch name string without octave, delegating to numberToPitch when available.
      * @param {number} pitchNumber
-     * @returns {string|null} Pitch name (e.g. "A", "C", "A♯"), or null if invalid.
+     * @returns {string|null} Pitch name (e.g. "A", "C", "B♭"), or null if invalid.
      */
     _numberToPitchName(pitchNumber) {
         if (typeof pitchNumber !== "number" || !isFinite(pitchNumber)) {
@@ -460,9 +460,9 @@ const HarmonyUtils = {
                 return String(res[0]).trim();
             }
         }
-        // A-based pitch numbering matching Music Blocks' numberToPitch
-        // (pitch 0 = A0, pitch 1 = A♯0, pitch 2 = B0, pitch 3 = C1, pitch 39 = C4)
-        const aBasedPitches = ["A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯"];
+        // A-based pitch numbering matching Music Blocks' numberToPitch / PITCHES
+        // (pitch 0 = A0, pitch 1 = B♭0, pitch 2 = B0, pitch 3 = C1, pitch 39 = C4)
+        const aBasedPitches = ["A", "B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭"];
         const idx = ((rounded % 12) + 12) % 12;
         return aBasedPitches[idx];
     },
