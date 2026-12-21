@@ -446,6 +446,23 @@ function MusicKeyboard(activity) {
         active.onEnd(active.element);
     };
 
+    // Ends all active pointer notes using each pointer's press-time pitch.
+    // Called before rebuilding keys (which removes the old key elements) and on close.
+    this._releaseActivePointers = () => {
+        for (const pointerId of activePointers.keys()) {
+            releasePointer(pointerId);
+        }
+    };
+
+    // Lets MIDI cleanup check whether pointers still hold the same key or
+    // sound, using the pitch each pointer started with.
+    this._activePointerKeys = () =>
+        Array.from(activePointers.values(), pointer => ({
+            id: pointer.element.id,
+            voice: pointer.voice,
+            noteOctave: pointer.noteOctave
+        }));
+
     /**
      * Array of row blocks.
      * @type {Array}
@@ -582,11 +599,20 @@ function MusicKeyboard(activity) {
             const now = new Date();
             duration = now.getTime() - startTime;
             duration /= 1000;
-            this.activity.logo.synth.stopSound(
-                0,
-                this.instrumentMapper[element.id],
-                this.noteMapper[element.id]
-            );
+            // Keep the sound playing if a MIDI session still holds this voice and pitch.
+            if (
+                typeof this._isSoundHeldByMidi !== "function" ||
+                !this._isSoundHeldByMidi(
+                    this.instrumentMapper[element.id],
+                    this.noteMapper[element.id]
+                )
+            ) {
+                this.activity.logo.synth.stopSound(
+                    0,
+                    this.instrumentMapper[element.id],
+                    this.noteMapper[element.id]
+                );
+            }
             duration = this._roundNoteDuration(this._secondsToNoteValue(duration));
 
             this._notesPlayed.push({
@@ -651,7 +677,7 @@ function MusicKeyboard(activity) {
         // dragging on a key; pinch-zoom is still suppressed.
         element.style.touchAction = "pan-x";
 
-        element.addEventListener("pointerdown", function (e) {
+        element.addEventListener("pointerdown", e => {
             e.preventDefault(); // prevent ghost mouse events on touch screens
 
             if (activePointers.has(e.pointerId)) return;
@@ -662,7 +688,12 @@ function MusicKeyboard(activity) {
                 pointer => pointer.element === element
             );
 
-            activePointers.set(e.pointerId, { element, onEnd });
+            activePointers.set(e.pointerId, {
+                element,
+                onEnd,
+                voice: this.instrumentMapper ? this.instrumentMapper[element.id] : undefined,
+                noteOctave: this.noteMapper ? this.noteMapper[element.id] : undefined
+            });
 
             if (!alreadyHeld) onStart(element);
         });
@@ -727,9 +758,7 @@ function MusicKeyboard(activity) {
             let myNode;
 
             // Finish all held pointer notes before removing the key elements.
-            for (const pointerId of activePointers.keys()) {
-                releasePointer(pointerId);
-            }
+            this._releaseActivePointers();
 
             // Finish any computer-key notes still held before the key handlers
             // and DOM nodes are torn down.
@@ -805,6 +834,7 @@ function MusicKeyboard(activity) {
             }
             this._midiStateChangeHandler = null;
             this._midiHandler = null;
+            this._midiRequest = null;
             MusicKeyboardInput.closeSession(this);
             this._midiActiveNotes = null;
             this._midiInputHandlers = null;

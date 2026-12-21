@@ -115,6 +115,21 @@ const MusicKeyboardInput = {
         const { BLACKKEYS, WHITEKEYS, HERTZKEYS, SPACE, unit, resolveSynthNoteName } = deps;
 
         /**
+         * Checks whether any live MIDI session still holds a voice and pitch, so
+         * releasing a pointer key does not cut off a sound MIDI is still playing.
+         * @param {string} voice - The synth voice.
+         * @param {string} noteOctave - The note pitch and octave.
+         * @returns {boolean} True when a MIDI session holds the sound.
+         * @memberof MusicKeyboard
+         */
+        this._isSoundHeldByMidi = (voice, noteOctave) =>
+            __hasOtherMidiHolder(
+                null,
+                other => other.voice === voice && other.noteOctave === noteOctave,
+                Array.from(activeMidiSessions, s => s.activeNotes)
+            );
+
+        /**
          * Adds keyboard shortcuts for triggering musical notes.
          */
         this.addKeyboardShortcuts = function () {
@@ -332,6 +347,18 @@ const MusicKeyboardInput = {
                     __endNote({ keyCode });
                 }
             };
+
+            // Lets MIDI cleanup check whether a physical key still holds the same
+            // key or sound.
+            this._activePhysicalKeys = () =>
+                Array.from(current, keyCode => {
+                    const id = __getNoteId({ keyCode });
+                    return {
+                        objId: id,
+                        voice: this.instrumentMapper[id],
+                        noteOctave: temp2[id]
+                    };
+                });
 
             this._registerDocumentKeyHandlers(__keyboarddown, __keyboardup);
         };
@@ -585,6 +612,73 @@ const MusicKeyboardInput = {
             };
 
             /**
+             * Returns keys currently held on the physical/computer keyboard so
+             * disconnect cleanup does not release a sound still held there.
+             * @returns {{objId: string, voice: string, noteOctave: string}[]}
+             */
+            const __activePhysicalHolds = () =>
+                typeof this._activePhysicalKeys === "function" ? this._activePhysicalKeys() : [];
+
+            /**
+             * Returns pointers currently held on on-screen keys so disconnect
+             * cleanup does not release a sound still held by touch/mouse.
+             * @returns {{objId: string, voice: string, noteOctave: string}[]}
+             */
+            const __activePointerHolds = () => {
+                const pointerHeldKeys =
+                    typeof this._activePointerKeys === "function" ? this._activePointerKeys() : [];
+                return pointerHeldKeys.map(pointerKey => ({
+                    objId: pointerKey.id,
+                    voice: pointerKey.voice,
+                    noteOctave: pointerKey.noteOctave
+                }));
+            };
+
+            const __releaseInputNoteEffects = note => {
+                const otherHolds = __activePhysicalHolds().concat(__activePointerHolds());
+                const keyHeldByOther = otherHolds.some(h => h.objId === note.objId);
+                const soundHeldByOther = otherHolds.some(
+                    h => h.voice === note.voice && h.noteOctave === note.noteOctave
+                );
+                if (keyHeldByOther && soundHeldByOther) return;
+                // Delegate to the shared MIDI ownership check, but preserve a key
+                // highlight or shared sound still held by pointer/physical input.
+                if (keyHeldByOther || soundHeldByOther) {
+                    if (!keyHeldByOther) {
+                        if (
+                            !__hasOtherMidiHolder(note, other => other.objId === note.objId, [
+                                activeNotes
+                            ]) &&
+                            typeof this._mkbEl === "function"
+                        ) {
+                            const element = this._mkbEl(note.objId);
+                            if (element) {
+                                element.style.backgroundColor = note.objId.includes("blackRow")
+                                    ? "black"
+                                    : "white";
+                            }
+                        }
+                    }
+                    if (!soundHeldByOther) {
+                        const allQueues = Array.from(activeMidiSessions, s => s.activeNotes);
+                        if (
+                            !__hasOtherMidiHolder(
+                                note,
+                                other =>
+                                    other.voice === note.voice &&
+                                    other.noteOctave === note.noteOctave,
+                                allQueues
+                            )
+                        ) {
+                            this.activity.logo.synth.stopSound(0, note.voice, note.noteOctave);
+                        }
+                    }
+                    return;
+                }
+                __releaseMidiNoteEffects(this, activeNotes, note);
+            };
+
+            /**
              * Releases active key/sound effects for a disconnected input without
              * adding notes to the current recording (the user may have cleared
              * it), drops its queued onsets, and detaches the listener that was
@@ -602,7 +696,7 @@ const MusicKeyboardInput = {
                         while (notes.length) pending.push(notes.shift());
                     });
                     for (const note of pending) {
-                        __releaseNoteEffects(note);
+                        __releaseInputNoteEffects(note);
                     }
                 }
                 const handlers = this._midiInputHandlers || new Map();
@@ -622,6 +716,53 @@ const MusicKeyboardInput = {
                 input.addEventListener("midimessage", handler);
                 this._midiInputHandlers.set(input, handler);
                 this._midiInputs.add(input);
+            };
+
+            /**
+             * Attaches message listeners to the inputs currently connected and
+             * detaches them from inputs that have gone away. Keeps the widget
+             * state in sync with the available inputs.
+             * @param {MIDIAccess} midiAccess - The current MIDI access object.
+             * @param {boolean} isUserRequest - Whether this sync came from an explicit MIDI request.
+             * @memberof MusicKeyboard
+             */
+            const __syncInputs = (midiAccess, isUserRequest = false) => {
+                if (!midiAccess || !midiAccess.inputs) return;
+
+                this._midiInputs = this._midiInputs || new Set();
+
+                const connected = [];
+                let inputsChanged = false;
+                midiAccess.inputs.forEach(input => {
+                    if (input.state === "disconnected") return;
+                    connected.push(input);
+                    if (this._midiInputs.has(input)) return;
+                    __attachInput(input);
+                    inputsChanged = true;
+                });
+
+                // An unplugged device no longer sends through the listener we
+                // attached, so detach it and stop tracking it.
+                const connectedSet = new Set(connected);
+                Array.from(this._midiInputs).forEach(input => {
+                    if (connectedSet.has(input)) return;
+                    __retireInput(input);
+                    inputsChanged = true;
+                });
+
+                if (this.midiButton) {
+                    this.midiButton.style.background = connected.length ? "#00FF00" : "";
+                }
+                // statechange also fires for output ports and port open/close events,
+                // so only toast when inputs changed or MIDI was explicitly requested.
+                const shouldAnnounce = isUserRequest || inputsChanged;
+                if (connected.length) {
+                    if (shouldAnnounce) this.activity.textMsg(_("MIDI device present."), 3000);
+                    this.midiON = true;
+                } else {
+                    if (shouldAnnounce) this.activity.textMsg(_("No MIDI device found."), 3000);
+                    this.midiON = false;
+                }
             };
 
             /**
@@ -649,18 +790,7 @@ const MusicKeyboardInput = {
                 if (!this._midiStateChangeHandler) {
                     this._midiStateChangeHandler = () => {
                         if (this._midiClosed || windowToken !== this._midiWindowToken) return;
-                        const midi = this.midiAccess;
-                        if (!midi || !midi.inputs) return;
-                        const connected = new Set();
-                        midi.inputs.forEach(input => {
-                            if (input.state === "disconnected") return;
-                            connected.add(input);
-                            if (this._midiInputs.has(input)) return;
-                            __attachInput(input);
-                        });
-                        Array.from(this._midiInputs).forEach(input => {
-                            if (!connected.has(input)) __retireInput(input);
-                        });
+                        __syncInputs(this.midiAccess);
                     };
                 }
                 if (
@@ -673,23 +803,7 @@ const MusicKeyboardInput = {
                 if (midiAccess && typeof midiAccess.addEventListener === "function") {
                     midiAccess.addEventListener("statechange", this._midiStateChangeHandler);
                 }
-                // re-init widget
-                if (this.midiON) {
-                    if (this.midiButton) this.midiButton.style.background = "#00FF00";
-                    this.activity.textMsg(_("MIDI device present."), 3000);
-                    return;
-                }
-                midiAccess.inputs.forEach(input => {
-                    if (this._midiInputs.has(input)) return;
-                    __attachInput(input);
-                });
-                if (midiAccess.inputs.size) {
-                    if (this.midiButton) this.midiButton.style.background = "#00FF00";
-                    this.activity.textMsg(_("MIDI device present."), 3000);
-                    this.midiON = true;
-                } else {
-                    this.activity.textMsg(_("No MIDI device found."), 3000);
-                }
+                __syncInputs(midiAccess, true);
             };
 
             /**
@@ -703,6 +817,8 @@ const MusicKeyboardInput = {
                     return;
                 }
                 this.activity.errorMsg(_("Failed to get MIDI access in browser."), 3000);
+                // A failed re-request leaves the already active session intact.
+                if (this._midiInputs && this._midiInputs.size > 0) return;
                 this.midiON = false;
             };
 
@@ -716,7 +832,17 @@ const MusicKeyboardInput = {
                 onMIDIFailure();
                 return;
             }
-            navigator.requestMIDIAccess().then(onMIDISuccess, onMIDIFailure);
+            const request = navigator.requestMIDIAccess();
+            const isStale = () => this._midiClosed || this._midiRequest !== request;
+            this._midiRequest = request;
+            request.then(
+                midiAccess => {
+                    if (!isStale()) onMIDISuccess(midiAccess);
+                },
+                () => {
+                    if (!isStale()) onMIDIFailure();
+                }
+            );
         };
 
         /**
@@ -772,10 +898,14 @@ const MusicKeyboardInput = {
             // Draw the keys again from the shifted layout, so every key gets its new
             // label, note and handlers. The key ids count white and black keys
             // separately, so they can not be looked up by layout index. End any key
-            // still held first, since the new handlers would never release it.
+            // or pointer still held first, since rebuilding removes the old elements
+            // and replaces their note mappings.
             if (this.keyboardDiv && typeof this._createKeyboard === "function") {
                 if (typeof this._releaseActiveNotes === "function") {
                     this._releaseActiveNotes();
+                }
+                if (typeof this._releaseActivePointers === "function") {
+                    this._releaseActivePointers();
                 }
                 this._createKeyboard();
                 this._refreshNoteToKeyMap();
