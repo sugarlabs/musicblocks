@@ -1062,6 +1062,9 @@ function setupActionBlocks(activity) {
 
                     if (tur.running) {
                         const queueBlock = new Queue(logo.actions[args[1]], 1, blk, receivedArg);
+                        // Tells this run apart from the block after Listen, which
+                        // is queued with the same parent.
+                        queueBlock.fromEvent = true;
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);
                     } else {

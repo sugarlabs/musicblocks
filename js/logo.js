@@ -164,6 +164,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
+            item.fromEvent = false;
             Queue._pool.push(item);
         }
     }
@@ -3165,7 +3166,7 @@ class Logo {
                             const queuedEvents = [];
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
-                                if (logo.blockList[popped?.parentBlk]?.name === "listen") {
+                                if (popped?.fromEvent) {
                                     queuedEvents.unshift(popped);
                                     continue;
                                 }
@@ -3332,6 +3333,7 @@ class Logo {
                 nextBlock = lastQueue.blk;
                 parentBlk = lastQueue.parentBlk;
                 passArg = lastQueue.args;
+                const fromEvent = lastQueue.fromEvent === true;
 
                 if (lastQueue.count === 1) {
                     tur.queue.pop();
@@ -3342,7 +3344,7 @@ class Logo {
 
                 // An action that On event queued starts like a Do call, so a
                 // Return in it stops at what was queued before it.
-                if (logo.blockList[parentBlk]?.name === "listen") {
+                if (fromEvent) {
                     tur.actionBoundaries.push(tur.queue.length);
                 }
             }

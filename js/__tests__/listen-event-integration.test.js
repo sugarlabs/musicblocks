@@ -331,4 +331,21 @@ describe("On event do action between two mice", () => {
         // inner returns, and its own Return must not drop "tail".
         expect(log).toEqual(["b1", "i1", "b2", "m1", "tail", "stop", "cleanup"]);
     });
+
+    test("a Listen in a calculated action does not change its result", () => {
+        logo.returns = { 0: [], 1: [] };
+        logo.returned = { 0: false, 1: false };
+        turtles[0].calculating = 0;
+        const [melody, calc] = load([
+            ["m1:1"],
+            [
+                ["listen", "go", "melody"],
+                ["return", "7"]
+            ]
+        ]);
+        logo.actions.melody = melody;
+
+        // No broadcast happens, so the block after Listen is not an event run.
+        expect(logo.runCalculation(0, calc, null)).toBe("7");
+    });
 });

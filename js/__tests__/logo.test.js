@@ -429,6 +429,14 @@ describe("Queue Class", () => {
         expect(Queue._pool.length).toBe(0);
     });
 
+    test("a reused entry is not marked as an event run", () => {
+        const queue1 = new Queue(1, 1, 0, null);
+        queue1.fromEvent = true;
+        Queue.recycle(queue1);
+
+        expect(Queue.obtain(2, 1, 0, null).fromEvent).toBe(false);
+    });
+
     test("recycle ignores invalid items and caps pool at 512", () => {
         Queue.recycle(null);
         Queue.recycle({});

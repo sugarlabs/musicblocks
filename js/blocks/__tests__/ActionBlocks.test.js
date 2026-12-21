@@ -1011,6 +1011,7 @@ describe("ActionBlocks", () => {
             listenerFn({});
             expect(tur.queue.length).toBe(1);
             expect(tur.queue[0].receivedArg).toEqual([7]);
+            expect(tur.queue[0].fromEvent).toBe(true);
             expect(tur.parentFlowQueue).toContain(10);
         });
 
