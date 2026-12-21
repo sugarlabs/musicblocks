@@ -2588,6 +2588,24 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("imports treble+16 at sounding octave 6", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble+16\nC D|\n")[0];
+        // abcjs 6.3.0 drops "+16" from clef.type; project-manager restores it before parseABC.
+        tune.lines[0].staff[0].clef.type = "treble+16";
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 6],
+            ["D", 6]
+        ]);
+    });
+
+    test("imports treble-16 at sounding octave 2", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble-16\nC D|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["D", 2]
+        ]);
+    });
+
     test("shifts every chord member while preserving accidentals and octave marks", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
         const blocks = await parseAndCapture(tune);
