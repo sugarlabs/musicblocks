@@ -523,6 +523,73 @@ describe("FlowBlocks integration", () => {
         expect(logo.connectionStoreLock).toBe(false);
     });
 
+    describe("DuplicateBlock stateful child queueing (#1309)", () => {
+        test("queues stateful children (steppitch, incrementOne) individually with count = factor and disconnects siblings", () => {
+            const duplicate = getBlock("duplicatenotes");
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
+                1: { name: "steppitch", connections: [0, null, 2] },
+                2: { name: "incrementOne", connections: [1, null, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(2);
+
+            duplicate.flow([3, 1], logo, 0, 0, []);
+
+            const tur = activity.turtles.ithTurtle(0);
+            expect(tur.queue.map(({ blk, count }) => [blk, count])).toEqual([
+                [2, 3],
+                [1, 3]
+            ]);
+            expect(tur.singer.inDuplicate).toBe(true);
+            expect(tur.singer.duplicateFactor).toBe(3);
+            expect(activity.blocks.blockList[1].connections[2]).toBeNull();
+            expect(activity.blocks.blockList[2].connections[0]).toBeNull();
+
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
+            listener();
+
+            expect(activity.blocks.blockList[1].connections[2]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
+            expect(tur.singer.inDuplicate).toBe(false);
+            expect(tur.singer.duplicateFactor).toBe(1);
+            expect(logo.connectionStoreLock).toBe(false);
+        });
+
+        test("DuplicateFactorBlock.arg() reflects active single and nested DuplicateBlock factors", () => {
+            const duplicate = getBlock("duplicatenotes");
+            const factorBlock = getBlock("duplicatefactor");
+            const factorBlkId = 10;
+
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
+                1: { name: "note", connections: [0, null] },
+                [factorBlkId]: {
+                    protoblock: factorBlock,
+                    connections: [null],
+                    value: undefined
+                }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(1);
+
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
+
+            duplicate.flow([2, 1], logo, 0, 0, []);
+            const finishOuter = logo.setTurtleListener.mock.calls.pop()[2];
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+
+            duplicate.flow([3, 1], logo, 0, 0, []);
+            const finishInner = logo.setTurtleListener.mock.calls.pop()[2];
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(6);
+
+            finishInner();
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(2);
+
+            finishOuter();
+            expect(factorBlock.arg(logo, 0, factorBlkId)).toBe(1);
+        });
+    });
+
     test("DefaultCaseBlock validates switch context", () => {
         const block = getBlock("defaultcase");
         const blk = 2;
