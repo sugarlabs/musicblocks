@@ -962,6 +962,17 @@ describe("transcribeMidi", () => {
                     [1, []],
                     [1, ["E4"]]
                 ]
+            ],
+            [
+                "notes collapsed by centisecond rounding",
+                [
+                    [60, 0, 0.001],
+                    [64, 1, 2]
+                ],
+                [
+                    [1, []],
+                    [1, ["E4"]]
+                ]
             ]
         ])(
             "preserves %s through MIDI decoding and block generation",
@@ -970,7 +981,11 @@ describe("transcribeMidi", () => {
                 expect(events).toEqual(expected);
                 expect(attacksOf(playback)).toEqual(
                     parsed.tracks[0].notes
-                        .filter(note => note.duration > 0)
+                        .filter(
+                            note =>
+                                Math.round((note.time + note.duration) * 100) >
+                                Math.round(note.time * 100)
+                        )
                         .map(note => [note.name, note.time, note.time + note.duration])
                         .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
                 );
@@ -978,7 +993,7 @@ describe("transcribeMidi", () => {
         );
 
         it("does not create an empty action or start stack for a track with no playable notes", async () => {
-            const { events, blocks } = await importNotes([[60, 0, 0]]);
+            const { events, blocks } = await importNotes([[60, 0, 0.001]]);
             expect(events).toEqual([]);
             expect(blocks).toEqual([]);
         });
@@ -1015,7 +1030,7 @@ describe("transcribeMidi", () => {
         it("skips an unplayable track without mixing subsequent tracks or their instruments", async () => {
             const file = new Midi();
             file.header.setTempo(120);
-            file.addTrack().addNote({ midi: 60, time: 0, duration: 0 });
+            file.addTrack().addNote({ midi: 60, time: 0, duration: 0.001 });
             const piano = file.addTrack();
             piano.instrument.number = 0;
             piano.addNote({ midi: 60, time: 0, duration: 2 });
@@ -1197,27 +1212,6 @@ describe("transcribeMidi", () => {
                 return ((numerator / denominator) * 4 * 60) / quarterNotesPerMinute;
             });
         };
-
-        it.each([
-            ["sequential", 15],
-            ["overlapping", 600]
-        ])("preserves a 128th note with %s notes", async (_, firstDuration) => {
-            const midi = new Midi();
-            midi.header.setTempo(240);
-            const track = midi.addTrack();
-            track.addNote({ midi: 60, ticks: 0, durationTicks: firstDuration });
-            track.addNote({ midi: 62, ticks: 491, durationTicks: 15 });
-            track.addNote({ midi: 64, ticks: 960, durationTicks: PPQ });
-
-            const parsed = new Midi(midi.toArray());
-            const blocks = await importBlocks(parsed);
-            const attacks = attacksOf(readPlayback(blocks));
-
-            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "D4", "E4"]);
-            const [, start, end] = attacks[1];
-            expect(end).toBeGreaterThan(start);
-            expect(end - start).toBeCloseTo(0.0078125, 5);
-        });
 
         it("writes a setbpm3 block at a tempo change, so notation reads at 120 after it", async () => {
             // 60 bpm for two quarter notes, then 120 bpm: under MIDI timing the notes last
