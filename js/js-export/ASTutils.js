@@ -1455,10 +1455,25 @@ class ASTUtils {
                     stopBlock: true
                 });
             } else if (flow[0] === "switch") {
+                // A Switch can hold more than one Default block. Music
+                // Blocks runs the last one when no Case matches, and
+                // JavaScript allows only one default clause, so keep
+                // only the last Default and drop the earlier ones.
+                const flows = Array.isArray(flow[2]) ? flow[2] : [];
+                let lastDefault = -1;
+                flows.forEach((entry, index) => {
+                    if (Array.isArray(entry) && entry[0] === "defaultcase") {
+                        lastDefault = index;
+                    }
+                });
+                const cases = flows.filter(
+                    (entry, index) =>
+                        !Array.isArray(entry) || entry[0] !== "defaultcase" || index === lastDefault
+                );
                 ASTs.push({
                     type: "SwitchStatement",
                     discriminant: ASTUtils._getArgsAST(flow[1])[0],
-                    cases: ASTUtils._getBlockAST(flow[2], iterMax)
+                    cases: ASTUtils._getBlockAST(cases, iterMax)
                 });
             } else if (flow[0] === "case") {
                 const AST = {

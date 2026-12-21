@@ -968,6 +968,54 @@ describe("ASTUtils", () => {
             ]);
         });
 
+        it("should keep only the last Default block in a switch", () => {
+            // Music Blocks runs the last Default when no Case matches,
+            // and JavaScript allows only one default clause, so an
+            // earlier Default must not be exported.
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["case", [1], body("one")],
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(2);
+            expect(result[0].cases[0].test).toEqual({ type: "Literal", value: 1 });
+            expect(result[0].cases[1].test).toBeNull();
+            expect(result[0].cases[1].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("second"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
+        it("should keep only the last of three Default blocks with no Case", () => {
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")],
+                        ["defaultcase", null, body("third")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(1);
+            expect(result[0].cases[0].test).toBeNull();
+            expect(result[0].cases[0].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("third"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
         it("should return the AST for a case block", () => {
             const flows = [["case", ["testArg"], ["flow"]]];
             const iteratorNum = 0;
