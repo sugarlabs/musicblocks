@@ -2709,11 +2709,18 @@ describe("MusicKeyboard core logic", () => {
         test("removes MIDI listeners this keyboard added when widgetWindow.onclose is called", async () => {
             const mockInput1 = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
             const mockInput2 = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+            const stateListeners = new Set();
             const mockMidiAccess = {
                 inputs: new Map([
                     ["1", mockInput1],
                     ["2", mockInput2]
-                ])
+                ]),
+                addEventListener: jest.fn((type, handler) => {
+                    if (type === "statechange") stateListeners.add(handler);
+                }),
+                removeEventListener: jest.fn((type, handler) => {
+                    if (type === "statechange") stateListeners.delete(handler);
+                })
             };
             const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
             global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(mockMidiAccess);
@@ -2762,12 +2769,19 @@ describe("MusicKeyboard core logic", () => {
                     expect.any(Function)
                 );
                 const handler = mockInput1.addEventListener.mock.calls[0][1];
+                const stateHandler = keyboard._midiStateChangeHandler;
+                expect(stateListeners.has(stateHandler)).toBe(true);
 
                 // Trigger actual onclose handler registered on widgetWindow
                 mockWidgetWindow.onclose();
 
                 expect(mockInput1.removeEventListener).toHaveBeenCalledWith("midimessage", handler);
                 expect(mockInput2.removeEventListener).toHaveBeenCalledWith("midimessage", handler);
+                expect(mockMidiAccess.removeEventListener).toHaveBeenCalledWith(
+                    "statechange",
+                    stateHandler
+                );
+                expect(stateListeners.size).toBe(0);
                 expect(keyboard.midiON).toBe(false);
                 expect(mockWidgetWindow.destroy).toHaveBeenCalled();
             } finally {
@@ -2787,7 +2801,16 @@ describe("MusicKeyboard core logic", () => {
                     if (type === "midimessage") handlers.delete(handler);
                 }
             };
-            const midiAccess = { inputs: new Map([["1", input]]) };
+            const stateListeners = new Set();
+            const midiAccess = {
+                inputs: new Map([["1", input]]),
+                addEventListener: (type, handler) => {
+                    if (type === "statechange") stateListeners.add(handler);
+                },
+                removeEventListener: (type, handler) => {
+                    if (type === "statechange") stateListeners.delete(handler);
+                }
+            };
             const origRequestMIDIAccess = global.navigator.requestMIDIAccess;
             global.navigator.requestMIDIAccess = jest.fn().mockResolvedValue(midiAccess);
 
@@ -2835,6 +2858,8 @@ describe("MusicKeyboard core logic", () => {
 
                 expect(handlers.size).toBe(1);
                 expect(handlers.has(second._midiHandler)).toBe(true);
+                expect(stateListeners.size).toBe(1);
+                expect(stateListeners.has(second._midiStateChangeHandler)).toBe(true);
             } finally {
                 global.window.widgetWindows = origWidgetWindows;
                 global.navigator.requestMIDIAccess = origRequestMIDIAccess;
