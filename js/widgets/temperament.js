@@ -1618,18 +1618,22 @@ function TemperamentWidget() {
             ratios.push(ratio);
         }
 
-        const interval = [];
-        for (let i = 0; i <= this.pitchNumber; i++) {
-            if (typeof this.intervals[i] === "string") {
-                interval.push(this.intervals[i]);
-            } else if (Array.isArray(this.notes[i])) {
-                interval.push(this.notes[i][0]);
-            } else if (typeof this.notes[i] === "string") {
-                interval.push(parseNoteString(_cleanNoteName(this.notes[i]))[0]);
-            } else {
-                interval.push("");
+        const interval = ratios.map((ratio, i) => {
+            const label = this.intervals[i];
+            if (typeof label === "string" && label.trim()) return label;
+
+            const note = this.notes[i];
+            const name =
+                typeof note === "string" ? parseNoteString(_cleanNoteName(note))[0] : note?.[0];
+            if (typeof name === "string" && name.trim()) return name;
+
+            // Edited tunings only store notes for playable pitches, excluding the period.
+            const hz = Number(this.frequencies[0]) * ratio;
+            if (Number.isFinite(hz) && hz > 0) {
+                return frequencyToPitch(hz, this.trustedKey(this.inTemperament))[0];
             }
-        }
+            return String(ratio);
+        });
 
         return {
             name: this.inTemperament,

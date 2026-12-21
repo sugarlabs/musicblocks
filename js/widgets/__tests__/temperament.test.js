@@ -2108,6 +2108,58 @@ describe("TemperamentWidget export tests", () => {
         ]);
     });
 
+    test.each([
+        [[1, 1.5, 2], 2, "A"],
+        [[1, 1.5], 3, "E"]
+    ])("_exportJson labels edited ratios %j and the closing period %i", (ratios, period, end) => {
+        seedExportState();
+        widget._logo.synth.startingPitch = "A4";
+        widget.pitchNumber = 2;
+        widget.powerBase = period;
+        widget.ratios = ratios;
+        widget.frequencies = ["440.00", "660.00"];
+        widget.intervals = ["", ""];
+        widget.notes = [
+            ["A", 4],
+            ["E", 5]
+        ];
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+        const original = global.frequencyToPitch;
+        global.frequencyToPitch = jest.fn(hz => (hz === 880 ? ["A", 5] : ["E", 6]));
+        widget.trustedKey = jest.fn(() => undefined);
+        try {
+            widget._exportJson();
+            const data = JSON.parse(download.mock.calls[0][0]);
+            expect(data.interval).toEqual(["A", "E", end]);
+            expect(data.ratios).toEqual([1, 1.5, period]);
+            expect(global.frequencyToPitch).toHaveBeenCalledWith(440 * period, undefined);
+            expect(widget.intervals).toEqual(["", ""]);
+            expect(widget.notes).toHaveLength(2);
+        } finally {
+            global.frequencyToPitch = original;
+        }
+    });
+
+    test("export preserves named intervals and falls back for whitespace labels", () => {
+        seedExportState();
+        widget.intervals[1] = "  ";
+        widget.notes[1] = ["C♯", 4];
+        expect(widget._temperamentExportData().interval.slice(0, 3)).toEqual([
+            "perfect 1",
+            "C♯",
+            "perfect 3"
+        ]);
+    });
+
+    test("export uses the closing ratio when no note or base frequency is available", () => {
+        seedExportState();
+        widget.notes.pop();
+        widget.intervals.pop();
+        widget.frequencies = [];
+
+        expect(widget._temperamentExportData().interval[12]).toBe("2");
+    });
+
     test("_exportScl keeps a 57th pitch distinct from the closing octave on import", () => {
         const { parseSclFile } = require("../../utils/tuningformats");
         widget.inTemperament = "custom";
