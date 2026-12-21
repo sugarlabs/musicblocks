@@ -53,17 +53,6 @@ const _setNavItemColor = (navObj, index, color) => {
 };
 
 /**
- * Attaches an onmouseover pointer cursor style handler to an element.
- * @param {HTMLElement} el - Element to attach pointer cursor behavior to.
- * @returns {void}
- */
-const _setPointerCursor = el => {
-    el.onmouseover = function () {
-        this.style.cursor = "pointer";
-    };
-};
-
-/**
  * Builds and attaches the "preview" / "done" button pair for temperament editing views.
  * @param {HTMLElement} divAppend - The button wrapper container element.
  * @param {HTMLElement} container - Parent element to append the button container into.
@@ -76,30 +65,19 @@ const _addPreviewDoneButtonPair = (divAppend, container, marginLeft, preview) =>
     divAppend.textContent = "";
     const previewDiv = document.createElement("div");
     previewDiv.id = "preview";
-    previewDiv.style.cssFloat = "left";
+    previewDiv.className = "temperament-preview";
+    previewDiv.style.backgroundColor = platformColor.selectorBackground;
     previewDiv.textContent = preview ? _("back") : _("preview");
     const doneDiv = document.createElement("div");
     doneDiv.id = "done_";
-    doneDiv.style.cssFloat = "right";
+    doneDiv.className = "temperament-confirm";
+    doneDiv.style.backgroundColor = platformColor.selectorBackground;
     doneDiv.textContent = _("done");
     divAppend.appendChild(previewDiv);
     divAppend.appendChild(doneDiv);
-    divAppend.classList.add("mb-text-center");
+    divAppend.classList.add("mb-text-center", "temperament-actions", "temperament-action-pair");
     divAppend.style.marginLeft = marginLeft;
-    divAppend.style.height = "32px";
-    divAppend.style.marginTop = "40px";
-    divAppend.style.overflow = "auto";
     container.append(divAppend);
-
-    previewDiv.style.height = "30px";
-    previewDiv.style.marginLeft = "3px";
-    previewDiv.style.backgroundColor = platformColor.selectorBackground;
-    previewDiv.style.width = "215px";
-
-    doneDiv.style.height = "30px";
-    doneDiv.style.marginRight = "3px";
-    doneDiv.style.backgroundColor = platformColor.selectorBackground;
-    doneDiv.style.width = "205px";
 };
 
 /**
@@ -125,17 +103,12 @@ const _createDoneButton = (container, marginLeft) => {
     const divAppend = document.createElement("div");
     divAppend.id = "divAppend";
     divAppend.textContent = _("done");
-    divAppend.classList.add("mb-text-center");
-    divAppend.style.paddingTop = "5px";
+    divAppend.classList.add("mb-text-center", "temperament-actions", "temperament-done");
     if (marginLeft) {
         divAppend.style.marginLeft = marginLeft;
     }
     divAppend.style.backgroundColor = platformColor.selectorBackground;
-    divAppend.style.height = "25px";
-    divAppend.style.marginTop = "40px";
-    divAppend.style.overflow = "auto";
     container.append(divAppend);
-    _setPointerCursor(divAppend);
     return divAppend;
 };
 
@@ -492,10 +465,8 @@ const TemperamentUI = {
                 if (!outerWheel) return;
                 docById("noteInfo1")?.remove();
                 const noteInfo1 = document.createElement("div");
-                noteInfo1.className = "popup";
+                noteInfo1.className = "popup temperament-popup";
                 noteInfo1.id = "noteInfo1";
-                noteInfo1.style.width = "180px";
-                noteInfo1.style.height = "135px";
                 const myPopup = document.createElement("span");
                 myPopup.className = "popuptext";
                 myPopup.id = "myPopup";
@@ -516,11 +487,8 @@ const TemperamentUI = {
                 const centerNode = document.createElement("center");
                 const slider = document.createElement("input");
                 slider.type = "range";
-                slider.className = "sliders";
+                slider.className = "sliders temperament-slider";
                 slider.id = "frequencySlider";
-                slider.style.width = "170px";
-                slider.style.background = "white";
-                slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
                 slider.setAttribute("max", frequencies[i + 1]);
                 slider.setAttribute("value", "30");
@@ -540,14 +508,11 @@ const TemperamentUI = {
                 noteInfo1.appendChild(document.createElement("br"));
                 const doneDiv = document.createElement("div");
                 doneDiv.id = "done";
-                doneDiv.style.background = "rgb(196, 196, 196)";
+                doneDiv.className = "temperament-slider-done";
                 const doneCenter = document.createElement("center");
                 doneCenter.textContent = _("done");
                 doneDiv.appendChild(doneCenter);
                 noteInfo1.appendChild(doneDiv);
-
-                docById("noteInfo1").style.top = "100px";
-                docById("noteInfo1").style.left = "90px";
 
                 docById("frequencySlider").oninput = function () {
                     TemperamentUI.refreshInnerWheel(tw);
@@ -660,9 +625,7 @@ const TemperamentUI = {
             td.className = "editMenus";
             td.textContent = editMenus[i];
             td.style.background = platformColor.selectorBackground;
-            td.style.height = 30 + "px";
             td.classList.add("mb-text-center");
-            td.style.fontWeight = "bold";
             menuItems.push(td);
             editOctaveTr.appendChild(td);
         }
@@ -756,7 +719,6 @@ const TemperamentUI = {
         }
 
         addDivision(false);
-        _setPointerCursor(divAppend);
 
         tw.tempRatios = [];
 
@@ -920,7 +882,6 @@ const TemperamentUI = {
         }
 
         addButtons(false);
-        _setPointerCursor(divAppend);
 
         divAppend.onclick = function (event) {
             const numeratorField = docById("ratioIn");
@@ -1136,14 +1097,14 @@ const TemperamentUI = {
         startNote.type = "text";
         startNote.id = "startNote";
         startNote.value = octaveRatio;
-        startNote.style.width = "50px";
+        startNote.className = "temperament-octave-input";
         octaveSpaceEdit.appendChild(startNote);
         octaveSpaceEdit.appendChild(document.createTextNode(" \u00A0\u00A0 : \u00A0\u00A0 "));
         const endNote = document.createElement("input");
         endNote.type = "text";
         endNote.id = "endNote";
         endNote.value = "1";
-        endNote.style.width = "50px";
+        endNote.className = "temperament-octave-input";
         octaveSpaceEdit.appendChild(endNote);
         octaveSpaceEdit.appendChild(document.createElement("br"));
         octaveSpaceEdit.appendChild(document.createElement("br"));
