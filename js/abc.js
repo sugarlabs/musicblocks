@@ -193,6 +193,14 @@ const isSameTuplet = (a, b) =>
 
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
+// A tuplet note is written as the value it rounds down to but sounds shorter, in the ratio its
+// (n:t header states.
+const tupletSixteenthsOf = note => {
+    const count = note[NOTATIONTUPLETVALUE][0];
+    const written = sixteenthsOf(note[NOTATIONROUNDDOWN], note[NOTATIONDOTCOUNT] || 0);
+    return (written * getTupletTime(count)) / count;
+};
+
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
 // arithmetic convertDuration() reduces to a fraction, kept as a number so that
 // measures can be counted off.
@@ -421,17 +429,17 @@ class AbcExporter {
         }
     }
 
-    // Whether the music so far ends exactly on a barline. Counted from the last meter
-    // rather than note to note, so a note that runs over a barline costs that one
-    // barline and leaves every later one where it belongs.
-    __onBarline() {
-        if (this.measureSixteenths <= 0 || this.sixteenths <= 0) return false;
+    // Whether the music so far, or up to the given point, ends exactly on a barline.
+    // Counted from the last meter rather than note to note, so a note that runs over a
+    // barline costs that one barline and leaves every later one where it belongs.
+    __onBarline(sixteenths = this.sixteenths) {
+        if (this.measureSixteenths <= 0 || sixteenths <= 0) return false;
         if (this.pickupDuration !== null && this.pickupDuration > 0) {
-            if (this.pickupDuration - this.sixteenths > 1e-6) return false;
-            const into = (this.sixteenths - this.pickupDuration) % this.measureSixteenths;
+            if (this.pickupDuration - sixteenths > 1e-6) return false;
+            const into = (sixteenths - this.pickupDuration) % this.measureSixteenths;
             return into < 1e-6 || this.measureSixteenths - into < 1e-6;
         }
-        const into = this.sixteenths % this.measureSixteenths;
+        const into = sixteenths % this.measureSixteenths;
         return into < 1e-6 || this.measureSixteenths - into < 1e-6;
     }
 
@@ -758,16 +766,7 @@ class AbcExporter {
                         tupletNotes[NOTATIONDOTCOUNT] || 0
                     )
                 );
-                // A tuplet note is written as the value it rounds down to but sounds
-                // shorter, in the ratio its (n:t header states.
-                const inTuplet = tupletNotes[NOTATIONTUPLETVALUE][0];
-                this.sixteenths +=
-                    (sixteenthsOf(
-                        tupletNotes[NOTATIONROUNDDOWN],
-                        tupletNotes[NOTATIONDOTCOUNT] || 0
-                    ) *
-                        getTupletTime(inTuplet)) /
-                    inTuplet;
+                this.sixteenths += tupletSixteenthsOf(tupletNotes);
             }
             j++;
             k++;
@@ -807,6 +806,7 @@ class AbcExporter {
         if (obj[NOTATIONTUPLETVALUE] !== null) {
             let j = 1;
             let k = 1;
+            let end = this.sixteenths + tupletSixteenthsOf(obj);
             while (k < obj[NOTATIONTUPLETVALUE][0]) {
                 if (i + j >= this.staging.length) {
                     incompleteTuplet = j;
@@ -823,11 +823,14 @@ class AbcExporter {
                     !isSameTuplet(
                         this.staging[i + j][NOTATIONTUPLETVALUE],
                         obj[NOTATIONTUPLETVALUE]
-                    )
+                    ) ||
+                    // The barline goes between two groups, not inside one.
+                    this.__onBarline(end)
                 ) {
                     incompleteTuplet = j;
                     break;
                 } else {
+                    end += tupletSixteenthsOf(this.staging[i + j]);
                     j++;
                     k++;
                 }
