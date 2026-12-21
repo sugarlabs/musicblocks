@@ -841,10 +841,10 @@ function _subtractTempoDuration(offset, duration, divisions) {
         const cursor = Math.round(scaled);
         const length = Math.round(duration * scale);
         if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(length)) break;
-        // Check the round trip in the original units. At large scales even
-        // recurring digits can look integral within the scaled error bound.
+        // Keep one decimal guard digit. Near the safe integer limit a
+        // recurring sixth can otherwise round up to a false decimal boundary.
+        if (!Number.isSafeInteger(cursor * 10)) break;
         const tolerance = Number.EPSILON * Math.abs(units);
-        if (tolerance * scale >= 0.5) break;
         if (length / scale === duration && Math.abs(cursor / scale - units) <= tolerance) {
             return (cursor - length) / scale / divisions;
         }
