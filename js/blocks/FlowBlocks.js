@@ -234,7 +234,8 @@ function setupFlowBlocks(activity) {
                     }
                 };
 
-                // Set the turtle listener
+                // Keep the outer call's connections until its own exit.
+                __listener.clampBlock = blk;
                 logo.setTurtleListener(turtle, listenerName, __listener);
 
                 logo.connectionStoreLock = true;

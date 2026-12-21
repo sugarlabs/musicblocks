@@ -448,7 +448,7 @@ describe("FlowBlocks integration", () => {
         duplicate.flow([factor, 1], logo, 0, 0, []);
         const signals = tur.endOfClampSignals[4];
 
-        Logo.dispatchClampSignals(signals, stage);
+        Logo.dispatchClampSignals(signals, stage, listeners);
         expect(signals).toHaveLength(1);
         expect(tur.singer.duplicateFactor).toBe(factor);
         // E is already queued. Reconnecting the if block would play it again.
@@ -458,7 +458,7 @@ describe("FlowBlocks integration", () => {
             factor
         ]);
 
-        Logo.dispatchClampSignals(signals, stage);
+        Logo.dispatchClampSignals(signals, stage, listeners);
         expect(signals).toHaveLength(0);
         expect(blocks[2].connections[3]).toBe(3);
         expect(tur.singer.duplicateFactor).toBe(1);

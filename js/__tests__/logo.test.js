@@ -1524,13 +1524,61 @@ describe("Logo registerClampListener", () => {
         expect(turtle.endOfClampSignals[2]).toBeUndefined();
     });
 
-    test("preserves existing registration behavior without an exit block", () => {
-        logo.blockList[0].connections = [null, null, null];
-        const listener = jest.fn();
-        const name = logo.registerClampListener("example", 0, 0, listener);
+    test.each([null, undefined, -1])("does not attach listeners for a missing exit (%s)", exit => {
+        logo.blockList[0].connections = [null, null, exit];
+        for (let i = 0; i < 3; i++) {
+            expect(logo.registerClampListener("example", 0, 0, jest.fn())).toBeNull();
+        }
 
         expect(turtle.endOfClampSignals).toEqual({});
-        expect(turtle.listeners[name]).toEqual(expect.any(Function));
+        expect(turtle.listeners).toEqual({});
+        expect(activity.stage.addEventListener).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        [["outer", "inner", "other"], ["other", "inner"], ["outer"]],
+        [["other", "outer", "inner"], ["inner"], ["other", "outer"]]
+    ])("unwinds mixed clamps in order for %j", (order, first, pending) => {
+        logo.blockList[1].connections = [null, null, 2];
+        const calls = [];
+        const names = {};
+        activity.stage.dispatchEvent.mockImplementation(name => turtle.listeners[name]());
+        for (const label of order) {
+            const [prefix, block] = label === "other" ? ["volume", 1] : ["skip", 0];
+            names[label] = logo.registerClampListener(prefix, block, 0, () => calls.push(label));
+        }
+
+        const signals = turtle.endOfClampSignals[2];
+        Logo.dispatchClampSignals(signals, activity.stage, turtle.listeners);
+        expect(calls).toEqual(first);
+        expect(signals).toEqual(pending.map(label => names[label]));
+        expect(Object.keys(turtle.listeners)).toEqual(signals);
+
+        Logo.dispatchClampSignals(signals, activity.stage, turtle.listeners);
+        expect(calls).toEqual([...order].reverse());
+        expect(signals).toEqual([]);
+        expect(turtle.listeners).toEqual({});
+    });
+
+    test("ordinary signals are not grouped by their names", () => {
+        const signals = ["_wrap_0_9_1", null, "_wrap_0_9_2"];
+        Logo.dispatchClampSignals(signals, activity.stage, turtle.listeners);
+        expect(activity.stage.dispatchEvent.mock.calls).toEqual([["_wrap_0_9_2"], ["_wrap_0_9_1"]]);
+        expect(signals).toEqual([]);
+    });
+
+    test("Break leaves the caller's clamp active when a loop discards the inner exit", () => {
+        logo.blockList[1] = { name: "repeat", connections: [null, null, 0, null] };
+        turtle.queue = [new Queue(0, 1, 1, null), new Queue(2, 1, 0, null)];
+        const outer = logo.registerClampListener("example", 0, 0, jest.fn());
+        const inner = logo.registerClampListener("example", 0, 0, jest.fn());
+        activity.stage.dispatchEvent.mockImplementation(name => turtle.listeners[name]());
+
+        logo.doBreak(turtle);
+
+        expect(activity.stage.dispatchEvent.mock.calls).toEqual([[inner]]);
+        expect(turtle.endOfClampSignals[2]).toEqual([outer]);
+        expect(Object.keys(turtle.listeners)).toEqual([outer]);
     });
 
     test("normal cleanup leaves persistent custom listeners attached", () => {
@@ -1578,7 +1626,8 @@ describe("Logo registerClampListener", () => {
 
         for (let i = 0; i < 100; i++) {
             logo.registerClampListener("example", 0, 0, listener);
-            Logo.dispatchClampSignals(turtle.endOfClampSignals[2], activity.stage);
+            const signals = turtle.endOfClampSignals[2];
+            Logo.dispatchClampSignals(signals, activity.stage, turtle.listeners);
         }
 
         expect(listener).toHaveBeenCalledTimes(100);
@@ -6908,6 +6957,30 @@ describe("Logo.processSpeak", () => {
 
             expect(forwardBlock.protoblock.flow).not.toHaveBeenCalled();
             expect(tur.queue).toEqual([new Queue(1, 1, null, null)]);
+        });
+
+        test("Return finishes only the inner call before the caller resumes", () => {
+            const ret = makeFlowBlock("return", [null, null, true]);
+            ret.connections = [null, null, 1];
+            const end = makeFlowBlock("hidden");
+            end.connections = [0, null, null];
+            const caller = makeFlowBlock("print");
+            logo.blockList = [ret, end, caller, { name: "clamp", connections: [null, 0, 1] }];
+            const tur = logo.turtles.ithTurtle(0);
+            tur.queue = [new Queue(1, 1, null, null), new Queue(2, 1, null, null)];
+            tur.actionBoundaries = [2];
+            const calls = [];
+            logo.stage.dispatchEvent.mockImplementation(name => tur.listeners[name]());
+            logo.registerClampListener("example", 3, 0, () => calls.push("outer"));
+            logo.registerClampListener("example", 3, 0, () => calls.push("inner"));
+            caller.protoblock.flow = jest.fn(() => {
+                calls.push("caller");
+            });
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            expect(calls).toEqual(["inner", "caller", "outer"]);
+            expect(tur.endOfClampSignals[1]).toEqual([]);
         });
 
         test("dispatches endOfClampSignals when unwinding queued blocks on return", () => {

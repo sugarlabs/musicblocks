@@ -1249,8 +1249,6 @@ function setupGraphicsBlocks(activity) {
             if (!Array.isArray(tur.painter._wrapStack)) {
                 tur.painter._wrapStack = [];
             }
-            tur.painter._wrapStack.push(tur.painter.wrap);
-            tur.painter.wrap = arg0 === "on";
 
             const __listener = () => {
                 if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
@@ -1258,7 +1256,9 @@ function setupGraphicsBlocks(activity) {
                 }
             };
             if (blk !== undefined && blk in activity.blocks.blockList) {
-                logo.registerClampListener("wrap", blk, turtle, __listener);
+                if (logo.registerClampListener("wrap", blk, turtle, __listener) === null) {
+                    return [args[1], 1];
+                }
             } else {
                 const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
                 if (MusicBlocks.isRun) {
@@ -1267,6 +1267,8 @@ function setupGraphicsBlocks(activity) {
                 }
                 logo.setTurtleListener(turtle, listenerName, __listener);
             }
+            tur.painter._wrapStack.push(tur.painter.wrap);
+            tur.painter.wrap = arg0 === "on";
             return [args[1], 1];
         }
     }

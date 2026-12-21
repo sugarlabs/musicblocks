@@ -1046,9 +1046,7 @@ describe("GraphicsBlocks", () => {
             let Logo;
             withRealLogo(RealLogo => {
                 Logo = RealLogo;
-                logo.turtles = activity.turtles;
-                logo.constructListenerName = RealLogo.prototype.constructListenerName;
-                logo.registerClampListener = RealLogo.prototype.registerClampListener;
+                logo = new RealLogo(activity);
             });
             return Logo;
         }
@@ -1078,14 +1076,14 @@ describe("GraphicsBlocks", () => {
 
                 // Inner completion pops outer's active "on" state
                 const signals = realTurtle.endOfClampSignals[11];
-                Logo.dispatchClampSignals(signals, stage);
+                Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
                 expect(signals).toEqual([outerName]);
                 expect(realTurtle.listeners[innerName]).toBeUndefined();
                 expect(realTurtle.listeners[outerName]).toEqual(expect.any(Function));
                 expect(realTurtle.painter.wrap).toBe(true);
 
                 // Outer completion pops the original baseline
-                Logo.dispatchClampSignals(signals, stage);
+                Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
                 expect(signals).toEqual([]);
                 expect(realTurtle.listeners[outerName]).toBeUndefined();
                 expect(realTurtle.painter.wrap).toBe(baseline);
@@ -1103,12 +1101,24 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, 0, 10);
             expect(realTurtle.painter.wrap).toBe(true);
 
-            Logo.dispatchClampSignals(realTurtle.endOfClampSignals[11], stage);
+            const signals = realTurtle.endOfClampSignals[11];
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
             expect(realTurtle.painter.wrap).toBe(true);
 
-            Logo.dispatchClampSignals(realTurtle.endOfClampSignals[11], stage);
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
             expect(realTurtle.painter.wrap).toBe(false);
             expect(realTurtle.painter._wrapStack).toEqual([]);
+        });
+
+        test("a missing exit leaves the current wrap mode and stack alone", () => {
+            setupWrapDispatch();
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, null] };
+            const block = new activity.blocks.wrap();
+
+            expect(block.flow(["on", 2], logo, 0, 10)).toEqual([2, 1]);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.painter._wrapStack).toEqual([]);
+            expect(realTurtle.listeners).toEqual({});
         });
 
         test("distinct Wrap blocks sharing an exit both finish on one visit", () => {
@@ -1119,10 +1129,11 @@ describe("GraphicsBlocks", () => {
             block.flow(["on", 2], logo, 0, 10);
             block.flow(["off", 3], logo, 0, 20);
 
-            Logo.dispatchClampSignals(realTurtle.endOfClampSignals[11], stage);
+            const signals = realTurtle.endOfClampSignals[11];
+            Logo.dispatchClampSignals(signals, stage, realTurtle.listeners);
 
             expect(realTurtle.painter.wrap).toBeNull();
-            expect(realTurtle.endOfClampSignals[11]).toEqual([]);
+            expect(signals).toEqual([]);
             expect(realTurtle.listeners).toEqual({});
         });
 
