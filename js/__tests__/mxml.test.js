@@ -1641,6 +1641,46 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
         });
 
+        it("numbers a slur inside another one, so each start has its own stop", () => {
+            const slursOf = n =>
+                Array.from(n.getElementsByTagName("slur")).map(
+                    el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+                );
+            const doc = parseScore(
+                exportVoice([
+                    "begin slur",
+                    "begin slur",
+                    note("C4"),
+                    note("D4"),
+                    "end slur",
+                    note("E4"),
+                    "begin slur",
+                    note("F4"),
+                    "begin slur",
+                    note("G4"),
+                    note("A4"),
+                    "end slur",
+                    "end slur",
+                    "end slur",
+                    "begin slur",
+                    note("B4"),
+                    note("C5"),
+                    "end slur"
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                ["start 1", "start 2"],
+                ["stop 2"],
+                [],
+                ["start 2"],
+                ["start 3"],
+                ["stop 3", "stop 2", "stop 1"],
+                ["start 1"],
+                ["stop 1"]
+            ]);
+        });
+
         it("does not mistake a marker's argument for a tie or slur", () => {
             const doc = parseScore(
                 exportVoice([note("C4"), "markdown", "tie", note("D4"), "markdown", "end slur"])
