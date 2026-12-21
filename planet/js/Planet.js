@@ -22,6 +22,23 @@
    Planet
 */
 
+/**
+ * The only origin this frame may post to.
+ *
+ * planet/index.html is only ever embedded by the Music Blocks page at the
+ * same origin (index.html loads it with a relative src), so the frame's own
+ * origin is the only legitimate parent. Posting with "*" would hand messages
+ * such as MB_GIT_STATE, which carries the project repo's hashed key, to any
+ * site that framed the planet.
+ *
+ * @returns {string} The parent's origin, or "*" for opaque origins (file://),
+ *     where no origin string can ever match.
+ */
+const parentTargetOrigin = () => {
+    const origin = window.location.origin;
+    return origin && origin !== "null" ? origin : "*";
+};
+
 class Planet {
     constructor(isMusicBlocks, storage) {
         this.LocalPlanet = null;
@@ -149,7 +166,7 @@ class Planet {
                     // rather than the sanitised repo slug.
                     projectName: project ? project.ProjectName || "" : ""
                 },
-                "*"
+                parentTargetOrigin()
             );
         } catch (e) {
             console.debug("[Planet] Could not post git state:", e);
@@ -232,7 +249,7 @@ class Planet {
             // Tell the parent window (gitDropdown) that git state is being cleared
             // so it can reset its repo/key tracking and prefetch cache immediately.
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, parentTargetOrigin());
             } catch (e) {
                 /* ignore cross-origin */
             }
@@ -439,7 +456,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_ID"
                         },
-                        "*"
+                        parentTargetOrigin()
                     );
                     return;
                 }
@@ -453,7 +470,7 @@ class Planet {
                         try {
                             e.source?.postMessage(
                                 { type: "MB_OFFLINE_COMMIT_RESULT", ...result },
-                                "*"
+                                parentTargetOrigin()
                             );
                         } catch (_) {
                             /* cross-origin guard */
@@ -477,7 +494,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_OR_MANAGER"
                         },
-                        "*"
+                        parentTargetOrigin()
                     );
                     return;
                 }
@@ -502,11 +519,14 @@ class Planet {
                         this._postGitState(id);
                         if (this.LocalPlanet) this.LocalPlanet.updateProjects();
                     }
-                    e.source?.postMessage({ type: "MB_OFFLINE_CREATE_RESULT", ...result }, "*");
+                    e.source?.postMessage(
+                        { type: "MB_OFFLINE_CREATE_RESULT", ...result },
+                        parentTargetOrigin()
+                    );
                 } catch (err) {
                     e.source?.postMessage(
                         { type: "MB_OFFLINE_CREATE_RESULT", success: false, error: String(err) },
-                        "*"
+                        parentTargetOrigin()
                     );
                 }
                 return;
@@ -525,7 +545,7 @@ class Planet {
                             data: [],
                             isOffline: true
                         },
-                        "*"
+                        parentTargetOrigin()
                     );
                     return;
                 }
@@ -537,7 +557,7 @@ class Planet {
                         data: history,
                         isOffline: true
                     },
-                    "*"
+                    parentTargetOrigin()
                 );
                 return;
             }
@@ -570,7 +590,7 @@ class Planet {
 
         if (projectMissing) {
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, parentTargetOrigin());
             } catch (e) {
                 /* ignore cross-origin */
             }
