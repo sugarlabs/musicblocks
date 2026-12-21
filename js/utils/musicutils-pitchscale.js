@@ -577,13 +577,44 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         interval = INTERVAL_ALIASES[interval];
     }
 
-    const pitch1 = pitch.substring(0, 1);
     const parsed = parseNoteString(pitch);
-    const note1 = parsed[0];
-    const octave1 = parsed[1];
+    const rawNote = typeof parsed[0] === "string" ? parsed[0].trim().replace(/^[v^]{1,2}/, "") : "";
+    const note1 = rawNote.replace(/^([a-g])/, (_, letter) => letter.toUpperCase());
+    const octave1 = Number.isFinite(parsed[1]) ? parsed[1] : 4;
+    const pitch1 = note1.substring(0, 1);
     const number = pitchToNumber(note1, octave1, "C major", temperament);
     const pitches = ["C", "D", "E", "F", "G", "A", "B"];
     const priorAttrs = [DOUBLEFLAT, FLAT, "", SHARP, DOUBLESHARP];
+    const naturalIndex = priorAttrs.indexOf("");
+
+    const offsetToAccidental = offset => {
+        if (!Number.isFinite(offset)) {
+            return "";
+        }
+        if (offset < -2) {
+            return DOUBLEFLAT + FLAT.repeat(-offset - 2);
+        }
+        if (offset > 2) {
+            return DOUBLESHARP + SHARP.repeat(offset - 2);
+        }
+        return priorAttrs[naturalIndex + offset];
+    };
+
+    const accidentalToOffset = acc => {
+        let offset = 0;
+        for (const char of acc) {
+            if (char === FLAT || char === "b") {
+                offset -= 1;
+            } else if (char === SHARP || char === "#") {
+                offset += 1;
+            } else if (char === DOUBLEFLAT) {
+                offset -= 2;
+            } else if (char === DOUBLESHARP || char === "x" || char === "*") {
+                offset += 2;
+            }
+        }
+        return offset;
+    };
 
     /**
      * Find the note that corresponds to a major interval.
@@ -607,25 +638,27 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         let note = numberToPitch(number + halfSteps, temperament);
         const num = interval.split(" ");
         const pitchIndex = pitches.indexOf(pitch1);
+        if (pitchIndex === -1) {
+            return [note[0], octave1];
+        }
         let index = pitchIndex + Number(num[num.length - 1]) - 1;
         let octave = octave1;
         if (index > 6) {
-            index = index - 7;
-            octave = octave1 + 1;
+            octave += Math.floor(index / 7);
+            index = index % 7;
         }
         const id = pitches[index];
         if (note[0].substring(0, 1) === id) {
             return [note[0], octave];
-        } else if (note[0].substring(0, 1) !== id) {
+        } else {
             note = numberToPitchSharp(number + halfSteps, temperament);
             if (note[0] === id) {
                 return [note[0], octave];
             } else {
-                const steps = getNumber(id, octave) - getNumber(note1, octave1);
-                const naturalIndex = priorAttrs.indexOf("");
-                const attr = priorAttrs[naturalIndex + halfSteps - steps];
-                note = id + attr + "";
-                return [note, octave];
+                const refOctave = 4;
+                const steps =
+                    getNumber(id, refOctave + (octave - octave1)) - getNumber(note1, refOctave);
+                return [id + offsetToAccidental(halfSteps - steps), octave];
             }
         }
     };
@@ -640,7 +673,8 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         const num = interval.split(" ");
         let majorNote;
         let accidental;
-        let index1;
+        const shiftAccidental = (noteName, delta) =>
+            offsetToAccidental(accidentalToOffset(noteName.substring(1)) + delta);
 
         if (
             interval === "minor 2" ||
@@ -650,13 +684,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             //Major intervals lowered by a half step become minor.
             majorNote = findMajorInterval("major " + num[num.length - 1]);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         // Diminished intervals for perfect intervals (lowered by half step)
@@ -671,29 +699,14 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
 
             // Lowering by one half step
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         // Special case: doubly diminished 5th (very diminished)
         else if (interval === "down-diminished 5") {
             majorNote = findMajorInterval("perfect 5");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // Lowering by Two half steps for "very diminished"
-            if (index1 <= 1) {
-                // If already at flat or double flat, add another flat
-                accidental = priorAttrs[0] + FLAT;
-            } else {
-                // Go down two accidentals in the array
-                accidental = priorAttrs[index1 - 2];
-            }
+            accidental = shiftAccidental(majorNote[0], -2);
         }
 
         // A diminished 2nd sounds the same as the unison but is a second, so it
@@ -702,7 +715,12 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         // (since getNumber clamps octaves outside 0..10) rather than from the major
         // 2nd, which can need more accidentals than priorAttrs holds (F𝄪♯ from E𝄪).
         else if (interval === "diminished 2") {
-            const letter = pitches[(pitches.indexOf(pitch1.toUpperCase()) + 1) % 7];
+            const rootIndex = pitches.indexOf(pitch1);
+            if (rootIndex === -1) {
+                const fallback = numberToPitch(number, temperament);
+                return [fallback[0], octave1];
+            }
+            const letter = pitches[(rootIndex + 1) % 7];
             const octave = letter === "C" ? octave1 + 1 : octave1;
             const normalizedRoot = note1
                 .replaceAll(SHARP + SHARP, DOUBLESHARP)
@@ -712,14 +730,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             const offset =
                 getNumber(normalizedRoot, refOctave, "equal") -
                 getNumber(letter, nextRefOctave, "equal");
-            const naturalIndex = priorAttrs.indexOf("");
-            if (offset < -2) {
-                accidental = DOUBLEFLAT + FLAT.repeat(-offset - 2);
-            } else if (offset > 2) {
-                accidental = DOUBLESHARP + SHARP.repeat(offset - 2);
-            } else {
-                accidental = priorAttrs[naturalIndex + offset];
-            }
+            accidental = offsetToAccidental(offset);
             majorNote = [letter, octave];
         }
 
@@ -729,17 +740,10 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             const perfectBased = ["4", "5", "8"].includes(intervalNum);
 
             majorNote = findMajorInterval((perfectBased ? "perfect " : "major ") + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // A diminished interval is a half step below the perfect one, but a
             // whole step below the major one, because the minor sits between them.
             const steps = perfectBased ? 1 : 2;
-            if (index1 - steps < 0) {
-                accidental = priorAttrs[0] + FLAT.repeat(steps - index1);
-            } else {
-                accidental = priorAttrs[index1 - steps];
-            }
+            accidental = shiftAccidental(majorNote[0], -steps);
         }
 
         // Augmented intervals for perfect intervals (raised by half step)
@@ -752,25 +756,13 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
 
             // Raise by one half step
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Special case: augmented unison
         else if (interval === "augmented 1") {
             majorNote = findMajorInterval("perfect 1");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Standard augmented intervals
@@ -791,13 +783,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
                 // Major-based augmented intervals
                 majorNote = findMajorInterval("major " + intervalNum);
             }
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Handle "up-major" intervals (raised major)
@@ -807,16 +793,9 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             interval === "up-major 6" ||
             interval === "up-major 7"
         ) {
-            let intervalNum;
-            intervalNum = interval.split(" ")[1];
+            const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 4) {
-                accidental = priorAttrs[index1] + SHARP;
-            } else {
-                accidental = priorAttrs[index1 + 1];
-            }
+            accidental = shiftAccidental(majorNote[0], 1);
         }
 
         // Handle "down-minor" intervals (lowered minor - like diminished)
@@ -827,15 +806,8 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-
             // Lower by an additional half step (total of two half steps below major)
-            if (index1 <= 1) {
-                accidental = priorAttrs[0] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 2]; // Go down two accidentals
-            }
+            accidental = shiftAccidental(majorNote[0], -2);
         }
 
         // Handle neutral/mid intervals (between major and minor)
@@ -847,13 +819,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         ) {
             const intervalNum = interval.split(" ")[1];
             majorNote = findMajorInterval("major " + intervalNum);
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
-            } else {
-                accidental = priorAttrs[index1 - 1];
-            }
+            accidental = shiftAccidental(majorNote[0], -1);
         }
 
         return [majorNote[0].substring(0, 1) + accidental + "", majorNote[1]];
