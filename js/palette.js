@@ -1193,10 +1193,15 @@ class Palettes {
             return null;
         }
 
-        // Trailing legacy Turtle Blocks metadata rows are stripped by the
-        // loader (see Blocks.isLegacyMetadataEntry), so allow them here too.
+        // The loader strips trailing deprecated playback-queue rows and legacy
+        // Turtle Blocks metadata rows (see Blocks.isPlaybackQueueEntry and
+        // Blocks.isLegacyMetadataEntry), so allow them here too.
         let end = obj.length;
-        while (end > 0 && Blocks.isLegacyMetadataEntry(obj[end - 1])) {
+        while (
+            end > 0 &&
+            (Blocks.isLegacyMetadataEntry(obj[end - 1]) ||
+                Blocks.isPlaybackQueueEntry(obj[end - 1]))
+        ) {
             end--;
         }
 

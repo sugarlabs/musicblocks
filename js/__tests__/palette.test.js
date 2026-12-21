@@ -619,6 +619,33 @@ describe("Palettes Class", () => {
             ]);
         });
 
+        test("accepts trailing playback-queue rows the loader strips", () => {
+            const first = [0, "a", 0, 0, [null]];
+            const playback = [94, 2, [0, "penup"]];
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = {
+                tail: [first, playback],
+                mixedTail: [[0, "a", 0, 0, [null]], playback, meta]
+            };
+
+            expect(palettes.getPluginMacroExpansion("tail", 10, 20)).toEqual([
+                [0, "a", 10, 20, [null]],
+                playback
+            ]);
+            expect(palettes.getPluginMacroExpansion("mixedTail", 10, 20)).toHaveLength(3);
+        });
+
+        test("rejects playback-only macros and playback rows before a block", () => {
+            const playback = [94, 2, [0, "penup"]];
+            palettes.pluginMacros = {
+                playbackOnly: [playback],
+                playbackFirst: [playback, [0, "a", 0, 0, [null]]]
+            };
+
+            expect(palettes.getPluginMacroExpansion("playbackOnly", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("playbackFirst", 0, 0)).toBeNull();
+        });
+
         test("rejects metadata-only macros and metadata rows before a block", () => {
             const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
             palettes.pluginMacros = {
