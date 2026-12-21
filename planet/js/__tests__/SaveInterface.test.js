@@ -220,3 +220,30 @@ describe("SaveInterface", () => {
         });
     });
 });
+
+describe("Planet HTML export round trip", () => {
+    const originalUnderscore = global._;
+
+    beforeAll(() => {
+        global._ = jest.fn(str => str);
+    });
+
+    afterAll(() => {
+        global._ = originalUnderscore;
+    });
+
+    it("loads a downloaded project back with its apostrophes intact", () => {
+        const { parseProjectFileData } = require("../../../js/utils/utils.js");
+        const saveInterface = new SaveInterface({ IsMusicBlocks: true });
+        const projectData = JSON.stringify([[0, ["text", { value: "Let's sing" }], 0, 0, [null]]]);
+
+        const html = saveInterface.prepareHTML("Let's sing", projectData, "", "desc", "id");
+
+        // Planet HTML exports write an apostrophe as &#39;.
+        expect(html).toContain("Let&#39;s sing");
+
+        const loaded = parseProjectFileData(html.replace(/\n/g, " "), "project.html");
+
+        expect(loaded[0][1][1].value).toBe("Let's sing");
+    });
+});
