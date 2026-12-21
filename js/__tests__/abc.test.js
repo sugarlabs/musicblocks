@@ -508,6 +508,33 @@ describe("saveAbcOutput", () => {
         };
     });
 
+    it("uses the current project title on each export without changing the music", () => {
+        const abcjs = require("abcjs");
+        const original = saveAbcOutput(activity);
+        activity.planet = { getCurrentProjectName: () => "  राग Yaman 🎵  " };
+        const named = saveAbcOutput(activity);
+        expect(named).toBe(original.replace("T:Music Blocks composition", "T:राग Yaman 🎵"));
+        expect(abcjs.parseOnly(named)[0].metaText.title).toBe("राग Yaman 🎵");
+
+        activity.planet.getCurrentProjectName = () => "Second Tune";
+        expect(saveAbcOutput(activity)).toContain("\nT:Second Tune\n");
+    });
+
+    it("keeps ABC control characters in the title from changing the score", () => {
+        const abcjs = require("abcjs");
+        activity.planet = { getCurrentProjectName: () => '50% "Rain"\\\r\nK:G\uD800' };
+        const result = saveAbcOutput(activity);
+        expect(decodeURIComponent(encodeURIComponent(result))).toBe(result);
+        expect(abcjs.parseOnly(result)[0].metaText.title).toBe('50％ "Rain"＼ K:G');
+        expect(result).toContain("\nC:Mr. Mouse\n");
+        expect(result).not.toContain("\nK:G");
+    });
+
+    it.each([" \r\n ", null, undefined, 42])("uses the default title for %p", name => {
+        activity.planet = { getCurrentProjectName: () => name };
+        expect(saveAbcOutput(activity).startsWith(getABCHeader())).toBe(true);
+    });
+
     afterEach(() => {
         global.frequencyToPitch = mockFrequencyToPitch;
     });
