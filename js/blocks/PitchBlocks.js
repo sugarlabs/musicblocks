@@ -779,20 +779,22 @@ function setupPitchBlocks(activity) {
         }
 
         arg(logo, turtle, blk, receivedArg) {
-            const cblk = activity.blocks.blockList[blk].connections[1];
-            const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
+            const block = activity.blocks.blockList[blk];
+            const cblk = block.connections[1];
+            const outType = block.name === "number2pitch" ? "pitch" : "octave";
+            const fallback = outType === "pitch" ? "A" : 4;
 
             if ((cblk === null || cblk === undefined) && receivedArg === undefined) {
                 logo.stopTurtle = true;
-                return;
+                return fallback;
             }
 
+            const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
+
             try {
-                if (Number.isNaN(num)) {
+                if (!Number.isFinite(num)) {
                     throw new Error("NoArgError");
                 }
-                const outType =
-                    activity.blocks.blockList[blk].name === "number2pitch" ? "pitch" : "octave";
                 return Singer.PitchActions.numToPitch(num, outType, turtle);
             } catch (e) {
                 if (e.message === "NoArgError" || e === "NoArgError") {
@@ -801,6 +803,7 @@ function setupPitchBlocks(activity) {
                 } else {
                     console.error(e);
                 }
+                return fallback;
             }
         }
     }
