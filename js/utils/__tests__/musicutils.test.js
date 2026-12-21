@@ -1349,6 +1349,26 @@ describe("frequencyToPitch", () => {
         expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
     });
 
+    it.each([
+        [1.1, "A", 5],
+        [1.8, "B", 9]
+    ])(
+        "preserves notes above C10 in overlapping octaves at ratio %s",
+        (octaveRatio, note, octave) => {
+            const temperament = { ...getTemperament("just intonation"), octaveRatio };
+            const hz = pitchToFrequency(note, octave, 0, "C", temperament);
+            expect(hz).toBeGreaterThan(pitchToFrequency("C", 10, 0, "C", temperament));
+            expect(frequencyToPitch(hz, temperament)).toEqual([note, octave, 0]);
+        }
+    );
+
+    it("still clamps above the highest note of an overlapping table", () => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio: 1.1 };
+        const b10 = pitchToFrequency("B", 10, 0, "C", temperament);
+        expect(frequencyToPitch(b10, temperament)).toEqual(["B", 10, 0]);
+        expect(frequencyToPitch(b10 * 1.01, temperament)).toEqual(["C", 10, 0]);
+    });
+
     it("preserves the standard meantone cutoff and cents", () => {
         expect(frequencyToPitch(16700, "1/4 comma meantone")).toEqual(["C", 10, -14.8]);
     });

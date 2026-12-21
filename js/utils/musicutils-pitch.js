@@ -139,9 +139,17 @@ var frequencyToPitch = (hz, temperament) => {
         const cRatio = t.ratios[t.noteLabels.indexOf("C")];
         const tableBound = (A0 / aRatio) * cRatio * Math.pow(powerBase, 10);
         if (Number.isFinite(tableBound) && tableBound > 0) {
-            // In compressed tunings the table's C10 can fall below its own A4.
-            const a4 = A0 * Math.pow(powerBase, 4);
-            upperBound = tableBound > a4 ? tableBound : Infinity;
+            // If a note in octave 9 exceeds C10, the octaves overlap. Allow the
+            // full table through octave 10 so C10 does not hide lower octaves.
+            let highestRatio = cRatio;
+            for (let i = 0; i < t.noteLabels.length; i++) {
+                const ratio = t.ratios[i];
+                if (Number.isFinite(ratio) && ratio > highestRatio) highestRatio = ratio;
+            }
+            upperBound =
+                highestRatio > cRatio * powerBase
+                    ? (A0 / aRatio) * highestRatio * Math.pow(powerBase, 10)
+                    : tableBound;
         }
     }
     if (hz > upperBound) {
