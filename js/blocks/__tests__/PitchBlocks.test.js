@@ -483,6 +483,33 @@ describe("setupPitchBlocks", () => {
             block.flow([0, 0], logo, 0, 10);
             expect(activity.errorMsg).toHaveBeenCalled();
 
+            // Zero, negative, non-finite, and null inputs fall back to 1 and report an error
+            activity.blocks.blockList[10].connections[1] = 20;
+            activity.blocks.blockList[20] = { name: "number", value: 0 };
+            for (const [badInput, expectedMsg] of [
+                [0, "Ratio must be a number greater than 0."],
+                [-1.5, "Ratio must be a number greater than 0."],
+                [Infinity, NANERRORMSG],
+                [NaN, NANERRORMSG],
+                ["abc", NANERRORMSG],
+                [null, NOINPUTERRORMSG]
+            ]) {
+                activity.errorMsg.mockClear();
+                Singer.PitchActions.setRatioTranspose.mockClear();
+                const res = block.flow([badInput, 20], logo, 0, 10);
+                expect(res).toEqual([20, 1]);
+                expect(activity.errorMsg).toHaveBeenCalledWith(expectedMsg, 10);
+                expect(Singer.PitchActions.setRatioTranspose).toHaveBeenCalledWith(1, 0, 10);
+            }
+
+            // Valid positive finite ratio passes through without error
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setRatioTranspose.mockClear();
+            const resValid = block.flow([1.5, 20], logo, 0, 10);
+            expect(resValid).toEqual([20, 1]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(Singer.PitchActions.setRatioTranspose).toHaveBeenCalledWith(1.5, 0, 10);
+
             spy.mockRestore();
         });
         it("SetTranspositionBlock", () => {

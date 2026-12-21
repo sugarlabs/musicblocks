@@ -1483,6 +1483,15 @@ describe("Tests for Singer.PitchActions setup", () => {
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
+        test("setRatioTranspose ignores zero, negative, non-finite, and non-number values", () => {
+            const tl = jest.spyOn(activity.logo, "setTurtleListener");
+            for (const bad of [0, -2, Infinity, -Infinity, NaN, null, "1.5"]) {
+                Singer.PitchActions.setRatioTranspose(bad, 0, blkId);
+            }
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+            expect(tl).not.toHaveBeenCalled();
+            tl.mockRestore();
+        });
     });
 
     describe("Tests for setRegister", () => {
