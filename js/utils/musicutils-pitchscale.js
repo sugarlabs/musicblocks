@@ -280,11 +280,12 @@ var getScaleAndHalfSteps = (keySignature, edo = 12) => {
         }
     } else if (halfSteps.length > 7) {
         // If there are more than 7 notes, we need to add accidentals.
-        for (let i = 0; i < halfSteps.length; i++) {
-            if (!solfege.includes(SOLFMAPPER[i])) {
-                solfege.push(SOLFMAPPER[i]);
+        for (let i = 0; i < halfSteps.length && i < SOLFMAPPER.length; i++) {
+            const mapped = SOLFMAPPER[i];
+            if (!solfege.includes(mapped)) {
+                solfege.push(mapped);
             } else {
-                solfege.push(SOLFMAPPER[i] + SHARP);
+                solfege.push(mapped + SHARP);
             }
 
             for (let j = 1; j < halfSteps[i]; j++) {
@@ -296,10 +297,13 @@ var getScaleAndHalfSteps = (keySignature, edo = 12) => {
         let n;
         let solf;
         for (let i = 0; i < halfSteps.length; i++) {
+            if (solfege.length >= SOLFMAPPER.length) {
+                break;
+            }
             n = 0;
             solf = SOLFMAPPER[solfege.length];
-            // Ensure there are no duplicates.
-            while (solfege.includes(solf)) {
+            // Ensure there are no duplicates without indexing past SOLFMAPPER.
+            while (solfege.includes(solf) && solfege.length + n + 1 < SOLFMAPPER.length) {
                 n += 1;
                 solf = SOLFMAPPER[solfege.length + n];
             }
@@ -1067,7 +1071,8 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
                 startPitch = startPitch.slice(0, -octMatch[1].length);
             }
             const normalized = startPitch.replace(/#/g, SHARP).replace(/b/g, FLAT);
-            const pos = noteNames.indexOf(normalized);
+            // Just intonation and Pythagorean write their sharps as "C#".
+            const pos = noteNames.findIndex(name => name.replace(/#/g, SHARP) === normalized);
             if (pos !== -1) {
                 startPos = pos;
             }

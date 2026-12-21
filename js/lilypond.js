@@ -277,7 +277,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             }
         }
     }
-    let articulation = false;
+    // Blocks that accent notes can be nested, so count how deep the notes are: an inner
+    // block ending must not end the accents of the outer one.
+    let articulationDepth = 0;
     let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
@@ -342,7 +344,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
                 // A rest isn't played, so it has no accent or staccato.
                 const isRest = notes[0] === "R";
-                if (articulation && !isRest) {
+                if (articulationDepth > 0 && !isRest) {
                     logo.notationNotes[turtle] += "->";
                 }
 
@@ -447,10 +449,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     noteCounter = 0;
                     break;
                 case "begin articulation":
-                    articulation = true;
+                    articulationDepth++;
                     break;
                 case "end articulation":
-                    articulation = false;
+                    articulationDepth = Math.max(0, articulationDepth - 1);
                     break;
                 case "begin crescendo":
                     logo.notationNotes[turtle] += "  ";
@@ -489,13 +491,19 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "key": {
                     let wroteKey = false;
-                    key = staging[turtle][i + 1]
-                        .toLowerCase()
-                        .replace(FLAT, "es")
-                        .replace(SHARP, "is")
-                        .replace(NATURAL, "")
-                        .replace(DOUBLESHARP, "isis")
-                        .replace(DOUBLEFLAT, "eses");
+                    // Preserve the leading note letter (e.g., "b" in "Bb") before replacing accidentals.
+                    const rawKey = staging[turtle][i + 1].toLowerCase();
+                    key =
+                        rawKey.slice(0, 1) +
+                        rawKey
+                            .slice(1)
+                            .replaceAll(DOUBLEFLAT, "eses")
+                            .replaceAll(DOUBLESHARP, "isis")
+                            .replaceAll(FLAT, "es")
+                            .replaceAll(SHARP, "is")
+                            .replaceAll(NATURAL, "")
+                            .replaceAll("b", "es")
+                            .replaceAll("#", "is");
                     mode = staging[turtle][i + 2];
                     // Lilypond knows about common modes.
                     if (
@@ -793,7 +801,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         logo.notationNotes[turtle] += ".";
                     }
 
-                    if (articulation && note !== "r") {
+                    if (articulationDepth > 0 && note !== "r") {
                         logo.notationNotes[turtle] += "->";
                     }
                 }

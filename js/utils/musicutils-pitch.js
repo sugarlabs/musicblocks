@@ -56,7 +56,7 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getCurrentEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
+    var { getCurrentEDO, normalizeEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
         MusicUtilsTemperament;
     var UtilsLogic =
         (typeof window !== "undefined" && window.UtilsLogic) ||
@@ -114,7 +114,7 @@ var frequencyToPitch = (hz, temperament) => {
         return ["C", 10, 0];
     }
 
-    const currentEDO = getCurrentEDO(temperament);
+    const currentEDO = normalizeEDO(getCurrentEDO(temperament));
     const t = getTemperament(temperament);
     if (t && !t.isEDO && t.noteLabels && t.ratios) {
         const aIdx = t.noteLabels.indexOf("A");

@@ -477,5 +477,17 @@ describe("musicutils-pitch", () => {
                 }
             }
         );
+
+        it.each([Infinity, -Infinity, NaN, -5, 0, 1.5, 9999])(
+            "normalizes invalid EDO pitchNumber (%p) to 12-EDO",
+            pitchNumber => {
+                expect(pitch.frequencyToPitch(440, { pitchNumber })).toEqual(["A", 4, 0]);
+                expect(pitch.frequencyToPitch(440 * Math.pow(2, 3 / 12), { pitchNumber })).toEqual([
+                    "C",
+                    5,
+                    0
+                ]);
+            }
+        );
     });
 });

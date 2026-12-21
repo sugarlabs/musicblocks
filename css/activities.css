@@ -2659,6 +2659,54 @@ input.timbreName {
     text-align: center;
 }
 
+#editOctave .editMenus {
+    height: 30px;
+    font-weight: bold;
+}
+
+.temperament-actions {
+    margin-top: 40px;
+    overflow: auto;
+    cursor: pointer;
+}
+
+.temperament-action-pair {
+    height: 32px;
+}
+
+.temperament-preview {
+    float: left;
+    width: 215px;
+    height: 30px;
+    margin-left: 3px;
+}
+
+.temperament-confirm {
+    float: right;
+    width: 205px;
+    height: 30px;
+    margin-right: 3px;
+}
+
+.temperament-done {
+    height: 25px;
+    padding-top: 5px;
+}
+
+#userEdit input.temperament-octave-input {
+    width: 50px;
+}
+
+#userEdit input.temperament-slider {
+    width: 170px;
+    background: var(--color-bg-primary, white);
+    border: 0;
+}
+
+.temperament-slider-done {
+    background: var(--color-bg-tertiary, #c4c4c4);
+}
+
 /* ==========================================================================
    Shared Token-Backed Utility Classes
    Replace static inline .style assignments in widget/UI scripts.
@@ -2754,6 +2802,15 @@ input.timbreName {
     height: 68px;
     width: 160px;
     border: 1px solid black;
+}
+
+.popup.temperament-popup {
+    width: 180px;
+    height: 135px;
+    top: 100px;
+    left: 90px;
+    color: var(--color-text-primary, black);
+    background: var(--color-bg-primary, white);
 }
 
 .popup .popuptext {
@@ -3258,6 +3315,8 @@ input.timbreName {
     text-overflow: ellipsis;
     cursor: pointer;
     visibility: hidden;
+    /* Above a focused widget window (10000, see widgetWindows.js). */
+    z-index: 10001;
 }
 
 .popupMsg a {
@@ -3281,7 +3340,6 @@ table {
 
 #printText {
     border: 2px solid rgb(150, 150, 150);
-    z-index: 100;
     width: auto;
     word-wrap: break-word;
     overflow: auto;

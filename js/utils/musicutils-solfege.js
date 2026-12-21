@@ -158,12 +158,13 @@ var i18nSolfege = note => {
  * @returns {Array} An array containing note and attributes.
  */
 var splitScaleDegree = value => {
-    if (!value) {
+    if (value === null || value === undefined || value === "") {
         return [5, NATURAL];
     }
 
-    const note = value.slice(0, 1);
-    const attr = value.slice(1);
+    const str = String(value);
+    const note = str.slice(0, 1);
+    const attr = str.slice(1);
     return [note, attr];
 };
 

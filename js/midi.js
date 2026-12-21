@@ -299,7 +299,8 @@ const readSustainEvents = source => {
 class MidiTranscriber {
     constructor(midi, maxNoteBlocks, sustainSource) {
         this.midi = midi;
-        this.maxNoteBlocks = maxNoteBlocks;
+        this.maxNoteBlocks =
+            typeof maxNoteBlocks === "string" ? Number(maxNoteBlocks) : maxNoteBlocks;
         this.drumMidi = typeof getReverseDrumMidi !== "undefined" ? getReverseDrumMidi() : {};
         this.isPercussion = [];
         this.jsONON = [];
@@ -332,27 +333,23 @@ class MidiTranscriber {
 
         // Likewise the project starts in the meter in force when the file starts, which is 4/4
         // until the first time signature.
-        const defaultTimeSignature = [4, 4];
-        const rawTimeSigs = Array.isArray(this.midi.header.timeSignatures)
-            ? this.midi.header.timeSignatures.filter(ts => ts && Number.isFinite(ts.ticks))
-            : [];
-        const firstTimeSignature = [...rawTimeSigs].sort((a, b) => a.ticks - b.ticks)[0];
-        const firstSig =
-            firstTimeSignature && firstTimeSignature.ticks === 0
-                ? firstTimeSignature.timeSignature
-                : null;
-        this.currentMidiTimeSignature =
-            Array.isArray(firstSig) &&
-            Number.isFinite(firstSig[0]) &&
-            firstSig[0] > 0 &&
-            Number.isFinite(firstSig[1]) &&
-            firstSig[1] > 0
-                ? firstSig
-                : defaultTimeSignature;
+        this.currentMidiTimeSignature = [4, 4];
 
         // Cumulative tick-to-seconds timeline collapsed by distinct tick position for O(log T)
         // lookup in noteSeconds() and consistent segment generation in buildTempoSegments().
         this.tempoTimeline = this.buildTempoTimeline();
+        // Preserve early meter changes that would otherwise round to time zero.
+        const signatures = this.validMeterEvents();
+        let previousMeter = [4, 4];
+        this.timePrecision = signatures.some(signature => {
+            const changed = signature.timeSignature.some((value, i) => value !== previousMeter[i]);
+            previousMeter = signature.timeSignature;
+            if (!changed || signature.ticks <= 0) return false;
+            const seconds = this.normSecondsAtTick(signature.ticks);
+            return seconds > 0 && seconds < 0.005;
+        })
+            ? 1000000
+            : 100;
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
@@ -363,35 +360,47 @@ class MidiTranscriber {
         // track's start block, so only later meters need blocks in the note flow. The key is
         // null until the file's first key signature.
         this.meterSegments = this.buildMeterSegments();
+        this.currentMidiTimeSignature = this.meterSegments[0].timeSignature;
         this.keySegments = this.buildKeySegments();
         this.prepareSustain(sustainSource);
     }
 
     // Seconds a tick plays at, rounded like note times (see buildSchedules()).
     tickSeconds(ticks) {
-        return Math.round(this.normSecondsAtTick(ticks) * 100) / 100;
+        return Math.round(this.normSecondsAtTick(ticks) * this.timePrecision) / this.timePrecision;
+    }
+
+    validMeterEvents() {
+        return (
+            Array.isArray(this.midi.header.timeSignatures) ? this.midi.header.timeSignatures : []
+        )
+            .filter(
+                signature =>
+                    signature &&
+                    Array.isArray(signature.timeSignature) &&
+                    signature.timeSignature.length === 2 &&
+                    signature.timeSignature.every(value => Number.isInteger(value) && value > 0) &&
+                    Number.isFinite(signature.ticks) &&
+                    signature.ticks >= 0
+            )
+            .sort((a, b) => a.ticks - b.ticks);
     }
 
     buildMeterSegments() {
-        const segments = [{ start: 0, timeSignature: this.currentMidiTimeSignature }];
-        const timeSignatures = [...(this.midi.header.timeSignatures || [])]
-            .filter(ts => ts && Number.isFinite(ts.ticks))
-            .sort((a, b) => a.ticks - b.ticks);
-        for (const { ticks, timeSignature } of timeSignatures) {
-            if (
-                !Array.isArray(timeSignature) ||
-                !Number.isFinite(timeSignature[0]) ||
-                timeSignature[0] <= 0 ||
-                !Number.isFinite(timeSignature[1]) ||
-                timeSignature[1] <= 0
-            ) {
-                continue;
-            }
-            const previous = segments[segments.length - 1].timeSignature;
-            if (timeSignature[0] === previous[0] && timeSignature[1] === previous[1]) continue;
-            segments.push({ start: this.tickSeconds(ticks), timeSignature });
+        const segments = [{ start: 0, timeSignature: [4, 4] }];
+        for (const { ticks, timeSignature } of this.validMeterEvents()) {
+            const start = ticks === 0 ? 0 : this.tickSeconds(ticks);
+            if (!Number.isFinite(start) || start < 0) continue;
+            const segment = { start, timeSignature };
+            if (segments[segments.length - 1].start === start)
+                segments[segments.length - 1] = segment;
+            else segments.push(segment);
         }
-        return segments;
+        return segments.filter(
+            (segment, i) =>
+                i === 0 ||
+                segment.timeSignature.some((value, j) => value !== segments[i - 1].timeSignature[j])
+        );
     }
 
     buildKeySegments() {
@@ -427,21 +436,15 @@ class MidiTranscriber {
     }
 
     // Blocks for a tempo change: a setbpm3 block and its arguments, ending with a vspace.
-    tempoBlocks(base, bpm) {
+    tempoBlocks(base, bpm, timeSignature = this.currentMidiTimeSignature) {
         return [
             [base, ["setbpm3"], 0, 0, [null, base + 1, base + 2, base + 5]],
             // A MIDI tempo counts quarter notes per minute, while this block counts beats of the
             // time signature's note value (see MeterActions.setBPM).
-            [
-                base + 1,
-                ["number", { value: (bpm * this.currentMidiTimeSignature[1]) / 4 }],
-                0,
-                0,
-                [base]
-            ],
+            [base + 1, ["number", { value: (bpm * timeSignature[1]) / 4 }], 0, 0, [base]],
             [base + 2, "divide", 0, 0, [base, base + 3, base + 4]],
             [base + 3, ["number", { value: 1 }], 0, 0, [base + 2]],
-            [base + 4, ["number", { value: this.currentMidiTimeSignature[1] }], 0, 0, [base + 2]],
+            [base + 4, ["number", { value: timeSignature[1] }], 0, 0, [base + 2]],
             [base + 5, "vspace", 0, 0, [base, null]]
         ];
     }
@@ -527,6 +530,46 @@ class MidiTranscriber {
         return seg.normSeconds + ((ticks - seg.ticks) / this.midi.header.ppq) * (60 / seg.normBpm);
     }
 
+    splitAtChanges(schedule) {
+        const changes = [
+            ...new Set([...this.meterSegments, ...this.tempoSegments].map(segment => segment.start))
+        ].sort((a, b) => a - b);
+        const fragments = [];
+        const budget = (this.maxNoteBlocks ?? Infinity) - this.totalnoteblockCount;
+        for (const note of schedule) {
+            let low = 0;
+            let high = changes.length;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                if (changes[middle] <= note.start) low = middle + 1;
+                else high = middle;
+            }
+            if (fragments.length >= budget) return { fragments, truncated: true };
+            const boundaries = [note.start];
+            while (low < changes.length && changes[low] < note.end) {
+                if (fragments.length + boundaries.length >= budget) {
+                    return { fragments, truncated: true };
+                }
+                boundaries.push(changes[low++]);
+            }
+            boundaries.push(note.end);
+            const tied = note.notes[0].name !== "R" && boundaries.length > 2;
+            for (let i = 0; i < boundaries.length - 1; i++) {
+                fragments.push({
+                    ...note,
+                    start: boundaries[i],
+                    end: boundaries[i + 1],
+                    required: i === 0 ? boundaries.length - 1 : 1,
+                    splitInterval: boundaries.length > 2,
+                    tieStart: tied && i === 0,
+                    tieEnd: tied && i === boundaries.length - 2,
+                    tieContinues: tied && i < boundaries.length - 2
+                });
+            }
+        }
+        return { fragments, truncated: false };
+    }
+
     buildTempoSegments() {
         const ppq = this.midi.header.ppq;
         // Without a valid PPQ, tick-based tempo positions cannot be mapped to seconds; keep
@@ -534,10 +577,17 @@ class MidiTranscriber {
         if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
             return [{ start: 0, bpm: this.currentMidiTempoBpm }];
         }
-        return this.tempoTimeline.map(entry => ({
-            start: Math.round(entry.normSeconds * 100) / 100,
-            bpm: entry.normBpm
-        }));
+        const segments = [];
+        for (const entry of this.tempoTimeline) {
+            const segment = {
+                start: Math.round(entry.normSeconds * this.timePrecision) / this.timePrecision,
+                bpm: entry.normBpm
+            };
+            if (segments.length && segments[segments.length - 1].start === segment.start)
+                segments[segments.length - 1] = segment;
+            else segments.push(segment);
+        }
+        return segments.filter((segment, i) => i === 0 || segment.bpm !== segments[i - 1].bpm);
     }
 
     // Index into this.tempoSegments of the tempo in force at a given point in the file.
@@ -710,8 +760,10 @@ class MidiTranscriber {
         const chords = new Map();
         for (const note of track.notes) {
             const [noteStart, noteEnd] = this.noteTimes.get(note);
-            const start = Math.round(noteStart * 100) / 100;
-            const end = Math.round((this.sustainedEnds.get(note) ?? noteEnd) * 100) / 100;
+            const start = Math.round(noteStart * this.timePrecision) / this.timePrecision;
+            const end =
+                Math.round((this.sustainedEnds.get(note) ?? noteEnd) * this.timePrecision) /
+                this.timePrecision;
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
                 continue;
             }
@@ -743,18 +795,21 @@ class MidiTranscriber {
         if (!preserveDuration) return getClosestStandardNoteValue(this.wholeNotesAt(seconds, bpm));
         // Independent voices must keep a common clock. Quantising each voice's rests
         // separately would shift its later attacks relative to the sustained voice.
-        // Schedule boundaries use centiseconds and tempo segments use integer BPM.
-        const numerator = Math.round(seconds * 100) * bpm;
-        const denominator = 24000;
+        // Schedule boundaries use the same precision as meter and tempo segments.
+        const numerator = Math.round(seconds * this.timePrecision) * bpm;
+        const denominator = 240 * this.timePrecision;
         let a = numerator;
         let b = denominator;
         while (b !== 0) [a, b] = [b, a % b];
         return [numerator / a, denominator / a];
     }
 
-    atNoteLimit() {
+    atNoteLimit(required = 1) {
         if (this.stopProcessing) return true;
-        if (this.totalnoteblockCount < this.maxNoteBlocks || this.maxNoteBlocks === undefined) {
+        if (
+            this.totalnoteblockCount + required <= this.maxNoteBlocks ||
+            this.maxNoteBlocks === undefined
+        ) {
             return false;
         }
         this.stopProcessing = true;
@@ -852,8 +907,19 @@ class MidiTranscriber {
     }
 
     processTrack(track, sched, trackName, preserveDuration) {
-        let k = 0;
         if (!sched.length || this.atNoteLimit()) return;
+        const { fragments, truncated } = this.splitAtChanges(sched);
+        sched = fragments;
+        if (!sched.length) {
+            if (truncated) this.atNoteLimit(this.maxNoteBlocks + 1);
+            return;
+        }
+        preserveDuration =
+            preserveDuration ||
+            this.meterSegments.length > 1 ||
+            sched.some(fragment => fragment.splitInterval);
+        let k = 0;
+
         this.noteblockCount = 0;
         this.trackNames[this.trackCount] = trackName;
         const r = this.jsONON.length;
@@ -908,6 +974,8 @@ class MidiTranscriber {
         // first key signature). Drums have no key.
         let appliedMeterIndex = 0;
         let appliedKeyIndex = this.keySegments[0].key === null ? 0 : -1;
+        let tieBlock = null;
+        let tieKey = null;
         // The volume this track's instrument and each of its drums play at so far: Music
         // Blocks' default until a set synth volume block for it.
         const appliedVolumes = new Map();
@@ -967,9 +1035,10 @@ class MidiTranscriber {
             const duration = end - start;
             noteSum += duration;
             const isLastNoteInBlock =
-                noteSum >= 16 || (this.noteblockCount > 0 && this.noteblockCount % 24 === 0);
+                !sched[i].tieContinues &&
+                (noteSum >= 16 || (this.noteblockCount > 0 && this.noteblockCount % 24 === 0));
 
-            if (this.atNoteLimit()) break;
+            if (this.atNoteLimit(sched[i].required)) break;
 
             const isLastNoteInSched = i === sched.length - 1;
             const last = isLastNoteInBlock || isLastNoteInSched;
@@ -993,7 +1062,13 @@ class MidiTranscriber {
                 : this.segmentIndexAt(this.keySegments, start);
             const changes = [];
             if (segIndex !== appliedTempoIndex) {
-                changes.push(base => this.tempoBlocks(base, this.tempoSegments[segIndex].bpm));
+                changes.push(base =>
+                    this.tempoBlocks(
+                        base,
+                        this.tempoSegments[segIndex].bpm,
+                        this.meterSegments[meterIndex].timeSignature
+                    )
+                );
                 appliedTempoIndex = segIndex;
             }
             if (meterIndex !== appliedMeterIndex) {
@@ -1028,6 +1103,16 @@ class MidiTranscriber {
                 baseIdx += blocks.length;
             }
 
+            if (sched[i].tieStart) {
+                tieKey = isPercussionTrack ? null : this.keySegments[appliedKeyIndex].key;
+                const tieIndex = this.jsONON.length + currentActionBlock.length + (k !== 0 ? 2 : 0);
+                if (lastVspaceEntry) lastVspaceEntry[4][1] = tieIndex;
+                tieBlock = [tieIndex, "tie", 0, 0, [prevForNote, tieIndex + 1, null]];
+                currentActionBlock.push(tieBlock);
+                prevForNote = tieIndex;
+                lastVspaceEntry = null;
+            }
+
             // currentActionBlock may have just grown by the blocks above, so this note's own
             // index is computed fresh here rather than reusing baseIdx.
             let val = this.jsONON.length + currentActionBlock.length;
@@ -1035,12 +1120,17 @@ class MidiTranscriber {
             if (lastVspaceEntry) lastVspaceEntry[4][1] = val;
 
             const bpm = this.tempoSegments[segIndex].bpm;
-            const obj = preserveDuration
-                ? this.noteValueForInterval(duration, bpm, true)
-                : getNoteValue(this.wholeNotesAt(end - written, bpm));
+            const obj =
+                preserveDuration || sched[i].tieStart || sched[i].tieContinues || sched[i].tieEnd
+                    ? this.noteValueForInterval(duration, bpm, true)
+                    : getNoteValue(this.wholeNotesAt(end - written, bpm));
             if (!preserveDuration) written += (obj[0] / obj[1]) * (240 / bpm);
 
-            const key = isPercussionTrack ? null : this.keySegments[appliedKeyIndex].key;
+            const key = isPercussionTrack
+                ? null
+                : sched[i].tieStart || sched[i].tieContinues || sched[i].tieEnd
+                  ? tieKey
+                  : this.keySegments[appliedKeyIndex].key;
             const pitches = this.getPitch(
                 val + 5,
                 notes,
@@ -1051,7 +1141,13 @@ class MidiTranscriber {
             currentActionBlock.push(
                 [
                     val,
-                    ["newnote", { collapsed: true }],
+                    [
+                        "newnote",
+                        {
+                            collapsed: true,
+                            midiMeterContinuation: !!sched[i].tieContinues && !sched[i].tieStart
+                        }
+                    ],
                     0,
                     0,
                     [prevForNote, val + 1, val + 4, val + pitches.length + 5]
@@ -1068,7 +1164,24 @@ class MidiTranscriber {
 
             let newLen = this.jsONON.length + currentActionBlock.length;
             if (k !== 0) newLen = newLen + 2;
-            currentActionBlock.push([newLen, "hidden", 0, 0, [val, last ? null : newLen + 1]]);
+            currentActionBlock.push([
+                newLen,
+                "hidden",
+                0,
+                0,
+                [val, last || sched[i].tieEnd ? null : newLen + 1]
+            ]);
+            if (sched[i].tieEnd) {
+                tieBlock[4][2] = newLen + 1;
+                currentActionBlock.push([
+                    newLen + 1,
+                    "hidden",
+                    0,
+                    0,
+                    [tieBlock[0], last ? null : newLen + 2]
+                ]);
+                tieBlock = null;
+            }
             if (isLastNoteInBlock || isLastNoteInSched) {
                 addNewActionBlock(isLastNoteInSched);
             }
@@ -1083,6 +1196,7 @@ class MidiTranscriber {
             addNewActionBlock(true);
         }
 
+        if (truncated) this.atNoteLimit(this.maxNoteBlocks + 1);
         this.trackCount++;
         if (typeof document !== "undefined" && document.body) {
             document.body.style.cursor = "wait";

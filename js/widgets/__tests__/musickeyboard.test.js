@@ -1199,6 +1199,111 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
     });
 
+    test("onclose releases held computer-key notes before releasing the key handlers", () => {
+        const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._keysLayout = jest.fn().mockReturnValue([]);
+
+        keyboard.init();
+
+        const order = [];
+        keyboard._releaseActiveNotes = jest.fn(() => order.push("notes"));
+        const releaseHandlers = keyboard._releaseDocumentKeyHandlers;
+        keyboard._releaseDocumentKeyHandlers = jest.fn(() => {
+            order.push("handlers");
+            return releaseHandlers.call(keyboard);
+        });
+
+        keyboard.widgetWindow.onclose();
+
+        expect(keyboard._releaseActiveNotes).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(["notes", "handlers"]);
+    });
+
+    test("closing an inactive keyboard leaves the foreground keyboard's held-note state alone", () => {
+        // This covers note state and key input only. The close path's
+        // voice-wide stopSound calls predate this change and are not asserted.
+        const baseWindow = global.window.widgetWindows.windowFor();
+        global.window.widgetWindows.windowFor.mockImplementation(() => ({
+            ...baseWindow,
+            onclose: null
+        }));
+        const openKeyboard = () => {
+            const keyboard = new MusicKeyboard(mockActivity);
+            keyboard._keysLayout = jest.fn().mockReturnValue([]);
+            keyboard.init();
+            keyboard.instrumentMapper = { whiteRow0: "electronic synth" };
+            keyboard.blockNumberMapper = { whiteRow0: 1 };
+            keyboard._createTable = jest.fn();
+            keyboard._updateWidgetWindowSize = jest.fn();
+            keyboard._mkbEl = id =>
+                id === "whiteRow0" ? { style: {}, getAttribute: () => "do__4" } : null;
+            return keyboard;
+        };
+
+        const background = openKeyboard();
+        const foreground = openKeyboard();
+        foreground._focusKeyboardInput();
+
+        // Hold a key on the foreground keyboard.
+        document.onkeydown({ key: "a", keyCode: 65, shiftKey: false, preventDefault: jest.fn() });
+
+        background.widgetWindow.onclose();
+
+        // The held note is untouched and the foreground keyboard keeps input.
+        expect(foreground._notesPlayed).toHaveLength(0);
+        expect(background._notesPlayed).toHaveLength(0);
+        expect(document.onkeyup).toBe(foreground._boundKeyUp);
+
+        // Releasing the key still finishes the note once, on the right keyboard.
+        document.onkeyup({ key: "a", keyCode: 65 });
+        expect(foreground._notesPlayed).toHaveLength(1);
+        expect(background._notesPlayed).toHaveLength(0);
+
+        foreground.widgetWindow.onclose();
+    });
+
+    test("closing the keyboard that holds a key records that note once", () => {
+        const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._keysLayout = jest.fn().mockReturnValue([]);
+        keyboard.init();
+        keyboard.instrumentMapper = { whiteRow0: "electronic synth" };
+        keyboard.blockNumberMapper = { whiteRow0: 1 };
+        keyboard._createTable = jest.fn();
+        keyboard._updateWidgetWindowSize = jest.fn();
+        // The key element disappears once onclose clears the key rows, so a
+        // release that ran after the teardown would find no key to finish.
+        let keyRowsCleared = false;
+        const keyRow = {
+            replaceChildren: () => {
+                keyRowsCleared = true;
+            }
+        };
+        keyboard._mkbEl = id => {
+            if (id === "myrow" || id === "myrow2") return keyRow;
+            if (id === "whiteRow0" && !keyRowsCleared) {
+                return { style: {}, getAttribute: () => "do__4" };
+            }
+            return null;
+        };
+
+        document.onkeydown({ key: "a", keyCode: 65, shiftKey: false, preventDefault: jest.fn() });
+        const keyUp = document.onkeyup;
+
+        keyboard.widgetWindow.onclose();
+
+        expect(keyboard._notesPlayed).toHaveLength(1);
+        expect(keyboard._notesPlayed[0].objId).toBe("whiteRow0");
+        expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(
+            0,
+            "electronic synth",
+            "do4"
+        );
+
+        // A keyup that arrives after the close does not record it again.
+        keyUp({ key: "a", keyCode: 65 });
+        expect(keyboard._notesPlayed).toHaveLength(1);
+    });
+
     test("pointerup forwards event to activeKey when released on a different key", () => {
         const keyboard = new MusicKeyboard(mockActivity);
         keyboard.displayLayout = [
@@ -2856,6 +2961,106 @@ describe("MusicKeyboard widget timer lifecycle", () => {
         expect(firstCallback).not.toHaveBeenCalled();
         expect(secondCallback).not.toHaveBeenCalled();
         expect(keyboard._timerManager.activeIntervalCount).toBe(0);
+    });
+
+    describe("metronome start while the cow bell loads", () => {
+        let originalPlatformColor, buttons, synth, loads;
+
+        beforeEach(() => {
+            originalPlatformColor = global.platformColor;
+            global.platformColor = { orange: "orange" };
+            buttons = {};
+            loads = [];
+            synth = {
+                start: jest.fn(),
+                loadSynth: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            loads.push(resolve);
+                        })
+                ),
+                loop: jest.fn(() => ({ stop: jest.fn() }))
+            };
+        });
+
+        afterEach(() => {
+            global.platformColor = originalPlatformColor;
+        });
+
+        const makeKeyboard = () => {
+            const keyboard = new MusicKeyboard({ logo: { synth } });
+            keyboard.widgetWindow = {
+                addButton: jest.fn((icon, size, label) => {
+                    buttons[label] = {
+                        style: { removeProperty: jest.fn() },
+                        setAttribute: jest.fn()
+                    };
+                    return buttons[label];
+                }),
+                getWidgetBody: () => document.createElement("div")
+            };
+            keyboard._createToolbarButtons();
+            return keyboard;
+        };
+
+        test("does not start a loop for a start that was stopped while the cow bell loaded", async () => {
+            makeKeyboard();
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+            buttons.Metronome.onclick();
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            loads[0]();
+            await Promise.resolve();
+            expect(synth.loop).not.toHaveBeenCalled();
+
+            loads[1]();
+            await Promise.resolve();
+            expect(synth.loop).toHaveBeenCalledTimes(1);
+        });
+
+        test("cancels a pending metronome start when project Stop runs while the cow bell loads", async () => {
+            const keyboard = makeKeyboard();
+            synth._stopEpoch = 0;
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            synth._stopEpoch += 1;
+            loads[0]();
+            await Promise.resolve();
+
+            expect(synth.loop).not.toHaveBeenCalled();
+            expect(keyboard.metronomeON).toBe(false);
+        });
+
+        test("keeps a pending metronome start when only a widget closes while the cow bell loads", async () => {
+            const keyboard = makeKeyboard();
+            synth._stopEpoch = 0;
+            synth._instrumentEpoch = 0;
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            synth._instrumentEpoch += 1;
+            loads[0]();
+            await Promise.resolve();
+
+            expect(synth.loop).toHaveBeenCalledTimes(1);
+            expect(keyboard.metronomeON).toBe(true);
+        });
+
+        test("turns the metronome off when the cow bell loop cannot be made", async () => {
+            const keyboard = makeKeyboard();
+            synth.loop.mockReturnValue(null);
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            loads[0]();
+            await Promise.resolve();
+
+            expect(keyboard.metronomeON).toBe(false);
+            expect(buttons.Metronome.style.removeProperty).toHaveBeenCalledWith("background");
+        });
     });
 });
 
