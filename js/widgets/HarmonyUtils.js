@@ -453,8 +453,9 @@ const HarmonyUtils = {
         if (typeof pitchNumber !== "number" || !isFinite(pitchNumber)) {
             return null;
         }
+        const rounded = Math.round(pitchNumber) || 0;
         if (typeof numberToPitch === "function") {
-            const res = numberToPitch(pitchNumber);
+            const res = numberToPitch(rounded);
             if (Array.isArray(res) && res[0]) {
                 return String(res[0]).trim();
             }
@@ -462,7 +463,7 @@ const HarmonyUtils = {
         // A-based pitch numbering matching Music Blocks' numberToPitch
         // (pitch 0 = A0, pitch 1 = A♯0, pitch 2 = B0, pitch 3 = C1, pitch 39 = C4)
         const aBasedPitches = ["A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯"];
-        const idx = ((Math.round(pitchNumber) % 12) + 12) % 12;
+        const idx = ((rounded % 12) + 12) % 12;
         return aBasedPitches[idx];
     },
 

@@ -717,6 +717,8 @@ describe("HarmonyUtils.noteToPitchClass", () => {
             expect(HarmonyUtils.noteToPitchClass(0)).toBe(9);
             expect(HarmonyUtils.noteToPitchClass(1)).toBe(10);
             expect(HarmonyUtils.noteToPitchClass(39)).toBe(0);
+            expect(HarmonyUtils.noteToPitchClass(0.49999999999999994)).toBe(9);
+            expect(HarmonyUtils.noteToPitchClass(-0.1)).toBe(9);
             expect(global.numberToPitch).toHaveBeenCalledWith(0);
             expect(global.numberToPitch).toHaveBeenCalledWith(39);
         } finally {
