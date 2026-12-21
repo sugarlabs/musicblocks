@@ -562,8 +562,9 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [];
         logo.switchCases[0] = {};
 
-        // Setup call registers listener
-        block.flow([null, 9], logo, 0, blk);
+        // Setup call registers listener; args[0] is the selector value
+        // logo already evaluated.
+        block.flow(["match", 9], logo, 0, blk);
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
         const addDefault = flow => {
@@ -575,7 +576,6 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["match", 12]]];
         addDefault(14);
-        logo.parseArg.mockReturnValue("match");
         listener();
         expect(activity.turtles.ithTurtle(0).queue[0].blk).toBe(12);
 
@@ -583,7 +583,6 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["other", 99]]];
         addDefault(77);
-        logo.parseArg.mockReturnValue("unknown");
         listener();
         expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(77);
     });
@@ -595,11 +594,12 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [];
         logo.switchCases[0] = {};
 
-        block.flow([null, 9], logo, 0, blk);
-        const listener = logo.setTurtleListener.mock.calls.pop()[2];
         const queue = activity.turtles.ithTurtle(0).queue;
 
         const runWith = (selector, entries) => {
+            // Logo evaluates the selector and passes it as args[0].
+            block.flow([selector, 9], logo, 0, blk);
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
             logo.switchBlocks[0] = [blk];
             logo.switchCases[0][blk] = [[]];
             for (const entry of entries) {
@@ -609,7 +609,6 @@ describe("FlowBlocks integration", () => {
                     logo.switchCases[0][blk][0].push(entry);
                 }
             }
-            logo.parseArg.mockReturnValue(selector);
             listener();
             return queue.pop().blk;
         };
@@ -653,24 +652,51 @@ describe("FlowBlocks integration", () => {
         // Simulate this switch running inside an action call: receivedArg is
         // the actionArgs array threaded down from the enclosing "do with arg".
         const receivedArg = ["fromAction"];
-        block.flow([null, 9], logo, 0, blk, receivedArg);
+        // Logo resolves the arg-block selector against receivedArg before
+        // calling flow(), so the resolved value arrives as args[0].
+        block.flow(["fromAction", 9], logo, 0, blk, receivedArg);
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
         logo.switchBlocks[0] = [blk];
         logo.switchCases[0][blk] = [[["fromAction", 30]]];
         getBlock("defaultcase").flow([31], logo, 0, 99);
-        // The mock parseArg only resolves to the 5th (receivedArg) argument,
-        // so this only matches if flow()'s receivedArg reached the listener
-        // and was passed to parseArg in the correct position.
-        logo.parseArg.mockImplementation((...args) => args[4]?.[0] ?? "match");
         listener();
 
-        expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, argBlk, blk, receivedArg);
+        // The selector must not be evaluated a second time.
+        expect(logo.parseArg).not.toHaveBeenCalled();
         const queued = activity.turtles.ithTurtle(0).queue.pop();
         expect(queued.blk).toBe(30);
         // The matched case's own body must also receive receivedArg, so any
         // arg block nested inside it can resolve the action's argument too.
         expect(queued.args).toBe(receivedArg);
+    });
+
+    test("SwitchBlock uses the selector value logo already evaluated, without re-evaluating it", () => {
+        const block = getBlock("switch");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [null, 22] };
+        logo.switchBlocks[0] = [];
+        logo.switchCases[0] = {};
+
+        // Logo evaluates the selector once and passes it as args[0] (e.g. a
+        // heap pop that yielded 2). Re-evaluating it in the listener would
+        // pop again and match the wrong case.
+        logo.parseArg.mockReturnValue(1);
+        block.flow([2, 9], logo, 0, blk);
+        const listener = logo.setTurtleListener.mock.calls.pop()[2];
+
+        logo.switchBlocks[0] = [blk];
+        logo.switchCases[0][blk] = [
+            [
+                [1, 21],
+                [2, 22]
+            ]
+        ];
+        getBlock("defaultcase").flow([23], logo, 0, 99);
+        listener();
+
+        expect(logo.parseArg).not.toHaveBeenCalled();
+        expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(22);
     });
 
     test("ClampBlock simply forwards flow", () => {
