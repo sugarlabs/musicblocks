@@ -201,6 +201,9 @@ const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four
 const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
+// MusicXML 3.1 numbers overlapping slurs from 1 to 6.
+const MXML_MAX_SLURS = 6;
+
 /**
  * Whether each staged note is accented or played as a harmonic, and the slurs it starts and
  * ends. The staging is in the order the blocks ran, so the blocks around a note are read here,
@@ -210,7 +213,8 @@ const _entryLength = entry =>
  * their voice marker. A slur with no notes is left out.
  *
  * Each slur is listed by its MusicXML number, which tells a slur from the ones it is inside:
- * 1 for a slur that is in no other, 2 for one inside that, and so on.
+ * 1 for a slur that is in no other, 2 for one inside that, and so on. The numbers stop at 6, so
+ * a slur inside six others is left out.
  * @param {Array} notes - logo.notation.notationStaging[voice]
  * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStarts: number[],
  *   slurStops: number[]}>} keyed by staged note
@@ -229,14 +233,16 @@ const _noteScopes = notes => {
         if (entry === "begin harmonics") harmonics++;
         if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
         if (entry === "begin slur") openSlurs.push(false);
-        if (entry === "end slur" && openSlurs.pop()) {
+        if (entry === "end slur" && openSlurs.pop() && openSlurs.length < MXML_MAX_SLURS) {
             previous.slurStops.push(openSlurs.length + 1);
         }
         if (Array.isArray(entry)) {
             previous = {
                 accent: accents > 0,
                 harmonic: harmonics > 0,
-                slurStarts: openSlurs.flatMap((hasNote, k) => (hasNote ? [] : [k + 1])),
+                slurStarts: openSlurs
+                    .slice(0, MXML_MAX_SLURS)
+                    .flatMap((hasNote, k) => (hasNote ? [] : [k + 1])),
                 slurStops: []
             };
             openSlurs.fill(true);

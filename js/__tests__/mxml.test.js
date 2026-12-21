@@ -1641,11 +1641,12 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
         });
 
+        const slursOf = n =>
+            Array.from(n.getElementsByTagName("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
         it("numbers a slur inside another one, so each start has its own stop", () => {
-            const slursOf = n =>
-                Array.from(n.getElementsByTagName("slur")).map(
-                    el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
-                );
             const doc = parseScore(
                 exportVoice([
                     "begin slur",
@@ -1678,6 +1679,22 @@ describe("saveMxmlOutput notation markers", () => {
                 ["stop 3", "stop 2", "stop 1"],
                 ["start 1"],
                 ["stop 1"]
+            ]);
+        });
+
+        it("leaves out a slur inside six others, as the numbers stop at 6", () => {
+            const doc = parseScore(
+                exportVoice([
+                    ...Array(7).fill("begin slur"),
+                    note("C4"),
+                    note("D4"),
+                    ...Array(7).fill("end slur")
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                [1, 2, 3, 4, 5, 6].map(n => `start ${n}`),
+                [6, 5, 4, 3, 2, 1].map(n => `stop ${n}`)
             ]);
         });
 
