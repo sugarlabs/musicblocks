@@ -982,6 +982,42 @@ describe("setupIntervalsBlocks", () => {
     });
 
     describe("ArpeggioBlock", () => {
+        it("defers the outer Arpeggio until the second visit to its exit", () => {
+            const { Logo } = require("../../logo");
+            activity.blocks.blockList = {
+                0: { name: "arpeggio", connections: [null, null, 1, 2] },
+                1: { name: "note", connections: [0, null] },
+                2: { name: "hidden", connections: [0, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(1);
+            turtleState.singer.backward = [];
+            turtleState.listeners = {};
+            logo.turtles = activity.turtles;
+            logo.blockList = activity.blocks.blockList;
+            logo.deps = { utils: { last: global.last } };
+            logo.stage = {
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+                dispatchEvent: name => turtleState.listeners[name]()
+            };
+            logo.constructListenerName = Logo.constructListenerName;
+            logo.setDispatchBlock = Logo.prototype.setDispatchBlock;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+
+            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+            const signals = turtleState.endOfClampSignals[2];
+            expect(turtleState.singer.duplicateFactor).toBe(4);
+
+            Logo.dispatchClampSignals(signals, logo.stage, turtleState.listeners);
+            expect(turtleState.singer.duplicateFactor).toBe(2);
+            expect(signals).toHaveLength(1);
+
+            Logo.dispatchClampSignals(signals, logo.stage, turtleState.listeners);
+            expect(turtleState.singer.duplicateFactor).toBe(1);
+            expect(signals).toHaveLength(0);
+        });
+
         it("returns undefined when child block is missing", () => {
             const result = createdBlocks.arpeggio.flow(
                 ["major", undefined],
