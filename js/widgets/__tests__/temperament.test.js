@@ -692,28 +692,33 @@ describe("TemperamentWidget basic tests", () => {
         expect(entry[56][0]).toBe(1.9999995);
     });
 
-    test("_save keeps an edited octave space with that temperament only", () => {
+    test.each([3, 1.9999995])("_save keeps octave space %f with that temperament only", period => {
         jest.useFakeTimers();
         global.Singer.clearPitchToFrequencyCache = jest.fn();
         setupSaveMocks();
-        global.rationalToFraction = jest.fn(r => [r, 1]);
+        global.rationalToFraction = require("../../utils/utils-logic").rationalToFraction;
 
-        widget.ratios = [1, Math.sqrt(3)];
+        widget.ratios = [1, Math.sqrt(period)];
         widget.pitchNumber = 2;
-        widget.powerBase = 3;
+        widget.powerBase = period;
 
-        widget._save();
-        jest.advanceTimersByTime(500);
-        jest.useRealTimers();
+        try {
+            widget._save();
+            jest.advanceTimersByTime(500);
+        } finally {
+            jest.useRealTimers();
+        }
 
         expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
             "custom1",
-            expect.objectContaining({ octaveRatio: 3 })
+            expect.objectContaining({ octaveRatio: period })
         );
         expect(global.setOctaveRatio).not.toHaveBeenCalled();
         const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
-        expect(stack[7][1]).toEqual(["number", { value: 3 }]);
-        expect(stack[8][1]).toEqual(["number", { value: 1 }]);
+        const octave = stack.find(block => block[1][0] === "octavespace");
+        const divide = stack[octave[4][1]];
+        const [numerator, denominator] = divide[4].slice(1).map(id => stack[id][1][1].value);
+        expect(numerator / denominator).toBe(period);
     });
 
     test("_save invalidates a frequency already cached under the redefined temperament's name", () => {
