@@ -363,6 +363,88 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Automatic On-Reconnect Sync (_onOnline)", () => {
+        test("notifies only after queued commits actually sync", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            storage.data.Projects.p1.commitDrafts = [{ status: "pending" }];
+
+            let complete;
+
+            jest.spyOn(manager, "syncPending").mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        complete = resolve;
+                    })
+            );
+
+            const pending = manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            complete({ success: true, synced: 1 });
+
+            await pending;
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("does not refresh on failed sync unless some commits reached the server", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            storage.data.Projects.p1.commitDrafts = [{ status: "pending" }];
+
+            jest.spyOn(manager, "syncPending")
+                .mockResolvedValueOnce({ success: false, synced: 0 })
+                .mockResolvedValueOnce({ success: false, synced: 1 });
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).not.toHaveBeenCalled();
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("notifies after an offline repo is published even with no drafts", async () => {
+            const onSyncComplete = jest.fn();
+
+            manager.destroy();
+            manager = new OfflineCommitManager(storage, server, null, onSyncComplete);
+
+            await manager.queueRepoCreation("p1", {
+                projectName: "Offline song"
+            });
+
+            const repo = storage.data.Projects.p1.pendingRepoCreation.repoName;
+
+            server.addProject.mockImplementation((payload, cb) =>
+                cb({
+                    success: true,
+                    repository: repo,
+                    key: "real-key"
+                })
+            );
+
+            server.getCommitHistory.mockImplementation((name, cb) =>
+                cb({ success: true, data: [] })
+            );
+
+            await manager._onOnline();
+
+            expect(onSyncComplete).toHaveBeenCalledTimes(1);
+        });
+
         test("creates pending repos first, updates GitRepoData, and syncs all drafts", async () => {
             storage.data.Projects.p_off = {
                 ProjectName: "Offline Song",

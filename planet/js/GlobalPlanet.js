@@ -51,6 +51,7 @@ class GlobalPlanet {
         this.searchString = "";
         this.oldSearchString = "";
         this._offline = false;
+        this.isLoadingProjects = false;
         this._requestId = 0;
         this.remixPrefix = _("Remix of");
         this.searchDebounce = null;
@@ -257,7 +258,6 @@ class GlobalPlanet {
             this.addProjects(data.data, requestId);
         } else {
             this.throwOfflineError();
-            this.Planet._scheduleReconnectRetry?.();
         }
     }
 
@@ -487,8 +487,11 @@ class GlobalPlanet {
             } else {
                 this.hideLoadMore();
                 if (this.cards.length === 0) {
-                    if (this.batchHasOfflineError) this.throwOfflineError();
-                    else this.throwNoProjectsError();
+                    if (this.batchHasOfflineError) {
+                        this.throwOfflineError();
+                        return false;
+                    }
+                    this.throwNoProjectsError();
                 }
                 this.afterAddProjects();
             }
@@ -518,7 +521,6 @@ class GlobalPlanet {
         if (rendered === 0 && data.length > 0) {
             if (this.batchHasOfflineError) {
                 this.throwOfflineError();
-                this.Planet._scheduleReconnectRetry?.();
             } else {
                 this.throwNoProjectsError();
             }
@@ -559,6 +561,8 @@ class GlobalPlanet {
             .getElementById("global-projects")
             .replaceChildren(this._createMessage(this.offlineMessage));
 
+        this.Planet._scheduleReconnectRetry?.();
+
         if (wasSearching && this.oldSearchString !== "") this.afterSearch();
     }
 
@@ -582,10 +586,12 @@ class GlobalPlanet {
     }
 
     hideLoading() {
+        this.isLoadingProjects = false;
         document.getElementById("global-load").style.display = "none";
     }
 
     showLoading() {
+        this.isLoadingProjects = true;
         document.getElementById("global-load").style.display = "block";
     }
 
@@ -880,16 +886,15 @@ class GlobalPlanet {
         const startupOffline = document.getElementById("global-startup-offline");
 
         if (!Planet.ConnectedToServer) {
-if (!Planet.ConnectedToServer) {
-    globalTitle.textContent = _("Cannot connect to server");
-    globalContents.style.display = "none";
+            globalTitle.textContent = _("Cannot connect to server");
+            globalContents.style.display = "none";
 
-    if (!startupOffline) {
-        const offline = document.createElement("div");
-        offline.id = "global-startup-offline";
-        offline.appendChild(this._createMessage(this.offlineMessage));
-        globalContents.insertAdjacentElement("afterend", offline);
-    }
+            if (!startupOffline) {
+                const offline = document.createElement("div");
+                offline.id = "global-startup-offline";
+                offline.appendChild(this._createMessage(this.offlineMessage));
+                globalContents.insertAdjacentElement("afterend", offline);
+            }
         } else {
             globalTitle.textContent = _("Explore Projects");
             globalContents.style.display = "";

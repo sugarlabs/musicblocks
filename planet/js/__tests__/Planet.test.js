@@ -763,6 +763,7 @@ describe("Planet", () => {
         let mockServerInterface;
         let mockOfflineCommitManager;
         let reconnectCallback;
+        let syncCompleteCallback;
         let mockGlobalPlanet;
 
         beforeEach(() => {
@@ -782,6 +783,7 @@ describe("Planet", () => {
             };
             mockOfflineCommitManager = {};
             reconnectCallback = null;
+            syncCompleteCallback = null;
             mockGlobalPlanet = {
                 init: jest.fn()
             };
@@ -792,10 +794,13 @@ describe("Planet", () => {
             global.ProjectStorage = jest.fn().mockReturnValue(mockProjectStorage);
             global.ServerInterface = jest.fn().mockReturnValue(mockServerInterface);
             global.NetworkMonitor = jest.fn();
-            global.OfflineCommitManager = jest.fn((storage, server, onReconnect) => {
-                reconnectCallback = onReconnect;
-                return mockOfflineCommitManager;
-            });
+            global.OfflineCommitManager = jest.fn(
+                (storage, server, onReconnect, onSyncComplete) => {
+                    reconnectCallback = onReconnect;
+                    syncCompleteCallback = onSyncComplete;
+                    return mockOfflineCommitManager;
+                }
+            );
 
             document.body.innerHTML = `
                 <button id="close-planet"></button>
@@ -923,6 +928,7 @@ describe("Planet", () => {
             expect(global.OfflineCommitManager).toHaveBeenCalledWith(
                 mockProjectStorage,
                 mockServerInterface,
+                expect.any(Function),
                 expect.any(Function)
             );
 
@@ -936,7 +942,7 @@ describe("Planet", () => {
             expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
         });
 
-        it("refreshes Global Planet on reconnect when already connected", async () => {
+        it("keeps a healthy Global Planet list intact until queued changes sync", async () => {
             const refreshProjects = jest.fn();
             const recoverFromOffline = jest.fn().mockReturnValue(false);
 
@@ -952,9 +958,11 @@ describe("Planet", () => {
             reconnectCallback();
 
             expect(recoverFromOffline).toHaveBeenCalledTimes(1);
-            expect(refreshProjects).toHaveBeenCalledTimes(1);
+            expect(refreshProjects).not.toHaveBeenCalled();
 
-            // No unnecessary manifest request.
+            syncCompleteCallback();
+
+            expect(refreshProjects).toHaveBeenCalledTimes(1);
             expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
         });
 
@@ -968,7 +976,8 @@ describe("Planet", () => {
 
             planet.ConnectedToServer = false;
             planet.GlobalPlanet = offlineGlobalPlanet;
-            planet.LocalPlanet = {};
+            const publisher = { recoverFromOffline: jest.fn() };
+            planet.LocalPlanet = { Publisher: publisher };
 
             mockServerInterface.getTagManifest.mockImplementationOnce(callback => {
                 callback({
@@ -988,6 +997,7 @@ describe("Planet", () => {
                 music: { TagName: "Music" }
             });
 
+            expect(publisher.recoverFromOffline).toHaveBeenCalledTimes(1);
             expect(offlineGlobalPlanet.destroy).toHaveBeenCalledTimes(1);
             expect(global.GlobalPlanet).toHaveBeenCalledWith(planet);
             expect(mockGlobalPlanet.init).toHaveBeenCalledTimes(1);
@@ -1122,27 +1132,43 @@ describe("Planet", () => {
                 await planet.init();
                 planet.ConnectedToServer = true;
 
-                const refreshProjects = jest
+                const recoverFromOffline = jest
                     .fn()
-                    .mockImplementationOnce(() => planet._scheduleReconnectRetry())
-                    .mockImplementationOnce(() => planet._finishReconnectRecovery());
+                    .mockReturnValueOnce(false)
+                    .mockImplementationOnce(() => {
+                        planet._scheduleReconnectRetry();
+                        return true;
+                    })
+                    .mockImplementationOnce(() => {
+                        planet._finishReconnectRecovery();
+                        return true;
+                    });
 
                 planet.GlobalPlanet = {
-                    recoverFromOffline: jest.fn().mockReturnValue(false),
-                    refreshProjects
+                    isLoadingProjects: true,
+                    recoverFromOffline,
+                    refreshProjects: jest.fn()
                 };
 
                 reconnectCallback();
 
-                expect(refreshProjects).toHaveBeenCalledTimes(1);
+                expect(recoverFromOffline).toHaveBeenCalledTimes(1);
+                expect(planet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
+
+                // A pending request fails after connectivity has returned.
+                planet._scheduleReconnectRetry();
 
                 jest.advanceTimersByTime(2000);
 
-                expect(refreshProjects).toHaveBeenCalledTimes(2);
+                expect(recoverFromOffline).toHaveBeenCalledTimes(2);
+
+                jest.advanceTimersByTime(4000);
+
+                expect(recoverFromOffline).toHaveBeenCalledTimes(3);
 
                 jest.advanceTimersByTime(10000);
 
-                expect(refreshProjects).toHaveBeenCalledTimes(2);
+                expect(recoverFromOffline).toHaveBeenCalledTimes(3);
                 expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
             } finally {
                 planet._finishReconnectRecovery();

@@ -979,7 +979,7 @@ describe("GlobalPlanet", () => {
             expect(document.getElementById("global-projects").children).toHaveLength(0);
         });
 
-        it("shows the offline message in globalcontents when init runs offline", () => {
+        it("shows the offline message without destroying globalcontents when init runs offline", () => {
             mockPlanet.ConnectedToServer = false;
             const contents = document.getElementById("globalcontents");
             contents.appendChild(document.createElement("span"));
@@ -989,9 +989,14 @@ describe("GlobalPlanet", () => {
             expect(document.getElementById("globaltitle").textContent).toBe(
                 "Cannot connect to server"
             );
+
             expect(contents.children).toHaveLength(1);
-            expect(contents.firstElementChild.className).toBe("container center-align");
-            expect(contents.textContent).toContain("Feature unavailable");
+            expect(contents.firstElementChild.tagName).toBe("SPAN");
+            expect(contents.style.display).toBe("none");
+
+            const offline = document.getElementById("global-startup-offline");
+            expect(offline.firstElementChild.className).toBe("container center-align");
+            expect(offline.textContent).toContain("Feature unavailable");
         });
     });
 
