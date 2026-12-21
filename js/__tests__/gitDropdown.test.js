@@ -629,7 +629,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     type: "MB_OFFLINE_COMMIT",
                     commitMessage: "Network drop"
                 }),
-                "*"
+                window.location.origin
             );
             expect(saved).toBe(true);
         });
