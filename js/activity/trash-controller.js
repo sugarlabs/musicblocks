@@ -139,6 +139,25 @@ class TrashController {
             }
         }
 
+        if (typeof activity._cancelPendingRun === "function") {
+            activity._cancelPendingRun();
+        }
+        if (
+            activity.toolbarController &&
+            typeof activity.toolbarController.hardStop === "function"
+        ) {
+            activity.toolbarController.hardStop(false);
+        } else if (activity.logo && typeof activity.logo.doStopTurtles === "function") {
+            activity.logo.doStopTurtles();
+        }
+
+        if (!(activity.blocks._disposedBlockIds instanceof Set)) {
+            activity.blocks._disposedBlockIds = new Set();
+        }
+        for (const blk of disposedIds) {
+            activity.blocks._disposedBlockIds.add(blk);
+        }
+
         if (typeof activity.blocks.disposeBlock === "function") {
             for (const blk of disposedIds) {
                 activity.blocks.disposeBlock(blk);

@@ -669,10 +669,10 @@ describe("TrashController.emptyTrash", () => {
         activity.blocks.disposeBlock = jest.fn();
         activity.blocks.actionHistory = [
             { type: "move", blockId: "other" },
-            { type: "trash", blockId: "blk1", from: null }
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } }
         ];
         activity.blocks.redoActionHistory = [
-            { type: "trash", blockId: "blk1", from: null },
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } },
             { type: "value_change", blockId: "other" }
         ];
 
@@ -706,15 +706,15 @@ describe("TrashController.emptyTrash", () => {
                 type: "move",
                 blockId: "blk1",
                 bottom: "blkChild",
-                from: null,
-                to: null,
+                from: { parent: null, slot: null },
+                to: { parent: null, slot: null },
                 oldX: 0,
                 oldY: 0,
                 newX: 50,
                 newY: 60
             },
             { type: "value_change", blockId: "blkChild", oldValue: 1, newValue: 2 },
-            { type: "trash", blockId: "blk1", from: null },
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } },
             {
                 type: "move",
                 blockId: "liveNeighbour",
@@ -724,7 +724,12 @@ describe("TrashController.emptyTrash", () => {
             }
         ];
         activity.blocks.redoActionHistory = [
-            { type: "move", blockId: "blk1", from: null, to: null },
+            {
+                type: "move",
+                blockId: "blk1",
+                from: { parent: null, slot: null },
+                to: { parent: null, slot: null }
+            },
             { type: "restore", blockId: "blk1" },
             { type: "move", blockId: "other2", to: { parent: "blkChild", slot: 0 } }
         ];
@@ -754,5 +759,43 @@ describe("TrashController.emptyTrash", () => {
         expect(activity.blocks.redoActionHistory).toEqual([
             { type: "move", blockId: "other2", to: { parent: null, slot: null } }
         ]);
+    });
+
+    test("emptyTrash stops pending playback before disposing blocks", () => {
+        const callOrder = [];
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity._cancelPendingRun = jest.fn(() => callOrder.push("cancelPendingRun"));
+        activity.toolbarController = {
+            hardStop: jest.fn(() => {
+                callOrder.push("hardStop");
+                return true;
+            })
+        };
+        activity.blocks.disposeBlock = jest.fn(() => callOrder.push("disposeBlock"));
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity._cancelPendingRun).toHaveBeenCalledTimes(1);
+        expect(activity.toolbarController.hardStop).toHaveBeenCalledWith(false);
+        expect(callOrder).toEqual(["cancelPendingRun", "hardStop", "disposeBlock"]);
+    });
+
+    test("emptyTrash falls back to logo.doStopTurtles when toolbarController is absent", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.logo = { doStopTurtles: jest.fn() };
+        activity.blocks.disposeBlock = jest.fn();
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.logo.doStopTurtles).toHaveBeenCalledTimes(1);
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blk1");
     });
 });

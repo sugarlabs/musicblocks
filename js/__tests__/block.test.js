@@ -1644,6 +1644,27 @@ describe("Block Foundation", () => {
             expect(reservation.action.newValue).toBe("cached-data-url");
         });
 
+        it("prunes disposed block references from restored redoActionHistory when cancelling a value change", () => {
+            block.blocks.actionHistory = [];
+            block.blocks.redoActionHistory = [
+                { type: "trash", blockId: 99, from: { parent: null, slot: null } },
+                { type: "move", blockId: 1, to: { parent: 99, slot: 0 } }
+            ];
+            block.blocks.isUndoingOrRedoing = false;
+
+            const reservation = block._reserveValueChange("old", "new");
+            expect(block.blocks.redoActionHistory).toEqual([]);
+
+            // Simulate emptyTrash() disposing block 99 while the media edit was pending
+            block.blocks._disposedBlockIds = new Set([99]);
+
+            block._cancelValueChange(reservation);
+
+            expect(block.blocks.redoActionHistory).toEqual([
+                { type: "move", blockId: 1, to: { parent: null, slot: null } }
+            ]);
+        });
+
         it("does not let an older image load overwrite a newer selection", () => {
             const images = [];
             global.Image = jest.fn(() => {
