@@ -34,6 +34,34 @@ class HelpWidget {
     static ICONSIZE = 32;
 
     /**
+     * Activity treats a user as a first-time user (and opens the tour on
+     * startup) until "beginnerMode" is present in storage. Closing the tour
+     * therefore records the current mode, so the tour is not shown again on
+     * every page load. A mode the user already chose is never overwritten.
+     * @private
+     * @returns {void}
+     */
+    _rememberTourSeen() {
+        try {
+            if (typeof localStorage === "undefined" || localStorage === null) {
+                return;
+            }
+            if (localStorage.beginnerMode !== undefined) {
+                return;
+            }
+
+            const value = String(this.activity.beginnerMode !== false);
+            if (typeof localStorage.setItem === "function") {
+                localStorage.setItem("beginnerMode", value);
+            } else {
+                localStorage.beginnerMode = value;
+            }
+        } catch (e) {
+            console.debug("Could not remember that the tour was seen:", e);
+        }
+    }
+
+    /**
      * @param {Activity} activity
      */
     constructor(activity, useActiveBlock, customCard, blockHelpName) {
@@ -79,6 +107,11 @@ class HelpWidget {
             }
             announceToScreenReader(_("Help closed"));
             widgetWindow.destroy();
+            // Remember that the tour has been seen so it is not reopened on
+            // every page load.
+            if (!this._usesCustomCard) {
+                this._rememberTourSeen();
+            }
             // Trigger the hint only if they were on the first page of the tour
             if (
                 !this._usesCustomCard &&

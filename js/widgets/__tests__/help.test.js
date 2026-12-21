@@ -258,6 +258,116 @@ describe("HelpWidget", () => {
             removeSpy.mockRestore();
         });
 
+        describe("remembering that the tour was seen", () => {
+            beforeEach(() => {
+                delete window.localStorage.beginnerMode;
+            });
+
+            afterEach(() => {
+                delete window.localStorage.beginnerMode;
+            });
+
+            test("closing the tour stores the current mode so it is not reopened", () => {
+                const activity = createMockActivity();
+                activity.beginnerMode = true;
+                new HelpWidget(activity, false);
+
+                expect(window.localStorage.beginnerMode).toBeUndefined();
+                mockWidgetWindow.onclose();
+
+                expect(window.localStorage.beginnerMode).toBe("true");
+            });
+
+            test("stores false when the activity is in advanced mode", () => {
+                const activity = createMockActivity();
+                activity.beginnerMode = false;
+                new HelpWidget(activity, false);
+
+                mockWidgetWindow.onclose();
+
+                expect(window.localStorage.beginnerMode).toBe("false");
+            });
+
+            test("never overwrites a mode the user already chose", () => {
+                window.localStorage.beginnerMode = "false";
+                const activity = createMockActivity();
+                activity.beginnerMode = true;
+                new HelpWidget(activity, false);
+
+                mockWidgetWindow.onclose();
+
+                expect(window.localStorage.beginnerMode).toBe("false");
+            });
+
+            test("closing a custom card does not store anything", () => {
+                const activity = createMockActivity();
+                HelpWidget.showCard(activity, {
+                    title: "Change octave",
+                    description: "Change one pitch octave."
+                });
+                jest.runAllTimers();
+
+                mockWidgetWindow.onclose();
+
+                expect(window.localStorage.beginnerMode).toBeUndefined();
+            });
+
+            test("uses localStorage.setItem when it is available", () => {
+                const original = window.localStorage;
+                const setItem = jest.fn();
+                Object.defineProperty(window, "localStorage", {
+                    writable: true,
+                    configurable: true,
+                    value: { languagePreference: "en", setItem }
+                });
+                try {
+                    const activity = createMockActivity();
+                    activity.beginnerMode = true;
+                    new HelpWidget(activity, false);
+
+                    mockWidgetWindow.onclose();
+
+                    expect(setItem).toHaveBeenCalledWith("beginnerMode", "true");
+                } finally {
+                    Object.defineProperty(window, "localStorage", {
+                        writable: true,
+                        configurable: true,
+                        value: original
+                    });
+                }
+            });
+
+            test("still closes cleanly when storage throws", () => {
+                const original = window.localStorage;
+                Object.defineProperty(window, "localStorage", {
+                    writable: true,
+                    configurable: true,
+                    value: {
+                        languagePreference: "en",
+                        setItem: jest.fn(() => {
+                            throw new Error("QuotaExceededError");
+                        })
+                    }
+                });
+                const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+                try {
+                    const activity = createMockActivity();
+                    const hw = new HelpWidget(activity, false);
+
+                    expect(() => mockWidgetWindow.onclose()).not.toThrow();
+                    expect(hw.isOpen).toBe(false);
+                    expect(mockWidgetWindow.destroy).toHaveBeenCalled();
+                } finally {
+                    debugSpy.mockRestore();
+                    Object.defineProperty(window, "localStorage", {
+                        writable: true,
+                        configurable: true,
+                        value: original
+                    });
+                }
+            });
+        });
+
         test("calls windowFor with correct arguments", () => {
             const activity = createMockActivity();
             new HelpWidget(activity, false);
