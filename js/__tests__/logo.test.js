@@ -5953,7 +5953,7 @@ describe("Logo updateNotation", () => {
             ["halfway through the bar", 1 / 2, [1 / 2, 1 / 12]],
             ["after two triplet eighths", 5 / 12, [1 / 12, 1 / 2]]
         ])(
-            "writes a 7/12 drum note starting %s as tied parts ending in its staccato",
+            "writes a 7/12 drum note starting %s as two tied parts that end with the last",
             (_name, start, pieces) => {
                 Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
                 singer.notesPlayed = [start + 7 / 12, 1];
@@ -5964,8 +5964,8 @@ describe("Logo updateNotation", () => {
                     pieces.map(p => expect.closeTo(p, 10))
                 );
                 expect(calls.reduce((sum, call) => sum + 1 / call[1], 0)).toBeCloseTo(7 / 12, 10);
-                // The drum is on both parts and tied, so it is struck once; only the last part,
-                // where the note ends, carries the staccato.
+                // The drum is on both parts and tied, so it is struck once. The first part is
+                // marked as continuing: Notation puts a staccato only on the part that isn't.
                 expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
                 expect(calls.map(call => call[5])).toEqual([true, false]);
                 // Each tie joins the two parts, so it has to be staged between them.
