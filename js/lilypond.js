@@ -491,13 +491,19 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "key": {
                     let wroteKey = false;
-                    key = staging[turtle][i + 1]
-                        .toLowerCase()
-                        .replace(FLAT, "es")
-                        .replace(SHARP, "is")
-                        .replace(NATURAL, "")
-                        .replace(DOUBLESHARP, "isis")
-                        .replace(DOUBLEFLAT, "eses");
+                    // Preserve the leading note letter (e.g., "b" in "Bb") before replacing accidentals.
+                    const rawKey = staging[turtle][i + 1].toLowerCase();
+                    key =
+                        rawKey.slice(0, 1) +
+                        rawKey
+                            .slice(1)
+                            .replaceAll(DOUBLEFLAT, "eses")
+                            .replaceAll(DOUBLESHARP, "isis")
+                            .replaceAll(FLAT, "es")
+                            .replaceAll(SHARP, "is")
+                            .replaceAll(NATURAL, "")
+                            .replaceAll("b", "es")
+                            .replaceAll("#", "is");
                     mode = staging[turtle][i + 2];
                     // Lilypond knows about common modes.
                     if (
