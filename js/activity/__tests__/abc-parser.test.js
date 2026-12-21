@@ -2520,6 +2520,100 @@ describe("Staccato", () => {
     });
 });
 
+describe("Slurs", () => {
+    const parse = music => parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${music}\n`)[0]);
+    const nextOf = (blocks, block) => blocks[block[4][block[4].length - 1]];
+    const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+    // The pitches of every note under a block, in the order they play.
+    const pitchesUnder = (blocks, first) => {
+        const pitches = [];
+        for (let block = first; block !== undefined; block = nextOf(blocks, block)) {
+            if (nameOf(block) === "pitch") {
+                pitches.push(blocks[block[4][1]][1][1].value);
+            } else if (nameOf(block) === "rest2") {
+                pitches.push("rest");
+            } else if (["newnote", "newstaccato"].includes(nameOf(block))) {
+                pitches.push(...pitchesUnder(blocks, blocks[block[4][2]]));
+            }
+        }
+        return pitches;
+    };
+    const slursOf = blocks => {
+        // Every block is at the position of its id and every connection goes both ways,
+        // which is what loadNewBlocks needs.
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) expect(blocks[connection][4]).toContain(position);
+            });
+        });
+        return blocksOfType(blocks, "newslur").map(slur =>
+            pitchesUnder(blocks, blocks[slur[4][2]]).join(" ")
+        );
+    };
+
+    test("wraps the notes of a slur in a slur block", async () => {
+        const blocks = await parse("C (D E F)|G|");
+
+        expect(slursOf(blocks)).toEqual(["D E F"]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(5);
+
+        // At the 1/16 the block has in the palette, and leading on to the next note.
+        const [slur] = blocksOfType(blocks, "newslur");
+        const factor = blocks[slur[4][1]];
+        expect([blocks[factor[4][1]][1][1].value, blocks[factor[4][2]][1][1].value]).toEqual([
+            1, 16
+        ]);
+        const notes = blocksOfType(blocks, "newnote");
+        expect(nextOf(blocks, blocks[slur[4][3]])).toBe(notes[4]);
+        expect(nextOf(blocks, blocks[notes[0][4][3]])).toBe(slur);
+    });
+
+    test.each([
+        ["slurs side by side", "(CD)(EF)|", ["C D", "E F"]],
+        ["a slur across a bar line", "(CD|E)F|", ["C D E"]],
+        ["a slur with a rest in it", "(CzD)E|", ["C rest D"]],
+        ["a slur between chords", "([CE][DF])G|", ["C E D F"]],
+        ["a slur that ends inside a triplet", "(C(3DE)F|", ["C D E"]],
+        ["a slur over staccato notes", "(.C.D)E|", ["C D"]],
+        ["a slur over a key change", "(C[K:G]D)E|", ["C D"]],
+        ["a slur inside another one", "(C(DE)F)|", ["C D E F"]],
+        ["two slurs that start together", "((CD)E)F|", ["C D E"]],
+        ["a slur that starts where one ends", "(CD(E)FG)|", ["C D E", "F G"]],
+        ["a slur over a single note", "(C)D|", []],
+        ["a slur that never ends", "(CDEF|", []],
+        ["an end with no start", "CD)EF|", []]
+    ])("imports %s", async (_case, music, slurs) => {
+        const blocks = await parse(music);
+
+        expect(slursOf(blocks)).toEqual(slurs);
+    });
+
+    test.each([
+        ["lines", "C(DE|\nFG)A|", ["D E", "F G"]],
+        ["lines, leaving out a part of one note", "CD(E|\nFG)A|", ["F G"]],
+        ["the start of a repeat", "(CD|:EF)G:|", ["C D", "E F"]],
+        ["a line between two others", "(CD|\nEF|\nGA)|", ["C D", "E F", "G A"]]
+    ])("splits a slur that crosses %s, as each is its own action", async (_case, music, slurs) => {
+        const blocks = await parse(music);
+
+        expect(slursOf(blocks)).toEqual(slurs);
+    });
+
+    test("keeps the slurs of each voice apart", async () => {
+        const blocks = await parse("V:1\n(CD)EF|\nV:2\nG(AB)c|");
+
+        expect(slursOf(blocks)).toEqual(["C D", "A B"]);
+    });
+
+    test("keeps a tempo that another voice changes during a slurred note", async () => {
+        const blocks = await parse("V:1\n(C2D2)|\nV:2\nE[Q:1/4=60]FGA|");
+
+        expect(slursOf(blocks)).toHaveLength(1);
+        expect(blocksOfType(blocks, "setbpm3").length).toBeGreaterThan(1);
+    });
+});
+
 describe("octave-transposing ABC clefs", () => {
     const pitchesOf = blocks => {
         const byId = new Map(blocks.map(block => [block[0], block]));
