@@ -1306,6 +1306,35 @@ describe("TemperamentUI module", () => {
     });
 
     describe("arbitraryEdit, slider, and refreshInnerWheel", () => {
+        test("Arbitrary Done rebuilds playable pitch metadata before rendering", () => {
+            TemperamentUI.arbitraryEdit(mockTW);
+            mockTW.tempRatios1 = [1, 1.5, 2];
+            mockTW.cents = [0, 400, 1200];
+            mockTW.notes = [
+                ["A", 4],
+                ["C#", 5],
+                ["A", 5]
+            ];
+            mockTW.intervals = ["P1", "M3", "P8"];
+            mockTW.ratiosNotesPair = [[1], [1.25], [2]];
+            global.frequencyToPitch.mockImplementation(hz => (hz === 440 ? ["A", 4] : ["E", 5]));
+            mockTW._visualizerView.mockImplementation(() => {
+                expect(mockTW.cents).toEqual([0, expect.closeTo(701.955, 3)]);
+                expect(mockTW.notes).toEqual([
+                    ["A", 4],
+                    ["E", 5]
+                ]);
+                expect(mockTW.intervals).toEqual(["", ""]);
+                expect(mockTW.ratiosNotesPair).toEqual([
+                    [1, ["A", 4]],
+                    [1.5, ["E", 5]]
+                ]);
+            });
+
+            document.getElementById("divAppend").onclick();
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("arbitraryEdit done button commits tempRatios1 and redraws visualizer", () => {
             TemperamentUI.arbitraryEdit(mockTW);
             mockTW.tempRatios1 = [1, 1.33, 1.66, 2];
@@ -1375,6 +1404,24 @@ describe("TemperamentUI module", () => {
             document.getElementById("done").click();
             document.getElementById("divAppend").click();
         };
+
+        test.each([
+            [2, 770, "880.00", 1.75],
+            [3, 990, "1320.00", 2.25]
+        ])(
+            "Arbitrary uses the next pitch and the period %i as slider bounds",
+            (period, hz, max, ratio) => {
+                mockTW.powerBase = period;
+                mockTW.ratios = [1, 1.5];
+                mockTW.pitchNumber = 2;
+                mockTW.frequencies = ["440.00", "660.00"];
+                TemperamentUI.arbitraryEdit(mockTW);
+                expect(openSlider(0).max).toBe("660.00");
+                commitFinalFrequency(hz, max);
+                expect(mockTW.ratios).toEqual([1, 1.5, ratio]);
+                expect(mockTW.pitchNumber).toBe(3);
+            }
+        );
 
         const selectFinalFrequency = (divisions, frequency) => {
             mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
@@ -1569,24 +1616,31 @@ describe("TemperamentUI module", () => {
             spyInner.mockRestore();
         });
 
-        test("refreshInnerWheel stops if overDivisionCap is reached", () => {
+        test("refreshInnerWheel redraws accepted pitches after rejecting a slider preview", () => {
             const spyInner = jest
                 .spyOn(TemperamentUI, "createInnerWheel")
                 .mockImplementation(() => {});
             const slider = document.createElement("input");
             slider.id = "frequencySlider";
-            slider.value = "500";
+            slider.value = "660";
             document.body.appendChild(slider);
 
             const freqDiv = document.createElement("div");
             freqDiv.id = "frequencydiv";
             document.body.appendChild(freqDiv);
 
-            mockTW.overDivisionCap.mockReturnValueOnce(true);
-            mockTW.tempRatios1 = [1, 1.5, 2];
+            const accepted = [1, 1.5000005, 2];
+            mockTW.tempRatios1 = accepted.slice();
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 2);
+            TemperamentUI.refreshInnerWheel(mockTW);
+            expect(spyInner).toHaveBeenLastCalledWith(mockTW, [1, 1.5, 2], 2);
+
+            slider.value = "500";
             TemperamentUI.refreshInnerWheel(mockTW);
 
-            expect(spyInner).not.toHaveBeenCalled();
+            expect(mockTW.tempRatios).toEqual(accepted);
+            expect(spyInner).toHaveBeenLastCalledWith(mockTW, accepted, 2);
+            expect(mockTW._logo.synth.trigger).toHaveBeenCalledTimes(1);
             spyInner.mockRestore();
         });
 

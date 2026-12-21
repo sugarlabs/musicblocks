@@ -639,6 +639,7 @@ const TemperamentUI = {
         const pitchNumber = tw.tempRatios.length;
         if (tw.overDivisionCap(tw.activity, pitchNumber)) {
             tw.tempRatios = tw.tempRatios1.slice();
+            TemperamentUI.createInnerWheel(tw, tw.tempRatios, count);
             return;
         }
         if (count < tw.tempRatios1.length || ratio === tw.powerBase) {
