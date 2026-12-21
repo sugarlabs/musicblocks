@@ -5973,6 +5973,33 @@ describe("Logo notationMIDI", () => {
     });
 });
 
+describe("Logo notationMIDI articulation", () => {
+    let logo;
+    let singer;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        singer = { staccato: [] };
+        activity.turtles.ithTurtle = jest.fn(() => ({ singer }));
+        logo = new Logo(activity);
+        logo._midiData = {};
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["a 1/32 staccato on an 1/8 note", [32], 8, 1 / 4],
+        ["a staccato longer than the note", [4], 8, undefined],
+        ["a slur", [-16], 8, undefined],
+        ["no articulation", [], 8, undefined]
+    ])("records how much of the note sounds for %s", (_label, staccato, noteValue, sounding) => {
+        singer.staccato = staccato;
+        logo.notationMIDI(["C4"], null, noteValue, 0, 90, "piano");
+        expect(logo._midiData[0][0].sounding).toBe(sounding);
+    });
+});
+
 describe("Logo runWithoutNotation", () => {
     let logo;
 

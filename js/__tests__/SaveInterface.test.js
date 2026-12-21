@@ -836,6 +836,23 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("writes the part of a staccato note that sounds and keeps the next note on time", () => {
+        // A quarter note in a 1/16 staccato sounds for a quarter of its length.
+        mockActivity.logo._midiData[0][0].sounding = 1 / 4;
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(
+            instrumentTrack.addNote.mock.calls.map(([n]) => [n.name, n.time, n.duration])
+        ).toEqual([
+            ["G4", 0, 0.6666666666666666 / 4],
+            ["E4", 0.6666666666666666, 0.6666666666666666]
+        ]);
+    });
+
     it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
         mockActivity.logo._midiData = {
             0: [
