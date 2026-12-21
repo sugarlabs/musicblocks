@@ -1058,6 +1058,17 @@ describe("HelpWidget", () => {
             expect(activity.firstTimeUser).toBe(true);
         });
 
+        test("closing contextual block help does not save welcomeTourSeen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            new HelpWidget(activity, true);
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).not.toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(true);
+        });
+
         test("closing the tour still works when storage throws", () => {
             const storage = {
                 setItem: jest.fn(() => {
