@@ -79,6 +79,41 @@ const _performanceRequestedInURL = () => {
  * sharply with more tied pieces, so the limit is kept low.
  */
 const MAX_NOTATION_BARLINES = 1000;
+const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
+
+/**
+ * How far apart two lengths in notation can be and still count as equal, so
+ * float error doesn't move a barline split.
+ */
+const NOTATION_TOLERANCE = 1e-9;
+
+/**
+ * Splits a length that no single note can show, such as 5/8, into the notes that are tied
+ * together to write it, longest first: 1/2 and 1/8. Lengths that are one note, dotted or not,
+ * and lengths that aren't made of 128th notes, such as triplets, are returned whole.
+ * @param {number} time - the length in whole notes
+ * @returns {number[]} lengths that add up to `time`
+ */
+const tiedNoteLengths = time => {
+    let left = Math.round(time * 128);
+    // A breve with two dots, 448 of them, is the longest note there is.
+    if (left > 448 || Math.abs(time * 128 - left) > 1e-6) return [time];
+
+    const lengths = [];
+    while (left > 0) {
+        let longest = 0;
+        for (let plain = 256; plain >= 1; plain /= 2) {
+            for (const length of [plain, plain * 1.5, plain * 1.75]) {
+                if (Number.isInteger(length) && length <= left) {
+                    longest = Math.max(longest, length);
+                }
+            }
+        }
+        lengths.push(longest / 128);
+        left -= longest;
+    }
+    return lengths.length > 1 ? lengths : [time];
+};
 
 /**
  * @class
@@ -135,6 +170,10 @@ class Queue {
 }
 
 Queue._pool = [];
+
+// Single authoritative monotonic counter for internal stage listener names.
+// Shared across all Logo instances and never reset across stop/restart/cleanup.
+let _nextListenerId = 0;
 
 /**
  * @classdesc Logo owns global execution, scheduling, widget and session context, notation and
@@ -261,6 +300,8 @@ class Logo {
         this.boxes = {};
         this.actions = {};
         this.returns = {};
+        // Set by the Return block, read by runCalculation
+        this.returned = {};
         this.turtleHeaps = {};
         this.turtleDicts = {};
 
@@ -303,6 +344,7 @@ class Logo {
         this.inSample = false;
         this.inReflectionMatrix = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.insideModeWidget = false;
         this.insideMeterWidget = false;
         this.insideTemperament = false;
@@ -339,6 +381,8 @@ class Logo {
         this.runningMIDI = false;
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        // Set while status or oscilloscope blocks run ahead of the start blocks.
+        this._startBlocksPending = false;
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -383,6 +427,7 @@ class Logo {
         this._syncCounter = 0;
         this._YIELD_AFTER_SYNC_RUNS = 1000;
         this._EXPORT_YIELD_AFTER_SYNC_RUNS = 100; // Sync yield threshold during exports.
+        this._resetExportSteps();
         this._MAX_ITERATIONS = 1000000;
         this._iterationBudget = this._MAX_ITERATIONS + 1;
 
@@ -498,6 +543,28 @@ class Logo {
     }
 
     /**
+     * A block that stops the run on an error leaves it running, so end it as Stop does.
+     * @param {boolean} stopTurtle
+     */
+    set stopTurtle(stopTurtle) {
+        if (stopTurtle && !this._stopTurtle) {
+            setTimeout(() => {
+                if (this._stopTurtle && (this._alreadyRunning || this.turtles.running())) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+        }
+        this._stopTurtle = stopTurtle;
+    }
+
+    /**
+     * @returns {boolean}
+     */
+    get stopTurtle() {
+        return this._stopTurtle;
+    }
+
+    /**
      * @returns {Object} object of Notation
      */
     get notation() {
@@ -526,8 +593,7 @@ class Logo {
                 for (let i = 0; i < n; i++) {
                     const obj = this.connectionStore[turtle][blk].pop();
                     this.blockList[obj[0]].connections[obj[1]] = obj[2];
-                    // eslint-disable-next-line eqeqeq
-                    if (obj[2] != null) {
+                    if (obj[2] !== null && obj[2] !== undefined) {
                         this.blockList[obj[2]].connections[0] = obj[0];
                     }
                 }
@@ -707,16 +773,38 @@ class Logo {
             this.mic.close();
         }
 
-        let mic = new this.deps.Tone.UserMedia();
-        try {
-            mic.open();
-        } catch (e) {
+        const mic = new this.deps.Tone.UserMedia();
+        const onMicError = () => {
             this.deps.errorHandler(NOMICERRORMSG);
-            mic = null;
-        }
+            // Only forget this mic if a newer one has not replaced it.
+            if (this.mic === mic) {
+                this.mic = null;
+            }
+        };
 
         this.mic = mic;
         this.limit = 16384;
+        // The analysers were connected to the old mic. Drop them so the
+        // Loudness and Pitchness blocks connect new ones to this mic.
+        this.volumeAnalyser = null;
+        this.pitchAnalyser = null;
+
+        try {
+            // open() is async: a blocked or missing microphone rejects
+            // the promise rather than throwing here.
+            const opening = mic.open();
+            if (opening && typeof opening.then === "function") {
+                opening.then(() => {
+                    // A newer mic replaced this one while it was opening,
+                    // so close this stream rather than leave it running.
+                    if (this.mic !== mic && typeof mic.close === "function") {
+                        mic.close();
+                    }
+                }, onMicError);
+            }
+        } catch (e) {
+            onMicError();
+        }
     }
 
     /**
@@ -976,29 +1064,34 @@ class Logo {
                         (msg, blk) => this.deps.errorHandler(msg, blk)
                     );
                 }
-            } else if (len > 10 && arg1.slice(0, 10) === "data:image") {
+            } else if (
+                (len > 10 && arg1.startsWith("data:image")) ||
+                (len > 8 && arg1.startsWith("https://")) ||
+                (len > 7 && arg1.startsWith("http://")) ||
+                (len > 7 && arg1.startsWith("file://"))
+            ) {
                 requiredTurtle.doShowImage(arg0, arg1);
-            } else if (len > 8 && arg1.slice(0, 8) === "https://") {
-                requiredTurtle.doShowURL(arg0, arg1);
-            } else if (len > 7 && arg1.slice(0, 7) === "http://") {
-                requiredTurtle.doShowURL(arg0, arg1);
-            } else if (len > 7 && arg1.slice(0, 7) === "file://") {
-                requiredTurtle.doShowURL(arg0, arg1);
             } else {
                 requiredTurtle.doShowText(arg0, arg1);
             }
-        } else if (
-            typeof arg1 === "object" &&
-            blk !== null &&
-            this.blockList[this.blockList[blk].connections[2]].name === "loadFile"
-        ) {
-            if (arg1) {
-                requiredTurtle.doShowText(arg0, arg1[1]);
-            } else {
-                this.deps.errorHandler(_("You must select a file."));
-            }
         } else {
-            requiredTurtle.doShowText(arg0, arg1);
+            const dock2 =
+                typeof arg1 === "object" && blk !== null && blk !== undefined
+                    ? this.blockList?.[blk]?.connections?.[2]
+                    : undefined;
+            if (
+                dock2 !== null &&
+                dock2 !== undefined &&
+                this.blockList?.[dock2]?.name === "loadFile"
+            ) {
+                if (arg1) {
+                    requiredTurtle.doShowText(arg0, arg1[1]);
+                } else {
+                    this.deps.errorHandler(_("You must select a file."));
+                }
+            } else {
+                requiredTurtle.doShowText(arg0, arg1);
+            }
         }
     }
 
@@ -1015,6 +1108,63 @@ class Logo {
     }
 
     // ========= Action ===========================================================================
+
+    /**
+     * Constructs a globally unique stage listener name for a block or action activation.
+     *
+     * Uses a single module-scoped monotonically increasing counter (`_nextListenerId`)
+     * shared across all `Logo` instances so repeated, nested, or cross-turtle activations
+     * cannot overwrite each other on the shared stage. The counter is never reset on stop,
+     * restart, or listener cleanup.
+     *
+     * Note: User-defined `ListenBlock` / `DispatchBlock` events accept arbitrary strings
+     * without a reserved prefix, so uniqueness is guaranteed across all callers of this
+     * constructor (and does not collide with `__...__` beat pub-sub channels), though a
+     * user could theoretically type a matching string.
+     *
+     * @param {string} prefix - Action or block identifier (e.g. `"crescendo"`, `"playnote"`).
+     *   Leading/trailing underscores are stripped so `_playnote_` prefix invariants are
+     *   preserved (`signal.startsWith("_playnote_")`).
+     * @param {number|string|null|undefined} blk - Block index in `blockList` (including `0`),
+     *   or `null`/`undefined` (e.g. in exported JS execution, normalized to `"none"`).
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index (including `0`).
+     * @returns {string} Globally unique listener name, e.g. `"_crescendo_0_5_1"`.
+     */
+    static constructListenerName(prefix, blk, turtle) {
+        const cleanPrefix = String(prefix || "listener").replace(/^_+|_+$/g, "") || "listener";
+        const blkPart = blk !== undefined && blk !== null ? blk : "none";
+        _nextListenerId += 1;
+        if (turtle !== undefined && turtle !== null) {
+            return `_${cleanPrefix}_${turtle}_${blkPart}_${_nextListenerId}`;
+        }
+        return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
+    }
+
+    static dispatchClampSignals(signals, stage) {
+        // Recursive Duplicate calls share an end block. Each visit ends one call.
+        let finishedDuplicate = false;
+        while (signals.length > 0) {
+            const signal = signals[signals.length - 1];
+            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
+                if (finishedDuplicate) break;
+                finishedDuplicate = true;
+            }
+            signals.pop();
+            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+        }
+    }
+
+    /**
+     * Instance wrapper for {@link Logo.constructListenerName}.
+     *
+     * @param {string} prefix - Action or block identifier.
+     * @param {number|string|null|undefined} blk - Block index, or `null`/`undefined`.
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index.
+     * @returns {string} Globally unique listener name.
+     */
+    constructListenerName(prefix, blk, turtle) {
+        return Logo.constructListenerName(prefix, blk, turtle);
+    }
 
     /**
      * Sets a named listener after removing any existing listener in the same place.
@@ -1101,6 +1251,56 @@ class Logo {
     }
 
     /**
+     * Runs the action of a Calculate block inside the caller's flow, leaving
+     * the caller's clamps and action boundaries alone.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - First block of the action.
+     * @param {Array} actionArgs - Arguments passed to the action.
+     * @returns {*} The value given by the action's Return block.
+     */
+    runCalculation(turtle, blk, actionArgs) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const { actionBoundaries, butNotThese, loopFrames } = tur;
+
+        tur.actionBoundaries = [];
+        tur.loopFrames = [];
+        tur.butNotThese = {};
+        for (const b in tur.endOfClampSignals) {
+            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
+        }
+
+        // A Return in an action run with Do leaves its value on the stack, so
+        // the stack alone can't tell whether this action reached a Return.
+        // The action may also pop an old value with returnValue before it
+        // returns, so the net stack length can't tell either.
+        const returns = this.returns[turtle];
+        const returnsLength = returns.length;
+        const returnedBefore = this.returned[turtle];
+        let returned;
+
+        this.returned[turtle] = false;
+        tur.calculating++;
+        try {
+            this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
+        } finally {
+            returned = this.returned[turtle] === true;
+            this.returned[turtle] = returnedBefore;
+            tur.calculating--;
+            tur.actionBoundaries = actionBoundaries;
+            tur.loopFrames = loopFrames;
+            tur.butNotThese = butNotThese;
+        }
+
+        const value = returned ? returns.pop() : undefined;
+        // Drop any extra values pushed during the run.
+        if (returns.length > returnsLength) {
+            returns.length = returnsLength;
+        }
+        return value;
+    }
+
+    /**
      * Dispatches the end-of-clamp signals a finished flow never reached,
      * except the ones listed by index in butNotThese.
      *
@@ -1111,11 +1311,13 @@ class Logo {
         for (const b in tur.endOfClampSignals) {
             const signalsLength = tur.endOfClampSignals[b].length;
             for (let i = 0; i < signalsLength; i++) {
-                // eslint-disable-next-line eqeqeq
-                if (tur.endOfClampSignals[b][i] != null) {
+                if (
+                    tur.endOfClampSignals[b][i] !== null &&
+                    tur.endOfClampSignals[b][i] !== undefined
+                ) {
                     if (
-                        // eslint-disable-next-line eqeqeq
-                        tur.butNotThese[b] == null ||
+                        tur.butNotThese[b] === null ||
+                        tur.butNotThese[b] === undefined ||
                         tur.butNotThese[b].indexOf(i) === -1
                     ) {
                         if (!tur.singer.runningFromEvent) {
@@ -1156,8 +1358,7 @@ class Logo {
     parseArg(logo, turtle, blk, parentBlk, receivedArg) {
         const tur = logo.turtles.ithTurtle(turtle);
 
-        // eslint-disable-next-line eqeqeq
-        if (blk == null) {
+        if (blk === null || blk === undefined) {
             logo.deps.errorHandler(NOINPUTERRORMSG, parentBlk);
             return null;
         }
@@ -1207,8 +1408,7 @@ class Logo {
                         logo.statusFields.push([blk, "dectofrac"]);
                     } else {
                         const cblk = currentBlock.connections[1];
-                        // eslint-disable-next-line eqeqeq
-                        if (cblk == null) {
+                        if (cblk === null || cblk === undefined) {
                             logo.deps.errorHandler(NOINPUTERRORMSG, blk);
                             currentBlock.value = 0;
                         } else {
@@ -1279,6 +1479,9 @@ class Logo {
      * barlines is written whole instead.  Recursion stops when
      * `split` is false, which all recursive calls pass explicitly.
      *
+     * A length that no single note can show, such as 5/8, is then written as
+     * tied notes (see tiedNoteLengths).
+     *
      * @param {string[]} note - Pitch names (e.g. `["G4"]`), or `["R"]` for a
      *     rest.
      * @param {number} duration - Reciprocal note duration (e.g. 4 for a
@@ -1287,18 +1490,22 @@ class Logo {
      * @param {boolean} insideChord - Whether this note is part of a chord.
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
-     *     `false` to write the note directly without further splitting.
+     *     `false` for a note that has already been cut at the barlines.
+     * @param {boolean} [continues=false] - true for the parts of a note before its
+     *     last, as only the last, where the note ends, carries its staccato.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
         // Don't split the note if we are already splitting the note
-        // eslint-disable-next-line eqeqeq
-        if (split == undefined) split = true;
+        if (split === null || split === undefined) split = true;
 
         const tur = this.turtles.ithTurtle(turtle);
+        const isRest = note[0] === "R";
+        // Rests aren't tied, so a drum without a pitch is only struck on the first part.
+        const drumOfPart = i => (i > 0 && isRest ? [] : drum);
 
         // Check to see if this note straddles a measure boundary
         const durationTime = 1 / duration;
@@ -1310,11 +1517,14 @@ class Logo {
         // measureDuration: the total duration of one full measure.
         const measureDuration = tur.singer.beatsPerMeasure / tur.singer.noteValuePerBeat;
 
-        // The tolerance keeps float error from pushing a note at the limit over it.
+        // The tolerances keep float error from pushing a note at either limit over
+        // it: a note that ends on the barline, such as the last of six 1/6 notes in
+        // 4/4, can come out a few 1e-17 longer than the time left in the measure.
         if (
             split &&
-            durationTime > timeLeftInMeasure &&
-            (durationTime - timeLeftInMeasure) / measureDuration - MAX_NOTATION_BARLINES <= 1e-9
+            durationTime - timeLeftInMeasure > NOTATION_TOLERANCE &&
+            (durationTime - timeLeftInMeasure) / measureDuration - MAX_NOTATION_BARLINES <=
+                NOTATION_TOLERANCE
         ) {
             // Cut the note at every barline it crosses: the portion that fits in
             // the current measure, one full measure for each measure it spans,
@@ -1322,7 +1532,7 @@ class Logo {
             const pieces = [timeLeftInMeasure];
             let overflowTime = durationTime - timeLeftInMeasure;
             // The tolerance keeps float error from adding a near-empty measure.
-            while (overflowTime - measureDuration > 1e-9) {
+            while (overflowTime - measureDuration > NOTATION_TOLERANCE) {
                 pieces.push(measureDuration);
                 overflowTime -= measureDuration;
             }
@@ -1333,17 +1543,45 @@ class Logo {
                 .filter(obj => obj[0] > 0);
 
             fractions.forEach((obj, i) => {
-                if (i > 0 && note[0] !== "R") {
+                if (i > 0 && !isRest) {
                     // Don't tie rests
                     this.notation.notationInsertTie(turtle);
-                    this.notation.notationDrumStaging[turtle].push("tie");
+                    this.notation.notationInsertDrumTie(turtle);
                 }
-                this.updateNotation(note, obj[1] / obj[0], turtle, insideChord, drum, false);
+                this.updateNotation(
+                    note,
+                    obj[1] / obj[0],
+                    turtle,
+                    insideChord,
+                    drumOfPart(i),
+                    false,
+                    i < fractions.length - 1
+                );
             });
-        } else {
-            // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(...arguments);
+            return;
         }
+
+        const lengths = tiedNoteLengths(durationTime);
+        if (lengths.length === 1) {
+            // .. otherwise proceed as normal
+            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
+            return;
+        }
+
+        lengths.forEach((length, i) => {
+            if (i > 0 && !isRest) {
+                this.notation.notationInsertTie(turtle);
+                this.notation.notationInsertDrumTie(turtle);
+            }
+            this.notation.doUpdateNotation(
+                note,
+                1 / length,
+                turtle,
+                insideChord,
+                drumOfPart(i),
+                continues || i < lengths.length - 1
+            );
+        });
     }
 
     /**
@@ -1357,14 +1595,51 @@ class Logo {
      * @param {string} instrument - Instrument name for the note.
      * @param {number[]} [meter] - The meter at the time of the note, as
      *     [beats per measure, note value per beat].
+     * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
+     *     the note's pitches play at, and each of its drums.
+     * @param {string} [key] - The key at the time of the note, e.g. "F major".
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
         const drums = drum && drum.length > 0 ? [...drum] : null;
-        this._midiData[turtle].push({ note, duration, bpm, instrument, drum: drums, meter });
+        this._midiData[turtle].push({
+            note,
+            duration,
+            bpm,
+            instrument,
+            drum: drums,
+            meter,
+            volume,
+            key
+        });
+    }
+
+    /**
+     * Runs a stack without writing it to the notation or the MIDI buffer, for
+     * blocks that only count or measure the notes in it.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @param {Function} run - Runs the stack.
+     * @returns {void}
+     */
+    runWithoutNotation(turtle, run) {
+        const staging = this.notation.setStagingAside(turtle);
+        const midi = this._midiData[turtle];
+        this._midiData[turtle] = [];
+
+        try {
+            run();
+        } finally {
+            this.notation.restoreStaging(turtle, staging);
+            if (midi === undefined) {
+                delete this._midiData[turtle];
+            } else {
+                this._midiData[turtle] = midi;
+            }
+        }
     }
 
     // ========================================================================
@@ -1408,59 +1683,209 @@ class Logo {
     }
 
     /**
+     * Checks whether a queue entry represents a loop block's post-loop outflow
+     * continuation rather than an iteration of the loop body.
+     *
+     * @private
+     * @param {Object} entry - Queue entry.
+     * @returns {boolean} True when the entry is the parent loop's outflow continuation.
+     */
+    _isLoopOutflowEntry(entry) {
+        if (
+            !entry ||
+            entry.count !== 1 ||
+            entry.parentBlk === null ||
+            entry.parentBlk === undefined ||
+            !this.blockList
+        ) {
+            return false;
+        }
+
+        const parentBlock = this.blockList[entry.parentBlk];
+        if (!parentBlock || !LOOP_BLOCK_NAMES.includes(parentBlock.name)) {
+            return false;
+        }
+
+        const connections = parentBlock.connections;
+        // Only treat the trailing connection as the outflow when the block's
+        // connection list includes its outflow slot (forever has 3, repeat/while/until have 4).
+        const minConnections = parentBlock.name === "forever" ? 3 : 4;
+        if (!Array.isArray(connections) || connections.length < minConnections) {
+            return false;
+        }
+
+        const outflowBlk = connections[connections.length - 1];
+        return outflowBlk !== null && outflowBlk !== undefined && entry.blk === outflowBlk;
+    }
+
+    /**
      * Breaks a loop.
      *
      * @param turtle - Turtle object
      * @returns {void}
      */
     doBreak(turtle) {
-        // Look for a parent loopBlock in queue and set its count to 1
-        let parentLoopBlock = null;
-        let loopBlkIdx = -1;
+        if (!turtle || !Array.isArray(turtle.queue)) {
+            return;
+        }
 
-        const queueLength = turtle.queue.length;
-        for (let i = queueLength - 1; i > -1; i--) {
-            if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].blk].name
-                )
-            ) {
-                // while or until
-                loopBlkIdx = turtle.queue[i].blk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
+        // Discard malformed (null/non-object) queue entries so resuming execution
+        // cannot dereference null or pop a placeholder instead of a flow.
+        for (let i = turtle.queue.length - 1; i > -1; i--) {
+            const entry = turtle.queue[i];
+            if (!entry || typeof entry !== "object") {
                 turtle.queue.splice(i, 1);
-                break;
-            } else if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].parentBlk].name
-                )
-            ) {
-                // repeat or forever
-                loopBlkIdx = turtle.queue[i].parentBlk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
-                break;
             }
         }
 
-        // eslint-disable-next-line eqeqeq
-        if (parentLoopBlock == null) {
-            // Flush the child flow
-            turtle.queue.pop();
+        // Look for the active enclosing loop via runtime loopFrames first (needed when
+        // count === 1 popped the loop body entry before break ran), falling back to a queue scan.
+        let parentLoopBlock = null;
+        let loopBlkIdx = -1;
+        let cut = -1;
+
+        const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
+        const frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
+
+        if (frame) {
+            loopBlkIdx = frame.blk;
+            parentLoopBlock =
+                loopBlkIdx !== null &&
+                loopBlkIdx !== undefined &&
+                this.blockList &&
+                this.blockList[loopBlkIdx] !== undefined &&
+                this.blockList[loopBlkIdx] !== null
+                    ? this.blockList[loopBlkIdx]
+                    : null;
+            const selfIdx = frame.selfEntry ? turtle.queue.indexOf(frame.selfEntry) : -1;
+            const bodyIdx = frame.bodyEntry ? turtle.queue.indexOf(frame.bodyEntry) : -1;
+            if (selfIdx > -1) {
+                cut = selfIdx;
+            } else if (bodyIdx > -1) {
+                cut = bodyIdx;
+            } else {
+                cut = Math.max(0, frame.floor);
+            }
+        } else {
+            const queueLength = turtle.queue.length;
+            for (let i = queueLength - 1; i > -1; i--) {
+                const queueEntry = turtle.queue[i];
+
+                const blkName =
+                    queueEntry.blk !== null &&
+                    queueEntry.blk !== undefined &&
+                    this.blockList &&
+                    this.blockList[queueEntry.blk] !== undefined &&
+                    this.blockList[queueEntry.blk] !== null
+                        ? this.blockList[queueEntry.blk].name
+                        : null;
+                const parentBlkName =
+                    queueEntry.parentBlk !== null &&
+                    queueEntry.parentBlk !== undefined &&
+                    this.blockList &&
+                    this.blockList[queueEntry.parentBlk] !== undefined &&
+                    this.blockList[queueEntry.parentBlk] !== null
+                        ? this.blockList[queueEntry.parentBlk].name
+                        : null;
+
+                if (LOOP_BLOCK_NAMES.includes(blkName)) {
+                    // while or until
+                    loopBlkIdx = queueEntry.blk;
+                    parentLoopBlock = this.blockList[loopBlkIdx];
+                } else if (
+                    LOOP_BLOCK_NAMES.includes(parentBlkName) &&
+                    !this._isLoopOutflowEntry(queueEntry)
+                ) {
+                    // repeat or forever (ignore the post-loop continuation whose parentBlk is the loop)
+                    loopBlkIdx = queueEntry.parentBlk;
+                    parentLoopBlock = this.blockList[loopBlkIdx];
+                }
+
+                if (parentLoopBlock) {
+                    cut = i;
+                    break;
+                }
+            }
+        }
+
+        if (parentLoopBlock === null || parentLoopBlock === undefined) {
+            // Flush the child flow unless the top entry is a loop's post-loop continuation.
+            if (turtle.queue.length > 0) {
+                const tail = turtle.queue[turtle.queue.length - 1];
+                if (!this._isLoopOutflowEntry(tail)) {
+                    const popped = turtle.queue.pop();
+                    if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                        Queue.recycle(popped);
+                    }
+                }
+            }
             return;
+        }
+
+        // Flush the loop entry and any downstream blocks in this loop to stop immediately.
+        while (turtle.queue.length > cut) {
+            const popped = turtle.queue.pop();
+            if (
+                popped &&
+                popped.blk !== null &&
+                popped.blk !== undefined &&
+                turtle.endOfClampSignals &&
+                Array.isArray(turtle.endOfClampSignals[popped.blk])
+            ) {
+                while (turtle.endOfClampSignals[popped.blk].length > 0) {
+                    const signal = turtle.endOfClampSignals[popped.blk].pop();
+                    if (signal !== null && signal !== undefined && this.stage) {
+                        this.stage.dispatchEvent(signal);
+                    }
+                }
+            }
+            if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                Queue.recycle(popped);
+            }
+        }
+
+        // Drop action boundaries introduced inside the discarded loop body while preserving
+        // any enclosing action boundary.
+        if (Array.isArray(turtle.actionBoundaries)) {
+            if (frame && typeof frame.actionBoundaryDepth === "number") {
+                turtle.actionBoundaries.length = Math.min(
+                    turtle.actionBoundaries.length,
+                    frame.actionBoundaryDepth
+                );
+            } else {
+                while (
+                    turtle.actionBoundaries.length > 0 &&
+                    this.deps.utils.last(turtle.actionBoundaries) > cut
+                ) {
+                    turtle.actionBoundaries.pop();
+                }
+            }
+        }
+
+        if (Array.isArray(turtle.parentFlowQueue)) {
+            const pIdx = turtle.parentFlowQueue.lastIndexOf(loopBlkIdx);
+            if (pIdx !== -1) {
+                turtle.parentFlowQueue.splice(pIdx);
+            }
+        }
+        if (Array.isArray(turtle.unhighlightQueue) && loopBlkIdx !== -1) {
+            turtle.unhighlightQueue.push(loopBlkIdx);
         }
 
         // For while and until, we need to add any childflow from the parent to the queue
         if (parentLoopBlock.name === "while" || parentLoopBlock.name === "until") {
-            const childFlow = this.deps.utils.last(parentLoopBlock.connections);
-            // eslint-disable-next-line eqeqeq
-            if (childFlow != null) {
+            const connections = parentLoopBlock.connections;
+            const childFlow =
+                Array.isArray(connections) && connections.length > 0
+                    ? this.deps.utils.last(connections)
+                    : null;
+            if (childFlow !== null && childFlow !== undefined) {
                 const queueBlock = new Queue(childFlow, 1, loopBlkIdx);
                 // We need to keep track of the parent block to the child flow so we can
-                // unlightlight the parent block after the child flow completes
-                turtle.parentFlowQueue.push(loopBlkIdx);
+                // unhighlight the parent block after the child flow completes
+                if (Array.isArray(turtle.parentFlowQueue)) {
+                    turtle.parentFlowQueue.push(loopBlkIdx);
+                }
                 turtle.queue.push(queueBlock);
             }
         }
@@ -1478,6 +1903,7 @@ class Logo {
 
         tur.queue = [];
         tur.parentFlowQueue = [];
+        tur.loopFrames = [];
         tur.unhighlightQueue = [];
         tur.parameterQueue = [];
         tur.actionBoundaries = [];
@@ -1494,15 +1920,7 @@ class Logo {
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
 
-        tur.runGeneration += 1;
-        if (tur.delayTimeout !== null) {
-            this._timerManager.clearTimeout(tur.delayTimeout);
-            tur.delayTimeout = null;
-        }
-        if (tur._transportEventId !== null) {
-            this.synth.transport.clear(tur._transportEventId);
-            tur._transportEventId = null;
-        }
+        this._invalidateTurtleRun(tur);
         delete this.stepQueue[turtle];
 
         if (tur.running) {
@@ -1513,25 +1931,39 @@ class Logo {
     // ========= Behavior =========================================================================
 
     resetTemperament() {
-        // A temperament only carries over to the next run while the project
-        // still sets one; otherwise it would leak into other projects.
-        const setsTemperament = this.blockList.some(
-            blk => blk && !blk.trash && blk.name === "settemperament"
-        );
-        if (!setsTemperament) {
-            this._userTemperament = null;
-            this.temperamentSelected = [];
-            this.synth.startingPitch = "C4";
-        }
-
+        // Every run starts in equal temperament until a set temperament block runs.
+        this._userTemperament = null;
+        this.temperamentSelected = [];
+        this.synth.startingPitch = "C4";
         this.synth.changeInTemperament = false;
-        this.synth.inTemperament = this._userTemperament || "equal";
+        this.synth.inTemperament = "equal";
     }
 
     setUserTemperament(temperament) {
         this._userTemperament = temperament;
         this.synth.inTemperament = temperament;
         this.synth.changeInTemperament = true;
+    }
+
+    /**
+     * Advances a turtle's runGeneration and cancels any pending delay timer
+     * or Tone.Transport event so stale callbacks from an earlier run cannot
+     * execute into a replacement run.
+     *
+     * @param {Object} tur - Turtle instance.
+     * @returns {void}
+     */
+    _invalidateTurtleRun(tur) {
+        if (!tur) return;
+        tur.runGeneration += 1;
+        if (tur.delayTimeout !== null) {
+            this._timerManager.clearTimeout(tur.delayTimeout);
+            tur.delayTimeout = null;
+        }
+        if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
+            this.synth.transport.clear(tur._transportEventId);
+            tur._transportEventId = null;
+        }
     }
 
     /**
@@ -1546,13 +1978,18 @@ class Logo {
         this.switchCases[turtle] = {};
         this.switchBlocks[turtle] = [];
         this.returns[turtle] = [];
+        this.returned[turtle] = false;
 
         this.notation.notationStaging[turtle] = [];
         this.notation.notationDrumStaging[turtle] = [];
         this.notation.pickupPoint[turtle] = null;
         this.notation.pickupPOW2[turtle] = false;
 
-        this.turtles.ithTurtle(turtle).initTurtle(this._exportingNotation);
+        const tur = this.turtles.ithTurtle(turtle);
+        if (tur) {
+            this._invalidateTurtleRun(tur);
+            tur.initTurtle(this._exportingNotation);
+        }
     }
 
     /**
@@ -1625,8 +2062,11 @@ class Logo {
 
         this.clearTurtleListeners(true);
 
-        // eslint-disable-next-line eqeqeq
-        if (this.cameraID != null) {
+        // Natural completion only releases a camera that is actively capturing
+        // (video mode). A still-photo capture with no cameraID may still be
+        // waiting for the user to grant permission, so it must not be cancelled
+        // here; explicit Stop releases it in doStopTurtles().
+        if (this.cameraID !== null && this.cameraID !== undefined) {
             if (this.deps.utils.doStopVideoCam) {
                 this.deps.utils.doStopVideoCam(this.cameraID, this.setCameraID);
             }
@@ -1640,7 +2080,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
-        this.stopTurtle = true;
+        this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
@@ -1662,6 +2102,10 @@ class Logo {
 
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
+        this._resetExportSteps();
+
+        // clearAll() above also cancels the delayed launch of the start blocks.
+        this._startBlocksPending = false;
 
         // clearAll() above cancels the value-bar timeout without running its
         // callback, so reset both directly to avoid valueBarVisible getting
@@ -1669,19 +2113,69 @@ class Logo {
         this._valueBarTimeout = null;
         if (this.activity) this.activity.valueBarVisible = false;
 
-        this.runningMIDI = false;
+        Logo._resetNotationExportFlags(this);
         document.body.style.cursor = "default";
 
         this._cleanupAfterCompletion();
+
+        // Explicit Stop always releases the webcam, even for a still-photo
+        // Camera block (which never sets cameraID) and even if the cleanup
+        // above returned early because it had already run.
+        if (this.deps.utils && this.deps.utils.doStopVideoCam) {
+            this.deps.utils.doStopVideoCam(this.cameraID, this.setCameraID);
+        }
 
         for (const arg in this.evalOnStopList) {
             this.safePluginExecute(this.evalOnStopList[arg], this);
         }
 
-        // Recorder stop is Stop-only — natural completion must not
-        // interrupt an in-progress WAV recording.
-        if (this.synth.recorder && this.synth.recorder.state === "recording")
+        if (this.synth.recorder && this.synth.recorder.state === "recording") {
             this.synth.recorder.stop();
+        }
+        this.recording = false;
+        document.body.style.cursor = "default";
+
+        // Stop Sampler microphone recording if active or starting on explicit stop
+        if (
+            (this.synth.micRecorder && this.synth.micRecorder.state === "started") ||
+            this.synth.mic ||
+            (typeof this.synth.isRecordingStarting === "function" &&
+                this.synth.isRecordingStarting())
+        ) {
+            const stopPromise = this.synth.stopRecording();
+            if (this.sample && stopPromise && typeof stopPromise.then === "function") {
+                stopPromise.then(url => {
+                    const recordedURL = (this.synth && this.synth.audioDataURL) || url;
+                    if (recordedURL && this.sample) {
+                        this.sample.recordingURL = recordedURL;
+                        if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
+                            this.sample._playbackBtn.classList.remove("disabled");
+                        }
+                    }
+                });
+            }
+        }
+        if (
+            this.sample &&
+            (this.sample.is_recording ||
+                this.sample.is_recording_starting ||
+                (typeof this.sample.isRecordingStarting === "function" &&
+                    this.sample.isRecordingStarting()))
+        ) {
+            this.sample._recordingStartToken = (this.sample._recordingStartToken || 0) + 1;
+            this.sample.is_recording = false;
+            this.sample.is_recording_starting = false;
+            if (this.sample._recordBtn) {
+                const img = this.sample._recordBtn.getElementsByTagName("img")[0];
+                if (img) {
+                    img.src = "header-icons/mic.svg";
+                }
+            }
+            if (this.sample.drawVisualIDs && this.sample.drawVisualIDs[0]) {
+                cancelAnimationFrame(this.sample.drawVisualIDs[0]);
+                this.sample.drawVisualIDs[0] = null;
+            }
+        }
 
         this.onStopTurtle();
         if (
@@ -1697,6 +2191,13 @@ class Logo {
         this.stepQueue = {};
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
+            if (turtle.painter) {
+                turtle.painter.wrap =
+                    Array.isArray(turtle.painter._wrapStack) && turtle.painter._wrapStack.length > 0
+                        ? turtle.painter._wrapStack[0]
+                        : null;
+                turtle.painter._wrapStack = [];
+            }
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;
@@ -1733,8 +2234,8 @@ class Logo {
             if (this.stepQueue[turtle].length > 0) {
                 if (
                     turtle in this._unhighlightStepQueue &&
-                    // eslint-disable-next-line eqeqeq
-                    this._unhighlightStepQueue[turtle] != null
+                    this._unhighlightStepQueue[turtle] !== null &&
+                    this._unhighlightStepQueue[turtle] !== undefined
                 ) {
                     if (this.blocks.visible) {
                         this.blocks.unhighlight(this._unhighlightStepQueue[turtle]);
@@ -1832,8 +2333,7 @@ class Logo {
         this._alreadyRunning = false;
         this._prematureRestart = false;
 
-        // eslint-disable-next-line eqeqeq
-        if (this._lastNoteTimeout != null) {
+        if (this._lastNoteTimeout !== null && this._lastNoteTimeout !== undefined) {
             this._timerManager.clearTimeout(this._lastNoteTimeout);
             this._lastNoteTimeout = null;
             // Previous run's cleanup never fired — run it now.
@@ -1851,6 +2351,7 @@ class Logo {
         this.runGeneration += 1;
 
         this._syncCounter = 0;
+        this._resetExportSteps();
         this._iterationBudget = this._MAX_ITERATIONS + 1;
 
         this.blocks.unhighlightAll();
@@ -1877,6 +2378,7 @@ class Logo {
 
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.embeddedGraphicsPending = 0;
@@ -1890,13 +2392,25 @@ class Logo {
         // would pull the rug out from a project that set its own level.
         this.deps.Singer.resetMasterVolume(this);
 
-        this.prepSynths();
+        // Find the stacks once, for both the audio setup here and the execution below.
+        this.blocks.findStacks();
+        // Don't start on a start block in the trash
+        const startBlocks = this.blocks.stackList.filter(
+            blk =>
+                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                !this.blockList[blk].trash
+        );
 
-        if (this.synth.transport.isAvailable) {
-            this.synth.transport.start();
-            const transportNow = this.synth.transport.seconds;
-            for (const turtle of this.activity.turtles.turtleList) {
-                turtle._transportTime = transportNow;
+        // With no stack to run, there is no need to set up the synths or start the transport.
+        if ((startHere !== null && startHere !== undefined) || startBlocks.length > 0) {
+            this.prepSynths();
+
+            if (this.synth.transport.isAvailable) {
+                this.synth.transport.start();
+                const transportNow = this.synth.transport.seconds;
+                for (const turtle of this.activity.turtles.turtleList) {
+                    turtle._transportTime = transportNow;
+                }
             }
         }
 
@@ -1930,8 +2444,25 @@ class Logo {
         }
 
         // Each turtle needs to keep its own wait time and music states.
+        // When starting a specific stack (startHere != null), only invalidate
+        // that stack's turtle so other running turtles keep playing.
+        let targetTurtle = null;
+        if (startHere !== null && startHere !== undefined && this.turtles.turtleCount() > 0) {
+            targetTurtle = 0;
+            while (
+                this.turtles.getTurtle(targetTurtle).inTrash &&
+                targetTurtle < this.turtles.getTurtleCount()
+            ) {
+                ++targetTurtle;
+            }
+            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+                targetTurtle = this.blockList[startHere].value;
+            }
+        }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.initTurtle(turtle);
+            if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
+                this.initTurtle(turtle);
+            }
         }
 
         this.inPitchDrumMatrix = false;
@@ -1946,6 +2477,7 @@ class Logo {
         this.inReflectionMatrix = false;
         this.inOscilloscope = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.inRhythmRuler = false;
         this.inTempo = false;
         this.insideModeWidget = false;
@@ -1985,32 +2517,20 @@ class Logo {
         // Execute turtle code here
         /*
         ===========================================================================
-        (1) Find the start block (or the top of each stack) and build a list
-            of all of the named action stacks.
+        (1) Build a list of all of the named action stacks. The start blocks
+            were found above, before the audio setup.
         ===========================================================================
         */
-        const startBlocks = [];
-        this.blocks.findStacks();
         this.actions = {};
 
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
-            if (
-                ["start", "drum", "status", "oscilloscope"].includes(
-                    this.blockList[this.blocks.stackList[blk]].name
-                )
-            ) {
-                // Don't start on a start block in the trash
-                if (!this.blockList[this.blocks.stackList[blk]].trash) {
-                    startBlocks.push(this.blocks.stackList[blk]);
-                }
-            } else if (this.blockList[this.blocks.stackList[blk]].name === "action") {
+            if (this.blockList[this.blocks.stackList[blk]].name === "action") {
                 // Does the action stack have a name?
                 const c = this.blockList[this.blocks.stackList[blk]].connections[1];
                 // Is there a block in the action clamp?
                 const b = this.blockList[this.blocks.stackList[blk]].connections[2];
-                // eslint-disable-next-line eqeqeq
-                if (c != null && b != null) {
+                if (c !== null && c !== undefined && b !== null && b !== undefined) {
                     // Don't use an action block in the trash
                     if (!this.blockList[this.blocks.stackList[blk]].trash) {
                         // We need to calculate the value of block c.
@@ -2022,11 +2542,22 @@ class Logo {
             }
         }
 
+        if (this.stopTurtle) {
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+            return;
+        }
+
         this.svgOutput = "";
         this.svgBackground = true;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.parentFlowQueue = [];
+            turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
             turtle.parameterQueue = [];
             turtle.actionBoundaries = [];
@@ -2053,30 +2584,26 @@ class Logo {
         (2) Execute the stack. (A bit complicated due to lots of corner cases.)
         ===========================================================================
         */
-        if (this.turtles.turtleCount() === 0) {
-            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            this.runningMIDI = false;
+        const cleanupRecording = () => {
             document.body.style.cursor = "default";
-            // eslint-disable-next-line eqeqeq
-        } else if (startHere != null) {
-            // If a block to start from was passed, find its associated
-            // turtle, i.e., which turtle should we use?
-            let turtle = 0;
-            while (
-                this.turtles.getTurtle(turtle).inTrash &&
-                turtle < this.turtles.getTurtleCount()
-            ) {
-                ++turtle;
+            if (this.synth.recorder && this.synth.recorder.state === "recording") {
+                this.synth.abortRecorder();
             }
+            this.recording = false;
+        };
 
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                turtle = this.blockList[startHere].value;
-            }
+        if (this.turtles.turtleCount() === 0) {
+            Logo._resetNotationExportFlags(this);
+            cleanupRecording();
+            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+        } else if (startHere !== null && startHere !== undefined) {
+            const turtle = targetTurtle !== null ? targetTurtle : 0;
 
             const tur = this.turtles.ithTurtle(turtle);
 
             tur.queue = [];
             tur.parentFlowQueue = [];
+            tur.loopFrames = [];
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             tur.actionBoundaries = [];
@@ -2086,6 +2613,12 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            // Whether a start or drum stack will be launched after the delay.
+            const hasMainStack = startBlocks.some(
+                blk =>
+                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
+            );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
@@ -2097,23 +2630,37 @@ class Logo {
 
                     tur.queue = [];
                     tur.parentFlowQueue = [];
+                    tur.loopFrames = [];
                     tur.unhighlightQueue = [];
                     tur.parameterQueue = [];
                     tur.actionBoundaries = [];
 
                     tur.running = true;
                     delayStart = 250;
+                    // A short status stack can finish before the start blocks
+                    // below begin; the run is not over until they have.
+                    this._startBlocksPending = hasMainStack;
                     this.runFromBlock(this, turtle, startBlocks[b], 0, env);
+                }
+            }
+
+            const turtleGenerations = new Map();
+            for (let b = 0; b < startBlocksLength; b++) {
+                if (!["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name)) {
+                    const turtle = this.blockList[startBlocks[b]].value;
+                    if (!turtleGenerations.has(turtle)) {
+                        const tur = this.turtles.ithTurtle(turtle);
+                        if (tur) {
+                            turtleGenerations.set(turtle, tur.runGeneration);
+                        }
+                    }
                 }
             }
 
             this._timerManager.setGuardedTimeout(
                 () => {
-                    if (delayStart !== 0) {
-                        // Launching status/oscilloscope block would have hidden the
-                        // Stop Button so show it again.
-                        this.onRunTurtle();
-                    }
+                    this._startBlocksPending = false;
+                    let showedStopButton = false;
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
@@ -2124,14 +2671,28 @@ class Logo {
                         ) {
                             const turtle = this.blockList[startBlocks[b]].value;
                             const tur = this.turtles.ithTurtle(turtle);
+                            if (
+                                !tur ||
+                                (turtleGenerations.has(turtle) &&
+                                    tur.runGeneration !== turtleGenerations.get(turtle))
+                            ) {
+                                continue;
+                            }
 
                             tur.queue = [];
                             tur.parentFlowQueue = [];
+                            tur.loopFrames = [];
                             tur.unhighlightQueue = [];
                             tur.parameterQueue = [];
                             tur.actionBoundaries = [];
 
                             if (!tur.inTrash) {
+                                if (delayStart !== 0 && !showedStopButton) {
+                                    // Launching status/oscilloscope block would have hidden the
+                                    // Stop Button so show it again.
+                                    this.onRunTurtle();
+                                    showedStopButton = true;
+                                }
                                 tur.running = true;
                                 this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                             }
@@ -2142,16 +2703,119 @@ class Logo {
                 () => this.stopTurtle
             );
         } else {
-            this.runningMIDI = false;
-            document.body.style.cursor = "default";
+            Logo._resetNotationExportFlags(this);
+            const wasRecording = this.recording;
+            cleanupRecording();
+            if (wasRecording) {
+                this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            } else {
+                this.deps.textMsg(_("There is nothing to run. Add a Start block."));
+            }
+            // Play shows the Stop button after this returns, so reset it afterwards.
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.onStopTurtle();
+                }
+            }, 0);
         }
 
         this.deps.refreshCanvas();
     }
 
+    static _resetNotationExportFlags(logo) {
+        logo.runningMIDI = false;
+        logo.runningLilypond = false;
+        logo.runningAbc = false;
+        logo.runningMxml = false;
+        logo.collectingStats = false;
+    }
+
     // True while headlessly exporting notation.
     get _exportingNotation() {
         return this.runningLilypond || this.runningAbc || this.runningMxml || this.runningMIDI;
+    }
+
+    _resetExportSteps() {
+        this._exportSteps = [];
+        this._exportClock = {};
+        this._exportTime = 0;
+        this._exportStepsPending = false;
+    }
+
+    /**
+     * Queues the next block of a turtle during a notation export at the time
+     * it would run at when the project plays: after the waits it has taken
+     * since its last step and never before its notes end. Steps run earliest
+     * first, so voices meet each other's events, names and syncs where they
+     * do when the project plays.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - Index of the block to run.
+     * @param {number} isflow
+     * @param {*} receivedArg
+     * @returns {void}
+     */
+    _queueExportStep(turtle, blk, isflow, receivedArg) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const time = Math.max(
+            tur.singer.turtleTime,
+            (this._exportClock[turtle] || 0) + tur.waitTime / 1000
+        );
+        this._exportClock[turtle] = time;
+        tur.doWait(0);
+
+        const steps = this._exportSteps;
+        let i = steps.length;
+        while (i > 0 && steps[i - 1].time > time) i--;
+        steps.splice(i, 0, {
+            time,
+            turtle,
+            blk,
+            isflow,
+            receivedArg,
+            generation: tur.runGeneration
+        });
+
+        if (!this._exportStepsPending) this._scheduleExportSteps();
+    }
+
+    _scheduleExportSteps() {
+        const generation = this.runGeneration;
+        this._exportStepsPending = true;
+        this._timerManager.setGuardedTimeout(
+            () => this._runExportSteps(),
+            0,
+            () => this.stopTurtle || this.runGeneration !== generation
+        );
+    }
+
+    /**
+     * Runs up to _EXPORT_YIELD_AFTER_SYNC_RUNS queued export steps, then
+     * yields to the browser if any are left.
+     *
+     * @returns {void}
+     */
+    _runExportSteps() {
+        let count = this._EXPORT_YIELD_AFTER_SYNC_RUNS;
+        try {
+            while (count-- > 0 && this._exportSteps.length > 0 && !this.stopTurtle) {
+                const step = this._exportSteps.shift();
+                if (this.turtles.ithTurtle(step.turtle).runGeneration === step.generation) {
+                    this._exportTime = step.time;
+                    this.runFromBlockNow(
+                        this,
+                        step.turtle,
+                        step.blk,
+                        step.isflow,
+                        step.receivedArg
+                    );
+                }
+            }
+        } finally {
+            this._exportStepsPending = false;
+            if (this._exportSteps.length > 0 && !this.stopTurtle) this._scheduleExportSteps();
+        }
     }
 
     /**
@@ -2175,26 +2839,14 @@ class Logo {
      */
     runFromBlock(logo, turtle, blk, isflow, receivedArg) {
         this._runningBlock = blk;
-        // eslint-disable-next-line eqeqeq
-        if (blk == null) return;
+        if (blk === null || blk === undefined) return;
 
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
 
-        // Synchronous fast path for notation exports; yield every 100 transitions.
+        // Notation exports skip the delays but keep the order the project plays in.
         if (logo._exportingNotation) {
-            logo._syncCounter++;
-            if (logo._syncCounter >= logo._EXPORT_YIELD_AFTER_SYNC_RUNS) {
-                logo._syncCounter = 0;
-                const generation = tur.runGeneration;
-                logo._timerManager.setGuardedTimeout(
-                    () => logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg),
-                    0,
-                    () => logo.stopTurtle || tur.runGeneration !== generation
-                );
-            } else {
-                logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
-            }
+            logo._queueExportStep(turtle, blk, isflow, receivedArg);
             return;
         }
 
@@ -2227,17 +2879,20 @@ class Logo {
                     tur._transportTime + delay / 1000,
                     logo.synth.transport.seconds
                 );
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
+                    if (logo.stopTurtle || (tur2 && tur2.runGeneration !== generation)) {
+                        return;
+                    }
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
-                    if (!logo.stopTurtle) {
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
-                    }
+                    logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                 }, transportTime);
             } else {
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
@@ -2250,7 +2905,7 @@ class Logo {
                         logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                     },
                     delay,
-                    () => logo.stopTurtle
+                    () => logo.stopTurtle || tur.runGeneration !== generation
                 );
             }
         }
@@ -2506,6 +3161,15 @@ class Logo {
                                 }
                                 Queue.recycle(popped);
                             }
+                            if (Array.isArray(tur.loopFrames)) {
+                                while (
+                                    tur.loopFrames.length > 0 &&
+                                    tur.loopFrames[tur.loopFrames.length - 1].floor >
+                                        tur.queue.length
+                                ) {
+                                    tur.loopFrames.pop();
+                                }
+                            }
                         } else {
                             if (profilingEnabled) {
                                 Logo._recordBlockTiming(logo, blk, profilingStart);
@@ -2555,6 +3219,9 @@ class Logo {
                             if (logo.activity) logo.activity.valueBarVisible = false;
                         }, 3000);
                     }
+                    while (tur.queue.length > queueStart) {
+                        Queue.recycle(tur.queue.pop());
+                    }
                 } else {
                     logo.deps.errorHandler("I do not know how to " + blockName + ".", blk);
                 }
@@ -2570,13 +3237,7 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    while (tur.endOfClampSignals[blk].length > 0) {
-                        const signal = tur.endOfClampSignals[blk].pop();
-                        // eslint-disable-next-line eqeqeq
-                        if (signal != null) {
-                            logo.stage.dispatchEvent(signal);
-                        }
-                    }
+                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
                 }
             }
 
@@ -2585,8 +3246,7 @@ class Logo {
             }
 
             // If there is a child flow, queue it.
-            // eslint-disable-next-line eqeqeq
-            if (childFlow != null) {
+            if (childFlow !== null && childFlow !== undefined) {
                 let queueBlock;
                 if (blockName === "doArg" || blockName === "nameddoArg") {
                     queueBlock = Queue.obtain(childFlow, childFlowCount, blk, actionArgs);
@@ -2596,8 +3256,7 @@ class Logo {
                 // We need to keep track of the parent block to the child
                 // flow so we can unhighlight the parent block after the
                 // child flow completes.
-                // eslint-disable-next-line eqeqeq
-                if (tur.parentFlowQueue != undefined) {
+                if (tur.parentFlowQueue !== null && tur.parentFlowQueue !== undefined) {
                     tur.parentFlowQueue.push(blk);
                     if (["do", "nameddo", "doArg", "nameddoArg"].includes(blockName)) {
                         if (!tur.actionBoundaries) {
@@ -2606,6 +3265,28 @@ class Logo {
                         tur.actionBoundaries.push(tur.queue.length);
                     }
                     tur.queue.push(queueBlock);
+                    if (LOOP_BLOCK_NAMES.includes(blockName)) {
+                        if (!Array.isArray(tur.loopFrames)) {
+                            tur.loopFrames = [];
+                        }
+                        const selfEntry =
+                            (blockName === "while" || blockName === "until") &&
+                            tur.queue.length > 1 &&
+                            tur.queue[tur.queue.length - 2] &&
+                            tur.queue[tur.queue.length - 2].blk === blk
+                                ? tur.queue[tur.queue.length - 2]
+                                : null;
+                        tur.loopFrames.push({
+                            blk,
+                            floor: tur.queue.length - 1,
+                            bodyEntry: queueBlock,
+                            selfEntry,
+                            ownerQueueStart: queueStart,
+                            actionBoundaryDepth: Array.isArray(tur.actionBoundaries)
+                                ? tur.actionBoundaries.length
+                                : 0
+                        });
+                    }
                 }
             }
 
@@ -2613,7 +3294,9 @@ class Logo {
             let parentBlk = null;
             let passArg = null;
 
-            if (
+            // Nested Do calls that end together leave several boundaries at the
+            // same depth, so drop every boundary that has finished.
+            while (
                 tur.actionBoundaries &&
                 tur.actionBoundaries.length > 0 &&
                 tur.queue.length <= logo.deps.utils.last(tur.actionBoundaries)
@@ -2637,8 +3320,38 @@ class Logo {
                 }
             }
 
-            // eslint-disable-next-line eqeqeq
-            if (nextBlock != null) {
+            if (Array.isArray(tur.loopFrames)) {
+                while (tur.loopFrames.length > 0) {
+                    const topFrame = tur.loopFrames[tur.loopFrames.length - 1];
+                    if (
+                        tur.queue.length < topFrame.floor ||
+                        (nextBlock === null &&
+                            topFrame.ownerQueueStart === queueStart &&
+                            tur.queue.length <= queueStart)
+                    ) {
+                        tur.loopFrames.pop();
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            // We don't update parameter blocks when running full speed.
+            // This also runs after the last block, so its parameters are shown.
+            if (logo.turtleDelay !== 0) {
+                let updatedParameterBlocks = false;
+                for (const pblk in tur.parameterQueue) {
+                    if (logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])) {
+                        updatedParameterBlocks = true;
+                    }
+                }
+
+                if (updatedParameterBlocks) {
+                    logo.deps.refreshCanvas();
+                }
+            }
+
+            if (nextBlock !== null && nextBlock !== undefined) {
                 if (parentBlk !== blk) {
                     // The wait block waits _waitTimes longer than other
                     // blocks before it is unhighlighted.
@@ -2670,11 +3383,10 @@ class Logo {
                 }
 
                 if (
-                    // eslint-disable-next-line eqeqeq
-                    (tur.singer.backward.length > 0 && connections[0] == null) ||
+                    (tur.singer.backward.length > 0 &&
+                        (connections[0] === null || connections[0] === undefined)) ||
                     (tur.singer.backward.length === 0 &&
-                        // eslint-disable-next-line eqeqeq
-                        lastConnection == null)
+                        (lastConnection === null || lastConnection === undefined))
                 ) {
                     if (!tur.singer.suppressOutput && tur.singer.justCounting.length === 0) {
                         // If we are at the end of the child flow, queue
@@ -2716,28 +3428,18 @@ class Logo {
                     }
                 }
 
-                // We don't update parameter blocks when running full speed.
-                if (logo.turtleDelay !== 0) {
-                    let updatedParameterBlocks = false;
-                    for (const pblk in tur.parameterQueue) {
-                        if (
-                            logo.blocks.updateParameterBlock(logo, turtle, tur.parameterQueue[pblk])
-                        ) {
-                            updatedParameterBlocks = true;
-                        }
-                    }
-
-                    if (updatedParameterBlocks) {
-                        logo.deps.refreshCanvas();
-                    }
-                }
-
                 if (isflow) {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
+                    // A calculated action must finish before its Calculate returns, and a
+                    // counted stack before its count is read.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS) {
+                    if (
+                        logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS &&
+                        tur.calculating === 0 &&
+                        tur.singer.justCounting.length === 0
+                    ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(
@@ -2775,9 +3477,10 @@ class Logo {
                     }
                     return;
                 }
-            } else if (tur.singer.justCounting.length > 0) {
-                // A note counter's silent run ends here, but the turtle is still
-                // running its program, so only flush the counted flow's signals.
+            } else if (tur.singer.justCounting.length > 0 || tur.calculating > 0) {
+                // A note counter's silent run or a calculated action ends here,
+                // but the turtle is still running its program, so only flush
+                // the nested flow's signals.
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }
@@ -2839,8 +3542,20 @@ class Logo {
         // ensured that the turtle is really finished running
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
-            if (logo._exportNotationFinished) {
+            if (logo._exportNotationFinished || logo._exportSteps.length > 0) {
                 return;
+            }
+
+            // Start blocks waiting behind a status block have not run yet. Check
+            // again after they launch, or after none does (e.g. a start block
+            // deleted during the delay), so the run can still finish. A run
+            // stopped by an error never launches them, so it finishes now.
+            if (logo._startBlocksPending) {
+                if (!logo.stopTurtle) {
+                    logo._timerManager.setTimeout(__checkCompletionState, 100);
+                    return;
+                }
+                logo._startBlocksPending = false;
             }
 
             if (
@@ -2889,8 +3604,17 @@ class Logo {
                     }
                 } else if (logo.runningMxml) {
                     logo._exportNotationFinished = true;
-                    logo.deps.save.afterSaveMxml();
-                    logo.runningMxml = false;
+                    try {
+                        logo.deps.save.afterSaveMxml();
+                    } catch (e) {
+                        console.error("Error generating MusicXML output: ", e);
+                        logo.deps.errorHandler(
+                            `${_("Error generating MusicXML output.")} ${e.message}`
+                        );
+                    } finally {
+                        logo.runningMxml = false;
+                        document.body.style.cursor = "default";
+                    }
                 } else if (logo.runningMIDI) {
                     logo._exportNotationFinished = true;
                     logo.deps.save.afterSaveMIDI();
@@ -2964,6 +3688,15 @@ class Logo {
                     }
                     if (tur && tur.singer && tur.singer.suppressOutput && logo.recording) {
                         tur.singer.suppressOutput = false;
+                    }
+                    if (
+                        logo.recording &&
+                        logo.synth.recorder &&
+                        logo.synth.recorder.state === "recording"
+                    ) {
+                        logo.synth.recorder.stop();
+                        logo.recording = false;
+                        document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
                 }, 1000);

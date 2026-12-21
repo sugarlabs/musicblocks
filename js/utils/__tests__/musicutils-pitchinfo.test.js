@@ -129,6 +129,40 @@ describe("musicutils-pitchinfo", () => {
         expect(pitchinfo.getPitchInfo({}, "scale degree", "B♯4", turFb)).toBe("4");
     });
 
+    describe("notes the scale spells with another letter", () => {
+        const info = (type, note, keySignature, movable = false) =>
+            pitchinfo.getPitchInfo({}, type, note, { singer: { keySignature, movable } });
+
+        it.each([
+            ["F4", "C♯ major pentatonic", 2, "mi", "3♮"],
+            ["E♯4", "C♯ major pentatonic", 2, "mi", "3♮"],
+            ["E4", "D♭ minor pentatonic", 1, "re", "3♮"],
+            ["B4", "D♭ minor pentatonic", 4, "sol", "7♮"],
+            ["C4", "C♯ major", 6, "ti", "7♮"]
+        ])("%s in %s is nth degree %i", (note, key, nth, syllable, degree) => {
+            expect(info("nth degree", note, key)).toBe(nth);
+            expect(info("solfege syllable", note, key, true)).toBe(syllable);
+            expect(info("scale degree", note, key)).toBe(degree);
+            expect(info("scalar class", note, key)).toBe(degree[0]);
+        });
+
+        it("keeps the name and staff position the note was given", () => {
+            expect(info("alphabet", "F4", "C♯ major pentatonic")).toBe("F");
+            expect(info("staff y", "F4", "C♯ major pentatonic")).toBe(
+                info("staff y", "F4", "C major")
+            );
+        });
+
+        it("still says a note outside the scale has no nth degree", () => {
+            expect(info("nth degree", "E4", "C♯ major pentatonic")).toBe(-1);
+        });
+
+        it("finds the tonic of C♭ chromatic as B and keeps degrees in modes over seven notes", () => {
+            expect(info("nth degree", "B4", "C♭ chromatic")).toBe(0);
+            expect(info("scale degree", "F♭4", "C♯ chromatic")).toBe("3♭");
+        });
+    });
+
     it("is still reachable through musicutils.js for callers that require it", () => {
         for (const name of ["getStepSizeUp", "getStepSizeDown", "getPitchInfo"]) {
             expect(musicutils[name]).toBe(pitchinfo[name]);

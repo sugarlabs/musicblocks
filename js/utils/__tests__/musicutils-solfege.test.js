@@ -37,6 +37,22 @@ describe("musicutils-solfege", () => {
         }
     });
 
+    it("does not take a note with double or stacked accidentals for solfege", () => {
+        // 12-EDO scales spell B𝄫 and C𝄪; the EDO name tables stack accidentals (E♭♭, D♯♯).
+        for (const note of ["B𝄫", "C𝄪", "Bbb", "Cx", "C##", "E♭♭", "D♯♯", "G♭♭♭♭", "A♯♯♯"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+        for (const note of ["do", "sol♯", "ti♭", "la𝄫", "fa𝄪", "Fa", "La"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(true);
+        }
+        // Only accidentals may follow the letter: these are not note names.
+        for (const note of ["C#z", "Cq", ""]) {
+            expect(solfege.noteIsSolfege(note)).toBe(true);
+        }
+        // Mixed accidentals are still accidentals.
+        expect(solfege.noteIsSolfege("C#♭")).toBe(false);
+    });
+
     it("gives E sharp and F flat their fixed solfege names", () => {
         expect(musicutils.getSolfege("E♯")).toBe("mi♯");
         expect(musicutils.getSolfege("F♭")).toBe("fa♭");
@@ -53,6 +69,12 @@ describe("musicutils-solfege", () => {
 
     it("splits a solfege note into its name and octave", () => {
         expect(solfege.splitSolfege("sol4")).toEqual(["sol", "4"]);
+        expect(solfege.splitSolfege("do##")).toEqual(["do", "##"]);
+        expect(solfege.splitSolfege("sol##")).toEqual(["sol", "##"]);
+        expect(solfege.splitSolfege("DO")).toEqual(["DO", ""]);
+        expect(solfege.splitSolfege("x")).toEqual(["x", ""]);
+        expect(solfege.splitSolfege("")).toEqual(["sol", ""]);
+        expect(solfege.splitSolfege(null)).toEqual(["sol", ""]);
         expect(solfege.splitI18nSolfege("sol4")).toEqual(["sol", "4"]);
     });
 

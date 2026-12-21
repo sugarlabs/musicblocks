@@ -59,8 +59,13 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsBuildScale =
         (typeof window !== "undefined" && window.MusicUtilsBuildScale) ||
         (typeof require !== "undefined" ? require("./musicutils-buildscale") : {});
-    var { _getStepSize, buildScale, scaleDegreeToPitchMapping, computeTargetPitchFrequency } =
-        MusicUtilsBuildScale;
+    var {
+        _getStepSize,
+        _notePitchClass,
+        buildScale,
+        scaleDegreeToPitchMapping,
+        computeTargetPitchFrequency
+    } = MusicUtilsBuildScale;
 }
 
 if (typeof window !== "undefined") {
@@ -195,6 +200,24 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
             }
         }
     }
+    // The degree of a note goes by how it sounds: F is the E♯ of C♯ major pentatonic, B the
+    // C♭ of D♭ minor pentatonic. Other EDOs match by name.
+    const getScaleIndex = () => {
+        const scale = buildScale(tur.singer.keySignature)[0];
+        const index = scale.indexOf(pitch);
+        if (index !== -1 || getCurrentEDO(temperament) !== 12) {
+            return index;
+        }
+        const pitchClass = _notePitchClass(pitch);
+        return scale.findIndex(note => _notePitchClass(note) === pitchClass);
+    };
+    // The note as the scale spells it. Modes with more than seven notes have no letter per
+    // degree to respell to.
+    const getScalePitch = () => {
+        const scale = buildScale(tur.singer.keySignature)[0];
+        const index = getScaleIndex();
+        return index !== -1 && scale.length <= 8 ? scale[index] : pitch;
+    };
 
     try {
         switch (type) {
@@ -217,7 +240,7 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                         syllable = SOLFEGECONVERSIONTABLE[pitch[0]] + pitch.slice(1);
                     }
                 } else {
-                    const index = buildScale(tur.singer.keySignature)[0].indexOf(pitch);
+                    const index = getScaleIndex();
                     if (index !== -1 && index < SOLFEGENAMES.length) {
                         syllable = SOLFEGENAMES[index];
                     } else {
@@ -228,14 +251,14 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                             tur.singer.keySignature,
                             null,
                             false,
-                            pitch
+                            getScalePitch()
                         );
                         if (degree.length === 0) {
                             degree = scaleDegreeToPitchMapping(
                                 tur.singer.keySignature,
                                 null,
                                 true,
-                                pitch
+                                getScalePitch()
                             );
                         }
                         if (degree.length > 0) {
@@ -268,18 +291,18 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                     tur.singer.keySignature,
                     null,
                     tur.singer.movable,
-                    pitch
+                    getScalePitch()
                 )[0];
             case "scale degree":
                 obj = scaleDegreeToPitchMapping(
                     tur.singer.keySignature,
                     null,
                     tur.singer.movable,
-                    pitch
+                    getScalePitch()
                 );
                 return (obj[0] ?? "") + (obj[1] ?? "");
             case "nth degree":
-                return buildScale(tur.singer.keySignature)[0].indexOf(pitch);
+                return getScaleIndex();
             case "staff y": {
                 // B♯ and C♭ sit where they sound, on the C above and the B below.
                 let letter = pitch[0];
@@ -311,14 +334,8 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                     activity.logo.synth.changeInTemperament
                 );
             case "pitch to color":
-                if (NOTESSHARP.includes(pitch)) {
-                    return NOTESSHARP.indexOf(pitch) * 8.33;
-                } else if (NOTESFLAT.includes(pitch)) {
-                    return NOTESFLAT.indexOf(pitch) * 8.33;
-                }
-
-                console.debug("Pitch not found: " + pitch);
-                return 0;
+                // By sound, so E♯, F♭ and C♭ take the colors of F, E and B.
+                return (_notePitchClass(pitch) || 0) * 8.33;
             case "pitch to shade":
                 // B♯ and C♭ sound in the next and previous octave (B♯4 is C5, C♭4 is B3).
                 if (pitch === "B" + SHARP) {

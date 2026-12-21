@@ -93,6 +93,7 @@ describe("ThemeBox", () => {
 
     beforeEach(() => {
         mockActivity = {
+            turtleBlocksScale: 2,
             storage: {
                 themePreference: "light"
             },
@@ -488,7 +489,7 @@ describe("ThemeBox", () => {
             expect(global.createjs.ColorFilter).toHaveBeenCalledWith(-1, -1, -1, 1, 255, 255, 255);
             expect(visibleGrid.filters).toHaveLength(1);
             expect(visibleGrid.uncache).toHaveBeenCalled();
-            expect(visibleGrid.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+            expect(visibleGrid.cache).toHaveBeenCalledWith(0, 0, 1200, 900, 2);
             expect(visibleGrid.updateCache).toHaveBeenCalled();
             expect(hiddenGrid.filters).toHaveLength(1);
             expect(hiddenGrid.cache).not.toHaveBeenCalled();
@@ -511,7 +512,7 @@ describe("ThemeBox", () => {
 
             expect(grid.filters).toEqual([]);
             expect(global.createjs.ColorFilter).not.toHaveBeenCalled();
-            expect(grid.cache).toHaveBeenCalledWith(0, 0, 1200, 900);
+            expect(grid.cache).toHaveBeenCalledWith(0, 0, 1200, 900, 2);
         });
 
         test("posts the new theme to the planet iframe", () => {
@@ -575,6 +576,27 @@ describe("ThemeBox", () => {
             };
             expect(() => themeBox.refreshUIComponents()).not.toThrow();
             expect(errorSpy).toHaveBeenCalledWith("Could not refresh palette:", expect.any(Error));
+        });
+
+        test("refreshes open Code Map widget on theme change and skips when closed", () => {
+            const refreshThemeColors = jest.fn();
+            const refresh = jest.fn();
+            mockActivity.codeMapWidget = { isOpen: true, refreshThemeColors, refresh };
+
+            themeBox.refreshUIComponents();
+            expect(refreshThemeColors).toHaveBeenCalledTimes(1);
+            expect(refresh).not.toHaveBeenCalled();
+
+            // Fallback to refresh() for mock/older instances lacking refreshThemeColors
+            refreshThemeColors.mockClear();
+            mockActivity.codeMapWidget = { isOpen: true, refresh };
+            themeBox.refreshUIComponents();
+            expect(refresh).toHaveBeenCalledTimes(1);
+
+            refresh.mockClear();
+            mockActivity.codeMapWidget.isOpen = false;
+            themeBox.refreshUIComponents();
+            expect(refresh).not.toHaveBeenCalled();
         });
     });
 });

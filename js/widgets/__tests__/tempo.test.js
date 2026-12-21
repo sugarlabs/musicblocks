@@ -32,6 +32,7 @@ global.Tempo = Tempo;
 
 // --- 1. Global Mocks (Fake the Browser Environment) ---
 global._ = msg => msg; // Mock translation function
+global.announceToScreenReader = jest.fn();
 global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
 global.TONEBPM = 240;
 global.Singer = { masterBPM: 90, defaultBPMFactor: 240 / 90 };
@@ -694,6 +695,7 @@ describe("Tempo Widget", () => {
             expect(mockWindow.getWidgetBody().appendChild).toHaveBeenCalled();
             expect(mockWindow.addButton).toHaveBeenCalled();
             expect(mockWindow.addInputButton).toHaveBeenCalled();
+            expect(announceToScreenReader).toHaveBeenCalledWith("Tempo opened");
         });
 
         test("should bind event listeners to the BPM inputs and trigger _useBPM on Enter key", () => {
@@ -1950,7 +1952,7 @@ describe("Tap Tempo feature", () => {
         expect(tapSpy).toHaveBeenCalledWith(0);
     });
 
-    test("pressing 't' triggers tapTempo when window is focused", () => {
+    test("tap tempo counts separate T presses and ignores auto-repeat", () => {
         tempoWidget.init(mockActivity);
         const tapSpy = jest.spyOn(tempoWidget, "tapTempo");
 
@@ -1962,9 +1964,13 @@ describe("Tap Tempo feature", () => {
 
         window.widgetWindows.focused = tempoWidget.widgetWindow;
         tempoWidget._keyHandler(event);
+        tempoWidget._keyHandler({ ...event, repeat: true });
 
         expect(event.preventDefault).toHaveBeenCalled();
-        expect(tapSpy).toHaveBeenCalled();
+        expect(tapSpy).toHaveBeenCalledTimes(1);
+
+        tempoWidget._keyHandler(event);
+        expect(tapSpy).toHaveBeenCalledTimes(2);
     });
 
     test("widgetWindow.onclose cleans up tap timeout and times", () => {

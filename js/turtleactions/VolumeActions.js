@@ -44,36 +44,74 @@
  * @returns {void}
  */
 function setupVolumeActions(activity) {
+    const normalizeDrumName = name =>
+        name
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, " ")
+            .trim();
+
     const resolveSynthName = synthname => {
         if (synthname === DEFAULTVOICE || synthname === _(DEFAULTVOICE)) return DEFAULTVOICE;
         if (synthname === "custom" || synthname === _("custom")) return "custom";
         if (typeof synthname !== "string") return null;
 
-        const normalizedSynthName = synthname.toLowerCase();
+        const trimmed = synthname.trim();
+        if (!trimmed) return null;
 
+        const normalizedSynthName = trimmed.toLowerCase();
         for (const voice in VOICENAMES) {
-            if (VOICENAMES[voice][0].toLowerCase() === normalizedSynthName) {
-                return VOICENAMES[voice][1];
-            }
-            if (VOICENAMES[voice][1].toLowerCase() === normalizedSynthName) {
-                return VOICENAMES[voice][1];
+            const entry = VOICENAMES[voice];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0].trim().toLowerCase() : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1].trim().toLowerCase() : "";
+            if (
+                (displayName && displayName === normalizedSynthName) ||
+                (technicalName && technicalName === normalizedSynthName)
+            ) {
+                return entry[1];
             }
         }
 
-        for (const drum in DRUMNAMES) {
-            const displayName = DRUMNAMES[drum][0];
-            const technicalName = DRUMNAMES[drum][1];
+        const normalizedDrum = normalizeDrumName(trimmed);
+        if (!normalizedDrum) return null;
 
-            if (displayName.replace("-", " ") === synthname) {
+        for (const drum in DRUMNAMES) {
+            const entry = DRUMNAMES[drum];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0] : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1] : "";
+            const normDisplay = displayName ? normalizeDrumName(displayName) : "";
+            const normTech = technicalName ? normalizeDrumName(technicalName) : "";
+
+            if (normDisplay && normDisplay === normalizedDrum) {
                 return technicalName;
             }
 
-            if (technicalName.replace("-", " ") === synthname) {
-                return synthname;
+            if (normTech && normTech === normalizedDrum) {
+                if (technicalName.replace("-", " ") === synthname) {
+                    return synthname;
+                }
+                return technicalName;
             }
         }
 
         return null;
+    };
+
+    const cleanupTurtleListener = (tur, listenerName, listener) => {
+        if (activity.logo?.stage && typeof activity.logo.stage.removeEventListener === "function") {
+            activity.logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
+    const removeVolumeClamp = (tur, clamp) => {
+        const index = tur.singer.volumeClamps.indexOf(clamp);
+        if (index !== -1) tur.singer.volumeClamps.splice(index, 1);
     };
 
     Singer.VolumeActions = class {
@@ -91,6 +129,9 @@ function setupVolumeActions(activity) {
             value = clampNumber(value, 0, 100);
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            // A crescendo starts each synth at its current volume: a change of 0%.
+            const clamp = { change: 0, synths: synthList };
+            tur.singer.volumeClamps.push(clamp);
 
             tur.singer.crescendoDelta.push(type === "crescendo" ? value : -value);
 
@@ -106,7 +147,7 @@ function setupVolumeActions(activity) {
 
             tur.singer.inCrescendo.push(true);
 
-            const listenerName = "_crescendo_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("crescendo", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -114,7 +155,12 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndCrescendo(
                         turtle,
@@ -123,7 +169,8 @@ function setupVolumeActions(activity) {
                 }
 
                 tur.singer.crescendoDelta.pop();
-                for (const synth of synthList) {
+                removeVolumeClamp(tur, clamp);
+                for (const synth of clamp.synths) {
                     tur.singer.synthVolume[synth].pop();
                     if (
                         tur.singer.crescendoInitialVolume[synth] &&
@@ -156,6 +203,8 @@ function setupVolumeActions(activity) {
             if (!Number.isFinite(volume)) return;
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            const clamp = { change: volume, synths: synthList };
+            tur.singer.volumeClamps.push(clamp);
 
             for (const synth of synthList) {
                 let newVolume = (last(tur.singer.synthVolume[synth]) * (100 + volume)) / 100;
@@ -180,7 +229,7 @@ function setupVolumeActions(activity) {
                 activity.logo.notation.notationBeginArticulation(turtle);
             }
 
-            const listenerName = "_articulation_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("articulation", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -188,8 +237,14 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
-                for (const synth of synthList) {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
+                removeVolumeClamp(tur, clamp);
+                for (const synth of clamp.synths) {
                     tur.singer.synthVolume[synth].pop();
                     Singer.setSynthVolume(
                         activity.logo,
@@ -205,6 +260,35 @@ function setupVolumeActions(activity) {
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+        }
+
+        /**
+         * Gives a synth its first volume entry. Crescendo and set relative volume clamps push
+         * an entry for every synth when they start and pop it when they end, so a synth first
+         * played inside them (a drum, for example) gets an entry for each of them too.
+         * Otherwise the clamp neither changes its volume nor restores it at the end.
+         *
+         * @param {String} synth - synth name
+         * @param {Number} volume - the synth's volume outside any clamp
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {void}
+         */
+        static initSynthVolume(synth, volume, turtle) {
+            const tur = activity.turtles.ithTurtle(turtle);
+            const volumes = [volume];
+
+            for (const clamp of tur.singer.volumeClamps) {
+                const newVolume = (last(volumes) * (100 + clamp.change)) / 100;
+                volumes.push(clampNumber(newVolume, 0, 100));
+                clamp.synths.push(synth);
+            }
+
+            tur.singer.synthVolume[synth] = volumes;
+            tur.singer.crescendoInitialVolume[synth] = [volume];
+
+            if (volumes.length > 1 && !tur.singer.suppressOutput) {
+                Singer.setSynthVolume(activity.logo, turtle, synth, last(volumes));
+            }
         }
 
         /**
@@ -272,7 +356,7 @@ function setupVolumeActions(activity) {
             }
 
             if (synth === null) {
-                activity.errorMsg(`${_("Synth not found: %s").replace(/%s/g, synthname)}`);
+                activity.errorMsg(`${_("Synth not found: %s").replace(/%s/g, () => synthname)}`);
                 synth = DEFAULTVOICE;
             }
 

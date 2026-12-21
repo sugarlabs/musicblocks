@@ -765,6 +765,21 @@ describe("MeterBlocks setup", () => {
         expect(Singer.MeterActions.setPickup).toHaveBeenCalledWith(2, 0, activity);
     });
 
+    it("shows a clear message for a negative pickup value", () => {
+        const pickup = getBlock("pickup");
+        activity.errorMsg.mockClear();
+        Singer.MeterActions.setPickup.mockClear();
+
+        pickup.flow([-1], logo, 0, "pickup");
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Pickup value cannot be negative.",
+            "pickup"
+        );
+        expect(activity.errorMsg).not.toHaveBeenCalledWith(NOINPUTERRORMSG, "pickup");
+        expect(Singer.MeterActions.setPickup).not.toHaveBeenCalled();
+    });
+
     it("handles meter changes with defaults and widget state", () => {
         const block = getBlock("meter");
         logo.insideMeterWidget = true;
@@ -873,6 +888,80 @@ describe("MeterBlocks setup", () => {
             "missingActionForRegressionTest"
         );
         expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
+    });
+
+    it("offbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onWeakBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("onbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("onbeatdo");
+        logo.actions = {};
+        block.flow([1, "toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onStrongBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdonew shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdonew still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
+    it("everybeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryNoteDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
+    it("offbeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onWeakBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
     });
 
     it("setter clamps BPM to 60 when value is not a number", () => {

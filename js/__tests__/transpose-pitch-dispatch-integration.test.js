@@ -159,6 +159,9 @@ Object.assign(global, {
     A0: musicUtils.A0,
     C8: musicUtils.C8,
     getCurrentEDO: musicUtils.getCurrentEDO,
+    edoTransposition: musicUtils.edoTransposition,
+    transposeInRatioTable: musicUtils.transposeInRatioTable,
+    edoTranspositionCents: musicUtils.edoTranspositionCents,
     getModeLength: musicUtils.getModeLength,
     getInterval: musicUtils.getInterval,
     getTemperament: musicUtils.getTemperament,
@@ -432,5 +435,116 @@ describe("real newnote/settransposition/pitch blocks dispatch through Logo into 
         expect(Singer.processNote).toHaveBeenCalledTimes(1);
         expect(turtle.singer.transposition).toBe(0);
         expect(turtle.singer.transpositionValues).toEqual([]);
+    });
+
+    test.each([
+        ["1/4 comma meantone", 7, "G", 4],
+        ["1/4 comma meantone", 4, "E", 4],
+        ["1/4 comma meantone", -5, "G", 3],
+        ["1/4 comma meantone", 12, "C", 5],
+        ["1/3 comma meantone", 7, "G", 4]
+    ])("in %s a Note block's do/4 moved %i semitones is %s%i", (tuning, shift, note, octave) => {
+        logo.synth.inTemperament = tuning;
+        installProgram([shift]);
+        logo.blockList.find(block => block.name === "solfege").value = "do";
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(notePitchesAtSchedule).toEqual([note]);
+        expect(noteOctavesAtSchedule).toEqual([octave]);
+    });
+
+    test("in 1/4 comma meantone a register change and a transposition both apply", () => {
+        logo.synth.inTemperament = "1/4 comma meantone";
+        turtle.singer.register = 1;
+        installProgram([7]);
+        logo.blockList.find(block => block.name === "solfege").value = "do";
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(notePitchesAtSchedule).toEqual(["G"]);
+        expect(noteOctavesAtSchedule).toEqual([5]);
+    });
+
+    test.each([
+        [9, 2, -24],
+        [1, -1, 12]
+    ])(
+        "in 1/4 comma meantone C%i with register %i moved %i stays put",
+        (octave, register, shift) => {
+            logo.synth.inTemperament = "1/4 comma meantone";
+            turtle.singer.register = register;
+            installProgram([shift]);
+            logo.blockList.find(block => block.name === "solfege").value = "do";
+            logo.blockList[logo.blockList.length - 1].value = octave;
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+            expect(notePitchesAtSchedule).toEqual(["C"]);
+            expect(noteOctavesAtSchedule).toEqual([octave]);
+        }
+    );
+
+    test("a Note block inside a semi-tone transpose of 7 plays G4 for C4 in 1/4 comma meantone", () => {
+        logo.synth.inTemperament = "1/4 comma meantone";
+        const blocks = [
+            makeRealBlock("settransposition", [null, 1, 2, 7], protos.settransposition),
+            makeValueBlock("number", 7),
+            makeRealBlock("newnote", [0, 3, 4, 8], protos.newnote),
+            makeValueBlock("number", 1 / 4),
+            makeRealBlock("pitch", [2, 5, 6, null], protos.pitch),
+            makeValueBlock("solfege", "do"),
+            makeValueBlock("number", 4),
+            makeHidden(0),
+            makeHidden(2)
+        ];
+        logo.blockList = blocks;
+        activity.blocks.blockList = blocks;
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(scheduledForBlk).toBe(2);
+        expect(notePitchesAtSchedule).toEqual(["G"]);
+        expect(noteOctavesAtSchedule).toEqual([4]);
+    });
+
+    test("a semi-tone transpose clamp with disconnected argument reports NOINPUTERRORMSG, defaults to 0 shift, and executes child notes", () => {
+        const newnote = makeRealBlock("newnote", [null, 1, null, 2], protos.newnote);
+        const clamp = makeRealBlock(
+            "settransposition",
+            [0, null, null, 4],
+            protos.settransposition
+        );
+        const hidden = makeHidden(3);
+        const pitch = makeRealBlock("pitch", [3, 6, 7, null], protos.pitch);
+        const sol = makeValueBlock("solfege", "sol");
+        const oct = makeValueBlock("number", 4);
+
+        const blocks = [
+            newnote, // 0
+            makeValueBlock("number", 1 / 4), // 1
+            makeHidden(0), // 2
+            clamp, // 3
+            hidden, // 4
+            pitch, // 5
+            sol, // 6
+            oct // 7
+        ];
+        newnote.connections[2] = 3;
+        clamp.connections[2] = 5;
+
+        logo.blockList = blocks;
+        activity.blocks.blockList = blocks;
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(scheduledForBlk).toBe(0);
+        expect(transpositionWhilePitchResolved).toBe(0);
+        expect(notePitchesAtSchedule).toEqual(["G"]);
+        expect(noteOctavesAtSchedule).toEqual([4]);
+        expect(Singer.processNote).toHaveBeenCalledTimes(1);
+        expect(turtle.singer.transposition).toBe(0);
+        expect(turtle.singer.transpositionValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 3);
     });
 });

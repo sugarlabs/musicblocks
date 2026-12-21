@@ -13,7 +13,7 @@
    global
 
    docById, analyzeProject, runAnalytics, scoreToChartData,
-   getChartOptions
+   getChartOptions, _, announceToScreenReader
  */
 
 /* exported StatsWindow */
@@ -32,6 +32,7 @@ class StatsWindow {
         this.widgetWindow = window.widgetWindows.windowFor(this, "stats", "stats");
         this.widgetWindow.clear();
         this.widgetWindow.show();
+        announceToScreenReader(_("Statistics opened"));
         this.widgetWindow.addButton("reload.svg", 32, _("Refresh")).onclick = () => {
             this.refresh();
         };
@@ -44,6 +45,7 @@ class StatsWindow {
             this._destroyChart();
             this._inFlight = false;
             this.activity.blocks.showBlocks();
+            announceToScreenReader(_("Statistics closed"));
             this.widgetWindow.destroy();
             this.activity.logo.statsWindow = null;
         };
@@ -151,29 +153,30 @@ class StatsWindow {
      * @returns {void}
      */
     doAnalytics() {
-        if (!this.isOpen) {
-            return;
-        }
-        this._destroyChart();
-        this.activity.blocks.activeBlock = null;
-        const myChart = docById("myChart");
-
-        const ctx = myChart.getContext("2d");
-        this.activity.loading = true;
-        document.body.style.cursor = "wait";
-
-        let myRadarChart = null;
-
-        // Releases the busy state entered just above. Both the success path
-        // (once the chart has finished animating) and the failure path must go
-        // through here, or the widget leaves the UI wedged: activity.loading
-        // gates the turtle and context-menu hover handlers, and _inFlight gates
-        // the Refresh button.
         const __releaseBusyState = () => {
             this.activity.loading = false;
             document.body.style.cursor = "default";
             this._inFlight = false;
         };
+
+        if (!this.isOpen) {
+            this._inFlight = false;
+            return;
+        }
+        this._destroyChart();
+        this.activity.blocks.activeBlock = null;
+        const myChart = docById("myChart");
+        const ctx = myChart ? myChart.getContext("2d") : null;
+        if (!myChart || !ctx) {
+            console.error("Statistics canvas or 2D context is unavailable");
+            __releaseBusyState();
+            return;
+        }
+
+        this.activity.loading = true;
+        document.body.style.cursor = "wait";
+
+        let myRadarChart = null;
 
         const __callback = () => {
             if (!this.isOpen || this._chart !== myRadarChart) {
@@ -233,19 +236,24 @@ class StatsWindow {
      * @returns {void}
      */
     displayInfo(stats) {
+        if (!this.isOpen || !this.jsonObject || !stats) {
+            return;
+        }
         const lowestNote = stats["lowestNote"];
         const highestNote = stats["highestNote"];
-        const lowestNoteLabel = lowestNote
-            ? `${lowestNote[0]},${lowestNote[2].toFixed(0)}Hz`
-            : "N/A";
-        const highestNoteLabel = highestNote
-            ? `${highestNote[0]},${highestNote[2].toFixed(0)}Hz`
-            : "N/A";
+        const lowestNoteLabel =
+            lowestNote && Number.isFinite(lowestNote[2])
+                ? `${lowestNote[0]},${lowestNote[2].toFixed(0)}Hz`
+                : "N/A";
+        const highestNoteLabel =
+            highestNote && Number.isFinite(highestNote[2])
+                ? `${highestNote[0]},${highestNote[2].toFixed(0)}Hz`
+                : "N/A";
         const items = [
             ["duples", stats["duples"]],
             ["triplets", stats["triplets"]],
             ["quintuplets", stats["quintuplets"]],
-            ["pitch names", Array.from(stats["pitchNames"]).join(", ")],
+            ["pitch names", stats["pitchNames"] ? Array.from(stats["pitchNames"]).join(", ") : ""],
             ["number of notes", stats["numberOfNotes"]],
             ["lowest note", lowestNoteLabel],
             ["highest note", highestNoteLabel],

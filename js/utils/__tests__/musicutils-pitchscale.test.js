@@ -329,6 +329,7 @@ describe("musicutils-pitchscale", () => {
                 TextEncoder,
                 _: value => value,
                 isUnsafeObjectKey,
+                clampNumber: require("../utils-logic").clampNumber,
                 slicePath,
                 INVALIDPITCH: ["INVALIDPITCH"],
                 DRUMNAMES: [],

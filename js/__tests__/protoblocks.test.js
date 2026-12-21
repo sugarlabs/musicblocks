@@ -50,6 +50,7 @@ global.SVG = jest.fn(() => {
         booleanBlock: jest.fn(() => "<svg></svg>"),
         booleanCompare: jest.fn(() => "<svg></svg>"),
         booleanNot: jest.fn(() => "<svg></svg>"),
+        booleanAndOr: jest.fn(() => "<svg></svg>"),
         basicBlock: jest.fn(() => "<svg></svg>"),
         docks: [...mockSvgDocks],
         getWidth: jest.fn(() => 100),
@@ -981,6 +982,44 @@ describe("BaseBlock.formBlock", () => {
         });
     });
 
+    it("generates the correct shape for a zero-argument boolean output block", () => {
+        const block = form({
+            name: "boolean",
+            flows: { left: true, type: "value" },
+            outType: "booleanout"
+        });
+
+        block.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(60, 0, 0, 4);
+    });
+
+    it("does not add bottom expansion to boolean output blocks with arguments", () => {
+        const notBlock = form({
+            name: "not",
+            flows: { left: true, type: "value" },
+            args: 1,
+            argTypes: ["booleanin"],
+            outType: "booleanout"
+        });
+
+        notBlock.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(55, 0, 0, 0);
+
+        const andBlock = form({
+            name: "and",
+            flows: { left: true, type: "value" },
+            args: 2,
+            argTypes: ["booleanin", "booleanin"],
+            outType: "booleanout"
+        });
+
+        andBlock.generator();
+
+        expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 0, 0, 0);
+    });
+
     describe("two-argument block generators with dual slot expansion", () => {
         it("twoArgBlockGenerator passes expandY and expandY2 to svg.setExpand", () => {
             const block = new ProtoBlock("setxy");
@@ -1028,6 +1067,23 @@ describe("BaseBlock.formBlock", () => {
             block.generator(2, 3);
             expect(lastMockSvgInstance.setExpand).toHaveBeenCalledWith(30, 10, 0, 20);
             expect(lastMockSvgInstance.basicBlock).toHaveBeenCalled();
+        });
+
+        it("LeftBlock generator expands the first slot for a nested arg block", () => {
+            const block = new ProtoBlock.LeftBlock("plus");
+            block.formBlock({ name: "+", args: 2 });
+            block.generator(2, 1);
+            // LeftBlock sets flows.type to null; expandY = 2 -> ey1 = (2 - 1) * 20 / 2 = 10
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 10, 0, 0);
+            expect(lastMockSvgInstance.setClampSlots).not.toHaveBeenCalled();
+        });
+
+        it("LeftBlock generator keeps single-row slots at their default height", () => {
+            const block = new ProtoBlock.LeftBlock("plus");
+            block.formBlock({ name: "+", args: 2 });
+            block.generator(1, 1);
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 0, 0, 0);
+            expect(lastMockSvgInstance.setClampSlots).not.toHaveBeenCalled();
         });
 
         it("BaseBlock formBlock generator configures clamp slots when flow has clamp labels", () => {

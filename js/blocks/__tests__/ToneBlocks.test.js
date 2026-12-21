@@ -128,6 +128,7 @@ const createMockActivity = () => {
             ithTurtle: jest.fn(t => {
                 if (!turtleStore[t]) {
                     turtleStore[t] = {
+                        listeners: {},
                         singer: {
                             inHarmonic: [],
                             partials: [],
@@ -182,6 +183,9 @@ const createMockLogo = (opts = {}) => {
         synth: {
             createSynth: jest.fn()
         },
+        constructListenerName: jest.fn((prefix, blk, turtle) =>
+            Logo.constructListenerName(prefix, blk, turtle)
+        ),
         setDispatchBlock: jest.fn(),
         setTurtleListener: jest.fn(),
         statusFields: [],
@@ -190,6 +194,7 @@ const createMockLogo = (opts = {}) => {
     };
 };
 
+const { Logo } = require("../../logo");
 const { setupToneBlocks } = require("../ToneBlocks");
 
 describe("setupToneBlocks", () => {
@@ -205,6 +210,37 @@ describe("setupToneBlocks", () => {
     });
 
     const getBlock = type => activity.blockInstances[type];
+
+    const attachRealStageListeners = () => {
+        const stageListeners = new Map();
+        logo.turtles = activity.turtles;
+        logo.stage = {
+            addEventListener: jest.fn((name, fn) => {
+                if (!stageListeners.has(name)) {
+                    stageListeners.set(name, new Set());
+                }
+                stageListeners.get(name).add(fn);
+            }),
+            removeEventListener: jest.fn((name, fn) => {
+                const set = stageListeners.get(name);
+                if (set) {
+                    set.delete(fn);
+                    if (set.size === 0) {
+                        stageListeners.delete(name);
+                    }
+                }
+            }),
+            dispatchEvent: name => {
+                const set = stageListeners.get(name);
+                if (!set) return;
+                for (const fn of [...set]) {
+                    fn({});
+                }
+            }
+        };
+        logo.setTurtleListener = Logo.prototype.setTurtleListener.bind(logo);
+        return stageListeners;
+    };
 
     describe("OscillatorBlock", () => {
         it("should create synth if no oscillator exists", () => {
@@ -347,6 +383,83 @@ describe("setupToneBlocks", () => {
             expect(tur.singer.inHarmonic).toEqual([]);
             expect(tur.singer.partials).toEqual([]);
         });
+        it("should assign unique listener names and unwind stack on recursive entry", () => {
+            const harmonic = getBlock("harmonic");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.inHarmonic = [];
+            tur.singer.partials = [];
+
+            const activeListeners = new Map();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+                activeListeners.set(name, fn);
+            });
+
+            harmonic.flow([42], logo, 0, "harmonicBlk");
+            harmonic.flow([43], logo, 0, "harmonicBlk");
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(2);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                1,
+                "harmonic",
+                "harmonicBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                2,
+                "harmonic",
+                "harmonicBlk",
+                0
+            );
+            expect(dispatchedNames).toHaveLength(2);
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(activeListeners.size).toBe(2);
+            expect(tur.singer.inHarmonic).toEqual(["harmonicBlk", "harmonicBlk"]);
+            expect(tur.singer.partials).toHaveLength(2);
+
+            const innerName = dispatchedNames[1];
+            activeListeners.get(innerName)({});
+            activeListeners.delete(innerName);
+            expect(tur.singer.inHarmonic).toEqual(["harmonicBlk"]);
+            expect(tur.singer.partials).toHaveLength(1);
+
+            const outerName = dispatchedNames[0];
+            expect(activeListeners.has(outerName)).toBe(true);
+            activeListeners.get(outerName)({});
+            activeListeners.delete(outerName);
+            expect(tur.singer.inHarmonic).toEqual([]);
+            expect(tur.singer.partials).toEqual([]);
+        });
+        it("should unregister stage and turtle listeners after repeated loop iterations", () => {
+            const harmonic = getBlock("harmonic");
+            const tur = activity.turtles.ithTurtle(0);
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+
+            for (let i = 0; i < 5; i++) {
+                harmonic.flow([42], logo, 0, "harmonicBlk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(tur.listeners)).toHaveLength(1);
+
+                const name = dispatchedNames[i];
+                logo.stage.dispatchEvent(name);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(tur.listeners)).toHaveLength(0);
+                expect(tur.singer.inHarmonic).toEqual([]);
+                expect(tur.singer.partials).toEqual([]);
+            }
+
+            expect(new Set(dispatchedNames).size).toBe(5);
+        });
     });
 
     describe("Harmonic2Block", () => {
@@ -406,6 +519,22 @@ describe("setupToneBlocks", () => {
             ).toEqual(0.7);
             expect(ret).toEqual([99, 1]);
         });
+
+        it("should not update timbre tremolo state when effect is rejected", () => {
+            const tremolo = getBlock("tremolo");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doTremolo.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = tremolo.flow([0, 50, 99], logo, turtle, "tremoloBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].tremoloActive
+            ).toBeUndefined();
+            expect(logo.timbre.tremoloEffect).toEqual([]);
+            expect(logo.timbre.tremoloParams).toEqual([]);
+            expect(ret).toEqual([99, 1]);
+        });
     });
 
     describe("PhaserBlock", () => {
@@ -433,6 +562,22 @@ describe("setupToneBlocks", () => {
             expect(logo.timbre.phaserParams).toContain(0.5);
             expect(logo.timbre.phaserParams).toContain(3);
             expect(logo.timbre.phaserParams).toContain(392);
+            expect(ret).toEqual([88, 1]);
+        });
+
+        it("should not update timbre phaser state when effect is rejected", () => {
+            const phaser = getBlock("phaser");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doPhaser.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = phaser.flow([0, 3, 392, 88], logo, turtle, "phaserBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].phaserActive
+            ).toBeUndefined();
+            expect(logo.timbre.phaserEffect).toEqual([]);
+            expect(logo.timbre.phaserParams).toEqual([]);
             expect(ret).toEqual([88, 1]);
         });
     });
@@ -465,6 +610,22 @@ describe("setupToneBlocks", () => {
             expect(
                 global.instrumentsEffects[turtle][logo.timbre.instrumentName].chorusDepth
             ).toEqual(0.7);
+            expect(ret).toEqual([77, 1]);
+        });
+
+        it("should not update timbre chorus state when effect is rejected", () => {
+            const chorus = getBlock("chorus");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doChorus.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = chorus.flow([0, 3.5, 70, 77], logo, turtle, "chorusBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].chorusActive
+            ).toBeUndefined();
+            expect(logo.timbre.chorusEffect).toEqual([]);
+            expect(logo.timbre.chorusParams).toEqual([]);
             expect(ret).toEqual([77, 1]);
         });
     });
@@ -536,6 +697,82 @@ describe("setupToneBlocks", () => {
             const voiceVal = Object.values(VOICENAMES)[0][1];
             setVoice.flow([voiceVal, 44], logo, 0, "setVoiceBlk3");
             expect(tur.singer.voices).toContain(voiceVal);
+        });
+        it("should assign unique listener names and unwind voices on nested and recursive clamps", () => {
+            const setVoice = getBlock("setvoice");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.voices = ["defaultVoice"];
+
+            const activeListeners = new Map();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+                activeListeners.set(name, fn);
+            });
+
+            setVoice.flow(["violin", 44], logo, 0, "outerBlk");
+            setVoice.flow(["piano", 45], logo, 0, "innerBlk");
+            setVoice.flow(["piano", 46], logo, 0, "innerBlk");
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(3);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                1,
+                "setvoice",
+                "outerBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                2,
+                "setvoice",
+                "innerBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                3,
+                "setvoice",
+                "innerBlk",
+                0
+            );
+            expect(new Set(dispatchedNames).size).toBe(3);
+            expect(activeListeners.size).toBe(3);
+            expect(tur.singer.voices).toEqual(["defaultVoice", "violin", "piano", "piano"]);
+
+            for (let i = dispatchedNames.length - 1; i >= 0; i--) {
+                const name = dispatchedNames[i];
+                expect(activeListeners.has(name)).toBe(true);
+                activeListeners.get(name)({});
+                activeListeners.delete(name);
+            }
+            expect(tur.singer.voices).toEqual(["defaultVoice"]);
+        });
+        it("should unregister stage and turtle listeners after repeated loop iterations", () => {
+            const setVoice = getBlock("setvoice");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.voices = ["defaultVoice"];
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+
+            for (let i = 0; i < 5; i++) {
+                setVoice.flow(["violin", 44], logo, 0, "setVoiceBlk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(tur.listeners)).toHaveLength(1);
+
+                const name = dispatchedNames[i];
+                logo.stage.dispatchEvent(name);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(tur.listeners)).toHaveLength(0);
+                expect(tur.singer.voices).toEqual(["defaultVoice"]);
+            }
+
+            expect(new Set(dispatchedNames).size).toBe(5);
         });
     });
 

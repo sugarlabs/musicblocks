@@ -18,6 +18,19 @@
 
 const PhraseMakerAudio = {
     /**
+     * Highlights a bottom note-value or tuplet cell during playback.
+     * @param {Object} pm - The PhraseMaker instance.
+     * @param {HTMLElement|undefined} cell - Cell to mark with selectorBackground.
+     */
+    _highlightBottomCell(pm, cell) {
+        if (!cell) return;
+        cell.style.backgroundColor = pm.platformColor.selectorBackground;
+        if (cell.classList) {
+            cell.classList.add("pm-note-playing");
+        }
+    },
+
+    /**
      * Retrieves or initializes the ManagedTimer instance for PhraseMaker.
      * @param {Object} pm - The PhraseMaker instance.
      * @returns {Object|null} The timer manager instance.
@@ -144,7 +157,7 @@ const PhraseMakerAudio = {
 
             // Highlight first note.
             const cell = row.cells[pm._colIndex];
-            cell.style.backgroundColor = pm.platformColor.selectorBackground;
+            this._highlightBottomCell(pm, cell);
 
             let tupletCell;
             // If we are in a tuplet, we don't update the column until
@@ -153,7 +166,7 @@ const PhraseMakerAudio = {
                 pm._spanCounter = 1;
                 row = pm._tupletNoteValueRow;
                 tupletCell = row.cells[pm._colIndex];
-                tupletCell.style.backgroundColor = pm.platformColor.selectorBackground;
+                this._highlightBottomCell(pm, tupletCell);
             } else {
                 pm._spanCounter = 0;
                 pm._colIndex += 1;
@@ -314,6 +327,12 @@ const PhraseMakerAudio = {
             "B♯",
             "B♯"
         ];
+        // 31 EDO and meantone have double sharps and flats: a half-tone name and one more sign.
+        const halftone = label => {
+            const extra = /(♯♯|♭♭)$/.test(label) ? label.slice(-1) : "";
+            const i = MATRIXHALFTONES.indexOf(extra ? label.slice(0, -1) : label);
+            return i === -1 ? null : MATRIXHALFTONES2[i] + extra;
+        };
         const notes = [];
         let row, cell, note;
         for (let i = 0; i < pm._colBlocks.length; i++) {
@@ -333,15 +352,9 @@ const PhraseMakerAudio = {
                         ) {
                             // push "action: value"
                             note.push(pm.rowLabels[j] + ": " + pm.rowArgs[j]);
-                        } else if (
-                            // if pitch represented by halftone
-                            MATRIXHALFTONES.indexOf(pm.rowLabels[j]) !== -1
-                        ) {
-                            // push "halftone" + "notevalue"
-                            note.push(
-                                MATRIXHALFTONES2[MATRIXHALFTONES.indexOf(pm.rowLabels[j])] +
-                                    pm.rowArgs[j]
-                            );
+                        } else if (halftone(pm.rowLabels[j]) !== null) {
+                            // push "halftone" + "octave"
+                            note.push(halftone(pm.rowLabels[j]) + pm.rowArgs[j]);
                         } else {
                             if (
                                 pm._deps.isCustomTemperament(pm.activity.logo.synth.inTemperament)
@@ -452,11 +465,11 @@ const PhraseMakerAudio = {
                 cell = row.cells[pm._colIndex];
 
                 if (cell !== undefined) {
-                    cell.style.backgroundColor = pm.platformColor.selectorBackground;
+                    this._highlightBottomCell(pm, cell);
                     if (cell.colSpan > 1) {
                         row = pm._tupletNoteValueRow;
                         tupletCell = row.cells[pm._notesCounter];
-                        tupletCell.style.backgroundColor = pm.platformColor.selectorBackground;
+                        this._highlightBottomCell(pm, tupletCell);
                     }
                 }
 

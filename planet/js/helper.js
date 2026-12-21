@@ -18,13 +18,13 @@
 /*
    global
 
-   _, $
+   _, $, escapeHTML
 */
 /*
    exported
 
    debounce, getCookie, setCookie, hideOnClickOutside,
-   updateCheckboxes
+   updateCheckboxes, createCardFragment
 */
 
 function debounce(func, wait, immediate) {
@@ -69,11 +69,6 @@ function setCookie(cname, cvalue, exdays) {
     const isSecure = location.protocol === "https:";
     const flags = isSecure ? ";Secure;SameSite=Strict" : ";SameSite=Strict";
     document.cookie = `${cname}=${cvalue};${expires};path=/${flags}`;
-}
-
-function toggleSearch(on) {
-    const displayValue = on ? "block" : "none";
-    document.getElementById("searchcontainer").style.display = displayValue;
 }
 
 function toggleText(id, a, b) {
@@ -167,29 +162,217 @@ function bindSearchClearButton(inputId, clearId) {
     });
 }
 
-$(document).ready(() => {
-    $("#publisher").modal();
-    $("#deleter").modal();
-    $("#projectviewer").modal();
+/**
+ * Renders a card HTML template into a DocumentFragment with `{ID}` placeholders
+ * HTML-escaped so untrusted project IDs cannot break out of attributes or inject markup.
+ *
+ * @param {string} template - Card HTML template containing `{ID}` placeholders.
+ * @param {string|number} id - Project identifier.
+ * @returns {DocumentFragment}
+ */
+function createCardFragment(template, id) {
+    const escape =
+        typeof escapeHTML === "function"
+            ? escapeHTML
+            : require("../../js/utils/utils-logic").escapeHTML;
+    const safeId = escape(id);
+    const html = template.replace(/\{ID\}/g, () => safeId);
+    return document.createRange().createContextualFragment(html);
+}
 
-    bindSearchClearButton("global-search", "search-close");
-    bindSearchClearButton("global-search-2", "search-close-2");
+function setupBackToTopButton() {
+    const backToTopBtn = document.getElementById("backToTopBtn");
 
-    document.getElementById("local-tab").addEventListener("click", evt => {
-        toggleSearch(false);
+    if (!backToTopBtn) return;
+
+    const scrollThreshold = 250;
+    const scrollStopDelay = 200;
+    let scrollStopTimer = null;
+
+    const hideButton = () => {
+        backToTopBtn.classList.remove("is-visible");
+    };
+
+    const handleScroll = () => {
+        clearTimeout(scrollStopTimer);
+        hideButton();
+
+        if (window.scrollY <= scrollThreshold) return;
+
+        scrollStopTimer = setTimeout(() => {
+            if (window.scrollY > scrollThreshold) {
+                backToTopBtn.classList.add("is-visible");
+            }
+        }, scrollStopDelay);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+}
+
+if (typeof $ === "function") {
+    $(document).ready(() => {
+        $("#publisher").modal();
+        $("#deleter").modal();
+        $("#unpublisher").modal();
+        $("#projectviewer").modal();
+
+        setupBackToTopButton();
+
+        bindSearchClearButton("global-search", "search-close");
+        bindSearchClearButton("global-search-2", "search-close-2");
+
+        document.getElementById("view-more-chips").addEventListener("click", evt => {
+            const showAll = _("Show all tags") + " ▼";
+            const showLess = _("Show fewer tags") + " ▲";
+            toggleExpandable("morechips", "flexchips");
+            toggleText("view-more-chips", showAll, showLess);
+        });
+
+        const navbar = document.querySelector("nav");
+        const searchSlot = document.getElementById("planet-search-slot");
+        const localSection = document.getElementById("local");
+        const globalSection = document.getElementById("global");
+
+        const searchStates = [localSection, globalSection]
+            .filter(Boolean)
+            .map(section => {
+                const titleRow = section.querySelector(".projects-title-row");
+                const search = section.querySelector(".project-search-preview");
+
+                return titleRow && search
+                    ? {
+                          section,
+                          titleRow,
+                          search,
+                          isComposing: false
+                      }
+                    : null;
+            })
+            .filter(Boolean);
+
+        const moveSearch = (search, destination, docked) => {
+            if (typeof search.getAnimations === "function") {
+                search.getAnimations().forEach(animation => animation.cancel());
+            }
+            const focusedElement = search.contains(document.activeElement)
+                ? document.activeElement
+                : null;
+
+            const first = search.getBoundingClientRect();
+
+            search.classList.toggle("project-search-docked", docked);
+            destination.appendChild(search);
+
+            if (focusedElement && typeof focusedElement.focus === "function") {
+                focusedElement.focus({ preventScroll: true });
+            }
+
+            const last = search.getBoundingClientRect();
+
+            const deltaX = first.left - last.left;
+            const deltaY = first.top - last.top;
+
+            const prefersReducedMotion =
+                typeof window.matchMedia === "function" &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+            if (
+                !prefersReducedMotion &&
+                typeof search.animate === "function" &&
+                (deltaX !== 0 || deltaY !== 0)
+            ) {
+                search.animate(
+                    [
+                        {
+                            transform: `translate(${deltaX}px, ${deltaY}px)`
+                        },
+                        {
+                            transform: "translate(0, 0)"
+                        }
+                    ],
+                    {
+                        duration: 420,
+                        easing: "cubic-bezier(0.22, 1, 0.36, 1)"
+                    }
+                );
+            }
+        };
+
+        const restoreSearch = state => {
+            if (!searchSlot || state.search.parentElement !== searchSlot) return;
+
+            moveSearch(state.search, state.titleRow, false);
+        };
+
+        const updateSearchDocking = () => {
+            if (!navbar || !searchSlot || searchStates.length === 0) return;
+            if (searchStates.some(state => state.isComposing)) return;
+
+            const activeState = searchStates.find(
+                state => getComputedStyle(state.section).display !== "none"
+            );
+
+            if (!activeState) return;
+
+            searchStates.forEach(state => {
+                if (state !== activeState) restoreSearch(state);
+            });
+
+            const navbarBottom = navbar.getBoundingClientRect().bottom;
+            const titleTop = activeState.titleRow.getBoundingClientRect().top;
+            const shouldDock = titleTop <= navbarBottom;
+            const isDocked = activeState.search.parentElement === searchSlot;
+
+            if (shouldDock && !isDocked) {
+                moveSearch(activeState.search, searchSlot, true);
+            } else if (!shouldDock && isDocked) {
+                restoreSearch(activeState);
+            }
+        };
+
+        let searchDockScheduled = false;
+
+        const scheduleSearchDocking = () => {
+            if (searchDockScheduled) return;
+
+            searchDockScheduled = true;
+
+            requestAnimationFrame(() => {
+                searchDockScheduled = false;
+                updateSearchDocking();
+            });
+        };
+
+        searchStates.forEach(state => {
+            const input = state.search.querySelector("input");
+
+            if (!input) return;
+
+            input.addEventListener("compositionstart", () => {
+                state.isComposing = true;
+            });
+
+            input.addEventListener("compositionend", () => {
+                state.isComposing = false;
+                scheduleSearchDocking();
+            });
+        });
+
+        window.addEventListener("scroll", scheduleSearchDocking, { passive: true });
+        window.addEventListener("resize", scheduleSearchDocking, { passive: true });
+
+        const scheduleAfterTabChange = () => {
+            requestAnimationFrame(scheduleSearchDocking);
+        };
+
+        document.getElementById("local-tab")?.addEventListener("click", scheduleAfterTabChange);
+
+        document.getElementById("global-tab")?.addEventListener("click", scheduleAfterTabChange);
+
+        scheduleSearchDocking();
     });
-
-    document.getElementById("global-tab").addEventListener("click", evt => {
-        toggleSearch(true);
-    });
-
-    document.getElementById("view-more-chips").addEventListener("click", evt => {
-        const showAll = _("Show all tags") + " ▼";
-        const showLess = _("Show fewer tags") + " ▲";
-        toggleExpandable("morechips", "flexchips");
-        toggleText("view-more-chips", showAll, showLess);
-    });
-});
+}
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
@@ -199,6 +382,8 @@ if (typeof module !== "undefined" && module.exports) {
         toggleText,
         toggleExpandable,
         hideOnClickOutside,
-        updateCheckboxes
+        updateCheckboxes,
+        setupBackToTopButton,
+        createCardFragment
     };
 }

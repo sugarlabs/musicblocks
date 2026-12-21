@@ -596,7 +596,8 @@ class RhythmRulerEditing {
             const noteValues = this.Rulers[this._rulerSelected][0];
 
             const noteValue = noteValues[newCellIndex];
-            if (inputNum * noteValue > 256) {
+            const effectiveNoteValue = addToUndoList ? Math.abs(noteValue) : noteValue;
+            if (inputNum * effectiveNoteValue > 256) {
                 this.activity.errorMsg(_("Maximum value of 256 has been exceeded."));
                 return;
             } else {
@@ -694,6 +695,15 @@ class RhythmRulerEditing {
                 return;
             }
 
+            // A tie only joins cells of the same ruler.
+            const pressedRuler = this._mouseDownCell.parentNode;
+            if (pressedRuler !== this._mouseUpCell.parentNode) {
+                // Redraw the pressed ruler to clear any long press highlight.
+                this._rulerSelected = pressedRuler.getAttribute("data-row");
+                this._calculateZebraStripes(this._rulerSelected);
+                return;
+            }
+
             if (downCellIndex > upCellIndex) {
                 let tmp = downCellIndex;
                 downCellIndex = upCellIndex;
@@ -769,6 +779,8 @@ class RhythmRulerEditing {
         this._playingOne = false;
         this._rulerPlaying = -1;
         this._startingTime = null;
+        this._setButtonIcon(this._playAllCell, "play-button.svg", _("Play all"));
+        this._setPlayAllAccessibleName(_("Play all"));
 
         if (this._undoList.length === 0) {
             return;
@@ -888,6 +900,8 @@ class RhythmRulerEditing {
         }
 
         divisionHistory.pop();
+        // The stripe colors depend on the selected ruler.
+        this._rulerSelected = lastRuler;
         this._calculateZebraStripes(lastRuler);
         this._refreshCircularView();
         this.saveDissectHistory();
@@ -917,6 +931,7 @@ class RhythmRulerEditing {
         this._rulerPlaying = -1;
         this._startingTime = null;
         this._setButtonIcon(this._playAllCell, "play-button.svg", _("Play all"));
+        this._setPlayAllAccessibleName(_("Play all"));
         for (let r = 0; r < this.Rulers.length; r++) {
             this._rulerSelected = r;
             while (this.Rulers[r][1].length > 0) {

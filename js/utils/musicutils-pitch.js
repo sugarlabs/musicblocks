@@ -56,7 +56,7 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getCurrentEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
+    var { getCurrentEDO, normalizeEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
         MusicUtilsTemperament;
     var UtilsLogic =
         (typeof window !== "undefined" && window.UtilsLogic) ||
@@ -107,34 +107,57 @@ var noteToObj = note => {
  * @returns {Array} An array containing the note, octave, and cents.
  */
 var frequencyToPitch = (hz, temperament) => {
-    const currentEDO = getCurrentEDO(temperament);
+    if (typeof hz !== "number" || !Number.isFinite(hz) || hz < A0) {
+        return ["A", 0, 0];
+    }
+    if (hz > C10) {
+        return ["C", 10, 0];
+    }
+
+    const currentEDO = normalizeEDO(getCurrentEDO(temperament));
     const t = getTemperament(temperament);
     if (t && !t.isEDO && t.noteLabels && t.ratios) {
         const aIdx = t.noteLabels.indexOf("A");
-        const baseRefFreq = A0 / t.ratios[aIdx];
-        const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / Math.log(2));
+        if (aIdx >= 0 && Number.isFinite(t.ratios[aIdx]) && t.ratios[aIdx] > 0) {
+            const baseRefFreq = A0 / t.ratios[aIdx];
+            const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / Math.log(2));
 
-        let bestNote = t.noteLabels[0];
-        let bestOctave = 0;
-        let bestCents = Infinity;
+            let bestNote;
+            let bestOctave;
+            let bestCents = Infinity;
 
-        for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
-            for (let i = 0; i < t.noteLabels.length; i++) {
-                const freq = baseRefFreq * t.ratios[i] * Math.pow(2, o);
-                const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
-                if (Math.abs(centsDiff) < Math.abs(bestCents)) {
-                    bestCents = centsDiff;
-                    bestNote = t.noteLabels[i];
-                    bestOctave = o;
+            // Even a finite reference ratio can overflow the octave calculation.
+            if (Number.isFinite(baseRefFreq) && Number.isFinite(approxOctave)) {
+                for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
+                    for (let i = 0; i < t.noteLabels.length; i++) {
+                        const ratio = t.ratios[i];
+                        if (!Number.isFinite(ratio) || ratio <= 0) continue;
+                        const freq = baseRefFreq * ratio * Math.pow(2, o);
+                        if (!Number.isFinite(freq) || freq <= 0) continue;
+                        const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
+                        if (Math.abs(centsDiff) < Math.abs(bestCents)) {
+                            bestCents = centsDiff;
+                            bestNote = t.noteLabels[i];
+                            bestOctave = o;
+                        }
+                    }
                 }
             }
-        }
 
-        if (Math.abs(bestCents) < 0.5) {
-            bestCents = 0;
-        }
+            if (Number.isFinite(bestCents)) {
+                if (Math.abs(bestCents) < 0.5) {
+                    bestCents = 0;
+                }
 
-        return [bestNote, bestOctave, Math.round(bestCents * 10) / 10];
+                // Just intonation and Pythagorean label their sharps "C#". Spell them "C♯", as the
+                // equal-temperament path does, so Lilypond export doesn't write "c#'".
+                bestNote = bestNote
+                    .replace(/^([A-G])#/, "$1" + SHARP)
+                    .replace(/^([A-G])b/, "$1" + FLAT);
+
+                return [bestNote, bestOctave, Math.round(bestCents * 10) / 10];
+            }
+        }
     }
 
     // 1200 cents = one octave (constant for all temperaments)
@@ -142,13 +165,6 @@ var frequencyToPitch = (hz, temperament) => {
 
     // Calculate the pitch and octave based on frequency, rounding to
     // the nearest cent.
-
-    if (hz < A0) {
-        return ["A", 0, 0];
-    } else if (hz > C10) {
-        return ["C", 10, 0];
-    }
-
     const steps = currentEDO * (Math.log(hz / A0) / Math.log(2));
     const roundedSteps = Math.round(steps);
     let cents = (steps - roundedSteps) * centsPerStep;
@@ -165,7 +181,11 @@ var frequencyToPitch = (hz, temperament) => {
 
     if (currentEDO !== 12) {
         const names = generateNoteNames(currentEDO);
-        const aIndex = names.indexOf("A");
+        let aIndex = names.indexOf("A");
+        if (aIndex === -1) {
+            // Below 5-EDO the name table has no A; place it as pitchToNumber does.
+            aIndex = Math.round((9 / 12) * currentEDO);
+        }
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
         const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);
@@ -227,7 +247,7 @@ var getNumber = (notename, octave, temperament, edo) => {
     }
     let num;
     if (octave < 0) {
-        num = 0;
+        num = -currentEDO;
     } else if (octave > 10) {
         num = 9 * currentEDO;
     } else {
@@ -238,16 +258,12 @@ var getNumber = (notename, octave, temperament, edo) => {
     const letter = notename.substring(0, 1).toUpperCase();
     if (letter in NOTESTEP) {
         num += Math.round((NOTESTEP[letter] / 12) * currentEDO);
-        if (notename.length >= 1) {
+        if (notename.length > 1) {
             const delta = notename.substring(1);
-            if (delta === "bb" || delta === DOUBLEFLAT) {
-                num -= 2;
-            } else if (delta === "##" || delta === "x" || delta === "*" || delta === DOUBLESHARP) {
-                num += 2;
-            } else if (delta === "b" || delta === FLAT) {
-                num -= 1;
-            } else if (delta === "#" || delta === SHARP) {
-                num += 1;
+            if (/^[#b♯♭𝄪𝄫x*♮]+$/u.test(delta)) {
+                for (const char of delta) {
+                    num += char === "*" ? 2 : ACCIDENTAL_SEMITONE_MAP[char] || 0;
+                }
             }
         }
     }

@@ -13,7 +13,7 @@
 /*
    global
 
-   _, docById, instruments, platformColor, resolveBackendURL
+   _, docById, instruments, platformColor, resolveBackendURL, announceToScreenReader
 */
 /*
     Globals location
@@ -38,6 +38,23 @@
  */
 
 const SamplerUI = {
+    _formatRecordedSampleName(url) {
+        if (
+            typeof SamplerBlocks !== "undefined" &&
+            typeof SamplerBlocks.formatRecordedSampleName === "function"
+        ) {
+            return SamplerBlocks.formatRecordedSampleName(url);
+        }
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
@@ -61,9 +78,18 @@ const SamplerUI = {
             this.running = true;
             this.originalSampleName = "";
             this.isMoving = false;
+            this.is_recording = false;
+            this.is_recording_starting = false;
+            this._isRecordedSample = false;
+            this._sampleSelectionRevision = 0;
             this.drawVisualIDs = {};
 
+            this.isRecordingStarting = () => {
+                return Boolean(this.is_recording_starting);
+            };
+
             const widgetWindow = window.widgetWindows.windowFor(this, "sampler", "sampler");
+            announceToScreenReader(_("Sampler opened"));
             const that = this;
 
             // For the widget buttons
@@ -114,10 +140,12 @@ const SamplerUI = {
                 if (this.drawVisualIDs) {
                     for (const id of Object.keys(this.drawVisualIDs)) {
                         cancelAnimationFrame(this.drawVisualIDs[id]);
+                        this.drawVisualIDs[id] = null;
                     }
                 }
 
                 this.running = false;
+                this._drawLoop = null;
 
                 // Stop current audio
                 if (this.audioPreview) {
@@ -126,12 +154,30 @@ const SamplerUI = {
                     this.audioPreview = null;
                 }
 
-                if (this.is_recording) {
+                if (
+                    this.is_recording ||
+                    this.is_recording_starting ||
+                    (this.activity &&
+                        this.activity.logo &&
+                        this.activity.logo.synth &&
+                        typeof this.activity.logo.synth.isRecordingStarting === "function" &&
+                        this.activity.logo.synth.isRecordingStarting())
+                ) {
+                    this._recordingStartToken = (this._recordingStartToken || 0) + 1;
                     this.activity.logo.synth.stopRecording();
                     this.is_recording = false;
                 }
+                this._recordingStartToken = (this._recordingStartToken || 0) + 1;
+                this.is_recording_starting = false;
+                if (this._recordBtn) {
+                    const img = this._recordBtn.getElementsByTagName("img")[0];
+                    if (img) {
+                        img.src = "header-icons/mic.svg";
+                    }
+                }
 
                 if (tunerOn) {
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -200,12 +246,15 @@ const SamplerUI = {
                     this._dropZone = null;
                 }
 
+                announceToScreenReader(_("Sampler closed"));
                 widgetWindow.destroy();
             };
 
             let tunerOn = false;
+            let tunerAttempt = 0;
 
             const stopTuner = () => {
+                tunerAttempt++;
                 if (tunerOn) {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();
@@ -274,7 +323,7 @@ const SamplerUI = {
             // Create the frequency display
             this.frequencyDisplay = document.createElement("div");
             this.frequencyDisplay.style.fontSize = "smaller";
-            this.frequencyDisplay.style.textAlign = "center";
+            this.frequencyDisplay.classList.add("mb-text-center");
             this.frequencyDisplay.style.color = platformColor.textColor;
             this.frequencyDisplay.textContent = "261 Hz";
             this.pitchBtnContainer.appendChild(this.frequencyDisplay);
@@ -320,10 +369,21 @@ const SamplerUI = {
                 if (aiSampleEndpoint.startsWith("http://")) {
                     console.warn("AI sample endpoint is using HTTP instead of HTTPS.");
                 }
-                if (this.is_recording) {
+                if (this.is_recording || this.is_recording_starting) {
+                    this._recordingStartToken = (this._recordingStartToken || 0) + 1;
                     this.activity.logo.synth.stopRecording();
                     this.is_recording = false;
-                    this._recordBtn.getElementsByTagName("img")[0].src = "header-icons/mic.svg";
+                    this.is_recording_starting = false;
+                    if (this._recordBtn) {
+                        const img = this._recordBtn.getElementsByTagName("img")[0];
+                        if (img) {
+                            img.src = "header-icons/mic.svg";
+                        }
+                    }
+                    if (this.drawVisualIDs && this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
                 }
                 if (this.audioPreview) {
                     this.audioPreview.pause();
@@ -522,24 +582,106 @@ const SamplerUI = {
 
             this._recordBtn.onclick = async () => {
                 stopTuner();
-                if (!this.is_recording) {
+                if (!this.is_recording && !this.is_recording_starting) {
+                    this._recordingStartToken = (this._recordingStartToken || 0) + 1;
+                    const currentToken = this._recordingStartToken;
+                    this.is_recording_starting = true;
                     try {
                         await this.activity.logo.synth.startRecording();
+                        if (!this.running || this._recordingStartToken !== currentToken) {
+                            return;
+                        }
                         this.is_recording = true;
-                        this._recordBtn.getElementsByTagName("img")[0].src =
-                            "header-icons/record.svg";
+                        if (this._recordBtn) {
+                            const img = this._recordBtn.getElementsByTagName("img")[0];
+                            if (img) {
+                                img.src = "header-icons/record.svg";
+                            }
+                        }
                         this.displayRecordingStartMessage();
                         this.activity.logo.synth.LiveWaveForm();
+                        if (
+                            (this.drawVisualIDs[0] === null ||
+                                this.drawVisualIDs[0] === undefined) &&
+                            typeof this._drawLoop === "function"
+                        ) {
+                            this._drawLoop();
+                        }
                     } catch (err) {
+                        if (this._recordingStartToken !== currentToken) {
+                            return;
+                        }
+                        if (err && err.name === "AbortError") {
+                            return;
+                        }
                         console.error(err);
                         this.activity.errorMsg(_("Microphone access denied."));
+                    } finally {
+                        if (this._recordingStartToken === currentToken) {
+                            this.is_recording_starting = false;
+                            if (!this.is_recording && this._recordBtn) {
+                                const img = this._recordBtn.getElementsByTagName("img")[0];
+                                if (img) {
+                                    img.src = "header-icons/mic.svg";
+                                }
+                            }
+                        }
                     }
-                } else {
-                    this.recordingURL = await this.activity.logo.synth.stopRecording();
+                } else if (this.is_recording) {
+                    const selectionRevision = this._sampleSelectionRevision || 0;
+                    const stopToken = this._recordingStartToken || 0;
+                    // A pending file read must not overwrite the recording being selected.
+                    this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
                     this.is_recording = false;
-                    this._recordBtn.getElementsByTagName("img")[0].src = "header-icons/mic.svg";
-                    this.displayRecordingStopMessage();
-                    this._playbackBtn.classList.remove("disabled");
+                    if (this._recordBtn) {
+                        const img = this._recordBtn.getElementsByTagName("img")[0];
+                        if (img) {
+                            img.src = "header-icons/mic.svg";
+                        }
+                    }
+                    if (this.drawVisualIDs && this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
+                    try {
+                        const url = await this.activity.logo.synth.stopRecording();
+                        const recordedURL =
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo.synth &&
+                                this.activity.logo.synth.audioDataURL) ||
+                            url;
+                        if (recordedURL) {
+                            this.recordingURL = recordedURL;
+                            if (
+                                this.running &&
+                                (this._recordingStartToken || 0) === stopToken &&
+                                (this._sampleSelectionRevision || 0) === selectionRevision
+                            ) {
+                                this.sampleData = recordedURL;
+                                this.sampleName = SamplerUI._formatRecordedSampleName(recordedURL);
+                                this._isRecordedSample = true;
+                            }
+                            if (this._playbackBtn && this._playbackBtn.classList) {
+                                this._playbackBtn.classList.remove("disabled");
+                            }
+                        }
+                        if (this.running && (this._recordingStartToken || 0) === stopToken) {
+                            this.displayRecordingStopMessage();
+                        }
+                    } catch (err) {
+                        console.error(err);
+                    }
+                } else if (this.is_recording_starting) {
+                    this._recordingStartToken = (this._recordingStartToken || 0) + 1;
+                    this.is_recording_starting = false;
+                    this.activity.logo.synth.stopRecording();
+                    if (this._recordBtn) {
+                        const img = this._recordBtn.getElementsByTagName("img")[0];
+                        if (img) {
+                            img.src = "header-icons/mic.svg";
+                        }
+                    }
                 }
             };
 
@@ -547,25 +689,45 @@ const SamplerUI = {
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
-                    this.sampleData = this.recordingURL;
-                    this.sampleName = `Recorded Audio ${this.recordingURL}`;
-                    this._addSample();
+                    const synth = this.activity && this.activity.logo && this.activity.logo.synth;
+                    const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                    if (recordedURL) {
+                        this.recordingURL = recordedURL;
+                    }
+                    if (this.recordingURL) {
+                        this.sampleData = this.recordingURL;
+                        this.sampleName = SamplerUI._formatRecordedSampleName(this.recordingURL);
+                        this._isRecordedSample = true;
+                        // Selecting a recording invalidates any file read still in flight.
+                        this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
+                        this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
+                        this._addSample();
+                    }
                     if (img) {
                         img.src = "header-icons/stop-button.svg";
+                        img.title = _("Stop");
+                        img.alt = _("Stop");
                     }
+                    this._playbackBtn.setAttribute("aria-label", _("Stop"));
+                    this.playback = true;
                     this.activity.logo.synth.playRecording(() => {
                         this.playback = false;
                         if (img) {
                             img.src = "header-icons/playback.svg";
+                            img.title = _("Playback");
+                            img.alt = _("Playback");
                         }
+                        this._playbackBtn.setAttribute("aria-label", _("Playback"));
                     });
-                    this.playback = true;
                 } else {
                     this.activity.logo.synth.stopPlayBackRecording();
                     this.playback = false;
                     if (img) {
                         img.src = "header-icons/playback.svg";
+                        img.title = _("Playback");
+                        img.alt = _("Playback");
                     }
+                    this._playbackBtn.setAttribute("aria-label", _("Playback"));
                 }
             };
 
@@ -586,6 +748,7 @@ const SamplerUI = {
 
                 if (!tunerOn) {
                     tunerOn = true;
+                    const attempt = ++tunerAttempt;
 
                     const samplerCanvas = docByClass("samplerCanvas")[0];
                     if (samplerCanvas) {
@@ -658,10 +821,37 @@ const SamplerUI = {
 
                     this.widgetWindow.getWidgetBody().appendChild(tunerContainer);
 
-                    await this.tuner.startTuner(this.pitchName);
-                    activity.textMsg(_("Tuner started."), 3000);
+                    try {
+                        await this.tuner.startTuner(this.pitchName);
+                        if (attempt === tunerAttempt) {
+                            activity.textMsg(_("Tuner started."), 3000);
+                        }
+                    } catch (err) {
+                        // A new start attempt has begun, so don't change the current tuner state.
+                        if (attempt !== tunerAttempt) {
+                            return;
+                        }
+                        // If the microphone is not available, close the tuner so it can start fresh next time.
+                        if (err && err.name === "NotAllowedError") {
+                            activity.errorMsg(_("Microphone access denied."));
+                        } else {
+                            activity.errorMsg(
+                                _("Microphone access failed: %s").replace(
+                                    /%s/g,
+                                    (err && err.message) || ""
+                                )
+                            );
+                        }
+                        tunerOn = false;
+                        tunerContainer.remove();
+                        this.tunerSegments = [];
+                        if (samplerCanvas) {
+                            samplerCanvas.style.display = "block";
+                        }
+                    }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -695,6 +885,7 @@ const SamplerUI = {
                 const tunerContainer = docById("tunerContainer");
                 if (tunerContainer) {
                     tunerContainer.remove();
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -714,7 +905,7 @@ const SamplerUI = {
                     centAdjustmentContainer.style.position = "absolute";
                     centAdjustmentContainer.style.top = "0";
                     centAdjustmentContainer.style.left = "0";
-                    centAdjustmentContainer.style.width = "100%";
+                    centAdjustmentContainer.classList.add("mb-w-full");
                     centAdjustmentContainer.style.height = "100%";
                     centAdjustmentContainer.style.backgroundColor = "#d8d8d8"; // Grey color to match tuner
                     centAdjustmentContainer.style.zIndex = "1000";
@@ -728,7 +919,7 @@ const SamplerUI = {
                         "¢";
                     valueDisplay.style.fontSize = "24px";
                     valueDisplay.style.fontWeight = "bold";
-                    valueDisplay.style.textAlign = "center";
+                    valueDisplay.classList.add("mb-text-center");
 
                     // Adjust positioning based on whether the window is maximized
                     if (this.widgetWindow.isMaximized()) {
@@ -838,7 +1029,7 @@ const SamplerUI = {
 
                     // Add reset button
                     const resetButtonContainer = document.createElement("div");
-                    resetButtonContainer.style.textAlign = "center";
+                    resetButtonContainer.classList.add("mb-text-center");
                     resetButtonContainer.style.marginTop = "30px";
 
                     const resetButton = document.createElement("button");
