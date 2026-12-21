@@ -471,4 +471,53 @@ describe("JustKeyboardWidget", () => {
         expect(synth.startSound).toHaveBeenCalledTimes(startsBeforeSpace + 1);
         centerBtn.dispatchEvent(new Event("pointerup"));
     });
+
+    test("moves 4:5:6 triad across the lattice by clicking tiles or shift arrows and exports moved triad", async () => {
+        const flushMicrotasks = async () => {
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
+        };
+        const widget = new JustKeyboardWidget(activity);
+
+        const triadBtn = body.querySelector("#justLatticeQuickTriadBtn");
+        triadBtn.click();
+        await flushMicrotasks();
+
+        expect(widget.triadMode).toBe(true);
+        expect(triadBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(
+            body.querySelector("#justLatticeContainer").classList.contains("just-lattice-triad-on")
+        ).toBe(true);
+
+        // Clicking 3/2 (1,0,0) in Triad mode moves the 4:5:6 triad onto G and auto-centers in 3x3
+        body.querySelector('.just-lattice-cell[data-cell-key="1,0,0"]').dispatchEvent(
+            new Event("pointerdown")
+        );
+        await flushMicrotasks();
+
+        expect(widget.triadAnchor).toEqual({ a: 1, b: 0, c: 0 });
+        expect(widget.centerA).toBe(1);
+        expect(
+            body.querySelector('.just-lattice-cell-preset[data-cell-key="1,0,0"]')
+        ).not.toBeNull();
+        expect(
+            body.querySelector('.just-lattice-cell-preset[data-cell-key="1,1,0"]')
+        ).not.toBeNull();
+        expect(
+            body.querySelector('.just-lattice-cell-preset[data-cell-key="2,0,0"]')
+        ).not.toBeNull();
+
+        // Arrow buttons shift the triad along major thirds / fifths
+        body.querySelector("#justLatticeTriadUpBtn").click();
+        await flushMicrotasks();
+        expect(widget.triadAnchor).toEqual({ a: 1, b: 1, c: 0 });
+        expect(widget.saveToBlocks()).toBe(true);
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalled();
+
+        // Toggling Triad button again returns to single-note mode
+        triadBtn.click();
+        expect(widget.triadMode).toBe(false);
+        expect(triadBtn.getAttribute("aria-pressed")).toBe("false");
+    });
 });

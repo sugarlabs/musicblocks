@@ -1907,14 +1907,33 @@ table.black > tbody > tr > td.spacer {
 }
 
 .just-lattice-widget.just-lattice-simple {
-    min-width: 360px;
-    gap: 8px;
+    min-width: 340px;
+    gap: 6px;
 }
 
 .just-lattice-simple .just-lattice-advanced,
 .just-lattice-simple .just-lattice-legend,
 .just-lattice-simple .just-lattice-cell-cents {
     display: none !important;
+}
+
+.just-lattice-simple .just-lattice-controls,
+.just-lattice-simple .just-lattice-actions {
+    background-color: transparent;
+    border-color: transparent;
+    padding: 2px 4px;
+}
+
+.just-lattice-simple .just-lattice-cell-pyth {
+    border-color: var(--color-border-primary);
+}
+
+.just-lattice-triad-arrows {
+    display: none;
+}
+
+.just-lattice-triad-on .just-lattice-triad-arrows {
+    display: inline-flex;
 }
 
 .just-lattice-simple .just-lattice-row {

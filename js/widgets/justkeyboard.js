@@ -93,6 +93,9 @@ class JustKeyboardWidget {
         this.baseFreq = initialRoot.baseFreq;
 
         this.latchMode = false;
+        this.triadMode = false;
+        this.triadType = "major";
+        this.triadAnchor = { a: 0, b: 0, c: 0 };
         this.isRecording = false;
         this.activePreset = "";
         this.heldCells = new Map();
@@ -299,13 +302,148 @@ class JustKeyboardWidget {
     }
 
     /**
-     * Starts or toggles a lattice cell depending on Latch mode.
+     * Returns the 3 coordinates of the active movable triad anchored at `this.triadAnchor`.
+     * @returns {Array<[number, number, number]>}
+     */
+    _getTriadCoords() {
+        const { a, b, c } = this.triadAnchor || { a: 0, b: 0, c: 0 };
+        if (this.triadType === "minor") {
+            return [
+                [a, b, c],
+                [a + 1, b - 1, c],
+                [a + 1, b, c]
+            ];
+        }
+        return [
+            [a, b, c],
+            [a, b + 1, c],
+            [a + 1, b, c]
+        ];
+    }
+
+    /**
+     * Toggles interactive movable 4:5:6 Triad mode on or off.
+     * @returns {void}
+     */
+    toggleTriadMode() {
+        if (this.triadMode) {
+            this.triadMode = false;
+            this.activePreset = "";
+            this.releaseAllVoices();
+            if (this._presetSelect) this._presetSelect.value = "";
+            this._syncTriadUi();
+            this._renderGrid();
+            this._updateInspector();
+            return;
+        }
+        this.triadType = "major";
+        this.moveTriadTo(this.triadAnchor?.a ?? 0, this.triadAnchor?.b ?? 0, this.septimalC || 0);
+    }
+
+    /**
+     * Shifts the movable triad by `(da, db)` steps along the lattice axes.
+     * @param {number} da
+     * @param {number} db
+     * @returns {void}
+     */
+    shiftTriad(da, db) {
+        const nextA = (this.triadAnchor?.a ?? 0) + (da || 0);
+        const nextB = (this.triadAnchor?.b ?? 0) + (db || 0);
+        this.moveTriadTo(nextA, nextB, this.septimalC || 0);
+    }
+
+    /**
+     * Moves the 4:5:6 (or 10:12:15) triad onto `(anchorA, anchorB, anchorC)`, adjusts the
+     * visible viewport if needed so all 3 triad tiles remain visible, highlights them, and
+     * auditions the triad.
+     * @param {number} anchorA
+     * @param {number} anchorB
+     * @param {number} [anchorC]
+     * @returns {Promise<void>}
+     */
+    async moveTriadTo(anchorA, anchorB, anchorC = this.septimalC || 0) {
+        if (!this.MathEngine) return;
+        this.triadMode = true;
+        this.triadAnchor = { a: anchorA, b: anchorB, c: anchorC };
+        this.activePreset = this.triadType === "minor" ? "minor-triad" : "major-triad";
+
+        const coords = this._getTriadCoords();
+        const halfCol = Math.floor(this.cols / 2);
+        const halfRow = Math.floor(this.rows / 2);
+        const as = coords.map(([a]) => a);
+        const bs = coords.map(([, b]) => b);
+        const minA = Math.min(...as);
+        const maxA = Math.max(...as);
+        const minB = Math.min(...bs);
+        const maxB = Math.max(...bs);
+
+        if (maxA > this.centerA + halfCol) {
+            this.centerA = maxA - halfCol;
+        } else if (minA < this.centerA - halfCol) {
+            this.centerA = minA + halfCol;
+        }
+        if (maxB > this.centerB + halfRow) {
+            this.centerB = maxB - halfRow;
+        } else if (minB < this.centerB - halfRow) {
+            this.centerB = minB + halfRow;
+        }
+
+        const cells = coords.map(([a, b, c]) =>
+            this.MathEngine.computeCell(a, b, c, {
+                baseFreq: this.baseFreq,
+                octaveShift: this.octaveShift,
+                rootName: this.rootName
+            })
+        );
+        this.lastInspectedCell = cells[0];
+        this.releaseAllVoices();
+        this._syncTriadUi();
+        this._renderGrid();
+
+        if (this.isRecording) {
+            this._appendRecordedChord(cells);
+        }
+
+        const ratioText = this.triadType === "minor" ? "10 : 12 : 15" : "4 : 5 : 6";
+        const kindLabel = this.triadType === "minor" ? _("Minor Triad") : _("Major Triad");
+        const chordText = cells.map(c => `${c.noteLabel} (${c.ratioText})`).join(" + ");
+        this._updateInspector({
+            label: `${kindLabel} on ${cells[0].noteLabel}`,
+            ratioText,
+            description: `${chordText} · ${_("Click any tile or ←↓↑→ to move")}`
+        });
+
+        if (this.audio) {
+            if (this.latchMode) {
+                for (const cell of cells) {
+                    this.heldCells.set(cell.key, cell);
+                    this._setCellActiveState(cell.key, true);
+                }
+                for (const cell of cells) {
+                    await this.audio.startNote(cell.key, cell.freqHz);
+                }
+            } else {
+                await this.audio.playChord(
+                    cells.map(c => c.freqHz),
+                    1.2
+                );
+            }
+        }
+    }
+
+    /**
+     * Starts or toggles a lattice cell depending on Triad / Latch mode.
      * @param {object} cell
      * @param {{ fromKeyboard?: boolean }} [opts={}]
      * @returns {Promise<void>}
      */
     async activateCell(cell, opts = {}) {
         if (!cell) return;
+
+        if (this.triadMode) {
+            await this.moveTriadTo(cell.a, cell.b, cell.c);
+            return;
+        }
 
         this.lastInspectedCell = cell;
 
@@ -353,7 +491,7 @@ class JustKeyboardWidget {
      * @returns {void}
      */
     deactivateCell(cell) {
-        if (!cell || this.latchMode) return;
+        if (!cell || this.latchMode || this.triadMode) return;
         if (!this.heldCells.has(cell.key)) return;
 
         this.heldCells.delete(cell.key);
@@ -407,9 +545,21 @@ class JustKeyboardWidget {
     applyPreset(presetId) {
         this.activePreset = presetId || "";
         if (!this.MathEngine || !presetId) {
+            this.triadMode = false;
+            this._syncTriadUi();
             this._renderGrid();
             this._updateInspector();
             return;
+        }
+
+        if (presetId === "major-triad" || presetId === "minor-triad") {
+            this.triadMode = false;
+            this.triadType = presetId === "minor-triad" ? "minor" : "major";
+            this.triadAnchor = { a: 0, b: 0, c: 0 };
+            this._syncTriadUi();
+        } else {
+            this.triadMode = false;
+            this._syncTriadUi();
         }
 
         if (
@@ -536,10 +686,14 @@ class JustKeyboardWidget {
     clearAll() {
         this.recordedSteps = [];
         this.activePreset = "";
+        this.triadMode = false;
+        this.triadType = "major";
+        this.triadAnchor = { a: 0, b: 0, c: 0 };
         this.lastInspectedCell = null;
         if (this._presetSelect) {
             this._presetSelect.value = "";
         }
+        this._syncTriadUi();
         this.releaseAllVoices();
         this._renderGrid();
         this._updateRecorderStatus();
@@ -566,11 +720,15 @@ class JustKeyboardWidget {
                     }
                 ];
             } else if (steps.length === 0 && this.activePreset && this.MathEngine) {
-                const preset = this.MathEngine.getHarmonyPreset(this.activePreset, this.rootName);
-                if (preset) {
+                const coords =
+                    this.activePreset === "major-triad" || this.activePreset === "minor-triad"
+                        ? this._getTriadCoords()
+                        : this.MathEngine.getHarmonyPreset(this.activePreset, this.rootName)
+                              ?.coords;
+                if (coords) {
                     steps = [
                         {
-                            notes: preset.coords.map(([a, b, c]) =>
+                            notes: coords.map(([a, b, c]) =>
                                 this.MathEngine.computeCell(a, b, c, {
                                     baseFreq: this.baseFreq,
                                     octaveShift: this.octaveShift,
@@ -638,6 +796,18 @@ class JustKeyboardWidget {
             this._fullModeBtn.setAttribute("aria-pressed", this.advancedMode ? "true" : "false");
             this._fullModeBtn.classList.toggle("just-lattice-btn-active", this.advancedMode);
         }
+        this._syncTriadUi();
+    }
+
+    /** @private Syncs Triad Stamp toggle button and triad-shift arrows visibility. */
+    _syncTriadUi() {
+        if (this._rootEl) {
+            this._rootEl.classList.toggle("just-lattice-triad-on", this.triadMode);
+        }
+        if (this._quickTriadBtn) {
+            this._quickTriadBtn.setAttribute("aria-pressed", this.triadMode ? "true" : "false");
+            this._quickTriadBtn.classList.toggle("just-lattice-btn-active", this.triadMode);
+        }
     }
 
     /**
@@ -664,24 +834,50 @@ class JustKeyboardWidget {
         this._starterModeBtn.id = "justLatticeModeStarterBtn";
         this._starterModeBtn.type = "button";
         this._starterModeBtn.className = "just-lattice-btn just-lattice-mode-btn";
-        this._starterModeBtn.textContent = _("Starter (3×3)");
+        this._starterModeBtn.textContent = _("Starter");
+        this._starterModeBtn.title = _("Simple 3×3 beginner view");
         this._starterModeBtn.addEventListener("click", () => this.setMode(false));
 
         this._fullModeBtn = document.createElement("button");
         this._fullModeBtn.id = "justLatticeModeFullBtn";
         this._fullModeBtn.type = "button";
         this._fullModeBtn.className = "just-lattice-btn just-lattice-mode-btn";
-        this._fullModeBtn.textContent = _("Full Lattice");
+        this._fullModeBtn.textContent = _("Full");
+        this._fullModeBtn.title = _("Full 7×5 harmonic lattice with cents & 7-limit");
         this._fullModeBtn.addEventListener("click", () => this.setMode(true));
         modeGroup.append(this._starterModeBtn, this._fullModeBtn);
 
-        const quickTriadBtn = document.createElement("button");
-        quickTriadBtn.id = "justLatticeQuickTriadBtn";
-        quickTriadBtn.type = "button";
-        quickTriadBtn.className = "just-lattice-btn";
-        quickTriadBtn.textContent = _("Try 4:5:6");
-        quickTriadBtn.title = _("Hear a beatless pure major triad");
-        quickTriadBtn.addEventListener("click", () => this.applyPreset("major-triad"));
+        this._quickTriadBtn = document.createElement("button");
+        this._quickTriadBtn.id = "justLatticeQuickTriadBtn";
+        this._quickTriadBtn.type = "button";
+        this._quickTriadBtn.className = "just-lattice-btn";
+        this._quickTriadBtn.textContent = _("Triad 4:5:6");
+        this._quickTriadBtn.setAttribute("aria-pressed", "false");
+        this._quickTriadBtn.title = _(
+            "Turn on 4:5:6 Triad mode, then click any tile or arrows to move the triad around"
+        );
+        this._quickTriadBtn.addEventListener("click", () => this.toggleTriadMode());
+
+        const triadArrowGroup = document.createElement("div");
+        triadArrowGroup.id = "justLatticeTriadShiftGroup";
+        triadArrowGroup.className = "just-lattice-btn-group just-lattice-triad-arrows";
+        const triadShiftDefs = [
+            ["justLatticeTriadLeftBtn", "←", _("Move triad fifth down"), -1, 0],
+            ["justLatticeTriadDownBtn", "↓", _("Move triad third down"), 0, -1],
+            ["justLatticeTriadUpBtn", "↑", _("Move triad third up"), 0, 1],
+            ["justLatticeTriadRightBtn", "→", _("Move triad fifth up"), 1, 0]
+        ];
+        for (const [id, sym, tip, da, db] of triadShiftDefs) {
+            const btn = document.createElement("button");
+            btn.id = id;
+            btn.type = "button";
+            btn.className = "just-lattice-btn";
+            btn.textContent = sym;
+            btn.title = tip;
+            btn.setAttribute("aria-label", tip);
+            btn.addEventListener("click", () => this.shiftTriad(da, db));
+            triadArrowGroup.appendChild(btn);
+        }
 
         // Root Pitch select
         const rootLabel = document.createElement("label");
@@ -805,7 +1001,15 @@ class JustKeyboardWidget {
         });
         limitLabel.appendChild(this._limitSelect);
 
-        controls.append(rootLabel, modeGroup, quickTriadBtn, freqLabel, octGroup, limitLabel);
+        controls.append(
+            rootLabel,
+            modeGroup,
+            this._quickTriadBtn,
+            triadArrowGroup,
+            freqLabel,
+            octGroup,
+            limitLabel
+        );
         root.appendChild(controls);
 
         // Secondary toolbar: Pan, Latch, Presets, Record / Play / Clear / Save
@@ -849,14 +1053,12 @@ class JustKeyboardWidget {
         this._latchBtn.type = "button";
         this._latchBtn.className = "just-lattice-btn";
         this._latchBtn.setAttribute("aria-pressed", "false");
-        this._latchBtn.textContent = _("Chord Hold: Off");
+        this._latchBtn.textContent = _("Chord Hold");
+        this._latchBtn.title = _("Hold notes together to hear live chord ratios");
         this._latchBtn.addEventListener("click", () => {
             this.latchMode = !this.latchMode;
             this._latchBtn.setAttribute("aria-pressed", this.latchMode ? "true" : "false");
             this._latchBtn.classList.toggle("just-lattice-btn-active", this.latchMode);
-            this._latchBtn.textContent = this.latchMode
-                ? _("Chord Hold: On")
-                : _("Chord Hold: Off");
             if (!this.latchMode) {
                 this.releaseAllVoices();
             }
@@ -1029,11 +1231,18 @@ class JustKeyboardWidget {
             rootName: this.rootName
         });
 
-        const preset = this.activePreset
-            ? this.MathEngine.getHarmonyPreset(this.activePreset, this.rootName)
-            : null;
+        const triadCoords =
+            this.triadMode ||
+            this.activePreset === "major-triad" ||
+            this.activePreset === "minor-triad"
+                ? this._getTriadCoords()
+                : null;
+        const preset =
+            !triadCoords && this.activePreset
+                ? this.MathEngine.getHarmonyPreset(this.activePreset, this.rootName)
+                : null;
         const presetKeySet = new Set(
-            preset ? preset.coords.map(([a, b, c]) => `${a},${b},${c}`) : []
+            (triadCoords || preset?.coords || []).map(([a, b, c]) => `${a},${b},${c}`)
         );
 
         const activeRow = Math.max(0, Math.min(this.rows - 1, this.focusedRow));
@@ -1232,7 +1441,7 @@ class JustKeyboardWidget {
                   "Click, touch, or use Arrow keys + Space to play pure 5-limit / 7-limit intervals. Toggle Chord Hold to stack harmonies."
               )
             : _(
-                  "Tap any note to hear pure intervals, or click Try 4:5:6 for a beatless major chord. Switch to Full Lattice to explore more ratios."
+                  "Tap any tile to hear pure intervals, or click Triad 4:5:6 and tap anywhere to move the chord."
               );
     }
 }
