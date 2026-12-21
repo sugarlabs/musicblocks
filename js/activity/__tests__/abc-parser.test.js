@@ -2502,6 +2502,29 @@ describe("Accents", () => {
         expectLoadable(blocks);
     });
 
+    test.each([
+        ["accented", "!accent!C2D2|"],
+        ["accented staccato", "!accent!.C2D2|"]
+    ])("keeps an %s note whole when another voice changes the tempo", async (_case, music) => {
+        const blocks = await parse(`V:1\n${music}\nV:2\nE[Q:1/4=60]FGA|`);
+
+        // The tempo change splits the C into two tied notes.
+        const accents = blocksOfType(blocks, "articulation");
+        const [tie] = blocksOfType(blocks, "tie");
+        const [staccato] = blocksOfType(blocks, "newstaccato");
+        const [c, , d] = blocksOfType(blocks, "newnote");
+        expect(accents).toHaveLength(1);
+        const [accent] = accents;
+        const inside = blocks[accent[4][2]];
+        expect(inside).toBe(staccato ?? tie);
+        if (staccato) expect(blocks[blocks[staccato[4][2]][4][1]]).toBe(tie);
+        expect(blocks[tie[4][1]]).toBe(c);
+        // The tie is all that the accent holds, and the D comes after both.
+        expect(blocks[inside[4].at(-1)][4][1]).toBeNull();
+        expect(blocks[blocks[accent[4][3]][4][1]]).toBe(d);
+        expectLoadable(blocks);
+    });
+
     test("leaves an accented rest and other marks as plain notes", async () => {
         const blocks = await parse("!accent!z !tenuto!C !fermata!D|");
 
