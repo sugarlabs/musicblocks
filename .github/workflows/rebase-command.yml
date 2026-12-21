@@ -41,8 +41,7 @@ jobs:
         timeout-minutes: 15
         permissions:
             contents: read # read the repository through the API
-            issues: write # react to the request and reply on the pull request
-            pull-requests: read # read the pull request's branch details
+            pull-requests: write # read the pull request, react to the request and reply
         concurrency:
             group: rebase-command-${{ github.event.issue.number }}
             cancel-in-progress: false
@@ -176,8 +175,9 @@ jobs:
                       const prNumber = context.payload.issue.number;
                       const { APP_TOKEN, APP_SLUG, HEAD_SHA, HEAD_REF, HEAD_CLONE_URL, BASE_REF } = process.env;
 
+                      // Not named "result": github-script sets that output itself.
                       const finish = (result, detail = '') => {
-                          core.setOutput('result', result);
+                          core.setOutput('outcome', result);
                           core.setOutput('detail', detail);
                       };
 
@@ -294,7 +294,7 @@ jobs:
               uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
               env:
                   REFUSAL: ${{ steps.request.outputs.refusal }}
-                  RESULT: ${{ steps.rebase.outputs.result }}
+                  RESULT: ${{ steps.rebase.outputs.outcome }}
                   DETAIL: ${{ steps.rebase.outputs.detail }}
                   BASE_REF: ${{ steps.request.outputs.base_ref }}
               with:
