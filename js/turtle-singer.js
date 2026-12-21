@@ -2711,7 +2711,9 @@ class Singer {
                         );
                         // It was played inside the current note, but it comes before it.
                         nested[innerDepth - 1] =
-                            (nested[innerDepth - 1] ?? 0) + nested[innerDepth] - innerTime;
+                            (nested[innerDepth - 1] ?? 0) +
+                            (nested[innerDepth] ?? innerTime) -
+                            innerTime;
 
                         tur.singer.inNoteBlock.pop();
 
