@@ -2292,6 +2292,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             try {
                 expect(gitDropdown._defaultCommitMessage()).toBe("DATE, TIME");
+
+                global._ = () => "%2, %1 / %1";
+                expect(gitDropdown._defaultCommitMessage()).toBe("DATE, TIME / TIME");
             } finally {
                 Date.prototype.toLocaleTimeString.mockRestore();
                 Date.prototype.toLocaleDateString.mockRestore();
