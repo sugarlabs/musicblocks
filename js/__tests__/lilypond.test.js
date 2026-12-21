@@ -1853,4 +1853,26 @@ describe("processLilypondNotes - custom modes in any key", () => {
             delete MUSICALMODES["my_mode"];
         }
     });
+
+    it.each([
+        ["B", "b"],
+        ["F#", "fis"],
+        ["F##", "fisis"],
+        ["Bb", "bes"],
+        ["Bbb", "beses"],
+        ["F♯", "fis"],
+        ["B♭", "bes"],
+        ["B♭♭", "beses"],
+        ["C♯♯", "cisis"],
+        ["C𝄪", "cisis"],
+        ["D𝄫", "deses"],
+        ["B𝄫", "beses"],
+        ["C♮", "c"],
+        ["B♮", "b"],
+        ["F♮#", "fis"],
+        ["B♭b", "beses"]
+    ])("formats key %s as LilyPond pitch %s", (inputKey, expectedPitch) => {
+        const { notes } = exportKey(inputKey, "major");
+        expect(notes).toContain(`\\key ${expectedPitch} \\major`);
+    });
 });

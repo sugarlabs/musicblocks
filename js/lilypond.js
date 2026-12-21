@@ -489,13 +489,20 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "key": {
                     let wroteKey = false;
-                    key = staging[turtle][i + 1]
-                        .toLowerCase()
-                        .replace(FLAT, "es")
-                        .replace(SHARP, "is")
-                        .replace(NATURAL, "")
-                        .replace(DOUBLESHARP, "isis")
-                        .replace(DOUBLEFLAT, "eses");
+                    const rawKey = staging[turtle][i + 1].toLowerCase();
+                    const keyAccidentals = {
+                        "♭": "es",
+                        "♯": "is",
+                        "♮": "",
+                        "𝄪": "isis",
+                        "𝄫": "eses",
+                        "#": "is",
+                        "b": "es"
+                    };
+                    // Transform accidentals only after the pitch letter so "B" stays "b".
+                    key =
+                        rawKey.slice(0, 1) +
+                        rawKey.slice(1).replace(/[♭♯♮𝄪𝄫#b]/gu, acc => keyAccidentals[acc]);
                     mode = staging[turtle][i + 2];
                     // Lilypond knows about common modes.
                     if (
