@@ -118,9 +118,18 @@ describe("Coltrane circle widget", () => {
             const widget = win.ActivityContext.getActivity().logo.coltraneCircle;
             expect(widget._isRunning()).to.equal(false);
         });
+        inFrame("#coltraneWalkBtn").should("have.attr", "title");
+        inFrame("#coltranePlayAllBtn").should("have.attr", "title");
+        inFrame("#coltraneStartSelect").select("7");
+        inFrame('.coltrane-node[data-pc="7"] .coltrane-start-ring').should("exist");
+        inFrame("#coltraneStartSelect").select("0");
+
         inFrame("#coltraneWalkBtn").click();
         inFrame(".coltrane-info").should("contain.text", "Walk");
         inFrame("#coltraneWalkBtn").click();
+        inFrame("#coltranePlayAllBtn").click();
+        inFrame(".coltrane-info").should("contain.text", "Play All");
+        inFrame("#coltranePlayAllBtn").click();
         inFrame("#coltraneSaveStackBtn").click();
         cy.window().should(win => {
             const blocks = win.ActivityContext.getActivity().blocks;
