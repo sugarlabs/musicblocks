@@ -22,7 +22,7 @@
  * Private members' names begin with underscore '_".
  */
 
-/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader */
+/* global docById, MusicBlocks, hljs, CodeJar, JSGenerate, JS_API, pubsub, _, announceToScreenReader, makeKeyboardAccessible */
 
 /* exported JSEditor */
 
@@ -383,6 +383,8 @@ class JSEditor {
 
         const menubar = document.createElement("div");
         menubar.classList.add("mb-w-full");
+        menubar.setAttribute("role", "toolbar");
+        menubar.setAttribute("aria-label", _("JavaScript Editor"));
         menubar.style.height = "3rem";
         menubar.style.display = "flex";
         menubar.style.flexDirection = "row";
@@ -400,6 +402,7 @@ class JSEditor {
         const generateTooltip = (targetButton, tooltipText, positionOfTooltip = "bottom") => {
             const tooltipBox = document.createElement("div");
             const tooltip = document.createElement("div");
+            let hideTimer = null;
 
             tooltipBox.appendChild(tooltip);
 
@@ -408,7 +411,11 @@ class JSEditor {
                 this._tooltips.push(tooltipBox);
             }
 
-            targetButton.addEventListener("mouseover", () => {
+            const showTooltip = () => {
+                if (hideTimer) {
+                    clearTimeout(hideTimer);
+                    hideTimer = null;
+                }
                 const rect = targetButton.getBoundingClientRect();
 
                 tooltip.style.position = "absolute";
@@ -431,14 +438,20 @@ class JSEditor {
                 tooltip.style.left = `${
                     rect.left + window.scrollX + (positionOfTooltip !== "bottom" ? -135 : 0)
                 }px`;
-            });
+            };
 
-            targetButton.addEventListener("mouseout", () => {
+            const hideTooltip = () => {
                 tooltip.style.opacity = "0";
-                setTimeout(() => {
+                hideTimer = setTimeout(() => {
                     tooltip.style.visibility = "hidden";
+                    hideTimer = null;
                 }, 250);
-            });
+            };
+
+            targetButton.addEventListener("mouseover", showTooltip);
+            targetButton.addEventListener("focus", showTooltip);
+            targetButton.addEventListener("mouseout", hideTooltip);
+            targetButton.addEventListener("blur", hideTooltip);
 
             return tooltip;
         };
@@ -454,6 +467,8 @@ class JSEditor {
         helpBtn.style.cursor = "pointer";
         helpBtn.textContent = "help_outline";
         helpBtn.onclick = this._toggleHelp.bind(this);
+        makeKeyboardAccessible(helpBtn, _("Help"));
+        helpBtn.setAttribute("aria-pressed", "false");
         menuLeft.appendChild(helpBtn);
         generateTooltip(helpBtn, _("Help"));
 
@@ -467,6 +482,7 @@ class JSEditor {
         generateBtn.style.cursor = "pointer";
         generateBtn.textContent = "autorenew";
         generateBtn.onclick = this._resetCode.bind(this);
+        makeKeyboardAccessible(generateBtn, _("Reset Code"));
         menuLeft.appendChild(generateBtn);
         generateTooltip(generateBtn, _("Reset Code"));
 
@@ -480,6 +496,9 @@ class JSEditor {
         runBtn.style.cursor = "pointer";
         runBtn.textContent = "play_arrow";
         runBtn.onclick = this._runCode.bind(this);
+        makeKeyboardAccessible(runBtn, _("Play"));
+        runBtn.setAttribute("aria-disabled", "false");
+        this._runBtn = runBtn;
         menuLeft.appendChild(runBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(runBtn, _("Play"));
@@ -494,6 +513,9 @@ class JSEditor {
         convertBtn.style.cursor = "pointer";
         convertBtn.textContent = "transform";
         convertBtn.onclick = this._codeToBlocks.bind(this);
+        makeKeyboardAccessible(convertBtn, _("Convert JavaScript to Blocks"));
+        convertBtn.setAttribute("aria-disabled", "false");
+        this._convertBtn = convertBtn;
         menuLeft.appendChild(convertBtn);
         menubar.appendChild(menuLeft);
         generateTooltip(convertBtn, _("Convert JavaScript to Blocks"));
@@ -515,6 +537,7 @@ class JSEditor {
         styleBtn.style.cursor = "pointer";
         styleBtn.textContent = "invert_colors";
         styleBtn.onclick = this._changeStyle.bind(this);
+        makeKeyboardAccessible(styleBtn, _("Change theme"));
         menuRight.appendChild(styleBtn);
         menubar.appendChild(menuRight);
         generateTooltip(styleBtn, _("Change theme"), "left");
@@ -575,6 +598,9 @@ class JSEditor {
         codebox.classList.add("editor");
         codebox.classList.add("language-javascript");
         codebox.classList.add("mb-w-full");
+        codebox.setAttribute("role", "textbox");
+        codebox.setAttribute("aria-multiline", "true");
+        codebox.setAttribute("aria-label", _("JavaScript Editor"));
         codebox.style.height = "100%";
         codebox.style.position = "absolute";
         codebox.style.top = "0";
@@ -629,12 +655,17 @@ class JSEditor {
         arrowBtn.style.marginLeft = "0";
         arrowBtn.textContent = "keyboard_arrow_down";
         arrowBtn.onclick = this._toggleConsole.bind(this);
+        makeKeyboardAccessible(arrowBtn, _("Toggle Console"));
+        arrowBtn.setAttribute("aria-expanded", "true");
         consolelabel.appendChild(arrowBtn);
         generateTooltip(arrowBtn, _("Toggle Console"), "left");
 
         const editorconsole = document.createElement("div");
         editorconsole.id = "editorConsole";
         editorconsole.classList.add("mb-w-full");
+        editorconsole.setAttribute("role", "log");
+        editorconsole.setAttribute("aria-live", "polite");
+        editorconsole.setAttribute("aria-label", _("CONSOLE"));
         editorconsole.style.flex = "1 1 auto";
         editorconsole.style.overflow = "auto";
         editorconsole.style.boxSizing = "border-box";
@@ -1154,6 +1185,8 @@ class JSEditor {
      * @returns {Promise<void>}
      */
     _codeToBlocks() {
+        if (this._showingHelp) return Promise.resolve();
+
         this._conversion ??= this._convertCode().finally(() => {
             this._conversion = null;
         });
@@ -1302,7 +1335,10 @@ class JSEditor {
         const helpBtn = docById("js_editor_help_btn");
         if (helpBtn) {
             helpBtn.style.color = "white";
+            helpBtn.setAttribute("aria-pressed", "false");
         }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", "false");
+        if (this._convertBtn) this._convertBtn.setAttribute("aria-disabled", "false");
         this._showingHelp = false;
 
         JSEditor.clearConsole();
@@ -1477,6 +1513,10 @@ class JSEditor {
         const debugContainer = docById("debugButtons");
         if (!debugContainer) return;
 
+        const focusedIndex = Array.prototype.indexOf.call(
+            debugContainer.children,
+            document.activeElement
+        );
         const lines = code.replace(/\n+$/, "\n").split("\n");
         const fragment = document.createDocumentFragment();
 
@@ -1492,38 +1532,55 @@ class JSEditor {
             if (lineContent === "") {
                 btnDiv.textContent = "\u00a0";
             } else if (hasDebugger) {
+                const removeLabel = `Remove debugger from line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "1";
                 btnDiv.style.pointerEvents = "auto";
                 btnDiv.style.borderRadius = "4px";
-                btnDiv.title = `Remove debugger from line ${lineNumber + 1}`;
+                btnDiv.title = removeLabel;
                 btnDiv.textContent = "🔴";
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._removeDebuggerFromLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, removeLabel);
+                btnDiv.setAttribute("aria-pressed", "true");
             } else {
+                const addLabel = `Add breakpoint to line ${lineNumber + 1}`;
                 btnDiv.style.cursor = "pointer";
                 btnDiv.style.opacity = "0";
                 btnDiv.style.transition = "opacity 0.2s ease-in-out";
                 btnDiv.style.pointerEvents = "auto";
-                btnDiv.title = `Add breakpoint to line ${lineNumber + 1}`;
+                btnDiv.title = addLabel;
                 btnDiv.textContent = "🔴";
 
-                btnDiv.addEventListener("mouseenter", () => {
+                const showBtn = () => {
                     btnDiv.style.opacity = "1";
-                });
-                btnDiv.addEventListener("mouseleave", () => {
+                };
+                const hideBtn = () => {
                     btnDiv.style.opacity = "0";
-                });
+                };
+                btnDiv.addEventListener("mouseenter", showBtn);
+                btnDiv.addEventListener("focus", showBtn);
+                btnDiv.addEventListener("mouseleave", hideBtn);
+                btnDiv.addEventListener("blur", hideBtn);
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._addDebuggerToLine(lineNumber);
                 });
+                makeKeyboardAccessible(btnDiv, addLabel);
+                btnDiv.setAttribute("aria-pressed", "false");
             }
             fragment.appendChild(btnDiv);
         }
 
         debugContainer.textContent = "";
         debugContainer.appendChild(fragment);
+        if (
+            focusedIndex >= 0 &&
+            debugContainer.children[focusedIndex] &&
+            debugContainer.children[focusedIndex].tabIndex === 0
+        ) {
+            debugContainer.children[focusedIndex].focus();
+        }
     }
 
     /**
@@ -1621,15 +1678,25 @@ class JSEditor {
         const helpBtn = docById("js_editor_help_btn");
 
         if (this._showingHelp) {
-            helpBtn.style.color = "gold";
+            if (helpBtn) {
+                helpBtn.style.color = "gold";
+                helpBtn.setAttribute("aria-pressed", "true");
+            }
             this._codeBck = this._code;
             this._jar.updateCode(JS_API);
             this._setLinesCount(JS_API);
         } else {
-            helpBtn.style.color = "white";
+            if (helpBtn) {
+                helpBtn.style.color = "white";
+                helpBtn.setAttribute("aria-pressed", "false");
+            }
             this._jar.updateCode(this._codeBck);
             this._setLinesCount(this._codeBck);
             this._code = this._codeBck;
+        }
+        if (this._runBtn) this._runBtn.setAttribute("aria-disabled", String(this._showingHelp));
+        if (this._convertBtn) {
+            this._convertBtn.setAttribute("aria-disabled", String(this._showingHelp));
         }
     }
 
@@ -1684,11 +1751,17 @@ class JSEditor {
         if (this.isOpen) {
             this.isOpen = false;
             editorconsole.style.display = "none";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_up";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_up";
+                arrowBtn.setAttribute("aria-expanded", "false");
+            }
         } else {
             this.isOpen = true;
             editorconsole.style.display = "block";
-            if (arrowBtn) arrowBtn.textContent = "keyboard_arrow_down";
+            if (arrowBtn) {
+                arrowBtn.textContent = "keyboard_arrow_down";
+                arrowBtn.setAttribute("aria-expanded", "true");
+            }
         }
     }
 

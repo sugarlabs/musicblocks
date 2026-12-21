@@ -24,6 +24,7 @@
 global._ = str => str;
 global.announceToScreenReader = jest.fn();
 global.docById = jest.fn(id => document.getElementById(id));
+global.makeKeyboardAccessible = require("../../utils/dom-helpers").makeKeyboardAccessible;
 
 // Mock CodeJar
 global.CodeJar = jest.fn().mockImplementation(() => ({
@@ -365,6 +366,81 @@ describe("JSEditor", () => {
             expect(JSGenerate.run).toHaveBeenCalledWith(true);
         });
 
+        test("adds accessible toolbar, textbox, live console, and focus tooltip attributes", () => {
+            jest.useFakeTimers();
+            try {
+                createEditor();
+
+                const toolbar = document.querySelector('[role="toolbar"]');
+                expect(toolbar).not.toBeNull();
+                expect(toolbar.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const expectedButtons = [
+                    "Help",
+                    "Reset Code",
+                    "Play",
+                    "Convert JavaScript to Blocks",
+                    "Change theme",
+                    "Toggle Console"
+                ];
+                expectedButtons.forEach(label => {
+                    const btn = toolbar
+                        .closest("#mockWidgetBody")
+                        .querySelector(`[aria-label="${label}"]`);
+                    expect(btn).not.toBeNull();
+                    expect(btn.getAttribute("role")).toBe("button");
+                    expect(btn.getAttribute("tabindex")).toBe("0");
+                });
+
+                const helpBtn = document.getElementById("js_editor_help_btn");
+                expect(helpBtn.getAttribute("aria-pressed")).toBe("false");
+
+                const arrowBtn = document.getElementById("editor_console_btn");
+                expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
+
+                const codebox = document.querySelector(".editor");
+                expect(codebox.getAttribute("role")).toBe("textbox");
+                expect(codebox.getAttribute("aria-multiline")).toBe("true");
+                expect(codebox.getAttribute("aria-label")).toBe("JavaScript Editor");
+
+                const consoleEl = document.getElementById("editorConsole");
+                expect(consoleEl.getAttribute("role")).toBe("log");
+                expect(consoleEl.getAttribute("aria-live")).toBe("polite");
+                expect(consoleEl.getAttribute("aria-label")).toBe("CONSOLE");
+
+                // Focus shows tooltip and blur hides it
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const tooltips = Array.from(document.body.querySelectorAll("div")).filter(
+                    el => el.textContent === "Help" && el.style.visibility === "visible"
+                );
+                expect(tooltips.length).toBeGreaterThan(0);
+
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("activates toolbar and console buttons with Enter and Space keys", () => {
+            const editor = createEditor();
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            const arrowBtn = document.getElementById("editor_console_btn");
+
+            helpBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+            );
+            expect(editor._showingHelp).toBe(true);
+            expect(helpBtn.getAttribute("aria-pressed")).toBe("true");
+
+            arrowBtn.dispatchEvent(
+                new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+            );
+            expect(editor.isOpen).toBe(false);
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
+        });
+
         test("appends editor to widget body", () => {
             const editor = createEditor();
 
@@ -595,6 +671,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(false);
             expect(consoleEl.style.display).toBe("none");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_up");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
         });
 
         test("_toggleConsole shows console and changes arrow back", () => {
@@ -609,6 +686,7 @@ describe("JSEditor", () => {
             expect(editor.isOpen).toBe(true);
             expect(consoleEl.style.display).toBe("block");
             expect(arrowBtn.innerHTML).toBe("keyboard_arrow_down");
+            expect(arrowBtn.getAttribute("aria-expanded")).toBe("true");
         });
 
         test("_markErrorSpan inserts error span into editor", () => {
@@ -1411,6 +1489,24 @@ describe("JSEditor", () => {
             });
         });
 
+        test("_codeToBlocks does nothing when _showingHelp is true", async () => {
+            const editor = createEditor();
+            const consoleEl = document.getElementById("editorConsole");
+            consoleEl.textContent = "keep me";
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("true");
+            expect(editor._runBtn.getAttribute("aria-disabled")).toBe("true");
+
+            await editor._codeToBlocks();
+
+            expect(consoleEl.textContent).toBe("keep me");
+            expect(acorn.parse).not.toHaveBeenCalled();
+            expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+
+            editor._toggleHelp();
+            expect(editor._convertBtn.getAttribute("aria-disabled")).toBe("false");
+        });
+
         test("_runCode does nothing when _showingHelp is true", async () => {
             const editor = createEditor();
             editor._showingHelp = true;
@@ -1982,6 +2078,43 @@ describe("JSEditor", () => {
                 editor._removeDebuggerFromLine(0);
                 expect(editor._code).toBe("let x = 1;\nlet y = 2;");
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
+            });
+
+            test("_updateDebugButtons renders keyboard-accessible breakpoint toggles", () => {
+                editor._code = "let x = 1;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const addBtn = debugContainer.children[0];
+                expect(addBtn.getAttribute("role")).toBe("button");
+                expect(addBtn.getAttribute("tabindex")).toBe("0");
+                expect(addBtn.getAttribute("aria-label")).toBe("Add breakpoint to line 1");
+                expect(addBtn.getAttribute("aria-pressed")).toBe("false");
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Visible on keyboard focus, hidden on blur
+                addBtn.dispatchEvent(new FocusEvent("focus"));
+                expect(addBtn.style.opacity).toBe("1");
+                addBtn.dispatchEvent(new FocusEvent("blur"));
+                expect(addBtn.style.opacity).toBe("0");
+
+                // Activating via Enter inserts debugger statement and updates button state
+                addBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toContain("debugger;");
+
+                const removeBtn = debugContainer.children[1];
+                expect(removeBtn.getAttribute("role")).toBe("button");
+                expect(removeBtn.getAttribute("tabindex")).toBe("0");
+                expect(removeBtn.getAttribute("aria-label")).toBe("Remove debugger from line 2");
+                expect(removeBtn.getAttribute("aria-pressed")).toBe("true");
+
+                // Activating via Space removes debugger statement
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).not.toContain("debugger;");
             });
         });
 
