@@ -3328,9 +3328,14 @@ describe("Block Foundation", () => {
 
         it("aria-label falls back to English when _ is not loaded", () => {
             document.body.innerHTML = '<div id="canvasContainer"></div>';
+            const saved = global._;
             delete global._;
-            const container = Block.getAccessibleContainer();
-            expect(container.getAttribute("aria-label")).toBe("Workspace Blocks");
+            try {
+                const container = Block.getAccessibleContainer();
+                expect(container.getAttribute("aria-label")).toBe("Workspace Blocks");
+            } finally {
+                if (saved !== undefined) global._ = saved;
+            }
         });
 
         it("getAccessibleLabel returns correct descriptive label", () => {
