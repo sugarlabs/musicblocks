@@ -829,7 +829,7 @@ function _compareTempoOffsets(a, b) {
 
 // Subtract before converting back to beats. A negative playback offset and a
 // backup can both cancel most of the cursor, magnifying conversion round-off.
-function _subtractTempoDuration(offset, duration, divisions) {
+function _subtractTempoDuration(offset, offsetError, duration, divisions) {
     const units = offset * divisions;
     if (!Number.isFinite(units)) return offset - duration / divisions;
     if (_compareTempoOffsets(units, duration) === 0) return 0;
@@ -841,15 +841,17 @@ function _subtractTempoDuration(offset, duration, divisions) {
         const cursor = Math.round(scaled);
         const length = Math.round(duration * scale);
         if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(length)) break;
-        // Keep one decimal guard digit. Near the safe integer limit a
-        // recurring sixth can otherwise round up to a false decimal boundary.
-        if (!Number.isSafeInteger(cursor * 10)) break;
-        const tolerance = Number.EPSILON * Math.abs(units);
-        if (length / scale === duration && Math.abs(cursor / scale - units) <= tolerance) {
+        // Compare against the compensated beat position. Rounding a recurring
+        // fraction to a nearby decimal can move the tempo past a note boundary.
+        const error = cursor / scale / divisions - offset + offsetError;
+        if (
+            length / scale === duration &&
+            Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset)
+        ) {
             return (cursor - length) / scale / divisions;
         }
     }
-    return offset - duration / divisions;
+    return offset - duration / divisions - offsetError;
 }
 
 /**
@@ -905,7 +907,12 @@ function _tempoChanges(partEls) {
                         if (Number.isFinite(soundOffset) && divisions > 0) {
                             playbackOffset =
                                 soundOffset < 0
-                                    ? _subtractTempoDuration(offset, -soundOffset, divisions)
+                                    ? _subtractTempoDuration(
+                                          offset,
+                                          offsetError,
+                                          -soundOffset,
+                                          divisions
+                                      )
                                     : offset + soundOffset / divisions;
                         }
                         changes.push({ measureIndex, offset: playbackOffset, tempoBpm });
@@ -923,7 +930,12 @@ function _tempoChanges(partEls) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {
-                                offset = _subtractTempoDuration(offset, length, divisions);
+                                offset = _subtractTempoDuration(
+                                    offset,
+                                    offsetError,
+                                    length,
+                                    divisions
+                                );
                                 offsetError = 0;
                             }
                         } else {

@@ -1552,7 +1552,8 @@ describe("Test 12: Tempo", () => {
 
     it.each([
         ["0.3333333333333333", 26, 8, 2],
-        ["0.16666666666666666", 13, 2, 1]
+        ["0.16666666666666666", 13, 2, 1],
+        ["0.14285714285714285", 59, 8, 3]
     ])(
         "preserves the rest boundary after a backup over %s",
         async (duration, count, backup, index) => {
@@ -1578,6 +1579,7 @@ describe("Test 12: Tempo", () => {
         ["a fractional cursor", "5", "<duration>0.3</duration>", 26, "7.5", 1],
         ["an integer offset from a fractional cursor", "5", "<duration>0.1</duration>", 81, "8", 1],
         ["round-off in the beat cursor", "5", "<duration>0.1</duration>", 41, "4", 1],
+        ["a recurring seventh", "1", "<duration>0.14285714285714285</duration>", 59, "8", 3],
         ["a recurring sixth", "1", "<duration>0.16666666666666666</duration>", 13, "2", 1],
         ["a recurring third", "1", "<duration>0.3333333333333333</duration>", 26, "8", 2],
         ["cursor overflow", hugeDivisions, "<type>quarter</type>", 4, hugeDivisions, 3]
