@@ -2534,6 +2534,8 @@ describe("Slurs", () => {
                 pitches.push("rest");
             } else if (["newnote", "newstaccato"].includes(nameOf(block))) {
                 pitches.push(...pitchesUnder(blocks, blocks[block[4][2]]));
+            } else if (nameOf(block) === "tie") {
+                pitches.push(...pitchesUnder(blocks, blocks[block[4][1]]));
             }
         }
         return pitches;
@@ -2580,6 +2582,9 @@ describe("Slurs", () => {
         ["a slur inside another one", "(C(DE)F)|", ["C D E F"]],
         ["two slurs that start together", "((CD)E)F|", ["C D E"]],
         ["a slur that starts where one ends", "(CD(E)FG)|", ["C D E", "F G"]],
+        ["a slur that starts on a grace note", "{(c}CD)E|", ["C D"]],
+        ["a slur that ends on a grace note", "(CD{e)}F|", ["C D"]],
+        ["a slur over grace notes alone", "{(cd)}CD|", []],
         ["a slur over a single note", "(C)D|", []],
         ["a slur that never ends", "(CDEF|", []],
         ["an end with no start", "CD)EF|", []]
@@ -2609,7 +2614,8 @@ describe("Slurs", () => {
     test("keeps a tempo that another voice changes during a slurred note", async () => {
         const blocks = await parse("V:1\n(C2D2)|\nV:2\nE[Q:1/4=60]FGA|");
 
-        expect(slursOf(blocks)).toHaveLength(1);
+        // The tempo change splits the C into two tied notes.
+        expect(slursOf(blocks)).toEqual(["C C D"]);
         expect(blocksOfType(blocks, "setbpm3").length).toBeGreaterThan(1);
     });
 });

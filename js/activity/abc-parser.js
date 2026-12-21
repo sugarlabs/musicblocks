@@ -279,7 +279,7 @@ function _createStaccatoBlocks(blockId, actionBlock, addNote) {
 /**
  * Finds the notes that each slur block should start before and end after. abcjs gives a slur
  * a label and lists it in startSlur on its first note and in endSlur on its last, on the
- * pitch or, for a chord, on the note itself.
+ * pitch, on a grace note or, for a chord, on the note itself.
  *
  * Blocks nest but can't overlap, so a slur starting on the note that ends the one before,
  * as in (CD(E)FG), takes up from the next note. A slur inside another one doesn't change
@@ -301,13 +301,22 @@ function _slurEdgesOf(lines) {
             if (element.el_type !== "note" || _isSpacer(element)) continue;
 
             const index = notes.push({ element, action }) - 1;
-            const marked = [element, ...(element.pitches ?? [])];
-            // A note can end one slur and start another. The one it starts has yet to end.
-            for (const label of marked.flatMap(({ endSlur }) => endSlur ?? [])) {
-                if (open.has(label)) slurs.push({ first: open.get(label), last: index });
-                open.delete(label);
-            }
-            for (const { label } of marked.flatMap(({ startSlur }) => startSlur ?? [])) {
+            const graceNotes = element.gracenotes ?? [];
+            const played = [element, ...(element.pitches ?? [])];
+            const endSlurs = (marked, last) => {
+                for (const label of marked.flatMap(({ endSlur }) => endSlur ?? [])) {
+                    if (open.has(label)) slurs.push({ first: open.get(label), last });
+                    open.delete(label);
+                }
+            };
+            // Grace notes come before the note they are on, so a slur that ends on one doesn't
+            // reach that note. A note can also end one slur and start another, which has yet
+            // to end.
+            endSlurs(graceNotes, index - 1);
+            endSlurs(played, index);
+            for (const { label } of [...graceNotes, ...played].flatMap(
+                ({ startSlur }) => startSlur ?? []
+            )) {
                 open.set(label, index);
             }
         }
