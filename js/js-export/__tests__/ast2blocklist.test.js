@@ -290,6 +290,8 @@ describe("AST2BlockList Class", () => {
             expect(AST2BlockList.toBlockList(AST, config)[1][1]).toBe("repeat");
         });
 
+        const box = name => ["box", name];
+
         // A box can also be named like the loop iterator itself; exporting
         // `for (let i0 = 0; ...) { var i0 = 5; }` does not even parse.
         test("should not let the loop iterator collide with a box of the same name", async () => {
@@ -303,7 +305,7 @@ describe("AST2BlockList Class", () => {
                         [2],
                         [
                             ["storein2_i0", [5]],
-                            ["print", ["box_i0"]]
+                            ["print", [box("i0")]]
                         ],
                         0
                     )
@@ -334,7 +336,7 @@ describe("AST2BlockList Class", () => {
             let loop;
             try {
                 loop = astring.generate(
-                    ASTUtils._getForLoopAST(["box_i0"], [["print", ["box_i0"]]], 0)
+                    ASTUtils._getForLoopAST([box("i0")], [["print", [box("i0")]]], 0)
                 );
             } finally {
                 delete global.JSInterface;
@@ -368,7 +370,7 @@ describe("AST2BlockList Class", () => {
                         [
                             ["storein2_i0", [5]],
                             ["storein2__i0", [6]],
-                            ["print", [["plus", ["box_i0", "box__i0"]]]]
+                            ["print", [["plus", [box("i0"), box("_i0")]]]]
                         ],
                         0
                     )
