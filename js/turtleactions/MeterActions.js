@@ -129,6 +129,7 @@ function setupMeterActions(activity) {
         _clearBeatTimers(companionTurtle);
         companionTurtle.everyBeatEventName = eventName;
         companionTurtle.everyBeatDurationMs = durationMs;
+        companionTurtle.everyBeatSyncPending = false;
 
         // Use ManagedTimer instead of raw setInterval/setTimeout
         // so doStopTurtles clearAll() cancels these timers in one sweep.
@@ -178,16 +179,30 @@ function setupMeterActions(activity) {
         startSteadyInterval();
     }
 
-    function _syncBeatInterval(turOrg) {
+    function _syncBeatInterval(turOrg, options = {}) {
         if (!turOrg || turOrg.companionTurtle === undefined || turOrg.companionTurtle === null) {
             return;
         }
         const companionTurtle = activity.turtles.ithTurtle(turOrg.companionTurtle);
-        if (!companionTurtle || !companionTurtle.everyBeatActive || !companionTurtle.everyBeatEventName) {
+        if (
+            !companionTurtle ||
+            !companionTurtle.everyBeatActive ||
+            !companionTurtle.everyBeatEventName
+        ) {
             return;
         }
         const durationMs = _getBeatDurationMs(turOrg);
         if (!_isValidBeatDelay(durationMs) || durationMs === companionTurtle.everyBeatDurationMs) {
+            companionTurtle.everyBeatSyncPending = false;
+            return;
+        }
+        if (
+            options.deferIfNoteActive &&
+            (!turOrg.singer.bpm || turOrg.singer.bpm.length === 0) &&
+            typeof turOrg.singer.activeNoteEndAt === "number" &&
+            turOrg.singer.activeNoteEndAt > Date.now()
+        ) {
+            companionTurtle.everyBeatSyncPending = true;
             return;
         }
         _scheduleBeatInterval(turOrg, companionTurtle, companionTurtle.everyBeatEventName, {
@@ -200,7 +215,7 @@ function setupMeterActions(activity) {
             return;
         }
         for (const turOrg of activity.turtles.turtleList) {
-            _syncBeatInterval(turOrg);
+            _syncBeatInterval(turOrg, { deferIfNoteActive: true });
         }
     }
 
@@ -410,10 +425,13 @@ function setupMeterActions(activity) {
             activity.logo.initTurtle(turtle);
             activity.logo.setTurtleListener(turtle, eventName, __listener);
 
-            // Clear any existing beat timers and set a new interval.
-            // Always null tur.interval after cancellation to prevent
-            // stale ID no-op on the next Play.
+            // Clear any existing beat timers and stale phase/duration metadata
+            // before enabling synchronization and dispatching the initial beat.
             _clearBeatTimers(tur);
+            tur.everyBeatDurationMs = undefined;
+            tur.everyBeatLastTickAt = undefined;
+            tur.everyBeatProgress = 0;
+            tur.everyBeatSyncPending = false;
             tur.everyBeatActive = true;
             tur.everyBeatEventName = eventName;
             activity.stage.dispatchEvent(eventName);

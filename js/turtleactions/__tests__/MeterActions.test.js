@@ -1541,6 +1541,90 @@ describe("setupMeterActions", () => {
         expect(activity.logo._timerManager.setGuardedInterval).toHaveBeenCalledTimes(1);
     });
 
+    it("should reset stale beat metadata when reusing a companion across runs", () => {
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn(() => 600);
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        // First run stores everyBeatDurationMs = 500 ms.
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        expect(companion.everyBeatDurationMs).toBe(500);
+        activity.logo._timerManager.setGuardedInterval.mockClear();
+
+        // Second run starts with an invalid delay; stale 500 ms metadata must be cleared
+        // so recovering to 120 BPM / 4-4 (also 500 ms) still schedules an interval.
+        owner.singer.noteValuePerBeat = 1e12;
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        expect(activity.logo._timerManager.setGuardedInterval).not.toHaveBeenCalled();
+
+        Singer.MeterActions.setMeter(4, 0.25, 0);
+        expect(activity.logo._timerManager.setGuardedInterval).toHaveBeenCalledTimes(1);
+    });
+
+    it("should defer master BPM resync while a voice is mid-note and apply it on syncBeatInterval", () => {
+        jest.useFakeTimers();
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            let nextId = 1;
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            const companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+                durations.push(ms);
+                return nextId++;
+            });
+            activity.logo._timerManager.clearInterval = jest.fn();
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            expect(durations).toEqual([500]);
+
+            // Another voice changes master BPM while owner's 2000 ms note is still active.
+            jest.setSystemTime(500);
+            Singer.MeterActions.setMasterBPM(90, 0.25, 1);
+            expect(durations).toEqual([500]);
+            expect(companion.everyBeatSyncPending).toBe(true);
+
+            // When owner starts its next note at 2000 ms, sync applies the new 90 BPM duration.
+            jest.setSystemTime(2000);
+            owner.singer.activeNoteEndAt = 0;
+            Singer.MeterActions.syncBeatInterval(0);
+            expect(durations).toHaveLength(2);
+            expect(durations[1]).toBeCloseTo((60 / 90) * 1000, 5);
+            expect(companion.everyBeatSyncPending).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it("should set listener when Mouse.getMouseFromTurtle returns null", () => {
         global.MusicBlocks = { isRun: true };
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);

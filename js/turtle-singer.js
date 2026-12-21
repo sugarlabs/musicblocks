@@ -2692,7 +2692,13 @@ class Singer {
                                 : pendingBpmFactor / rawDuration;
 
                             tur.singer.turtleTime += waitSeconds;
-                            tur.doWait(Math.max(waitSeconds - turtleLag, 0));
+                            tur.singer.activeNoteEndAt = 0;
+                            if (typeof Singer.MeterActions?.syncBeatInterval === "function") {
+                                Singer.MeterActions.syncBeatInterval(turtle);
+                            }
+                            const actualWait = Math.max(waitSeconds - turtleLag, 0);
+                            tur.singer.activeNoteEndAt = Date.now() + actualWait * 1000;
+                            tur.doWait(actualWait);
                         }
 
                         tieDelay = tur.singer.tieCarryOver;
@@ -2852,7 +2858,13 @@ class Singer {
                 if (tur.singer.inNoteBlock.length === 1) {
                     tur.singer.turtleTime += bpmFactor / duration;
                     if (!tur.singer.suppressOutput) {
-                        tur.doWait(Math.max(bpmFactor / duration - turtleLag, 0));
+                        tur.singer.activeNoteEndAt = 0;
+                        if (typeof Singer.MeterActions?.syncBeatInterval === "function") {
+                            Singer.MeterActions.syncBeatInterval(turtle);
+                        }
+                        const actualWait = Math.max(bpmFactor / duration - turtleLag, 0);
+                        tur.singer.activeNoteEndAt = Date.now() + actualWait * 1000;
+                        tur.doWait(actualWait);
                     }
                 } else {
                     // Notes within Notes need to be played in the "future".
