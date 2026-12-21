@@ -276,6 +276,25 @@ function _createStaccatoBlocks(blockId, actionBlock, addNote) {
     return noteLength + 6;
 }
 
+// Wraps the note that addNote creates in a set relative volume clamp, which is the block
+// Save as ABC writes an accent for, at the 25 the block has in the palette.
+function _createAccentBlocks(blockId, actionBlock, addNote) {
+    const accent = [blockId, "articulation", 0, 0, [blockId - 1, blockId + 1, blockId + 2, null]];
+    actionBlock.push(accent, [blockId + 1, ["number", { value: 25 }], 0, 0, [blockId]]);
+
+    const firstInside = actionBlock.length;
+    const noteLength = addNote(blockId + 2);
+    // The note hangs from the clamp, not from the number before it, and nothing follows it
+    // inside the clamp.
+    actionBlock[firstInside][4][0] = blockId;
+    actionBlock[actionBlock.length - 1][4][1] = null;
+
+    const hiddenBlockId = blockId + 2 + noteLength;
+    accent[4][3] = hiddenBlockId;
+    actionBlock.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
+    return noteLength + 3;
+}
+
 /**
  * Links blocks into one stack hanging from a connection slot of parent:
  * each block's first connection is its previous block and its last
@@ -815,12 +834,15 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 }
                 return nextId - noteId;
             };
-            // Keep the articulation around the entire note, including tempo splits.
-            if (chord.length > 0 && element.decoration?.includes("staccato")) {
-                blockId += _createStaccatoBlocks(blockId, actionBlock, addNote);
-            } else {
-                blockId += addNote(blockId);
-            }
+            // Keep the articulation around the entire note, including tempo splits. A rest
+            // has none.
+            const isMarked = mark => chord.length > 0 && element.decoration?.includes(mark);
+            const addArticulated = isMarked("staccato")
+                ? noteId => _createStaccatoBlocks(noteId, actionBlock, addNote)
+                : addNote;
+            blockId += isMarked("accent")
+                ? _createAccentBlocks(blockId, actionBlock, addArticulated)
+                : addArticulated(blockId);
 
             if (tuplets[voiceIdx]) {
                 // abcjs can omit endTriplet when the group crosses a staff line.

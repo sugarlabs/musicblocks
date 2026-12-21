@@ -2448,6 +2448,69 @@ describe("Key and meter changes inside a tune", () => {
     });
 });
 
+describe("Accents", () => {
+    const parse = music => parseAndCapture(ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${music}\n`)[0]);
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) expect(blocks[connection][4]).toContain(position);
+            });
+        });
+    };
+
+    test("wraps each accented note in a set relative volume block", async () => {
+        const blocks = await parse("!accent!C D !accent!E F|");
+
+        const accents = blocksOfType(blocks, "articulation");
+        const [c, d, e, f] = blocksOfType(blocks, "newnote");
+        expect(accents).toHaveLength(2);
+        // Each one holds its note, at the block's own 25, and leads on to the next note.
+        expect(accents.map(accent => blocks[accent[4][1]][1])).toEqual([
+            ["number", { value: 25 }],
+            ["number", { value: 25 }]
+        ]);
+        expect(accents.map(accent => blocks[accent[4][2]])).toEqual([c, e]);
+        expect(accents.map(accent => blocks[blocks[accent[4][3]][4][1]])).toEqual([d, f]);
+        expect([c, e].map(note => blocks[note[4][3]][4][1])).toEqual([null, null]);
+        expectLoadable(blocks);
+    });
+
+    test.each([
+        ["!>!", "!>!C D|"],
+        ["!emphasis!", "!emphasis!C D|"],
+        ["the L shorthand", "LC D|"],
+        ["a chord", "!accent![CE] D|"],
+        ["the first note of a repeat", "D|:!accent!C E:|"],
+        ["a note in a triplet", "(3!accent!CDE F|"]
+    ])("reads an accent written as %s", async (_case, music) => {
+        const blocks = await parse(music);
+
+        expect(blocksOfType(blocks, "articulation")).toHaveLength(1);
+        expectLoadable(blocks);
+    });
+
+    test("puts the staccato of an accented note inside the accent", async () => {
+        const blocks = await parse("!accent!.C D|");
+
+        const [accent] = blocksOfType(blocks, "articulation");
+        const [staccato] = blocksOfType(blocks, "newstaccato");
+        const [c, d] = blocksOfType(blocks, "newnote");
+        expect(blocks[accent[4][2]]).toBe(staccato);
+        expect(blocks[blocks[staccato[4][2]][4][1]]).toBe(c);
+        expect(blocks[blocks[accent[4][3]][4][1]]).toBe(d);
+        expectLoadable(blocks);
+    });
+
+    test("leaves an accented rest and other marks as plain notes", async () => {
+        const blocks = await parse("!accent!z !tenuto!C !fermata!D|");
+
+        expect(blocksOfType(blocks, "articulation")).toHaveLength(0);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(3);
+        expectLoadable(blocks);
+    });
+});
+
 describe("Staccato", () => {
     const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
     const expectLoadable = blocks => {
