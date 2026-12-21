@@ -33,6 +33,7 @@ class JSEditor {
     constructor(activity) {
         this.activity = activity;
         this.isOpen = true;
+        this._editorClosed = false;
         this._showingHelp = false;
         this._tooltips = [];
 
@@ -55,6 +56,8 @@ class JSEditor {
         this._codebox = null;
         /** syntax/error highlight callback used by CodeJar */
         this._highlight = null;
+        /** keydown handler that re-highlights undo/redo snapshots from before hljs loaded */
+        this._onUndoRedoKeydown = null;
         /** code to be displayed in the editor */
         this._code = null;
         /** actual code backup up when help is shown */
@@ -355,6 +358,11 @@ class JSEditor {
                 }
                 this._styles = null;
             }
+            if (this._codebox && this._onUndoRedoKeydown) {
+                this._codebox.removeEventListener("keydown", this._onUndoRedoKeydown);
+                this._onUndoRedoKeydown = null;
+            }
+            this._editorClosed = true;
             this.isOpen = false;
             announceToScreenReader(_("JavaScript Editor closed"));
             defaultOnClose();
@@ -670,6 +678,26 @@ class JSEditor {
 
         this._codebox = codebox;
         this._highlight = highlight;
+        this._onUndoRedoKeydown = e => {
+            const key = typeof e.key === "string" ? e.key.toLowerCase() : "";
+            const isUndoRedo =
+                ((e.ctrlKey || e.metaKey) && key === "z") ||
+                (e.ctrlKey && !e.metaKey && key === "y");
+            if (!isUndoRedo || !window.hljs) {
+                return;
+            }
+            setTimeout(() => {
+                if (
+                    !this._editorClosed &&
+                    window.hljs &&
+                    this._codebox &&
+                    !this._codebox.hasAttribute("data-highlighted")
+                ) {
+                    this.refreshHighlight();
+                }
+            }, 0);
+        };
+        codebox.addEventListener("keydown", this._onUndoRedoKeydown);
         this._jar = new CodeJar(codebox, highlight);
 
         this.widgetWindow.getWidgetBody().append(this._editor);
@@ -700,37 +728,53 @@ class JSEditor {
     /**
      * Re-runs syntax and error highlighting on the live editor DOM once
      * highlight.js finishes loading in the background, without replacing user
-     * edits or losing the current selection/caret position.
+     * edits or losing the current selection/caret position or direction.
      * @returns {void}
      */
     refreshHighlight() {
-        if (!this.isOpen || !this._codebox || !this._highlight || !window.hljs) {
+        if (this._editorClosed || !this._codebox || !this._highlight || !window.hljs) {
             return;
         }
 
         const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
-        let savedRange = null;
+        let savedAnchor = null;
+        let savedFocus = null;
 
-        if (selection && selection.rangeCount > 0) {
-            const range = selection.getRangeAt(0);
-            if (this._codebox.contains(range.commonAncestorContainer)) {
-                const preStart = range.cloneRange();
-                preStart.selectNodeContents(this._codebox);
-                preStart.setEnd(range.startContainer, range.startOffset);
-                const start = preStart.toString().length;
+        const measureOffset = (node, offset) => {
+            const pre = document.createRange();
+            pre.selectNodeContents(this._codebox);
+            pre.setEnd(node, offset);
+            return pre.toString().length;
+        };
 
-                const preEnd = range.cloneRange();
-                preEnd.selectNodeContents(this._codebox);
-                preEnd.setEnd(range.endContainer, range.endOffset);
-                const end = preEnd.toString().length;
+        if (selection && selection.rangeCount > 0 && selection.anchorNode && selection.focusNode) {
+            const anchorInside = this._codebox.contains(selection.anchorNode);
+            const focusInside = this._codebox.contains(selection.focusNode);
 
-                savedRange = { start, end };
+            if (anchorInside || focusInside) {
+                savedAnchor = anchorInside
+                    ? {
+                          inside: true,
+                          offset: measureOffset(selection.anchorNode, selection.anchorOffset)
+                      }
+                    : { inside: false, node: selection.anchorNode, offset: selection.anchorOffset };
+                savedFocus = focusInside
+                    ? {
+                          inside: true,
+                          offset: measureOffset(selection.focusNode, selection.focusOffset)
+                      }
+                    : { inside: false, node: selection.focusNode, offset: selection.focusOffset };
             }
         }
 
         this._highlight(this._codebox);
 
-        if (savedRange && selection && typeof document.createTreeWalker === "function") {
+        if (
+            savedAnchor &&
+            savedFocus &&
+            selection &&
+            typeof document.createTreeWalker === "function"
+        ) {
             const findPos = targetOffset => {
                 const walker = document.createTreeWalker(this._codebox, NodeFilter.SHOW_TEXT, null);
                 let node = walker.nextNode();
@@ -746,13 +790,26 @@ class JSEditor {
                 return { node: this._codebox, offset: this._codebox.childNodes.length };
             };
 
-            const startPos = findPos(savedRange.start);
-            const endPos = findPos(savedRange.end);
-            const restored = document.createRange();
-            restored.setStart(startPos.node, startPos.offset);
-            restored.setEnd(endPos.node, endPos.offset);
-            selection.removeAllRanges();
-            selection.addRange(restored);
+            const resolveEndpoint = saved =>
+                saved.inside ? findPos(saved.offset) : { node: saved.node, offset: saved.offset };
+
+            const anchorPos = resolveEndpoint(savedAnchor);
+            const focusPos = resolveEndpoint(savedFocus);
+
+            if (typeof selection.setBaseAndExtent === "function") {
+                selection.setBaseAndExtent(
+                    anchorPos.node,
+                    anchorPos.offset,
+                    focusPos.node,
+                    focusPos.offset
+                );
+            } else {
+                const restored = document.createRange();
+                restored.setStart(anchorPos.node, anchorPos.offset);
+                restored.setEnd(focusPos.node, focusPos.offset);
+                selection.removeAllRanges();
+                selection.addRange(restored);
+            }
         }
     }
 
