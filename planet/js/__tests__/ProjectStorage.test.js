@@ -72,6 +72,133 @@ describe("ProjectStorage", () => {
         });
     });
 
+    describe("project folders", () => {
+        beforeEach(() => {
+            storage.data = {
+                CurrentProject: "first",
+                Projects: {
+                    first: { ProjectName: "First", ProjectData: "first-data" },
+                    second: { ProjectName: "Second", ProjectData: "second-data" }
+                }
+            };
+            jest.spyOn(storage, "generateID")
+                .mockReturnValueOnce("folder-a")
+                .mockReturnValue("folder-b");
+        });
+
+        it("starts empty for existing projects with no folder metadata", async () => {
+            await expect(storage.getProjectFolders()).resolves.toEqual([]);
+            expect(mockLocalforage.setItem).not.toHaveBeenCalled();
+        });
+
+        it("persists a created folder, its name, and its project membership", async () => {
+            await storage.saveProjectFolder("  Lessons ");
+            await storage.moveProjectToFolder("first", "folder-a");
+            await storage.saveProjectFolder("Rhythm lessons", "folder-a");
+
+            const reloaded = new ProjectStorage(mockPlanet);
+            reloaded.LocalStorage = mockLocalforage;
+            await expect(reloaded.getProjectFolders()).resolves.toEqual([
+                { id: "folder-a", name: "Rhythm lessons", projectIds: ["first"] }
+            ]);
+            expect(storage.data.CurrentProject).toBe("first");
+            expect(storage.data.Projects.first.ProjectData).toBe("first-data");
+            expect(mockLocalforage.setItem).not.toHaveBeenCalledWith(
+                storage.LocalStorageKey,
+                expect.anything()
+            );
+        });
+
+        it("moves one project between folders and back to Unfiled", async () => {
+            await storage.saveProjectFolder("Lessons");
+            await storage.saveProjectFolder("Performances");
+            await storage.moveProjectToFolder("first", "folder-a");
+            await storage.moveProjectToFolder("second", "folder-a");
+            await expect(storage.moveProjectToFolder("first", "folder-b")).resolves.toEqual([
+                { id: "folder-a", name: "Lessons", projectIds: ["second"] },
+                { id: "folder-b", name: "Performances", projectIds: ["first"] }
+            ]);
+            await expect(storage.moveProjectToFolder("first", "")).resolves.toEqual([
+                { id: "folder-a", name: "Lessons", projectIds: ["second"] },
+                { id: "folder-b", name: "Performances", projectIds: [] }
+            ]);
+        });
+
+        it("removes folder metadata and keeps project data and the current project", async () => {
+            const projects = JSON.parse(JSON.stringify(storage.data));
+            await storage.saveProjectFolder("Lessons");
+            await storage.moveProjectToFolder("first", "folder-a");
+            await expect(storage.removeProjectFolder("folder-a")).resolves.toEqual([]);
+            expect(storage.data).toEqual(projects);
+        });
+
+        it("rejects blank names, duplicate names, and stale folder or project IDs", async () => {
+            await expect(storage.saveProjectFolder(" ")).rejects.toThrow("Enter a folder name.");
+            await storage.saveProjectFolder("Lessons");
+            await expect(storage.saveProjectFolder(" lessons ")).rejects.toThrow(
+                "A folder with that name already exists."
+            );
+            await expect(storage.saveProjectFolder("New name", "missing")).rejects.toThrow(
+                "This folder no longer exists."
+            );
+            await expect(storage.moveProjectToFolder("missing", "folder-a")).rejects.toThrow(
+                "This project no longer exists."
+            );
+            await expect(storage.moveProjectToFolder("first", "missing")).rejects.toThrow(
+                "This folder no longer exists."
+            );
+        });
+
+        it("serializes moves and keeps the previous folder when a write fails", async () => {
+            await storage.saveProjectFolder("Lessons");
+            await Promise.all([
+                storage.moveProjectToFolder("first", "folder-a"),
+                storage.moveProjectToFolder("second", "folder-a")
+            ]);
+            mockLocalforage.setItem.mockRejectedValueOnce(new Error("Storage unavailable"));
+            await expect(storage.removeProjectFolder("folder-a")).rejects.toThrow(
+                "Storage unavailable"
+            );
+            await expect(storage.getProjectFolders()).resolves.toEqual([
+                { id: "folder-a", name: "Lessons", projectIds: ["first", "second"] }
+            ]);
+            await expect(storage.removeProjectFolder("folder-a")).resolves.toEqual([]);
+        });
+
+        it("holds the folder lock across the read and write in different tabs", async () => {
+            const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+            let queue = Promise.resolve();
+            const request = jest.fn((_name, callback) => {
+                const run = queue.then(callback);
+                queue = run.catch(() => {});
+                return run;
+            });
+            Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+            try {
+                const otherTab = new ProjectStorage(mockPlanet);
+                otherTab.LocalStorage = mockLocalforage;
+                jest.spyOn(otherTab, "generateID").mockReturnValue("folder-b");
+
+                await Promise.all([
+                    storage.saveProjectFolder("Lessons"),
+                    otherTab.saveProjectFolder("Performances")
+                ]);
+                expect(request).toHaveBeenCalledTimes(2);
+                expect(request).toHaveBeenCalledWith(
+                    "musicblocks-planet-folders",
+                    expect.any(Function)
+                );
+                await expect(storage.getProjectFolders()).resolves.toEqual([
+                    { id: "folder-a", name: "Lessons", projectIds: [] },
+                    { id: "folder-b", name: "Performances", projectIds: [] }
+                ]);
+            } finally {
+                if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+                else delete navigator.locks;
+            }
+        });
+    });
+
     describe("set() and get()", () => {
         it("should store and retrieve data", async () => {
             const testData = { Projects: { 1: { ProjectName: "Test" } } };

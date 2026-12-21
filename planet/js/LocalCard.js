@@ -63,6 +63,10 @@ class LocalCard {
                             <input class="card-title grey-text text-darken-4" aria-label="${_(
                                 "Project name"
                             )}" id="local-project-input-{ID}" /> 
+                            <label class="project-folder-field" hidden>
+                                ${_("Move to folder")}
+                                <select class="browser-default" id="local-project-folder-{ID}" data-project-folder="{ID}"></select>
+                            </label>
                         </div> 
                             
                         <div class="card-action"> 
