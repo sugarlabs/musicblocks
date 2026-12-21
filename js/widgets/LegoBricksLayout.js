@@ -171,7 +171,7 @@ function LegoBricksLayout() {
         imageCanvas.style.overflow = "hidden";
         imageCanvas.style.position = "relative";
 
-        // Create image display area
+        // Create image display area (also acts as an image drag-and-drop zone)
         this.imageDisplayArea = document.createElement("div");
         this.imageDisplayArea.style.position = "relative";
         this.imageDisplayArea.style.flex = "1";
@@ -180,14 +180,105 @@ function LegoBricksLayout() {
         this.imageDisplayArea.style.justifyContent = "center";
         this.imageDisplayArea.style.padding = "0"; // Removed padding to prevent misalignment
         this.imageDisplayArea.style.overflow = "hidden";
+        this.imageDisplayArea.style.boxSizing = "border-box";
+        this.imageDisplayArea.style.transition = "background-color 0.15s ease, outline 0.15s ease";
 
-        // Create placeholder text
+        const setDropzoneActive = active => {
+            if (active) {
+                this.imageDisplayArea.dataset.dragActive = "true";
+                this.imageDisplayArea.style.backgroundColor = "rgba(25, 118, 210, 0.08)";
+                this.imageDisplayArea.style.outline = "3px dashed #1976d2";
+                this.imageDisplayArea.style.outlineOffset = "-6px";
+            } else {
+                delete this.imageDisplayArea.dataset.dragActive;
+                this.imageDisplayArea.style.backgroundColor = "";
+                this.imageDisplayArea.style.outline = "";
+                this.imageDisplayArea.style.outlineOffset = "";
+            }
+        };
+
+        this.imageDisplayArea.addEventListener("dragover", e => {
+            e.preventDefault();
+            setDropzoneActive(true);
+        });
+        this.imageDisplayArea.addEventListener("dragleave", e => {
+            if (!e.relatedTarget || !this.imageDisplayArea.contains(e.relatedTarget)) {
+                setDropzoneActive(false);
+            }
+        });
+        this.imageDisplayArea.addEventListener("drop", e => {
+            e.preventDefault();
+            setDropzoneActive(false);
+            const files = e.dataTransfer && e.dataTransfer.files;
+            if (files && files.length > 0 && typeof this._loadImageFile === "function") {
+                this._loadImageFile(files[0]);
+            }
+        });
+
+        // Create interactive empty-state card with upload button and sample presets
         this.imagePlaceholder = document.createElement("div");
-        this.imagePlaceholder.style.color = "#888";
-        this.imagePlaceholder.style.fontSize = "16px";
         this.imagePlaceholder.classList.add("mb-text-center");
-        this.imagePlaceholder.style.fontStyle = "italic";
-        this.imagePlaceholder.textContent = _("Click upload button to add an image");
+        this.imagePlaceholder.style.position = "relative";
+        this.imagePlaceholder.style.zIndex = "15";
+        this.imagePlaceholder.style.backgroundColor = "rgba(255, 255, 255, 0.96)";
+        this.imagePlaceholder.style.border = "2px dashed #90a4ae";
+        this.imagePlaceholder.style.borderRadius = "12px";
+        this.imagePlaceholder.style.padding = "20px 24px";
+        this.imagePlaceholder.style.boxShadow = "0 4px 16px rgba(0, 0, 0, 0.08)";
+        this.imagePlaceholder.style.maxWidth = "420px";
+        this.imagePlaceholder.style.display = "flex";
+        this.imagePlaceholder.style.flexDirection = "column";
+        this.imagePlaceholder.style.alignItems = "center";
+        this.imagePlaceholder.style.gap = "12px";
+
+        const promptText = document.createElement("div");
+        promptText.style.color = "#455a64";
+        promptText.style.fontSize = "15px";
+        promptText.style.fontWeight = "600";
+        promptText.textContent = _("Drag & drop an image here, or choose an option:");
+        this.imagePlaceholder.appendChild(promptText);
+
+        const uploadBtn = document.createElement("button");
+        uploadBtn.type = "button";
+        uploadBtn.dataset.action = "upload-image";
+        uploadBtn.textContent = _("Upload Image");
+        uploadBtn.style.padding = "8px 18px";
+        uploadBtn.style.fontSize = "14px";
+        uploadBtn.style.fontWeight = "bold";
+        uploadBtn.style.color = "#ffffff";
+        uploadBtn.style.backgroundColor = "#1976d2";
+        uploadBtn.style.border = "none";
+        uploadBtn.style.borderRadius = "6px";
+        uploadBtn.style.cursor = "pointer";
+        uploadBtn.onclick = () => this._uploadImage();
+        this.imagePlaceholder.appendChild(uploadBtn);
+
+        const presetsRow = document.createElement("div");
+        presetsRow.style.display = "flex";
+        presetsRow.style.flexWrap = "wrap";
+        presetsRow.style.justifyContent = "center";
+        presetsRow.style.gap = "8px";
+
+        [
+            { id: "rainbow", label: _("Try Rainbow") },
+            { id: "melody", label: _("Try Melody Blocks") }
+        ].forEach(preset => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.samplePreset = preset.id;
+            btn.textContent = preset.label;
+            btn.style.padding = "6px 12px";
+            btn.style.fontSize = "13px";
+            btn.style.fontWeight = "600";
+            btn.style.color = "#263238";
+            btn.style.backgroundColor = "#eceff1";
+            btn.style.border = "1px solid #b0bec5";
+            btn.style.borderRadius = "16px";
+            btn.style.cursor = "pointer";
+            btn.onclick = () => this._loadSamplePreset(preset.id);
+            presetsRow.appendChild(btn);
+        });
+        this.imagePlaceholder.appendChild(presetsRow);
 
         this.imageDisplayArea.appendChild(this.imagePlaceholder);
 

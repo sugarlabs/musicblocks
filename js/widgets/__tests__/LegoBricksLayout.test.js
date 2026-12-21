@@ -222,7 +222,47 @@ describe("LegoBricksLayout", () => {
             expect(body.contains(widget.imageDisplayArea)).toBe(true);
             expect(body.contains(widget.gridOverlay)).toBe(true);
             expect(body.contains(widget.zoomControls)).toBe(true);
-            expect(widget.imagePlaceholder.textContent).toBe("Click upload button to add an image");
+            expect(widget.imagePlaceholder.textContent).toContain(
+                "Drag & drop an image here, or choose an option:"
+            );
+        });
+
+        test("wires empty-state Upload Image and sample preset buttons", () => {
+            widget._uploadImage = jest.fn();
+            widget._loadSamplePreset = jest.fn();
+
+            widget.imagePlaceholder.querySelector('[data-action="upload-image"]').onclick();
+            expect(widget._uploadImage).toHaveBeenCalledTimes(1);
+
+            widget.imagePlaceholder.querySelector('[data-sample-preset="rainbow"]').onclick();
+            widget.imagePlaceholder.querySelector('[data-sample-preset="melody"]').onclick();
+            expect(widget._loadSamplePreset).toHaveBeenNthCalledWith(1, "rainbow");
+            expect(widget._loadSamplePreset).toHaveBeenNthCalledWith(2, "melody");
+        });
+
+        test("handles dragover, dragleave, and drop on imageDisplayArea", () => {
+            widget._loadImageFile = jest.fn();
+            const file = { type: "image/png", name: "bricks.png" };
+
+            const dragOverEvt = new Event("dragover", { cancelable: true });
+            widget.imageDisplayArea.dispatchEvent(dragOverEvt);
+            expect(dragOverEvt.defaultPrevented).toBe(true);
+            expect(widget.imageDisplayArea.dataset.dragActive).toBe("true");
+            expect(widget.imageDisplayArea.style.outline).toContain("dashed");
+
+            const dragLeaveEvt = new Event("dragleave");
+            widget.imageDisplayArea.dispatchEvent(dragLeaveEvt);
+            expect(widget.imageDisplayArea.dataset.dragActive).toBeUndefined();
+            expect(widget.imageDisplayArea.style.outline).toBe("");
+
+            widget.imageDisplayArea.dispatchEvent(new Event("dragover", { cancelable: true }));
+            const dropEvt = new Event("drop", { cancelable: true });
+            dropEvt.dataTransfer = { files: [file] };
+            widget.imageDisplayArea.dispatchEvent(dropEvt);
+
+            expect(dropEvt.defaultPrevented).toBe(true);
+            expect(widget.imageDisplayArea.dataset.dragActive).toBeUndefined();
+            expect(widget._loadImageFile).toHaveBeenCalledWith(file);
         });
 
         test("adds a hidden image picker that hands the file to the upload handler", () => {
