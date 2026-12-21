@@ -3007,6 +3007,23 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
     });
 
+    test.each([
+        ["shorter than", 1 / 16, 3 / 16],
+        ["as long as", 1 / 8, 1 / 4],
+        ["longer than", 1 / 4, 1 / 4]
+    ])("a swing %s the note keeps the length of the pair", (_name, swing, firstNote) => {
+        Singer.RhythmActions.addSwing(swing, 1 / 8, 0, "swing");
+        const play = blk => {
+            seedNoteBlock(singer, blk, "C", 4, 8);
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 8, false, blk, 0, jest.fn());
+        };
+        play("note1");
+        expect(singer.turtleTime).toBeCloseTo(firstNote);
+        play("note2");
+        expect(singer.turtleTime).toBeCloseTo(1 / 4);
+    });
+
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
         let outerCleanupListener;
         activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
