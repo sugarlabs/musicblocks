@@ -17,6 +17,23 @@
 */
 
 /**
+ * The only origin this frame may post to.
+ *
+ * planet/index.html is only ever embedded by the Music Blocks page at the
+ * same origin (index.html loads it with a relative src), so the frame's own
+ * origin is the only legitimate parent. Posting with "*" would hand messages
+ * such as MB_GIT_STATE, which carries the project repo's hashed key, to any
+ * site that framed the planet.
+ *
+ * @returns {string} The parent's origin, or "*" for opaque origins (file://),
+ *     where no origin string can ever match.
+ */
+const parentTargetOrigin = () => {
+    const origin = window.location.origin;
+    return origin && origin !== "null" ? origin : "*";
+};
+
+/**
  * OfflineCommitManager
  *
  * Manages offline commit drafts AND offline repo creation for the Git backend.
@@ -292,7 +309,7 @@ class OfflineCommitManager {
         try {
             window.parent?.postMessage(
                 { type: "MB_GIT_STATE", repoName: actualRepoName, hashedKey: realKey },
-                "*"
+                parentTargetOrigin()
             );
         } catch (_) {
             /* cross-origin guard */
@@ -396,7 +413,7 @@ class OfflineCommitManager {
                 try {
                     window.parent?.postMessage(
                         { type: "MB_SYNC_COMPLETE", synced: syncedCount },
-                        "*"
+                        parentTargetOrigin()
                     );
                 } catch (_) {
                     /* cross-origin guard */
