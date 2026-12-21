@@ -2293,8 +2293,16 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         expect(missingDurationBody).toBe("(3:2C2DE2 ");
         expect(parseNotes(missingDurationBody).filter(e => e.el_type === "note")).toHaveLength(3);
 
-        const nonPitchBody = exportBody([tri(["C4"]), makeNote(42, 6, [3, 2], 8), tri(["E4"])]);
-        expect(nonPitchBody).toBe("(3:2C2E2 ");
-        expect(parseNotes(nonPitchBody).filter(e => e.el_type === "note")).toHaveLength(2);
+        const nonPitchBody = exportBody([
+            tri(["C4"]),
+            makeNote(42, 6, [3, 2], 8),
+            tri(["E4"]),
+            quarter(["G4"])
+        ]);
+        expect(nonPitchBody).toBe("(3:2C2z2E2 G4 ");
+        const nonPitchNotes = parseNotes(nonPitchBody).filter(e => e.el_type === "note");
+        expect(nonPitchNotes).toHaveLength(4);
+        expect(nonPitchNotes[3].startTriplet).toBeUndefined();
+        expect(nonPitchNotes[3].endTriplet).toBeUndefined();
     });
 });

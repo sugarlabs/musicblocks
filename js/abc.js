@@ -188,6 +188,8 @@ const getABCHeader = function () {
 const isSameTuplet = (a, b) =>
     Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
 
+// Inline string markers that can appear between notes inside a single tuplet
+// without terminating the tuplet lookahead or consuming a logical tuplet slot.
 const INLINE_TUPLET_MARKERS = new Set([
     "tie",
     "begin slur",
@@ -780,7 +782,7 @@ class AbcExporter {
             let noteList = rawNote;
             if (typeof rawNote === "string") {
                 noteList = rawNote === "" ? [] : [rawNote];
-            } else if ((rawNote === null || rawNote === undefined) && !isChordContinuation) {
+            } else if (!Array.isArray(rawNote) && !isChordContinuation) {
                 noteList = [];
             }
 
@@ -834,8 +836,6 @@ class AbcExporter {
                     activeChordId = 0;
                     k++;
                 }
-            } else {
-                k++;
             }
             j++;
         }
