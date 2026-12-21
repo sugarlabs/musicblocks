@@ -25,7 +25,7 @@
    noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
    EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
-   noteToFrequency, getTemperament,
+   noteToFrequency, getTemperament, generateNoteNames, getEdoNoteNamePosition,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
    edoTranspositionCents, transposeInRatioTable,
    keySignatureToMode, getSavedCustomModes,
@@ -41,7 +41,7 @@
         numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents,
-        transposeInRatioTable
+        transposeInRatioTable, generateNoteNames, getEdoNoteNamePosition
     js/utils/musicutils-constants.js
         FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
         EQUIVALENTNATURALS
@@ -781,6 +781,25 @@ class Singer {
         const maxSteps = Math.max(1000, 10 * edo);
 
         let i = 0;
+        if (isNonEDO(temp)) {
+            // A ratio temperament's step sizes are not in steps of its own table, so walk the
+            // scale with the move Scalar Step makes and count it: 1/4-comma C4 to G4 read 6.
+            // Name the first note from the table pitchToNumber numbered it in: the temperament's
+            // own table can start on another pitch or list other names.
+            const names = generateNoteNames(edo);
+            const position = Math.floor(n2) + getEdoNoteNamePosition("A", edo);
+            const octave = Math.floor(position / edo);
+            let noteObj = [names[position - octave * edo], octave];
+            while (n2 < n1 && i < maxSteps) {
+                noteObj = Singer.addScalarTransposition(logo, turtle, noteObj[0], noteObj[1], 1);
+                const next = pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temp);
+                // A step that doesn't move would otherwise count up to maxSteps.
+                if (!(next > n2)) break;
+                n2 = next;
+                i++;
+            }
+            return positive ? i : -i;
+        }
         let noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
         while (n2 < n1 && i < maxSteps) {
             const stepSize = getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
