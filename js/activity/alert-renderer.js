@@ -242,6 +242,7 @@ class AlertRenderer {
             blk !== undefined &&
             blk !== null &&
             blk in activity.blocks.blockList &&
+            activity.blocks.blockList[blk] &&
             !activity.blocks.blockList[blk].collapsed
         ) {
             const fromX = activity.canvas.width / activity.turtleBlocksScale / 2;
@@ -353,11 +354,7 @@ class AlertRenderer {
                 );
                 break;
             case NOINPUTERRORMSG:
-                activity.errorArtwork["noinput"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["noinput"],
-                    activity.stage.children.length - 1
-                );
+                // Use only the text banner and block arrow instead of the legacy "???" SVG.
                 break;
         }
         activity.refreshCanvas();
