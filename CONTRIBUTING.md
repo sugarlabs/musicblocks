@@ -110,6 +110,8 @@ understanding of the codebase.
 
 For detailed testing guidance, including the shared test infrastructure and reusable test utilities, see the [Testing Guide](Docs/TESTING.md#shared-test-infrastructure).
 
+Prerequisites for `npm test`: Node.js dependencies (`npm ci`) and Python 3 with the `python3` executable on `PATH` (required by `scripts/__tests__/analyze-dependencies.test.js`).
+
 Run these commands locally before submitting a PR:
 
 ```bash

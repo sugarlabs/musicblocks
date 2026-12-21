@@ -95,4 +95,67 @@ describe("analyze-dependencies.py", () => {
         expect(first.report.duplicate_symbols).toEqual({});
         expect(first.report.dependencies_total).toBe(1);
     });
+
+    it("rejects missing and non-directory --js-dir without touching outputs", () => {
+        fs.mkdirSync(outDir, { recursive: true });
+        const dotPath = path.join(outDir, "dependency-graph.dot");
+        const reportPath = path.join(outDir, "dependency-analysis-report.json");
+        fs.writeFileSync(dotPath, "existing dot");
+        fs.writeFileSync(reportPath, "existing report");
+
+        const missingDir = path.join(tmpDir, "missing");
+        const regularFile = path.join(tmpDir, "not-a-dir.js");
+        fs.writeFileSync(regularFile, "/* exported foo */\n");
+
+        for (const invalidPath of [missingDir, regularFile]) {
+            let err;
+            try {
+                execFileSync(
+                    "python3",
+                    [SCRIPT_PATH, "--js-dir", invalidPath, "--output-dir", outDir, "--no-svg"],
+                    { encoding: "utf8", stdio: "pipe" }
+                );
+            } catch (caught) {
+                err = caught;
+            }
+            expect(err).toBeDefined();
+            expect(err.status).toBe(2);
+            expect(err.stderr).toContain("--js-dir");
+        }
+
+        expect(fs.readFileSync(dotPath, "utf8")).toBe("existing dot");
+        expect(fs.readFileSync(reportPath, "utf8")).toBe("existing report");
+    });
+
+    it("allows a valid empty --js-dir", () => {
+        const { report } = runAnalyzer(jsDir, outDir);
+        expect(report.modules_total).toBe(0);
+        expect(report.dependencies_total).toBe(0);
+        expect(report.symbol_mapping_total).toBe(0);
+        expect(report.duplicate_symbols_total).toBe(0);
+    });
+
+    it("escapes backslashes and double quotes in DOT identifiers and labels", () => {
+        if (process.platform === "win32") {
+            return;
+        }
+        const quotedDir = path.join(tmpDir, 'analysis"fixture\\js');
+        fs.mkdirSync(quotedDir, { recursive: true });
+        const ownerFile = 'a"b\\c.js';
+        fs.writeFileSync(path.join(quotedDir, ownerFile), "/* exported sharedFn */\n");
+        fs.writeFileSync(path.join(quotedDir, "consumer.js"), "/* global sharedFn */\n");
+
+        const { report, dot } = runAnalyzer(quotedDir, outDir);
+        const rawOwner = path.join(quotedDir, ownerFile);
+        const rawConsumer = path.join(quotedDir, "consumer.js");
+        const escapeDot = value => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+        expect(report.modules_total).toBe(2);
+        expect(report.dependencies_total).toBe(1);
+        expect(dot).toContain(`"${escapeDot(rawOwner)}" [label="${escapeDot(ownerFile)}"];`);
+        expect(dot).toContain(
+            `"${escapeDot(rawConsumer)}" -> "${escapeDot(rawOwner)}" [label="sharedFn"];`
+        );
+        expect(dot).not.toContain(`"${rawOwner}"`);
+    });
 });

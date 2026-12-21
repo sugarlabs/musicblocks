@@ -4,6 +4,8 @@ How to write unit tests for block files.
 
 ## Running Tests
 
+Running the full test suite (`npm test`) requires Node.js dependencies (`npm ci`) and Python 3 with the `python3` executable on `PATH` (used by `scripts/__tests__/analyze-dependencies.test.js`).
+
 By default, `jest.config.js` enables coverage collection (`collectCoverage: true`), so `npm test` collects coverage on every run:
 
 ```bash

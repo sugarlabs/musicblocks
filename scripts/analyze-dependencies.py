@@ -70,6 +70,11 @@ def build_dependency_graph(module_data, symbol_to_modules):
     return dependencies, symbol_usage
 
 
+def escape_dot_string(value):
+    """Escape backslashes and double quotes for double-quoted DOT strings."""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Analyze implicit global dependencies in JS files.")
     parser.add_argument("--js-dir", default="js", help="Directory to scan for JS files.")
@@ -80,6 +85,10 @@ def main(argv=None):
     )
     parser.add_argument("--no-svg", action="store_true", help="Skip Graphviz SVG generation.")
     args = parser.parse_args(argv)
+
+    js_dir = Path(args.js_dir)
+    if not js_dir.is_dir():
+        parser.error(f"--js-dir must be an existing directory: {args.js_dir}")
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -107,12 +116,15 @@ def main(argv=None):
         f.write("\n")
         for path in sorted(module_data):
             data = module_data[path]
-            node_id = f'"{path}"'
-            label = data["file"]
+            node_id = f'"{escape_dot_string(path)}"'
+            label = escape_dot_string(data["file"])
             f.write(f'  {node_id} [label="{label}"];\n')
 
         for source, target, symbol in dependencies:
-            f.write(f'  "{source}" -> "{target}" [label="{symbol}"];\n')
+            escaped_source = escape_dot_string(source)
+            escaped_target = escape_dot_string(target)
+            escaped_symbol = escape_dot_string(symbol)
+            f.write(f'  "{escaped_source}" -> "{escaped_target}" [label="{escaped_symbol}"];\n')
 
         f.write("}\n")
 
