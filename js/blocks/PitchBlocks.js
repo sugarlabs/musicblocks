@@ -785,6 +785,7 @@ function setupPitchBlocks(activity) {
             const fallback = outType === "pitch" ? "A" : 4;
 
             if ((cblk === null || cblk === undefined) && receivedArg === undefined) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
                 logo.stopTurtle = true;
                 return fallback;
             }

@@ -987,9 +987,11 @@ describe("setupPitchBlocks", () => {
             activity.blocks.blockList[10].connections[1] = null;
             logo.stopTurtle = false;
             logo.parseArg.mockClear();
+            activity.errorMsg.mockClear();
 
             const result = block.arg(logo, 0, 10);
             expect(result).toBe("A");
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
             expect(logo.stopTurtle).toBe(true);
             expect(logo.parseArg).not.toHaveBeenCalled();
 
@@ -999,9 +1001,11 @@ describe("setupPitchBlocks", () => {
                 connections: [null, null, null, null, null]
             };
             logo.stopTurtle = false;
+            activity.errorMsg.mockClear();
 
             const resultOct = blockOct.arg(logo, 0, 20);
             expect(resultOct).toBe(4);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 20);
             expect(logo.stopTurtle).toBe(true);
             expect(logo.parseArg).not.toHaveBeenCalled();
         });
