@@ -395,7 +395,12 @@ class Palettes {
      * Extracts the palette name from a category row
      */
     _getPaletteNameFromRow(row) {
-        // Get the label cell (second cell in the row)
+        // Prefer the canonical name stored when the row was created; the label is localized.
+        if (row.dataset && row.dataset.paletteName) {
+            return row.dataset.paletteName;
+        }
+
+        // Fallback: get the label cell (second cell in the row)
         const labelCell = row.cells[1];
         if (!labelCell) return null;
 
@@ -1347,6 +1352,9 @@ class Palettes {
         img.style.width = `${this.cellSize}px`;
         img.style.height = `${this.cellSize}px`;
         img.style.flexShrink = "0";
+        // Keep the canonical (untranslated) key so keyboard navigation does not
+        // have to derive it from the localized label.
+        row.dataset.paletteName = name;
         label.textContent = toTitleCase(_(name));
         row.title = label.textContent;
         label.style.color = platformColor.paletteText;

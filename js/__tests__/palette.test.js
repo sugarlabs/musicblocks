@@ -578,6 +578,44 @@ describe("Palettes Class", () => {
         });
     });
 
+    describe("_getPaletteNameFromRow method", () => {
+        test("returns the canonical name even when the label is localized", () => {
+            const row = document.createElement("tr");
+            row.insertCell(-1);
+            const label = row.insertCell(-1);
+            label.textContent = "Ritmo";
+            row.dataset.paletteName = "rhythm";
+
+            expect(palettes._getPaletteNameFromRow(row)).toBe("rhythm");
+        });
+
+        test("makeButton stores the untranslated name on the row", () => {
+            palettes._loadPaletteButtonHandler = jest.fn();
+            const listBody = document.createElement("tbody");
+            const originalTranslate = global._;
+            global._ = jest.fn(() => "ritmo");
+
+            let row;
+            try {
+                palettes.makeButton("rhythm", document.createElement("div"), listBody);
+                row = listBody.rows[0];
+            } finally {
+                global._ = originalTranslate;
+            }
+
+            expect(row.cells[1].textContent.toLowerCase()).toBe("ritmo");
+            expect(palettes._getPaletteNameFromRow(row)).toBe("rhythm");
+        });
+
+        test("falls back to the lowercased label when no name is stored", () => {
+            const row = document.createElement("tr");
+            row.insertCell(-1);
+            row.insertCell(-1).textContent = " Rhythm ";
+
+            expect(palettes._getPaletteNameFromRow(row)).toBe("rhythm");
+        });
+    });
+
     describe("deltaY method", () => {
         test("adjusts palette top position", () => {
             const paletteElement = { style: { top: "100px" } };
