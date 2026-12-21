@@ -18,7 +18,7 @@ const _paletteIconCache = new Map();
    DEFAULTBLOCKSCALE, MINIMUMDOCKDISTANCE, SVG, DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR,
    PALETTEFILLCOLORS, PALETTESTROKECOLORS, last, getTextWidth,
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
-   safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix,
+   safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix, Blocks,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
    announceToScreenReader, ErrorHandler, pubsub
 */
@@ -1189,10 +1189,20 @@ class Palettes {
         // array with a connections array (index 4). Reject anything else
         // (undefined, null rows, 0, [[]], [[0]], ...) before touching the
         // coordinates, so the caller never loads invalid data.
+        if (!Array.isArray(obj)) {
+            return null;
+        }
+
+        // Trailing legacy Turtle Blocks metadata rows are stripped by the
+        // loader (see Blocks.isLegacyMetadataEntry), so allow them here too.
+        let end = obj.length;
+        while (end > 0 && Blocks.isLegacyMetadataEntry(obj[end - 1])) {
+            end--;
+        }
+
         if (
-            !Array.isArray(obj) ||
-            obj.length === 0 ||
-            !obj.every(row => Array.isArray(row) && Array.isArray(row[4]))
+            end === 0 ||
+            !obj.slice(0, end).every(row => Array.isArray(row) && Array.isArray(row[4]))
         ) {
             return null;
         }
@@ -2463,7 +2473,10 @@ class Palette {
             ) &&
             blockIsMacro(this.activity, blkname)
         ) {
-            this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100);
+            if (this._makeBlockFromProtoblock(protoblk, true, blkname, null, 100, 100) === false) {
+                // The macro was rejected, so no block exists at lastBlock.
+                return null;
+            }
             callback(lastBlock);
         } else if (
             !["namedbox", "nameddo", "namedcalc", "nameddoArg", "namedcalcArg"].includes(
@@ -2656,11 +2669,12 @@ class Palette {
                             saveX,
                             saveY
                         );
-                        if (macroExpansion === null) {
+                        if (macroExpansion === null && this.name !== "myblocks") {
                             // The plugin macro data was rejected. Stop here: falling
                             // through reaches _makeBlockFromPalette, which sees the
                             // name in pluginMacros and calls back into this method,
-                            // forever. Report the rejection to the caller.
+                            // forever. Report the rejection to the caller. On the
+                            // My Blocks palette, fall through to the saved macro.
                             return false;
                         }
                     }

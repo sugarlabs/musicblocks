@@ -27,6 +27,7 @@ const { setupSVGMock } = require("../../test/utils/svgMock");
 const { setupGlobalEnvironment } = require("../../test/setup/globalSetup");
 
 global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAccessible;
+global.Blocks = require("../blocks");
 
 const REAL_CREATE_ELEMENT = global.document.createElement;
 
@@ -605,6 +606,28 @@ describe("Palettes Class", () => {
             };
 
             expect(palettes.getPluginMacroExpansion("ok", 10, 20)).toHaveLength(2);
+        });
+
+        test("accepts trailing legacy metadata rows the loader strips", () => {
+            const first = [0, "a", 0, 0, [null]];
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = { ok: [first, meta] };
+
+            expect(palettes.getPluginMacroExpansion("ok", 10, 20)).toEqual([
+                [0, "a", 10, 20, [null]],
+                meta
+            ]);
+        });
+
+        test("rejects metadata-only macros and metadata rows before a block", () => {
+            const meta = [1, ["_saved_font_scale", 1], 0, 0, 0];
+            palettes.pluginMacros = {
+                metaOnly: [meta],
+                metaFirst: [meta, [0, "a", 0, 0, [null]]]
+            };
+
+            expect(palettes.getPluginMacroExpansion("metaOnly", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("metaFirst", 0, 0)).toBeNull();
         });
     });
 
@@ -1721,6 +1744,67 @@ describe("Palettes Class", () => {
 
             expect(callback).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("makeBlockFromSearch skips the callback when a built-in macro name is rejected", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            // A plugin key that collides with a built-in macro name which has no
+            // BUILTINMACROS entry takes the blockIsMacro branch.
+            const protoblk = { name: "oneOf", defaults: [] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => true);
+            global.getMacroExpansion = jest.fn(() => null);
+            const callback = jest.fn();
+
+            for (const bad of [0, []]) {
+                palettes.pluginMacros = { oneOf: bad };
+                expect(() =>
+                    palette.makeBlockFromSearch(protoblk, "oneOf", callback)
+                ).not.toThrow();
+            }
+
+            expect(callback).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("a rejected plugin macro does not block a saved My Blocks macro", () => {
+            palettes.add("myblocks");
+            const palette = palettes.dict.myblocks;
+            const protoblk = { name: "macro_tune", defaults: [] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.macroDict = { tune: [[0, "start", 0, 0, [null]]] };
+            mockActivity.blocks = {
+                blockList: [
+                    {
+                        container: { x: 1000, y: 0 },
+                        collapsed: false,
+                        trash: false,
+                        collapseToggle: jest.fn()
+                    }
+                ],
+                _loadInProgress: false,
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = { macro_tune: 0 };
+
+            palette._makeBlockFromProtoblock(protoblk, true, "macro_tune", null, 10, 20);
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith([
+                [0, "start", 10, 20, [null]]
+            ]);
         });
 
         test("hideMenu removes outside click listener", () => {
