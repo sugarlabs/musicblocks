@@ -3160,8 +3160,15 @@ class Logo {
                                 tur.actionBoundaries && tur.actionBoundaries.length > 0
                                     ? tur.actionBoundaries.pop()
                                     : queueStart;
+                            // An action that On event queued is a run of its own, not
+                            // part of the action returning here, so keep it.
+                            const queuedEvents = [];
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
+                                if (logo.blockList[popped?.parentBlk]?.name === "listen") {
+                                    queuedEvents.unshift(popped);
+                                    continue;
+                                }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
                                     while (tur.endOfClampSignals[popped.blk].length > 0) {
                                         const signal = tur.endOfClampSignals[popped.blk].pop();
@@ -3181,6 +3188,7 @@ class Logo {
                                     tur.loopFrames.pop();
                                 }
                             }
+                            tur.queue.push(...queuedEvents);
                         } else {
                             if (profilingEnabled) {
                                 Logo._recordBlockTiming(logo, blk, profilingStart);

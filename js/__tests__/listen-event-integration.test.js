@@ -291,4 +291,20 @@ describe("On event do action between two mice", () => {
         expect(log.slice(-2)).toEqual(["stop", "cleanup"]);
         expect(log.filter(entry => entry === "stop")).toHaveLength(1);
     });
+
+    test("a Return in the action keeps the queued broadcast", () => {
+        logo.returns = { 0: [], 1: [] };
+        logo.returned = { 0: false, 1: false };
+        play(
+            [
+                [["listen", "go", "melody"]],
+                ["b1:0.5", ["dispatch", "go"], "b2:0.5", ["dispatch", "go"], "b3:0.5"]
+            ],
+            ["m1:2", ["return", "x"]]
+        );
+
+        // The second broadcast arrives during m1 and is queued. The Return
+        // ends the first run of the action but the second one still plays.
+        expect(log).toEqual(["b1", "m1", "b2", "b3", "m1", "stop", "cleanup"]);
+    });
 });

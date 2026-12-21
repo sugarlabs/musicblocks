@@ -1061,7 +1061,7 @@ function setupActionBlocks(activity) {
                     }
 
                     if (tur.running) {
-                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk);
+                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk, receivedArg);
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);
                     } else {
