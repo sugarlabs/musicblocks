@@ -181,7 +181,7 @@ describe("JSGenerate Class", () => {
         try {
             JSGenerate.run(false, false);
             expect(JSGenerate.generateFailed).toBe(false);
-            expect(JSGenerate.startTrees[0][0][1]).toEqual(["box_voice"]);
+            expect(JSGenerate.startTrees[0][0][1]).toEqual([["box", "voice"]]);
             expect(JSGenerate.code).toBe("ordinary box program");
         } finally {
             globalActivity.blocks.stackList = [];
