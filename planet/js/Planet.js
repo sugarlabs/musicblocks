@@ -314,8 +314,10 @@ class Planet {
         if (recovered) return;
 
         if (this.ConnectedToServer) {
-            if (this.GlobalPlanet && typeof this.GlobalPlanet.refreshProjects === "function") {
-                this.GlobalPlanet.refreshProjects();
+            // Preserve loaded pages and scroll position when the list is healthy.
+            // Keep recovery available if a pending list request fails later.
+            if (!this.GlobalPlanet?.isLoadingProjects) {
+                this._finishReconnectRecovery();
             }
             return;
         }
@@ -338,6 +340,7 @@ class Planet {
 
             this.ConnectedToServer = true;
             this.TagsManifest = data.data;
+            this.LocalPlanet.Publisher?.recoverFromOffline();
 
             if (this.GlobalPlanet) this.GlobalPlanet.destroy();
 
@@ -360,7 +363,12 @@ class Planet {
             this.OfflineCommitManager = new OfflineCommitManager(
                 this.ProjectStorage,
                 this.ServerInterface,
-                () => this._startReconnectRecovery()
+                () => this._startReconnectRecovery(),
+                () => {
+                    if (this.ConnectedToServer) {
+                        this.GlobalPlanet?.refreshProjects();
+                    }
+                }
             );
             this.ServerInterface.attachOfflineManager(this.OfflineCommitManager);
         } else {
