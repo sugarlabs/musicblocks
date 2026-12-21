@@ -251,9 +251,8 @@ class TimbreWidget {
 
         this._playing = false;
         this._undoStack = [];
-        this._creatingOscillator = false;
-        this._creatingEnvelope = false;
-        this._creatingFilter = false;
+        this._creatingBlock = false;
+        this._sessionId = (this._sessionId || 0) + 1;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "timbre", "timbre", true);
         announceToScreenReader(_("Timbre Widget opened"));
@@ -314,6 +313,8 @@ class TimbreWidget {
 
         widgetWindow.onclose = () => {
             this._playing = false;
+            this._creatingBlock = false;
+            this._sessionId = (this._sessionId || 0) + 1;
             this._clearWidgetTimers();
             this._detachKeyHandler(widgetBody);
             // Clean up all event listeners
@@ -382,17 +383,17 @@ class TimbreWidget {
         this.isActive["oscillator"] = false;
 
         oscillatorButtonCell.onclick = async () => {
-            _unhighlightButtons(oscillatorButtonCell);
-            this._setActiveExclusive("oscillator");
-
             if (this.osc.length === 0) {
-                if (this._creatingOscillator) {
+                if (this._creatingBlock) {
                     return;
                 }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
                 }
+                _unhighlightButtons(oscillatorButtonCell);
+                this._setActiveExclusive("oscillator");
+
                 const topOfClamp = targetBlock.connections[2];
                 const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
 
@@ -401,24 +402,38 @@ class TimbreWidget {
                     [1, ["number", { value: 6 }], 0, 0, [0]],
                     [2, ["oscillatortype", { value: DEFAULTOSCILLATORTYPE }], 0, 0, [0]]
                 ];
-                this._creatingOscillator = true;
+                const sessionId = this._sessionId;
+                this._creatingBlock = true;
                 try {
                     this.activity.blocks.loadNewBlocks(OSCILLATOROBJ);
 
                     await delayExecution(100);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
                     const n = this.activity.blocks.blockList.length - 3;
                     this.osc.push(n);
                     this.oscParams.push(DEFAULTOSCILLATORTYPE);
                     this.oscParams.push(6);
 
                     await delayExecution(500);
-                    this.blockConnection(3, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
+                    await this.blockConnection(3, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
 
                     this._oscillator(true);
                 } finally {
-                    this._creatingOscillator = false;
+                    if (this._sessionId === sessionId) {
+                        this._creatingBlock = false;
+                    }
                 }
             } else {
+                _unhighlightButtons(oscillatorButtonCell);
+                this._setActiveExclusive("oscillator");
                 this._oscillator(false);
             }
 
@@ -441,17 +456,17 @@ class TimbreWidget {
         this.isActive["envelope"] = false;
 
         envelopeButtonCell.onclick = async () => {
-            _unhighlightButtons(envelopeButtonCell);
-            this._setActiveExclusive("envelope");
-
             if (this.env.length === 0) {
-                if (this._creatingEnvelope) {
+                if (this._creatingBlock) {
                     return;
                 }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
                 }
+                _unhighlightButtons(envelopeButtonCell);
+                this._setActiveExclusive("envelope");
+
                 const topOfClamp = targetBlock.connections[2];
                 const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
 
@@ -462,11 +477,15 @@ class TimbreWidget {
                     [3, ["number", { value: 60 }], 0, 0, [0]],
                     [4, ["number", { value: 1 }], 0, 0, [0]]
                 ];
-                this._creatingEnvelope = true;
+                const sessionId = this._sessionId;
+                this._creatingBlock = true;
                 try {
                     this.activity.blocks.loadNewBlocks(ENVOBJ);
 
                     await delayExecution(100);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
                     const n = this.activity.blocks.blockList.length - 5;
                     this.env.push(n);
                     this.ENVs.push(1);
@@ -475,13 +494,23 @@ class TimbreWidget {
                     this.ENVs.push(1);
 
                     await delayExecution(500);
-                    this.blockConnection(5, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
+                    await this.blockConnection(5, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
 
                     this._envelope(true); // create a new synth instrument
                 } finally {
-                    this._creatingEnvelope = false;
+                    if (this._sessionId === sessionId) {
+                        this._creatingBlock = false;
+                    }
                 }
             } else {
+                _unhighlightButtons(envelopeButtonCell);
+                this._setActiveExclusive("envelope");
                 this._envelope(false);
             }
         };
@@ -509,17 +538,17 @@ class TimbreWidget {
         this.isActive["filter"] = false;
 
         filterButtonCell.onclick = async () => {
-            _unhighlightButtons(filterButtonCell);
-            this._setActiveExclusive("filter");
-
             if (this.fil.length === 0) {
-                if (this._creatingFilter) {
+                if (this._creatingBlock) {
                     return;
                 }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
                     return;
                 }
+                _unhighlightButtons(filterButtonCell);
+                this._setActiveExclusive("filter");
+
                 const topOfClamp = targetBlock.connections[2];
                 const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
 
@@ -529,11 +558,15 @@ class TimbreWidget {
                     [2, ["number", { value: 392 }], 0, 0, [0]],
                     [3, ["filtertype", { value: DEFAULTFILTERTYPE }], 0, 0, [0]]
                 ];
-                this._creatingFilter = true;
+                const sessionId = this._sessionId;
+                this._creatingBlock = true;
                 try {
                     this.activity.blocks.loadNewBlocks(FILTEROBJ);
 
                     await delayExecution(100);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
                     const n = this.activity.blocks.blockList.length - 4;
                     this.fil.push(n);
                     this.filterParams.push(DEFAULTFILTERTYPE);
@@ -541,21 +574,33 @@ class TimbreWidget {
                     this.filterParams.push(392);
 
                     await delayExecution(500);
-                    this.blockConnection(4, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
+                    await this.blockConnection(4, bottomOfClamp);
+                    if (this._sessionId !== sessionId) {
+                        return;
+                    }
                 } finally {
-                    this._creatingFilter = false;
+                    if (this._sessionId === sessionId) {
+                        this._creatingBlock = false;
+                    }
                 }
+            } else {
+                _unhighlightButtons(filterButtonCell);
+                this._setActiveExclusive("filter");
             }
 
             this._filter();
         };
 
+        const DISABLED_BUTTON_COLOR = "#808080";
         const addFilterButtonCell = widgetWindow.addButton(
             "filter+.svg",
             TimbreWidget.ICONSIZE,
             _("Add filter")
         );
-        addFilterButtonCell.style.backgroundColor = "#808080";
+        addFilterButtonCell.style.backgroundColor = DISABLED_BUTTON_COLOR;
 
         addFilterButtonCell.onclick = () => {
             if (this.isActive["filter"]) {
@@ -582,7 +627,7 @@ class TimbreWidget {
 
         _unhighlightButtons = button => {
             addFilterButtonCell.style.backgroundColor =
-                button === filterButtonCell ? platformColor.widgetButton : "#808080";
+                button === filterButtonCell ? platformColor.widgetButton : DISABLED_BUTTON_COLOR;
             synthButtonCell.style.backgroundColor = platformColor.widgetButton;
             oscillatorButtonCell.style.backgroundColor = platformColor.widgetButton;
             envelopeButtonCell.style.backgroundColor = platformColor.widgetButton;

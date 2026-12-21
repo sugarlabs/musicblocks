@@ -1131,18 +1131,36 @@ describe("TimbreWidget", () => {
             global.platformColor.widgetButton = "#ffffff";
             global.platformColor.widgetButtonSelect = "#ffcc00";
 
-            mockActivity.blocks = {
-                blockList: [],
-                findBottomBlock: jest.fn(() => null)
-            };
             const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
             const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
             const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
 
             try {
+                // Missing targetBlock should not enable the add-filter button
+                mockActivity.blocks = {
+                    blockList: [],
+                    findBottomBlock: jest.fn(() => null)
+                };
                 timbre.init(mockActivity);
                 const addFilterButton = getButton("filter+.svg");
                 expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                await getButton("filter.svg").onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
+                // With a valid targetBlock, only the Filter tab enables add-filter
+                mockActivity.blocks = {
+                    blockList: [{ connections: [null, null, null] }],
+                    findBottomBlock: jest.fn(() => null),
+                    loadNewBlocks: jest.fn()
+                };
+                timbre.blockNo = 0;
+                timbre.osc = [1];
+                timbre.env = [1];
+                timbre.fil = [1];
 
                 getButton("synth.svg").onclick();
                 expect(addFilterButton.style.backgroundColor).toBe("#808080");
@@ -1165,14 +1183,20 @@ describe("TimbreWidget", () => {
             } finally {
                 global.platformColor.widgetButton = origWidgetButton;
                 global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                blockConnectionSpy.mockRestore();
                 oscSpy.mockRestore();
                 envSpy.mockRestore();
                 filSpy.mockRestore();
             }
         });
 
-        test("rapid double-clicks on oscillator, envelope, and filter create blocks only once", async () => {
+        test("shared _creatingBlock lock prevents double-clicks and cross-button races until blockConnection settles", async () => {
             const originalDelayExecution = global.delayExecution;
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+
             const pendingResolvers = [];
             global.delayExecution = jest.fn(
                 () =>
@@ -1181,8 +1205,14 @@ describe("TimbreWidget", () => {
                     })
             );
 
+            let resolveConnection;
             const loadNewBlocks = jest.fn();
-            const blockConnectionSpy = jest.spyOn(timbre, "blockConnection").mockImplementation();
+            const blockConnectionSpy = jest.spyOn(timbre, "blockConnection").mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        resolveConnection = resolve;
+                    })
+            );
             const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
             const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
             const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
@@ -1207,16 +1237,33 @@ describe("TimbreWidget", () => {
                 timbre.init(mockActivity);
 
                 const oscBtn = getButton("oscillator.svg");
+                const envBtn = getButton("envelope.svg");
+                const filBtn = getButton("filter.svg");
+                const addFilterButton = getButton("filter+.svg");
+
+                // Double-clicking Oscillator and clicking Envelope/Filter while in flight
                 const oscFirst = oscBtn.onclick();
                 const oscSecond = oscBtn.onclick();
+                const envBlocked = envBtn.onclick();
+                const filBlocked = filBtn.onclick();
+                expect(addFilterButton.style.backgroundColor).toBe("#808080");
+
                 await flushDelays();
-                await Promise.all([oscFirst, oscSecond]);
+                // Lock must still be held while async blockConnection() is pending
+                expect(timbre._creatingBlock).toBe(true);
+                expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                const envStillBlocked = envBtn.onclick();
+                resolveConnection();
+                await Promise.all([oscFirst, oscSecond, envBlocked, filBlocked, envStillBlocked]);
+
                 expect(loadNewBlocks).toHaveBeenCalledTimes(1);
                 expect(timbre.osc).toHaveLength(1);
                 expect(oscSpy).toHaveBeenCalledTimes(1);
-                expect(timbre._creatingOscillator).toBe(false);
+                expect(timbre._creatingBlock).toBe(false);
 
-                const envBtn = getButton("envelope.svg");
+                // Subsequent Envelope click works once Oscillator finished
+                blockConnectionSpy.mockImplementation(() => Promise.resolve());
                 const envFirst = envBtn.onclick();
                 const envSecond = envBtn.onclick();
                 await flushDelays();
@@ -1224,9 +1271,8 @@ describe("TimbreWidget", () => {
                 expect(loadNewBlocks).toHaveBeenCalledTimes(2);
                 expect(timbre.env).toHaveLength(1);
                 expect(envSpy).toHaveBeenCalledTimes(1);
-                expect(timbre._creatingEnvelope).toBe(false);
+                expect(timbre._creatingBlock).toBe(false);
 
-                const filBtn = getButton("filter.svg");
                 const filFirst = filBtn.onclick();
                 const filSecond = filBtn.onclick();
                 await flushDelays();
@@ -1234,13 +1280,64 @@ describe("TimbreWidget", () => {
                 expect(loadNewBlocks).toHaveBeenCalledTimes(3);
                 expect(timbre.fil).toHaveLength(1);
                 expect(filSpy).toHaveBeenCalledTimes(1);
-                expect(timbre._creatingFilter).toBe(false);
+                expect(timbre._creatingBlock).toBe(false);
             } finally {
                 global.delayExecution = originalDelayExecution;
+                global.platformColor.widgetButton = origWidgetButton;
+                global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
                 blockConnectionSpy.mockRestore();
                 oscSpy.mockRestore();
                 envSpy.mockRestore();
                 filSpy.mockRestore();
+            }
+        });
+
+        test("closing the widget during async block creation aborts stale mutations", async () => {
+            const originalDelayExecution = global.delayExecution;
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            const loadNewBlocks = jest.fn();
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks
+            };
+            timbre.blockNo = 0;
+
+            try {
+                timbre.init(mockActivity);
+                const oscPromise = getButton("oscillator.svg").onclick();
+                expect(timbre._creatingBlock).toBe(true);
+
+                // Close before the pending delay resolves
+                mockWidgetWindow.onclose();
+                expect(timbre._creatingBlock).toBe(false);
+
+                while (pendingResolvers.length > 0) {
+                    const resolve = pendingResolvers.shift();
+                    resolve();
+                    await Promise.resolve();
+                }
+                await oscPromise;
+
+                expect(timbre.osc).toHaveLength(0);
+                expect(blockConnectionSpy).not.toHaveBeenCalled();
+                expect(oscSpy).not.toHaveBeenCalled();
+            } finally {
+                global.delayExecution = originalDelayExecution;
+                blockConnectionSpy.mockRestore();
+                oscSpy.mockRestore();
             }
         });
 
