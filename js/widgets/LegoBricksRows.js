@@ -232,6 +232,7 @@ function LegoBricksRows() {
             labelCell.style.lineHeight = "40px"; // LegoWidget.ROW_HEIGHT + "px";
             labelCell.style.boxSizing = "border-box";
             labelCell.style.cursor = rowData.note ? "pointer" : "default";
+            labelCell.style.transition = "box-shadow 0.15s ease";
 
             // Add click handler for pitch rows
             if (rowData.note) {
@@ -258,12 +259,15 @@ function LegoBricksRows() {
 
             // Create icon
             const icon = document.createElement("div");
+            icon.dataset.role = "row-swatch";
             icon.style.width = "24px";
             icon.style.height = "24px";
             icon.style.backgroundColor = "#fff";
             icon.style.borderRadius = "50%";
             icon.style.marginRight = "6px";
             icon.style.flexShrink = "0";
+            icon.style.boxSizing = "border-box";
+            icon.style.transition = "background-color 0.15s ease, transform 0.15s ease";
 
             labelCell.appendChild(icon);
             labelCell.appendChild(document.createTextNode(rowData.label));

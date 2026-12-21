@@ -262,6 +262,9 @@ function LegoBricksColor() {
                     line.currentColor = boundColor;
                     line.colorStartTime = now;
                     line.lastColorChangeTime = now;
+                    if (typeof this._setRowScanHighlight === "function") {
+                        this._setRowScanHighlight(line.rowIndex, boundColor.name);
+                    }
                 }
             }
             return; // Don't sample pixels, just use the bound color
@@ -403,6 +406,9 @@ function LegoBricksColor() {
                 line.currentColor = dominantColor;
                 line.colorStartTime = now;
                 line.lastColorChangeTime = now;
+                if (typeof this._setRowScanHighlight === "function") {
+                    this._setRowScanHighlight(line.rowIndex, dominantColor.name);
+                }
             }
         }
     };

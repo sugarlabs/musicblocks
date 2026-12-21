@@ -186,6 +186,90 @@ function LegoWidget() {
         if (this.matrixData && this.matrixData.selectedCells) {
             this.matrixData.selectedCells.clear();
         }
+        this._clearRowScanHighlights();
+    };
+
+    /**
+     * Highlights or clears a pitch row header in `rowHeaderTable` during
+     * scanning or polyphonic playback to show the currently active color.
+     *
+     * @private
+     * @param {number} rowIndex - Index into `matrixData.rows` / `rowHeaderTable.rows`.
+     * @param {string|null} colorName - Detected color family name, or null to clear.
+     * @returns {void}
+     */
+    this._setRowScanHighlight = function (rowIndex, colorName) {
+        if (!this.rowHeaderTable || !this.rowHeaderTable.rows) return;
+        const row = this.rowHeaderTable.rows[rowIndex];
+        if (!row || !row.cells || !row.cells[0]) return;
+        const rowData = this.matrixData && this.matrixData.rows && this.matrixData.rows[rowIndex];
+        if (rowData && rowData.type !== "pitch") return;
+
+        const labelCell = row.cells[0];
+        const canQuery = typeof labelCell.querySelector === "function";
+        const swatch = canQuery ? labelCell.querySelector('[data-role="row-swatch"]') : null;
+        const existingBadge = canQuery ? labelCell.querySelector('[data-scan-badge="true"]') : null;
+        const bgName = this.selectedBackgroundColor && this.selectedBackgroundColor.name;
+
+        if (!colorName || colorName === bgName) {
+            if (row.dataset) {
+                delete row.dataset.activeColor;
+            }
+            if (labelCell.style) {
+                labelCell.style.boxShadow = "";
+            }
+            if (swatch && swatch.style) {
+                swatch.style.backgroundColor = "#fff";
+                swatch.style.border = "";
+                swatch.style.transform = "";
+            }
+            if (existingBadge) {
+                existingBadge.remove();
+            }
+            return;
+        }
+
+        const hex = this._getColorHex(colorName);
+        const contrast = this._getContrastColor(colorName);
+        if (row.dataset) {
+            row.dataset.activeColor = colorName;
+        }
+        if (labelCell.style) {
+            labelCell.style.boxShadow = "inset 0 0 0 3px " + hex;
+        }
+        if (swatch && swatch.style) {
+            swatch.style.backgroundColor = hex;
+            swatch.style.border = "2px solid " + contrast;
+            swatch.style.transform = "scale(1.15)";
+        }
+
+        const badge = existingBadge || document.createElement("span");
+        if (!existingBadge) {
+            badge.dataset.scanBadge = "true";
+            badge.style.marginLeft = "auto";
+            badge.style.padding = "2px 6px";
+            badge.style.borderRadius = "10px";
+            badge.style.fontSize = "11px";
+            badge.style.lineHeight = "1.2";
+            badge.style.textTransform = "uppercase";
+            labelCell.appendChild(badge);
+        }
+        badge.textContent = colorName;
+        badge.style.backgroundColor = hex;
+        badge.style.color = contrast;
+    };
+
+    /**
+     * Clears all active scan/playback highlights from the pitch row headers.
+     *
+     * @private
+     * @returns {void}
+     */
+    this._clearRowScanHighlights = function () {
+        if (!this.rowHeaderTable || !this.rowHeaderTable.rows) return;
+        for (let i = 0; i < this.rowHeaderTable.rows.length; i++) {
+            this._setRowScanHighlight(i, null);
+        }
     };
 
     /**

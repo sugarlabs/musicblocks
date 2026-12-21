@@ -3502,3 +3502,182 @@ describe("LegoWidget — show, init, and DOM helpers", () => {
         expect(wrapper.style.cursor).toBe("grab");
     });
 });
+
+describe("LegoWidget — live scan row highlight", () => {
+    let legoWidget;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
+            disposeAllInstruments: jest.fn()
+        }));
+
+        legoWidget = new LegoWidget();
+        legoWidget.activity = { textMsg: jest.fn(), hideMsgs: jest.fn() };
+        legoWidget.selectedBackgroundColor = { name: "green", hue: 120 };
+        legoWidget.rowHeaderTable = document.createElement("table");
+        legoWidget.matrixData.rows = [
+            { type: "pitch", label: "Do (5)", note: "C5" },
+            { type: "pitch", label: "So (4)", note: "G4" },
+            { type: "control", label: "Zoom Controls" }
+        ];
+        legoWidget._initializeRowHeaders();
+    });
+
+    afterEach(() => {
+        legoWidget._clearWidgetTimers();
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+        jest.restoreAllMocks();
+    });
+
+    it("highlights a pitch row swatch, ring, and badge for a non-background color", () => {
+        legoWidget._setRowScanHighlight(0, "red");
+
+        const row = legoWidget.rowHeaderTable.rows[0];
+        const cell = row.cells[0];
+        const swatch = cell.querySelector('[data-role="row-swatch"]');
+        const badge = cell.querySelector('[data-scan-badge="true"]');
+
+        expect(row.dataset.activeColor).toBe("red");
+        expect(cell.style.boxShadow).toContain("#FF0000");
+        expect(swatch.style.backgroundColor).toBe("rgb(255, 0, 0)");
+        expect(swatch.style.transform).toBe("scale(1.15)");
+        expect(badge).not.toBeNull();
+        expect(badge.textContent).toBe("red");
+    });
+
+    it("updates existing badge when a row switches to another active color and clears on background color or null", () => {
+        legoWidget._setRowScanHighlight(0, "blue");
+        legoWidget._setRowScanHighlight(0, "yellow");
+
+        const row = legoWidget.rowHeaderTable.rows[0];
+        const cell = row.cells[0];
+        const badges = cell.querySelectorAll('[data-scan-badge="true"]');
+        expect(badges).toHaveLength(1);
+        expect(badges[0].textContent).toBe("yellow");
+        expect(badges[0].style.color).toBe("rgb(0, 0, 0)");
+
+        legoWidget._setRowScanHighlight(0, "green");
+        expect(row.dataset.activeColor).toBeUndefined();
+        expect(cell.style.boxShadow).toBe("");
+        expect(cell.querySelector('[data-scan-badge="true"]')).toBeNull();
+
+        legoWidget._setRowScanHighlight(1, "purple");
+        expect(legoWidget.rowHeaderTable.rows[1].dataset.activeColor).toBe("purple");
+        legoWidget._setRowScanHighlight(1, null);
+        expect(legoWidget.rowHeaderTable.rows[1].dataset.activeColor).toBeUndefined();
+    });
+
+    it("ignores non-pitch control rows and handles missing/mocked rowHeaderTable safely", () => {
+        legoWidget._setRowScanHighlight(2, "red");
+        const controlRow = legoWidget.rowHeaderTable.rows[2];
+        expect(controlRow.dataset.activeColor).toBeUndefined();
+        expect(controlRow.cells[0].querySelector('[data-scan-badge="true"]')).toBeNull();
+
+        legoWidget.rowHeaderTable = { rows: [{}] };
+        expect(() => legoWidget._setRowScanHighlight(0, "red")).not.toThrow();
+        expect(() => legoWidget._clearRowScanHighlights()).not.toThrow();
+
+        legoWidget.rowHeaderTable = null;
+        expect(() => legoWidget._setRowScanHighlight(0, "red")).not.toThrow();
+        expect(() => legoWidget._clearRowScanHighlights()).not.toThrow();
+    });
+
+    it("clears all row highlights on _stopPlayback and _cleanupResources", () => {
+        legoWidget._setRowScanHighlight(0, "red");
+        legoWidget._setRowScanHighlight(1, "blue");
+
+        legoWidget._stopPlayback();
+
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBeUndefined();
+        expect(legoWidget.rowHeaderTable.rows[1].dataset.activeColor).toBeUndefined();
+
+        legoWidget._setRowScanHighlight(0, "yellow");
+        legoWidget._cleanupResources();
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBeUndefined();
+    });
+
+    it("highlights pitch rows during _sampleAndDetectColor and polyphonic playback", async () => {
+        const img = document.createElement("img");
+        Object.defineProperty(img, "naturalWidth", { value: 100 });
+        Object.defineProperty(img, "naturalHeight", { value: 100 });
+        img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+        legoWidget.imageWrapper = document.createElement("div");
+        legoWidget.imageWrapper.appendChild(img);
+
+        legoWidget.gridOverlay = document.createElement("div");
+        legoWidget.gridOverlay.getBoundingClientRect = () => ({
+            left: 0,
+            top: 0,
+            width: 200,
+            height: 200
+        });
+
+        legoWidget._offscreenMediaElement = img;
+        legoWidget._offscreenIsVideo = false;
+        legoWidget._offscreenCanvas = { width: 100, height: 100 };
+        legoWidget._offscreenCtx = {
+            getImageData: jest.fn(() => ({ data: new Uint8ClampedArray([255, 0, 0, 255]) }))
+        };
+
+        const line = {
+            rowIndex: 0,
+            topPos: 0,
+            bottomPos: 40,
+            currentX: 20,
+            currentColor: null,
+            colorStartTime: null,
+            lastColorChangeTime: null
+        };
+
+        legoWidget._sampleAndDetectColor(line, 1000);
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBe("red");
+
+        // Sampling background green clears the highlight after the 500ms debounce window
+        legoWidget._offscreenCtx.getImageData.mockReturnValue({
+            data: new Uint8ClampedArray([0, 255, 0, 255])
+        });
+        legoWidget._sampleAndDetectColor(line, 1600);
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBeUndefined();
+
+        // Polyphonic playback highlights while a note is sounding and clears when done
+        legoWidget._initAudio();
+        let advanceWait = null;
+        legoWidget._setWidgetTimeout = jest.fn(cb => {
+            advanceWait = cb;
+            return 1;
+        });
+        const colorData = [
+            {
+                note: "C5",
+                colorSegments: [{ color: "blue", duration: 1500 }]
+            },
+            null,
+            null
+        ];
+        legoWidget._analyzeColumnBoundaries = () => [0, 1500];
+        legoWidget._filterSmallSegments = bounds => bounds;
+
+        const playPromise = legoWidget.playColorMusicPolyphonic(colorData);
+        await Promise.resolve();
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBe("blue");
+
+        advanceWait();
+        await playPromise;
+        expect(legoWidget.rowHeaderTable.rows[0].dataset.activeColor).toBeUndefined();
+    });
+});
