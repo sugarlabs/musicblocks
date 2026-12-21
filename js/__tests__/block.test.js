@@ -3319,11 +3319,15 @@ describe("Block Foundation", () => {
 
         it("aria-label is translated through _() when the i18n function is loaded", () => {
             document.body.innerHTML = '<div id="canvasContainer"></div>';
+            const saved = global._;
             global._ = jest.fn(s => "[translated] " + s);
-            const container = Block.getAccessibleContainer();
-            expect(global._).toHaveBeenCalledWith("Workspace Blocks");
-            expect(container.getAttribute("aria-label")).toBe("[translated] Workspace Blocks");
-            delete global._;
+            try {
+                const container = Block.getAccessibleContainer();
+                expect(global._).toHaveBeenCalledWith("Workspace Blocks");
+                expect(container.getAttribute("aria-label")).toBe("[translated] Workspace Blocks");
+            } finally {
+                global._ = saved;
+            }
         });
 
         it("aria-label falls back to English when _ is not loaded", () => {
