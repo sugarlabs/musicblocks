@@ -92,7 +92,18 @@ function setupMeterActions(activity) {
         return Number.isFinite(delayMs) && delayMs >= 1 && delayMs <= MAX_TIMER_DELAY_MS;
     }
 
+    function _clearPendingBeatSync(companionTurtle) {
+        if (
+            companionTurtle.everyBeatPendingSyncTimeout !== undefined &&
+            typeof activity.logo._timerManager.clearTimeout === "function"
+        ) {
+            activity.logo._timerManager.clearTimeout(companionTurtle.everyBeatPendingSyncTimeout);
+            companionTurtle.everyBeatPendingSyncTimeout = undefined;
+        }
+    }
+
     function _clearBeatTimers(companionTurtle) {
+        _clearPendingBeatSync(companionTurtle);
         if (companionTurtle.interval !== undefined) {
             activity.logo._timerManager.clearInterval(companionTurtle.interval);
             companionTurtle.interval = undefined;
@@ -179,6 +190,35 @@ function setupMeterActions(activity) {
         startSteadyInterval();
     }
 
+    function _schedulePendingBeatSync(turOrg, companionTurtle) {
+        _clearPendingBeatSync(companionTurtle);
+        if (typeof activity.logo._timerManager.setGuardedTimeout !== "function") {
+            return;
+        }
+        const delayMs = Math.min(
+            Math.max(0, turOrg.singer.activeNoteEndAt - Date.now()),
+            MAX_TIMER_DELAY_MS
+        );
+        companionTurtle.everyBeatPendingSyncTimeout = activity.logo._timerManager.setGuardedTimeout(
+            () => {
+                companionTurtle.everyBeatPendingSyncTimeout = undefined;
+                if (!companionTurtle.everyBeatActive || !companionTurtle.everyBeatSyncPending) {
+                    return;
+                }
+                if (
+                    typeof turOrg.singer?.activeNoteEndAt === "number" &&
+                    turOrg.singer.activeNoteEndAt > Date.now()
+                ) {
+                    _schedulePendingBeatSync(turOrg, companionTurtle);
+                    return;
+                }
+                _syncBeatInterval(turOrg);
+            },
+            delayMs,
+            () => activity.logo.stopTurtle || !companionTurtle.everyBeatActive
+        );
+    }
+
     function _syncBeatInterval(turOrg, options = {}) {
         if (!turOrg || turOrg.companionTurtle === undefined || turOrg.companionTurtle === null) {
             return;
@@ -193,6 +233,7 @@ function setupMeterActions(activity) {
         }
         const durationMs = _getBeatDurationMs(turOrg);
         if (!_isValidBeatDelay(durationMs) || durationMs === companionTurtle.everyBeatDurationMs) {
+            _clearPendingBeatSync(companionTurtle);
             companionTurtle.everyBeatSyncPending = false;
             return;
         }
@@ -203,6 +244,7 @@ function setupMeterActions(activity) {
             turOrg.singer.activeNoteEndAt > Date.now()
         ) {
             companionTurtle.everyBeatSyncPending = true;
+            _schedulePendingBeatSync(turOrg, companionTurtle);
             return;
         }
         _scheduleBeatInterval(turOrg, companionTurtle, companionTurtle.everyBeatEventName, {

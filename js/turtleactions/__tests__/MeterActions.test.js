@@ -1625,6 +1625,175 @@ describe("setupMeterActions", () => {
         }
     });
 
+    it("should apply deferred master BPM sync at active note deadline without another note", () => {
+        jest.useFakeTimers();
+        let owner;
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const beatTimes = [];
+            owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.stage.dispatchEvent = jest.fn(() => {
+                beatTimes.push(Date.now());
+            });
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) =>
+                setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            expect(companion.everyBeatSyncPending).toBe(true);
+            expect(companion.everyBeatPendingSyncTimeout).toBeDefined();
+
+            // Advance past the 2000 ms note deadline with no subsequent note.
+            jest.advanceTimersByTime(3000);
+
+            expect(beatTimes).toEqual([0, 500, 1000, 1500, 2000, 3000]);
+            expect(companion.everyBeatSyncPending).toBe(false);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+            expect(companion.everyBeatDurationMs).toBe(1000);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
+    it("should replace, revert, and cancel pending note-end beat sync timeouts cleanly", () => {
+        jest.useFakeTimers();
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) => {
+                durations.push(ms);
+                return setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms);
+            });
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            expect(durations).toEqual([500]);
+
+            // First mid-note change schedules pending sync timeout.
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const firstTimeoutId = companion.everyBeatPendingSyncTimeout;
+            expect(firstTimeoutId).toBeDefined();
+
+            // Reverting master BPM back to 120 clears the pending timeout without waiting for note end.
+            jest.advanceTimersByTime(200);
+            Singer.MeterActions.setMasterBPM(120, 0.25, 1);
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(firstTimeoutId);
+            expect(companion.everyBeatSyncPending).toBe(false);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+
+            // Two consecutive changes mid-note replace the previous pending timeout cleanly.
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const secondTimeoutId = companion.everyBeatPendingSyncTimeout;
+            jest.advanceTimersByTime(200);
+            Singer.MeterActions.setMasterBPM(90, 0.25, 1);
+            const thirdTimeoutId = companion.everyBeatPendingSyncTimeout;
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(secondTimeoutId);
+            expect(thirdTimeoutId).toBeDefined();
+            expect(thirdTimeoutId).not.toBe(secondTimeoutId);
+
+            // Stopping execution before deadline prevents any post-deadline resync.
+            companion.everyBeatActive = false;
+            activity.logo.stopTurtle = true;
+            jest.advanceTimersByTime(1500);
+            expect(durations).toEqual([500]);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
     it("should set listener when Mouse.getMouseFromTurtle returns null", () => {
         global.MusicBlocks = { isRun: true };
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);

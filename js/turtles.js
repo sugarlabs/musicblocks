@@ -565,6 +565,7 @@ Turtles.TurtlesModel = class {
 
             // Clear any active intervals/timeouts to prevent memory leaks
             turtle.everyBeatActive = false;
+            turtle.everyBeatSyncPending = false;
             if (turtle.interval !== undefined) {
                 const intervalId = turtle.interval;
                 clearInterval(intervalId);
@@ -573,6 +574,10 @@ Turtles.TurtlesModel = class {
             if (turtle.everyBeatTimeout !== undefined) {
                 clearTimeout(turtle.everyBeatTimeout);
                 turtle.everyBeatTimeout = undefined;
+            }
+            if (turtle.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(turtle.everyBeatPendingSyncTimeout);
+                turtle.everyBeatPendingSyncTimeout = undefined;
             }
 
             // addTurtle() attaches three children to the stage for every
