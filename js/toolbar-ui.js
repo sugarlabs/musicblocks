@@ -11,7 +11,7 @@
 
 /*
   global _THIS_IS_MUSIC_BLOCKS_, docById, doSVG, fnBrowserDetect,
-  makeKeyboardAccessible, saveButton, saveButtonAdvanced, PracticeUI
+  makeKeyboardAccessible, saveButton, saveButtonAdvanced, PracticeUI, pubsub
 */
 
 /* exported ToolbarUI */
@@ -73,6 +73,7 @@ class ToolbarUI {
         this._recordDropdownArrowClickHandler = null;
         this._recordDropdownOutsideClickHandler = null;
         this._dimTimeout = null;
+        this._historyChangedHandler = null;
     }
 
     /**
@@ -104,6 +105,15 @@ class ToolbarUI {
      */
     dispose() {
         this._cleanupRecordDropdownListeners();
+        if (
+            this._historyChangedHandler &&
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.off === "function"
+        ) {
+            pubsub.off("historyChanged", this._historyChangedHandler);
+            this._historyChangedHandler = null;
+        }
         if (this._dimTimeout) {
             clearTimeout(this._dimTimeout);
             this._dimTimeout = null;
@@ -127,6 +137,8 @@ class ToolbarUI {
                 ["mb-logo", _("About Music Blocks")],
                 ["play", _("Play")],
                 ["stop", _("Stop")],
+                ["undoButton", _("Undo")],
+                ["redoButton", _("Redo")],
                 ["record", _("Record")],
                 ["recordDropdownArrow", _("Record options")],
                 ["Full screen", _("Enter Fullscreen")],
@@ -211,6 +223,8 @@ class ToolbarUI {
                 ["mb-logo", _("About Turtle Blocks")],
                 ["play", _("Play")],
                 ["stop", _("Stop")],
+                ["undoButton", _("Undo")],
+                ["redoButton", _("Redo")],
                 ["record", _("Record")],
                 ["recordDropdownArrow", _("Record options")],
                 ["Full screen", _("Enter Fullscreen")],
@@ -534,6 +548,131 @@ class ToolbarUI {
             saveButtonAdvanced.className = "";
             recordButton.classList.remove("grey-text", "inactiveLink");
         };
+    }
+
+    /**
+     * Renders the undo and redo buttons and keeps them in sync with the
+     * workspace history.
+     *
+     * A click runs the same Blocks methods the Ctrl+Z / Ctrl+Y shortcuts run,
+     * so there is a single undo and redo implementation behind both.
+     *
+     * @public
+     * @returns {void}
+     */
+    renderUndoRedoIcons() {
+        const undoButton = docById("undoButton");
+        const redoButton = docById("redoButton");
+        if (!undoButton || !redoButton) return;
+
+        const runHistoryAction = methodName => {
+            const blocks = this.activity?.blocks;
+            if (!blocks || typeof blocks[methodName] !== "function") return;
+
+            const result = blocks[methodName]();
+            if (result && typeof result.then === "function") {
+                // Undo and redo run through a queue; refresh once the step
+                // has actually moved the stacks.
+                result.then(
+                    () => this.updateUndoRedoState(),
+                    () => this.updateUndoRedoState()
+                );
+            } else {
+                this.updateUndoRedoState();
+            }
+        };
+
+        const wireButton = (button, methodName) => {
+            button.setAttribute("role", "button");
+            button.addEventListener("click", event => {
+                event.preventDefault();
+                if (button.getAttribute("aria-disabled") === "true") return;
+                runHistoryAction(methodName);
+            });
+        };
+
+        wireButton(undoButton, "undoAction");
+        wireButton(redoButton, "redoAction");
+
+        // History changes from many places (palette drags, block moves, value
+        // edits, undo and redo), so Blocks announces each change rather than
+        // every caller updating the buttons itself.
+        if (
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.on === "function" &&
+            !this._historyChangedHandler
+        ) {
+            this._historyChangedHandler = () => this.updateUndoRedoState();
+            pubsub.on("historyChanged", this._historyChangedHandler);
+        }
+
+        this.updateUndoRedoState();
+    }
+
+    /**
+     * Matches the undo and redo buttons to the current workspace history.
+     * A button is disabled when the stack behind it is empty, so it never
+     * offers an action that would do nothing.
+     *
+     * @public
+     * @returns {void}
+     */
+    updateUndoRedoState() {
+        const blocks = this.activity?.blocks;
+        const canUndo = Array.isArray(blocks?.actionHistory) && blocks.actionHistory.length > 0;
+        const canRedo =
+            Array.isArray(blocks?.redoActionHistory) && blocks.redoActionHistory.length > 0;
+
+        const undoButton = docById("undoButton");
+        const redoButton = docById("redoButton");
+
+        this._setHistoryButtonEnabled(undoButton, canUndo);
+        this._setHistoryButtonEnabled(redoButton, canRedo);
+        this._reconcileHistoryFocus(undoButton, redoButton);
+    }
+
+    /**
+     * Keeps keyboard focus on a button that can still act. Arrow-key
+     * navigation skips disabled buttons, so focus left on one would strand
+     * the user; it moves to the other history button, or is dropped.
+     *
+     * @private
+     * @param {HTMLElement} undoButton - The undo button.
+     * @param {HTMLElement} redoButton - The redo button.
+     * @returns {void}
+     */
+    _reconcileHistoryFocus(undoButton, redoButton) {
+        if (typeof document === "undefined") return;
+
+        const focused = document.activeElement;
+        if (!focused || (focused !== undoButton && focused !== redoButton)) return;
+        if (focused.getAttribute("aria-disabled") !== "true") return;
+
+        const other = focused === undoButton ? redoButton : undoButton;
+        if (other && other.getAttribute("aria-disabled") !== "true") {
+            other.focus();
+        } else if (typeof focused.blur === "function") {
+            focused.blur();
+        }
+    }
+
+    /**
+     * Applies the enabled or disabled look and semantics to one history button.
+     *
+     * @private
+     * @param {HTMLElement} button - The undo or redo button.
+     * @param {boolean} enabled - Whether the button can run its action.
+     * @returns {void}
+     */
+    _setHistoryButtonEnabled(button, enabled) {
+        if (!button || typeof button.setAttribute !== "function") return;
+
+        button.setAttribute("aria-disabled", enabled ? "false" : "true");
+        button.setAttribute("tabindex", enabled ? "0" : "-1");
+        if (button.classList && typeof button.classList.toggle === "function") {
+            button.classList.toggle("history-button-disabled", !enabled);
+        }
     }
 
     /**
@@ -1870,9 +2009,9 @@ class ToolbarUI {
         const getNavigableButtons = () => {
             // Main toolbar button selectors
             const mainSelectors =
-                "#play, #stop, #record, #recordDropdownArrow, #gitProjectBtn, #newFile, #load, " +
-                "#saveButton, #saveButtonAdvanced, #planetIcon, #FullScreen, #helpIcon, " +
-                "#installButton, #toggleAuxBtn";
+                "#undoButton, #redoButton, #play, #stop, #record, #recordDropdownArrow, " +
+                "#gitProjectBtn, #newFile, #load, #saveButton, #saveButtonAdvanced, " +
+                "#planetIcon, #FullScreen, #helpIcon, #installButton, #toggleAuxBtn";
 
             // Aux toolbar button selectors (Option A: Playback & Inspection, Workspace & Tools, Preferences & Modes)
             const auxSelectors =
@@ -1883,6 +2022,9 @@ class ToolbarUI {
 
             const isVisible = btn => {
                 const style = window.getComputedStyle(btn);
+                // Undo and redo stay in the toolbar when disabled, but arrow-key
+                // navigation skips them until there is history to move through.
+                if (btn.getAttribute("aria-disabled") === "true") return false;
                 return style.display !== "none" && style.visibility !== "hidden";
             };
 

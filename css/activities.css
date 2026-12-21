@@ -918,6 +918,30 @@ body.highcontrast .toolbar-pill-group > li > a:hover svg circle {
     background-color: rgba(255, 255, 255, 0.3) !important;
 }
 
+/* Undo and redo keep their place in the toolbar when the history is empty,
+   but read as unavailable and do not react to the pointer. */
+.toolbar-pill-group > li > a[aria-disabled="true"] {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+}
+
+.toolbar-pill-group > li > a[aria-disabled="true"]:hover,
+.toolbar-pill-group > li > a[aria-disabled="true"]:active {
+    background-color: transparent !important;
+    transform: none !important;
+}
+
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:hover,
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:active {
+    background-color: transparent !important;
+    color: #ffffff !important;
+}
+
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:hover .material-icons,
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:active .material-icons {
+    color: #ffffff !important;
+}
+
 .toolbar-pill-group > li > a:focus-visible,
 .toolbar-pill-group > li > a.toolbar-btn-focused {
     outline: 2px solid #ffffff !important;
@@ -1511,6 +1535,30 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
+/* Undo and redo are the newest controls, so on phone widths they use the
+   compact sizing, and the two controls a phone browser already provides --
+   fullscreen, and Git Planet, which needs a connection -- give up their room
+   so Help and the menu stay on screen. */
+@media (max-width: 480px) {
+    #FullScreen,
+    #planetIcon,
+    #planetIconDisabled {
+        display: none !important;
+    }
+    #undoButton,
+    #redoButton {
+        min-width: 26px !important;
+        padding: 0 1px !important;
+    }
+    #toolbars .main-nav-container {
+        padding: 0 2px !important;
+    }
+    .toolbar-pill-group {
+        padding: 1px !important;
+        gap: 0 !important;
+    }
+}
+
 /* Advanced mode has the most buttons, so squeeze them a little more to keep
    Help and the menu on screen down to 320px. */
 @media (max-width: 360px) {
@@ -1524,7 +1572,7 @@ body.highcontrast #themedropdown li > a:hover {
     }
     .toolbar-pill-group > li > a {
         min-width: 24px !important;
-        padding: 0 1px !important;
+        padding: 0 !important;
     }
     .toolbar-pill-group > li > a > .material-icons,
     .toolbar-pill-group > li > a > .material-icons.md-48 {

@@ -1619,6 +1619,7 @@ class BlockDragController {
             if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
                 blocks.actionHistory.push(move);
                 blocks.redoActionHistory = [];
+                blocks._historyChanged?.();
             }
         }
 
