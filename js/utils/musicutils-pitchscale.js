@@ -66,7 +66,7 @@ if (typeof module !== "undefined" && module.exports) {
     var {
         generateNoteNames,
         getCurrentEDO,
-        getTemperament: resolveTemperament,
+        getTemperament,
         normalizeEDO,
         getEdoNoteNamePosition,
         isTrueEDO,
@@ -332,7 +332,7 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
         return 0;
     }
     const originalPitch = pitch;
-    const temperamentData = resolveTemperament(temperament);
+    const temperamentData = getTemperament(temperament);
     if (
         temperamentData &&
         !isTrueEDO(temperament) &&
