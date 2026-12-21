@@ -1794,6 +1794,87 @@ describe("setupMeterActions", () => {
         }
     });
 
+    it("cancels pending note-end timeout on block reuse while other turtles keep running (stopTurtle false)", () => {
+        jest.useFakeTimers();
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo.stopTurtle = false;
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) => {
+                durations.push(ms);
+                return setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms);
+            });
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const pendingId = companion.everyBeatPendingSyncTimeout;
+            expect(pendingId).toBeDefined();
+            expect(companion.everyBeatSyncPending).toBe(true);
+
+            // Re-invoking onEveryBeatDo while another turtle is still active (stopTurtle === false)
+            // resets the pending timeout handle and clears stale state cleanly.
+            owner.singer.activeNoteEndAt = 0;
+            Singer.masterBPM = 120;
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(pendingId);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+            expect(companion.everyBeatSyncPending).toBe(false);
+
+            jest.advanceTimersByTime(2000);
+            expect(durations).toEqual([500, 500]);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
     it("should set listener when Mouse.getMouseFromTurtle returns null", () => {
         global.MusicBlocks = { isRun: true };
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);
