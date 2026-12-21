@@ -133,9 +133,17 @@ var unescapeHTML = str => {
         "&lt;": "<",
         "&gt;": ">",
         "&quot;": '"',
-        "&#039;": "'"
+        "&#039;": "'",
+        "&#39;": "'",
+        "&apos;": "'"
     };
-    return String(str).replace(/&amp;|&lt;|&gt;|&quot;|&#039;/g, match => unescapeMap[match]);
+    // All apostrophe spellings that HTML/XML allow: the app's escapeHTML
+    // writes &#039;, but HTML exports from the Planet (SaveInterface.prepareHTML)
+    // write &#39;, and other tools may write &apos;. All three mean "'".
+    return String(str).replace(
+        /&amp;|&lt;|&gt;|&quot;|&#0?39;|&apos;/g,
+        match => unescapeMap[match]
+    );
 };
 
 /**
