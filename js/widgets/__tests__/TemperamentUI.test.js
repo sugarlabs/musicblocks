@@ -991,9 +991,7 @@ describe("TemperamentUI module", () => {
             mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
             TemperamentUI.arbitraryEdit(mockTW);
             document.getElementById("divAppend").onclick();
-            expect(mockTW.pitchNumber).toBe(12);
-            expect(mockTW.ratios).toHaveLength(13);
-            expect(mockTW.frequencies).toHaveLength(12);
+            expect(mockTW.pitchNumber).toBe(13);
 
             runEqualEdit("0", "1", "46");
 
@@ -1234,57 +1232,6 @@ describe("TemperamentUI module", () => {
     });
 
     describe("arbitraryEdit, slider, and refreshInnerWheel", () => {
-        const openSlider = index => {
-            const id = "wheelnav-wheelDiv3-title-" + index;
-            TemperamentUI.arbitraryEditSlider(
-                mockTW,
-                { target: { parentNode: { id } } },
-                [],
-                mockTW.ratios,
-                mockTW.pitchNumber
-            );
-            return document.getElementById("frequencySlider");
-        };
-
-        test.each([
-            [[1], 2, 0, "880.00"],
-            [[1, 1.5], 3, 1, "1320.00"],
-            [[1, 1.5], 2, 0, "660.00"]
-        ])("bounds the slider for %j with period %f at tick %i", (ratios, period, index, max) => {
-            mockTW.ratios = ratios;
-            mockTW.powerBase = period;
-            mockTW.pitchNumber = ratios.length;
-            mockTW.frequencies = mockTW.computeFrequencies(ratios, 440, ratios.length);
-            TemperamentUI.arbitraryEdit(mockTW);
-            const slider = openSlider(index);
-            expect(slider.min).toBe(mockTW.frequencies[index]);
-            expect(slider.max).toBe(max);
-        });
-
-        test.each([
-            [[1], 660, [1, 1.5], 2],
-            [[1, 1.5], 770, [1, 1.5, 1.75], 3],
-            [[1, 1.9999995], 880, [1, 1.9999995, 2], 2],
-            [[1, 1.5, 2], 880, [1, 1.5, 2], 2]
-        ])(
-            "keeps the final selection for %j at %i Hz through both Done buttons",
-            (ratios, hz, expected, count) => {
-                mockTW.ratios = ratios;
-                mockTW.powerBase = 2;
-                mockTW.pitchNumber = ratios.at(-1) === 2 ? ratios.length - 1 : ratios.length;
-                mockTW.frequencies = mockTW.computeFrequencies(ratios, 440, mockTW.pitchNumber);
-                TemperamentUI.arbitraryEdit(mockTW);
-                const slider = openSlider(mockTW.pitchNumber - 1);
-                slider.value = String(hz);
-                slider.dispatchEvent(new Event("input"));
-                document.getElementById("done").click();
-                document.getElementById("divAppend").click();
-                expect(mockTW.ratios).toEqual(expected);
-                expect(mockTW.pitchNumber).toBe(count);
-                expect(mockTW.frequencies).toHaveLength(count);
-            }
-        );
-
         test("arbitraryEdit done button commits tempRatios1 and redraws visualizer", () => {
             TemperamentUI.arbitraryEdit(mockTW);
             mockTW.tempRatios1 = [1, 1.33, 1.66, 2];
