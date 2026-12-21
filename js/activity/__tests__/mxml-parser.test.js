@@ -1131,6 +1131,30 @@ describe("Test 8b: Pickup", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it("gives both voices the pickup when only the second one plays in it", async () => {
+        const inVoice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
+        const back = duration => `<backup><duration>${duration}</duration></backup>`;
+        const full =
+            inVoice(1, quarters("C", "D", "E")) + back(3) + inVoice(2, quarters("E", "F", "G"));
+        const rest =
+            "<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type></note>";
+        const gap = "<forward><duration>1</duration></forward>";
+
+        for (const firstVoice of [rest, gap]) {
+            const { blocks } = await parseAndCapture(
+                pickupScore([firstVoice + back(1) + inVoice(2, quarters("G")), full])
+            );
+
+            expect(pickupsOf(blocks)).toEqual([
+                [1, 4],
+                [1, 4]
+            ]);
+            // Each voice has its quarter of pickup and then three quarters.
+            expect(noteValues(blocks)).toEqual(Array(8).fill([1, 4]));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
     it("reimports the pickup that the exporter writes", async () => {
         global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
         global.getMidiDrum = () => ({});

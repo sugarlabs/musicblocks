@@ -1188,7 +1188,8 @@ function _initialTimeSignature(partEl) {
 /**
  * The length of the pickup a part starts with: a first measure shorter than the
  * time signature, with more measures after it. Save as MusicXML writes a pickup
- * block this way, as an implicit first measure. The measure is read the way
+ * block this way, as an implicit first measure. A short first measure counts even
+ * without implicit="yes", which some scores leave out. The measure is read the way
  * _processPart reads it: notes that aren't chord tones or grace notes, and
  * <forward> gaps, up to the first <backup>.
  *
