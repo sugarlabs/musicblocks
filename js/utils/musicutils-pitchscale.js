@@ -579,7 +579,16 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
 
     const parsed = parseNoteString(pitch);
     const rawNote = typeof parsed[0] === "string" ? parsed[0].trim().replace(/^[v^]{1,2}/, "") : "";
-    const note1 = rawNote.replace(/^([a-g])/, (_, letter) => letter.toUpperCase());
+    const solfegeMatch = rawNote.match(/^(do|re|mi|fa|sol|la|ti|si|ut)(.*)$/i);
+    let note1;
+    if (solfegeMatch) {
+        const syllable = solfegeMatch[1].toLowerCase();
+        const baseLetter =
+            syllable === "ut" ? "C" : syllable === "si" ? "B" : FIXEDSOLFEGE[syllable];
+        note1 = baseLetter + solfegeMatch[2];
+    } else {
+        note1 = rawNote.replace(/^([a-g])/, (_, letter) => letter.toUpperCase());
+    }
     const octave1 = Number.isFinite(parsed[1]) ? parsed[1] : 4;
     const pitch1 = note1.substring(0, 1);
     const number = pitchToNumber(note1, octave1, "C major", temperament);
@@ -639,7 +648,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
         const num = interval.split(" ");
         const pitchIndex = pitches.indexOf(pitch1);
         if (pitchIndex === -1) {
-            return [note[0], octave1];
+            return [note[0], note[1]];
         }
         let index = pitchIndex + Number(num[num.length - 1]) - 1;
         let octave = octave1;
@@ -718,7 +727,7 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             const rootIndex = pitches.indexOf(pitch1);
             if (rootIndex === -1) {
                 const fallback = numberToPitch(number, temperament);
-                return [fallback[0], octave1];
+                return [fallback[0], fallback[1]];
             }
             const letter = pitches[(rootIndex + 1) % 7];
             const octave = letter === "C" ? octave1 + 1 : octave1;

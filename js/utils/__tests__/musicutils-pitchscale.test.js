@@ -478,4 +478,15 @@ describe("getNoteFromInterval - lowercase roots and triple-accidental spellings"
         expect(getNoteFromInterval("B10", "major 2")).toEqual([`C${SHARP}`, 11]);
         expect(getNoteFromInterval("C-1", "major 3")).toEqual(["E", -1]);
     });
+
+    it("maps solfege roots to their letter and uses numberToPitch octave on non-letter fallback", () => {
+        expect(getNoteFromInterval("la4", "major 3")).toEqual([`C${SHARP}`, 5]);
+        expect(getNoteFromInterval("do#4", "major 3")).toEqual([`E${SHARP}`, 4]);
+        expect(getNoteFromInterval("sol♭4", "perfect 5")).toEqual(["D♭", 5]);
+        expect(getNoteFromInterval("ut4", "major 3")).toEqual(["E", 4]);
+        expect(getNoteFromInterval("si4", "major 2")).toEqual([`C${SHARP}`, 5]);
+        // Non-letter fallback: preserve octave rollover from numberToPitch instead of octave1.
+        expect(getNoteFromInterval("sa4", "perfect 8")).toEqual(["C", 5]);
+        expect(getNoteFromInterval("sa4", "augmented 8")).toEqual([`C${SHARP}`, 5]);
+    });
 });
