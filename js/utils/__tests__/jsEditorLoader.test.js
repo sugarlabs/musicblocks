@@ -25,6 +25,7 @@ describe("ensureJSEditorLibs", () => {
         delete window.CodeJar;
         delete window.hljs;
         delete window.requirejs;
+        delete window.jsEditor;
         document.head.innerHTML = "";
     });
 
@@ -225,6 +226,62 @@ describe("ensureJSEditorLibs", () => {
         expect(warnSpy).toHaveBeenCalled();
 
         appendChildSpy.mockRestore();
+        warnSpy.mockRestore();
+    });
+
+    it("refreshes an already-open jsEditor when highlight.js finishes loading late", async () => {
+        let resolveHighlight;
+        const fakeModules = {
+            acorn: { parse: jest.fn() },
+            astring: { generate: jest.fn() },
+            codejar: jest.fn(),
+            highlight: { highlightElement: jest.fn() }
+        };
+
+        window.requirejs = jest.fn((ids, onLoad) => {
+            const id = ids[0];
+            if (id === "highlight") {
+                resolveHighlight = () => onLoad(fakeModules.highlight);
+                return;
+            }
+            onLoad(fakeModules[id]);
+        });
+
+        await ensureJSEditorLibs();
+        window.jsEditor = { refreshHighlight: jest.fn() };
+
+        expect(window.jsEditor.refreshHighlight).not.toHaveBeenCalled();
+
+        resolveHighlight();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(window.hljs).toBe(fakeModules.highlight);
+        expect(window.jsEditor.refreshHighlight).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not call refreshHighlight when highlight.js fails to load", async () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        const fakeModules = {
+            acorn: { parse: jest.fn() },
+            astring: { generate: jest.fn() },
+            codejar: jest.fn()
+        };
+
+        window.jsEditor = { refreshHighlight: jest.fn() };
+        window.requirejs = jest.fn((ids, onLoad, onError) => {
+            const id = ids[0];
+            if (id === "highlight") {
+                onError(new Error("highlight offline"));
+            } else {
+                onLoad(fakeModules[id]);
+            }
+        });
+        window.requirejs.undef = jest.fn();
+
+        await ensureJSEditorLibs();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(window.jsEditor.refreshHighlight).not.toHaveBeenCalled();
         warnSpy.mockRestore();
     });
 });

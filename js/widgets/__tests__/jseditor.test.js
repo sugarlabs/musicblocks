@@ -1984,5 +1984,64 @@ describe("JSEditor", () => {
                 expect(JSEditor.logConsole).not.toHaveBeenCalled();
             });
         });
+
+        describe("refreshHighlight", () => {
+            let editor;
+
+            beforeEach(() => {
+                editor = Object.create(JSEditor.prototype);
+            });
+
+            afterEach(() => {
+                delete window.hljs;
+            });
+
+            test("no-ops when closed or when hljs is not loaded", () => {
+                const highlight = jest.fn();
+                editor._highlight = highlight;
+                editor._codebox = document.createElement("div");
+
+                window.hljs = undefined;
+                editor.isOpen = true;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor.isOpen = false;
+                editor.refreshHighlight();
+                expect(highlight).not.toHaveBeenCalled();
+            });
+
+            test("re-highlights live codebox and preserves caret selection offsets", () => {
+                const codebox = document.createElement("div");
+                codebox.textContent = "const x = 1;";
+                document.body.appendChild(codebox);
+
+                const initialRange = document.createRange();
+                initialRange.setStart(codebox.firstChild, 6);
+                initialRange.setEnd(codebox.firstChild, 7);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(initialRange);
+
+                const highlight = jest.fn(el => {
+                    el.innerHTML = "<span>const </span><span>x</span><span> = 1;</span>";
+                });
+
+                window.hljs = { highlightElement: jest.fn() };
+                editor.isOpen = true;
+                editor._codebox = codebox;
+                editor._highlight = highlight;
+
+                editor.refreshHighlight();
+
+                expect(highlight).toHaveBeenCalledWith(codebox);
+                expect(selection.rangeCount).toBe(1);
+                expect(selection.toString()).toBe("x");
+
+                selection.removeAllRanges();
+                codebox.remove();
+            });
+        });
     });
 });

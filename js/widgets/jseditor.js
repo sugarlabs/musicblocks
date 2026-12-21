@@ -51,6 +51,10 @@ class JSEditor {
 
         /** stores CodeJar object for the editor */
         this._jar = null;
+        /** editable DOM element hosting the code */
+        this._codebox = null;
+        /** syntax/error highlight callback used by CodeJar */
+        this._highlight = null;
         /** code to be displayed in the editor */
         this._code = null;
         /** actual code backup up when help is shown */
@@ -664,6 +668,8 @@ class JSEditor {
             this._highlightErrors(editor);
         };
 
+        this._codebox = codebox;
+        this._highlight = highlight;
         this._jar = new CodeJar(codebox, highlight);
 
         this.widgetWindow.getWidgetBody().append(this._editor);
@@ -689,6 +695,65 @@ class JSEditor {
         window.jsEditor = this;
 
         this._setupScrollSync();
+    }
+
+    /**
+     * Re-runs syntax and error highlighting on the live editor DOM once
+     * highlight.js finishes loading in the background, without replacing user
+     * edits or losing the current selection/caret position.
+     * @returns {void}
+     */
+    refreshHighlight() {
+        if (!this.isOpen || !this._codebox || !this._highlight || !window.hljs) {
+            return;
+        }
+
+        const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
+        let savedRange = null;
+
+        if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            if (this._codebox.contains(range.commonAncestorContainer)) {
+                const preStart = range.cloneRange();
+                preStart.selectNodeContents(this._codebox);
+                preStart.setEnd(range.startContainer, range.startOffset);
+                const start = preStart.toString().length;
+
+                const preEnd = range.cloneRange();
+                preEnd.selectNodeContents(this._codebox);
+                preEnd.setEnd(range.endContainer, range.endOffset);
+                const end = preEnd.toString().length;
+
+                savedRange = { start, end };
+            }
+        }
+
+        this._highlight(this._codebox);
+
+        if (savedRange && selection && typeof document.createTreeWalker === "function") {
+            const findPos = targetOffset => {
+                const walker = document.createTreeWalker(this._codebox, NodeFilter.SHOW_TEXT, null);
+                let node = walker.nextNode();
+                let remaining = targetOffset;
+                while (node) {
+                    const len = node.nodeValue.length;
+                    if (remaining <= len) {
+                        return { node, offset: remaining };
+                    }
+                    remaining -= len;
+                    node = walker.nextNode();
+                }
+                return { node: this._codebox, offset: this._codebox.childNodes.length };
+            };
+
+            const startPos = findPos(savedRange.start);
+            const endPos = findPos(savedRange.end);
+            const restored = document.createRange();
+            restored.setStart(startPos.node, startPos.offset);
+            restored.setEnd(endPos.node, endPos.offset);
+            selection.removeAllRanges();
+            selection.addRange(restored);
+        }
     }
 
     /**

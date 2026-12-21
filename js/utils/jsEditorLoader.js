@@ -133,9 +133,19 @@ function ensureJSEditorLibs() {
                     console.warn(`Optional JS Editor library "${lib.id}" failed to load:`, err);
                 })
             )
-        ).finally(() => {
-            jsEditorOptionalPromise = null;
-        });
+        )
+            .then(() => {
+                if (
+                    window.hljs &&
+                    window.jsEditor &&
+                    typeof window.jsEditor.refreshHighlight === "function"
+                ) {
+                    window.jsEditor.refreshHighlight();
+                }
+            })
+            .finally(() => {
+                jsEditorOptionalPromise = null;
+            });
     }
 
     const requiredLoaded = JS_EDITOR_REQUIRED_LIBS.every(lib => Boolean(window[lib.globalName]));
