@@ -2025,7 +2025,7 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         expect(incompleteNotes.map(n => (n.chord || []).map(c => c.name))).toEqual([[], ["swing"]]);
     });
 
-    it("attaches mid-tuplet markup to its preceding note while keeping trailing markup on the tuplet", () => {
+    it("attaches mid-tuplet markup to its preceding note while attaching trailing markup to the last tuplet note", () => {
         const body = exportBody([
             tri(["C4"]),
             tri(["D4"]),
@@ -2036,12 +2036,12 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
             "low",
             quarter(["F4"])
         ]);
-        expect(body).toBe('"_low"(3:2C2"^mid"D2E2 F4 ');
+        expect(body).toBe('(3:2C2"^mid"D2"_low"E2 F4 ');
         const notes = parseNotes(body).filter(e => e.el_type === "note");
         expect(notes.map(n => (n.chord || []).map(c => `${c.position}:${c.name}`))).toEqual([
-            ["below:low"],
-            ["above:mid"],
             [],
+            ["above:mid"],
+            ["below:low"],
             []
         ]);
 
@@ -2278,9 +2278,10 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
             "markup",
             "trail"
         ]);
-        expect(body).toBe('"^trail""^m0"(3:2C2D2E2 ');
+        expect(body).toBe('"^m0"(3:2C2D2"^trail"E2 ');
         const notes = parseNotes(body).filter(e => e.el_type === "note");
-        expect(notes[0].chord.map(c => c.name)).toEqual(["trail\nm0"]);
+        expect(notes[0].chord.map(c => c.name)).toEqual(["m0"]);
+        expect(notes[2].chord.map(c => c.name)).toEqual(["trail"]);
     });
 
     it("handles nullish round-down durations and non-pitch entries inside tuplets without throwing", () => {

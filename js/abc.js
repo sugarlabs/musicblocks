@@ -732,7 +732,6 @@ class AbcExporter {
         let j = 0;
         let k = 0;
         let activeChordId = 0;
-        const tupletStart = this.lastNoteStart;
 
         const closesTupletChord = (startIndex, chordId, tupletValue) => {
             let peek = startIndex + 1;
@@ -806,10 +805,7 @@ class AbcExporter {
                         this.parts.push(...this.pendingAnnotations);
                         this.pendingAnnotations = [];
                     }
-                    this.parts.push(this.__decorations());
-                    if (tupletNotes[NOTATIONSTACCATO]) {
-                        this.parts.push(".");
-                    }
+                    this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
                     if (inChord || pitches.length > 1) {
                         this.parts.push("[");
                     }
@@ -843,9 +839,6 @@ class AbcExporter {
             }
             j++;
         }
-
-        // Leave lastNoteStart on the tuplet itself so trailing markup annotates the tuplet.
-        this.lastNoteStart = tupletStart;
 
         return j;
     }
