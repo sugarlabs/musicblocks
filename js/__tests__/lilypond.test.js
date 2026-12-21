@@ -551,6 +551,22 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("c'4-> d'4-> e'4-> f'4 ");
     });
 
+    test("should not accent a rest or a chord after nested articulations end", () => {
+        const note = (...pitches) => [pitches, 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            "begin articulation",
+            note("C4", "E4"),
+            "end articulation",
+            note("D4", "F4"),
+            "end articulation",
+            note("R"),
+            note("E4", "G4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("<c' e'>4-> <d' f'>4-> r4 <e' g'>4 ");
+    });
+
     test("should write a rest for a staged note with no pitches inside a tuplet", () => {
         const tupletNote = pitches => [pitches, 1, 0, [3, 2], 4, -1, false];
         logo.notation.notationStaging[turtle] = [
