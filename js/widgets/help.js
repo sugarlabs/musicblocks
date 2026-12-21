@@ -45,6 +45,7 @@ class HelpWidget {
         this.isOpen = true;
         this._keydownHandler = null;
         this._usesCustomCard = !!customCard || !!blockHelpName;
+        this._useActiveBlock = !!useActiveBlock;
         this._standaloneBlockHelp = false;
         this._highlightedElement = null;
         this._tourOpenedAux = false;
@@ -83,6 +84,7 @@ class HelpWidget {
             // Trigger the hint only if they were on the first page of the tour
             if (
                 !this._usesCustomCard &&
+                !this._useActiveBlock &&
                 this.index === 0 &&
                 typeof this.activity.textMsg === "function"
             ) {
@@ -128,7 +130,7 @@ class HelpWidget {
      * @returns {void}
      */
     _markWelcomeTourSeen() {
-        if (this._usesCustomCard) {
+        if (this._usesCustomCard || this._useActiveBlock) {
             return;
         }
         try {
