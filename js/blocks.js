@@ -9021,11 +9021,11 @@ class Blocks {
         /**
          * Dock a loose stack onto a connection, wherever that connection is now.
          * @param {number} blk
-         * @param {{parent: number|null, slot: number|null}} dock
+         * @param {{parent: number|null, slot: number|null, exact?: boolean}} dock
          * @private
          * @returns {Promise<boolean>} false when there is nothing to dock onto
          */
-        this._dockStack = async (blk, { parent, slot } = {}) => {
+        this._dockStack = async (blk, { parent, slot, exact } = {}) => {
             const myBlock = this.blockList[blk];
             const parentBlock = this.blockList[parent];
             if (!parentBlock || parentBlock.trash || !parentBlock.docks[slot] || myBlock.trash) {
@@ -9038,8 +9038,102 @@ class Blocks {
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
             // Keep the recorded dock when several docks sit at the same spot.
-            await this.blockMoved(blk, false, { targetBlock: parent, connectionIndex: slot });
+            const target = { targetBlock: parent, connectionIndex: slot };
+            if (exact) target.exact = true;
+            await this.blockMoved(blk, false, target);
             return true;
+        };
+
+        /**
+         * Keep the replacement visible if both stacks share the saved position.
+         * @param {number} blk - Restored root.
+         * @param {number} other - Replacement root.
+         */
+        this._separateRestoredStack = (blk, other) => {
+            const bounds = id => {
+                this.findDragGroup(id);
+                const box = this._getBlockBounds(this.blockList[id]);
+                for (const child of this.dragGroup) {
+                    const block = this.blockList[child];
+                    if (!block?.container) continue;
+                    const rect = this._getBlockBounds(block);
+                    box.left = Math.min(box.left, rect.left);
+                    box.right = Math.max(box.right, rect.right);
+                    box.top = Math.min(box.top, rect.top);
+                    box.bottom = Math.max(box.bottom, rect.bottom);
+                }
+                return box;
+            };
+            const taken = bounds(other);
+            const loose = bounds(blk);
+            if (
+                loose.left >= taken.right ||
+                loose.right <= taken.left ||
+                loose.top >= taken.bottom ||
+                loose.bottom <= taken.top
+            ) {
+                return;
+            }
+
+            const view = this._getWorkspaceViewport();
+            const gap = this.activity.cellSize;
+            const right = taken.right + gap - loose.left;
+            const left = taken.left - gap - loose.right;
+            const down = taken.bottom + gap - loose.top;
+            const up = taken.top - gap - loose.bottom;
+            const offsets = [
+                [right, 0],
+                [left, 0],
+                [0, down],
+                [0, up]
+            ];
+            const [dx, dy] =
+                offsets.find(
+                    ([x, y]) =>
+                        !view ||
+                        (loose.left + x >= view.left &&
+                            loose.right + x <= view.right &&
+                            loose.top + y >= view.top &&
+                            loose.bottom + y <= view.bottom)
+                ) || offsets[0];
+            this.moveStackRelative(blk, dx, dy);
+        };
+
+        /**
+         * Only reuse the original socket. A replacement, even a default block,
+         * belongs to the current project and must never be displaced.
+         * @param {number} blk - Restored stack root.
+         * @param {object} dock - Original parent and socket.
+         * @returns {Promise<boolean>} Whether the stack was reconnected.
+         */
+        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }) => {
+            const root = this.blockList[blk];
+            const target = this.blockList[parent];
+            if (!root?.container || root.trash || root.connections[0] !== null) return false;
+            if (
+                !target ||
+                target !== owner ||
+                target.trash ||
+                target.inCollapsed ||
+                target.collapsed ||
+                !target.container ||
+                target.connections.length !== slots ||
+                !target.docks[slot] ||
+                !root.docks[0] ||
+                !this._testConnectionType(root.docks[0][2], target.docks[slot][2])
+            ) {
+                return false;
+            }
+
+            this.findDragGroup(blk);
+            if (this.dragGroup.includes(parent)) return false;
+            if (target.connections[slot] !== null) {
+                const other = target.connections[slot];
+                if (this.blockList[other]?.container) this._separateRestoredStack(blk, other);
+                return false;
+            }
+            await this._dockStack(blk, { parent, slot, exact: true });
+            return root.connections[0] === parent && target.connections[slot] === blk;
         };
 
         /**
@@ -9189,7 +9283,9 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "restore") {
+                const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
+                if (dock) await this.reconnectFromTrash(action.blockId, dock);
             } else if (action.type === "value_change") {
                 const block = this.blockList[action.blockId];
                 if (block) {
@@ -9312,6 +9408,16 @@ class Blocks {
                         x: this.blockList[blk].container.x - dragDx,
                         y: this.blockList[blk].container.y - dragDy
                     };
+                    // The drag group keeps its internal links. Only its root lost a dock.
+                    if (blk === thisBlock && from?.slot > 0 && this.blockList[from.parent]) {
+                        const owner = this.blockList[from.parent];
+                        this.trashPositions[blk].dock = {
+                            parent: from.parent,
+                            slot: from.slot,
+                            owner,
+                            slots: owner.connections.length
+                        };
+                    }
                 }
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);

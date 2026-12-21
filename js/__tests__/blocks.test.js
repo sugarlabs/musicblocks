@@ -1495,6 +1495,147 @@ describe("Blocks Foundation", () => {
                 blocks.activity.refreshCanvas = jest.fn();
             });
 
+            describe("restoring a stack from Trash", () => {
+                let controller;
+                let parent;
+                let root;
+                let child;
+
+                beforeEach(() => {
+                    const { setupTrashController } = require("../activity/trash-controller");
+                    dockForReal();
+                    blocks.activity.blocks = blocks;
+                    blocks.activity.cellSize = 55;
+                    blocks.activity.trashcan.stopHighlightAnimation = jest.fn();
+                    controller = setupTrashController(blocks.activity);
+                    blocks.moveBlock = (id, x, y) => {
+                        Object.assign(blocks.blockList[id].container, { x, y });
+                    };
+                    blocks.captureStackPreview = jest.fn();
+                    blocks._cleanupStacks = jest.fn();
+                    blocks.raiseStackToTop = jest.fn();
+                    blocks._updateViewportGrid = jest.fn();
+                    blocks.moveBlockRelative = jest.fn();
+                    blocks.blockList = [
+                        flow(100, 100, [null, 1]),
+                        flow(100, 140, [0, 2]),
+                        flow(100, 180, [1, null])
+                    ];
+                    [parent, root, child] = blocks.blockList;
+                    blocks.blockList.forEach((block, id) => {
+                        block.blockIndex = id;
+                        block.width = 80;
+                        block.height = 40;
+                        block.show = jest.fn();
+                        block.hide = jest.fn();
+                        block.regenerateArtwork = jest.fn();
+                        block.container.uncache = jest.fn();
+                        block.container.cache = jest.fn();
+                    });
+                });
+
+                it("reconnects at the moved parent without losing the child, including redo", async () => {
+                    blocks.sendStackToTrash(root);
+                    parent.container.x = 350;
+                    await controller.restoreTrashById(1);
+
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections[0]).toBe(1);
+                    expect(root.container.x).toBe(350);
+                    expect(blocks.trashPositions[1]).toBeUndefined();
+
+                    await blocks.undoAction();
+                    expect(root.trash).toBe(true);
+                    await blocks.redoAction();
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                });
+
+                it("keeps an occupied socket and offsets the recovered stack", async () => {
+                    blocks.sendStackToTrash(root);
+                    parent.connections[1] = 3;
+                    const replacement = flow(100, 140, [0, null]);
+                    Object.assign(replacement, { width: 80, height: 40 });
+                    blocks.blockList.push(replacement);
+                    blocks.moveStackRelative = jest.fn();
+
+                    await controller.restoreTrashById(1);
+
+                    expect(parent.connections[1]).toBe(3);
+                    expect(replacement.connections[0]).toBe(0);
+                    expect(root.connections).toEqual([null, 2]);
+                    expect(blocks.moveStackRelative).toHaveBeenCalledWith(1, 135, 0);
+                });
+
+                it("preserves the children when the entire stack is restored", async () => {
+                    blocks.sendStackToTrash(parent);
+                    await controller.restoreTrashById(0);
+                    expect(parent.connections).toEqual([null, 1]);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections).toEqual([1, null]);
+                    expect(blocks.blockList.every(block => !block.trash)).toBe(true);
+                });
+
+                it.each(["missing", "trashed", "reused", "changed", "incompatible", "cycle"])(
+                    "leaves the stack loose for an unsafe dock (%s)",
+                    async reason => {
+                        blocks.sendStackToTrash(root);
+                        if (reason === "missing") blocks.blockList[0] = null;
+                        if (reason === "trashed") parent.trash = true;
+                        if (reason === "reused") blocks.blockList[0] = { ...parent };
+                        if (reason === "changed") parent.connections.push(null);
+                        if (reason === "incompatible") parent.docks[1][2] = "numberin";
+                        if (reason === "cycle") {
+                            Object.assign(blocks.trashPositions[1].dock, {
+                                parent: 2,
+                                owner: child
+                            });
+                        }
+                        await controller.restoreTrashById(1);
+                        expect(root.connections).toEqual([null, 2]);
+                        expect(child.connections).toEqual([1, null]);
+                        expect(root.trash).toBe(false);
+                    }
+                );
+
+                it("restores separately deleted stacks in parent-first order", async () => {
+                    blocks.sendStackToTrash(child);
+                    blocks.sendStackToTrash(root);
+                    document.body.innerHTML = '<div id="trashList"></div>';
+                    const reconnect = jest.spyOn(controller, "_reconnectRestored");
+                    controller.renderTrashView();
+                    document.getElementById("restoreAllIcon").click();
+                    await reconnect.mock.results[0].value;
+                    expect(parent.connections[1]).toBe(1);
+                    expect(root.connections).toEqual([0, 2]);
+                    expect(child.connections[0]).toBe(1);
+
+                    await blocks.undoAction();
+                    expect(child.trash).toBe(true);
+                    expect(root.trash).toBe(false);
+                    expect(parent.connections[1]).toBe(1);
+                });
+
+                it("does not snap to another stack at the old parent position", async () => {
+                    blocks.sendStackToTrash(root);
+                    const other = flow(100, 100, [null, null]);
+                    blocks.blockList.push(other);
+                    blocks._getNearbyBlocks = () => [3];
+                    await controller.restoreTrashById(1);
+                    expect(other.connections[1]).toBeNull();
+                    expect(root.connections[0]).toBe(0);
+                });
+
+                it("lets Undo dock the stack exactly once", async () => {
+                    blocks.sendStackToTrash(root);
+                    const spy = jest.spyOn(blocks, "_dockStack");
+                    await blocks.undoAction();
+                    expect(spy).toHaveBeenCalledTimes(1);
+                    expect(root.connections).toEqual([0, 2]);
+                });
+            });
+
             it("gives a stack back the blocks that followed an insertion when it is undone", async () => {
                 // a -> b was dragged from under 0 and dropped between 2 and 5
                 blocks.blockList = [
