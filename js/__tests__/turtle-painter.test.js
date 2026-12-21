@@ -2105,4 +2105,19 @@ describe("Canvas color representation (regression: turtle colors lost on Run)", 
 
         expect(painter.svgOutput).toContain("stroke:rgb(176,109,0);");
     });
+
+    test("doStartFill closes any open SVG path before starting the fill path", () => {
+        painter._canvasColor = "#ff0000";
+        painter._canvasAlpha = 1;
+        painter._svgPath = true;
+        painter._fillState = false;
+        painter.svgOutput = "M 0,0 L 100,0 ";
+
+        painter.doStartFill();
+
+        expect(painter._fillState).toBe(true);
+        expect(painter._svgPath).toBe(false);
+        expect(painter.svgOutput).toContain("fill:none;");
+        expect(painter.svgOutput).toContain("stroke:rgb(255,0,0);");
+    });
 });
