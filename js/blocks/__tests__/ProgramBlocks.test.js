@@ -238,6 +238,7 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalledWith("404: Page not found", 1);
+            expect(logo.turtleHeaps.testHeap).toEqual([]);
         });
 
         test("handles JSON parse error", async () => {
@@ -253,6 +254,36 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalled();
+        });
+
+        test.each([
+            ["HTTP error", () => ({ ok: false, status: 404 })],
+            ["invalid JSON", () => ({ ok: true, text: async () => "[" })],
+            ["network error", () => Promise.reject(new Error("Network error"))]
+        ])("keeps a newer load after a late %s", async (_, fail) => {
+            const block = getBlock("loadHeapFromApp");
+            const args = ["melody", "http://test.com"];
+            logo.turtleHeaps.melody = ["C4"];
+            let finishFirst;
+            const first = new Promise(resolve => {
+                finishFirst = resolve;
+            });
+            global.fetch = jest
+                .fn()
+                .mockReturnValueOnce(first)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    text: async () => '["G4"]'
+                });
+
+            block.flow(args, logo, 0, 1);
+            block.flow(args, logo, 0, 2);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
+
+            finishFirst(fail());
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
         });
 
         test("handles network error", async () => {
