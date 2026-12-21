@@ -3317,6 +3317,22 @@ describe("Block Foundation", () => {
             expect(container.parentNode).toBe(document.body);
         });
 
+        it("aria-label is translated through _() when the i18n function is loaded", () => {
+            document.body.innerHTML = '<div id="canvasContainer"></div>';
+            global._ = jest.fn(s => "[translated] " + s);
+            const container = Block.getAccessibleContainer();
+            expect(global._).toHaveBeenCalledWith("Workspace Blocks");
+            expect(container.getAttribute("aria-label")).toBe("[translated] Workspace Blocks");
+            delete global._;
+        });
+
+        it("aria-label falls back to English when _ is not loaded", () => {
+            document.body.innerHTML = '<div id="canvasContainer"></div>';
+            delete global._;
+            const container = Block.getAccessibleContainer();
+            expect(container.getAttribute("aria-label")).toBe("Workspace Blocks");
+        });
+
         it("getAccessibleLabel returns correct descriptive label", () => {
             expect(block.getAccessibleLabel()).toBe("forward block");
 
