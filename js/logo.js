@@ -2433,28 +2433,6 @@ class Logo {
             return;
         }
 
-        this.blocks.findStacks();
-        let participants;
-        if (startHere !== null && startHere !== undefined) {
-            const block = this.blockList[startHere];
-            const turtle = ["start", "drum"].includes(block.name)
-                ? block.value
-                : this.turtles.turtleList.findIndex(tur => !tur.inTrash);
-            participants = [turtle];
-        } else {
-            participants = this.blocks.stackList
-                .map(index => this.blockList[index])
-                .filter(
-                    block =>
-                        !block.trash &&
-                        ["start", "drum", "status", "oscilloscope"].includes(block.name)
-                )
-                .map(block => (["status", "oscilloscope"].includes(block.name) ? 0 : block.value));
-        }
-        request.participants = [...new Set(participants)]
-            .filter(index => index >= 0)
-            .map(index => ({ index, turtle: this.turtles.ithTurtle(index) }))
-            .filter(({ turtle }) => turtle && !turtle.inTrash);
         for (const block of this.blockList) {
             if (!block || block.name !== "multisample" || block.trash) continue;
             try {
@@ -2480,10 +2458,37 @@ class Logo {
                 // Opaque values remain recoverable and fail only on actual use.
             }
         }
-        if (request.owners.length > 0 && request.preserveOtherTurtles) {
+        if (request.owners.length === 0) {
+            this._startLogoCommands(startHere, env, request);
+            return;
+        }
+        if (request.preserveOtherTurtles) {
             request.preserveOtherTurtles = false;
             request.playback = {};
         }
+
+        this.blocks.findStacks();
+        let participants;
+        if (startHere !== null && startHere !== undefined) {
+            const block = this.blockList[startHere];
+            const turtle = ["start", "drum"].includes(block.name)
+                ? block.value
+                : this.turtles.turtleList.findIndex(tur => !tur.inTrash);
+            participants = [turtle];
+        } else {
+            participants = this.blocks.stackList
+                .map(index => this.blockList[index])
+                .filter(
+                    block =>
+                        !block.trash &&
+                        ["start", "drum", "status", "oscilloscope"].includes(block.name)
+                )
+                .map(block => (["status", "oscilloscope"].includes(block.name) ? 0 : block.value));
+        }
+        request.participants = [...new Set(participants)]
+            .filter(index => index >= 0)
+            .map(index => ({ index, turtle: this.turtles.ithTurtle(index) }))
+            .filter(({ turtle }) => turtle && !turtle.inTrash);
         const pairs = request.participants.flatMap(({ index }) =>
             request.owners.map(owner => ({ turtle: index, owner }))
         );
