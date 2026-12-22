@@ -194,9 +194,7 @@ class PlanetInterface {
                 merge = false;
             }
 
-            // A merge waits too: queued now, it would run ahead of a waiting
-            // replacement, which would then clear the merged blocks.
-            if (this.activity.blocks.isLoading()) {
+            if (!merge && this.activity.blocks.isLoading()) {
                 this.activity.blocks.runAfterLoad(
                     () => this.loadProjectFromData(data, merge),
                     error => {
