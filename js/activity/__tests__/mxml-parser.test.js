@@ -1855,6 +1855,19 @@ describe("Test 12: Tempo", () => {
         changes.forEach((change, i) => expect(notes[4 * i + 3][4][0]).toBe(change[0] + 5));
     });
 
+    it.each(["0", "-2", "NaN", "Infinity"])("keeps valid divisions after %s", async value => {
+        const xml = scorePartwise(
+            SIMPLE_NOTE("C", 8, "quarter") +
+                `<attributes><divisions>${value}</divisions></attributes>` +
+                "<forward><duration>4</duration></forward>" +
+                SIMPLE_NOTE("D", 4, "eighth")
+        );
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual([1 / 4, 1 / 8, 1 / 8]);
+        expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+    });
+
     it("uses the preceding divisions when a backup starts at a divisions change", async () => {
         const note = (step, duration, voice = 1) =>
             `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +

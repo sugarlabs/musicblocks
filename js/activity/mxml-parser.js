@@ -1239,8 +1239,7 @@ function _pickupLength(partEl, timeSignature) {
         if (child.tagName === "backup") break;
         let duration = null;
         if (child.tagName === "attributes") {
-            const divisionsText = _text(child, "divisions");
-            if (divisionsText !== null) divisions = Number(divisionsText);
+            divisions = _readDivisions(child) ?? divisions;
         } else if (child.tagName === "forward") {
             const durationText = _text(child, "duration");
             const forwardLength = durationText?.trim() ? Number(durationText) : NaN;
@@ -2157,8 +2156,7 @@ function _processPart(
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
-                const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
+                divisions = _readDivisions(child) ?? divisions;
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));
