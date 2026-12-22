@@ -3779,6 +3779,17 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         ]);
     });
 
+    test("writes a silent note that still has a neighbor pitch to MIDI as one rest", () => {
+        expect(playInNeighbor({ pitches: ["rest"], octaves: [4] })).toEqual([[["R"], [], 4]]);
+    });
+
+    test("writes a note in a Neighbor that Swing lengthens to MIDI as one note", () => {
+        turtleMock.singer.swing = [8];
+        turtleMock.singer.swingTarget = [null];
+        turtleMock.singer.swingCarryOver = 0;
+        expect(playInNeighbor({ pitches: ["C"], octaves: [4] })).toEqual([[["C4"], [], 8 / 3]]);
+    });
+
     test("writes a note that Skip Notes silences in a Neighbor to MIDI as one rest", () => {
         turtleMock.singer.skipFactor = 2;
         turtleMock.singer.skipIndex = 1;

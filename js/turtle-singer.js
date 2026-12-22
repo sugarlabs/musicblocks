@@ -3319,17 +3319,23 @@ class Singer {
                                         ? ["R"]
                                         : chordNotes.map(toMidiNote);
                                     // A Neighbor plays the note, its neighbor, then the note
-                                    // again, with the lengths the synth plays them for. A rest
-                                    // or a skipped note is silent, so it stays one rest. Drums
-                                    // stay one note too: they play for the whole note, and a
-                                    // MIDI note's drums last as long as its pitches.
+                                    // again, with the lengths the synth plays them for. Other
+                                    // notes stay one note: a silent one (a rest, a skipped
+                                    // note, an arpeggio rest); one with drums, which play for
+                                    // the whole note, and a MIDI note's drums last as long as
+                                    // its pitches; and one whose length Swing changed, so the
+                                    // three lengths no longer add up to it.
                                     if (
                                         doNeighbor &&
                                         !playedBySetDrum &&
-                                        !forceSilence &&
                                         d === duration &&
-                                        neighborArgNote2.length > 0 &&
-                                        playedDrums.length === 0
+                                        playedDrums.length === 0 &&
+                                        midiNotes.some(note => note !== "R") &&
+                                        Math.abs(
+                                            2 / neighborNoteValue +
+                                                1 / neighborLastNoteValue -
+                                                1 / d
+                                        ) < 1e-9
                                     ) {
                                         writeMIDI(midiNotes, playedDrums, neighborNoteValue);
                                         writeMIDI(
