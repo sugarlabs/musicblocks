@@ -9113,6 +9113,21 @@ msgstr "Preset"
 msgid "Choose Preset"
 msgstr "Elige un preset"
 
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "50s Progression"
+msgstr "Progresión de los 50"
+
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "Blues Cadence"
+msgstr "Cadencia de blues"
+
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "Modal Cadence"
+msgstr "Cadencia modal"
+
 #: js/widgets/chordbuilder.js:766
 msgid "Diatonic Chords"
 msgstr "Acordes diatónicos"
