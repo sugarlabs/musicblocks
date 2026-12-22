@@ -1274,6 +1274,32 @@ describe("Planet", () => {
             expect(global.LocalPlanet).toHaveBeenCalled();
             expect(global.GlobalPlanet).toHaveBeenCalled();
         });
+
+        it("should show the projects if the Planet was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123")
+            };
+
+            planet.open("test-image");
+            expect(console.warn).toHaveBeenCalledWith("Local Planet unavailable");
+
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).toHaveBeenCalledWith("test-image");
+            expect(mockLocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
+            expect(planet.oldCurrentProjectID).toBe("project-123");
+        });
+
+        it("should not draw the list if the Planet was not opened", () => {
+            mockLocalPlanet.updateProjects = jest.fn();
+
+            planet.initPlanets({ success: true, data: "manifest-data" });
+
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
     });
 
     describe("DOMContentLoaded listener", () => {

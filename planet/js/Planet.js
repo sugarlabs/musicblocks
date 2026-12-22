@@ -43,6 +43,7 @@ class Planet {
         this.loadNewProject = null;
         this.planetClose = null;
         this.oldCurrentProjectID = null;
+        this._pendingOpen = null;
         this.loadProjectFromFile = null;
     }
 
@@ -59,6 +60,8 @@ class Planet {
 
     open(image) {
         if (this.LocalPlanet === null) {
+            // The list is only made once the server answers, so show it then.
+            this._pendingOpen = { image };
             console.warn("Local Planet unavailable");
         } else {
             this.LocalPlanet.setCurrentProjectImage(image);
@@ -604,6 +607,13 @@ class Planet {
         if (this.GlobalPlanet) this.GlobalPlanet.destroy();
         this.GlobalPlanet = new GlobalPlanet(this);
         this.GlobalPlanet.init();
+
+        // The Planet may have been opened while this was waiting for the server.
+        if (this._pendingOpen) {
+            const { image } = this._pendingOpen;
+            this._pendingOpen = null;
+            this.open(image);
+        }
     }
 }
 
