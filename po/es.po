@@ -2606,7 +2606,7 @@ msgstr "menor"
 #: js/utils/musicutils-i18n.js:181
 #.TRANS: modal scale for music
 msgid "aeolian"
-msgstr "aeolian"
+msgstr "eolio"
 
 #: js/utils/musicutils-pitch.js:555
 #: js/utils/musicutils-pitch.js:596
@@ -2982,7 +2982,7 @@ msgstr "mixolidio"
 #: js/utils/musicutils-i18n.js:183
 #.TRANS: modal scale for music
 msgid "locrian"
-msgstr "locrian"
+msgstr "locrio"
 
 #: js/utils/musicutils-i18n.js:185
 #.TRANS: minor jazz scale for music
