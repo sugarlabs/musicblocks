@@ -372,6 +372,21 @@ describe("saveMxmlOutput", () => {
 
         expect(output).not.toContain("<tie ");
         expect(output).not.toContain("<tied ");
+
+        const empty = [[], 4, 0];
+        const withEmptyRests = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [empty, "tie", [["C"], 4, 0], "tie", empty, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(withEmptyRests).not.toContain("<tie ");
+        expect(withEmptyRests).not.toContain("<tied ");
+        expect(withEmptyRests.match(/<rest\/>/g)).toHaveLength(2);
+        expect(withEmptyRests).toContain("<step>C</step>");
+        expect(withEmptyRests).toContain("<step>E</step>");
     });
 
     it("keeps the drum tie of tied Set Drum notes, which are rests in the melody", () => {

@@ -725,6 +725,14 @@ describe("processLilypondNotes", () => {
         logo.notation.notationStaging[turtle] = [rest, "tie", rest, c, "tie", rest];
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).not.toContain("~");
+
+        const empty = [[], 4, 0, null, 0, -1, false];
+        const e = [["E4"], 4, 0, null, 0, -1, false];
+        logo.notationNotes[turtle] = "";
+        logo.notation.notationStaging[turtle] = [empty, "tie", c, "tie", empty, e];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("r4 c'4 r4 e'4 ");
+        expect(logo.notationNotes[turtle]).not.toContain("~");
     });
 
     test("still ties two notes", () => {

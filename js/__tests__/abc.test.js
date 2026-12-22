@@ -1812,6 +1812,11 @@ describe("processABCNotes - bar lines", () => {
         ]);
         expect(body).not.toContain("-");
         expect(exportBody([note("C4"), "tie", note("C4")])).toContain("C4-");
+
+        const empty = [[], 4, 0, null, null, -1, false];
+        const bodyWithEmptyRests = exportBody([empty, "tie", note("C4"), "tie", empty, note("E4")]);
+        expect(bodyWithEmptyRests).toContain("z4 C4 z4 E4");
+        expect(bodyWithEmptyRests).not.toContain("-");
     });
 
     it("handles isolated ties and slurs gracefully", () => {
