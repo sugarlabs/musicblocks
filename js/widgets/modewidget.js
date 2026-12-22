@@ -1847,7 +1847,9 @@ class ModeWidget {
             previousBlock = idx;
         }
 
-        this._setWidgetTimeout(() => {
+        // This only adds blocks to the workspace, so it is not a widget timer:
+        // closing the widget right after Save must not drop the Define Mode block.
+        setTimeout(() => {
             this.blocks.loadNewBlocks(newStack);
         }, 2000);
     }

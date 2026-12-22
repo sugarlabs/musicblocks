@@ -1785,13 +1785,28 @@ describe("ModeWidget", () => {
             expect(svg.style.pointerEvents).toBe("auto");
         });
 
-        test("closing the widget still cancels a pending export", () => {
-            modeWidget.blocks.loadNewBlocks = jest.fn();
-            modeWidget._save();
-            modeWidget.widgetWindow.onclose();
-            jest.runAllTimers();
+        test.each(["managed", "fallback"])(
+            "closing right after Save still adds the Define Mode block with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                modeWidget._save();
+                modeWidget.widgetWindow.onclose();
+                jest.advanceTimersByTime(2000);
 
-            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                expect(exported[0][1][0]).toBe("definemode");
+            }
+        );
+
+        test("closing the widget still cancels its own timers", () => {
+            modeWidget._rotateRight();
+            expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);
+            modeWidget.widgetWindow.onclose();
+
             expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
         });
     });
