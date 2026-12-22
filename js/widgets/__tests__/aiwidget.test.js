@@ -213,6 +213,18 @@ describe("AIWidget Instance", () => {
                 };
             },
             "Synth error: render failed"
+        ],
+        [
+            "a synth error containing $-replacement tokens",
+            () => {
+                global.ABCJS = {
+                    renderAbc: jest.fn(() => {
+                        throw new Error("bad $& $$ $1");
+                    }),
+                    synth: { supportsAudio: jest.fn(() => true) }
+                };
+            },
+            "Synth error: bad $& $$ $1"
         ]
     ])(
         "resets the play button to Play when clicking Play hits %s",
@@ -625,6 +637,23 @@ describe("AIWidget Instance", () => {
         expect(global.prompt).toHaveBeenCalled();
         expect(sessionStorage.getItem("groq_api_key")).toBe("fallback-key");
         expect(mockActivity.storage.groq_api_key).toBeUndefined();
+        delete global.prompt;
+    });
+
+    it("passes the saved key as the default value in the browser prompt fallback", async () => {
+        let apiKeyButton;
+        sessionStorage.clear();
+        mockActivity.storage = { groq_api_key: "key-$&-$$-$1" };
+        global.prompt = jest.fn(() => null);
+        useApiKeyWidgetWindow(button => {
+            apiKeyButton = button;
+        });
+
+        aiWidget = new AIWidget();
+        aiWidget.init(mockActivity);
+        await apiKeyButton.onclick();
+
+        expect(global.prompt).toHaveBeenCalledWith("Enter your Groq API Key:", "key-$&-$$-$1");
         delete global.prompt;
     });
 

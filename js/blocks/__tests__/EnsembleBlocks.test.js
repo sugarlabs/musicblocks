@@ -159,6 +159,7 @@ describe("setupEnsembleBlocks", () => {
         global.TURTLESVG = "<svg>fill_color stroke_color</svg>";
         global.base64Encode = jest.fn(str => str);
         global.noteToObj = require("../../utils/musicutils").noteToObj;
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
 
         const mockTurtles = [0, 1, 2].map(index => ({
             name: index === 0 ? "Yertle" : index === 1 ? "Turtle1" : "Turtle2",
@@ -440,6 +441,30 @@ describe("setupEnsembleBlocks", () => {
             expect(result).toBe(0);
             expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should return error and leave the heap alone if index is %s",
+            nonFinite => {
+                logo.turtleHeaps[0] = [10, 20, 30];
+                logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(nonFinite);
+                const result = turtleHeapBlock.arg(logo, 0, blk, null);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+                expect(result).toBe(0);
+                expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "should return error and keep target heap absent if index is %s",
+            nonFinite => {
+                delete logo.turtleHeaps[0];
+                logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(nonFinite);
+                const result = turtleHeapBlock.arg(logo, 0, blk, null);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+                expect(result).toBe(0);
+                expect(0 in logo.turtleHeaps).toBe(false);
+            }
+        );
     });
 
     describe("StopTurtleBlock", () => {
@@ -1337,11 +1362,11 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = ["C10", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C", "equal");
 
             tur.singer.lastNotePlayed = ["A-1", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C", "equal");
         });
 
         it("should parse multi-digit and negative octaves correctly in fallback path", () => {
@@ -1354,11 +1379,43 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = ["Gb12", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("Gb", 12, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("Gb", 12, "C", "equal");
 
             tur.singer.lastNotePlayed = ["F#-2", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("F#", -2, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("F#", -2, "C", "equal");
+        });
+
+        it("should read a Hertz note as its nearest pitch for matched turtle", () => {
+            const turtlePitchBlock = createdBlocks["turtlepitch"];
+            const blk = 50;
+            activity.blocks.blockList[blk] = { connections: [null, 100], value: null };
+            activity.blocks.blockList[100] = { name: "text", value: "Yertle" };
+            const tur = turtles.ithTurtle(0);
+            logo.parseArg.mockReturnValue("Yertle");
+
+            tur.singer.lastNotePlayed = [450, 0.25];
+            expect(turtlePitchBlock.arg(logo, 0, blk, null)).toBe(40);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C", "equal");
+
+            tur.singer.lastNotePlayed = [460, 0.25];
+            expect(turtlePitchBlock.arg(logo, 0, blk, null)).toBe(40);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("B♭", 4, "C", "equal");
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("should read a Hertz note as its nearest pitch in fallback path", () => {
+            const turtlePitchBlock = createdBlocks["turtlepitch"];
+            const blk = 50;
+            activity.blocks.blockList[blk] = { connections: [null, 100], value: null };
+            activity.blocks.blockList[100] = { name: "text", value: "UnknownTurtle" };
+            const tur = turtles.ithTurtle(0);
+            logo.parseArg.mockReturnValue("UnknownTurtle");
+
+            tur.singer.lastNotePlayed = [450, 0.25];
+            expect(turtlePitchBlock.arg(logo, 0, blk, null)).toBe(40);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C", "equal");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find turtle UnknownTurtle", blk);
         });
     });
 

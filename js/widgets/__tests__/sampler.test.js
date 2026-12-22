@@ -372,14 +372,14 @@ describe("Sampler Widget", () => {
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(1);
             expect(widget.accidentalCenter).toBe(3);
-            expect(widget.octaveCenter).toBe("3");
+            expect(widget.octaveCenter).toBe(3);
 
             widget.samplePitch = "sobb";
             widget.sampleOctave = "5";
             widget._parseSamplePitch();
             expect(widget.pitchCenter).toBe(4);
             expect(widget.accidentalCenter).toBe(1);
-            expect(widget.octaveCenter).toBe("5");
+            expect(widget.octaveCenter).toBe(5);
         });
 
         test("_calculateFrequency uses pitch centers to compute frequency", () => {
@@ -1883,6 +1883,154 @@ describe("Sampler Widget", () => {
 
             await Promise.resolve();
             expect(mockActivity.errorMsg).toHaveBeenCalledWith("Microphone access failed: no mic");
+            errorSpy.mockRestore();
+        });
+
+        test("releases stream tracks and skips animation loop if stopped while getUserMedia is pending", async () => {
+            widget.widgetWindow = widgetWindow;
+            const trackStop = jest.fn();
+            const stream = { getTracks: jest.fn(() => [{ stop: trackStop }]) };
+            const audioContext = {
+                sampleRate: 44100,
+                createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                createAnalyser: jest.fn(() => ({
+                    fftSize: 0,
+                    getFloatTimeDomainData: jest.fn()
+                })),
+                close: jest.fn().mockResolvedValue()
+            };
+            global.AudioContext = jest.fn(() => audioContext);
+
+            let resolveMic;
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn(
+                            () =>
+                                new Promise(resolve => {
+                                    resolveMic = resolve;
+                                })
+                        )
+                    }
+                },
+                configurable: true
+            });
+            global.requestAnimationFrame = jest.fn(() => 1);
+
+            widget.makeTuner(400, 300);
+            document.getElementById("start").click();
+
+            widget.stopPitchDetection();
+            resolveMic(stream);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trackStop).toHaveBeenCalledTimes(1);
+            expect(audioContext.close).toHaveBeenCalledTimes(1);
+            expect(widget.isPitchDetectionRunning).toBe(false);
+            expect(widget.pitchDetectionStream).toBeNull();
+            expect(global.requestAnimationFrame).not.toHaveBeenCalled();
+        });
+
+        test("ignores late stale resolution and rejection after pitch detection restarts", async () => {
+            widget.widgetWindow = widgetWindow;
+            mockActivity.errorMsg = jest.fn();
+            widget.activity = mockActivity;
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            const createdContexts = [];
+            const makeCtx = () => {
+                const ctx = {
+                    sampleRate: 44100,
+                    createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                    createAnalyser: jest.fn(() => ({
+                        fftSize: 0,
+                        getFloatTimeDomainData: jest.fn()
+                    })),
+                    close: jest.fn().mockResolvedValue()
+                };
+                createdContexts.push(ctx);
+                return ctx;
+            };
+            global.AudioContext = jest.fn(makeCtx);
+            global.requestAnimationFrame = jest.fn(() => 1);
+
+            const deferred = [];
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn(
+                            () =>
+                                new Promise((resolve, reject) => {
+                                    deferred.push({ resolve, reject });
+                                })
+                        )
+                    }
+                },
+                configurable: true
+            });
+
+            widget.makeTuner(400, 300);
+            const startButton = document.getElementById("start");
+            startButton.click();
+            startButton.click();
+            startButton.click();
+
+            const stream1 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[0].resolve(stream1);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const stream3 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[2].resolve(stream3);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            deferred[1].reject(new Error("late failure"));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(createdContexts[0].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[1].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[2].close).not.toHaveBeenCalled();
+            expect(widget.isPitchDetectionRunning).toBe(true);
+            expect(widget.pitchDetectionStream).toBe(stream3);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+
+            widget.stopPitchDetection();
+            expect(createdContexts[2].close).toHaveBeenCalledTimes(1);
+            errorSpy.mockRestore();
+        });
+
+        test("preserves $ replacement tokens literally in microphone error messages", async () => {
+            widget.widgetWindow = widgetWindow;
+            mockActivity.errorMsg = jest.fn();
+            widget.activity = mockActivity;
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            global.AudioContext = jest.fn(() => ({
+                sampleRate: 44100,
+                createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                createAnalyser: jest.fn(() => ({
+                    fftSize: 0,
+                    getFloatTimeDomainData: jest.fn()
+                })),
+                close: jest.fn().mockResolvedValue()
+            }));
+            Object.defineProperty(window, "navigator", {
+                value: {
+                    mediaDevices: {
+                        getUserMedia: jest.fn().mockRejectedValue(new Error("bad $& $1 path"))
+                    }
+                },
+                configurable: true
+            });
+            widget.makeTuner(400, 300);
+            document.getElementById("start").click();
+
+            await Promise.resolve();
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Microphone access failed: bad $& $1 path"
+            );
             errorSpy.mockRestore();
         });
     });

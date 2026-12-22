@@ -973,8 +973,8 @@ class SaveInterface {
             activity.canvas,
             activity.logo,
             activity.turtles,
-            activity.canvas.width,
-            activity.canvas.height,
+            activity.canvas.width / activity.turtleBlocksScale,
+            activity.canvas.height / activity.turtleBlocksScale,
             1.0
         );
         // Use a Blob, not a data URL: there the first "#" (a colour like
