@@ -1091,7 +1091,9 @@ class ProjectManager {
                     }
                 }
                 if (!savedCurrentState) {
-                    throw new Error("The current project kept changing while saving.");
+                    throw new Error(
+                        "The project was edited during each of the three save attempts. The latest edits are still unsaved."
+                    );
                 }
             } catch (error) {
                 ErrorHandler.recoverable(error, { operation: "saveProjectBeforeNewProject" });
