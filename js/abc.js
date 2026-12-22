@@ -17,10 +17,9 @@
    NOTATIONSTACCATO, plainUnwritableTuplets
 */
 
-/* exported saveAbcOutput */
+/* exported saveAbcOutput, ABCHEADER */
 
-// This header is prepended to the Abc output.
-const ABCHEADER = "X:1\nT:Music Blocks composition\nC:Mr. Mouse\nL:1/16\nM:C\n";
+const DEFAULT_ABC_TITLE = "Music Blocks composition";
 // abcjs, which this exporter is tested against, reads no larger a tuplet count.
 const ABC_MAX_TUPLET = 9;
 const OCTAVE_NOTATION_MAP = {
@@ -159,29 +158,35 @@ const lilypondDurationToAbcLengths = duration => {
     return lengths.join(" ");
 };
 
+// abcjs treats % as a comment and a trailing backslash as a continuation.
+// Use fullwidth forms and drop lone surrogates that would break encodeURIComponent.
+const abcSingleLineText = text =>
+    String(text)
+        .replace(/\p{Surrogate}/gu, "")
+        .replace(/%/g, "\uFF05")
+        .replace(/\\/g, "\uFF3C")
+        .replace(/[\r\n\u2028\u2029]+/g, " ");
+
 /**
- * Formats text as an ABC annotation. abcjs has no escape for "%" (it always starts a
- * comment) and reads "\" before the closing quote as escaping it, so both are written as
- * their fullwidth forms; double quotes are escaped and line breaks become spaces.
+ * Formats text as an ABC annotation.
  * @param {string|number} text
  * @param {string} placement - "^" above the staff, "_" below it.
  * @returns {string}
  */
 const abcAnnotation = (text, placement) =>
-    `"${placement}${String(text)
-        .replace(/%/g, "\uFF05")
-        .replace(/\\/g, "\uFF3C")
-        .replace(/"/g, '\\"')
-        .replace(/[\r\n]+/g, " ")}"`;
+    `"${placement}${abcSingleLineText(text).replace(/"/g, '\\"')}"`;
 
 /**
- * Returns the header string used for the ABC notation output.
- * The ABC header includes metadata for a music composition.
- * @returns {string} The ABC header string.
+ * @param {string} [projectName] - Current project name, when available.
+ * @returns {string} The ABC header shared by all voices.
  */
-const getABCHeader = function () {
-    return ABCHEADER;
+const getABCHeader = function (projectName) {
+    const title = typeof projectName === "string" ? abcSingleLineText(projectName).trim() : "";
+    return `X:1\nT:${title || DEFAULT_ABC_TITLE}\nC:Mr. Mouse\nL:1/16\nM:C\n`;
 };
+
+// SaveInterface initializes the recording with the default header.
+const ABCHEADER = getABCHeader();
 
 const isSameTuplet = (a, b) =>
     Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
@@ -235,7 +240,14 @@ class AbcExporter {
         );
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
-        const repeatStart = this.staging.lastIndexOf("begin repeat");
+        let repeatStart = -1;
+        for (let i = 0; i < this.staging.length; i++) {
+            const entry = this.staging[i];
+            if (entry === "begin repeat") repeatStart = i;
+            // What follows one of these is its text, or its key and mode, whatever it says.
+            if (entry === "key") i += 2;
+            if (entry === "markup" || entry === "markdown") i++;
+        }
         this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
             ? repeatStart
             : -1;
@@ -464,10 +476,20 @@ class AbcExporter {
         }
     }
 
-    __decorations() {
+    /**
+     * The marks written before a note. A rest isn't played, so it has none.
+     *
+     * @param {Array} pitches - the note's pitches, ["R"] for a rest.
+     * @param {boolean} staccato
+     * @returns {string}
+     */
+    __decorations(pitches, staccato) {
+        if (pitches[0] === "R") return "";
+
         return (
             (this.articulationDepth > 0 ? "!accent!" : "") +
-            (this.harmonicsDepth > 0 ? "!open!" : "")
+            (this.harmonicsDepth > 0 ? "!open!" : "") +
+            (staccato ? "." : "")
         );
     }
 
@@ -527,7 +549,10 @@ class AbcExporter {
                 }
                 break;
             case "end slur":
-                if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
+                if (this.queueSlur > 0) {
+                    // No note since the slur began, so there is nothing to slur.
+                    this.queueSlur--;
+                } else if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                     if (this.parts.length > 1 && this.parts[this.parts.length - 2].endsWith(" ")) {
                         const last = this.parts[this.parts.length - 2];
                         this.parts[this.parts.length - 2] = last.slice(0, -1) + ") ";
@@ -644,7 +669,9 @@ class AbcExporter {
                     if (this.lastNoteStart === null) {
                         this.pendingAnnotations.push(annotation);
                     } else {
+                        // Step past it so a second text on the same note follows the first.
                         this.parts.splice(this.lastNoteStart, 0, annotation);
+                        this.lastNoteStart++;
                         if (this.prefixStart !== null) {
                             this.prefixStart++;
                         }
@@ -692,6 +719,10 @@ class AbcExporter {
         let k = 0;
 
         while (k < count) {
+            // Text staged after the tuplet belongs to its last note. The first note starts
+            // at the "(3:2" header, which __beginNote has already recorded.
+            if (k > 0) this.lastNoteStart = this.parts.length;
+
             const tupletNotes = this.staging[i + j];
 
             if (typeof tupletNotes[NOTATIONNOTE] === "object") {
@@ -701,10 +732,7 @@ class AbcExporter {
                 const pitches =
                     tupletNotes[NOTATIONNOTE].length > 0 ? tupletNotes[NOTATIONNOTE] : ["R"];
 
-                this.parts.push(this.__decorations());
-                if (tupletNotes[NOTATIONSTACCATO]) {
-                    this.parts.push(".");
-                }
+                this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
 
                 if (pitches.length > 1) {
                     this.parts.push("[");
@@ -817,10 +845,7 @@ class AbcExporter {
         } else {
             if (obj[NOTATIONINSIDECHORD] <= 0) {
                 this.__beginNote();
-                this.parts.push(this.__decorations());
-                if (obj[NOTATIONSTACCATO]) {
-                    this.parts.push(".");
-                }
+                this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
 
                 if (notes.length > 1) {
                     this.parts.push("[");
@@ -844,10 +869,7 @@ class AbcExporter {
                     this.staging[i - 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
                 ) {
                     this.__beginNote();
-                    this.parts.push(this.__decorations());
-                    if (obj[NOTATIONSTACCATO]) {
-                        this.parts.push(".");
-                    }
+                    this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
                     this.parts.push("[");
                 }
 
@@ -924,7 +946,7 @@ const processABCNotes = function (
  * @returns {string} The generated ABC notation output.
  */
 const saveAbcOutput = function (activity) {
-    const outputParts = [getABCHeader()];
+    const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
     let atLineStart = true;
     let voice = 0;

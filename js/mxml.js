@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global frequencyToPitch,getMidiDrum,saveMxmlOutput:writable */
+/* global frequencyToPitch,getMidiDrum,MIDI_INSTRUMENTS,saveMxmlOutput:writable */
 /* exported saveMxmlOutput */
 
 // Indices into a notationStaging entry that this file cares about beyond the note-value
@@ -19,6 +19,7 @@
 const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
+const MXML_VOICE = 8;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -111,6 +112,31 @@ const _lilypondDurationToWholeNotes = duration => {
     return wholeNotes;
 };
 
+/**
+ * Reads a staged tempo beat as the note a metronome mark counts in. A single note value
+ * keeps its dots. A tied beat such as "4 16" has no single note, so it is counted in the
+ * note its length divides into, as the Lilypond export does: five sixteenths.
+ * @param {string} beat - a Lilypond duration, e.g. "4", "8." or "4 16".
+ * @returns {{unit: string, dots: number, count: number}|null} the beat unit, its dots and
+ *   how many of it make one beat; null if no MusicXML note type fits.
+ */
+const _metronomeBeat = beat => {
+    const tokens = String(beat).trim().split(/\s+/);
+    if (tokens.length === 1) {
+        const match = /^(\d+)(\.*)$/.exec(tokens[0]);
+        const unit = match === null ? undefined : MXML_NOTE_TYPES.get(Number(match[1]));
+        return unit === undefined ? null : { unit, dots: match[2].length, count: 1 };
+    }
+    const wholeNotes = _lilypondDurationToWholeNotes(beat);
+    for (const [noteValue, unit] of MXML_NOTE_TYPES) {
+        const count = wholeNotes * noteValue;
+        if (Math.abs(count - Math.round(count)) < 1e-9) {
+            return { unit, dots: 0, count: Math.round(count) };
+        }
+    }
+    return null;
+};
+
 // How many arguments notation.js stages after each marker that takes any.
 const MXML_MARKER_ARGUMENTS = new Map([
     ["key", 2],
@@ -138,13 +164,167 @@ const _markersUntilNextNote = (notes, start) => {
     return markers;
 };
 
+const MXML_CLEFS = {
+    treble: "<clef> <sign>G</sign> <line>2</line> </clef>",
+    bass: "<clef> <sign>F</sign> <line>4</line> </clef>",
+    bass_8: "<clef> <sign>F</sign> <line>4</line> <clef-octave-change>-1</clef-octave-change> </clef>"
+};
+
 /**
- * Escapes free text for a <words> element.
+ * Picks the clef for a voice from the average octave of its pitches, the way lilypond.js does.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {string} the <clef> element
+ */
+const _clefFor = notes => {
+    const octaves = notes
+        .filter(Array.isArray)
+        .flatMap(entry => entry[0])
+        .filter(pitch => pitch !== "R")
+        .map(pitch => {
+            if (typeof pitch === "number") return frequencyToPitch(pitch)[1];
+            const match = String(pitch).match(/-?\d+/);
+            return match ? Number(match[0]) : 4;
+        });
+    if (octaves.length === 0) return MXML_CLEFS.treble;
+    const average = Math.round(octaves.reduce((sum, octave) => sum + octave, 0) / octaves.length);
+    if (average <= 2) return MXML_CLEFS.bass_8;
+    return average === 3 ? MXML_CLEFS.bass : MXML_CLEFS.treble;
+};
+
+const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four"];
+
+/**
+ * The number of staged entries a note or marker takes, its arguments included.
+ * @param {Array|string} entry
+ * @returns {number}
+ */
+const _entryLength = entry =>
+    Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
+
+/**
+ * Counts the slurs that end and begin between two notes. A slur that does both there covers
+ * no notes, so it is left out.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @param {number} start - index of the first entry after a note, or 0
+ * @returns {{ended: number, begun: number}}
+ */
+const _slursUntilNextNote = (notes, start) => {
+    let ended = 0,
+        begun = 0;
+    for (const marker of _markersUntilNextNote(notes, start)) {
+        if (marker === "begin slur") {
+            begun++;
+        } else if (marker === "end slur") {
+            if (begun > 0) begun--;
+            else ended++;
+        }
+    }
+    return { ended, begun };
+};
+
+/**
+ * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
+ * staging is in the order the blocks ran, so the blocks around a note are read here, before
+ * nested notes are taken apart into voices and their markers are moved. A slur starts on the
+ * first note staged after "begin slur" and ends on the last one before "end slur", the way
+ * lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of their
+ * voice marker.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStart: boolean,
+ *   slurStop: boolean}>} keyed by staged note
+ */
+const _noteScopes = notes => {
+    const scopes = new Map();
+    let accents = 0,
+        harmonics = 0,
+        previous = -1;
+    for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+        const entry = notes[i];
+        if (entry === "begin articulation") accents++;
+        if (entry === "end articulation") accents = Math.max(0, accents - 1);
+        if (entry === "begin harmonics") harmonics++;
+        if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
+        if (Array.isArray(entry)) {
+            scopes.set(entry, {
+                accent: accents > 0,
+                harmonic: harmonics > 0,
+                slurStart: _slursUntilNextNote(notes, previous + 1).begun > 0,
+                slurStop: _slursUntilNextNote(notes, i + 1).ended > 0
+            });
+            previous = i;
+        }
+    }
+    return scopes;
+};
+
+// Markers that belong to the notes of one voice and move with them. Every other marker in a
+// passage of nested notes (key, meter, tempo, dynamics...) stays in the main line of notes.
+const MXML_VOICE_NOTE_MARKERS = ["tie", "begin slur", "end slur", "markup", "markdown"];
+
+/**
+ * Separates the voices of nested notes. notation.js stages each note played inside another
+ * note after a "voice one" to "voice four" marker, and ends the passage with "one voice". Every
+ * marker starts a voice at the beginning of the passage, the way lilypond.js writes each one as
+ * a new simultaneous voice. The outer note is staged last and the music goes on from its end,
+ * so it stays in the main line; the voices before it are returned to be written alongside it.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {{flow: Array, hasVoices: boolean}} the main line, where each passage's other
+ *   voices are an object `{voices: Array[]}` just before the outer note.
+ */
+const _splitVoices = notes => {
+    const flow = [];
+    let hasVoices = false;
+    let i = 0;
+    while (i < notes.length) {
+        if (!MXML_VOICE_MARKERS.includes(notes[i])) {
+            const length = _entryLength(notes[i]);
+            flow.push(...notes.slice(i, i + length));
+            i += length;
+            continue;
+        }
+
+        const voices = [];
+        const shared = [];
+        while (i < notes.length && notes[i] !== "one voice") {
+            const entry = notes[i];
+            if (MXML_VOICE_MARKERS.includes(entry)) {
+                voices.push([]);
+                i++;
+                continue;
+            }
+            const length = _entryLength(entry);
+            const target =
+                Array.isArray(entry) || MXML_VOICE_NOTE_MARKERS.includes(entry)
+                    ? voices[voices.length - 1]
+                    : shared;
+            target.push(...notes.slice(i, i + length));
+            i += length;
+        }
+        i++;
+
+        flow.push(...shared);
+        const voicesWithNotes = voices.filter(voice => voice.some(Array.isArray));
+        if (voicesWithNotes.length > 1) {
+            flow.push({ voices: voicesWithNotes.slice(0, -1) });
+            hasVoices = true;
+        }
+        if (voicesWithNotes.length > 0) flow.push(...voicesWithNotes[voicesWithNotes.length - 1]);
+    }
+    return { flow, hasVoices };
+};
+
+/**
+ * Escapes free text for a <words> element. Characters that XML 1.0 doesn't allow, such as
+ * control characters, are left out, since one of them makes the whole file unreadable.
  * @param {string|number} text
  * @returns {string}
  */
 const _escapeWords = text =>
-    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    String(text)
+        .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
 /**
  * Reduces a tuplet note's staging fields to a MusicXML actual-notes/normal-notes pair.
@@ -206,8 +386,140 @@ const _resolveDivisionsPerWholeNote = notes => {
     return perWholeNote * scaleFactor;
 };
 
+/**
+ * The length of a staged note on the grid of a voice.
+ * @param {Array} obj - a staged note
+ * @param {number} divisionsPerWholeNote - the voice's grid (see _resolveDivisionsPerWholeNote)
+ * @returns {{preciseDur: number, dur: number, timeModification: ?Object}} the length the
+ *   measure counts, the <duration> written, and the tuplet's <time-modification>, if any.
+ */
+const _noteLength = (obj, divisionsPerWholeNote) => {
+    // obj[2] is the dot count; 2 - 1/2^dotCount is the same multiplier
+    // durationToNoteValue() (musicutils.js) uses to derive it, so this stays
+    // consistent with how the dot count was assigned in the first place.
+    //
+    // A tuplet note (e.g. from Simple/Advanced Tuplet) doesn't have a
+    // power-of-two note value, so durationToNoteValue() can't express it as
+    // obj[1]/obj[2] and instead returns the sentinel obj[1] = 1, obj[2] = 0,
+    // carrying the note's real shape in obj[MXML_TUPLETVALUE] (an
+    // [oddFactor, powerOfTwoFactor] factoring of its note-value denominator)
+    // and obj[MXML_ROUNDDOWN] (the nearest power-of-two note value). Treating
+    // the sentinel as a real note value previously collapsed every tuplet
+    // note's duration to a full measure (32 divisions) and threw off measure
+    // boundaries for the rest of the voice -- see issue #8559.
+    const tupletRatio = obj[MXML_TUPLETVALUE];
+    let preciseDur, dur, timeModification;
+
+    const ratio = Array.isArray(tupletRatio)
+        ? _tupletNotesRatio(tupletRatio, obj[MXML_ROUNDDOWN])
+        : null;
+    if (ratio === null && Array.isArray(tupletRatio)) {
+        // Not a writable tuplet (see _tupletNotesRatio): give the note its
+        // true length on the grid, rounded, without a <time-modification>.
+        // A factor that isn't a positive finite number (NaN, 0) falls back to
+        // the staged power-of-two note value, so no NaN reaches <duration>.
+        const staged = tupletRatio[0] * tupletRatio[1];
+        const roundDown = obj[MXML_ROUNDDOWN];
+        const noteValue =
+            Number.isFinite(staged) && staged > 0
+                ? staged
+                : Number.isFinite(roundDown) && roundDown > 0
+                  ? roundDown
+                  : 4;
+        dur = Math.max(1, Math.round(divisionsPerWholeNote / noteValue));
+        // Measures are filled by what is written, so count the rounded length.
+        preciseDur = dur;
+        timeModification = null;
+    } else if (ratio !== null) {
+        const { actualNotes, normalNotes } = ratio;
+        // divisionsPerWholeNote was scaled (see _resolveDivisionsPerWholeNote)
+        // to be an exact multiple of every tuplet's actualNotes count in this
+        // voice, so this is already a whole number, not an approximation.
+        preciseDur = (divisionsPerWholeNote / obj[MXML_ROUNDDOWN]) * (normalNotes / actualNotes);
+        // Rounding only guards extreme cases (e.g. a tuplet fine enough that
+        // divisionsPerWholeNote can't represent it exactly, or one left out of
+        // the grid by MAX_DIVISIONS_PER_WHOLE_NOTE); it's a no-op otherwise.
+        // When it does round, measures are filled by the written length.
+        dur = Math.max(1, Math.round(preciseDur));
+        preciseDur = dur;
+        timeModification = { actualNotes, normalNotes };
+    } else {
+        preciseDur = (divisionsPerWholeNote / obj[1]) * (2 - 1 / Math.pow(2, obj[2]));
+        // Whole unless the grid hit MAX_DIVISIONS_PER_WHOLE_NOTE; then the
+        // rounded length is what is written, and what the measure counts.
+        if (!Number.isInteger(preciseDur)) {
+            preciseDur = Math.max(1, Math.round(preciseDur));
+        }
+        dur = preciseDur;
+        timeModification = null;
+    }
+    return { preciseDur, dur, timeModification };
+};
+
+/**
+ * The note values that make up a length, for the part of a note on one side of a barline,
+ * which is written as tied notes. Longest first, and a value half the one before it becomes
+ * a dot on that one, so three quarters of a whole note is a dotted half. The parts of a tuplet
+ * keep its ratio, each taking normal/actual of its note value, and carry no dots, since a
+ * tuplet note is written without them.
+ * @param {number} length - in divisions
+ * @param {number} divisionsPerWholeNote - the voice's grid
+ * @param {?{actualNotes: number, normalNotes: number}} timeModification - the tuplet, if any
+ * @returns {?Array<[number, number, number]>} [note value, dots, divisions] for each note, or
+ *   null when no notes MusicXML has a type for add up to the length exactly.
+ */
+/**
+ * The tuplet ratio that makes a note of the given size last exactly length divisions.
+ * @param {number} length - the divisions the note must last
+ * @param {number} size - the divisions the note lasts without a ratio
+ * @returns {?{actualNotes: number, normalNotes: number}} null when either is not a whole
+ *   number of divisions, or no ratio is needed
+ */
+const _exactRatio = (length, size) => {
+    const divisions = Math.round(length);
+    if (
+        !Number.isInteger(size) ||
+        Math.abs(length - divisions) > DIVISIONS_EPSILON ||
+        divisions <= 0 ||
+        divisions === size
+    ) {
+        return null;
+    }
+    const divisor = _gcd(size, divisions);
+    return { actualNotes: size / divisor, normalNotes: divisions / divisor };
+};
+
+const _tiedNoteValues = (length, divisionsPerWholeNote, timeModification = null) => {
+    const scale = timeModification
+        ? timeModification.normalNotes / timeModification.actualNotes
+        : 1;
+    const values = [];
+    // The shortest value the last note covers, counting its dots.
+    let lastValue = null;
+    let left = length;
+    for (const noteValue of MXML_NOTE_TYPES.keys()) {
+        const size = (divisionsPerWholeNote / noteValue) * scale;
+        if (!Number.isInteger(size)) break;
+        // Only whole notes can repeat; anything shorter fits at most once in what's left.
+        while (left > size - DIVISIONS_EPSILON) {
+            const last = values[values.length - 1];
+            if (!timeModification && last && lastValue * 2 === noteValue) {
+                last[1]++;
+                last[2] += size;
+            } else {
+                values.push([noteValue, 0, size]);
+            }
+            lastValue = noteValue;
+            left -= size;
+        }
+    }
+    return values.length > 0 && Math.abs(left) < DIVISIONS_EPSILON ? values : null;
+};
+
+// A chord holding a natural and a sharp or flat of the same letter stages the
+// natural after the octave ("F4♮"), so the note is written with its natural sign.
 const _musicXmlPitch = note => {
-    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?$/u.exec(note);
+    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?(♮?)$/u.exec(note);
     if (!match) return null;
 
     let alter = 0;
@@ -219,7 +531,7 @@ const _musicXmlPitch = note => {
         else if (accidental === "♮") alter = 0;
     }
 
-    return { step: match[1], alter, octave: match[3] ?? "4" };
+    return { step: match[1], alter, octave: match[3] ?? "4", courtesy: match[4] !== "" };
 };
 
 // Sharps in the signature of each major key, going round the circle of fifths.
@@ -245,6 +557,8 @@ const _MAJOR_FIFTHS = new Map([
     ["G#", 8],
     ["D#", 9],
     ["A#", 10],
+    ["E#", 11],
+    ["B#", 12],
     ["Fb", -8]
 ]);
 
@@ -275,13 +589,28 @@ const _MODE_FIFTHS = new Map([
     ["minor pentatonic", -3],
     ["minyo", -3], // Japanese minyo — alias of minor pentatonic
     ["chinese", 0], // Major pentatonic variant
-    ["egyptian", 0],
-    ["hirajoshi", -3],
-    ["in", -3], // Japanese in scale
+    ["egyptian", -2], // Second mode of the major pentatonic: C D F G B♭ is in B♭ major
+    ["hirajoshi", -5], // C D♭ F G♭ B♭ (MUSICALMODES) is in D♭ major
+    ["in", -4], // Japanese in scale: C D♭ F G A♭ is in A♭ major (C phrygian)
 
     // Blues
     ["major blues", 0],
     ["minor blues", -3]
+]);
+
+// Modes whose signature is only the nearest diatonic key. Past seven flats or
+// sharps they keep the nearest writable signature instead of none: dropping it
+// would leave the previous key in force and write more accidentals.
+const _NEAREST_KEY_MODES = new Set([
+    "major pentatonic",
+    "minor pentatonic",
+    "minyo",
+    "chinese",
+    "egyptian",
+    "hirajoshi",
+    "in",
+    "major blues",
+    "minor blues"
 ]);
 
 /**
@@ -299,15 +628,17 @@ const _keyFifths = (key, mode) => {
         .replace(/♭/g, "b");
     const step = tonic.charAt(0).toUpperCase() + tonic.slice(1).toLowerCase();
 
+    const modeName = String(mode ?? "")
+        .trim()
+        .toLowerCase();
     const major = _MAJOR_FIFTHS.get(step);
-    const offset = _MODE_FIFTHS.get(
-        String(mode ?? "")
-            .trim()
-            .toLowerCase()
-    );
+    const offset = _MODE_FIFTHS.get(modeName);
     if (major === undefined || offset === undefined) return null;
 
     const fifths = major + offset;
+    if (_NEAREST_KEY_MODES.has(modeName)) {
+        return Math.max(-7, Math.min(7, fifths));
+    }
     // Beyond seven the signature needs double accidentals, which MusicXML does
     // not write in a <key> element.
     return fifths < -7 || fifths > 7 ? null : fifths;
@@ -358,6 +689,39 @@ class MusicXMLExporter {
         this.add("</direction>");
     }
 
+    /**
+     * Writes a tempo as a metronome mark, which readers print, with the <sound> that plays
+     * it inside the same direction. A beat no mark can show gets the <sound> alone.
+     * @param {string} beat - the staged beat, a Lilypond duration such as "4." or "4 16".
+     * @param {number} bpm - beats per minute.
+     * @param {number} quarterBpm - the same tempo in quarter notes per minute.
+     * @returns {void}
+     */
+    addTempo(beat, bpm, quarterBpm) {
+        const mark = _metronomeBeat(beat);
+        const perMinute = mark === null ? NaN : Math.round(bpm * mark.count * 1000) / 1000;
+        if (!(perMinute > 0)) {
+            this.add(`<sound tempo="${quarterBpm}"/>`);
+            return;
+        }
+        this.add('<direction placement="above">');
+        this.indent++;
+        this.add("<direction-type>");
+        this.indent++;
+        this.add("<metronome>");
+        this.indent++;
+        this.add(`<beat-unit>${mark.unit}</beat-unit>`);
+        for (let d = 0; d < mark.dots; d++) this.add("<beat-unit-dot/>");
+        this.add(`<per-minute>${perMinute}</per-minute>`);
+        this.indent--;
+        this.add("</metronome>");
+        this.indent--;
+        this.add("</direction-type>");
+        this.add(`<sound tempo="${quarterBpm}"/>`);
+        this.indent--;
+        this.add("</direction>");
+    }
+
     addWedgeStop() {
         this.add("<direction>");
         this.indent++;
@@ -391,13 +755,158 @@ class MusicXMLExporter {
         implicit = false,
         isPercussion = false,
         fifths = 0,
-        mode = null
+        mode = null,
+        clef = MXML_CLEFS.treble
     ) {
         this.add(
             isPercussion
                 ? `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef> <sign>percussion</sign> </clef> </attributes>`
-                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef>  <sign>G</sign> <line>2</line> </clef> </attributes>`
+                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> ${clef} </attributes>`
         );
+    }
+
+    /**
+     * Writes one <note>, or one pitch of a chord.
+     * @param {Object} part - the part being written
+     * @param {string|number} p - the pitch, "R" for a rest, or the drum in a percussion part
+     * @param {Array} obj - the staged note
+     * @param {number} dur - its <duration>
+     * @param {?Object} timeModification - its tuplet ratio, if any
+     * @param {Object} marks - tieStart, tieStop, slurStart, slurStop, accent, harmonic, and
+     *   the voice number when the part has more than one voice
+     * @param {boolean} isChordNote - true for the second and later pitches of a chord
+     * @returns {void}
+     */
+    addNote(part, p, obj, dur, timeModification, marks, isChordNote) {
+        let pitch;
+        if (typeof p === "number") {
+            const [note, octave, cents] = frequencyToPitch(p);
+            pitch = _musicXmlPitch(note + octave);
+            pitch.alter = Math.round((pitch.alter + cents / 100) * 1000) / 1000;
+        } else {
+            pitch = _musicXmlPitch(p) ?? {
+                step: p[0],
+                alter: p[1] === "♭" ? -1 : p[1] === "♯" ? 1 : 0,
+                octave: p[p.length - 1]
+            };
+        }
+
+        this.add("<note>");
+        this.indent++;
+        if (isChordNote) this.add("<chord/>");
+
+        const isRest = part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R";
+        if (isRest) {
+            this.add("<rest/>");
+        } else if (part.isPercussion) {
+            // A notehead needs a line to sit on. Readers do not
+            // agree on where an empty unpitched belongs, and
+            // Lilypond's importer stops on one. Which drum it is
+            // is carried by the instrument element below.
+            this.add("<unpitched>");
+            this.indent++;
+            this.add("<display-step>C</display-step>");
+            this.add("<display-octave>5</display-octave>");
+            this.indent--;
+            this.add("</unpitched>");
+        } else {
+            this.add("<pitch>");
+            this.indent++;
+            this.add(`<step>${pitch.step}</step>`);
+            if (pitch.alter !== 0) this.add(`<alter>${pitch.alter}</alter>`);
+            this.add(`<octave>${pitch.octave}</octave>`);
+            this.indent--;
+            this.add("</pitch>");
+        }
+
+        this.add(`<duration>${dur}</duration>`);
+        // The middle of three tied notes both stops one tie and starts the next.
+        if (marks.tieStop) this.add('<tie type="stop"/>');
+        if (marks.tieStart) this.add('<tie type="start"/>');
+        if (part.isPercussion && obj[MXML_DRUM]) {
+            this.add(`<instrument id="${part.instruments.get(p)}"/>`);
+        } else if (!part.isPercussion && !isRest) {
+            const instrumentId = part.instruments.get(obj[MXML_VOICE]);
+
+            if (instrumentId) {
+                this.add(`<instrument id="${instrumentId}"/>`);
+            }
+        }
+        if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
+        // A tuplet note's duration is scaled by its ratio, so the written
+        // note only survives in <type>; Lilypond's importer stops without
+        // one. That note is the power of two it was rounded down to. An
+        // unwritable tuplet (no <time-modification>) is also emitted as a plain
+        // note, but its staged note value is still the sentinel, so use the
+        // rounded-down value it was written with.
+        const unwritableTuplet = timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
+        const noteType = MXML_NOTE_TYPES.get(
+            timeModification || unwritableTuplet ? obj[MXML_ROUNDDOWN] : obj[1]
+        );
+        if (noteType !== undefined) {
+            this.add(`<type>${noteType}</type>`);
+            if (!timeModification) {
+                for (let d = 0; d < obj[2]; d++) this.add("<dot/>");
+            }
+        }
+        // The sign goes on the note that starts the sound, not again after a tie.
+        if (pitch.courtesy && !marks.tieStop) this.add("<accidental>natural</accidental>");
+        if (timeModification) {
+            this.add("<time-modification>");
+            this.indent++;
+            this.add(`<actual-notes>${timeModification.actualNotes}</actual-notes>`);
+            this.add(`<normal-notes>${timeModification.normalNotes}</normal-notes>`);
+            this.indent--;
+            this.add("</time-modification>");
+        }
+        const hasArticulations = !isRest && (marks.accent || Boolean(obj[6]));
+        const hasTechnical = !isRest && marks.harmonic;
+        const hasNotations =
+            marks.tieStop ||
+            marks.tieStart ||
+            hasArticulations ||
+            hasTechnical ||
+            marks.slurStart ||
+            marks.slurStop;
+
+        if (hasNotations) {
+            this.add("<notations>");
+            this.indent++;
+            // <tie> only sets playback; notation programs draw the tie from <tied>.
+            if (marks.tieStop) this.add('<tied type="stop"/>');
+            if (marks.tieStart) this.add('<tied type="start"/>');
+            if (hasArticulations) {
+                this.add("<articulations>");
+                this.indent++;
+                if (marks.accent) this.add("<accent/>");
+                if (obj[6]) this.add('<staccato placement="below"/>');
+                this.indent--;
+                this.add("</articulations>");
+            }
+            if (hasTechnical) {
+                this.add("<technical>");
+                this.indent++;
+                this.add("<harmonic/>");
+                this.indent--;
+                this.add("</technical>");
+            }
+            if (marks.slurStart) this.add('<slur type="start"/>');
+            if (marks.slurStop) this.add('<slur type="stop"/>');
+            this.indent--;
+            this.add("</notations>");
+        }
+        this.indent--;
+        this.add("</note>");
+    }
+
+    /**
+     * Moves the position in the measure back or forward, to write another voice.
+     * @param {string} kind - "backup" or "forward"
+     * @param {number} duration - in divisions
+     * @returns {void}
+     */
+    addTimeShift(kind, duration) {
+        this.add(`<${kind}> <duration>${duration}</duration> </${kind}>`);
     }
 
     export() {
@@ -426,24 +935,46 @@ class MusicXMLExporter {
             const drums = [
                 ...new Set(notes.filter(Array.isArray).flatMap(entry => entry[MXML_DRUM] || []))
             ];
-            if (
-                drums.length === 0 ||
-                notes.some(
-                    entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
-                )
-            ) {
-                parts.push({ id: `P${partNum}`, notes, isPercussion: false });
+            const hasPitches = notes.some(
+                entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
+            );
+            if (drums.length === 0 || hasPitches) {
+                const voices = [
+                    ...new Set(
+                        notes
+                            .filter(Array.isArray)
+                            .map(entry => entry[MXML_VOICE])
+                            .filter(name => typeof name === "string" && name.trim() !== "")
+                    )
+                ];
+
+                const instruments = new Map(
+                    voices.map((name, index) => [name, `P${partNum}-I${index + 1}`])
+                );
+
+                parts.push({
+                    id: `P${partNum}`,
+                    notes,
+                    isPercussion: false,
+                    instruments
+                });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
-            const drumNotes = notes.map(entry => {
-                if (!Array.isArray(entry)) return entry;
-                const drumEntry = entry.slice();
-                drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                return drumEntry;
-            });
+            const drumNotes = [];
+            for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                const entry = notes[i];
+                if (Array.isArray(entry)) {
+                    const drumEntry = entry.slice();
+                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                    drumNotes.push(drumEntry);
+                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                    // The pitched part already has the text, so it isn't written twice.
+                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                }
+            }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
 
@@ -493,6 +1024,29 @@ class MusicXMLExporter {
                             this.add("</midi-instrument>");
                         }
                     });
+                } else {
+                    part.instruments.forEach((id, name) => {
+                        this.add(`<score-instrument id="${id}">`);
+                        this.indent++;
+                        this.add(`<instrument-name>${_escapeWords(name)}</instrument-name>`);
+                        this.indent--;
+                        this.add("</score-instrument>");
+                    });
+
+                    part.instruments.forEach((id, name) => {
+                        const program =
+                            typeof MIDI_INSTRUMENTS !== "undefined"
+                                ? MIDI_INSTRUMENTS[name]
+                                : undefined;
+
+                        if (Number.isInteger(program) && program >= 0 && program <= 127) {
+                            this.add(`<midi-instrument id="${id}">`);
+                            this.indent++;
+                            this.add(`<midi-program>${program + 1}</midi-program>`);
+                            this.indent--;
+                            this.add("</midi-instrument>");
+                        }
+                    });
                 }
                 this.indent--;
                 this.add("</score-part>");
@@ -519,17 +1073,219 @@ class MusicXMLExporter {
             this.add("</part>");
             this.indent--;
         } else {
+            // Readers keep one tempo for the whole score at each moment, and print a mark from
+            // every part. So the first part to set a tempo at a moment marks it; another part
+            // setting the same tempo then keeps only its <sound>, and one setting a different
+            // tempo is left out, so the printed mark and what plays always agree.
+            const markedTempos = new Map();
             parts.forEach(part => {
                 this.indent++;
                 this.add(`<part id="${part.id}">`);
                 this.indent++;
 
-                const notes = part.notes;
+                const { flow: notes, hasVoices } = _splitVoices(part.notes);
+                const scopes = _noteScopes(part.notes);
+                const clef = _clefFor(part.notes);
                 // Scaled once per voice so every tuplet note in it gets an exact <duration>
                 // instead of a rounded one; identical to DIVISIONS_PER_WHOLE_NOTE (32, this
                 // file's long-standing resolution) when the voice has no tuplets at all.
-                const divisionsPerWholeNote = _resolveDivisionsPerWholeNote(notes);
+                const divisionsPerWholeNote = _resolveDivisionsPerWholeNote(part.notes);
                 const divisionsPerQuarterNote = divisionsPerWholeNote / 4;
+
+                // Divisions written in the main line so far, and where the open measure began.
+                let writtenPos = 0,
+                    measureStart = 0;
+                // The other voices of a passage of nested notes, waiting for its outer note.
+                let pendingVoices = null;
+                // Notes of those voices not written yet, each with the position it starts at.
+                // They're written at the end of the measure they start in, after a <backup>.
+                let voiceNotes = [];
+                // Where the last note queued in each voice number ends. A voice is one track,
+                // so a passage that starts while an earlier one still sounds takes voices the
+                // earlier one isn't using.
+                const voiceEnds = [];
+                const queueVoices = (voices, start) => {
+                    const taken = new Set();
+                    voices.forEach(voice => {
+                        let number = 2;
+                        while (
+                            taken.has(number) ||
+                            (voiceEnds[number] ?? -Infinity) > start + DIVISIONS_EPSILON
+                        ) {
+                            number++;
+                        }
+                        taken.add(number);
+                        let position = start,
+                            previous = -1;
+                        voice.forEach((entry, k) => {
+                            if (!Array.isArray(entry)) return;
+                            const before = _markersUntilNextNote(voice, previous + 1);
+                            const after = _markersUntilNextNote(voice, k + 1);
+                            previous = k;
+                            const words = [];
+                            for (let m = k + 1; ["markup", "markdown"].includes(voice[m]); m += 2) {
+                                if (voice[m + 1] !== undefined) {
+                                    words.push([
+                                        voice[m + 1],
+                                        voice[m] === "markup" ? "above" : "below"
+                                    ]);
+                                }
+                            }
+                            const length = _noteLength(entry, divisionsPerWholeNote);
+                            voiceNotes.push({
+                                start: position,
+                                entry,
+                                length,
+                                words,
+                                marks: {
+                                    tieStop: before.includes("tie"),
+                                    tieStart: after.includes("tie"),
+                                    slurStart: scopes.get(entry).slurStart,
+                                    slurStop: scopes.get(entry).slurStop,
+                                    accent: scopes.get(entry).accent,
+                                    harmonic: scopes.get(entry).harmonic,
+                                    voice: number
+                                }
+                            });
+                            position += length.preciseDur;
+                        });
+                        voiceEnds[number] = position;
+                    });
+                };
+                // Writes the waiting notes that start before `until`, the end of the measure.
+                // A note that goes on past it is cut there and tied over the barline, and the
+                // rest of it waits for the next measure.
+                const writeVoices = until => {
+                    const due = voiceNotes.filter(note => note.start < until - DIVISIONS_EPSILON);
+                    voiceNotes = voiceNotes.filter(note => !due.includes(note));
+                    due.sort((a, b) => a.marks.voice - b.marks.voice || a.start - b.start);
+                    let position = writtenPos - measureStart;
+                    let furthest = position;
+                    due.forEach(note => {
+                        const offset = note.start - measureStart;
+                        const shift = Math.round(position - offset);
+                        if (shift > 0) this.addTimeShift("backup", shift);
+                        if (shift < 0) this.addTimeShift("forward", -shift);
+                        note.words.forEach(([text, placement]) => this.addWords(text, placement));
+                        const pitches =
+                            note.entry[0].length === 0 && !part.isPercussion
+                                ? ["R"]
+                                : note.entry[0];
+
+                        const length = note.length.preciseDur;
+                        const crosses = length > until - note.start + DIVISIONS_EPSILON;
+                        const fits = crosses ? until - note.start : length;
+                        let pieces = [
+                            { entry: note.entry, length: note.length, marks: note.marks }
+                        ];
+                        const { timeModification } = note.length;
+                        // The parts keep the tuplet when its notes add up to the length, and
+                        // are plain notes when they don't. A length no notes add up to stays
+                        // one note, still cut at the barline.
+                        let partTuplet = timeModification;
+                        let values = null;
+                        if (crosses || note.isRemainder) {
+                            values = _tiedNoteValues(fits, divisionsPerWholeNote, partTuplet);
+                            if (values === null && partTuplet) {
+                                values = _tiedNoteValues(fits, divisionsPerWholeNote);
+                                if (values !== null) partTuplet = null;
+                            }
+                            if (values === null) {
+                                // No notes add up to the part, so it is one note of its own
+                                // value under the exact ratio that gives its length.
+                                const noteValue = timeModification
+                                    ? note.entry[MXML_ROUNDDOWN]
+                                    : note.entry[1];
+                                partTuplet = _exactRatio(fits, divisionsPerWholeNote / noteValue);
+                                values = [[partTuplet ? noteValue : null, 0, fits]];
+                            }
+                        }
+                        if (values !== null) {
+                            // Rests are cut the same way, but never tied.
+                            const tie = part.isPercussion
+                                ? Boolean(note.entry[MXML_DRUM])
+                                : pitches[0] !== "R";
+                            pieces = values.map(([noteValue, dots, size], k) => {
+                                const first = k === 0;
+                                const last = k === values.length - 1;
+                                const entry = note.entry.slice();
+                                if (noteValue === null) {
+                                    // No note value is exact, so it keeps its own.
+                                } else if (partTuplet) {
+                                    // A tuplet's <type> is its rounded-down note value.
+                                    entry[MXML_ROUNDDOWN] = noteValue;
+                                } else {
+                                    entry[1] = noteValue;
+                                    entry[2] = dots;
+                                    // A tuplet length that couldn't be written as one was
+                                    // rounded; each part is now exactly the plain note it is.
+                                    entry[MXML_TUPLETVALUE] = null;
+                                    entry[MXML_ROUNDDOWN] = null;
+                                }
+                                // A staccato shortens the end of the note, so it is
+                                // written on the last part only.
+                                if (!last || crosses) entry[6] = false;
+                                return {
+                                    entry,
+                                    length: {
+                                        preciseDur: size,
+                                        dur: Math.round(size),
+                                        timeModification: partTuplet
+                                    },
+                                    marks: {
+                                        ...note.marks,
+                                        tieStop: first ? note.marks.tieStop : tie,
+                                        tieStart: last && !crosses ? note.marks.tieStart : tie,
+                                        slurStart: first && note.marks.slurStart,
+                                        slurStop: last && !crosses && note.marks.slurStop,
+                                        accent: first && note.marks.accent
+                                    }
+                                };
+                            });
+                            if (crosses) {
+                                voiceNotes.push({
+                                    start: until,
+                                    entry: note.entry.slice(),
+                                    length: {
+                                        preciseDur: length - fits,
+                                        dur: Math.round(length - fits),
+                                        timeModification
+                                    },
+                                    words: [],
+                                    isRemainder: true,
+                                    marks: {
+                                        ...note.marks,
+                                        tieStop: tie,
+                                        slurStart: false,
+                                        accent: false
+                                    }
+                                });
+                            }
+                        }
+
+                        pieces.forEach(piece =>
+                            pitches.forEach((p, index) =>
+                                this.addNote(
+                                    part,
+                                    p,
+                                    piece.entry,
+                                    piece.length.dur,
+                                    piece.length.timeModification,
+                                    piece.marks,
+                                    index > 0
+                                )
+                            )
+                        );
+                        position =
+                            offset +
+                            pieces.reduce((total, piece) => total + piece.length.preciseDur, 0);
+                        furthest = Math.max(furthest, position);
+                    });
+                    // Readers place a barline where the last voice stopped, so go on to the
+                    // furthest point written before anything else in the measure.
+                    const shift = Math.round(furthest - position);
+                    if (shift > 0) this.addTimeShift("forward", shift);
+                };
 
                 let currMeasure = 1,
                     divisions = divisionsPerWholeNote,
@@ -543,9 +1299,6 @@ class MusicXMLExporter {
                     firstMeasure = true;
                 // Length of the pickup in divisions, or 0 when the first measure is a full one.
                 let pickupDivisions = 0;
-                // Nesting depth of the relative-volume and harmonic blocks around the current note.
-                let articulationDepth = 0,
-                    harmonicsDepth = 0;
                 // Index of the last staged note, or -1 before the first.
                 let previousNote = -1;
                 // Sharps, or flats as a negative, for the key this voice is in.
@@ -560,12 +1313,19 @@ class MusicXMLExporter {
                 // Markers are staged before it's known whether that note still fits the current
                 // measure, so they're held here and written just ahead of the next note.
                 let pendingDirections = [];
+                // The tempo held for the next note. Only the last one set before a note plays,
+                // so a later one replaces it rather than writing a second tempo.
+                let pendingTempo = null;
                 const flushPendingDirections = () => {
                     pendingDirections.forEach(write => write());
                     pendingDirections = [];
+                    pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
-                const repeatStart = notes.lastIndexOf("begin repeat");
+                let repeatStart = -1;
+                for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                    if (notes[i] === "begin repeat") repeatStart = i;
+                }
                 // A forward repeat waiting for the next measure to open.
                 let repeatPending = false;
                 // A repeat that starts mid-measure splits it. The second half is implicit and
@@ -573,6 +1333,8 @@ class MusicXMLExporter {
                 let splitMeasure = false;
                 this.indent++;
                 let divisionsLeft = divisions;
+                // Whole notes written so far, to tell whether parts set a tempo at one moment.
+                let elapsedWholeNotes = 0;
 
                 for (let i = 0; i < notes.length; i++) {
                     const obj = notes[i];
@@ -617,9 +1379,24 @@ class MusicXMLExporter {
                         // only trims floating-point noise.
                         const bpmAdjusted = Math.round(bpm * beatWholeNotes * 4 * 1000) / 1000;
                         if (Number.isFinite(bpmAdjusted) && bpmAdjusted > 0) {
-                            pendingDirections.push(() =>
-                                this.add(`<sound tempo="${bpmAdjusted}"/>`)
-                            );
+                            if (pendingTempo === null) {
+                                const tempo = { time: Math.round(elapsedWholeNotes * 1e6) };
+                                pendingTempo = tempo;
+                                pendingDirections.push(() => {
+                                    const marked = markedTempos.get(tempo.time);
+                                    if (marked === undefined) {
+                                        markedTempos.set(tempo.time, tempo.quarterBpm);
+                                        this.addTempo(tempo.beat, tempo.bpm, tempo.quarterBpm);
+                                    } else if (marked === tempo.quarterBpm) {
+                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
+                                    }
+                                });
+                            }
+                            Object.assign(pendingTempo, {
+                                beat: notes[i + 2],
+                                bpm,
+                                quarterBpm: bpmAdjusted
+                            });
                         }
                         i += 2;
                         continue;
@@ -630,7 +1407,7 @@ class MusicXMLExporter {
                         newBeatType = notes[i + 2];
                         newDivisions = newBeats * (1 / newBeatType / (1 / divisionsPerWholeNote));
                         i += 2;
-                        beatsChanged = true;
+                        beatsChanged = newBeats !== beats || newBeatType !== beatType;
                         continue;
                     }
 
@@ -661,28 +1438,15 @@ class MusicXMLExporter {
                         continue;
                     }
 
-                    if (obj === "begin articulation") {
-                        articulationDepth++;
-                        continue;
-                    }
-
-                    if (obj === "end articulation") {
-                        articulationDepth = Math.max(0, articulationDepth - 1);
-                        continue;
-                    }
-
-                    if (obj === "begin harmonics") {
-                        harmonicsDepth++;
-                        continue;
-                    }
-
-                    if (obj === "end harmonics") {
-                        harmonicsDepth = Math.max(0, harmonicsDepth - 1);
-                        continue;
-                    }
-
                     if (obj === "begin repeat") {
                         if (i === repeatStart) repeatPending = true;
+                        continue;
+                    }
+
+                    // The other voices of nested notes (see _splitVoices), held until the outer
+                    // note after them is placed.
+                    if (obj !== null && typeof obj === "object" && Array.isArray(obj.voices)) {
+                        pendingVoices = obj.voices;
                         continue;
                     }
 
@@ -703,90 +1467,34 @@ class MusicXMLExporter {
                         next += 2;
                     }
 
-                    // Ties and slurs are markers staged between notes, in whatever order the blocks
-                    // produced them and possibly among other markers, so every marker in the gap is
-                    // read rather than only the adjacent entry.
+                    // Ties are markers staged between notes, in whatever order the blocks produced
+                    // them and possibly among other markers, so every marker in the gap is read
+                    // rather than only the adjacent entry. Slurs are read in _noteScopes.
                     const markersBefore = _markersUntilNextNote(notes, previousNote + 1);
                     const markersAfter = _markersUntilNextNote(notes, i + 1);
                     const tieStop = markersBefore.includes("tie");
-                    const slurStart = markersBefore.includes("begin slur");
                     const tieStart = markersAfter.includes("tie");
-                    const slurStop = markersAfter.includes("end slur");
                     previousNote = i;
 
                     let isChordNote = false;
                     const isFillerRest = obj[0].length === 0 && !part.isPercussion;
                     const pitches = isFillerRest ? ["R"] : obj[0];
                     for (const p of pitches) {
-                        // obj[2] is the dot count; 2 - 1/2^dotCount is the same multiplier
-                        // durationToNoteValue() (musicutils.js) uses to derive it, so this stays
-                        // consistent with how the dot count was assigned in the first place.
-                        //
-                        // A tuplet note (e.g. from Simple/Advanced Tuplet) doesn't have a
-                        // power-of-two note value, so durationToNoteValue() can't express it as
-                        // obj[1]/obj[2] and instead returns the sentinel obj[1] = 1, obj[2] = 0,
-                        // carrying the note's real shape in obj[MXML_TUPLETVALUE] (an
-                        // [oddFactor, powerOfTwoFactor] factoring of its note-value denominator)
-                        // and obj[MXML_ROUNDDOWN] (the nearest power-of-two note value). Treating
-                        // the sentinel as a real note value previously collapsed every tuplet
-                        // note's duration to a full measure (32 divisions) and threw off measure
-                        // boundaries for the rest of the voice -- see issue #8559.
-                        const tupletRatio = obj[MXML_TUPLETVALUE];
-                        let preciseDur, dur, timeModification;
+                        const { preciseDur, dur, timeModification } = _noteLength(
+                            obj,
+                            divisionsPerWholeNote
+                        );
 
-                        const ratio = Array.isArray(tupletRatio)
-                            ? _tupletNotesRatio(tupletRatio, obj[MXML_ROUNDDOWN])
-                            : null;
-                        if (ratio === null && Array.isArray(tupletRatio)) {
-                            // Not a writable tuplet (see _tupletNotesRatio): give the note its
-                            // true length on the grid, rounded, without a <time-modification>.
-                            // A factor that isn't a positive finite number (NaN, 0) falls back to
-                            // the staged power-of-two note value, so no NaN reaches <duration>.
-                            const staged = tupletRatio[0] * tupletRatio[1];
-                            const roundDown = obj[MXML_ROUNDDOWN];
-                            const noteValue =
-                                Number.isFinite(staged) && staged > 0
-                                    ? staged
-                                    : Number.isFinite(roundDown) && roundDown > 0
-                                      ? roundDown
-                                      : 4;
-                            dur = Math.max(1, Math.round(divisionsPerWholeNote / noteValue));
-                            // Measures are filled by what is written, so count the rounded length.
-                            preciseDur = dur;
-                            timeModification = null;
-                        } else if (ratio !== null) {
-                            const { actualNotes, normalNotes } = ratio;
-                            // divisionsPerWholeNote was scaled (see _resolveDivisionsPerWholeNote)
-                            // to be an exact multiple of every tuplet's actualNotes count in this
-                            // voice, so this is already a whole number, not an approximation.
-                            preciseDur =
-                                (divisionsPerWholeNote / obj[MXML_ROUNDDOWN]) *
-                                (normalNotes / actualNotes);
-                            // Rounding only guards extreme cases (e.g. a tuplet fine enough that
-                            // divisionsPerWholeNote can't represent it exactly, or one left out of
-                            // the grid by MAX_DIVISIONS_PER_WHOLE_NOTE); it's a no-op otherwise.
-                            // When it does round, measures are filled by the written length.
-                            dur = Math.max(1, Math.round(preciseDur));
-                            preciseDur = dur;
-                            timeModification = { actualNotes, normalNotes };
-                        } else {
-                            preciseDur =
-                                (divisionsPerWholeNote / obj[1]) * (2 - 1 / Math.pow(2, obj[2]));
-                            // Whole unless the grid hit MAX_DIVISIONS_PER_WHOLE_NOTE; then the
-                            // rounded length is what is written, and what the measure counts.
-                            if (!Number.isInteger(preciseDur)) {
-                                preciseDur = Math.max(1, Math.round(preciseDur));
-                            }
-                            dur = preciseDur;
-                            timeModification = null;
-                        }
-
-                        // A forward repeat can only start a measure.
+                        // A meter change starts a new measure even if the next note
+                        // would still fit in the old one. A forward repeat does too.
                         if (
-                            (repeatPending || divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
+                            (beatsChanged ||
+                                repeatPending ||
+                                divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
                             !isChordNote
                         ) {
                             if (openedMeasureTag) {
+                                writeVoices(writtenPos);
                                 this.add("</measure>");
                                 currMeasure++;
                                 splitMeasure = divisionsLeft >= preciseDur - DIVISIONS_EPSILON;
@@ -825,7 +1533,8 @@ class MusicXMLExporter {
                                         isPickup,
                                         part.isPercussion,
                                         fifths,
-                                        keyMode
+                                        keyMode,
+                                        clef
                                     );
                                     firstMeasure = false;
                                     beatsChanged = false;
@@ -836,6 +1545,7 @@ class MusicXMLExporter {
                                     );
                                 }
                                 openedMeasureTag = true;
+                                measureStart = writtenPos;
                                 splitMeasure = false;
                                 if (repeatPending) {
                                     this.addRepeatBarline("left", "heavy-light", "forward");
@@ -852,19 +1562,13 @@ class MusicXMLExporter {
                             }
 
                             divisionsLeft -= preciseDur;
-                        }
-
-                        let pitch;
-                        if (typeof p === "number") {
-                            const [note, octave, cents] = frequencyToPitch(p);
-                            pitch = _musicXmlPitch(note + octave);
-                            pitch.alter = Math.round((pitch.alter + cents / 100) * 1000) / 1000;
-                        } else {
-                            pitch = _musicXmlPitch(p) ?? {
-                                step: p[0],
-                                alter: p[1] === "♭" ? -1 : p[1] === "♯" ? 1 : 0,
-                                octave: p[p.length - 1]
-                            };
+                            // The other voices of nested notes start with the outer note.
+                            if (pendingVoices !== null) {
+                                queueVoices(pendingVoices, writtenPos);
+                                pendingVoices = null;
+                            }
+                            writtenPos += preciseDur;
+                            elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
                         }
 
                         if (!isChordNote) {
@@ -875,97 +1579,23 @@ class MusicXMLExporter {
                                 );
                             }
                         }
-                        this.add("<note>");
-                        this.indent++;
-                        if (isChordNote) this.add("<chord/>");
-
-                        if (part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R") {
-                            this.add("<rest/>");
-                        } else if (part.isPercussion) {
-                            // A notehead needs a line to sit on. Readers do not
-                            // agree on where an empty unpitched belongs, and
-                            // Lilypond's importer stops on one. Which drum it is
-                            // is carried by the instrument element below.
-                            this.add("<unpitched>");
-                            this.indent++;
-                            this.add("<display-step>C</display-step>");
-                            this.add("<display-octave>5</display-octave>");
-                            this.indent--;
-                            this.add("</unpitched>");
-                        } else {
-                            this.add("<pitch>");
-                            this.indent++;
-                            this.add(`<step>${pitch.step}</step>`);
-                            if (pitch.alter !== 0) this.add(`<alter>${pitch.alter}</alter>`);
-                            this.add(`<octave>${pitch.octave}</octave>`);
-                            this.indent--;
-                            this.add("</pitch>");
-                        }
-
-                        this.add(`<duration>${dur}</duration>`);
-                        // The middle of three tied notes both stops one tie and starts the next.
-                        if (tieStop) this.add('<tie type="stop"/>');
-                        if (tieStart) this.add('<tie type="start"/>');
-                        if (part.isPercussion && obj[MXML_DRUM]) {
-                            this.add(`<instrument id="${part.instruments.get(p)}"/>`);
-                        }
-                        // A tuplet note's duration is scaled by its ratio, so the written
-                        // note only survives in <type>; Lilypond's importer stops without
-                        // one. That note is the power of two it was rounded down to.
-                        const noteType = MXML_NOTE_TYPES.get(
-                            timeModification ? obj[MXML_ROUNDDOWN] : obj[1]
+                        this.addNote(
+                            part,
+                            p,
+                            obj,
+                            dur,
+                            timeModification,
+                            {
+                                tieStop,
+                                tieStart,
+                                slurStart: scopes.get(obj).slurStart,
+                                slurStop: scopes.get(obj).slurStop,
+                                accent: scopes.get(obj).accent,
+                                harmonic: scopes.get(obj).harmonic,
+                                voice: hasVoices ? 1 : undefined
+                            },
+                            isChordNote
                         );
-                        if (noteType !== undefined) {
-                            this.add(`<type>${noteType}</type>`);
-                            if (!timeModification) {
-                                for (let d = 0; d < obj[2]; d++) this.add("<dot/>");
-                            }
-                        }
-                        if (timeModification) {
-                            this.add("<time-modification>");
-                            this.indent++;
-                            this.add(
-                                `<actual-notes>${timeModification.actualNotes}</actual-notes>`
-                            );
-                            this.add(
-                                `<normal-notes>${timeModification.normalNotes}</normal-notes>`
-                            );
-                            this.indent--;
-                            this.add("</time-modification>");
-                        }
-                        this.indent--;
-
-                        this.add("<notations>");
-                        this.indent++;
-                        // <tie> only sets playback; notation programs draw the tie from <tied>.
-                        if (tieStop) this.add('<tied type="stop"/>');
-                        if (tieStart) this.add('<tied type="start"/>');
-                        this.add("<articulations>");
-                        this.indent++;
-                        if (articulationDepth > 0) this.add("<accent/>");
-                        if (obj[6]) this.add('<staccato placement="below"/>');
-                        this.indent--;
-                        this.add("</articulations>");
-                        if (harmonicsDepth > 0) {
-                            this.add("<technical>");
-                            this.indent++;
-                            this.add("<harmonic/>");
-                            this.indent--;
-                            this.add("</technical>");
-                        }
-                        this.indent--;
-                        if (slurStart) {
-                            this.indent++;
-                            this.add('<slur type="start"/>');
-                            this.indent--;
-                        }
-                        if (slurStop) {
-                            this.indent++;
-                            this.add('<slur type="stop"/>');
-                            this.indent--;
-                        }
-                        this.add("</notations>");
-                        this.add("</note>");
                         isChordNote = true;
                     }
                     // The markup attached to this note has already been written. A note with no
@@ -978,6 +1608,18 @@ class MusicXMLExporter {
                     this.indent++;
                     // Markers staged after the last note still belong to the final measure.
                     flushPendingDirections();
+                    if (pendingVoices !== null) queueVoices(pendingVoices, writtenPos);
+                    // Nested notes that go on past the last measure get measures of their own.
+                    let measureEnd = writtenPos + Math.max(divisionsLeft, 0);
+                    writeVoices(measureEnd);
+                    while (voiceNotes.length > 0) {
+                        this.add("</measure>");
+                        currMeasure++;
+                        this.add(`<measure number="${currMeasure}">`);
+                        measureStart = writtenPos = measureEnd;
+                        measureEnd = divisions > 0 ? measureEnd + divisions : Infinity;
+                        writeVoices(measureEnd);
+                    }
                     // A forever with no notes after it never opened a repeat.
                     if (repeatStart !== -1 && !repeatPending) {
                         this.addRepeatBarline("right", "light-heavy", "backward");

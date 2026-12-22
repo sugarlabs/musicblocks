@@ -14,6 +14,8 @@
  * MA 02110-1335 USA.
  */
 
+const fs = require("fs");
+const path = require("path");
 const ManagedTimer = require("../../utils/ManagedTimer");
 global.ManagedTimer = ManagedTimer;
 
@@ -22,6 +24,16 @@ const TemperamentWidget = require("../temperament");
 
 describe("TemperamentUI module", () => {
     let mockTW;
+    const styles = document.createElement("style");
+    beforeAll(() => {
+        styles.textContent = fs.readFileSync(
+            path.resolve(__dirname, "../../../css/activities.css"),
+            "utf8"
+        );
+        document.head.appendChild(styles);
+    });
+    afterAll(() => styles.remove());
+
     let capturedWheelnavInstances = [];
 
     const createMockElement = id => ({
@@ -440,6 +452,55 @@ describe("TemperamentUI module", () => {
             expect(mockTW.notesCircle.removeWheel).not.toHaveBeenCalled();
         });
 
+        test("the action pair keeps its layout and handlers after switching tabs", () => {
+            document.getElementById("userEdit").remove();
+            global.docById = id => document.getElementById(id);
+            TemperamentUI.edit(mockTW);
+            const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+            const checkPair = () => {
+                const preview = document.getElementById("preview");
+                const done = document.getElementById("done_");
+                expect(getComputedStyle(preview).cssFloat).toBe("left");
+                expect(getComputedStyle(done).cssFloat).toBe("right");
+                expect(getComputedStyle(preview).height).toBe(getComputedStyle(done).height);
+            };
+
+            tabs[1].click();
+            checkPair();
+            document.getElementById("ratioIn").value = "5";
+            document.getElementById("ratioOut").value = "4";
+            document.getElementById("preview").click();
+            checkPair();
+            expect(document.getElementById("preview").textContent).toBe(_("back"));
+            document.getElementById("preview").click();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            tabs[0].click();
+            checkPair();
+            document.getElementById("divisions").value = "7";
+            document.getElementById("done_").click();
+            expect(mockTW.pitchNumber).toBe(7);
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
+        test("Equal commits the current divisions after switching to Ratio and back", () => {
+            document.getElementById("userEdit").remove();
+            global.docById = id => document.getElementById(id);
+            TemperamentUI.edit(mockTW);
+            const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+            document.getElementById("divisions").value = "7";
+
+            tabs[1].click();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            tabs[0].click();
+            document.getElementById("divisions").value = "4";
+            document.getElementById("done_").click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(4);
+            expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("edit menu tabs switch between equal, ratio, arbitrary, and octave modes", () => {
             const spyEqual = jest.spyOn(TemperamentUI, "equalEdit");
             const spyRatio = jest.spyOn(TemperamentUI, "ratioEdit");
@@ -466,6 +527,186 @@ describe("TemperamentUI module", () => {
             spyRatio.mockRestore();
             spyArbitrary.mockRestore();
             spyOctave.mockRestore();
+        });
+    });
+
+    describe("incomplete edit panels", () => {
+        beforeEach(() => {
+            global.docById = id => document.getElementById(id);
+        });
+
+        test.each([
+            ["equalEdit", "octaveOut"],
+            ["equalEdit", "divisions"],
+            ["ratioEdit", "ratioOut"],
+            ["ratioEdit", "recursion"],
+            ["octaveSpaceEdit", "endNote"]
+        ])("%s ignores Done without %s", (edit, field) => {
+            TemperamentUI[edit](mockTW);
+            document.getElementById(field).remove();
+            const button = edit === "octaveSpaceEdit" ? "divAppend" : "done_";
+            document.getElementById(button).click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each(["equalEdit", "ratioEdit", "arbitraryEdit", "octaveSpaceEdit"])(
+            "%s leaves the tuning alone when the panel is already gone",
+            edit => {
+                const ratios = mockTW.ratios.slice();
+                const frequencies = mockTW.frequencies.slice();
+                const { editMode, pitchNumber } = mockTW;
+                document.getElementById("userEdit").remove();
+
+                expect(() => TemperamentUI[edit](mockTW)).not.toThrow();
+                expect(mockTW).toMatchObject({ editMode, pitchNumber, ratios, frequencies });
+                expect(global.wheelnav).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([0, 1])(
+            "switching tabs during preview on tab %i keeps the new form active",
+            from => {
+                document.getElementById("userEdit").remove();
+                TemperamentUI.edit(mockTW);
+                const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+                tabs[from].click();
+                const createWheel = TemperamentUI.createMainWheel;
+                const render = jest
+                    .spyOn(TemperamentUI, "createMainWheel")
+                    .mockImplementationOnce((...args) => {
+                        createWheel(...args);
+                        tabs[1 - from].click();
+                    });
+                try {
+                    document.getElementById("preview").click();
+                    expect(render).toHaveBeenCalledTimes(1);
+                } finally {
+                    render.mockRestore();
+                }
+                expect(document.querySelector("#userEdit #wheelDiv2")).toBeNull();
+                expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+                expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+                if (from === 0) {
+                    document.getElementById("ratioIn").value = "5";
+                    document.getElementById("ratioOut").value = "4";
+                } else {
+                    document.getElementById("divisions").value = "4";
+                }
+                document.getElementById("done_").click();
+                if (from === 0) {
+                    expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                } else {
+                    expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+                }
+                expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test.each(["equalEdit", "ratioEdit"])(
+            "%s recovers after losing its preview panel",
+            edit => {
+                TemperamentUI[edit](mockTW);
+                const panel = document.getElementById("userEdit");
+                if (edit === "equalEdit") {
+                    document.getElementById("divisions").value = "7";
+                } else {
+                    document.getElementById("ratioIn").value = "4";
+                    document.getElementById("ratioOut").value = "3";
+                }
+                const createWheel = TemperamentUI.createMainWheel;
+                const render = jest
+                    .spyOn(TemperamentUI, "createMainWheel")
+                    .mockImplementationOnce((...args) => {
+                        createWheel(...args);
+                        panel.remove();
+                    });
+                try {
+                    document.getElementById("preview").click();
+                    expect(render).toHaveBeenCalled();
+                    expect(panel.querySelector("#divAppend")).toBeNull();
+                    expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                    expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                    expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+                } finally {
+                    render.mockRestore();
+                }
+
+                TemperamentUI.edit(mockTW);
+                if (edit === "ratioEdit") {
+                    mockTW.temperamentTableDiv.querySelectorAll(".editMenus")[1].click();
+                    document.getElementById("ratioIn").value = "5";
+                    document.getElementById("ratioOut").value = "4";
+                } else {
+                    document.getElementById("divisions").value = "4";
+                }
+                expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+                expect(mockTW.frequencies).toEqual([440, 660, 880]);
+                expect(mockTW.pitchNumber).toBe(3);
+                expect(mockTW._visualizerView).not.toHaveBeenCalled();
+
+                document.getElementById("done_").click();
+
+                expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+                expect(mockTW.pitchNumber).toBe(4);
+                if (edit === "ratioEdit") {
+                    expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                } else {
+                    expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+                }
+                expect(mockTW.checkTemperament).toHaveBeenCalledTimes(1);
+                expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test("an unavailable action bar stops preview before callbacks are installed", () => {
+            TemperamentUI.equalEdit(mockTW);
+            global.docById = id => (id === "divAppend" ? null : document.getElementById(id));
+            mockTW.performEqualEdit({ target: { textContent: "preview" } });
+
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(document.getElementById("done_").onclick).toBeNull();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ["equalEdit", "preview"],
+            ["equalEdit", "done_"],
+            ["ratioEdit", "preview"],
+            ["ratioEdit", "done_"]
+        ])("%s stops when %s cannot be found during preview", (edit, missing) => {
+            TemperamentUI[edit](mockTW);
+            global.docById = id => (id === missing ? null : document.getElementById(id));
+            expect(() => document.getElementById("preview").click()).not.toThrow();
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each(["frequencySlider", "frequencydiv"])(
+            "ignores a slider update without %s",
+            missing => {
+                const other = document.createElement("input");
+                other.id = missing === "frequencySlider" ? "frequencydiv" : "frequencySlider";
+                document.body.appendChild(other);
+                TemperamentUI.refreshInnerWheel(mockTW);
+                expect(mockTW._logo.synth.trigger).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([
+            ["createMainWheel", "wheelDiv2"],
+            ["createOuterWheel", "wheelDiv3"],
+            ["createInnerWheel", "wheelDiv4"]
+        ])("%s skips a removed wheel container", (create, id) => {
+            document.getElementById(id).remove();
+            TemperamentUI[create](mockTW);
+            expect(global.wheelnav).not.toHaveBeenCalled();
         });
     });
 
@@ -622,36 +863,35 @@ describe("TemperamentUI module", () => {
             spyEqualEdit.mockRestore();
         });
 
-        test("equalEdit divAppend click and mouseover handlers work", () => {
+        test("equalEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.equalEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
         test("equalEdit builds a preview/done pair offset by -80px", () => {
             TemperamentUI.equalEdit(mockTW);
 
             const divAppend = document.getElementById("divAppend");
-            expect(divAppend.style.marginLeft).toBe("-80px");
-            expect(divAppend.style.height).toBe("32px");
-            expect(divAppend.style.marginTop).toBe("40px");
+            expect(getComputedStyle(divAppend).marginLeft).toBe("-80px");
+            expect(getComputedStyle(divAppend).height).toBe("32px");
+            expect(getComputedStyle(divAppend).marginTop).toBe("40px");
 
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
 
             expect(previewBtn).not.toBeNull();
             expect(previewBtn.textContent).toBe("preview");
-            expect(previewBtn.style.marginLeft).toBe("3px");
-            expect(previewBtn.style.width).toBe("215px");
-            expect(previewBtn.style.height).toBe("30px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("3px");
+            expect(getComputedStyle(previewBtn).width).toBe("215px");
+            expect(getComputedStyle(previewBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(previewBtn.style.backgroundColor);
 
             expect(doneBtn).not.toBeNull();
             expect(doneBtn.textContent).toBe("done");
-            expect(doneBtn.style.marginRight).toBe("3px");
-            expect(doneBtn.style.width).toBe("205px");
-            expect(doneBtn.style.height).toBe("30px");
+            expect(getComputedStyle(doneBtn).marginRight).toBe("3px");
+            expect(getComputedStyle(doneBtn).width).toBe("205px");
+            expect(getComputedStyle(doneBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(doneBtn.style.backgroundColor);
 
             const children = Array.from(divAppend.children);
@@ -680,7 +920,7 @@ describe("TemperamentUI module", () => {
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
             expect(previewBtn.textContent).toBe("back");
-            expect(previewBtn.style.marginLeft).toBe("80px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("80px");
             expect(doneBtn.textContent).toBe("done");
 
             spyMainWheel.mockRestore();
@@ -703,6 +943,16 @@ describe("TemperamentUI module", () => {
             document.getElementById("divisions").value = divisions;
             mockTW.performEqualEdit({ target: { textContent: "done" } });
         };
+
+        test("one Equal division anchors the Arbitrary outer wheel at 270 degrees", () => {
+            runEqualEdit("0", "0", "1");
+            expect(mockTW.ratios).toEqual([1]);
+
+            TemperamentUI.arbitraryEdit(mockTW);
+
+            expect(mockTW.wheel.navItemCount).toBe(1);
+            expect(mockTW.wheel.navAngle).toBe(270);
+        });
 
         test("performEqualEdit gives the same ratios when the pitch range is reversed", () => {
             useTwelveEdo();
@@ -741,39 +991,115 @@ describe("TemperamentUI module", () => {
             expect(mockTW.pitchNumber).toBe(12);
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
+        test("performEqualEdit passes resulting total pitch count to overDivisionCap", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            const originalRatios = mockTW.ratios.slice();
+
+            runEqualEdit("0", "1", "47");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW.pitchNumber).toBe(12);
+            expect(mockTW.ratios).toEqual(originalRatios);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+        test("performEqualEdit excludes trailing octave when pitchNumber includes it", () => {
+            useTwelveEdo();
+            mockTW.pitchNumber = 13;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
+
+        test("performEqualEdit preserves range math when ratios omit trailing octave", () => {
+            mockTW.ratios = Array.from({ length: 12 }, (_, i) => Math.pow(2, i / 12));
+            mockTW.frequencies = mockTW.ratios.map(r => (261.63 * r).toFixed(2));
+            mockTW.pitchNumber = 12;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(57);
+        });
+        test("arbitraryEdit then Equal 0 to 1 with 46 divisions allows 57 pitches", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            TemperamentUI.arbitraryEdit(mockTW);
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.pitchNumber).toBe(13);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
+
+        test("performEqualEdit does not treat a near-octave pitch as a trailing octave", () => {
+            mockTW.ratios = [1, 1.9999995];
+            mockTW.frequencies = [440, 879.99978];
+            mockTW.pitchNumber = 2;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "57");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
     });
 
     describe("ratioEdit calculations and callbacks", () => {
-        test("ratioEdit divAppend mouseover sets pointer cursor", () => {
+        test("ratioEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.ratioEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
+        });
+
+        test("Ratio Back restores the preview button margin", () => {
+            TemperamentUI.ratioEdit(mockTW);
+            document.getElementById("ratioIn").value = "3";
+            document.getElementById("ratioOut").value = "2";
+            document.getElementById("preview").click();
+
+            const back = document.getElementById("preview");
+            expect(getComputedStyle(back).marginLeft).toBe("100px");
+            back.click();
+
+            const preview = document.getElementById("preview");
+            expect(preview.textContent).toBe("preview");
+            expect(getComputedStyle(preview).marginLeft).toBe("3px");
         });
 
         test("ratioEdit builds a preview/done pair offset by -100px", () => {
             TemperamentUI.ratioEdit(mockTW);
 
             const divAppend = document.getElementById("divAppend");
-            expect(divAppend.style.marginLeft).toBe("-100px");
-            expect(divAppend.style.height).toBe("32px");
-            expect(divAppend.style.marginTop).toBe("40px");
+            expect(getComputedStyle(divAppend).marginLeft).toBe("-100px");
+            expect(getComputedStyle(divAppend).height).toBe("32px");
+            expect(getComputedStyle(divAppend).marginTop).toBe("40px");
 
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
 
             expect(previewBtn).not.toBeNull();
             expect(previewBtn.textContent).toBe("preview");
-            expect(previewBtn.style.marginLeft).toBe("3px");
-            expect(previewBtn.style.width).toBe("215px");
-            expect(previewBtn.style.height).toBe("30px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("3px");
+            expect(getComputedStyle(previewBtn).width).toBe("215px");
+            expect(getComputedStyle(previewBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(previewBtn.style.backgroundColor);
 
             expect(doneBtn).not.toBeNull();
             expect(doneBtn.textContent).toBe("done");
-            expect(doneBtn.style.marginRight).toBe("3px");
-            expect(doneBtn.style.width).toBe("205px");
-            expect(doneBtn.style.height).toBe("30px");
+            expect(getComputedStyle(doneBtn).marginRight).toBe("3px");
+            expect(getComputedStyle(doneBtn).width).toBe("205px");
+            expect(getComputedStyle(doneBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(doneBtn.style.backgroundColor);
 
             const children = Array.from(divAppend.children);
@@ -814,7 +1140,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles valid ratio and updates temperament via calculateRatios", () => {
+        test("ratioEdit inserts folded ratios in ascending order", () => {
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             mockTW.powerBase = 2;
@@ -833,7 +1159,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).toHaveBeenCalled();
         });
 
-        test("ratioEdit calculates correctly with ratioDifference === 0", () => {
+        test("ratioEdit does not duplicate an existing ratio", () => {
             mockTW.ratios = [1, 1.5, 2];
             mockTW.frequencies = [440, 660, 880];
             mockTW.powerBase = 2;
@@ -993,6 +1319,7 @@ describe("TemperamentUI module", () => {
 
             const slider = document.getElementById("frequencySlider");
             expect(slider).not.toBeNull();
+            expect(getComputedStyle(document.getElementById("noteInfo1")).width).toBe("180px");
 
             slider.oninput();
             expect(spyRefresh).toHaveBeenCalled();
@@ -1079,11 +1406,10 @@ describe("TemperamentUI module", () => {
             spyInner.mockRestore();
         });
 
-        test("arbitraryEdit divAppend mouseover sets pointer cursor", () => {
+        test("arbitraryEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.arbitraryEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
     });
 
@@ -1149,11 +1475,10 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("octaveSpaceEdit divAppend mouseover sets pointer cursor", () => {
+        test("octaveSpaceEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.octaveSpaceEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
         test("octaveSpaceEdit null-guard: safely handles missing startNote input element", () => {
@@ -1317,6 +1642,11 @@ describe("TemperamentUI module", () => {
                 capturedWheelnavInstances[capturedWheelnavInstances.length - 1],
                 7
             );
+            const firstInterval = 360 * Math.log2(ratios[1] / ratios[0]);
+            for (const ring of [mainSnap, innerSnap, outerSnap]) {
+                expect(ring.sliceAngles[0]).toBeCloseTo(firstInterval, 6);
+                expect(ring.navAngle - ring.sliceAngles[0] / 2).toBeCloseTo(270, 6);
+            }
             expect(outerSnap.navAngle).toBeCloseTo(300.58650025961623, 6);
             expect(outerSnap.initWheelArgs).toEqual(["|", "|", "|", "|", "|", "|", "|"]);
             expect(outerSnap.sliceAngles.slice(0, 6)).toEqual([

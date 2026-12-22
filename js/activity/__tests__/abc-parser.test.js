@@ -105,6 +105,154 @@ afterEach(() => {
     jest.clearAllMocks();
 });
 
+describe("Pickup", () => {
+    // Every connection points back, as loadNewBlocks needs.
+    const expectLinked = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        blocks.forEach(block => {
+            block[4].forEach(connection => {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            });
+        });
+    };
+
+    // The pickup block's value, as [numerator, denominator], one per pickup block. Checks
+    // the links first, so every test that reads a pickup also checks them.
+    const pickupsOf = blocks => {
+        expectLinked(blocks);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocksOfType(blocks, "pickup").map(pickup => {
+            const divide = byId.get(pickup[4][1]);
+            return [byId.get(divide[4][1])[1][1].value, byId.get(divide[4][2])[1][1].value];
+        });
+    };
+
+    // The flow under the start block, by block name, up to the timbre.
+    const preambleOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const names = [];
+        let block = byId.get(blocksOfType(blocks, "meter")[0][0]);
+        while (block && names[names.length - 1] !== "settimbre") {
+            const name = Array.isArray(block[1]) ? block[1][0] : block[1];
+            if (name !== "vspace" && name !== "hidden") names.push(name);
+            block = byId.get(block[4][block[4].length - 1]);
+        }
+        return names;
+    };
+
+    test("imports the short first bar that Save as ABC writes for a pickup", async () => {
+        // Meter 3/4 with a quarter-note pickup, as the ABC export writes it.
+        const tune = ABCJS.parseOnly("X:1\nM:C\nL:1/16\nK:C\nM:3/4\nG4 | c4 c4 d4 | e8 c4 |")[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+    });
+
+    test("puts the pickup between the key and the header tempo", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:3/4\nL:1/4\nQ:1/4=90\nK:G\nD | G A B | c2 |")[0];
+        const blocks = await parseAndCapture(tune);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "setbpm3", "settimbre"]);
+    });
+
+    test.each([
+        ["an opening repeat", "M:2/4\nL:1/8\nK:D\n|: A | d2 f2 | a4 :|", [1, 8]],
+        ["a triplet", "M:2/4\nL:1/8\nK:C\n(3ABc | d2 e2 | f4 |", [1, 4]],
+        ["a dotted note in 6/8", "M:6/8\nL:1/8\nK:C\nE3 | F3 G3 | A6 |", [3, 8]]
+    ])("measures a pickup that starts with %s", async (_name, body, pickup) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
+        expect(pickupsOf(blocks)).toEqual([pickup]);
+    });
+
+    test("finds the pickup when the tune goes on on the next line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nG |\nc d e f | g4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
+    });
+
+    test("finds the pickup when its bar line is on the next line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC\nD | E F G A | B4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test("counts a spacer as no time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:3/4\nL:1/4\nK:C\ny G | C C D |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
+    });
+
+    test("ends a triplet that runs on to the next line after its three notes", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\n(3C\nDE F | G4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
+    test("counts a tuplet that comes without a ratio at its written length", async () => {
+        const tune = makeTune();
+        tune.lines[0].staff[0].voices = [
+            [
+                makeNote("C", 0, 0.25, { startTriplet: 3 }),
+                makeNote("D", 1),
+                makeNote("E", 2, 0.25, { endTriplet: true }),
+                makeBar(),
+                makeNote("F", 3, 1),
+                makeBar()
+            ]
+        ];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
+    test("does not count an inline tempo as time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC [Q:1/4=60] D | E F G A |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test.each([
+        ["a full first bar", "|: [M:2/4] C D | E F :|", []],
+        ["a pickup", "[M:3/4] G | c c d | e3 |", [[1, 4]]],
+        ["a full first bar on the next line", "|:\nM:2/4\nC D | E F :|", []]
+    ])("measures %s against a meter set before the first note", async (_name, body, pickups) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${body}`)[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual(pickups);
+    });
+
+    test("gives every voice the pickup it starts with", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:3/4\nL:1/4\nK:C\nV:1\nG | c d e | f3 |\nV:2\nE | C D E | F3 |"
+        )[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    test("measures a voice that joins on a later line", async () => {
+        const staff = voices => ({
+            meter: { value: [{ num: 4, den: 4 }] },
+            key: { root: "C", mode: "major", accidentals: [] },
+            voices
+        });
+        const bar = [makeNote("C", 0), makeBar(), makeNote("D", 1, 1), makeBar()];
+        const tune = makeTune();
+        tune.lines = [{ staff: [staff([bar])] }, { staff: [staff([bar, bar])] }];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    test.each([
+        ["a full first bar", "M:3/4\nL:1/4\nK:C\nC D E | F G A |"],
+        ["no bar line", "M:4/4\nL:1/4\nK:C\nC D E F G"],
+        ["a single note", "M:4/4\nL:1/4\nK:C\nC"],
+        ["one short bar and nothing after it", "M:6/8\nL:1/8\nK:C\nCDE|"],
+        ["a spacer before a full first bar", "M:2/4\nL:1/4\nK:C\ny C D | E F |"]
+    ])("adds no pickup for %s", async (_name, body) => {
+        const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
+        expect(blocksOfType(blocks, "pickup")).toHaveLength(0);
+        expectLinked(blocks);
+    });
+});
+
 // ---------------------------------------------------------------------------
 // Test 1 — Simple melody (single voice, G major, 4/4)
 // ---------------------------------------------------------------------------
@@ -572,6 +720,32 @@ describe("Test 1: Simple melody", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tune title - keep the case the ABC file uses
+// ---------------------------------------------------------------------------
+describe("Tune title", () => {
+    const titleOf = blocks => {
+        const titlePrint = blocksOfType(blocks, "print")[0];
+        return blocks.find(block => block[0] === titlePrint[4][1])[1][1].value;
+    };
+
+    test("keeps the capitalization from the ABC header", async () => {
+        const tune = ABCJS.parseOnly("X:1\nT:Moonlight Sonata\nM:4/4\nL:1/4\nK:C\nCDEF|\n")[0];
+        expect(titleOf(await parseAndCapture(tune))).toBe("Moonlight Sonata");
+    });
+
+    test("preserves an empty T: line rather than the default title", async () => {
+        const tune = ABCJS.parseOnly("X:1\nT:\nM:4/4\nL:1/4\nK:C\nCDEF|\n")[0];
+        expect(titleOf(await parseAndCapture(tune))).toBe("");
+    });
+
+    test("falls back to the default title when the tune has none", async () => {
+        const tune = makeTune();
+        delete tune.metaText.title;
+        expect(titleOf(await parseAndCapture(tune))).toBe("title");
+    });
+});
+
+// ---------------------------------------------------------------------------
 // Test 2 — Multiple voices (two staves → two Start stacks)
 // ---------------------------------------------------------------------------
 describe("Test 2: Multiple voices", () => {
@@ -839,20 +1013,15 @@ describe("Test 4: Triplets", () => {
             [0.1, 0.1, 0.1, 0.1, 0.1, 1 / 8]
         ],
         ["a rest in a tuplet", "4/4", "1/4", "(3CzE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
-        [
-            "a spacer within a tuplet",
-            "4/4",
-            "1/4",
-            "(3CyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
-        ],
+        ["a spacer within a tuplet", "4/4", "1/4", "(3CyDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "a spacer across tuplet staff lines",
             "4/4",
             "1/4",
             "(3C\nyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
+            [1 / 6, 1 / 6, 1 / 6, 1 / 4]
         ],
+        ["a spacer that starts a tuplet", "4/4", "1/4", "(3yCDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "unequal note lengths in a tuplet",
             "4/4",
@@ -1414,6 +1583,29 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
         expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
         expect(blocksOfType(blocks, "rest2")).toHaveLength(1);
         expect(blocksOfType(blocks, "pitch")).toHaveLength(0);
+    });
+
+    test("a y adds no block, since it is only space on the page", async () => {
+        const parse = music =>
+            parseAndCapture(ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${music}`)[0]);
+
+        expect(await parse('CyD y2 E "Am"yF|')).toEqual(await parse("CDEF|"));
+        expect(await parse("CzDE|")).not.toEqual(await parse("CDE|"));
+    });
+
+    test("a y in one voice doesn't move a tempo change in the other", async () => {
+        const parse = first =>
+            parseAndCapture(
+                ABCJS.parseOnly(
+                    "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                        `[V:1] ${first}|\n[V:2] GA [Q:1/4=60] Bc|`
+                )[0]
+            );
+        // The boxes that hold each tempo are numbered per import.
+        const shape = blocks =>
+            blocks.map(([id, name, , , links]) => [id, [].concat(name)[0], links]);
+
+        expect(shape(await parse("CyDyEF"))).toEqual(shape(await parse("CDEF")));
     });
 
     test("ABC rest keeps block ids contiguous for following notes", async () => {
@@ -2115,6 +2307,44 @@ describe("Key and meter changes inside a tune", () => {
         expect(scoreOrder(blocks)).toEqual(notes);
     });
 
+    test.each(["HP", "Hp"])("the bagpipe key K:%s is imported as A mixolydian", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key}\nG c f g | =c ^g C F |]\n`);
+        const byId = new Map(blocks.map(b => [b[0], b]));
+        const keyBlock = blocksOfType(blocks, "setkey2")[0];
+
+        expect(byId.get(keyBlock[4][1])[1][1].value).toBe("A");
+        expect(byId.get(keyBlock[4][2])[1][1].value).toBe("mixolydian");
+        expect(scoreOrder(blocks)).toEqual(["G4", "C♯5", "F♯5", "G5", "C5", "G♯5", "C♯4", "F♯4"]);
+    });
+
+    test.each(["HP", "Hp"])("K:%s keeps the accidentals written after it", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key} =c ^g\nc f g a |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "F♯5", "G♯5", "A5"]);
+    });
+
+    test.each(["HP", "Hp"])("an accidental in K:%s lasts until the bar line", async key => {
+        const blocks = await parse(`X:1\nM:3/4\nL:1/4\nK:${key}\n=c c f | c =f f |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "C5", "F♯5", "C♯5", "F5", "F5"]);
+    });
+
+    test("a change to and from a bagpipe key", async () => {
+        const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nc f | [K:HP] c f | [K:C] c f |]\n");
+
+        expect(scoreOrder(blocks)).toEqual([
+            "C5",
+            "F5",
+            "K:A mixolydian",
+            "C♯5",
+            "F♯5",
+            "K:C major",
+            "C5",
+            "F5"
+        ]);
+        expectLinked(blocks);
+    });
+
     test("an inline [M:] becomes a meter block where it is written", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F | [M:3/4] G A B |]\n");
 
@@ -2305,7 +2535,9 @@ describe("octave-transposing ABC clefs", () => {
         ["treble-8", 3],
         ["treble+8", 5],
         ["bass-8", 3],
-        ["bass+8", 5]
+        ["bass+8", 5],
+        ["treble-16", 2],
+        ["tenor-16", 2]
     ])("imports %s at sounding octave %i", async (clef, octave) => {
         const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
         const original = JSON.stringify(tune);
@@ -2356,6 +2588,24 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("imports treble+16 at sounding octave 6", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble+16\nC D|\n")[0];
+        // abcjs 6.3.0 drops "+16" from clef.type; project-manager restores it before parseABC.
+        tune.lines[0].staff[0].clef.type = "treble+16";
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 6],
+            ["D", 6]
+        ]);
+    });
+
+    test("imports treble-16 at sounding octave 2", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble-16\nC D|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["D", 2]
+        ]);
+    });
+
     test("shifts every chord member while preserving accidentals and octave marks", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
         const blocks = await parseAndCapture(tune);
@@ -2373,5 +2623,223 @@ describe("octave-transposing ABC clefs", () => {
                 if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
             }
         }
+    });
+
+    test("applies an inline double-octave clef change", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C\nC [K:C clef=treble-16] D [K:C clef=treble] E|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 4],
+            ["D", 2],
+            ["E", 4]
+        ]);
+    });
+
+    test("shifts both pieces of a tempo-split note under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-16\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D/2 E|\n" +
+                "[V:2] G A|"
+        )[0];
+        const voiceTwo = pitchesOf(await parseAndCapture(tune)).slice(-3);
+        expect(voiceTwo).toEqual([
+            ["G", 2],
+            ["G", 2],
+            ["A", 2]
+        ]);
+    });
+
+    test("shifts every chord member under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-16\n[CEG] F, c'|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["E", 2],
+            ["G", 2],
+            ["F♯", 1],
+            ["C", 4]
+        ]);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Lyrics (w: lines) - ABCJS attaches them to note events as element.lyric,
+// one { syllable, divider } entry per verse.
+// ---------------------------------------------------------------------------
+describe("Lyrics", () => {
+    const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) {
+                    expect(blocks[connection][4]).toContain(position);
+                }
+            });
+        });
+    };
+
+    // The first print on each voice is the tune title; lyric prints follow it.
+    const lyricTexts = blocks =>
+        blocksOfType(blocks, "print")
+            .slice(1)
+            .map(print => blocks.find(block => block[0] === print[4][1])[1][1].value);
+
+    // A note's first lyric print: its vspace leads to the print when it has one,
+    // and to the pitch content when it does not.
+    const firstStackChildOf = (blocks, note) => blocks[note[4][2]][4][1];
+
+    test("imports a w: syllable into the note as a print block", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nCDEF|\nw: Hel-lo world test\n");
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo", "world", "test"]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(4);
+        expectLoadable(blocks);
+    });
+
+    test("nests the lyric between the note's vspace and its content", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nC D|\nw: Hel-lo\n");
+        const notes = blocksOfType(blocks, "newnote");
+
+        const firstPrint = blocks[firstStackChildOf(blocks, notes[0])];
+        expect(firstPrint[1]).toBe("print");
+        expect(blocks[firstPrint[4][1]][1]).toEqual(["text", { value: "Hel-" }]);
+        // After the word comes the note's pitch content, not another print.
+        expect(blocks[firstPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("keeps one print per verse and links them in order", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\nCDEF|\nw: Hel-lo world test\nw: One two three four\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual([
+            "Hel-",
+            "One",
+            "lo",
+            "two",
+            "world",
+            "three",
+            "test",
+            "four"
+        ]);
+
+        const firstNote = blocksOfType(blocks, "newnote")[0];
+        const firstPrint = blocks[firstStackChildOf(blocks, firstNote)];
+        const secondPrint = blocks[firstPrint[4][2]];
+        expect(secondPrint[1]).toBe("print");
+        expect(blocks[secondPrint[4][1]][1][1].value).toBe("One");
+        expect(blocks[secondPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("skips empty syllables from melismas and skipped verse slots", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\nC D E F|\nw: Hel-lo _ world\nw: * * three *\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo", "three", "world"]);
+
+        // The note sung only on "three" has a single print, not a blank one.
+        const thirdNote = blocksOfType(blocks, "newnote")[2];
+        const firstPrint = blocks[firstStackChildOf(blocks, thirdNote)];
+        expect(blocks[firstPrint[4][1]][1][1].value).toBe("three");
+        expect(blocks[firstPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("attaches lyrics to a chord without dropping its pitches", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\n[CEG] D|\nw: chord word\n");
+
+        expect(lyricTexts(blocks)).toEqual(["chord", "word"]);
+
+        const chord = blocksOfType(blocks, "newnote")[0];
+        const names = [];
+        let pitch = blocks[blocks[firstStackChildOf(blocks, chord)][4][2]];
+        while (pitch && pitch[1] === "pitch") {
+            names.push(blocks[pitch[4][1]][1][1].value);
+            pitch = pitch[4][3] === null ? null : blocks[pitch[4][3]];
+        }
+        expect(names).toEqual(["C", "E", "G"]);
+        expectLoadable(blocks);
+    });
+
+    test("leaves notes without lyrics plain", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nCD EF|\nw: Hel-lo\n");
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo"]);
+        const lastNote = blocksOfType(blocks, "newnote")[3];
+        // A note with no lyric goes straight from vspace to its pitch content.
+        expect(blocks[firstStackChildOf(blocks, lastNote)][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("keeps two verses on a staccato chord and continues after it", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\n.[CEG] D E|\nw: chord word two\nw: first more three\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual(["chord", "first", "word", "more", "two", "three"]);
+
+        const staccato = blocksOfType(blocks, "newstaccato")[0];
+        const chord = blocks[blocks[staccato[4][2]][4][1]];
+        const firstPrint = blocks[firstStackChildOf(blocks, chord)];
+        const secondPrint = blocks[firstPrint[4][2]];
+        expect(blocks[firstPrint[4][1]][1][1].value).toBe("chord");
+        expect(blocks[secondPrint[4][1]][1][1].value).toBe("first");
+        expect(blocks[secondPrint[4][2]][1]).toBe("pitch");
+
+        // The chord's hidden block ends the clamp; the staccato's hidden block
+        // leads on to the next note.
+        expect(blocks[chord[4][3]][4][1]).toBeNull();
+        expect(blocks[staccato[4][3]][4][1]).toBe(blocksOfType(blocks, "newnote")[1][0]);
+        expectLoadable(blocks);
+    });
+
+    test("shows a lyric when a tempo-split note starts", async () => {
+        const blocks = await parse(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G2 A2|\n" +
+                "w: hello world\n"
+        );
+
+        const tie = blocksOfType(blocks, "tie")[0];
+        const first = blocks[tie[4][1]];
+        const tempo = blocks[blocks[first[4][3]][4][1]];
+        const second = blocks[blocks[tempo[4][3]][4][1]];
+
+        // The syllable belongs to the first piece so it prints at the note's
+        // onset; the later piece begins with its pitch content.
+        const print = blocks[firstStackChildOf(blocks, first)];
+        expect(print[1]).toBe("print");
+        expect(blocks[print[4][1]][1][1].value).toBe("hello");
+        expect(blocks[print[4][2]][1]).toBe("pitch");
+        expect(blocks[firstStackChildOf(blocks, second)][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("tolerates empty and non-array lyric payloads", async () => {
+        const blocks = await parseAndCapture(
+            makeTune({
+                staves: [
+                    {
+                        meter: { value: [{ num: 4, den: 4 }] },
+                        key: { root: "C", mode: "major", accidentals: [] },
+                        voices: [
+                            [
+                                { ...makeNote("C", 0), lyric: [] },
+                                { ...makeNote("D", 1), lyric: {} }
+                            ]
+                        ]
+                    }
+                ]
+            })
+        );
+
+        expect(lyricTexts(blocks)).toEqual([]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(2);
+        expectLoadable(blocks);
     });
 });
