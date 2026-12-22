@@ -2083,6 +2083,31 @@ describe("Take a tour element highlighting", () => {
         help._showPage(7); // About (8/8, no target)
         expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About");
     });
+
+    test("renders a slide quick-jump selector that navigates and updates highlight", () => {
+        const { play, auxToolbar, runSlowly } = setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1); // Play
+        const select = document.getElementById("helpTourJump");
+        expect(select).not.toBeNull();
+        expect(select.getAttribute("aria-label")).toBe("Jump to tour slide");
+        expect(select.options).toHaveLength(global.HELPCONTENT.length);
+        expect(select.value).toBe("1");
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        // Jump straight to "Run slowly" (index 3)
+        select.value = "3";
+        select.dispatchEvent(new Event("change"));
+
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("block");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+        expect(document.getElementById("helpTourJump").value).toBe("3");
+        expect(mockWidgetWindow.updateTitle).toHaveBeenLastCalledWith("Run slowly");
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {

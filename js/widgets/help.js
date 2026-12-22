@@ -654,6 +654,43 @@ class HelpWidget {
         count.textContent = pageCount;
         bodyFragment.append(count);
 
+        const helpButtons = docById("helpButtonsDiv");
+        if (helpButtons) {
+            helpButtons.replaceChildren();
+            if (totalPages > 1) {
+                const jumpSelect = document.createElement("select");
+                jumpSelect.id = "helpTourJump";
+                jumpSelect.className = "help-tour-jump";
+                jumpSelect.setAttribute("aria-label", _("Jump to tour slide"));
+                HELPCONTENT.forEach((entry, idx) => {
+                    const option = document.createElement("option");
+                    option.value = String(idx);
+                    option.textContent = `${idx + 1}/${totalPages}: ${entry[0]}`;
+                    jumpSelect.append(option);
+                });
+                jumpSelect.value = String(page);
+                jumpSelect.onchange = () => {
+                    const nextPage = Number(jumpSelect.value);
+                    if (
+                        !Number.isInteger(nextPage) ||
+                        nextPage < 0 ||
+                        nextPage >= HELPCONTENT.length
+                    ) {
+                        return;
+                    }
+                    const prevArrow = docById("left-arrow");
+                    if (prevArrow) {
+                        prevArrow.classList.toggle("disabled", nextPage === 0);
+                    }
+                    this.widgetWindow.updateTitle(
+                        nextPage === 0 ? _("Take a tour") : HELPCONTENT[nextPage][0]
+                    );
+                    this._showPage(nextPage);
+                };
+                helpButtons.append(jumpSelect);
+            }
+        }
+
         if (HELPCONTENT[page].length > 3) {
             const link = HELPCONTENT[page][3];
             const linkParagraph = document.createElement("p");
