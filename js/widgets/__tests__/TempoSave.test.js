@@ -138,6 +138,149 @@ describe("TempoSave", () => {
         expect(loadNewBlocks).not.toHaveBeenCalled();
     });
 
+    test("_saveTempo rejects all pending edits without mutating state when a later row is invalid", () => {
+        const prevToneBPM = global.TONEBPM;
+        const prevSinger = global.Singer;
+        global.TONEBPM = 240;
+        global.Singer = { masterBPM: 90, defaultBPMFactor: 240 / 90 };
+
+        try {
+            const firstNumberBlock = {
+                name: "number",
+                value: 90,
+                text: { text: "90" },
+                updateCache: jest.fn()
+            };
+            const secondNumberBlock = {
+                name: "number",
+                value: 120,
+                text: { text: "120" },
+                updateCache: jest.fn()
+            };
+            const secondTurtle = { singer: { bpm: [120] } };
+            const refreshCanvas = jest.fn();
+            const saveLocally = jest.fn();
+
+            tempo.activity.blocks.blockList = {
+                bpm0: { name: "setmasterbpm2", connections: [null, "num0"] },
+                num0: firstNumberBlock,
+                bpm1: { name: "setbpm3", connections: [null, "num1"] },
+                num1: secondNumberBlock
+            };
+            tempo.activity.turtles = { turtleList: [secondTurtle] };
+            tempo.activity.refreshCanvas = refreshCanvas;
+            tempo.activity.saveLocally = saveLocally;
+            tempo.BPMBlocks = ["bpm0", "bpm1"];
+            tempo.BPMTurtles = [null, secondTurtle];
+            tempo.BPMs = [90, 120];
+            tempo._intervals = [60000 / 90, 60000 / 120];
+            const firstInput = document.createElement("input");
+            firstInput.value = "135";
+            const secondInput = document.createElement("input");
+            secondInput.value = "invalid";
+            tempo.BPMInputs = [firstInput, secondInput];
+
+            tempo._saveTempo();
+
+            expect(tempo.activity.errorMsg).toHaveBeenCalledWith(
+                "Please enter a number between 30 and 1000",
+                null,
+                null,
+                3000
+            );
+            expect(tempo.BPMs).toEqual([90, 120]);
+            expect(tempo._intervals).toEqual([60000 / 90, 60000 / 120]);
+            expect(tempo.BPMInputs.map(input => input.value)).toEqual(["135", "invalid"]);
+            expect(firstNumberBlock.value).toBe(90);
+            expect(firstNumberBlock.text.text).toBe("90");
+            expect(secondNumberBlock.value).toBe(120);
+            expect(secondNumberBlock.text.text).toBe("120");
+            expect(firstNumberBlock.updateCache).not.toHaveBeenCalled();
+            expect(secondNumberBlock.updateCache).not.toHaveBeenCalled();
+            expect(refreshCanvas).not.toHaveBeenCalled();
+            expect(saveLocally).not.toHaveBeenCalled();
+            expect(global.Singer.masterBPM).toBe(90);
+            expect(global.Singer.defaultBPMFactor).toBe(240 / 90);
+            expect(secondTurtle.singer.bpm).toEqual([120]);
+            expect(loadNewBlocks).toHaveBeenCalledTimes(0);
+
+            // Correcting the invalid field and saving again applies and exports both rows.
+            tempo.BPMInputs[1].value = "150";
+            tempo.activity.errorMsg.mockClear();
+
+            tempo._saveTempo();
+
+            expect(tempo.activity.errorMsg).not.toHaveBeenCalled();
+            expect(tempo.BPMs).toEqual([135, 150]);
+            expect(tempo._intervals).toEqual([(60 / 135) * 1000, (60 / 150) * 1000]);
+            expect(tempo.BPMInputs.map(input => input.value)).toEqual(["135", "150"]);
+            expect(firstNumberBlock.value).toBe(135);
+            expect(firstNumberBlock.text.text).toBe(135);
+            expect(secondNumberBlock.value).toBe(150);
+            expect(secondNumberBlock.text.text).toBe(150);
+            expect(firstNumberBlock.updateCache).toHaveBeenCalledTimes(1);
+            expect(secondNumberBlock.updateCache).toHaveBeenCalledTimes(1);
+            expect(global.Singer.masterBPM).toBe(135);
+            expect(global.Singer.defaultBPMFactor).toBe(240 / 135);
+            expect(secondTurtle.singer.bpm).toEqual([150]);
+            expect(refreshCanvas).toHaveBeenCalledTimes(2);
+            expect(saveLocally).toHaveBeenCalledTimes(2);
+            expect(loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(loadNewBlocks.mock.calls.map(call => call[0][1][1][1].value)).toEqual([
+                135, 150
+            ]);
+        } finally {
+            global.TONEBPM = prevToneBPM;
+            global.Singer = prevSinger;
+        }
+    });
+
+    test("_saveTempo uses the row's own beat-value range for invalid edits on non-quarter beats", () => {
+        tempo.BPMs = [120, 120];
+        tempo.beatValues = [0.25, 0.125];
+        tempo._intervals = [500, 500];
+        tempo.BPMInputs = [{ value: "135" }, { value: "fast" }];
+
+        tempo._saveTempo();
+
+        expect(tempo.activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(tempo.activity.errorMsg).toHaveBeenCalledWith(
+            "1/8 beats per minute must be greater than 60; maximum 1/8 beats per minute is 2000",
+            null,
+            null,
+            3000
+        );
+        expect(tempo.BPMs).toEqual([120, 120]);
+        expect(tempo._intervals).toEqual([500, 500]);
+        expect(tempo.BPMInputs.map(input => input.value)).toEqual(["135", "fast"]);
+        expect(loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["5", 30],
+        ["2000", 1000]
+    ])("_saveTempo clamps %s BPM to %s and notifies the user", (typed, expectedBpm) => {
+        tempo.BPMs = [90];
+        tempo._intervals = [60000 / 90];
+        const input = document.createElement("input");
+        input.value = typed;
+        tempo.BPMInputs = [input];
+
+        tempo._saveTempo();
+
+        expect(tempo.BPMs).toEqual([expectedBpm]);
+        expect(tempo._intervals).toEqual([(60 / expectedBpm) * 1000]);
+        expect(tempo.BPMInputs[0].value).toBe(String(expectedBpm));
+        expect(tempo.activity.errorMsg).toHaveBeenCalledWith(
+            "The beats per minute must be between 30 and 1000.",
+            null,
+            null,
+            3000
+        );
+        expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(loadNewBlocks.mock.calls[0][0][1][1][1].value).toBe(expectedBpm);
+    });
+
     test("closing the widget after Save does not discard any BPM blocks", () => {
         tempo.BPMs = [90, 120];
 

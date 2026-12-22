@@ -175,9 +175,10 @@ class TempoControls {
     /**
      * @private
      * @param {number} i
-     * @returns {boolean} Whether the input could be applied.
+     * @param {boolean} [validateOnly=false] - Only validate the input without mutating state.
+     * @returns {boolean} Whether the input is valid (and applied when not validateOnly).
      */
-    _useBPM(i) {
+    _useBPM(i, validateOnly = false) {
         const input = this.BPMInputs[i].value;
 
         // isNaN("") is false and Number("") is 0, so an empty input would set the slowest tempo.
@@ -190,6 +191,10 @@ class TempoControls {
                     : this._bpmLimitMessage(i, false) + "; " + this._bpmLimitMessage(i, true);
             this.activity.errorMsg(msg, null, null, 3000);
             return false;
+        }
+
+        if (validateOnly) {
+            return true;
         }
 
         this.BPMs[i] = Number(this.BPMInputs[i].value);

@@ -57,10 +57,23 @@ class TempoSave {
      * @returns {void}
      */
     _saveTempo() {
-        // Apply pending edits before creating any blocks, just as Enter does in a BPM field.
+        const pendingRows = [];
         for (let i = 0; i < this.BPMs.length; i++) {
             const input = this.BPMInputs[i];
-            if (input && String(input.value) !== String(this.BPMs[i]) && !this._useBPM(i)) {
+            if (input && String(input.value) !== String(this.BPMs[i])) {
+                pendingRows.push(i);
+            }
+        }
+
+        // Validate all pending edits before mutating any row or creating any blocks.
+        for (const i of pendingRows) {
+            if (!this._useBPM(i, true)) {
+                return;
+            }
+        }
+
+        for (const i of pendingRows) {
+            if (!this._useBPM(i)) {
                 return;
             }
         }
