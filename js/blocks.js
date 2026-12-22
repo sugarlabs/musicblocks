@@ -6328,6 +6328,7 @@ class Blocks {
                         (parent !== null && !this.blockList[parent])
                     ) {
                         block.trash = true;
+                        this._viewportHomeBoundsDirty = true;
                         block.postProcess = null;
                         block.hide?.();
                     }

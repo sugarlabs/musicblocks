@@ -41,8 +41,8 @@ const loadActivityStorageMethods = () => {
         "this._handleBeforeUnload = function() {"
     );
     extractCode = extractCode.replace(
-        "this.saveSessionAsync = async () => {",
-        "this.saveSessionAsync = async function() {"
+        "this.saveSessionAsync = async (options = {}) => {",
+        "this.saveSessionAsync = async function(options = {}) {"
     );
     const recoverable = jest.fn();
     const capture = jest.fn();
@@ -338,6 +338,24 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             );
             expect(mockStorage["SESSION_TIMESTAMPTestProject"]).toBe("1000000");
         });
+
+        it.each([undefined, false])(
+            "tracking accepts only a completed local checkpoint on IndexedDB failure (local result %s)",
+            async localResult => {
+                const error = new Error("IndexedDB unavailable");
+                const activity = {
+                    __saveLocally: jest.fn().mockReturnValue(localResult),
+                    sessionStorageManager: { saveSession: jest.fn().mockRejectedValue(error) },
+                    storage: { currentProject: "Song" },
+                    prepareExport: () => "[]"
+                };
+                const save = saveSessionAsync.call(activity, { allowLocalCheckpoint: true });
+                if (localResult === false) await expect(save).rejects.toBe(error);
+                else await expect(save).resolves.toBeUndefined();
+                expect(activity.__saveLocally).toHaveBeenCalledTimes(1);
+                expect(capture).toHaveBeenCalledWith(error, { operation: "saveSession" });
+            }
+        );
 
         it("should propagate rejection when IndexedDB saveSession fails", async () => {
             const saveError = new Error("Quota exceeded in IndexedDB");

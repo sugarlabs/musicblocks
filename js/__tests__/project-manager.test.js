@@ -3380,7 +3380,13 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.saveLocally).not.toHaveBeenCalled();
         expect(activity.loading).toBe(true);
 
-        global.pubsub.emit("finishedLoading", { token: 7 });
+        const completions = [];
+        global.pubsub.emit("finishedLoading", {
+            token: 7,
+            afterDispatch: callback => completions.push(callback)
+        });
+        expect(activity.saveLocally).not.toHaveBeenCalled();
+        completions.forEach(complete => complete());
 
         expect(order).toEqual([
             "save-old",
@@ -3396,6 +3402,40 @@ describe("_setupFileHandlers inner callbacks", () => {
         await importedSave;
         await Promise.resolve();
 
+        expect(activity.loading).toBe(false);
+    });
+
+    it("does not save a project when a later load listener fails", async () => {
+        origFileReader = global.FileReader;
+        global.FileReader = class {
+            readAsText() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload();
+            }
+        };
+        const activity = makeActivity({
+            planet: {
+                saveLocally: jest.fn().mockResolvedValue(),
+                closePlanet: jest.fn(),
+                initialiseNewProject: jest.fn().mockResolvedValue()
+            },
+            saveLocally: jest.fn()
+        });
+        activity.blocks.loadNewBlocks = jest.fn(() => 7);
+        const stage = new EventTarget();
+        activity.stage.addEventListener = stage.addEventListener.bind(stage);
+        activity.stage.removeAllEventListeners = jest.fn();
+        activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent(new Event("trashsignal")));
+        const handlers = captureHandlers(activity);
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        global.pubsub.emit("finishedLoading", { token: 7, afterDispatch: jest.fn() });
+        global.pubsub.emit("loadFinalizationFailed", { token: 7, error: new Error("palette") });
+        expect(activity.saveLocally).not.toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(activity.loading).toBe(false);
     });
 
@@ -4643,6 +4683,37 @@ describe("_setupFileHandlers inner callbacks", () => {
             expect(activity.errorMsg).toHaveBeenCalledTimes(event === "finishedLoading" ? 0 : 1);
         }
     );
+
+    it.each([true, false])("settles MusicXML only after dispatch (success: %s)", async success => {
+        origFileReader = global.FileReader;
+        global.FileReader = class {
+            readAsText() {
+                this.result = "<score-partwise/>";
+                this.onload();
+            }
+        };
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        new ProjectManager(activity)._setupFileHandlers();
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+        const callbacks = [];
+        global.pubsub.emit("finishedLoading", {
+            token: 42,
+            afterDispatch: callback => callbacks.push(callback)
+        });
+        expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+        if (success) callbacks.forEach(callback => callback());
+        else
+            global.pubsub.emit("loadFinalizationFailed", {
+                token: 42,
+                error: new Error("palette")
+            });
+        expect(activity.errorMsg).toHaveBeenCalledTimes(success ? 0 : 1);
+        expect(activity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+    });
 
     it("change handler waits for the deferred block load before finishing a MusicXML import", async () => {
         origFileReader = global.FileReader;

@@ -6459,6 +6459,26 @@ describe("Blocks Foundation", () => {
             expect(blocks.hasAbandonedBlocks()).toBe(false);
         });
 
+        it.each([true, false])(
+            "refreshes cached Home bounds after cancellation (complete: %s)",
+            loadComplete => {
+                const makeBlock = x => ({ container: { x, y: 0 }, width: 10, height: 10 });
+                blocks.blockList.push(makeBlock(10));
+                blocks._processOneBlock = jest.fn().mockImplementationOnce(() => {
+                    blocks.blockList.push({
+                        ...makeBlock(1000),
+                        connections: [loadComplete ? 24 : null],
+                        loadComplete,
+                        _loadAttempt: blocks._creatingLoadBlock
+                    });
+                });
+                const token = blocks.loadNewBlocks(makeBatch(1));
+                expect(blocks._getViewportHomeBounds().right).toBe(1010);
+                blocks.cancelLoad(token);
+                expect(blocks._getViewportHomeBounds().right).toBe(20);
+            }
+        );
+
         it("discards orphan labels and disconnects unfinished parents on cancellation", () => {
             const orphan = { name: "text", connections: [24], loadComplete: true, hide: jest.fn() };
             const child = { name: "text", connections: [2], loadComplete: true };

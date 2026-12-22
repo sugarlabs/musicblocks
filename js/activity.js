@@ -2742,7 +2742,7 @@ class Activity {
             }
         };
 
-        this.saveSessionAsync = async () => {
+        this.saveSessionAsync = async (options = {}) => {
             // finishedLoading fires before the queue drains. Wait for the complete
             // workspace before writing either copy or allowing a language reload.
             if (this.blocks?.isLoading?.()) {
@@ -2826,6 +2826,15 @@ class Activity {
                     }
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "saveSession" });
+                    // Start Tracking only needs one recoverable copy of this session.
+                    if (
+                        options.allowLocalCheckpoint === true &&
+                        standalone &&
+                        localSaved !== false &&
+                        localSaved !== null &&
+                        typeof this.__saveLocally === "function"
+                    )
+                        return;
                     throw e;
                 }
             }

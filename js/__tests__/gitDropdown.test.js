@@ -350,6 +350,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 await gitDropdown._doCreate("standalone", "Standalone", "");
 
                 expect(mockActivity.saveSessionAsync).toHaveBeenCalledTimes(1);
+                expect(mockActivity.saveSessionAsync).toHaveBeenCalledWith({
+                    allowLocalCheckpoint: true
+                });
                 expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledTimes(saved ? 1 : 0);
             }
         );

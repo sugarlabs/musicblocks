@@ -527,7 +527,7 @@ class GitDropdownUI {
             // Standalone projects can checkpoint in IndexedDB when localStorage is full.
             const saveResult =
                 !this.activity.planet && typeof this.activity.saveSessionAsync === "function"
-                    ? await this.activity.saveSessionAsync()
+                    ? await this.activity.saveSessionAsync({ allowLocalCheckpoint: true })
                     : await this.activity.saveLocally();
             if (saveResult === false || saveResult === null) {
                 this._showToast(_("Could not save your project. Please try again."), "error");

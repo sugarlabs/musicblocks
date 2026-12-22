@@ -1483,6 +1483,12 @@ class ProjectManager {
             return extensionIndex === -1 ? file.name : file.name.slice(0, extensionIndex);
         };
 
+        // A later finishedLoading listener can still fail and abort the import.
+        const afterLoadDispatch = (payload, complete) => {
+            if (typeof payload?.afterDispatch === "function") payload.afterDispatch(complete);
+            else return complete();
+        };
+
         const importMusicXML = async result => {
             let token;
             let parsing = true;
@@ -1509,7 +1515,7 @@ class ProjectManager {
                     finish(error);
                 }
             };
-            const onFinished = payload => receive(payload);
+            const onFinished = payload => afterLoadDispatch(payload, () => receive(payload));
             const onFailed = payload =>
                 receive(payload, payload?.error || new Error("loadNewBlocks failed"));
             try {
@@ -1603,11 +1609,13 @@ class ProjectManager {
                 pubsub.off("loadFailed", onFailed);
                 pubsub.off("loadFinalizationFailed", onFailed);
             };
-            const onFinished = async payload => {
+            const onFinished = payload => {
                 if (!belongsToThisLoad(payload)) return;
-                stopWatching();
-                await saveImportedProject();
-                finishLoading();
+                return afterLoadDispatch(payload, async () => {
+                    stopWatching();
+                    await saveImportedProject();
+                    finishLoading();
+                });
             };
             const onFailed = payload => {
                 if (!belongsToThisLoad(payload)) return;
