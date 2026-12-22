@@ -228,6 +228,7 @@ class PitchSlider {
         const MakeToolbar = id => {
             const toolBarDiv = document.createElement("div");
             this.widgetWindow._toolbar.appendChild(toolBarDiv);
+            toolBarDiv.className = "pitchSliderColumn";
             toolBarDiv.style.float = "left";
 
             // Semitone steps count from an octave below the starting pitch, even

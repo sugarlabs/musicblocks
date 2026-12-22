@@ -413,6 +413,17 @@ describe("PitchSlider Widget", () => {
             );
         });
 
+        test("marks each slider column so CSS can fit its frequency label", () => {
+            slider.frequencies = [440, 16744.04];
+            slider.init(activityMock);
+            const columns = slider.widgetWindow._toolbar.appendChild.mock.calls.map(([el]) => el);
+
+            expect(columns.map(column => column.className)).toEqual([
+                "pitchSliderColumn",
+                "pitchSliderColumn"
+            ]);
+        });
+
         test("sets activeSlider to 0 for first slider", () => {
             slider.init(activityMock);
             // Note: id comes from for...in loop so it's a string "0"
