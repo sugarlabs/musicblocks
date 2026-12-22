@@ -1802,4 +1802,30 @@ describe("processABCNotes - fractional tuplets", () => {
         const triplet = [["G4"], 1, 0, [3, 0.5], 1, -1, false, null];
         expect(exportParsed([triplet, triplet, triplet])).toContain("(3:2");
     });
+
+    // abcjs cannot represent notes this short, so these check the written lengths only.
+    const exportRaw = staged => {
+        const logo = { notationNotes: { 0: "" }, notation: { notationStaging: { 0: staged } } };
+        processABCNotes(logo, "0");
+        return logo.notationNotes["0"];
+    };
+
+    it("writes a 256th note at its true length", () => {
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        const body = exportRaw([note256, note256]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/16 G1/16");
+    });
+
+    it("writes triplet 256th notes at their true length", () => {
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const body = exportRaw([triplet256, triplet256, triplet256]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/24 G1/24 G1/24");
+    });
+
+    it("leaves triplet 128th notes as a tuplet", () => {
+        const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
+        expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
+    });
 });
