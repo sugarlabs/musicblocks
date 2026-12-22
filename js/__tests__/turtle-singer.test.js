@@ -3800,6 +3800,16 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         ]);
     });
 
+    test("writes two equal pitches in a Neighbor to MIDI as the three notes they play", () => {
+        expect(
+            playInNeighbor({ pitches: ["C", "C"], octaves: [4, 4], neighbors: ["D4", "D4"] })
+        ).toEqual([
+            [["C4"], [], 16],
+            [["D4"], [], 16],
+            [["C4"], [], 8]
+        ]);
+    });
+
     test.each([
         ["an oscillator, with no neighbor", ["C"], [4], [], ["C4"]],
         ["an interval, with one neighbor for two pitches", ["C", "E"], [4, 4], ["D4"], ["C4", "E4"]]
