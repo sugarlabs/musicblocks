@@ -183,12 +183,20 @@ class PitchSlider {
                     const min = parseFloat(slider.min);
                     const max = parseFloat(slider.max);
                     const currentValue = parseFloat(slider.value);
+                    const stepBase = this.initialFrequencies[sliderToUse] / 2;
 
                     const steps = event.shiftKey ? edo : 1;
 
                     if (event.key === "ArrowUp" || event.key === "ArrowRight") {
                         // Move up by a semitone or an octave if Shift is pressed
-                        slider.value = this._stepFrequency(currentValue, steps, semitone, min, max);
+                        slider.value = this._stepFrequency(
+                            currentValue,
+                            steps,
+                            semitone,
+                            min,
+                            max,
+                            stepBase
+                        );
                     } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
                         // Move down by a semitone or an octave if Shift is pressed
                         slider.value = this._stepFrequency(
@@ -196,7 +204,8 @@ class PitchSlider {
                             -steps,
                             semitone,
                             min,
-                            max
+                            max,
+                            stepBase
                         );
                     }
 
@@ -221,8 +230,11 @@ class PitchSlider {
             this.widgetWindow._toolbar.appendChild(toolBarDiv);
             toolBarDiv.style.float = "left";
 
-            const min = this.frequencies[id] / 2;
-            const max = this.frequencies[id] * 2;
+            // Semitone steps count from an octave below the starting pitch, even
+            // when the slider's own range is cut short by the supported limits.
+            const stepBase = this.initialFrequencies[id] / 2;
+            const min = Math.max(stepBase, PitchSlider.MIN_FREQUENCY);
+            const max = Math.min(this.initialFrequencies[id] * 2, PitchSlider.MAX_FREQUENCY);
             const slider = this.widgetWindow.addRangeSlider(
                 this.frequencies[id],
                 toolBarDiv,
@@ -290,7 +302,7 @@ class PitchSlider {
                 _("Move up"),
                 toolBarDiv
             ).onclick = () => {
-                slider.value = this._stepFrequency(slider.value, 1, semitone, min, max);
+                slider.value = this._stepFrequency(slider.value, 1, semitone, min, max, stepBase);
                 changeFreq();
                 oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
             };
@@ -301,7 +313,7 @@ class PitchSlider {
                 _("Move down"),
                 toolBarDiv
             ).onclick = () => {
-                slider.value = this._stepFrequency(slider.value, -1, semitone, min, max);
+                slider.value = this._stepFrequency(slider.value, -1, semitone, min, max, stepBase);
                 changeFreq();
                 oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
             };
@@ -346,7 +358,7 @@ class PitchSlider {
 
     /**
      * Calculates semitone frequency step with bounds clamping.
-     * Snaps to the nearest exact semitone relative to `min` to prevent octave drift.
+     * Snaps to the nearest exact semitone relative to `base` to prevent octave drift.
      *
      * @private
      * @param {number|string} currentValue
@@ -354,14 +366,15 @@ class PitchSlider {
      * @param {number} semitone - frequency multiplier for one semitone
      * @param {number} min
      * @param {number} max
+     * @param {number} [base=min] - frequency that the semitone steps are counted from
      * @returns {number} Clamped frequency value
      */
-    _stepFrequency(currentValue, steps, semitone, min, max) {
+    _stepFrequency(currentValue, steps, semitone, min, max, base = min) {
         const val = parseFloat(currentValue);
-        // Find nearest integer step from the base frequency (min)
-        const currentStep = Math.round(Math.log(val / min) / Math.log(semitone));
+        // Find nearest integer step from the base frequency
+        const currentStep = Math.round(Math.log(val / base) / Math.log(semitone));
         const newStep = currentStep + steps;
-        const target = min * Math.pow(semitone, newStep);
+        const target = base * Math.pow(semitone, newStep);
         return clampNumber(target, min, max);
     }
 

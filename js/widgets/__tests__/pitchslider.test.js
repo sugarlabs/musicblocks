@@ -502,6 +502,7 @@ describe("PitchSlider Widget", () => {
         let mockSliderObj;
 
         beforeEach(() => {
+            slider.frequencies = [440];
             slider.init(activityMock);
             keyHandler = document.addEventListener.mock.calls.find(
                 call => call[0] === "keydown"
@@ -997,6 +998,7 @@ describe("PitchSlider Widget", () => {
             const rangeSlider = slider.sliders[0];
             rangeSlider.value = "440";
             slider.frequencies[0] = 440;
+            slider.initialFrequencies[0] = 440;
             slider.activeSlider = "0";
 
             // When event is dispatched in browser, oninput runs
@@ -1178,6 +1180,52 @@ describe("PitchSlider Widget", () => {
                 932.32,
                 "pitchSlider"
             );
+        });
+
+        test.each([
+            [27.5, 27.5, 55],
+            [40, 27.5, 80],
+            [440, 220, 880],
+            [10000, 5000, 16744.04],
+            [16744.04, 8372.02, 16744.04]
+        ])("keeps the range of a %d Hz slider within supported limits", (frequency, min, max) => {
+            slider.frequencies = [frequency];
+            slider.init(activityMock);
+
+            expect(slider.widgetWindow.addRangeSlider).toHaveBeenCalledWith(
+                frequency,
+                expect.anything(),
+                min,
+                max,
+                "pitchSlider"
+            );
+        });
+
+        test("Move Up stays in tune when the lower limit is capped", () => {
+            slider.frequencies = [40];
+            slider.init(activityMock);
+            slider.widgetWindow
+                .getButtons()
+                .find(button => button.tip === "Move up")
+                .onclick();
+
+            expect(slider.frequencies[0]).toBeCloseTo(40 * semitone, 5);
+        });
+
+        test("ArrowUp stays in tune when the lower limit is capped", () => {
+            slider.frequencies = [40];
+            slider.init(activityMock);
+            const rangeSlider = slider.sliders[0];
+            rangeSlider.min = "27.5";
+            rangeSlider.max = "80";
+            global.window.widgetWindows.focused = slider.widgetWindow;
+            slider._keyHandler({
+                key: "ArrowUp",
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn()
+            });
+
+            expect(Number(rangeSlider.value)).toBeCloseTo(40 * semitone, 5);
         });
     });
 });
