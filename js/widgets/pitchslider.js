@@ -376,15 +376,31 @@ class PitchSlider {
         }
 
         const beatBar = document.createElement("div");
-        beatBar.className = "wfbtItem pitchSliderBeatBar";
+        beatBar.className = "pitchSliderBeatBar";
+        beatBar.style.clear = "both";
+        beatBar.style.display = "flex";
+        beatBar.style.alignItems = "center";
+        beatBar.style.flexWrap = "wrap";
+        beatBar.style.gap = "8px";
+        beatBar.style.padding = "8px";
+        beatBar.style.width = "100%";
+        beatBar.style.boxSizing = "border-box";
         const beatToggleBtn = document.createElement("button");
         beatToggleBtn.type = "button";
         beatToggleBtn.className = "pitchSliderBeatBtn";
+        beatToggleBtn.style.padding = "6px 10px";
+        beatToggleBtn.style.borderRadius = "4px";
+        beatToggleBtn.style.border = "none";
+        beatToggleBtn.style.cursor = "pointer";
+        beatToggleBtn.style.whiteSpace = "nowrap";
         beatToggleBtn.textContent = _("Reference Tone");
         beatToggleBtn.title = _("Hold a fixed reference tone to hear acoustic beats");
         beatToggleBtn.onclick = () => this._toggleReferenceMode();
         const beatStatusLabel = document.createElement("span");
         beatStatusLabel.className = "pitchSliderBeatLabel";
+        beatStatusLabel.style.color = "#ffffff";
+        beatStatusLabel.style.fontSize = "13px";
+        beatStatusLabel.style.whiteSpace = "nowrap";
         if (typeof beatStatusLabel.setAttribute === "function") {
             beatStatusLabel.setAttribute("aria-live", "polite");
         }
