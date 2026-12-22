@@ -4269,6 +4269,32 @@ describe("Blocks Foundation", () => {
                 expect(built.filter(([known]) => known === "hidden")).toHaveLength(1);
                 expect(built[1]).toEqual([name, [0, ...args, child, end]]);
             });
+
+            // Restoring a commit checks the project before clearing the
+            // workspace, so it must refuse what the loader refuses.
+            it("is refused by the restore check when its connections are cut short", () => {
+                const truncated = [[0, name, 0, 0, [null]]];
+                expect(Blocks.findIncompleteLegacyRecord(truncated)).toEqual({
+                    blockIndex: 0,
+                    blockData: truncated[0],
+                    name
+                });
+
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks([[0, name, 0, 0, [null]]]);
+                expect(mockActivity.errorMsg).toHaveBeenCalled();
+                expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+            });
+
+            it("lets the restore check know the block after it gets a new parent", () => {
+                const project = clampStack(end);
+                project.push([end, "print", 0, 0, [1, end + 1, null]]);
+                project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
+                expect(Blocks.getRepairedParentIndices(project).has(end)).toBe(true);
+            });
         });
 
         // The AI Debugger and Reflection windows open when the clamp's flow
