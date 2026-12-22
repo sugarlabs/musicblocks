@@ -403,11 +403,12 @@ describe("PitchSlider Widget", () => {
             );
         });
 
-        test("displays two help messages", () => {
+        test("shows both hints in one message, so neither replaces the other", () => {
             slider.init(activityMock);
-            expect(activityMock.textMsg).toHaveBeenCalledTimes(2);
+            expect(activityMock.textMsg).toHaveBeenCalledTimes(1);
             expect(activityMock.textMsg).toHaveBeenCalledWith(
-                "Use the up/down buttons or arrow keys to change pitch.",
+                "Use the up/down buttons or arrow keys to change pitch. " +
+                    "Click the Save button to create a note block.",
                 3000
             );
         });
@@ -1163,6 +1164,20 @@ describe("PitchSlider Widget", () => {
         test("parses numeric string inputs correctly", () => {
             const result = slider._stepFrequency("440", 1, semitone, 220, 880);
             expect(result).toBeCloseTo(220 * Math.pow(semitone, 13), 2);
+        });
+
+        test("preserves fractional starting frequencies when initializing the slider", () => {
+            slider.frequencies = [466.16];
+            slider.init(activityMock);
+
+            expect(slider.initialFrequencies).toEqual([466.16]);
+            expect(slider.widgetWindow.addRangeSlider).toHaveBeenCalledWith(
+                466.16,
+                expect.anything(),
+                233.08,
+                932.32,
+                "pitchSlider"
+            );
         });
     });
 });

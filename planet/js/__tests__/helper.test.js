@@ -56,7 +56,8 @@ const {
     toggleExpandable,
     hideOnClickOutside,
     updateCheckboxes,
-    setupBackToTopButton
+    setupBackToTopButton,
+    createCardFragment
 } = require("../helper");
 
 describe("search clear button visibility", () => {
@@ -647,5 +648,42 @@ describe("setupBackToTopButton", () => {
         expect(button.classList.contains("is-visible")).toBe(true);
 
         jest.useRealTimers();
+    });
+
+    describe("createCardFragment", () => {
+        it("escapes untrusted IDs to prevent attribute breakout and DOM XSS", () => {
+            const xssId = 'test-id" onfocus="alert(1)"><img src="x" onerror="alert(1)"><div x="';
+            const frag = createCardFragment(
+                '<div id="card-{ID}"><span id="label-{ID}">ok</span></div>',
+                xssId
+            );
+
+            expect(frag.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(frag.querySelectorAll("[onfocus], [onerror]")).toHaveLength(0);
+            expect(frag.getElementById(`label-${xssId}`).textContent).toBe("ok");
+        });
+
+        it("preserves $ replacement tokens literally in rendered IDs", () => {
+            const dollarId = "proj$&1";
+            const frag = createCardFragment('<div id="card-{ID}"></div>', dollarId);
+
+            expect(frag.getElementById(`card-${dollarId}`)).not.toBeNull();
+        });
+
+        it("uses global escapeHTML when defined", () => {
+            const prevEscape = global.escapeHTML;
+            global.escapeHTML = jest.fn(v => String(v).replace(/"/g, "&quot;"));
+            try {
+                const frag = createCardFragment('<div id="card-{ID}"></div>', 'a"b');
+                expect(global.escapeHTML).toHaveBeenCalledWith('a"b');
+                expect(frag.getElementById('card-a"b')).not.toBeNull();
+            } finally {
+                if (prevEscape === undefined) {
+                    delete global.escapeHTML;
+                } else {
+                    global.escapeHTML = prevEscape;
+                }
+            }
+        });
     });
 });

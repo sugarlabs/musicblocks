@@ -34,7 +34,7 @@ class AlertRenderer {
         const activity = this.activity;
         const container = new createjs.Container();
         activity.stage.addChild(container);
-        container.x = activity.canvas.width / 2;
+        container.x = activity.canvas.width / activity.turtleBlocksScale / 2;
         container.y = y;
         container.visible = false;
 
@@ -55,7 +55,13 @@ class AlertRenderer {
             text.y = 30;
 
             const bounds = container.getBounds();
-            container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            container.cache(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                activity.turtleBlocksScale
+            );
 
             const hitArea = new createjs.Shape();
             hitArea.graphics.beginFill("#FFF").drawRect(0, 0, 1000, 42);
@@ -107,7 +113,7 @@ class AlertRenderer {
         const activity = this.activity;
         const container = new createjs.Container();
         activity.stage.addChild(container);
-        container.x = activity.canvas.width / 2;
+        container.x = activity.canvas.width / activity.turtleBlocksScale / 2;
         container.y = 80;
         activity.errorArtwork[name] = container;
         activity.errorArtwork[name].name = name;
@@ -123,7 +129,13 @@ class AlertRenderer {
             text.y = 10;
 
             const bounds = container.getBounds();
-            container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            container.cache(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                activity.turtleBlocksScale
+            );
 
             const hitArea = new createjs.Shape();
             hitArea.graphics.beginFill("#FFF").drawRect(0, 0, bounds.width, bounds.height);
@@ -230,9 +242,10 @@ class AlertRenderer {
             blk !== undefined &&
             blk !== null &&
             blk in activity.blocks.blockList &&
+            activity.blocks.blockList[blk] &&
             !activity.blocks.blockList[blk].collapsed
         ) {
-            const fromX = activity.canvas.width / 2;
+            const fromX = activity.canvas.width / activity.turtleBlocksScale / 2;
             const fromY = 128;
             const toX = activity.blocks.blockList[blk].container.x + activity.blocksContainer.x;
             const toY = activity.blocks.blockList[blk].container.y + activity.blocksContainer.y;
@@ -341,11 +354,7 @@ class AlertRenderer {
                 );
                 break;
             case NOINPUTERRORMSG:
-                activity.errorArtwork["noinput"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["noinput"],
-                    activity.stage.children.length - 1
-                );
+                // Use only the text banner and block arrow instead of the legacy "???" SVG.
                 break;
         }
         activity.refreshCanvas();

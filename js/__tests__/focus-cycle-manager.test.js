@@ -25,7 +25,12 @@ const pressTab = shiftKey => {
 };
 
 describe("FocusCycleManager module", () => {
+    beforeEach(() => {
+        global._ = jest.fn(s => s);
+    });
+
     afterEach(() => {
+        delete global._;
         const region = document.getElementById("fcm-announcer");
         if (region) {
             region.remove();
@@ -206,6 +211,64 @@ describe("FocusCycleManager module", () => {
 
             expect(manager._currentZone).toBe("controls");
             expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+
+            manager.dispose();
+        });
+
+        test("Tab and Shift+Tab step through all visible canvas controls before leaving controls zone", () => {
+            const topControls = document.createElement("div");
+            topControls.id = "buttoncontainerTOP";
+            const makeBtn = (id, width = 48, visibility = "visible") => {
+                const btn = document.createElement("div");
+                btn.id = id;
+                btn.className = "tooltipped";
+                btn.setAttribute("tabindex", "0");
+                btn.style.visibility = visibility;
+                Object.defineProperty(btn, "offsetWidth", { configurable: true, value: width });
+                topControls.appendChild(btn);
+                return btn;
+            };
+            const collapse = makeBtn("Collapse");
+            makeBtn("Expand", 48, "hidden");
+            const clear = makeBtn("Clear");
+            const grid = makeBtn("Grid");
+            const icon = document.createElement("img");
+            grid.appendChild(icon);
+            document.body.appendChild(topControls);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._currentZone = "palette";
+            manager._keyboardMode = true;
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(collapse);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(clear);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(grid);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+
+            // Reverse Shift+Tab enters at last visible control and steps backward
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(grid);
+
+            expect(manager._zoneOf(icon)).toBe("controls");
+
+            pressTab(true);
+            expect(document.activeElement).toBe(clear);
+            pressTab(true);
+            expect(document.activeElement).toBe(collapse);
+            pressTab(true);
+            expect(manager._currentZone).toBe("palette");
 
             manager.dispose();
         });
@@ -625,6 +688,148 @@ describe("FocusCycleManager module", () => {
                 closeMenus: true,
                 blur: true
             });
+
+            manager.dispose();
+        });
+
+        test("skips disabled, aria-disabled, and tabindex=-1 canvas controls during Tab and Shift+Tab", () => {
+            mountChrome();
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+
+            const makeBtn = id => {
+                const btn = document.createElement("button");
+                btn.id = id;
+                btn.className = "tooltipped";
+                Object.defineProperty(btn, "offsetWidth", { value: 32, configurable: true });
+                bottom.appendChild(btn);
+                return btn;
+            };
+
+            const leadingDisabled = makeBtn("ctrl-leading-disabled");
+            leadingDisabled.disabled = true;
+            const first = makeBtn("ctrl-first");
+            const disabledBtn = makeBtn("ctrl-disabled");
+            disabledBtn.disabled = true;
+            const ariaDisabledBtn = makeBtn("ctrl-aria-disabled");
+            ariaDisabledBtn.setAttribute("aria-disabled", "true");
+            const negTabBtn = makeBtn("ctrl-neg-tab");
+            negTabBtn.setAttribute("tabindex", "-1");
+            const last = makeBtn("ctrl-last");
+            const trailingNegTab = makeBtn("ctrl-trailing-neg-tab");
+            trailingNegTab.setAttribute("tabindex", "-1");
+            document.body.appendChild(bottom);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // workspace -> toolbar
+            pressTab(false); // toolbar -> palette
+            pressTab(false); // palette -> controls (skips leadingDisabled -> first)
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(first);
+
+            pressTab(false); // skips disabled, aria-disabled, tabindex=-1 -> last
+            expect(document.activeElement).toBe(last);
+
+            pressTab(false); // skips trailingNegTab -> leaves controls to workspace
+            expect(manager._currentZone).toBe("workspace");
+            expect(document.activeElement).toBe(document.getElementById("canvasHolder"));
+
+            pressTab(true); // Shift+Tab from workspace -> controls (skips trailingNegTab -> last)
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(last);
+
+            pressTab(true); // Shift+Tab skips disabled controls back -> first
+            expect(document.activeElement).toBe(first);
+
+            pressTab(true); // Shift+Tab skips leadingDisabled -> leaves controls to palette
+            expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+    });
+
+    describe("screen-reader announcements use i18n", () => {
+        let realPointerEvent;
+        let paletteModel;
+
+        beforeAll(() => {
+            realPointerEvent = global.PointerEvent;
+            global.PointerEvent = class PointerEvent extends Event {
+                constructor(type, init = {}) {
+                    super(type, init);
+                }
+            };
+        });
+        afterAll(() => {
+            global.PointerEvent = realPointerEvent;
+        });
+
+        const mountChrome = () => {
+            document.body.insertAdjacentHTML(
+                "beforeend",
+                `<div id="toolbars"><button id="tb1" tabindex="0">A</button></div>
+                 <div id="palette" tabindex="-1">
+                   <div><div></div><div><div></div><div id="paletteListBody"></div></div></div>
+                 </div>
+                 <div id="canvasHolder"></div>
+                 <canvas id="canvas"></canvas>
+                 <div id="buttoncontainerBOTTOM">
+                   <div class="tooltipped" tabindex="0" style="visibility:visible"></div>
+                 </div>`
+            );
+            const ctrl = document.querySelector("#buttoncontainerBOTTOM .tooltipped");
+            Object.defineProperty(ctrl, "offsetWidth", { value: 48, configurable: true });
+            paletteModel = { resetKeyboardNavigation: jest.fn() };
+            globalThis.ActivityContext = {
+                getActivity: () => ({ palettes: paletteModel, blocks: {} })
+            };
+        };
+
+        afterEach(() => {
+            delete globalThis.ActivityContext;
+            paletteModel = undefined;
+        });
+
+        test("_() is called with each zone announcement string", () => {
+            mountChrome();
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // toolbar
+            expect(global._).toHaveBeenCalledWith("Toolbar active");
+
+            pressTab(false); // palette
+            expect(global._).toHaveBeenCalledWith("Palette active");
+
+            pressTab(false); // controls
+            expect(global._).toHaveBeenCalledWith("Canvas controls active");
+
+            pressTab(false); // workspace
+            expect(global._).toHaveBeenCalledWith("Workspace active");
+
+            manager.dispose();
+        });
+
+        test("announcements fall back to English when _ is not loaded", () => {
+            delete global._;
+            mountChrome();
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // toolbar
+            const region = document.getElementById("fcm-announcer");
+            expect(region.textContent).toBe("Toolbar active");
+
+            pressTab(false); // palette
+            expect(region.textContent).toBe("Palette active");
+
+            pressTab(false); // controls
+            expect(region.textContent).toBe("Canvas controls active");
+
+            pressTab(false); // workspace
+            expect(region.textContent).toBe("Workspace active");
 
             manager.dispose();
         });

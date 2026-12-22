@@ -399,7 +399,7 @@ function LegoBricksExport() {
         };
 
         this.activity.textMsg(
-            _("Exporting phrase data: %s").replace(/%s/g, JSON.stringify(phraseData))
+            _("Exporting phrase data: %s").replace(/%s/g, () => JSON.stringify(phraseData))
         );
     };
 

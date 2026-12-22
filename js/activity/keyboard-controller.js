@@ -197,15 +197,16 @@ class KeyboardController {
         const KEYCODE_UP = 38;
         const KEYCODE_DOWN = 40;
         const DEL = 46;
+        const F = 70;
         const V = 86;
         const lilypondModal = document.getElementById("lilypondModal");
         const samplerPrompt = document.getElementById("samplerPrompt");
         const planetIframe = document.getElementById("planet-iframe");
         const pasteEl = activity.paste;
         const wheelDiv = document.getElementById("wheelDiv");
-        const disableKeys =
+        const searchVisible = activity.searchWidget.style.visibility === "visible";
+        const disableWorkspaceKeys =
             lilypondModal.style.display === "block" ||
-            activity.searchWidget.style.visibility === "visible" ||
             activity.helpfulSearchWidget.style.visibility === "visible" ||
             activity.isInputON ||
             samplerPrompt ||
@@ -213,6 +214,7 @@ class KeyboardController {
             pasteEl.style.visibility === "visible" ||
             wheelDiv.style.display === "" ||
             activity.turtles.running();
+        const disableKeys = searchVisible || disableWorkspaceKeys;
         activity.inTempoWidget = this._isWidgetOpen("tempo");
         if (event.keyCode === RETURN) {
             if (activity.isInputON) return;
@@ -277,7 +279,8 @@ class KeyboardController {
                         !activity.beginnerMode &&
                         disableHorizScrollIcon.style.display === "block"
                     ) {
-                        activity.blocksContainer.x += activity.canvas.width / 10;
+                        activity.blocksContainer.x +=
+                            activity.canvas.width / activity.turtleBlocksScale / 10;
                         activity.stageDirty = true;
                     }
                 // fall through
@@ -287,9 +290,27 @@ class KeyboardController {
                         !activity.beginnerMode &&
                         disableHorizScrollIcon.style.display === "block"
                     ) {
-                        activity.blocksContainer.x -= activity.canvas.width / 10;
+                        activity.blocksContainer.x -=
+                            activity.canvas.width / activity.turtleBlocksScale / 10;
                         activity.stageDirty = true;
                     }
+            }
+        } else if (
+            (event.ctrlKey || event.metaKey) &&
+            !event.altKey &&
+            !event.shiftKey &&
+            event.keyCode === F
+        ) {
+            if (!disableWorkspaceKeys && !this._hasOpenWidget()) {
+                event.preventDefault();
+                if (searchVisible) {
+                    activity.searchWidget.focus();
+                } else if (
+                    activity.searchController &&
+                    typeof activity.searchController.showSearchWidget === "function"
+                ) {
+                    activity.searchController.showSearchWidget();
+                }
             }
         } else if (
             (event.ctrlKey &&
@@ -317,9 +338,9 @@ class KeyboardController {
                     activity.pasteBox.createBox(activity.turtleBlocksScale, 200, 200);
                     activity.pasteBox.show();
                     pasteEl.style.left =
-                        (activity.pasteBox.getPos()[0] + 10) * activity.turtleBlocksScale + "px";
+                        (activity.pasteBox.getPos()[0] + 10) * activity.getStageScale() + "px";
                     pasteEl.style.top =
-                        (activity.pasteBox.getPos()[1] + 10) * activity.turtleBlocksScale + "px";
+                        (activity.pasteBox.getPos()[1] + 10) * activity.getStageScale() + "px";
                     pasteEl.focus();
                     pasteEl.style.visibility = "visible";
                     activity.update = true;
@@ -366,17 +387,20 @@ class KeyboardController {
                     case END:
                         activity.textMsg("END " + _("Jumping to the bottom of the page."));
                         activity.blocksContainer.y =
-                            -activity.blocks.bottomMostBlock() + activity.canvas.height / 2;
+                            -activity.blocks.bottomMostBlock() +
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case PAGE_UP:
                         activity.textMsg("PAGE_UP " + _("Scrolling up."));
-                        activity.blocksContainer.y += activity.canvas.height / 2;
+                        activity.blocksContainer.y +=
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case PAGE_DOWN:
                         activity.textMsg("PAGE_DOWN " + _("Scrolling down."));
-                        activity.blocksContainer.y -= activity.canvas.height / 2;
+                        activity.blocksContainer.y -=
+                            activity.canvas.height / activity.turtleBlocksScale / 2;
                         activity.stageDirty = true;
                         break;
                     case DEL:

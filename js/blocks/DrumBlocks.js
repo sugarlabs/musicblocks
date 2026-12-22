@@ -313,7 +313,7 @@ function setupDrumBlocks(activity) {
             ["hihat", "hi hat", true],
             ["darbuka", "darbuka drum", true],
             ["cup", "cup drum", true],
-            ["floortom", "floor tom", true, "floor tom tom"],
+            ["floortom", "floor tom", true],
             ["tom", "tom tom", true],
             ["kick", "kick drum", true],
             ["snare", "snare drum", true]

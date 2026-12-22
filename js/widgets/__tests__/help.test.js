@@ -1779,3 +1779,683 @@ describe("committed block help artwork", () => {
         expect(broken).toEqual([]);
     });
 });
+
+describe("Take a tour element highlighting", () => {
+    let originalHelpContent;
+
+    beforeEach(() => {
+        originalHelpContent = global.HELPCONTENT;
+        global.HELPCONTENT = [
+            ["Welcome to Music Blocks", "Welcome description", "images/welcome.svg"],
+            ["Play", "Play project", "images/play.svg"],
+            ["Save project", "Save project", "images/save.svg"],
+            ["Run slowly", "Run slowly", "images/slow.svg"],
+            ["Change theme", "Switch theme", "images/theme.svg"],
+            ["Grid", "Toggle grid", "images/grid.svg"],
+            ["Home", "Center blocks", "images/home.svg"],
+            ["About", "About MB", "images/about.svg"]
+        ];
+    });
+
+    afterEach(() => {
+        global.HELPCONTENT = originalHelpContent;
+    });
+
+    function setupTourDOM() {
+        const play = document.createElement("a");
+        play.id = "play";
+        const saveBeg = document.createElement("a");
+        saveBeg.id = "saveButton";
+        saveBeg.style.display = "none";
+        const saveAdv = document.createElement("a");
+        saveAdv.id = "saveButtonAdvanced";
+        const toggleAuxBtn = document.createElement("a");
+        toggleAuxBtn.id = "toggleAuxBtn";
+        const auxToolbar = document.createElement("div");
+        auxToolbar.id = "aux-toolbar";
+        auxToolbar.style.display = "none";
+        const runSlowly = document.createElement("a");
+        runSlowly.id = "runSlowlyIcon";
+        const themeSelect = document.createElement("a");
+        themeSelect.id = "themeSelectIcon";
+        auxToolbar.append(runSlowly, themeSelect);
+        toggleAuxBtn.onclick = () => {
+            auxToolbar.style.display = auxToolbar.style.display === "block" ? "none" : "block";
+        };
+        document.body.append(play, saveBeg, saveAdv, toggleAuxBtn, auxToolbar);
+        return { play, saveBeg, saveAdv, toggleAuxBtn, auxToolbar, runSlowly, themeSelect };
+    }
+
+    test("highlights main toolbar control and clears on non-target slide and close", () => {
+        const { play } = setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1); // Play
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(7); // About
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+
+        help._showPage(1);
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+        mockWidgetWindow.onclose();
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+    });
+
+    test("picks the visible save button and resolves turtle/canvas controls", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        const gridBtn = document.createElement("div");
+        const homeBtn = document.createElement("div");
+        document.body.append(gridBtn, homeBtn);
+
+        const activity = createMockActivity();
+        activity.turtles = { gridButton: gridBtn };
+        activity.homeButtonContainer = homeBtn;
+
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(2); // Save project
+        expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(5); // Grid
+        expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(gridBtn.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(6); // Home
+        expect(gridBtn.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(homeBtn.classList.contains("help-tour-highlighted")).toBe(true);
+    });
+
+    test("auto-expands collapsed aux-toolbar for aux slides and restores it on close", () => {
+        const { toggleAuxBtn, auxToolbar, runSlowly, themeSelect } = setupTourDOM();
+        const originalOnClick = toggleAuxBtn.onclick;
+        toggleAuxBtn.onclick = () => {
+            originalOnClick();
+            toggleAuxBtn.classList.add("toolbar-btn-focused");
+        };
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        const rightArrow = document.getElementById("right-arrow");
+        rightArrow.focus();
+
+        help._showPage(3); // Run slowly (inside aux-toolbar)
+        expect(auxToolbar.style.display).toBe("block");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+        expect(toggleAuxBtn.classList.contains("toolbar-btn-focused")).toBe(false);
+        expect(document.activeElement).toBe(rightArrow);
+
+        help._showPage(4); // Change theme (adjacent aux-toolbar slide)
+        expect(auxToolbar.style.display).toBe("block");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(themeSelect.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(1); // Play (outside aux-toolbar)
+        expect(auxToolbar.style.display).toBe("none");
+        expect(themeSelect.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(toggleAuxBtn.classList.contains("toolbar-btn-focused")).toBe(false);
+
+        help._showPage(3);
+        expect(auxToolbar.style.display).toBe("block");
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("none");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+    });
+
+    test("preserves aux-toolbar if user opened it before starting the tour", () => {
+        const { auxToolbar, runSlowly } = setupTourDOM();
+        auxToolbar.style.display = "block";
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(3);
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("block");
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+    });
+
+    test("clears tour highlight when transitioning to block list", () => {
+        const { play } = setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1);
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._prepareBlockList();
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+    });
+
+    test("handles missing Save candidates and missing toggleAuxBtn safely", () => {
+        const { play, saveBeg, saveAdv, toggleAuxBtn, auxToolbar } = setupTourDOM();
+        saveBeg.remove();
+        saveAdv.remove();
+        toggleAuxBtn.remove();
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1); // Play highlighted
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(2); // Save missing -> previous highlight cleared
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+
+        help._showPage(3); // Aux slide with no toggleAuxBtn -> auxToolbar stays hidden
+        expect(auxToolbar.style.display).toBe("none");
+    });
+
+    test("relinquishes aux-toolbar ownership on manual toggle or open pitch preview", () => {
+        const { toggleAuxBtn, auxToolbar } = setupTourDOM();
+        const chooseKeyDiv = document.createElement("div");
+        chooseKeyDiv.id = "chooseKeyDiv";
+        chooseKeyDiv.style.display = "none";
+        document.body.appendChild(chooseKeyDiv);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        // Manual close and reopen transfers ownership back to user
+        help._showPage(3); // opens auxToolbar
+        expect(auxToolbar.style.display).toBe("block");
+        toggleAuxBtn.click(); // user closes
+        toggleAuxBtn.click(); // user reopens
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("block");
+
+        // Re-test Set Pitch Preview open: closing Help keeps auxToolbar and panel intact
+        auxToolbar.style.display = "none";
+        const help2 = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        help2._showPage(3);
+        expect(auxToolbar.style.display).toBe("block");
+        chooseKeyDiv.style.display = "block";
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("block");
+    });
+
+    test("disambiguates Save from Record when translations collide", () => {
+        const originalTranslate = global._;
+        global._ = str => (str === "Record" || str === "Save" ? "Enregistrer" : str);
+        try {
+            const { saveAdv } = setupTourDOM();
+            const recordBtn = document.createElement("a");
+            recordBtn.id = "record";
+            document.body.appendChild(recordBtn);
+
+            global.HELPCONTENT = [
+                ["Welcome to Music Blocks", "Welcome", "images/welcome.svg"],
+                ["Enregistrer", "Record your project as video.", "images/rec.svg"],
+                ["Enregistrer", "Save project: Save your project to a file.", "images/save.svg"]
+            ];
+
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(1);
+            expect(recordBtn.classList.contains("help-tour-highlighted")).toBe(true);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+
+            help._showPage(2);
+            expect(recordBtn.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
+        } finally {
+            global._ = originalTranslate;
+        }
+    });
+
+    test("clears previous owner highlight and aux state when shared help window is reused", () => {
+        const { auxToolbar, runSlowly } = setupTourDOM();
+        const activity = createMockActivity();
+
+        const firstHelp = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        firstHelp._showPage(3); // Run slowly -> highlights #runSlowlyIcon and opens auxToolbar
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+        expect(auxToolbar.style.display).toBe("block");
+
+        // Reusing the shared "help" window via a new HelpWidget should release firstHelp's highlight,
+        // aux state, and document keydown listener
+        HelpWidget.showCard(activity, { title: "Card", description: "Details", singlePage: true });
+        jest.runAllTimers();
+
+        expect(firstHelp.isOpen).toBe(false);
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("none");
+
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        expect(document.querySelector(".help-tour-highlighted")).toBeNull();
+        expect(auxToolbar.style.display).toBe("none");
+
+        mockWidgetWindow.onclose();
+        expect(document.querySelector(".help-tour-highlighted")).toBeNull();
+        expect(auxToolbar.style.display).toBe("none");
+    });
+});
+
+describe("tour card and arrow stylesheet layout (#5083)", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const cssPath = path.join(__dirname, "..", "..", "..", "css", "activities.css");
+    const rawCss = fs.readFileSync(cssPath, "utf8");
+    const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, "");
+
+    const getMatches = (pattern, source = css) => [...source.matchAll(pattern)];
+
+    const getMediaBlocks = (mediaHeaderPattern, source = css) => {
+        const blocks = [];
+        let match;
+        const re = new RegExp(mediaHeaderPattern.source, "g");
+        while ((match = re.exec(source)) !== null) {
+            const openIdx = source.indexOf("{", match.index);
+            if (openIdx === -1) break;
+            let depth = 1;
+            let i = openIdx + 1;
+            while (i < source.length && depth > 0) {
+                if (source[i] === "{") depth++;
+                else if (source[i] === "}") depth--;
+                i++;
+            }
+            blocks.push(source.slice(openIdx + 1, i - 1));
+            re.lastIndex = i;
+        }
+        return blocks;
+    };
+
+    const stripMediaBlocks = (source = css) => {
+        let out = "";
+        let cursor = 0;
+        let match;
+        const re = /@media\b[^{]*\{/g;
+        while ((match = re.exec(source)) !== null) {
+            out += source.slice(cursor, match.index);
+            const openIdx = source.indexOf("{", match.index);
+            let depth = 1;
+            let i = openIdx + 1;
+            while (i < source.length && depth > 0) {
+                if (source[i] === "{") depth++;
+                else if (source[i] === "}") depth--;
+                i++;
+            }
+            cursor = i;
+            re.lastIndex = i;
+        }
+        return out + source.slice(cursor);
+    };
+
+    const getCssProperty = (declBlock, propName) => {
+        let value = null;
+        for (const rawDecl of declBlock.split(";")) {
+            const trimmed = rawDecl.trim();
+            if (!trimmed) continue;
+            const colonIdx = trimmed.indexOf(":");
+            if (colonIdx === -1) continue;
+            const name = trimmed.slice(0, colonIdx).trim().toLowerCase();
+            if (name === propName) {
+                value = trimmed
+                    .slice(colonIdx + 1)
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return value;
+    };
+
+    const getArrowOffset = (source, arrowId, prop) => {
+        const decls = getMatches(
+            new RegExp(`(?:^|[}\\s])#${arrowId}\\s*\\{([^}]*)\\}`, "gm"),
+            source
+        ).map(m => m[1]);
+        let value = null;
+        for (const decl of decls) {
+            const propValue = getCssProperty(decl, prop);
+            if (propValue !== null) {
+                value = propValue;
+            }
+        }
+        return value;
+    };
+
+    const getSelectorDecls = (selectorPattern, source) =>
+        getMatches(selectorPattern, source)
+            .map(m => m[1])
+            .join(";\n");
+
+    const baseCss = stripMediaBlocks(css);
+    const media600Css = getMediaBlocks(/@media[^{]*max-width\s*:\s*600px[^{]*\{/).join("\n");
+    const media320Css = getMediaBlocks(/@media[^{]*max-width\s*:\s*320px[^{]*\{/).join("\n");
+
+    test("keeps #left-arrow and #right-arrow horizontally symmetric across desktop and mobile", () => {
+        // Check each breakpoint separately so an asymmetric desktop or 600px rule cannot hide behind 320px
+        const scopes = [
+            { name: "base", source: baseCss },
+            { name: "max-width: 600px", source: media600Css },
+            { name: "max-width: 320px", source: media320Css }
+        ];
+        for (const scope of scopes) {
+            const leftOffset = getArrowOffset(scope.source, "left-arrow", "left");
+            const rightOffset = getArrowOffset(scope.source, "right-arrow", "right");
+            expect({ scope: scope.name, leftOffset }).not.toEqual({
+                scope: scope.name,
+                leftOffset: null
+            });
+            expect({ scope: scope.name, rightOffset }).not.toEqual({
+                scope: scope.name,
+                rightOffset: null
+            });
+            expect({ scope: scope.name, offset: leftOffset }).toEqual({
+                scope: scope.name,
+                offset: rightOffset
+            });
+        }
+
+        // Any other @media blocks defining either offset must stay symmetric as well
+        for (const block of getMediaBlocks(/@media\b[^{]*\{/)) {
+            const leftOffset = getArrowOffset(block, "left-arrow", "left");
+            const rightOffset = getArrowOffset(block, "right-arrow", "right");
+            if (leftOffset !== null || rightOffset !== null) {
+                expect(leftOffset).toBe(rightOffset);
+            }
+        }
+
+        // No asymmetric right: 25px override colliding with card borders on narrow tablets
+        const allRightDecls = getMatches(/(?:^|[}\s])#right-arrow\s*\{([^}]*)\}/gm).map(m => m[1]);
+        expect(allRightDecls.length).toBeGreaterThan(0);
+        for (const decl of allRightDecls) {
+            expect(decl).not.toMatch(/\bright\s*:\s*25px/);
+        }
+    });
+
+    test("does not leave dead @media (max-width: 390px) rule that un-centers navigation arrows", () => {
+        const media390Blocks = getMediaBlocks(/@media[^{]*max-width\s*:\s*390px[^{]*\{/);
+        for (const block of media390Blocks) {
+            expect(block).not.toMatch(/#(?:left|right)-arrow\b/);
+        }
+    });
+
+    test("stabilizes #helpScrollWrapper scrollbar gutters on both edges so cards stay centered", () => {
+        const scrollWrapperRules = getMatches(/#helpScrollWrapper\s*\{([^}]*)\}/g, baseCss).map(
+            m => m[1]
+        );
+        expect(scrollWrapperRules.length).toBeGreaterThan(0);
+        expect(
+            scrollWrapperRules.some(r => /scrollbar-gutter\s*:\s*stable\s+both-edges/.test(r))
+        ).toBe(true);
+    });
+
+    test("removes broken mobile #helpDiv override and preserves vertical #helpBodyDiv padding", () => {
+        // #helpDiv was replaced by .help-widget-frame / .help-widget-panel and padding: 0 10px
+        // stripped top/bottom card padding on <=600px viewports.
+        const media600Blocks = getMediaBlocks(/@media[^{]*max-width\s*:\s*600px[^{]*\{/);
+        expect(media600Blocks.length).toBeGreaterThan(0);
+
+        let mobileHelpBodyDecl = null;
+        for (const block of media600Blocks) {
+            expect(block).not.toMatch(/#helpDiv\b/);
+            const match = block.match(/#helpBodyDiv\s*\{([^}]*)\}/);
+            if (match) {
+                mobileHelpBodyDecl = match[1];
+            }
+        }
+
+        expect(css).not.toMatch(/#helpBodyDiv\s*\{[^}]*\bpadding\s*:\s*0\s+10px\b/);
+        expect(mobileHelpBodyDecl).not.toBeNull();
+        expect(mobileHelpBodyDecl).toMatch(/\bpadding\s*:\s*1\.\d+rem\s+1\.\d+rem/);
+    });
+
+    test("fills fullscreen mobile modal height without clipping tall tour cards", () => {
+        const baseHelpBodyDecls = getSelectorDecls(
+            /(?:^|[}\s])#helpBodyDiv\s*\{([^}]*)\}/gm,
+            baseCss
+        );
+        expect(getCssProperty(baseHelpBodyDecls, "flex-shrink")).toBe("0");
+
+        // 600px breakpoint must enforce definite frame bounds, remove 70vh cap with viewport fallback, and center #helpBodyDiv
+        const frame600Decls = getSelectorDecls(
+            /(?:^|[}\s])#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/gm,
+            media600Css
+        );
+        expect(getCssProperty(frame600Decls, "min-width")).toMatch(/^0\s*!important$/);
+        expect(getCssProperty(frame600Decls, "min-height")).toMatch(/^0\s*!important$/);
+        expect(getCssProperty(frame600Decls, "max-width")).toMatch(/^100vw\s*!important$/);
+
+        const playOnlyTopDecls = getSelectorDecls(
+            /body\.play-only\s+#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/g,
+            media600Css
+        );
+        expect(getCssProperty(playOnlyTopDecls, "top")).toMatch(
+            /^max\(0px,\s*calc\(var\(--help-toolbar-bottom,\s*64px\)\s*-\s*64px\)\)\s*!important$/
+        );
+
+        const playOnlyFallbackMatch = media600Css.match(
+            /body\.play-only\s+#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame:where\(([\s\S]*?)\)\s*\{([^}]*)\}/
+        );
+        expect(playOnlyFallbackMatch).not.toBeNull();
+        expect(playOnlyFallbackMatch[1]).toMatch(/\.wfWinBody\[style\*="display:\s*none"\]/);
+        expect(getCssProperty(playOnlyFallbackMatch[2], "height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
+        expect(getCssProperty(playOnlyFallbackMatch[2], "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
+
+        const frameFallbackMatch = media600Css.match(
+            /\.windowFrame\.help-widget-frame:where\(([\s\S]*?)\)\s*\{([^}]*)\}/
+        );
+        expect(frameFallbackMatch).not.toBeNull();
+        expect(frameFallbackMatch[1]).toMatch(/\.wfWinBody\[style\*="display:\s*none"\]/);
+        expect(getCssProperty(frameFallbackMatch[2], "width")).toMatch(/^100vw\s*!important$/);
+        expect(getCssProperty(frameFallbackMatch[2], "height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
+        expect(getCssProperty(frameFallbackMatch[2], "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
+
+        const body600Decls = getSelectorDecls(
+            /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*>\s*\.wfWinBody\s*\{([^}]*)\}/g,
+            media600Css
+        );
+        expect(getCssProperty(body600Decls, "height")).toMatch(/^calc\(100%\s*-\s*56px\)$/);
+        expect(getCssProperty(body600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)$/
+        );
+        expect(getCssProperty(body600Decls, "min-height")).toBe("0");
+
+        const widget600Decls = getSelectorDecls(
+            /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
+            media600Css
+        );
+        expect(getCssProperty(widget600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)\s*!important$/
+        );
+        expect(getCssProperty(widget600Decls, "display")).toBe("flex");
+        expect(getCssProperty(widget600Decls, "flex-direction")).toBe("column");
+        expect(getCssProperty(widget600Decls, "min-height")).toBe("0");
+
+        const scroll600Decls = getSelectorDecls(
+            /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
+            media600Css
+        );
+        expect(getCssProperty(scroll600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)$/
+        );
+        expect(getCssProperty(scroll600Decls, "flex")).toMatch(/^1\s+1\s+auto$/);
+        expect(getCssProperty(scroll600Decls, "min-height")).toBe("0");
+
+        const helpBody600Decls = getSelectorDecls(
+            /(?:^|[}\s])#helpBodyDiv\s*\{([^}]*)\}/gm,
+            media600Css
+        );
+        expect(getCssProperty(helpBody600Decls, "margin")).toBe("auto");
+
+        // 320px breakpoint has a 48px title bar, so body/widget/scroll heights update in that scope
+        const body320Decls = getSelectorDecls(
+            /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*>\s*\.wfWinBody\s*\{([^}]*)\}/g,
+            media320Css
+        );
+        expect(getCssProperty(body320Decls, "height")).toMatch(/^calc\(100%\s*-\s*48px\)$/);
+        expect(getCssProperty(body320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)$/
+        );
+
+        const widget320Decls = getSelectorDecls(
+            /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
+            media320Css
+        );
+        expect(getCssProperty(widget320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)\s*!important$/
+        );
+
+        const scroll320Decls = getSelectorDecls(
+            /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
+            media320Css
+        );
+        expect(getCssProperty(scroll320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)$/
+        );
+    });
+});
+
+describe("mobile help frame toolbar bounds synchronization (#5083)", () => {
+    let originalInnerWidth;
+
+    beforeEach(() => {
+        originalInnerWidth = window.innerWidth;
+    });
+
+    afterEach(() => {
+        window.innerWidth = originalInnerWidth;
+    });
+
+    test("aligns frame top and --help-toolbar-bottom with _getToolbarBottom on mobile", () => {
+        window.innerWidth = 375;
+        let toolbarBottom = 64;
+        window.widgetWindows._getToolbarBottom = jest.fn(() => toolbarBottom);
+
+        const activity = createMockActivity();
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+        expect(frame.style.top).toBe("64px");
+
+        // Simulates delayed sendToCenter() overwriting inline top from desktop cache or fallback
+        mockWidgetWindow.sendToCenter.mockImplementation(() => {
+            frame.style.top = "140px";
+        });
+        jest.runAllTimers();
+        expect(frame.style.top).toBe("64px");
+
+        // Opening the auxiliary toolbar changes toolbar bottom and triggers widgetWindow.onresize
+        toolbarBottom = 112;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("112px");
+        expect(frame.style.top).toBe("112px");
+
+        // Resizing above 600px clears the mobile custom property and restores desktop minWidth/centering once
+        frame.style.minWidth = "0px";
+        mockWidgetWindow.sendToCenter.mockClear();
+        window.innerWidth = 1024;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("");
+        expect(frame.style.minWidth).toBe("470px");
+        expect(mockWidgetWindow.sendToCenter).toHaveBeenCalledTimes(1);
+
+        // Subsequent desktop-to-desktop resizes do not forcibly re-center user-positioned dialogs
+        mockWidgetWindow.sendToCenter.mockClear();
+        window.innerWidth = 1280;
+        mockWidgetWindow.onresize();
+        expect(mockWidgetWindow.sendToCenter).not.toHaveBeenCalled();
+    });
+
+    test("centers with viewport bounds via setPosition when returning from mobile to desktop with measured layout", () => {
+        const originalInnerHeight = window.innerHeight;
+        window.innerWidth = 375;
+        window.innerHeight = 667;
+
+        const activity = createMockActivity();
+        new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+        frame.style.minWidth = "0px";
+        frame.getBoundingClientRect = jest.fn(() => ({ width: 470, height: 500 }));
+        mockWidgetWindow.setPosition = jest.fn();
+
+        window.innerWidth = 1280;
+        window.innerHeight = 800;
+        mockWidgetWindow.onresize();
+
+        expect(frame.style.minWidth).toBe("470px");
+        expect(mockWidgetWindow.setPosition).toHaveBeenCalledWith(405, 182);
+        expect(mockWidgetWindow.sendToCenter).not.toHaveBeenCalled();
+
+        window.innerHeight = originalInnerHeight;
+    });
+
+    test("falls back to 64px when _getToolbarBottom is missing or invalid and guards closed/missing frames", () => {
+        window.innerWidth = 390;
+        const activity = createMockActivity();
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+        expect(frame.style.top).toBe("64px");
+
+        window.widgetWindows._getToolbarBottom = () => -10;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+
+        // Closing detaches onresize and stops subsequent sync mutations
+        mockWidgetWindow.onclose();
+        expect(mockWidgetWindow.onresize).toBeNull();
+        frame.style.top = "200px";
+        hw._syncMobileFrameBounds();
+        expect(frame.style.top).toBe("200px");
+
+        hw.isOpen = true;
+        mockWidgetWindow.getWidgetFrame.mockReturnValueOnce(null);
+        expect(() => hw._syncMobileFrameBounds()).not.toThrow();
+    });
+
+    test("reattaches mobile resize sync when opening block help and returning to tour", () => {
+        window.innerWidth = 360;
+        window.widgetWindows._getToolbarBottom = jest.fn(() => 96);
+
+        const block = {
+            name: "pitch",
+            staticLabels: ["pitch"],
+            helpString: ["Pitch help"],
+            beginnerModeBlock: true,
+            palette: { name: "pitch", palettes: { showPalette: jest.fn() } }
+        };
+        const activity = createMockActivity({ protoBlockDict: { pitch: block } });
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        hw.appendedBlockList = ["pitch"];
+        hw.index = 0;
+        mockWidgetWindow.onresize = null;
+        hw._blockHelp(block);
+
+        expect(typeof mockWidgetWindow.onresize).toBe("function");
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("96px");
+        expect(frame.style.top).toBe("96px");
+
+        mockWidgetWindow.onresize = null;
+        document.getElementById("left-arrow").onclick();
+        expect(typeof mockWidgetWindow.onresize).toBe("function");
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("96px");
+    });
+});

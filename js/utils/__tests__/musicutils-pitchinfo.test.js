@@ -53,7 +53,9 @@ describe("musicutils-pitchinfo", () => {
 
     it("still resolves pitch info for a turtle/type/note (4-arg legacy form)", () => {
         expect(pitchinfo.getPitchInfo({}, "alphabet", "C4", singerTur())).toBe("C");
-        expect(pitchinfo.getPitchInfo({}, "pitch number", "C4", singerTur())).toBe(60);
+        // Pitch number counts from the offset, which is C4 (39) by default.
+        const tur = { singer: { ...singerTur().singer, pitchNumberOffset: 39 } };
+        expect(pitchinfo.getPitchInfo({}, "pitch number", "C4", tur)).toBe(0);
     });
 
     describe("notes that cross the B/C boundary (#9765)", () => {
@@ -127,6 +129,40 @@ describe("musicutils-pitchinfo", () => {
     it("resolves scale degree without 'undefined' suffix when accidental is omitted", () => {
         const turFb = { singer: { keySignature: "F♭ major", movable: false } };
         expect(pitchinfo.getPitchInfo({}, "scale degree", "B♯4", turFb)).toBe("4");
+    });
+
+    describe("notes the scale spells with another letter", () => {
+        const info = (type, note, keySignature, movable = false) =>
+            pitchinfo.getPitchInfo({}, type, note, { singer: { keySignature, movable } });
+
+        it.each([
+            ["F4", "C♯ major pentatonic", 2, "mi", "3♮"],
+            ["E♯4", "C♯ major pentatonic", 2, "mi", "3♮"],
+            ["E4", "D♭ minor pentatonic", 1, "re", "3♮"],
+            ["B4", "D♭ minor pentatonic", 4, "sol", "7♮"],
+            ["C4", "C♯ major", 6, "ti", "7♮"]
+        ])("%s in %s is nth degree %i", (note, key, nth, syllable, degree) => {
+            expect(info("nth degree", note, key)).toBe(nth);
+            expect(info("solfege syllable", note, key, true)).toBe(syllable);
+            expect(info("scale degree", note, key)).toBe(degree);
+            expect(info("scalar class", note, key)).toBe(degree[0]);
+        });
+
+        it("keeps the name and staff position the note was given", () => {
+            expect(info("alphabet", "F4", "C♯ major pentatonic")).toBe("F");
+            expect(info("staff y", "F4", "C♯ major pentatonic")).toBe(
+                info("staff y", "F4", "C major")
+            );
+        });
+
+        it("still says a note outside the scale has no nth degree", () => {
+            expect(info("nth degree", "E4", "C♯ major pentatonic")).toBe(-1);
+        });
+
+        it("finds the tonic of C♭ chromatic as B and keeps degrees in modes over seven notes", () => {
+            expect(info("nth degree", "B4", "C♭ chromatic")).toBe(0);
+            expect(info("scale degree", "F♭4", "C♯ chromatic")).toBe("3♭");
+        });
     });
 
     it("is still reachable through musicutils.js for callers that require it", () => {
@@ -217,6 +253,114 @@ describe("musicutils-pitchinfo", () => {
             expect(
                 sandbox.window.MusicUtilsPitchInfo.getStepSizeUp("C major", "C", 0, "equal")
             ).toBe(2);
+        });
+    });
+
+    describe("the Pitch Converter's pitch number and pitch class match Pitch Number", () => {
+        const converter = (temperament, type, note, startingPitch = "C4", key = "C major") =>
+            pitchinfo.getPitchInfo(
+                { logo: { synth: { inTemperament: temperament, startingPitch } } },
+                type,
+                note,
+                { singer: { ...singerTur().singer, keySignature: key, pitchNumberOffset: 39 } }
+            );
+
+        it("gives C4 the pitch number 0 and A4 the pitch number 9 in 12 EDO", () => {
+            expect(converter("equal", "pitch number", "C4")).toBe(0);
+            expect(converter("equal", "pitch number", "A4")).toBe(9);
+            expect(converter("equal", "pitch number", "A3")).toBe(-3);
+        });
+
+        it.each(["equal", "equal19", "equal31", "just intonation", "Pythagorean"])(
+            "reads back the number Pitch Number played in %s",
+            temperament => {
+                for (let n = -12; n <= 40; n++) {
+                    const [name, octave] = musicutils.numberToPitch(n + 39, temperament, "C4", 39);
+                    expect([n, converter(temperament, "pitch number", name + octave)]).toEqual([
+                        n,
+                        n
+                    ]);
+                }
+            }
+        );
+
+        it.each([
+            ["just intonation", "D4", "F major"], // A♯ is shown as B♭ in this key
+            ["just intonation", "C♯3", "C major"],
+            ["Pythagorean", "C♯3", "C major"],
+            ["1/4 comma meantone", "B♭3", "F major"]
+        ])("reads back the number played in %s from %s in %s", (temperament, start, key) => {
+            for (let n = -12; n <= 24; n++) {
+                const [name, octave] = musicutils.numberToPitch(n + 39, temperament, start, 39);
+                const number = converter(temperament, "pitch number", name + octave, start, key);
+                expect([n, number]).toEqual([n, n]);
+            }
+        });
+
+        it("names a doubled step in fixed solfege in 31 EDO", () => {
+            expect(converter("equal31", "solfege syllable", "C𝄪4")).toBe("do♯♯");
+            expect(converter("equal31", "solfege class", "C𝄪4")).toBe("do");
+            expect(converter("equal31", "solfege syllable", "D𝄫4")).toBe("re♭♭");
+            expect(converter("equal31", "solfege class", "D𝄫4")).toBe("re");
+        });
+
+        it("counts the pitch class in steps of the temperament", () => {
+            // 19 EDO: C D E F G A B sit at steps 0 3 6 8 11 14 17.
+            const classes = ["C4", "D4", "E4", "F4", "G4", "A4", "B4"].map(note =>
+                converter("equal19", "pitch class", note)
+            );
+            expect(classes).toEqual([0, 3, 6, 8, 11, 14, 17]);
+            expect(converter("equal", "pitch class", "E4")).toBe(4);
+            expect(converter("equal", "pitch class", "A0")).toBe(9);
+        });
+
+        it("keeps a double sharp its own step in 31 EDO", () => {
+            expect(converter("equal31", "pitch class", "C♯♯4")).toBe(2);
+            expect(converter("equal31", "pitch class", "D♭♭4")).toBe(3);
+            expect(
+                converter("equal31", "pitch number", "C𝄪4") -
+                    converter("equal31", "pitch number", "C4")
+            ).toBe(2);
+        });
+
+        it.each([
+            ["equal19", "C𝄪4", 2],
+            ["equal19", "D𝄫4", 1],
+            ["equal19", "B𝄪4", 0],
+            ["equal19", "C𝄫4", 17],
+            ["1/4 comma meantone", "C𝄪4", 2]
+        ])(
+            "takes a double accidental as two steps where it has no name: %s %s",
+            (t, note, step) => {
+                expect(converter(t, "pitch class", note)).toBe(step);
+            }
+        );
+
+        it("moves the octave with a double accidental that crosses C in 19 EDO", () => {
+            const c4 = converter("equal19", "pitch number", "C4");
+            expect(converter("equal19", "pitch number", "B𝄪4") - c4).toBe(19);
+            expect(converter("equal19", "pitch number", "C𝄫4") - c4).toBe(-2);
+        });
+
+        it.each(["H4", "Cat4"])("has no pitch number for %s, which isn't a note", text => {
+            expect(converter("equal", "pitch number", text)).toBe(INVALIDPITCH);
+        });
+
+        it.each([
+            ["B♭4", "A♯4"],
+            ["C♭4", "B3"],
+            ["B♯3", "C4"],
+            ["F♭4", "E4"]
+        ])("gives %s the number of %s, which sounds the same in just intonation", (a, b) => {
+            const number = note => converter("just intonation", "pitch number", note, "G4");
+            expect(number(a)).toBe(number(b));
+        });
+
+        it("counts along the note table of quarter-comma meantone", () => {
+            // C C♯ D♭ D D♯ E♭ E ...: E is the sixth note above C, an octave up is 21 more.
+            expect(converter("1/4 comma meantone", "pitch number", "E4")).toBe(6);
+            expect(converter("1/4 comma meantone", "pitch number", "E5")).toBe(27);
+            expect(converter("1/4 comma meantone", "pitch class", "E5")).toBe(6);
         });
     });
 });

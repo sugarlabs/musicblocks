@@ -114,3 +114,80 @@ describe("Activity workspace scrolling", () => {
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
 });
+
+describe("Activity lazyLoad helper", () => {
+    afterEach(() => {
+        delete global.window.requirejs;
+    });
+
+    test("resolves immediately outside AMD and handles RequireJS success and failure recovery", async () => {
+        const nonAmdSandbox = loadActivitySandbox();
+        await expect(
+            nonAmdSandbox.lazyLoad(["js/widgets/CallGraphWidget.js"])
+        ).resolves.toBeUndefined();
+
+        const requireMock = jest.fn((_deps, onLoad) => {
+            onLoad();
+        });
+        requireMock.undef = jest.fn();
+        const amdDefine = () => {};
+        amdDefine.amd = true;
+
+        const sandbox = loadActivitySandbox({
+            overrides: {
+                define: amdDefine,
+                require: requireMock
+            }
+        });
+        sandbox.window.requirejs = requireMock;
+
+        // First failure rejects and undefines modules listed on err.requireModules
+        requireMock.mockImplementationOnce((_deps, _onLoad, onError) => {
+            const err = new Error("network timeout");
+            err.requireModules = ["js/widgets/CallGraphWidget.js"];
+            onError(err);
+        });
+        await expect(sandbox.lazyLoad(["js/widgets/CallGraphWidget.js"])).rejects.toThrow(
+            "network timeout"
+        );
+        expect(requireMock.undef).toHaveBeenCalledWith("js/widgets/CallGraphWidget.js");
+
+        // Second failure without requireModules falls back to requested module list
+        requireMock.mockImplementationOnce((_deps, _onLoad, onError) => {
+            onError(new Error("generic failure"));
+        });
+        await expect(sandbox.lazyLoad("js/widgets/CallGraphAnalyzer.js")).rejects.toThrow(
+            "generic failure"
+        );
+        expect(requireMock.undef).toHaveBeenCalledWith("js/widgets/CallGraphAnalyzer.js");
+
+        // Subsequent retry succeeds cleanly
+        await expect(sandbox.lazyLoad(["js/widgets/CallGraphWidget.js"])).resolves.toBeUndefined();
+        expect(requireMock).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("Activity storage initialization", () => {
+    test("initializes storage to localStorage when available", () => {
+        const mockStorage = { item: "testValue" };
+        const sandbox = loadActivitySandbox({
+            overrides: {
+                localStorage: mockStorage
+            }
+        });
+
+        expect(sandbox.activity.storage).toBe(mockStorage);
+    });
+
+    test("falls back to in-memory storage when localStorage access throws", () => {
+        const sandbox = loadActivitySandbox({
+            overrides: {
+                DOMException
+            },
+            prependCode:
+                'Object.defineProperty(this, "localStorage", { get() { throw new DOMException("Access is denied", "SecurityError"); } });'
+        });
+
+        expect(sandbox.activity.storage).toEqual({});
+    });
+});

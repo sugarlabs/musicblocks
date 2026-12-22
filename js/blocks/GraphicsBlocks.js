@@ -1246,8 +1246,13 @@ function setupGraphicsBlocks(activity) {
 
             const arg0 = args[0] === null ? "on" : args[0];
             const tur = activity.turtles.ithTurtle(turtle);
-            const listenerName = "_wrap_" + turtle;
+            if (!Array.isArray(tur.painter._wrapStack)) {
+                tur.painter._wrapStack = [];
+            }
+            tur.painter._wrapStack.push(tur.painter.wrap);
             tur.painter.wrap = arg0 === "on";
+
+            const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
 
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 logo.setDispatchBlock(blk, turtle, listenerName);
@@ -1257,7 +1262,9 @@ function setupGraphicsBlocks(activity) {
             }
 
             const __listener = () => {
-                tur.painter.wrap = null;
+                if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
+                    tur.painter.wrap = tur.painter._wrapStack.pop();
+                }
             };
             logo.setTurtleListener(turtle, listenerName, __listener);
             return [args[1], 1];

@@ -392,7 +392,7 @@ class ThemeBox {
                     // Re-cache the bitmap to apply the new filter
                     if (grid.visible) {
                         grid.uncache();
-                        grid.cache(0, 0, 1200, 900);
+                        grid.cache(0, 0, 1200, 900, this.activity.turtleBlocksScale);
                         grid.updateCache();
                     }
                 }
@@ -421,6 +421,15 @@ class ThemeBox {
         // Refresh trashcan artwork with new theme colors
         if (this.activity.trashcan && typeof this.activity.trashcan.refresh === "function") {
             this.activity.trashcan.refresh();
+        }
+
+        // Refresh Code Map graph palette colors if currently open (without resetting viewport zoom/pan)
+        if (this.activity.codeMapWidget && this.activity.codeMapWidget.isOpen) {
+            if (typeof this.activity.codeMapWidget.refreshThemeColors === "function") {
+                this.activity.codeMapWidget.refreshThemeColors();
+            } else if (typeof this.activity.codeMapWidget.refresh === "function") {
+                this.activity.codeMapWidget.refresh();
+            }
         }
     }
 
