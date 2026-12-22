@@ -2818,7 +2818,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
             activityMock.logo.notationMIDI = jest.fn();
 
             activityMock.logo.updateNotation = jest.fn(
-                (note, duration, turtle, chord, drum, split, continues, owner) =>
+                (note, duration, turtle, chord, drum, split, continues, start, owner) =>
                     notation.doUpdateNotation(note, duration, turtle, chord, drum, continues, owner)
             );
 
@@ -2865,6 +2865,128 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         } finally {
             global.durationToNoteValue = previousDuration;
             global.frequencyToPitch = previousFrequency;
+        }
+    });
+
+    test("preserves four imported lyrics through note execution and MusicXML export", async () => {
+        const Notation = require("../notation");
+        const saveMxmlOutput = require("../mxml");
+        const { setupActivityMxmlParser } = require("../activity/mxml-parser");
+        const { setupExtrasBlocks } = require("../blocks/ExtrasBlocks");
+        const rhythm = require("../utils/musicutils-rhythm");
+        const logic = require("../utils/utils-logic");
+        const prototypes = {};
+        class BlockStub {
+            constructor(name) {
+                this.name = name;
+            }
+            setup() {
+                prototypes[this.name] = this;
+            }
+            setPalette() {}
+            setHelpString() {}
+            beginnerBlock() {}
+            formBlock() {}
+            makeMacro() {}
+            setCapability() {}
+            updateDockValue() {}
+        }
+        const globals = {
+            _: text => text,
+            GCD: logic.GCD,
+            convertFactor: rhythm.convertFactor,
+            durationToNoteValue: musicUtils.durationToNoteValue,
+            frequencyToPitch: musicUtils.frequencyToPitch,
+            rationalSum: logic.rationalSum,
+            getMeasurePosition: rhythm.getMeasurePosition,
+            MIDI_INSTRUMENTS: musicUtilsConstants.MIDI_INSTRUMENTS,
+            DRUM_MIDI_MAP: musicUtilsConstants.DRUM_MIDI_MAP,
+            REVERSE_DRUM_MIDI_MAP: musicUtilsConstants.REVERSE_DRUM_MIDI_MAP,
+            VOICENAMES: [],
+            FlowBlock: BlockStub,
+            LeftBlock: BlockStub,
+            ValueBlock: BlockStub,
+            StackClampBlock: BlockStub,
+            ...require("../logoconstants")
+        };
+        const previous = Object.fromEntries(Object.keys(globals).map(key => [key, global[key]]));
+        Object.assign(global, globals);
+        try {
+            const { Logo } = require("../logo");
+            const expected = [
+                ["C", "Hello"],
+                ["D", "my"],
+                ["E", "dear"],
+                ["F", "friend"]
+            ];
+            const notes = expected
+                .map(
+                    ([pitch, word]) =>
+                        `<note><pitch><step>${pitch}</step><octave>4</octave></pitch>` +
+                        `<duration>1</duration><type>quarter</type>` +
+                        `<lyric number="1"><syllabic>single</syllabic><text>${word}</text></lyric></note>`
+                )
+                .join("");
+            activityMock.blocks.loadNewBlocks = jest.fn();
+            setupActivityMxmlParser(activityMock);
+            await activityMock.parseMXML(
+                `<score-partwise version="3.1"><part-list><score-part id="P1">` +
+                    `<part-name>Voice</part-name></score-part></part-list><part id="P1">` +
+                    `<measure number="1"><attributes><divisions>1</divisions></attributes>` +
+                    `${notes}</measure></part></score-partwise>`
+            );
+            expect(activityMock.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            const blocks = activityMock.blocks.loadNewBlocks.mock.calls[0][0];
+            const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            setupExtrasBlocks(activityMock);
+            const notation = new Notation(activityMock);
+            notation.notationStaging = { 0: [] };
+            notation.notationDrumStaging = { 0: [] };
+            const logo = activityMock.logo;
+            logo.notation = notation;
+            logo.runningMxml = true;
+            logo.notationMIDI = jest.fn();
+            logo.turtles = activityMock.turtles;
+            logo.deps = { utils: { getMeasurePosition: rhythm.getMeasurePosition } };
+            logo.updateNotation = Logo.prototype.updateNotation;
+            singer.suppressOutput = true;
+            const noteBlocks = blocks.filter(block => nameOf(block) === "newnote");
+            expect(noteBlocks).toHaveLength(4);
+            for (const note of noteBlocks) {
+                const owner = note[0];
+                const print = byId.get(byId.get(note[4][2])[4][1]);
+                const pitch = byId.get(print[4][2]);
+                const text = byId.get(print[4][1]);
+                const pitchName = byId.get(pitch[4][1])[1][1].value;
+                const octave = byId.get(pitch[4][2])[1][1].value;
+                const divide = byId.get(note[4][1]);
+                const duration =
+                    byId.get(divide[4][2])[1][1].value / byId.get(divide[4][1])[1][1].value;
+                seedNoteBlock(singer, owner, pitchName, octave, duration);
+                singer.inNoteBlock = [owner];
+                activityMock.blocks.blockList[print[0]] = {
+                    name: "print",
+                    connections: print[4],
+                    ...print[1][1]
+                };
+                prototypes.print.flow([text[1][1].value], logo, 0, print[0]);
+                Singer.processNote(activityMock, duration, false, owner, 0, jest.fn());
+            }
+            const doc = new DOMParser().parseFromString(saveMxmlOutput(logo), "application/xml");
+            expect(doc.querySelector("parsererror")).toBeNull();
+            const exported = Array.from(doc.querySelectorAll("note"));
+            expect(exported).toHaveLength(4);
+            expect(doc.querySelectorAll("lyric")).toHaveLength(4);
+            expect(
+                exported.map(note => [
+                    note.querySelector("pitch step").textContent,
+                    note.querySelector("lyric text")?.textContent
+                ])
+            ).toEqual(expected);
+            expect(notation._pendingLyrics.size).toBe(0);
+        } finally {
+            Object.assign(global, previous);
         }
     });
 
@@ -4479,6 +4601,7 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             [],
             undefined,
             false,
+            undefined,
             "mockBlk"
         );
     });

@@ -3328,7 +3328,7 @@ class Singer {
                                         -1,
                                         playedDrums,
                                         ...(activity.logo.runningMxml
-                                            ? [undefined, false, blk]
+                                            ? [undefined, false, undefined, blk]
                                             : [])
                                     );
                                 }

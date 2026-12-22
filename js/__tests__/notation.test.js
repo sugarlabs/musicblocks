@@ -101,7 +101,7 @@ describe("Notation Class", () => {
             convertFactor.mockReturnValueOnce(null);
             global.rationalToFraction.mockReturnValueOnce([2, 3]);
             notation.activity.logo.updateNotation.mockImplementation(
-                (note, duration, id, chord, drum, split, continues, owner) =>
+                (note, duration, id, chord, drum, split, continues, start, owner) =>
                     notation.doUpdateNotation(note, duration, id, chord, drum, continues, owner)
             );
 

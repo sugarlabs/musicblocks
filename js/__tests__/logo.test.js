@@ -5705,6 +5705,27 @@ describe("Logo updateNotation", () => {
         expect(logo.notation.doUpdateNotation).toHaveBeenCalled();
     });
 
+    test("forwards the MusicXML note owner separately from the measure start", () => {
+        const singer = mockActivity.turtles.ithTurtle().singer;
+        Object.assign(singer, {
+            notesPlayed: [1, 4],
+            pickup: 0,
+            noteValuePerBeat: 4,
+            beatsPerMeasure: 4,
+            meterAnchor: null
+        });
+        logo.updateNotation(["C4"], 4, 0, false, [], undefined, false, undefined, 42);
+        expect(logo.notation.doUpdateNotation).toHaveBeenCalledWith(
+            ["C4"],
+            4,
+            0,
+            false,
+            [],
+            false,
+            42
+        );
+    });
+
     test("finds barlines from the latest meter change", () => {
         const singer = mockActivity.turtles.ithTurtle().singer;
         logo.notation.notationDrumStaging[0] = [];
