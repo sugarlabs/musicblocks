@@ -719,13 +719,28 @@ class SaveInterface {
         // map and one set of time signatures for all its tracks: take them from the first
         // track. Notes are placed by the time they play, so every track keeps its timing.
         const writeTempoAndMeter = (header, notes) => {
+            // Notes inside a Note are listed before it but start with it. A tick is worked out
+            // from the tempos before it, so add them in time order, the outer note first.
+            const timed = [];
+            forEachWrittenNote(notes, (noteData, time) => timed.push({ noteData, time }));
+            timed.sort(
+                (a, b) => a.time - b.time || (a.noteData.depth || 0) - (b.noteData.depth || 0)
+            );
+
+            // Of two changes at one tick, the later one holds.
+            const add = (list, ticks, entry) => {
+                const last = list[list.length - 1];
+                if (last && last.ticks === ticks) Object.assign(last, entry);
+                else list.push({ ticks, ...entry });
+                header.update();
+            };
+
             let lastMeter = null;
-            forEachWrittenNote(notes, (noteData, time) => {
+            timed.forEach(({ noteData, time }) => {
                 const bpm = noteBpm(noteData);
                 const tempos = header.tempos;
                 if (tempos.length === 0 || tempos[tempos.length - 1].bpm !== bpm) {
-                    tempos.push({ ticks: header.secondsToTicks(time), bpm });
-                    header.update();
+                    add(tempos, header.secondsToTicks(time), { bpm });
                 }
 
                 const meter = noteData.meter;
@@ -733,11 +748,9 @@ class SaveInterface {
                     isMidiMeter(meter) &&
                     (lastMeter === null || meter[0] !== lastMeter[0] || meter[1] !== lastMeter[1])
                 ) {
-                    header.timeSignatures.push({
-                        ticks: header.secondsToTicks(time),
+                    add(header.timeSignatures, header.secondsToTicks(time), {
                         timeSignature: [meter[0], meter[1]]
                     });
-                    header.update();
                     lastMeter = meter;
                 }
             });

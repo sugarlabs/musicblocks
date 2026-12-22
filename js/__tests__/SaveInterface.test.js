@@ -1274,6 +1274,30 @@ describe("afterSaveMIDI tempo and time signatures", () => {
         ]);
     });
 
+    it("writes a tempo change inside a note at the second it happens", () => {
+        const meter = [4, 4];
+        const inner = (name, bpm, innerMeter) => ({ ...note(name, 4, bpm, innerMeter), depth: 1 });
+        const midi = exportMidi({
+            // A half note at 60 bpm holding a quarter note at 120 bpm, then one at 240 in 3/4.
+            0: [
+                inner("C4", 120, meter),
+                inner("D4", 240, [3, 4]),
+                { ...note("A4", 2, 60, meter), depth: 0 }
+            ]
+        });
+
+        const ticksAt = seconds => midi.header.secondsToTicks(seconds);
+        expect(midi.header.tempos.map(t => [t.ticks, Math.round(t.bpm)])).toEqual([
+            [0, 120],
+            [ticksAt(0.5), 240]
+        ]);
+        expect(midi.header.timeSignatures.map(t => [t.ticks, t.timeSignature])).toEqual([
+            [0, [4, 4]],
+            [ticksAt(0.5), [3, 4]]
+        ]);
+        expect(midi.header.tempos[1].time).toBeCloseTo(0.5);
+    });
+
     it("writes a tempo change where it happens", () => {
         const meter = [4, 4];
         const midi = exportMidi({
