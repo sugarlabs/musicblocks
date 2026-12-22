@@ -1200,13 +1200,21 @@ class Logo {
     }
 
     static dispatchClampSignals(signals, stage) {
-        // Recursive Duplicate calls share an end block. Each visit ends one call.
+        // A block that runs inside itself (an action calling itself, Duplicate) leaves one
+        // signal per run at its end block, and each visit ends one run: the innermost.
+        // constructListenerName ends a name with a counter, so without it a name is its block.
+        const ended = new Set();
         let finishedDuplicate = false;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
-                if (finishedDuplicate) break;
-                finishedDuplicate = true;
+            if (typeof signal === "string") {
+                if (signal.startsWith("_duplicate_")) {
+                    if (finishedDuplicate) break;
+                    finishedDuplicate = true;
+                }
+                const block = signal.replace(/_\d+$/, "");
+                if (ended.has(block)) break;
+                ended.add(block);
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
@@ -1898,11 +1906,8 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                while (turtle.endOfClampSignals[popped.blk].length > 0) {
-                    const signal = turtle.endOfClampSignals[popped.blk].pop();
-                    if (signal !== null && signal !== undefined && this.stage) {
-                        this.stage.dispatchEvent(signal);
-                    }
+                if (this.stage) {
+                    Logo.dispatchClampSignals(turtle.endOfClampSignals[popped.blk], this.stage);
                 }
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
@@ -3228,12 +3233,10 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }

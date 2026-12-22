@@ -2411,6 +2411,26 @@ describe("Logo doStopTurtles", () => {
         expect(turtle.listeners["persistent"]).toBeUndefined();
     });
 
+    describe("dispatchClampSignals", () => {
+        test("ends one run of a block per visit, the innermost first", () => {
+            const fired = [];
+            const stage = { dispatchEvent: name => fired.push(name) };
+            // A Set Instrument (block 5) run twice by an action calling itself, and a note
+            // signal that also ends here.
+            const outer = Logo.constructListenerName("settimbre", 5, 0);
+            const inner = Logo.constructListenerName("settimbre", 5, 0);
+            const signals = [outer, "_playnote_0_7", inner];
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(fired).toEqual([inner, "_playnote_0_7"]);
+            expect(signals).toEqual([outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(fired).toEqual([inner, "_playnote_0_7", outer]);
+            expect(signals).toEqual([]);
+        });
+    });
+
     describe("constructListenerName", () => {
         test("generates unique names for repeated calls with identical arguments", () => {
             const first = logo.constructListenerName("crescendo", 5, 0);

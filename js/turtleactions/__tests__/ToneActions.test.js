@@ -545,8 +545,12 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
 
             // setTurtleListener keeps one listener per name, as the map does.
-            const [outerEnd, innerEnd] = Object.values(listenerCallbacks);
-            innerEnd?.();
+            const outerEnd = listenerCallbacks["_settimbre_0_1_1"];
+            const innerEnd = listenerCallbacks["_settimbre_0_1_2"];
+            expect(Object.keys(listenerCallbacks)).toHaveLength(2);
+            expect(typeof outerEnd).toBe("function");
+            expect(typeof innerEnd).toBe("function");
+            innerEnd();
             expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
             outerEnd();
             expect(targetTurtle.singer.instrumentNames).toEqual([]);
