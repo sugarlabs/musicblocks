@@ -33,6 +33,9 @@ class Planet {
         this.LocalStorage = storage;
         this.ConnectedToServer = null;
         this.TagsManifest = null;
+        this._manifestRequestId = 0;
+        this._reconnectRetriesLeft = 0;
+        this._reconnectRetryTimer = null;
         this.IsMusicBlocks = isMusicBlocks;
         this.UserIDCookie = "UserID";
         this.UserID = null;
@@ -265,6 +268,87 @@ class Planet {
         document.body.appendChild(overlay);
     }
 
+    _startReconnectRecovery() {
+        this._finishReconnectRecovery();
+        this._reconnectRetriesLeft = 2;
+        this._attemptReconnectRecovery();
+    }
+
+    _finishReconnectRecovery() {
+        this._reconnectRetriesLeft = 0;
+
+        if (this._reconnectRetryTimer !== null) {
+            clearTimeout(this._reconnectRetryTimer);
+            this._reconnectRetryTimer = null;
+        }
+    }
+
+    _scheduleReconnectRetry() {
+        if (this._reconnectRetriesLeft <= 0 || this._reconnectRetryTimer !== null) {
+            return;
+        }
+
+        const delay = 2000 * (3 - this._reconnectRetriesLeft);
+        this._reconnectRetriesLeft--;
+
+        this._reconnectRetryTimer = setTimeout(() => {
+            this._reconnectRetryTimer = null;
+
+            // A future online transition will start a new recovery cycle.
+            if (this.OfflineCommitManager?.isOnline === false) {
+                this._reconnectRetriesLeft = 0;
+                return;
+            }
+
+            this._attemptReconnectRecovery();
+        }, delay);
+    }
+
+    _attemptReconnectRecovery() {
+        let recovered = false;
+
+        if (this.GlobalPlanet && typeof this.GlobalPlanet.recoverFromOffline === "function") {
+            recovered = this.GlobalPlanet.recoverFromOffline();
+        }
+
+        if (recovered) return;
+
+        if (this.ConnectedToServer) {
+            // Preserve loaded pages and scroll position when the list is healthy.
+            // Keep recovery available if a pending list request fails later.
+            if (!this.GlobalPlanet?.isLoadingProjects) {
+                this._finishReconnectRecovery();
+            }
+            return;
+        }
+
+        this.ServerInterface.getTagManifest(data => {
+            if (!data || !data.success) {
+                if (!this.ConnectedToServer) this._scheduleReconnectRetry();
+                return;
+            }
+
+            if (this.ConnectedToServer) return;
+
+            // A successful recovery invalidates older startup responses.
+            ++this._manifestRequestId;
+
+            if (!this.LocalPlanet) {
+                this.initPlanets(data);
+                return;
+            }
+
+            this.ConnectedToServer = true;
+            this.TagsManifest = data.data;
+            this.LocalPlanet.Publisher?.recoverFromOffline();
+
+            if (this.GlobalPlanet) this.GlobalPlanet.destroy();
+
+            this.GlobalPlanet = new GlobalPlanet(this);
+            this.GlobalPlanet.init();
+        });
+    }
+
     async init() {
         this.StringHelper = new StringHelper(this);
         this.StringHelper.init();
@@ -278,7 +362,13 @@ class Planet {
         if (typeof OfflineCommitManager !== "undefined" && typeof NetworkMonitor !== "undefined") {
             this.OfflineCommitManager = new OfflineCommitManager(
                 this.ProjectStorage,
-                this.ServerInterface
+                this.ServerInterface,
+                () => this._startReconnectRecovery(),
+                () => {
+                    if (this.ConnectedToServer) {
+                        this.GlobalPlanet?.refreshProjects();
+                    }
+                }
             );
             this.ServerInterface.attachOfflineManager(this.OfflineCommitManager);
         } else {
@@ -326,6 +416,13 @@ class Planet {
                 // MB_GIT_STATE carries the real key, not a stale empty value.
                 this._postGitState(id);
                 if (this.LocalPlanet) this.LocalPlanet.updateProjects();
+                return;
+            }
+
+            if (e.data.type === "MB_GIT_UPDATED" && e.source === window.parent) {
+                if (typeof e.data.repoName === "string" && e.data.repoName) {
+                    this.ServerInterface.refreshProjectGallery(e.data.repoName);
+                }
                 return;
             }
 
@@ -454,11 +551,13 @@ class Planet {
             }
         });
 
-        this.ServerInterface.getTagManifest(
-            function (data) {
-                this.initPlanets(data);
-            }.bind(this)
-        );
+        const requestId = ++this._manifestRequestId;
+
+        this.ServerInterface.getTagManifest(data => {
+            if (requestId !== this._manifestRequestId || this.ConnectedToServer) return;
+
+            this.initPlanets(data);
+        });
     }
 
     async closeButton() {

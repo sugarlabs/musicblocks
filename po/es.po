@@ -1416,6 +1416,22 @@ msgstr "hacer un ritmo"
 msgid "note value"
 msgstr "valor de la nota"
 
+#: js/widgets/phrasemaker.js:1086
+#.TRANS: label for the lyrics row in the Phrase Maker.
+msgid "Lyrics"
+msgstr "Letras"
+
+#: js/widgets/phrasemaker.js:2860
+#: js/widgets/phrasemaker.js:2864
+#.TRANS: title of the Phrase Maker's exported music matrix.
+msgid "Music Matrix"
+msgstr "Matriz musical"
+
+#: js/widgets/phrasemaker.js:3034
+#.TRANS: link for downloading the exported music matrix.
+msgid "Download Matrix"
+msgstr "Descargar matriz"
+
 #: js/block.js:1900
 #: js/blocks/IntervalsBlocks.js:1132
 #: js/blocks/OrnamentBlocks.js:320

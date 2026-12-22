@@ -395,8 +395,12 @@ class PitchSlider {
         this._beatToggleBtn = beatToggleBtn;
         this._beatStatusLabel = beatStatusLabel;
 
-        activity.textMsg(_("Use the up/down buttons or arrow keys to change pitch."), 3000);
-        activity.textMsg(_("Click on the slider to create a note block."), 3000);
+        activity.textMsg(
+            _("Use the up/down buttons or arrow keys to change pitch.") +
+                " " +
+                _("Click the Save button to create a note block."),
+            3000
+        );
         window.requestAnimationFrame(() => this.widgetWindow.sendToCenter());
     }
 

@@ -366,8 +366,11 @@ function setupRhythmActions(activity) {
                 if (tur.singer.tieCarryOver > 0) {
                     if (tur.singer.justCounting.length === 0) {
                         const lastNote = last(tur.singer.inNoteBlock);
-                        // eslint-disable-next-line eqeqeq
-                        if (lastNote != null && lastNote in tur.singer.notePitches) {
+                        if (
+                            lastNote !== null &&
+                            lastNote !== undefined &&
+                            lastNote in tur.singer.notePitches
+                        ) {
                             // Remove the note from the Lilypond list
                             for (
                                 let i = 0;
@@ -407,32 +410,23 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    const bpmFactor =
+                        tur.singer.tieNoteExtras[8] ??
+                        TONEBPM /
+                            (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
                     Singer.processNote(
                         activity,
                         tur.singer.tieNoteExtras[7], // rawDurationValue
                         tur.singer.tieNoteExtras[6], // isOsc
                         saveBlk,
-                        turtle
+                        turtle,
+                        undefined,
+                        bpmFactor
                     );
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
-
-                    // compute bpmFactor locally (same logic as Singer.processNote)
-                    const bpmFactor =
-                        TONEBPM /
-                        (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
-
-                    if (!tur.singer.suppressOutput) {
-                        const rawDuration = tur.singer.tieNoteExtras[7];
-                        const wasOsc = tur.singer.tieNoteExtras[6];
-
-                        const waitSeconds = wasOsc ? rawDuration / 1000 : bpmFactor / rawDuration;
-
-                        tur.singer.turtleTime += waitSeconds;
-                        tur.doWait(waitSeconds);
-                    }
 
                     tur.singer.inNoteBlock.pop();
 

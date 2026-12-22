@@ -60,6 +60,7 @@ global.createjs = {
             this.y = 0;
             this.hitArea = null;
             this._listeners = {};
+            this.cache = jest.fn();
         }
         addChild(child) {
             child.parent = this;
@@ -78,7 +79,6 @@ global.createjs = {
             });
             this.children = [];
         }
-        cache() {}
         getBounds() {
             return { x: 0, y: 0, width: 100, height: 100 };
         }
@@ -125,7 +125,7 @@ global.createjs = {
                 drawRect: () => this.graphics,
                 setStrokeStyle: () => this.graphics,
                 beginStroke: () => this.graphics,
-                moveTo: () => this.graphics,
+                moveTo: jest.fn(() => this.graphics),
                 lineTo: () => this.graphics
             };
         }
@@ -136,6 +136,7 @@ function makeMockActivity() {
     return {
         stage: new global.createjs.Container(),
         canvas: { width: 1000 },
+        turtleBlocksScale: 1,
         msgText: null,
         errorMsgText: null,
         errorArtwork: {},
@@ -243,6 +244,53 @@ describe("AlertRenderer creation and caching", () => {
         expectedKeys.forEach(key => {
             expect(activity.errorArtwork[key]).toBeInstanceOf(global.createjs.Container);
         });
+    });
+});
+
+describe("AlertRenderer at device pixel ratio 2", () => {
+    let activity;
+    let renderer;
+
+    beforeEach(() => {
+        // A 1000 CSS-pixel-wide canvas with a 2000-pixel backing store.
+        activity = makeMockActivity();
+        activity.canvas.width = 2000;
+        activity.turtleBlocksScale = 2;
+        setupAlertRenderer(activity);
+        renderer = activity.alertRenderer;
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("centres the message container in CSS pixels and caches it at the ratio", () => {
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+        jest.advanceTimersByTime(1);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(500);
+        expect(container.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
+    });
+
+    test("centres error artwork in CSS pixels and caches it at the ratio", () => {
+        renderer.createErrorContainers();
+        jest.advanceTimersByTime(1);
+
+        const artwork = activity.errorArtwork.emptybox;
+        expect(artwork.x).toBe(500);
+        expect(artwork.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
+    });
+
+    test("starts the error arrow at the CSS centre of the canvas", () => {
+        activity.errorMsgText = { parent: { visible: false } };
+        activity.errorArtwork = { nomicrophone: { visible: false } };
+
+        renderer.showErrorMsg("nomic", "block-1");
+
+        const line = activity.errorMsgArrow.children[0];
+        expect(line.graphics.moveTo).toHaveBeenCalledWith(500, 128);
     });
 });
 
@@ -390,6 +438,7 @@ describe("AlertController and AlertRenderer architectural boundary integration",
         activity = {
             stage: new global.createjs.Container(),
             canvas: { width: 1000 },
+            turtleBlocksScale: 1,
             msgText: {},
             errorMsgText: { parent: { visible: false } },
             errorArtwork: {},
@@ -534,5 +583,88 @@ describe("AlertController and AlertRenderer architectural boundary integration",
 
         expect(controller.msgTimeoutID).toBeNull();
         expect(renderer.hideTextMsg).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
+    let activity;
+    let renderer;
+
+    beforeEach(() => {
+        activity = makeMockActivity();
+        activity.blocks.blockList["block-note"] = {
+            name: "newnote",
+            collapsed: false,
+            container: { x: 120, y: 240 },
+            protoblock: { staticLabels: ["note"] }
+        };
+        activity.blocks.blockList["block-null"] = null;
+        setupAlertRenderer(activity);
+        renderer = activity.alertRenderer;
+        activity.errorMsgText = { parent: { visible: false, updateCache: jest.fn() }, text: "" };
+        activity.errorArtwork = {
+            nomicrophone: { visible: false },
+            notastring: { visible: false },
+            emptyheap: { visible: false },
+            negroot: { visible: false },
+            nostack: { visible: false, children: [{}, { text: "" }], updateCache: jest.fn() },
+            emptybox: { visible: false, children: [{}, { text: "" }], updateCache: jest.fn() },
+            zerodivide: { visible: false },
+            notanumber: { visible: false },
+            noinput: { visible: false, updateCache: jest.fn() }
+        };
+        activity.stage.addChild(activity.errorMsgText.parent);
+        activity.stage.addChild(activity.errorArtwork.nostack);
+        activity.stage.addChild(activity.errorArtwork.emptybox);
+        activity.stage.addChild(activity.errorArtwork.noinput);
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG, blk) shows only the text banner and arrow without legacy SVG", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
+
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
+        expect(activity.errorArtwork.noinput.updateCache).not.toHaveBeenCalled();
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorMsgText.parent.updateCache).toHaveBeenCalledTimes(1);
+        expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorMsgArrow).toBeInstanceOf(global.createjs.Container);
+        expect(activity.errorMsgArrow.children.length).toBe(2);
+        expect(activity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG, blk, text) keeps the message without appending block or override text", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", "duration");
+
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG) handles null block slots, missing blk, and missing noinput artwork safely", () => {
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-null")).not.toThrow();
+        expect(activity.errorMsgArrow).toBeNull();
+        expect(activity.errorArtwork.noinput.visible).toBe(false);
+        expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
+
+        delete activity.errorArtwork.noinput;
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG)).not.toThrow();
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+    });
+
+    test("preserves NOACTIONERRORMSG, NOBOXERRORMSG, and AlertRenderer statelessness", () => {
+        renderer.showErrorMsg(global.NOACTIONERRORMSG, null, null);
+        expect(activity.errorArtwork.nostack.visible).toBe(true);
+        expect(activity.errorArtwork.nostack.children[1].text).toBe("foo");
+        expect(activity.errorArtwork.nostack.updateCache).toHaveBeenCalled();
+
+        renderer.showErrorMsg(global.NOBOXERRORMSG, null, "myBox");
+        expect(activity.errorArtwork.emptybox.visible).toBe(true);
+        expect(activity.errorArtwork.emptybox.children[1].text).toBe("myBox");
+        expect(activity.errorArtwork.emptybox.updateCache).toHaveBeenCalled();
+
+        expect(Object.keys(renderer)).toEqual(["activity"]);
     });
 });

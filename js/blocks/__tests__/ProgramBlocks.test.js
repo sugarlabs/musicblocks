@@ -238,6 +238,7 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalledWith("404: Page not found", 1);
+            expect(logo.turtleHeaps.testHeap).toEqual([]);
         });
 
         test("handles JSON parse error", async () => {
@@ -253,6 +254,36 @@ describe("ProgramBlocks", () => {
             await new Promise(resolve => setTimeout(resolve, 0));
 
             expect(activity.errorMsg).toHaveBeenCalled();
+        });
+
+        test.each([
+            ["HTTP error", () => ({ ok: false, status: 404 })],
+            ["invalid JSON", () => ({ ok: true, text: async () => "[" })],
+            ["network error", () => Promise.reject(new Error("Network error"))]
+        ])("keeps a newer load after a late %s", async (_, fail) => {
+            const block = getBlock("loadHeapFromApp");
+            const args = ["melody", "http://test.com"];
+            logo.turtleHeaps.melody = ["C4"];
+            let finishFirst;
+            const first = new Promise(resolve => {
+                finishFirst = resolve;
+            });
+            global.fetch = jest
+                .fn()
+                .mockReturnValueOnce(first)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    text: async () => '["G4"]'
+                });
+
+            block.flow(args, logo, 0, 1);
+            block.flow(args, logo, 0, 2);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
+
+            finishFirst(fail());
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(logo.turtleHeaps.melody).toEqual(["G4"]);
         });
 
         test("handles network error", async () => {
@@ -1379,6 +1410,103 @@ describe("ProgramBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 5);
             expect(activity.blocks.adjustDocks).not.toHaveBeenCalled();
         });
+
+        test("disconnects existing non-hidden block and docks the new block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [null, 1, null] },
+                { name: "number", connections: [0] },
+                { name: "number", connections: [null] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.blocks.blockList[1].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(0);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
+
+        test("detaches an already-connected replacement block from its previous parent", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [null, 1, null] },
+                { name: "number", connections: [0] },
+                { name: "number", connections: [3] },
+                { name: "backward", connections: [null, 2, null] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.blocks.blockList[1].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[3].connections[1]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(0);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(3, true);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
+
+        test("rejects docking an ancestor block that would introduce a cycle", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [2, 1] },
+                { name: "number", connections: [0] },
+                { name: "forward", connections: [null, 0] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot connect a block to its own ancestor.",
+                5
+            );
+            expect(activity.blocks.blockList[0].connections).toEqual([2, 1]);
+            expect(activity.blocks.blockList[1].connections).toEqual([0]);
+            expect(activity.blocks.blockList[2].connections).toEqual([null, 0]);
+            expect(activity.blocks.adjustDocks).not.toHaveBeenCalled();
+        });
+
+        test("disconnects existing next block when docking onto a clamp's hidden outie block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "note", connections: [null, null, 1] }, // block 0: note A
+                { name: "hidden", connections: [0, 2] }, // block 1: hidden outie of note A
+                { name: "note", connections: [1, null, null] }, // block 2: note B
+                { name: "print", connections: [null, null] } // block 3: loose print block
+            ];
+
+            block.flow([0, -1, 3], logo, 0, 5);
+
+            expect(activity.blocks.blockList[2].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[1].connections[1]).toBe(3);
+            expect(activity.blocks.blockList[3].connections[0]).toBe(1);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+        });
+
+        test("resizes previous enclosing clamp and adjusts previous parent docks when detaching a block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "right", connections: [null, null] },
+                { name: "forward", connections: [2, null] },
+                { name: "repeat", connections: [null, 1, null] }
+            ];
+            activity.blocks.clampBlocksToCheck = [];
+            activity.blocks.adjustExpandableClampBlock = jest.fn();
+            activity.blocks.findTopBlock = jest.fn(blk => blk);
+            activity.blocks.insideExpandableBlock = jest.fn(blk =>
+                blk === 1 && activity.blocks.blockList[1].connections[0] === 2 ? 2 : null
+            );
+
+            block.flow([0, 1, 1], logo, 0, 5);
+
+            expect(activity.blocks.blockList[2].connections[1]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(1);
+            expect(activity.blocks.blockList[1].connections[0]).toBe(0);
+            expect(activity.blocks.clampBlocksToCheck).toEqual([[2, 0]]);
+            expect(activity.blocks.adjustExpandableClampBlock).toHaveBeenCalledTimes(1);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
     });
 
     describe("MakeBlock", () => {
@@ -1670,6 +1798,75 @@ describe("ProgramBlocks", () => {
             activity.blocks.protoBlockDict["proto1"] = { dockTypes: [null, "textin"] };
             getBlock("makeblock").arg(logo, 0, 0, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Warning"), 0);
+        });
+
+        describe("in a language other than English", () => {
+            const german = {
+                note: "Note",
+                start: "Starten",
+                silence: "Stille",
+                tempo: "Geschwindigkeit",
+                volume: "Volumen",
+                instrument: "Instrument"
+            };
+            const created = [
+                ["note", "newnote", ["sol"]],
+                ["start", "start", [1]],
+                ["silence", "rest2", [1]],
+                ["tempo", "setbpm3", [90]],
+                ["volume", "setsynthvolume", ["piano", 50]],
+                ["instrument", "settimbre", ["piano"]]
+            ];
+            let english;
+
+            beforeEach(() => {
+                english = global._;
+                global._ = s => german[s] || s;
+                activity.blocks.protoBlockDict.start = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.protoBlockDict.tempo = {
+                    dockTypes: ["unavailable", "in", "unavailable"]
+                };
+                activity.blocks.palettes.getProtoNameAndPalette.mockImplementation(name => {
+                    if (name === "start") return ["start", "action", "start"];
+                    if (name === "tempo") return ["tempo", "widgets", "tempo"];
+                    return [null, null, null];
+                });
+            });
+
+            afterEach(() => {
+                global._ = english;
+            });
+
+            test.each(created)(
+                "creates a '%s' block from its translated name",
+                (key, proto, args) => {
+                    setupArg(german[key], args);
+                    getBlock("makeblock").arg(logo, 0, 0, null);
+                    expect(activity.errorMsg).not.toHaveBeenCalled();
+                    expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                    expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                    expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
+                }
+            );
+
+            test.each(created)("creates a '%s' block from its English name", (key, proto, args) => {
+                setupArg(key, args);
+                getBlock("makeblock").arg(logo, 0, 0, null);
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+                expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                expect(activity.blocks.loadNewBlocks.mock.calls[0][0][0][1]).toBe(proto);
+                expect(activity.blocks.palettes.getProtoNameAndPalette).not.toHaveBeenCalled();
+            });
+
+            test("still reports a name that is neither English nor translated", () => {
+                setupArg("nothing");
+                const result = getBlock("makeblock").arg(logo, 0, 0, null);
+                expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find block nothing", 0);
+                expect(result).toBe(0);
+            });
         });
     });
 });

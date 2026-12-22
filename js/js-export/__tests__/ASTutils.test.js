@@ -247,7 +247,7 @@ describe("ASTUtils", () => {
         // Repeat works out its count once before running the body, so a body
         // that changes the value the count came from mustn't change it.
         it("should work out a non-literal count once, before the loop runs", () => {
-            const code = astring.generate(ASTUtils._getForLoopAST(["box_n"], [], 0));
+            const code = astring.generate(ASTUtils._getForLoopAST([["box", "n"]], [], 0));
             let runs = 0;
             new Function(
                 "MathUtility",
@@ -340,7 +340,7 @@ describe("ASTUtils", () => {
 
     describe("_getIncrementStmntAST", () => {
         it("should return the AST for an increment statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = true;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -366,7 +366,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a decrement statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [["box", "testIdentifier"], "testArg"];
             const isIncrement = false;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -389,6 +389,104 @@ describe("ASTUtils", () => {
                     }
                 }
             });
+        });
+
+        it("should keep a named box called box_x as identifier box_x", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "box_x"], 1], true);
+            expect(result.expression.left).toEqual({ type: "Identifier", name: "box_x" });
+        });
+
+        it("should pass a non-identifier named box name to incrementBox", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", "my score"], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Literal",
+                value: "my score"
+            });
+        });
+
+        it("should assign directly when incrementing a valid identifier inside a box block", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["score"]], 1], true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "score" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "score" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it("should pass resolved name literal and negated delta to incrementBox for non-identifier box block names", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["my score"]], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "my score" },
+                {
+                    type: "UnaryExpression",
+                    operator: "-",
+                    argument: { type: "Literal", value: 2 },
+                    prefix: true
+                }
+            ]);
+        });
+
+        it("should pass resolved dynamic expression to incrementBox for indirect box blocks", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", [["box", "target"]]], 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Identifier",
+                name: "target"
+            });
+        });
+
+        it("should treat literal text box_x values as identifier box_x instead of variable x", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["box_x"]], 1], true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "box_x" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "box_x" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it.each(["class", "await"])(
+            "should fall back to incrementBox when box name is reserved word %p",
+            reserved => {
+                const result = ASTUtils._getIncrementStmntAST([["box", [reserved]], 1], true);
+                expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+                expect(result.expression.argument.arguments).toEqual([
+                    { type: "Literal", value: reserved },
+                    { type: "Literal", value: 1 }
+                ]);
+            }
+        );
+
+        it.each([
+            ["empty string", ["box", [""]]],
+            ["null child", ["box", [null]]],
+            ["absent child", ["box", []]]
+        ])("should fall back to incrementBox with empty string for %s", (_label, target) => {
+            const result = ASTUtils._getIncrementStmntAST([target, 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "" },
+                { type: "Literal", value: 1 }
+            ]);
         });
     });
 
@@ -585,8 +683,8 @@ describe("ASTUtils", () => {
                 return new Function("MathUtility", `return ${astring.generate(ast)}`)(MathUtility);
             };
 
-            expect(compare("bool_true", "bool_false", "bool_true")).toBe(true);
-            expect(compare(1, 2, "bool_false")).toBe(true);
+            expect(compare(["bool", true], ["bool", false], ["bool", true])).toBe(true);
+            expect(compare(1, 2, ["bool", false])).toBe(true);
             expect(compare(0, 2, 2)).toBe(true);
         });
 
@@ -635,7 +733,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a boolean argument", () => {
-            const args = ["bool_true"];
+            const args = [["bool", true]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -646,7 +744,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a box argument", () => {
-            const args = ["box_testBox"];
+            const args = [["box", "testBox"]];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -655,6 +753,20 @@ describe("ASTUtils", () => {
                 }
             ]);
         });
+
+        // Text that merely looks like the old box_/bool_ encoding is text:
+        // only the tagged ["box", name] / ["bool", value] forms are special.
+        it.each(["box_foo", "box_my box", "box_1", "bool_true", "bool_false"])(
+            "should export the literal text %p as a string",
+            text => {
+                expect(ASTUtils._getArgsAST([text])).toEqual([
+                    {
+                        type: "Literal",
+                        value: text
+                    }
+                ]);
+            }
+        );
 
         it("should return the AST for a getter argument", () => {
             const args = [{ 0: "getter_testGetter" }];
@@ -762,6 +874,15 @@ describe("ASTUtils", () => {
             expect(ASTUtils._getBlockAST(null)).toEqual([]);
         });
 
+        it("should refuse a comment block, which JavaScript can't keep", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["comment", ["note to self"]]])).toThrow(
+                'CANNOT PROCESS "comment" BLOCK'
+            );
+        });
+
         it("should return the AST for an if block", () => {
             const flows = [["if", ["testArg"], [["action1", ["arg1"]]]]];
             JSInterface.isMethod.mockReturnValue(true);
@@ -844,6 +965,54 @@ describe("ASTUtils", () => {
                     discriminant: ASTUtils._getArgsAST(["testArg"])[0],
                     cases: ASTUtils._getBlockAST(["flow"], iteratorNum)
                 }
+            ]);
+        });
+
+        it("should keep only the last Default block in a switch", () => {
+            // Music Blocks runs the last Default when no Case matches,
+            // and JavaScript allows only one default clause, so an
+            // earlier Default must not be exported.
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["case", [1], body("one")],
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(2);
+            expect(result[0].cases[0].test).toEqual({ type: "Literal", value: 1 });
+            expect(result[0].cases[1].test).toBeNull();
+            expect(result[0].cases[1].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("second"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
+        it("should keep only the last of three Default blocks with no Case", () => {
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")],
+                        ["defaultcase", null, body("third")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(1);
+            expect(result[0].cases[0].test).toBeNull();
+            expect(result[0].cases[0].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("third"), 0),
+                { type: "BreakStatement", label: null }
             ]);
         });
 
@@ -1111,6 +1280,45 @@ describe("ASTUtils", () => {
                 expect(ASTUtils.getBoxNames(trees)).toEqual(["pitch", "count"]);
             });
         });
+    });
+
+    describe("box names", () => {
+        const acorn = require("../../../lib/acorn.min");
+
+        // Stores, increments and reads a box with this name inside a mouse, then parses the code.
+        const exportBox = name => {
+            const body = ASTUtils._getBlockAST([
+                ["storein", [name, 5]],
+                ["storein2_" + name, [5]],
+                ["increment", [["box", name], 2]],
+                ["decrementOne", [["box", name]]]
+            ]);
+            body.push({
+                type: "ExpressionStatement",
+                expression: ASTUtils._getArgsAST([["box", name]])[0]
+            });
+            const code = astring.generate({ type: "Program", body });
+            acorn.parse(`(async mouse => { ${code} })`, { ecmaVersion: 2020 });
+            return code;
+        };
+
+        it("exports a box whose name is an identifier as a variable", () => {
+            const code = exportBox("count");
+            expect(code).toContain("var count = 5;");
+            expect(code).toContain("count = count + 2;");
+            expect(code).not.toContain("Box(");
+        });
+
+        it.each(["class", "for", "new", "mouse", "Math", "actionArgs", "undefined"])(
+            "exports a box named %p through setBox and getBox",
+            name => {
+                const code = exportBox(name);
+                expect(code).not.toMatch(/\bvar\b/);
+                expect(code).toContain(`await mouse.setBox("${name}", 5);`);
+                expect(code).toContain(`await mouse.incrementBox("${name}", 2);`);
+                expect(code).toContain(`mouse.getBox("${name}")`);
+            }
+        );
     });
 
     describe("getMouseAST", () => {

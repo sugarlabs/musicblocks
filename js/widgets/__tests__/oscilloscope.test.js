@@ -1594,4 +1594,83 @@ describe("Oscilloscope", () => {
             expect(osc.isFrozen).toBe(true);
         });
     });
+
+    describe("idle/active scheduler transitions and scoped _scale cleanup", () => {
+        test("clears _timeoutId when idle timer fires into active RAF so later _throttle schedules again", () => {
+            jest.useFakeTimers();
+            try {
+                const osc = createOscilloscope();
+                osc._running = true;
+                osc._isIdle = false;
+                osc.activity.isAppIdle = true;
+                osc._canvasState = {};
+
+                osc.draw();
+                expect(osc._timeoutId).not.toBeNull();
+                expect(osc._rafId).toBeNull();
+
+                // App becomes active and the idle timer fires, returning to RAF.
+                osc.activity.isAppIdle = false;
+                jest.advanceTimersByTime(Oscilloscope.DRAW_TIMEOUT);
+
+                expect(osc._rafId).not.toBeNull();
+                expect(osc._timeoutId).toBeNull();
+
+                // Switching tabs later must schedule a fresh idle timeout.
+                osc._throttle();
+                expect(osc._rafId).toBeNull();
+                expect(osc._timeoutId).not.toBeNull();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("clears _rafId when active RAF tick transitions to idle timeout so _wakeUp resumes RAF", () => {
+            jest.useFakeTimers();
+            try {
+                const osc = createOscilloscope();
+                osc._running = true;
+                osc._isIdle = false;
+                osc._canvasState = {};
+                osc._rafId = 77;
+                osc.activity.isAppIdle = true;
+
+                // Simulate the pending RAF callback firing after app goes idle.
+                osc.draw();
+                expect(osc._timeoutId).not.toBeNull();
+                expect(osc._rafId).toBeNull();
+
+                osc.activity.isAppIdle = false;
+                const drawSpy = jest.spyOn(osc, "draw");
+                osc._wakeUp();
+                expect(drawSpy).toHaveBeenCalledTimes(1);
+                drawSpy.mockRestore();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("_scale only removes canvases inside its own widget body", () => {
+            const osc = createOscilloscope();
+            const widgetBody = osc.widgetWindow.getWidgetBody();
+            const internalCanvas = document.createElement("canvas");
+            internalCanvas.className = "oscilloscopeCanvas";
+            widgetBody.appendChild(internalCanvas);
+
+            const externalCanvas = document.createElement("canvas");
+            externalCanvas.className = "oscilloscopeCanvas";
+
+            document.body.appendChild(widgetBody);
+            document.body.appendChild(externalCanvas);
+
+            try {
+                expect(() => osc._scale()).not.toThrow();
+                expect(widgetBody.contains(internalCanvas)).toBe(false);
+                expect(document.body.contains(externalCanvas)).toBe(true);
+            } finally {
+                document.body.removeChild(widgetBody);
+                document.body.removeChild(externalCanvas);
+            }
+        });
+    });
 });

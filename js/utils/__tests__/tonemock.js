@@ -223,6 +223,11 @@ class ToneAudioBuffer {
     static async loaded() {
         return this;
     }
+
+    static async fromUrl(url) {
+        const decoded = { decodedFrom: url };
+        return { get: () => decoded };
+    }
 }
 
 class UserMedia {

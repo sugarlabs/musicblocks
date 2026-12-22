@@ -996,6 +996,35 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("should refuse to save an empty pattern", () => {
+        // Not reachable from the wheel, but a guard written as `=== 1` would let it through.
+        const result = modeWidget._saveCustomMode("emptyPattern", []);
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyPattern"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyPattern")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
+    test("should save a mode with the tonic and one other note", () => {
+        // Two intervals is the smallest pattern the length guard accepts.
+        modeWidget._activeEDO = 12;
+        modeWidget._activeTemperamentKey = "equal";
+
+        try {
+            expect(modeWidget._saveCustomMode("tritoneMode", [6, 6])).toBe(true);
+            expect(MUSICALMODES["tritonemode"]).toEqual([6, 6]);
+            expect(getSavedCustomModes().some(m => m.name === "tritoneMode")).toBe(true);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        } finally {
+            delete MUSICALMODES["tritoneMode"];
+            delete MUSICALMODES["tritonemode"];
+            localStorage.removeItem("customModes");
+        }
+    });
+
     test("should refuse to overwrite a built-in mode on save", () => {
         const originalIonian = MUSICALMODES.ionian;
 
@@ -1109,6 +1138,33 @@ describe("ModeWidget", () => {
             pitchNumber: 21
         });
         delete TEMPERAMENT.equal21;
+    });
+
+    test("_modeExportData refuses a tonic-only mode, since import would reject the file", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        global.downloadTextFile = jest.fn();
+
+        expect(modeWidget._modeExportData()).toBeNull();
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+
+        modeWidget._exportJson();
+        modeWidget._exportScl();
+        expect(global.downloadTextFile).not.toHaveBeenCalled();
+    });
+
+    test("_modeExportData exports a mode with the tonic and one other note", () => {
+        modeWidget._activeEDO = 12;
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+        modeWidget._selectedNotes[6] = true;
+
+        expect(modeWidget._modeExportData()).toEqual({ pattern: [6, 6], edo: 12 });
+        expect(mockActivity.errorMsg).not.toHaveBeenCalled();
     });
 
     test("_exportJson produces valid JSON with name, edo, pattern", () => {

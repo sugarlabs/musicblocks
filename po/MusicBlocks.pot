@@ -1326,6 +1326,22 @@ msgstr ""
 msgid "note value"
 msgstr ""
 
+#: js/widgets/phrasemaker.js:1086
+#.TRANS: label for the lyrics row in the Phrase Maker.
+msgid "Lyrics"
+msgstr ""
+
+#: js/widgets/phrasemaker.js:2860
+#: js/widgets/phrasemaker.js:2864
+#.TRANS: title of the Phrase Maker's exported music matrix.
+msgid "Music Matrix"
+msgstr ""
+
+#: js/widgets/phrasemaker.js:3034
+#.TRANS: link for downloading the exported music matrix.
+msgid "Download Matrix"
+msgstr ""
+
 #: js/block.js:1900
 #: js/blocks/IntervalsBlocks.js:1132
 #: js/blocks/OrnamentBlocks.js:320

@@ -39,6 +39,21 @@
  * @type {{given: boolean}}
  */
 const aiWidgetConsent = { given: false };
+let consentTitleCounter = 0;
+
+/**
+ * Extracts a user-facing error message from a backend JSON reply.
+ * Only `{ error }` carries messages meant for display; FastAPI `{ detail }`
+ * (e.g. "Not Found") falls back to the caller's friendly error message.
+ * @param {*} reply - Parsed JSON payload from the backend.
+ * @returns {string} Extracted error message, or empty string if unavailable.
+ */
+function extractReplyError(reply) {
+    if (!reply || typeof reply !== "object") {
+        return "";
+    }
+    return typeof reply.error === "string" ? reply.error.trim() : "";
+}
 
 /**
  * Creates the shared lifecycle tracker for a widget.
@@ -100,6 +115,15 @@ function createWidgetLifecycle(widget, isActive) {
         },
 
         /**
+         * Extracts the server-provided error reason from a failed request error.
+         * @param {Error & {reply?: *}} error - Thrown error from postJSON.
+         * @returns {string} Server error reason, or empty string if none.
+         */
+        extractErrorReason(error) {
+            return extractReplyError(error && error.reply);
+        },
+
+        /**
          * Returns true while the widget is mounted and can safely update UI.
          * @returns {boolean}
          */
@@ -149,15 +173,23 @@ function createWidgetLifecycle(widget, isActive) {
          * @returns {HTMLElement} The banner.
          */
         showConsentBanner(container, options) {
+            const prefix = options.classPrefix || "ai";
+
             // Pressing again while the banner is up would stack a second one.
-            for (const old of container.querySelectorAll(
-                `.${options.classPrefix}-consent-banner`
-            )) {
-                old.remove();
+            // Filter by consentPrefix so a default ("ai") banner does not remove another widget's banner.
+            for (const old of container.querySelectorAll(".ai-consent-banner")) {
+                if (old.dataset.consentPrefix === prefix) {
+                    old.remove();
+                }
             }
 
+            const titleId = `${prefix}-consent-title-${++consentTitleCounter}`;
+
             const banner = document.createElement("div");
-            banner.className = `${options.classPrefix}-consent-banner`;
+            banner.className = `ai-consent-banner ${prefix}-consent-banner`;
+            banner.dataset.consentPrefix = prefix;
+            banner.setAttribute("role", "region");
+            banner.setAttribute("aria-labelledby", titleId);
             banner.style.padding = "16px 20px";
             banner.style.margin = "12px";
             banner.style.borderRadius = "12px";
@@ -168,6 +200,7 @@ function createWidgetLifecycle(widget, isActive) {
             banner.style.lineHeight = "1.5";
 
             const title = document.createElement("div");
+            title.id = titleId;
             title.style.fontWeight = "bold";
             title.style.marginBottom = "8px";
             title.style.fontSize = "14px";
@@ -191,10 +224,13 @@ function createWidgetLifecycle(widget, isActive) {
 
             const btnRow = document.createElement("div");
             btnRow.style.display = "flex";
+            btnRow.style.flexWrap = "wrap";
             btnRow.style.gap = "8px";
             btnRow.style.marginTop = "4px";
 
             const acceptBtn = document.createElement("button");
+            acceptBtn.type = "button";
+            acceptBtn.className = `ai-consent-accept ${prefix}-accept-btn`;
             acceptBtn.textContent = _("Agree and continue");
             acceptBtn.style.padding = "8px 16px";
             acceptBtn.style.border = "none";
@@ -204,9 +240,11 @@ function createWidgetLifecycle(widget, isActive) {
             acceptBtn.style.cursor = "pointer";
             acceptBtn.style.fontSize = "13px";
             acceptBtn.style.fontWeight = "600";
+            acceptBtn.style.outline = "2px solid transparent";
 
             const declineBtn = document.createElement("button");
-            declineBtn.className = `cancel-button ${options.classPrefix}-cancel-btn`;
+            declineBtn.type = "button";
+            declineBtn.className = `cancel-button ai-consent-cancel ${prefix}-cancel-btn`;
             declineBtn.textContent = _("Cancel");
             declineBtn.style.padding = "8px 16px";
             declineBtn.style.border = "1px solid var(--color-border-primary)";
@@ -215,6 +253,7 @@ function createWidgetLifecycle(widget, isActive) {
             declineBtn.style.color = "var(--color-text-primary)";
             declineBtn.style.cursor = "pointer";
             declineBtn.style.fontSize = "13px";
+            declineBtn.style.outline = "2px solid transparent";
 
             acceptBtn.onclick = () => {
                 this.giveConsent();
@@ -286,20 +325,36 @@ function createWidgetLifecycle(widget, isActive) {
 
                 const response = await fetch(url, request);
 
-                if (throwOnError && !response.ok) {
-                    const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
-                    // The server says what went wrong in the reply, such as a
-                    // rate limit, so the widget can show that instead.
+                if (response.ok === false) {
+                    let reply = null;
                     try {
-                        error.reply = await response.json();
+                        reply = await response.json();
                     } catch (parseError) {
+                        // Preserve explicit cancellation/timeout aborts so the outer
+                        // handler returns null on abort instead of a stale failure notice.
+                        if (parseError && parseError.name === "AbortError") {
+                            throw parseError;
+                        }
                         // A proxy's error page is not JSON, so there is no reason to show.
-                        error.reply = null;
+                        reply = null;
                     }
-                    throw error;
+
+                    const replyMessage = extractReplyError(reply);
+
+                    if (throwOnError) {
+                        const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
+                        error.status = response.status;
+                        error.reply = reply;
+                        throw error;
+                    }
+
+                    return { error: replyMessage || errorMessage };
                 }
 
                 const data = await response.json();
+                if (!throwOnError && (!data || typeof data !== "object")) {
+                    return { error: errorMessage };
+                }
                 return data;
             } catch (error) {
                 if (error && error.name === "AbortError") {
