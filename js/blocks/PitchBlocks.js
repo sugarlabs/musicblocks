@@ -1162,18 +1162,14 @@ function setupPitchBlocks(activity) {
             const entry = [args[0], args[1], mode];
             tur.singer.invertList.push(entry);
 
-            const listenerName = logo.constructListenerName("pitchinvert", blk, turtle);
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = () => {
-                logo.stage.removeEventListener(listenerName, __listener, false);
-                // The listener belongs to the calling mouse, even when its companion sings.
-                delete activity.turtles.ithTurtle(turtle).listeners[listenerName];
-                const index = tur.singer.invertList.lastIndexOf(entry);
-                if (index !== -1) tur.singer.invertList.splice(index, 1);
-            };
-            __listener.clampBlock = blk;
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            logo.setDispatchBlock(blk, turtle, {
+                name: logo.constructListenerName("pitchinvert", blk, turtle),
+                clampBlock: blk,
+                onExit: () => {
+                    const index = tur.singer.invertList.lastIndexOf(entry);
+                    if (index !== -1) tur.singer.invertList.splice(index, 1);
+                }
+            });
 
             return [args[2], 1];
         }

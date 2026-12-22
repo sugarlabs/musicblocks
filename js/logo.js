@@ -1142,6 +1142,15 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
+    static dispatchClampSignal(signal, stage) {
+        // Scheduled callbacks are private to Logo. Project Broadcast uses the stage.
+        if (typeof signal?.onExit === "function") {
+            signal.onExit();
+        } else if (signal !== null && signal !== undefined) {
+            stage.dispatchEvent(signal);
+        }
+    }
+
     static dispatchClampSignals(signals, stage, listeners) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
@@ -1153,14 +1162,14 @@ class Logo {
                 finishedDuplicate = true;
             }
             // Unique names distinguish callbacks. A shared exit visits each block once.
-            const clamp = listeners?.[signal]?.clampBlock;
+            const clamp = signal?.clampBlock ?? listeners?.[signal]?.clampBlock;
             if (clamp !== undefined) {
                 if (!visitedClamps) visitedClamps = new Set();
                 if (visitedClamps.has(clamp)) break;
                 visitedClamps.add(clamp);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            Logo.dispatchClampSignal(signal, stage);
         }
     }
 
@@ -1225,7 +1234,7 @@ class Logo {
      *
      * @param blk
      * @param turtle
-     * @param {string} listenerName
+     * @param {string|{name: string, clampBlock: number, onExit: Function}} listenerName
      * @returns {void}
      */
     setDispatchBlock(blk, turtle, listenerName) {
@@ -1329,7 +1338,7 @@ class Logo {
                         tur.butNotThese[b].indexOf(i) === -1
                     ) {
                         if (!tur.singer.runningFromEvent) {
-                            this.stage.dispatchEvent(tur.endOfClampSignals[b][i]);
+                            Logo.dispatchClampSignal(tur.endOfClampSignals[b][i], this.stage);
                             tur.endOfClampSignals[b][i] = null;
                         }
                     }
@@ -1822,7 +1831,7 @@ class Logo {
                 while (turtle.endOfClampSignals[popped.blk].length > 0) {
                     const signal = turtle.endOfClampSignals[popped.blk].pop();
                     if (signal !== null && signal !== undefined && this.stage) {
-                        this.stage.dispatchEvent(signal);
+                        Logo.dispatchClampSignal(signal, this.stage);
                     }
                 }
             }
@@ -1900,7 +1909,7 @@ class Logo {
         tur.singer.runningFromEvent = false;
         for (const b in tur.endOfClampSignals) {
             tur.endOfClampSignals[b] = tur.endOfClampSignals[b].map(signal =>
-                signal && signal.startsWith("_playnote_") ? null : signal
+                typeof signal === "string" && signal.startsWith("_playnote_") ? null : signal
             );
         }
         this.dispatchUnissuedSignals(tur);
@@ -3139,7 +3148,7 @@ class Logo {
                                     while (tur.endOfClampSignals[popped.blk].length > 0) {
                                         const signal = tur.endOfClampSignals[popped.blk].pop();
                                         if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
+                                            Logo.dispatchClampSignal(signal, logo.stage);
                                         }
                                     }
                                 }

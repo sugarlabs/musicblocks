@@ -419,8 +419,7 @@ describe("setupPitchBlocks", () => {
                     deps: { utils: { last: array => array[array.length - 1] } },
                     stage: new EventTarget(),
                     constructListenerName: Logo.constructListenerName,
-                    setDispatchBlock: Logo.prototype.setDispatchBlock,
-                    setTurtleListener: Logo.prototype.setTurtleListener
+                    setDispatchBlock: Logo.prototype.setDispatchBlock
                 });
 
                 const block = createdBlocks[name];
@@ -434,8 +433,8 @@ describe("setupPitchBlocks", () => {
                 expect(block.flow(["sol", 4, 15], logo, 0, 10)).toEqual([15, 1]);
                 block.flow(["mi", 5, 15], logo, 0, 10);
                 const [outer, inner] = owner.endOfClampSignals[20];
-                expect(inner).not.toBe(outer);
-                expect(Object.keys(owner.listeners)).toEqual([outer, inner]);
+                expect(inner.name).not.toBe(outer.name);
+                expect(owner.listeners).toEqual({});
                 expect(singer.invertList).toEqual([
                     ["sol", 4, mode],
                     ["mi", 5, mode]
@@ -443,25 +442,29 @@ describe("setupPitchBlocks", () => {
 
                 const signals = owner.endOfClampSignals[20];
                 const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
-                const [exit, remaining] = first === "inner" ? [inner, outer] : [outer, inner];
+                // A project Broadcast can use the exact name of a scheduled exit.
+                const onBroadcast = jest.fn();
+                logo.stage.addEventListener(outer.name, onBroadcast);
+                stage.dispatchEvent(outer.name);
+                expect(onBroadcast).toHaveBeenCalledTimes(1);
+                expect(singer.invertList).toHaveLength(2);
+                const exit = first === "inner" ? inner : outer;
                 const retained = first === "inner" ? ["sol", 4, mode] : ["mi", 5, mode];
                 if (first === "inner") {
                     Logo.dispatchClampSignals(signals, stage, owner.listeners);
                     expect(signals).toEqual([outer]);
                 } else {
-                    stage.dispatchEvent(outer);
+                    owner.butNotThese = { 20: [1] };
+                    Logo.prototype.dispatchUnissuedSignals.call(logo, owner);
+                    expect(signals).toEqual([null, inner]);
                 }
-                expect(Object.keys(owner.listeners)).toEqual([remaining]);
                 expect(singer.invertList).toEqual([retained]);
-                stage.dispatchEvent(exit);
+                Logo.dispatchClampSignal(exit, stage);
                 expect(singer.invertList).toEqual([retained]);
 
-                if (first === "inner") {
-                    Logo.dispatchClampSignals(signals, stage, owner.listeners);
-                    expect(signals).toEqual([]);
-                } else {
-                    stage.dispatchEvent(inner);
-                }
+                Logo.dispatchClampSignals(signals, stage, owner.listeners);
+                expect(signals).toEqual([]);
+                expect(onBroadcast).toHaveBeenCalledTimes(1);
                 expect(owner.listeners).toEqual({});
                 expect(singer.invertList).toEqual([]);
             }
