@@ -790,9 +790,8 @@ function setupPitchBlocks(activity) {
                 return fallback;
             }
 
-            const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-
             try {
+                const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
                 if (!Number.isFinite(num)) {
                     throw new Error("NoArgError");
                 }
