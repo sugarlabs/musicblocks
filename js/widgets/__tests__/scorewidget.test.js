@@ -160,6 +160,7 @@ describe("ScoreWidget playback", () => {
         const widget = Object.create(ScoreWidget.prototype);
         widget.logo = { notation: { notationStaging: staging } };
         widget._played = {};
+        widget._playedStaging = {};
         widget._current = {};
         widget._actions = {};
         widget._actionMarks = {};
@@ -226,6 +227,16 @@ describe("ScoreWidget playback", () => {
         expect(litAfterDraw(widget)).toEqual([0, 1]);
     });
 
+    it("starts from the first piece when a new run's first note is split", () => {
+        const staging = { 0: [note("C4")] };
+        const widget = makeWidget(staging, 3);
+        widget.notePlayed(0);
+
+        staging[0] = [note("C4"), "tie", note("C4")];
+        widget.notePlayed(0);
+        expect(litAfterDraw(widget)).toEqual([0, 1]);
+    });
+
     it("ignores a turtle with nothing staged", () => {
         const widget = makeWidget({}, 1);
         widget.notePlayed(1);
@@ -265,6 +276,7 @@ describe("ScoreWidget turtle actions", () => {
         widget._actions = {};
         widget._actionMarks = {};
         widget._played = {};
+        widget._playedStaging = {};
         widget._current = {};
         widget._notesByTurtle = {};
         widget._scheduleRender = jest.fn();
@@ -576,6 +588,32 @@ describe("compact view", () => {
                 expect(logo.notationOutput).toBe("saved");
                 expect(logo.abcExportWarnings).toEqual(["kept"]);
                 expect(logo.notationNotes).toEqual({ 0: "C4 |" });
+            } finally {
+                delete global.saveAbcOutput;
+            }
+        });
+
+        it("keeps the text a Print block left waiting for the run's next note", () => {
+            const real = { 0: [note("C4")] };
+            // Like Notation: setting the staging drops text that waits for a note.
+            const notation = {
+                _notationStaging: real,
+                _markup: { 0: "hello" },
+                get notationStaging() {
+                    return this._notationStaging;
+                },
+                set notationStaging(staging) {
+                    this._notationStaging = staging;
+                    this._markup = {};
+                }
+            };
+            global.saveAbcOutput = () => "exported";
+            try {
+                const widget = Object.create(ScoreWidget.prototype);
+                widget.logo = { notation, notationNotes: {} };
+                widget._exportAbc({ 0: real[0] });
+                expect(notation.notationStaging).toBe(real);
+                expect(notation._markup).toEqual({ 0: "hello" });
             } finally {
                 delete global.saveAbcOutput;
             }

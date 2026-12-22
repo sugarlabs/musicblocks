@@ -4713,6 +4713,23 @@ describe("record notation while playing", () => {
             []
         );
         expect(activityMock.logo.scoreWidget.notePlayed).toHaveBeenCalledWith(0);
+        // The widget reads the staging, so the note must be staged first.
+        expect(activityMock.logo.updateNotation.mock.invocationCallOrder[0]).toBeLessThan(
+            activityMock.logo.scoreWidget.notePlayed.mock.invocationCallOrder[0]
+        );
+    });
+
+    test("stages notes while the Score widget is still loading", () => {
+        activityMock.logo.scoreWidget = "loading";
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalled();
+    });
+
+    test("does not tell an open Score widget about notes in a counting pass", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        turtleMock.singer.justCounting = [true];
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
     });
 
     test("does not tell an open Score widget about notes staged for an export", () => {
