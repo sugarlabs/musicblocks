@@ -752,5 +752,73 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(greenBody).toContain(COMPARISON_MARKER);
             expect(greenBody).toContain("CI is now passing on commit `fedcba9`");
         });
+
+        test("avoids claiming no regressions when errorChanged or inconclusive items coexist with existing failures", () => {
+            const base = {
+                prRun: { id: 90, run_number: 13, head_sha: "abcdef1234567" },
+                pr: { base: { sha: "base1234" } },
+                masterBaseline: {
+                    run: { id: 61, head_sha: "base1234" },
+                    manifest: { failures: [] },
+                    matchType: "pr-base"
+                },
+                prManifest: { failures: [] },
+                failedJobs: []
+            };
+            const existingChanged = {
+                id: "jest :: a.test.js :: err",
+                job: "Jest",
+                file: "a.test.js",
+                title: "err",
+                kind: "assertion",
+                errorChanged: true
+            };
+            const existingSame = {
+                id: "jest :: a.test.js :: same",
+                job: "Jest",
+                file: "a.test.js",
+                title: "same",
+                kind: "assertion"
+            };
+            const skippedItem = {
+                id: "jest :: b.test.js :: skip",
+                job: "Jest",
+                file: "b.test.js",
+                title: "skip",
+                kind: "assertion",
+                reason: "skipped"
+            };
+
+            const changedOnly = formatFailureComment({
+                ...base,
+                diff: { existing: [existingChanged], newFailures: [], fixed: [], inconclusive: [] }
+            });
+            expect(changedOnly).toContain("Verdict (Needs review)");
+            expect(changedOnly).not.toContain("No new regressions introduced");
+
+            const existingPlusInconclusive = formatFailureComment({
+                ...base,
+                diff: {
+                    existing: [existingSame],
+                    newFailures: [],
+                    fixed: [],
+                    inconclusive: [skippedItem]
+                }
+            });
+            expect(existingPlusInconclusive).toContain("Verdict (Inconclusive)");
+            expect(existingPlusInconclusive).not.toContain("No new regressions introduced");
+
+            const both = formatFailureComment({
+                ...base,
+                diff: {
+                    existing: [existingChanged],
+                    newFailures: [],
+                    fixed: [],
+                    inconclusive: [skippedItem]
+                }
+            });
+            expect(both).toContain("Verdict (Needs review / Inconclusive)");
+            expect(both).not.toContain("No new regressions introduced");
+        });
     });
 });

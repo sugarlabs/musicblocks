@@ -729,16 +729,23 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
             ? `${baselineRef} (PR base commit)`
             : `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
 
+        const errorChangedCount = diff.existing.filter(item => item.errorChanged).length;
         let verdict;
         if (!hasExactBaseline) {
             verdict = `> **Verdict (Inconclusive baseline):** Exact baseline for PR base \`${baseSha || "unknown"}\` is unavailable; comparing against latest \`master\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
         } else if (diff.newFailures.length > 0) {
             verdict = `> **Verdict:** **${diff.newFailures.length} new failure(s)** introduced by this PR.`;
+        } else if (errorChangedCount > 0 && diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Needs review / Inconclusive):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error and **${diff.inconclusive.length}** baseline failure(s) could not be verified.`;
+        } else if (errorChangedCount > 0) {
+            verdict = `> **Verdict (Needs review):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error.`;
+        } else if (diff.inconclusive.length > 0 && diff.existing.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+        } else if (diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
         } else if (diff.existing.length > 0) {
             verdict =
                 "> **Verdict:** No new regressions introduced — all failures below already exist on `master`.";
-        } else if (diff.inconclusive.length > 0) {
-            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
         } else {
             verdict = "> **Verdict:** No CI failures detected in compared checks.";
         }
