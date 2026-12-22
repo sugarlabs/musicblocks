@@ -473,8 +473,8 @@ function LegoBricksPlayback() {
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
-                    if (duration > 1.0) {
-                        // Only save segments longer than 1000ms
+                    if (duration >= 1.0) {
+                        // Only save segments of at least 1000ms
                         this.colorData[line.rowIndex].colorSegments.push({
                             color: line.lastSignificantColor.name,
                             duration: duration,
@@ -491,8 +491,8 @@ function LegoBricksPlayback() {
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
-                    if (duration > 1.0) {
-                        // Only save segments longer than 1000ms
+                    if (duration >= 1.0) {
+                        // Only save segments of at least 1000ms
                         this.colorData[line.rowIndex].colorSegments.push({
                             color: line.lastSignificantColor.name,
                             duration: duration,
@@ -607,7 +607,7 @@ function LegoBricksPlayback() {
                 // Save the final color segment if it exists
                 if (line.currentColor && line.colorStartTime) {
                     const duration = now - line.colorStartTime;
-                    if (duration > 1000) {
+                    if (duration >= 1000) {
                         // Save final segment if long enough (increased from 400ms)
                         this._addColorSegment(line.rowIndex, line.currentColor, duration);
                     }

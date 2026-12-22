@@ -349,7 +349,8 @@ describe("LegoBricksPlayback", () => {
             widget.colorData = [];
             widget.scanningLines = [
                 { rowIndex: 0, currentColor: { name: "red" }, colorStartTime: 1000 },
-                { rowIndex: 1, currentColor: { name: "blue" }, colorStartTime: 4500 }
+                { rowIndex: 1, currentColor: { name: "blue" }, colorStartTime: 4500 },
+                { rowIndex: 2, currentColor: { name: "yellow" }, colorStartTime: 4000 }
             ];
             widget._setWidgetTimeout = jest.fn();
 
@@ -359,6 +360,9 @@ describe("LegoBricksPlayback", () => {
                 expect.objectContaining({ color: "red", duration: 4000 })
             ]);
             expect(widget.colorData[1]).toBeUndefined();
+            expect(widget.colorData[2].colorSegments).toEqual([
+                expect.objectContaining({ color: "yellow", duration: 1000 })
+            ]);
             expect(widget.hasGeneratedVisualization).toBe(true);
             expect(widget._setWidgetTimeout).toHaveBeenCalledTimes(1);
         });
