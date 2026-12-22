@@ -1297,6 +1297,12 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
         painter = new Painter(mockTurtle);
     });
 
+    // As in the app, y grows upwards for the mouse and downwards on the screen.
+    const flipY = () => {
+        mockTurtle.turtles.turtleY2screenY = jest.fn(y => -y);
+        mockTurtle.turtles.screenY2turtleY = jest.fn(y => -y);
+    };
+
     afterEach(() => {
         teardownRafMock();
         jest.clearAllMocks();
@@ -1311,6 +1317,7 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
     });
 
     test("hollow state drawing in _move with stroke < 3", () => {
+        flipY();
         painter.doStartHollowLine();
         painter.stroke = 2;
         painter.doForward(10);
@@ -1320,12 +1327,50 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
     });
 
     test("hollow state drawing in _move with stroke >= 3", () => {
+        flipY();
         painter.doStartHollowLine();
         painter.stroke = 5;
         painter.doForward(10);
         // Larger stroke produces wider offset from the center line
         expect(painter.svgOutput).toContain('<path d="M');
         expect(painter.svgOutput).toMatch(/M -1\.5,/);
+    });
+
+    test.each([
+        ["across the heading", 100, 0],
+        ["diagonally", 60, 80]
+    ])("a hollow Set XY line %s is as wide as the pen", (_name, x, y) => {
+        flipY();
+        painter.doStartHollowLine();
+        painter.stroke = 42; // The sides are (42 - 2) / 2 = 20 from the middle.
+        painter.doSetXY(x, y);
+
+        const points = painter.svgOutput
+            .match(/M ([^"]+)"/)[1]
+            .trim()
+            .split(" ")
+            .map(point => point.split(",").map(Number));
+        const distances = points.map(([px, py]) => (px * y + py * x) / Math.hypot(x, y));
+        // The first two points are the ends of one side.
+        expect(Math.abs(distances[0])).toBeCloseTo(20);
+        expect(distances[1]).toBeCloseTo(distances[0]);
+        expect(Math.min(...distances)).toBeCloseTo(-20);
+        expect(Math.max(...distances)).toBeCloseTo(20);
+    });
+
+    test("the round end of a hollow Back line is past the end of the line", () => {
+        flipY();
+        painter.doStartHollowLine();
+        painter.stroke = 42;
+        painter.wrap = false;
+        painter.doForward(-100);
+
+        const ys = painter.svgOutput
+            .match(/M ([^"]+)"/)[1]
+            .trim()
+            .split(" ")
+            .map(point => Number(point.split(",")[1]));
+        expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(140);
     });
 
     test("_arc should support invert = false", () => {

@@ -344,6 +344,13 @@ class Painter {
 
             // Save the current stroke width
             const savedStroke = this.stroke;
+
+            // Set XY can move in any direction and Back moves against the mouse's
+            // heading, so take the heading from the line itself.
+            const lineHeading =
+                nx === ox && ny === oy
+                    ? this.turtle.orientation
+                    : (Math.atan2(nx - ox, oy - ny) * 180) / Math.PI;
             this.stroke = 1;
             if (this.turtle.ctx.lineWidth !== this.stroke) {
                 this.turtle.ctx.lineWidth = this.stroke;
@@ -355,7 +362,7 @@ class Painter {
             // Draw a hollow line
             const step = savedStroke < 3 ? 0.5 : (savedStroke - 2) / 2;
 
-            let capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            let capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             let dx = step * Math.sin(capAngleRadians);
             let dy = -step * Math.cos(capAngleRadians);
 
@@ -369,11 +376,11 @@ class Painter {
             let nyScaled = (ny + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation + 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading + 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            let oAngleRadians = (this.turtle.orientation / 180) * Math.PI;
+            let oAngleRadians = (lineHeading / 180) * Math.PI;
             let cx = nx;
             let cy = ny;
             let sa = oAngleRadians - Math.PI;
@@ -387,11 +394,11 @@ class Painter {
             nyScaled = (oy + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            oAngleRadians = ((this.turtle.orientation + 180) / 180) * Math.PI;
+            oAngleRadians = ((lineHeading + 180) / 180) * Math.PI;
             cx = ox;
             cy = oy;
             sa = oAngleRadians - Math.PI;
