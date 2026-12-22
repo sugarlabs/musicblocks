@@ -375,7 +375,7 @@ LIVE](https://musicblocks.sugarlabs.org/index.html?id=1522885752309944&run=True)
 
 如果我们增加或降低音乐的八度，这会使我们的歌曲更有趣。
 
-![alt tag](../guide/voices4.svg playing the various voices offset in time")
+![alt tag](../guide/voices4.svg "playing the various voices offset in time")
 
 如果我们再把不同的音色在不同的时间播放，我们也可以使歌曲变有趣。
 [RUN LIVE](https://musicblocks.sugarlabs.org/index.html?id=1523026536194324&run=True)
