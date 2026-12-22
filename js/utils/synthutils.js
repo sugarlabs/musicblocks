@@ -149,7 +149,7 @@ const VOICENAMES = [
 // drum symbols are from
 // http://lilypond.org/doc/v2.18/Documentation/notation/percussion-notes
 /**
- * Array of names and details for various drum instruments.
+ * Drum entries contain a label, ID, icon, LilyPond symbol, category, and optional compact label.
  * @constant
  * @type {Array<Array<string>>}
  */
@@ -209,21 +209,77 @@ const DRUMNAMES = [
     //.TRANS: a musical instrument
     [_("gong"), "gong", "images/gong.svg", "cymca", "bell"],
     //.TRANS: electronic drum
-    [_("electronic soft kick"), "electronic soft kick", "images/synth.svg", "bd", "electronic"],
+    [
+        _("electronic soft kick"),
+        "electronic soft kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        _("soft kick")
+    ],
     //.TRANS: electronic drum
-    [_("electronic hollow kick"), "electronic hollow kick", "images/synth.svg", "bd", "electronic"],
+    [
+        _("electronic hollow kick"),
+        "electronic hollow kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        _("hollow kick")
+    ],
     //.TRANS: electronic drum
-    [_("electronic snare"), "electronic snare", "images/synth.svg", "sn", "electronic"],
+    [
+        _("electronic snare"),
+        "electronic snare",
+        "images/synth.svg",
+        "sn",
+        "electronic",
+        _("synth snare")
+    ],
     //.TRANS: electronic drum
-    [_("electronic hi snare"), "electronic hi snare", "images/synth.svg", "sn", "electronic"],
+    [
+        _("electronic hi snare"),
+        "electronic hi snare",
+        "images/synth.svg",
+        "sn",
+        "electronic",
+        _("high snare")
+    ],
     //.TRANS: electronic percussion
-    [_("electronic cymbal"), "electronic cymbal", "images/synth.svg", "hh", "electronic"],
+    [
+        _("electronic cymbal"),
+        "electronic cymbal",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth cymbal")
+    ],
     //.TRANS: electronic percussion
-    [_("electronic triangle"), "electronic triangle", "images/synth.svg", "tri", "electronic"],
+    [
+        _("electronic triangle"),
+        "electronic triangle",
+        "images/synth.svg",
+        "tri",
+        "electronic",
+        _("synth triangle")
+    ],
     //.TRANS: electronic percussion sound
-    [_("electronic blip"), "electronic blip", "images/synth.svg", "hh", "electronic"],
+    [
+        _("electronic blip"),
+        "electronic blip",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth blip")
+    ],
     //.TRANS: electronic percussion sound
-    [_("electronic tick"), "electronic tick", "images/synth.svg", "hh", "electronic"],
+    [
+        _("electronic tick"),
+        "electronic tick",
+        "images/synth.svg",
+        "hh",
+        "electronic",
+        _("synth tick")
+    ],
     //.TRANS: sound effect
     [_("clang"), "clang", "images/clang.svg", "cymca", "effect"],
     //.TRANS: sound effect
