@@ -1819,6 +1819,7 @@ class Painter {
             offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
         const shiftX = recenterShift(turtles.gx, maxScrollX);
         const shiftY = recenterShift(turtles.gy, maxScrollY);
+        let scrollApplied = true;
         if (shiftX !== 0 || shiftY !== 0) {
             const bufWidth = turtles.canvas1.width;
             const bufHeight = turtles.canvas1.height;
@@ -1851,6 +1852,7 @@ class Painter {
                 // matches the buffer written above and stays within bounds.
                 turtles.gx = prevGx;
                 turtles.gy = prevGy;
+                scrollApplied = false;
             }
         }
 
@@ -1877,26 +1879,28 @@ class Painter {
             this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
         }
 
-        // Draw under the turtle as the canvas moves
-        for (let t = 0; t < turtles.getTurtleCount(); t++) {
-            const turtle = turtles.getTurtle(t);
-            if (turtle.inTrash) {
-                continue;
-            }
+        // Draw under the turtle as the canvas moves (skip if recenter was cancelled)
+        if (scrollApplied) {
+            for (let t = 0; t < turtles.getTurtleCount(); t++) {
+                const turtle = turtles.getTurtle(t);
+                if (turtle.inTrash) {
+                    continue;
+                }
 
-            if (turtle.painter.penState) {
-                turtle.painter._processColor();
-                if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
-                    this.turtle.ctx.lineWidth = turtle.painter.stroke;
+                if (turtle.painter.penState) {
+                    turtle.painter._processColor();
+                    if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
+                        this.turtle.ctx.lineWidth = turtle.painter.stroke;
+                    }
+                    if (this.turtle.ctx.lineCap !== "round") {
+                        this.turtle.ctx.lineCap = "round";
+                    }
+                    this.turtle.ctx.beginPath();
+                    this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
+                    this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
+                    this.turtle.ctx.stroke();
+                    this.turtle.ctx.closePath();
                 }
-                if (this.turtle.ctx.lineCap !== "round") {
-                    this.turtle.ctx.lineCap = "round";
-                }
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
-                this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
-                this.turtle.ctx.stroke();
-                this.turtle.ctx.closePath();
             }
         }
 

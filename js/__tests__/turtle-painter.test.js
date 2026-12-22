@@ -2243,19 +2243,34 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
             .mockReturnValueOnce(null)
             .mockReturnValueOnce(null);
 
+        mockTurtle.painter = painter;
+        mockTurtle.inTrash = false;
+        mockTurtle.turtles.getTurtleCount.mockReturnValue(1);
+        mockTurtle.turtles.getTurtle.mockReturnValue(mockTurtle);
+
         painter.doScrollXY(10, 20);
         expect(painter.turtles.gx).toBe(390);
         expect(painter.turtles.gy).toBe(280);
+        painter.doPenDown();
+        mockTurtle.container.x = 100;
+        mockTurtle.container.y = 100;
         bufferCtx.clearRect.mockClear();
         mockTurtle.ctx.drawImage.mockClear();
+        mockTurtle.ctx.moveTo.mockClear();
+        mockTurtle.ctx.lineTo.mockClear();
+        mockTurtle.ctx.stroke.mockClear();
 
         // Attempt recenter with null scratch context: offsets must be restored
+        // and no movement trail should be drawn for the cancelled scroll.
         painter.doScrollXY(1000, 1000);
         expect(bufferCtx.clearRect).not.toHaveBeenCalledWith(0, 0, 1600, 1200);
         expect(painter.turtles.canvas1.width).toBe(1600);
         expect(painter.turtles.canvas1.height).toBe(1200);
         expect(painter.turtles.gx).toBe(390);
         expect(painter.turtles.gy).toBe(280);
+        expect(mockTurtle.ctx.moveTo).not.toHaveBeenCalled();
+        expect(mockTurtle.ctx.lineTo).not.toHaveBeenCalled();
+        expect(mockTurtle.ctx.stroke).not.toHaveBeenCalled();
         expect(mockTurtle.ctx.drawImage).toHaveBeenCalledWith(
             painter.turtles.canvas1,
             390,
@@ -2268,10 +2283,13 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
             600
         );
 
-        // Next successful scroll at the current viewport updates gx/gy cleanly
+        // Next successful scroll at the current viewport updates gx/gy and draws cleanly
         painter.doScrollXY(10, 0);
         expect(painter.turtles.gx).toBe(380);
         expect(painter.turtles.gy).toBe(280);
+        expect(mockTurtle.ctx.moveTo).toHaveBeenCalledWith(110, 100);
+        expect(mockTurtle.ctx.lineTo).toHaveBeenCalledWith(100, 100);
+        expect(mockTurtle.ctx.stroke).toHaveBeenCalledTimes(1);
 
         // Attempt resize with null scratch context (keep viewport intact check)
         mockTurtle.ctx.canvas.width = 1920;
