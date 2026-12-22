@@ -828,6 +828,7 @@ describe("Activity Toolbar Integration", () => {
             PracticeUI.loadProjectData(activity, project);
 
             expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
         });
 
         test("restoring a saved moment stops the program first", async () => {
@@ -910,6 +911,8 @@ describe("Activity Toolbar Integration", () => {
             await dropProjectFile();
 
             expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
         test("dropping a project file while nothing runs does not call stop", async () => {
