@@ -811,7 +811,7 @@ Turtle.TurtleView = class {
                 return;
             }
 
-            this.activity.errorMsg("Failed to load image");
+            this.activity.errorMsg(_("Failed to load image"));
 
             const fallbackImage = new Image();
 
