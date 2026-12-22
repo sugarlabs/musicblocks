@@ -191,19 +191,44 @@ const ABCHEADER = getABCHeader();
 const isSameTuplet = (a, b) =>
     Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && a[1] === b[1];
 
+// Inline string markers that can appear between notes inside a single tuplet
+// without terminating the tuplet lookahead or consuming a logical tuplet slot.
+const INLINE_TUPLET_MARKERS = new Set([
+    "tie",
+    "begin slur",
+    "end slur",
+    "begin articulation",
+    "end articulation",
+    "begin harmonics",
+    "end harmonics",
+    "begin crescendo",
+    "end crescendo",
+    "begin decrescendo",
+    "end decrescendo",
+    "markup",
+    "markdown",
+    "swing"
+]);
+
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
 // durationToNoteValue() caps NOTATIONROUNDDOWN at 128, so notes shorter than a
-// 128th arrive with roundDown = 128 even when tupletValue is [2, 128] or [3, 128].
-// Under (n:t, each note sounds for t/n of its written value, so [n, base] needs
-// a written value of base * t = base * getTupletTime(n).
+// 128th arrive with roundDown = 128 even when tupletValue requires a shorter
+// written duration (e.g. [2, 128] or [3, 128] -> 256). Under (n:t, each note
+// sounds for t/n of its written value, so [n, base] needs base * getTupletTime(n).
+// Only apply this when roundDown hits the 128 cap so normal notes and explicit
+// roundDown values <= 128 keep using NOTATIONROUNDDOWN.
 const getTupletNoteDuration = tupletNotes => {
+    const roundDown = tupletNotes[NOTATIONROUNDDOWN];
     const tuplet = tupletNotes[NOTATIONTUPLETVALUE];
     const base = Array.isArray(tuplet) ? Number(tuplet[1]) : NaN;
-    if (Number.isFinite(base) && base > 0) {
-        return base * getTupletTime(tuplet[0]);
+    if (roundDown >= 128 && Number.isFinite(base) && base > 0) {
+        const computed = base * getTupletTime(tuplet[0]);
+        if (computed > roundDown) {
+            return computed;
+        }
     }
-    return tupletNotes[NOTATIONROUNDDOWN];
+    return roundDown;
 };
 
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
@@ -730,46 +755,109 @@ class AbcExporter {
     processTupletNotes(i, count) {
         let j = 0;
         let k = 0;
+        let activeChordId = 0;
 
-        while (k < count) {
-            // Text staged after the tuplet belongs to its last note. The first note starts
-            // at the "(3:2" header, which __beginNote has already recorded.
-            if (k > 0) this.lastNoteStart = this.parts.length;
+        const closesTupletChord = (startIndex, chordId, tupletValue) => {
+            let peek = startIndex + 1;
+            while (peek < this.staging.length && typeof this.staging[peek] === "string") {
+                if (!INLINE_TUPLET_MARKERS.has(this.staging[peek])) break;
+                peek +=
+                    this.staging[peek] === "markup" || this.staging[peek] === "markdown" ? 2 : 1;
+            }
+            const nextNote = this.staging[peek];
+            return (
+                !Array.isArray(nextNote) ||
+                !isSameTuplet(nextNote[NOTATIONTUPLETVALUE], tupletValue) ||
+                nextNote[NOTATIONINSIDECHORD] !== chordId
+            );
+        };
 
+        const emitTupletDuration = entry => {
+            if (entry[NOTATIONROUNDDOWN] === null || entry[NOTATIONROUNDDOWN] === undefined) {
+                return;
+            }
+            const writtenDuration = getTupletNoteDuration(entry);
+            const dotCount = entry[NOTATIONDOTCOUNT] || 0;
+            this.parts.push(convertDuration(writtenDuration, dotCount));
+            // A tuplet note is written so that, under its (n:t header, it sounds
+            // for its true duration.
+            if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
+                const inTuplet = entry[NOTATIONTUPLETVALUE][0];
+                this.sixteenths +=
+                    (sixteenthsOf(writtenDuration, dotCount) * getTupletTime(inTuplet)) / inTuplet;
+            }
+        };
+
+        while (k < count && i + j < this.staging.length) {
             const tupletNotes = this.staging[i + j];
 
-            if (typeof tupletNotes[NOTATIONNOTE] === "object") {
+            if (typeof tupletNotes === "string") {
+                j = this.processStringMarker(tupletNotes, i + j) - i + 1;
+                continue;
+            }
+
+            const rawNote = tupletNotes[NOTATIONNOTE];
+            const isChordContinuation =
+                activeChordId > 0 && tupletNotes[NOTATIONINSIDECHORD] === activeChordId;
+            let noteList = rawNote;
+            if (typeof rawNote === "string") {
+                noteList = rawNote === "" ? [] : [rawNote];
+            } else if (!Array.isArray(rawNote) && !isChordContinuation) {
+                noteList = [];
+            }
+
+            if (Array.isArray(noteList)) {
                 // A staged note with no pitches is silence for its duration, the same as
                 // one staged as ["R"]. Without this the note is left out and its duration
                 // runs on from the note before it, as in "G44".
-                const pitches =
-                    tupletNotes[NOTATIONNOTE].length > 0 ? tupletNotes[NOTATIONNOTE] : ["R"];
+                const pitches = noteList.length > 0 ? noteList : ["R"];
+                const chordId = tupletNotes[NOTATIONINSIDECHORD];
+                const inChord = chordId > 0;
 
-                this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
-
-                if (pitches.length > 1) {
-                    this.parts.push("[");
+                if (!inChord || activeChordId !== chordId) {
+                    if (k > 0) {
+                        this.lastNoteStart = this.parts.length;
+                    }
+                    this.prefixStart = null;
+                    if (this.queueSlur > 0) {
+                        this.parts.push("(".repeat(this.queueSlur));
+                        this.queueSlur = 0;
+                    }
+                    if (this.pendingAnnotations.length > 0) {
+                        this.parts.push(...this.pendingAnnotations);
+                        this.pendingAnnotations = [];
+                    }
+                    this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
+                    if (inChord || pitches.length > 1) {
+                        this.parts.push("[");
+                    }
+                    activeChordId = inChord ? chordId : 0;
                 }
 
                 for (let ii = 0; ii < pitches.length; ii++) {
                     this.parts.push(this.__toABCnote(pitches[ii]));
                 }
 
-                if (pitches.length > 1) {
-                    this.parts.push("]");
-                }
+                const closesChord =
+                    !inChord || closesTupletChord(i + j, chordId, tupletNotes[NOTATIONTUPLETVALUE]);
 
-                const writtenDuration = getTupletNoteDuration(tupletNotes);
-                const dotCount = tupletNotes[NOTATIONDOTCOUNT] || 0;
-                this.parts.push(convertDuration(writtenDuration, dotCount));
-                // A tuplet note is written so that, under its (n:t header, it sounds
-                // for its true duration.
-                const inTuplet = tupletNotes[NOTATIONTUPLETVALUE][0];
-                this.sixteenths +=
-                    (sixteenthsOf(writtenDuration, dotCount) * getTupletTime(inTuplet)) / inTuplet;
+                if (closesChord) {
+                    if (inChord || pitches.length > 1) {
+                        this.parts.push("]");
+                    }
+                    emitTupletDuration(tupletNotes);
+                    activeChordId = 0;
+                    k++;
+                }
+            } else if (isChordContinuation) {
+                if (closesTupletChord(i + j, activeChordId, tupletNotes[NOTATIONTUPLETVALUE])) {
+                    this.parts.push("]");
+                    emitTupletDuration(tupletNotes);
+                    activeChordId = 0;
+                    k++;
+                }
             }
             j++;
-            k++;
         }
 
         return j;
@@ -779,9 +867,11 @@ class AbcExporter {
         this.firstMeasure = false;
         this.hasNotes = true;
         const inChordContinuation =
+            obj[NOTATIONTUPLETVALUE] === null &&
             obj[NOTATIONINSIDECHORD] > 0 &&
             i > 0 &&
             Array.isArray(this.staging[i - 1]) &&
+            this.staging[i - 1][NOTATIONTUPLETVALUE] === null &&
             this.staging[i - 1][NOTATIONINSIDECHORD] === obj[NOTATIONINSIDECHORD];
 
         // Through __pushBarLine so the barline lands before any decoration already
@@ -796,7 +886,13 @@ class AbcExporter {
             this.counter += 1;
         }
 
-        let notes = typeof obj[NOTATIONNOTE] === "string" ? [obj[NOTATIONNOTE]] : obj[NOTATIONNOTE];
+        const rawObjNote = obj[NOTATIONNOTE];
+        let notes = [];
+        if (typeof rawObjNote === "string") {
+            notes = rawObjNote === "" ? [] : [rawObjNote];
+        } else if (Array.isArray(rawObjNote)) {
+            notes = rawObjNote;
+        }
         if (notes.length === 0) {
             notes = ["R"];
         }
@@ -806,27 +902,38 @@ class AbcExporter {
         if (obj[NOTATIONTUPLETVALUE] !== null) {
             let j = 1;
             let k = 1;
+            let prevChordId = obj[NOTATIONINSIDECHORD];
             while (k < obj[NOTATIONTUPLETVALUE][0]) {
                 if (i + j >= this.staging.length) {
-                    incompleteTuplet = j;
+                    incompleteTuplet = k;
+                    break;
+                }
+
+                const nextEntry = this.staging[i + j];
+                if (typeof nextEntry === "string") {
+                    if (!INLINE_TUPLET_MARKERS.has(nextEntry)) {
+                        incompleteTuplet = k;
+                        break;
+                    }
+                    j += nextEntry === "markup" || nextEntry === "markdown" ? 2 : 1;
+                    continue;
+                }
+
+                if (
+                    !Array.isArray(nextEntry) ||
+                    !isSameTuplet(nextEntry[NOTATIONTUPLETVALUE], obj[NOTATIONTUPLETVALUE])
+                ) {
+                    incompleteTuplet = k;
                     break;
                 }
 
                 if (
-                    this.staging[i + j][NOTATIONINSIDECHORD] > 0 &&
-                    this.staging[i + j][NOTATIONINSIDECHORD] ===
-                        this.staging[i + j - 1][NOTATIONINSIDECHORD]
+                    nextEntry[NOTATIONINSIDECHORD] > 0 &&
+                    nextEntry[NOTATIONINSIDECHORD] === prevChordId
                 ) {
                     j++;
-                } else if (
-                    !isSameTuplet(
-                        this.staging[i + j][NOTATIONTUPLETVALUE],
-                        obj[NOTATIONTUPLETVALUE]
-                    )
-                ) {
-                    incompleteTuplet = j;
-                    break;
                 } else {
+                    prevChordId = nextEntry[NOTATIONINSIDECHORD];
                     j++;
                     k++;
                 }
@@ -869,19 +976,20 @@ class AbcExporter {
             }
 
             if (obj[NOTATIONINSIDECHORD] > 0) {
-                if (
-                    i === 0 ||
-                    this.staging[i - 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
-                ) {
+                if (!inChordContinuation) {
                     this.__beginNote();
                     this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
                     this.parts.push("[");
                 }
 
-                this.parts.push(this.__toABCnote(notes[0]));
+                if (!((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)) {
+                    this.parts.push(this.__toABCnote(notes[0]));
+                }
 
                 if (
                     i === this.staging.length - 1 ||
+                    !Array.isArray(this.staging[i + 1]) ||
+                    this.staging[i + 1][NOTATIONTUPLETVALUE] !== null ||
                     this.staging[i + 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
                 ) {
                     this.parts.push("]");
