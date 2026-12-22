@@ -492,6 +492,7 @@ function clearBootRetries() {
  * @returns {void}
  */
 function handleBootFailure(reload = () => window.location.reload()) {
+    stopSlowBootTimer();
     // Without storage the reloads cannot be counted and would never stop.
     let retries = MAX_BOOT_RETRIES;
     try {
@@ -541,7 +542,41 @@ function handleBootFailure(reload = () => window.location.reload()) {
     failure.append(message, button);
     container.appendChild(failure);
 }
+const SLOW_BOOT_DELAY = 60000;
+let slowBootTimer = null;
 
+function showSlowBootNotice() {
+    const container = document.getElementById("loading-image-container");
+    if (!container || document.getElementById("slowBootNotice")) return;
+
+    const notice = document.createElement("div");
+    notice.id = "slowBootNotice";
+    notice.setAttribute("role", "status");
+    notice.style.cssText = "margin-top: 2rem; text-align: center; color: var(--color-text-primary)";
+
+    const message = document.createElement("p");
+    message.textContent = t_(
+        "Still loading. This can take a few minutes on a slow connection. If nothing changes, try refreshing."
+    );
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = t_("Refresh");
+    button.addEventListener("click", () => window.location.reload());
+
+    notice.append(message, button);
+    container.appendChild(notice);
+}
+
+function startSlowBootTimer() {
+    slowBootTimer = setTimeout(showSlowBootNotice, SLOW_BOOT_DELAY);
+}
+
+function stopSlowBootTimer() {
+    clearTimeout(slowBootTimer);
+    const notice = document.getElementById("slowBootNotice");
+    if (notice) notice.remove();
+}
 const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     const perfTracker = (() => {
         const canUsePerformance =
@@ -869,6 +904,7 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
                         function () {
                             perfTracker.mark("loader.activity_module.ready");
                             clearBootRetries();
+                            stopSlowBootTimer();
 
                             // Pie-menu drawing libraries. They cannot be needed
                             // until a block is interacted with, so they are
@@ -906,11 +942,11 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
 
     main().catch(err => console.error("Main execution failed:", err));
 };
-
+startSlowBootTimer();
 requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
     handleBootFailure();
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { handleBootFailure };
+    module.exports = { handleBootFailure, startSlowBootTimer, stopSlowBootTimer };
 }
