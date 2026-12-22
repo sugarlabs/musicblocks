@@ -1172,6 +1172,7 @@ function setupPitchBlocks(activity) {
                 const index = tur.singer.invertList.lastIndexOf(entry);
                 if (index !== -1) tur.singer.invertList.splice(index, 1);
             };
+            __listener.clampBlock = blk;
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             return [args[2], 1];

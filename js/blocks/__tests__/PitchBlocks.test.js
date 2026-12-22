@@ -382,9 +382,20 @@ describe("setupPitchBlocks", () => {
             const signals = [outer, inner];
             const stage = { dispatchEvent: jest.fn() };
 
-            Logo.dispatchClampSignals(signals, stage);
+            Logo.dispatchClampSignals(signals, stage, {
+                [outer]: { clampBlock: 10 },
+                [inner]: { clampBlock: 11 }
+            });
 
             expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
+        it("does not group unrelated signals that resemble generated Invert names", () => {
+            const signals = ["_pitchinvert_10_0_1", "_pitchinvert_10_0_2"];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage, {});
+            expect(stage.dispatchEvent).toHaveBeenCalledTimes(2);
             expect(signals).toEqual([]);
         });
 
@@ -413,6 +424,13 @@ describe("setupPitchBlocks", () => {
                 });
 
                 const block = createdBlocks[name];
+                if (companion === 1) {
+                    // Recursive calls must unwind correctly even with opaque unique names.
+                    logo.constructListenerName = jest
+                        .fn()
+                        .mockReturnValueOnce("outer")
+                        .mockReturnValueOnce("inner");
+                }
                 expect(block.flow(["sol", 4, 15], logo, 0, 10)).toEqual([15, 1]);
                 block.flow(["mi", 5, 15], logo, 0, 10);
                 const [outer, inner] = owner.endOfClampSignals[20];
@@ -428,7 +446,7 @@ describe("setupPitchBlocks", () => {
                 const [exit, remaining] = first === "inner" ? [inner, outer] : [outer, inner];
                 const retained = first === "inner" ? ["sol", 4, mode] : ["mi", 5, mode];
                 if (first === "inner") {
-                    Logo.dispatchClampSignals(signals, stage);
+                    Logo.dispatchClampSignals(signals, stage, owner.listeners);
                     expect(signals).toEqual([outer]);
                 } else {
                     stage.dispatchEvent(outer);
@@ -439,7 +457,7 @@ describe("setupPitchBlocks", () => {
                 expect(singer.invertList).toEqual([retained]);
 
                 if (first === "inner") {
-                    Logo.dispatchClampSignals(signals, stage);
+                    Logo.dispatchClampSignals(signals, stage, owner.listeners);
                     expect(signals).toEqual([]);
                 } else {
                     stage.dispatchEvent(inner);
