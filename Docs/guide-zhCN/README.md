@@ -742,8 +742,8 @@ notes.
 在上面的例子中，*Major* 模式已经被反转，转换它成 *Phrygian*。
 
 
-注意：《音乐拼块》中的内建模式可以在 [musicutils.js] 中找到
-(https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68).
+注意：《音乐拼块》中的内建模式可以在
+[musicutils-constants.js](https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js) (`PITCH_COLLECTIONS`) 中找到。
 
 ![alt tag](../guide/mode6.svg "Pitch-time Matrix block")
 
