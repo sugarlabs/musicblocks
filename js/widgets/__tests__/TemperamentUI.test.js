@@ -944,6 +944,16 @@ describe("TemperamentUI module", () => {
             mockTW.performEqualEdit({ target: { textContent: "done" } });
         };
 
+        test("one Equal division anchors the Arbitrary outer wheel at 270 degrees", () => {
+            runEqualEdit("0", "0", "1");
+            expect(mockTW.ratios).toEqual([1]);
+
+            TemperamentUI.arbitraryEdit(mockTW);
+
+            expect(mockTW.wheel.navItemCount).toBe(1);
+            expect(mockTW.wheel.navAngle).toBe(270);
+        });
+
         test("performEqualEdit gives the same ratios when the pitch range is reversed", () => {
             useTwelveEdo();
             runEqualEdit("0", "4", "2");
@@ -1130,7 +1140,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles valid ratio and updates temperament via calculateRatios", () => {
+        test("ratioEdit inserts folded ratios in ascending order", () => {
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             mockTW.powerBase = 2;
@@ -1149,7 +1159,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).toHaveBeenCalled();
         });
 
-        test("ratioEdit calculates correctly with ratioDifference === 0", () => {
+        test("ratioEdit does not duplicate an existing ratio", () => {
             mockTW.ratios = [1, 1.5, 2];
             mockTW.frequencies = [440, 660, 880];
             mockTW.powerBase = 2;
@@ -1632,6 +1642,11 @@ describe("TemperamentUI module", () => {
                 capturedWheelnavInstances[capturedWheelnavInstances.length - 1],
                 7
             );
+            const firstInterval = 360 * Math.log2(ratios[1] / ratios[0]);
+            for (const ring of [mainSnap, innerSnap, outerSnap]) {
+                expect(ring.sliceAngles[0]).toBeCloseTo(firstInterval, 6);
+                expect(ring.navAngle - ring.sliceAngles[0] / 2).toBeCloseTo(270, 6);
+            }
             expect(outerSnap.navAngle).toBeCloseTo(300.58650025961623, 6);
             expect(outerSnap.initWheelArgs).toEqual(["|", "|", "|", "|", "|", "|", "|"]);
             expect(outerSnap.sliceAngles.slice(0, 6)).toEqual([
