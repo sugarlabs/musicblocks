@@ -6982,7 +6982,12 @@ class Blocks {
 
                     for (const blkData of blockObjs) {
                         name = blockName(blkData);
-                        if (name === "modename") {
+                        if (name === "customNote" && Array.isArray(blkData[1])) {
+                            const info = blkData[1][1];
+                            if (renamedTemperaments.has(info?.customID)) {
+                                info.customID = renamedTemperaments.get(info.customID);
+                            }
+                        } else if (name === "modename") {
                             const mode = blkData[1][1]?.customMode;
                             if (renamedTemperaments.has(mode?.temperamentKey)) {
                                 mode.temperamentKey = renamedTemperaments.get(mode.temperamentKey);

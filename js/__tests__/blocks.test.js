@@ -5053,6 +5053,7 @@ describe("Blocks Foundation", () => {
                     "settemperament",
                     "temperamentname",
                     "temperament",
+                    "customNote",
                     "modename",
                     "storein2",
                     "storein",
@@ -5123,6 +5124,22 @@ describe("Blocks Foundation", () => {
                     ...notes
                 });
                 expect(global.deleteTemperamentFromList).not.toHaveBeenCalledWith("custom");
+            });
+
+            it("updates only custom notes that use the renamed temperament", () => {
+                const note = (id, info) => [id, ["customNote", info], 0, 0, [null]];
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...selection(3, "custom"),
+                    note(7, { value: "E(+14¢)", customID: "custom" }),
+                    note(8, { value: "D", customID: "other" }),
+                    note(9, { value: "C" })
+                ]);
+
+                expect(project[4][1][1].value).toBe("custom1");
+                expect(project[7][1][1]).toEqual({ value: "E(+14¢)", customID: "custom1" });
+                expect(project[8][1][1]).toEqual({ value: "D", customID: "other" });
+                expect(project[9][1][1]).toEqual({ value: "C" });
             });
 
             it("points a merged temperament widget at the renamed temperament", () => {
