@@ -4193,6 +4193,79 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // These clamps hook the end of their effect onto the block after them
+        // (Logo.setDispatchBlock), and the JavaScript Editor adds no hidden
+        // block. Last in a stack, the clamp never ended: the notes after it
+        // kept its neighbor, timbre, drum, accidental or tremolo, and a
+        // Define Mode never defined its mode.
+        describe.each([
+            ["accidental", 1],
+            ["definemode", 1],
+            ["mapdrum", 1],
+            ["neighbor2", 2],
+            ["setdrum", 1],
+            ["settimbre", 1],
+            ["tremolo", 2]
+        ])("hidden block after a %s clamp", (name, argCount) => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", name, "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            // start, the clamp, its arguments, then a Print inside it.
+            const args = Array.from({ length: argCount }, (_, i) => 2 + i);
+            const child = 2 + argCount;
+            const end = child + 2;
+            const clampStack = next => [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, name, 0, 0, [0, ...args, child, next]],
+                ...args.map(arg => [arg, ["number", { value: 1 }], 0, 0, [1]]),
+                [child, "print", 0, 0, [1, child + 1, null]],
+                [child + 1, ["text", { value: "hi" }], 0, 0, [child]]
+            ];
+
+            it("adds one when the clamp is last in its stack", () => {
+                const built = load(clampStack(null));
+                expect(built[end]).toEqual(["hidden", [1, null]]);
+                expect(built[1]).toEqual([name, [0, ...args, child, end]]);
+            });
+
+            it("puts one between the clamp and the block after it", () => {
+                const project = clampStack(end);
+                project.push([end, "print", 0, 0, [1, end + 1, null]]);
+                project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
+
+                const built = load(project);
+                expect(built[end + 2]).toEqual(["hidden", [1, end]]);
+                expect(built[1]).toEqual([name, [0, ...args, child, end + 2]]);
+                expect(built[end]).toEqual(["print", [end + 2, end + 1, null]]);
+            });
+
+            it("leaves a clamp that already has its hidden block alone", () => {
+                const project = clampStack(end);
+                project.push([end, "hidden", 0, 0, [1, null]]);
+
+                const built = load(project);
+                expect(built).toHaveLength(end + 1);
+                expect(built.filter(([known]) => known === "hidden")).toHaveLength(1);
+                expect(built[1]).toEqual([name, [0, ...args, child, end]]);
+            });
+        });
+
         // The AI Debugger and Reflection windows open when the clamp's flow
         // reaches the hiddennoflow block below it. Without one the window
         // never opened.

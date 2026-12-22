@@ -7010,10 +7010,12 @@ class Blocks {
                     }
 
                     switch (name) {
+                        case "accidental":
                         case "arpeggio":
                         case "articulation":
                         case "backward":
                         case "crescendo":
+                        case "definemode":
                         case "drift":
                         case "duplicatenotes":
                         case "interval":
@@ -7021,7 +7023,9 @@ class Blocks {
                         case "fill":
                         case "flat":
                         case "hollowline":
+                        case "mapdrum":
                         case "multiplybeatfactor":
+                        case "neighbor2":
                         case "note":
                         case "newnote":
                         case "newslur":
@@ -7035,9 +7039,11 @@ class Blocks {
                         case "rhythmicdot2":
                         case "semitoneinterval":
                         case "setbpm":
+                        case "setdrum":
                         case "setnotevolume2":
                         case "setratio":
                         case "setscalartransposition":
+                        case "settimbre":
                         case "settransposition":
                         case "setvoice":
                         case "sharp":
@@ -7047,6 +7053,7 @@ class Blocks {
                         case "swing":
                         case "switch":
                         case "tie":
+                        case "tremolo":
                         case "tuplet2":
                         case "vibrato":
                             len = blockObjs[b][4].length;
