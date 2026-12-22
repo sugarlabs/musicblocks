@@ -359,7 +359,7 @@ class PitchSlider {
 
     /**
      * Calculates semitone frequency step with bounds clamping.
-     * Snaps to the nearest exact semitone relative to `base` to prevent octave drift.
+     * Snaps to exact semitones relative to `base` to prevent octave drift.
      *
      * @private
      * @param {number|string} currentValue
@@ -372,8 +372,12 @@ class PitchSlider {
      */
     _stepFrequency(currentValue, steps, semitone, min, max, base = min) {
         const val = parseFloat(currentValue);
-        // Find nearest integer step from the base frequency
-        const currentStep = Math.round(Math.log(val / base) / Math.log(semitone));
+        // Between two notes, start from the one behind the direction of travel so
+        // no note is skipped. A value this close to a note counts as that note.
+        const tolerance = 0.05;
+        const position = Math.log(val / base) / Math.log(semitone);
+        const currentStep =
+            steps > 0 ? Math.floor(position + tolerance) : Math.ceil(position - tolerance);
         const newStep = currentStep + steps;
         const target = base * Math.pow(semitone, newStep);
         return clampNumber(target, min, max);
