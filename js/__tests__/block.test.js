@@ -22,7 +22,7 @@
  * This file establishes the mocking infrastructure for the core Block logic.
  */
 
-/* global jest, describe, it, expect, beforeEach */
+/* global jest, describe, it, expect, beforeEach, afterEach */
 
 const fs = require("fs");
 const path = require("path");
@@ -667,17 +667,110 @@ describe("Block Foundation", () => {
                 block.blocks.blockCollapseArt = {};
                 block.blocks.cleanupAfterLoad = jest.fn();
 
+                jest.useFakeTimers();
                 try {
                     block._generateCollapseArtwork(null);
+                    jest.runAllTimers();
 
                     expect(block.collapseText.text).toBe("translated chords");
                     expect(global._).toHaveBeenCalledWith("chords");
                 } finally {
+                    jest.useRealTimers();
                     Object.assign(global, savedGlobals);
                     global.createjs.Text = originalText;
                     global._ = originalTranslate;
                     global.window.base64Encode = originalBase64Encode;
                     global.platformColor.blockText = originalBlockTextColor;
+                }
+            });
+        });
+
+        describe("load cleanup for collapsible blocks", () => {
+            it("runs the load cleanup when a collapsible block finishes loading", () => {
+                const originalProtoBlock = global.ProtoBlock;
+                global.ProtoBlock = class {
+                    basicBlockCollapsed() {}
+                    generator() {
+                        return ["<svg></svg>"];
+                    }
+                };
+                const block = new Block({ ...mockProtoBlock, name: "start" }, mockBlocks);
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+                block.isCollapsible = jest.fn().mockReturnValue(true);
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block.activity.refreshCanvas = jest.fn();
+                block._loadGeneration = 3;
+                block.blocks.cleanupAfterLoad = jest.fn();
+                block._generateCollapseArtwork = jest.fn(postProcess => postProcess(block));
+
+                try {
+                    block._finishImageLoad();
+
+                    expect(block._generateCollapseArtwork).toHaveBeenCalledTimes(1);
+                    expect(block.loadComplete).toBe(true);
+                    expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(1);
+                    expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledWith(3);
+                } finally {
+                    global.ProtoBlock = originalProtoBlock;
+                }
+            });
+
+            it("does not run the load cleanup when collapse artwork is regenerated", () => {
+                const globalNames = [
+                    "Image",
+                    "COLLAPSEBUTTON",
+                    "EXPANDBUTTON",
+                    "PALETTEFILLCOLORS",
+                    "PALETTESTROKECOLORS",
+                    "PALETTEHIGHLIGHTCOLORS",
+                    "HIGHLIGHTSTROKECOLORS",
+                    "COLLAPSETEXTX",
+                    "COLLAPSETEXTY",
+                    "safeSVG"
+                ];
+                const savedGlobals = Object.fromEntries(
+                    globalNames.map(name => [name, global[name]])
+                );
+                const originalBase64Encode = global.window.base64Encode;
+                const block = new Block(
+                    { ...mockProtoBlock, name: "start", scale: 1, palette: { name: "test" } },
+                    mockBlocks
+                );
+
+                global.Image = class {
+                    set src(value) {
+                        if (this.onload) this.onload();
+                    }
+                };
+                global.COLLAPSEBUTTON = "collapse";
+                global.EXPANDBUTTON = "expand";
+                global.PALETTEFILLCOLORS = { test: "fill" };
+                global.PALETTESTROKECOLORS = { test: "stroke" };
+                global.PALETTEHIGHLIGHTCOLORS = { test: "highlight" };
+                global.HIGHLIGHTSTROKECOLORS = { test: "highlight-stroke" };
+                global.COLLAPSETEXTX = 0;
+                global.COLLAPSETEXTY = 0;
+                global.safeSVG = text => text;
+                global.window.base64Encode = text => text;
+                block.blockIndex = 0;
+                block.collapseArtwork =
+                    "<svg>fill_color stroke_color block_text_color block_label</svg>";
+                block.container = new global.createjs.Container();
+                block.blocks.blockCollapseArt = {};
+                block.blocks.cleanupAfterLoad = jest.fn();
+                const postProcess = jest.fn();
+
+                jest.useFakeTimers();
+                try {
+                    block._generateCollapseArtwork(postProcess);
+                    jest.runAllTimers();
+
+                    expect(postProcess).toHaveBeenCalledWith(block);
+                    expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
+                } finally {
+                    jest.useRealTimers();
+                    Object.assign(global, savedGlobals);
+                    global.window.base64Encode = originalBase64Encode;
                 }
             });
         });
@@ -2077,10 +2170,13 @@ describe("Block Foundation", () => {
             const callback = jest.fn();
             const args = ["arg1", "arg2"];
 
+            block.activity.turtleBlocksScale = 2;
+
             await block._createCache(callback, args);
 
             expect(block.bounds).toEqual(mockBounds);
-            expect(block.container.cache).toHaveBeenCalledWith(10, 20, 200, 100);
+            // Cached at canvas resolution (devicePixelRatio) so text stays sharp.
+            expect(block.container.cache).toHaveBeenCalledWith(10, 20, 200, 100, 2);
             expect(callback).toHaveBeenCalledWith(block, args);
         });
 
@@ -2168,6 +2264,7 @@ describe("Block Foundation", () => {
             mockBlocks._updateViewportCulling = jest.fn();
 
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.blocksContainer = { y: 0 };
             block.activity.scrollBlockContainer = false;
             block.activity.trashcan = {
@@ -2201,6 +2298,26 @@ describe("Block Foundation", () => {
             expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(0, 10, 0, true);
             expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(1, 10, 0, true);
             expect(mockBlocks.syncDragGroupSpatialGrid).toHaveBeenCalledTimes(1);
+        });
+
+        it("moves by CSS pixels when stage coordinates are canvas pixels (ratio 2)", () => {
+            const { block, handlers } = makeEventBlock();
+            block.activity.turtleBlocksScale = 2;
+
+            // Canvas (200, 200) is CSS (100, 100); a 20 canvas-pixel drag is 10 CSS pixels.
+            handlers.mousedown({ stageX: 200, stageY: 200 });
+            handlers.pressmove({
+                stageX: 220,
+                stageY: 200,
+                nativeEvent: { preventDefault: jest.fn() }
+            });
+
+            expect(block.activity.trashcan.overTrashcan).toHaveBeenLastCalledWith(110, 100);
+
+            handlers.pressup({ stageX: 220, stageY: 200 });
+
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(0, 10, 0, true);
+            expect(mockBlocks.moveBlockRelativeBatched).toHaveBeenCalledWith(1, 10, 0, true);
         });
 
         it("defers drag-group updates when the cached group is unavailable", () => {
@@ -2239,6 +2356,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.trashcan = {
                 hide: jest.fn(),
                 isVisible: true,
@@ -2272,6 +2390,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.trashcan = {
                 hide: jest.fn(),
                 overTrashcan: jest.fn().mockReturnValue(false)
@@ -2307,6 +2426,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.textMsg = jest.fn();
             block.activity.trashcan = {
                 hide: jest.fn(),
@@ -2330,6 +2450,7 @@ describe("Block Foundation", () => {
                 block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
                 block.activity.logo.runningLilypond = false;
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
                 block.activity.textMsg = jest.fn();
                 block.activity.trashcan = {
                     hide: jest.fn(),
@@ -2487,6 +2608,322 @@ describe("Block Foundation", () => {
             });
 
             expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+        });
+
+        it("opens customNote pie menu on small drag jitter without moving block", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(true);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 103,
+                    stageY: 102,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 103, stageY: 102 });
+                handlers.click({ stageX: 103, stageY: 102, nativeEvent: { button: 0 } });
+
+                expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+                expect(block.blocks.blockMoved).not.toHaveBeenCalled();
+                expect(block.container.x).toBe(100);
+                expect(block.container.y).toBe(100);
+                expect(block._changeLabel).toHaveBeenCalledTimes(1);
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
+        it("still drags a customNote block cleanly when movement exceeds threshold", () => {
+            const origHasMouse = window.hasMouse;
+            const origAnnounce = global.announceToScreenReader;
+            window.hasMouse = true;
+            global.announceToScreenReader = jest.fn();
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks._cachedDragGroup = [3];
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.blocks.scheduleCheckBounds = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(false);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 120,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                // EaselJS dispatches click before pressup on mouse release.
+                handlers.click({ stageX: 120, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                handlers.pressup({ stageX: 120, stageY: 100 });
+
+                expect(block.blocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 20, 0, true);
+                expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+            } finally {
+                window.hasMouse = origHasMouse;
+                global.announceToScreenReader = origAnnounce;
+            }
+        });
+
+        it("does not open pie menu or editor when flicking a value block on touch under 200ms", () => {
+            jest.useFakeTimers();
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = false;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks._cachedDragGroup = [3];
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.blocks.scheduleCheckBounds = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.trashcan = { overTrashcan: jest.fn().mockReturnValue(false) };
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(true);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                // Flick 15px (past value dragThreshold 8, within 20px Manhattan) under 200ms;
+                // neither click (before pressup) nor pressup Android simulation should open input.
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 115,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 115, stageY: 100 });
+                expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Wait past 200ms checkMoved timeout: timer must not re-enable input post-release.
+                jest.advanceTimersByTime(250);
+                handlers.click({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Fast 40px touch flick where EaselJS also dispatches click before pressup:
+                handlers.mousedown({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 155,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 155, stageY: 100 });
+                jest.advanceTimersByTime(250);
+
+                expect(block.blocks.blockMoved).toHaveBeenCalledTimes(2);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Clean touch tap with small jitter (<= 8px) still opens the pie menu without moving:
+                handlers.mousedown({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 158,
+                    stageY: 102,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 158, stageY: 102, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 158, stageY: 102 });
+
+                expect(block._changeLabel).toHaveBeenCalledTimes(1);
+            } finally {
+                window.hasMouse = origHasMouse;
+                jest.useRealTimers();
+            }
+        });
+
+        it("does not move block during pressmove while wheelDiv pie menu is visible", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false)
+                };
+                global.docById = jest.fn(id => ({
+                    style: { display: id === "wheelDiv" ? "block" : "none" }
+                }));
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 140,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+
+                expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
+        it.each([true, false])(
+            "cancels longPressTimeout on small pressmove jitter so context menu does not replace editor (hasMouse=%s)",
+            mouseMode => {
+                const origHasMouse = window.hasMouse;
+                window.hasMouse = mouseMode;
+                jest.useFakeTimers();
+                try {
+                    const { block, handlers } = makeClickBlock(false);
+                    block.name = "customNote";
+                    block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                    block._changeLabel = jest.fn();
+                    block.blocks.triggerLongPress = jest.fn();
+                    block.blocks.clearLongPress = jest.fn();
+                    block.blocks.moveBlockRelativeBatched = jest.fn();
+                    block.blocks.cacheDragGroup = jest.fn();
+                    block.blocks.clearCachedDragGroup = jest.fn();
+                    block.blocks.invalidateTopBlockCache = jest.fn();
+                    block.blocks.raiseStackToTop = jest.fn();
+                    block.blocks.unhighlight = jest.fn();
+                    block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                    block.blocks._updateViewportCulling = jest.fn();
+                    block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                    block.activity.turtleBlocksScale = 1;
+                    block.activity.blocksContainer = { y: 0 };
+                    block.activity.scrollBlockContainer = false;
+                    block.activity.refreshCanvas = jest.fn();
+                    block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                    block._setDragGroupTrashHoverScale = jest.fn();
+                    block.isCollapsible = jest.fn().mockReturnValue(false);
+                    global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                    global.hideDOMLabel = jest.fn();
+                    block._checkWidgets = jest.fn();
+
+                    handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                    handlers.pressmove({
+                        stageX: 103,
+                        stageY: 102,
+                        nativeEvent: { preventDefault: jest.fn() }
+                    });
+                    jest.advanceTimersByTime(2000);
+
+                    expect(block.blocks.triggerLongPress).not.toHaveBeenCalled();
+                    expect(block.blocks.longPressTimeout).toBeNull();
+                    expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+
+                    handlers.pressup({ stageX: 103, stageY: 102 });
+                    handlers.click({ stageX: 103, stageY: 102, nativeEvent: { button: 0 } });
+                    expect(block._changeLabel).toHaveBeenCalledTimes(1);
+                } finally {
+                    window.hasMouse = origHasMouse;
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        it("_recordValueChange records customNote octave changes even when value string matches", () => {
+            const { block } = makeClickBlock(false);
+            block.name = "customNote";
+            block.blocks.actionHistory = [];
+            block.blocks.redoActionHistory = ["stale"];
+
+            block._recordValueChange("C", "C", "C", "C", "custom", "custom", 4, 5);
+            expect(block.blocks.actionHistory).toEqual([
+                {
+                    type: "value_change",
+                    blockId: block.blockIndex,
+                    oldValue: "C",
+                    newValue: "C",
+                    oldText: "C",
+                    newText: "C",
+                    oldCustomID: "custom",
+                    newCustomID: "custom",
+                    oldOctave: 4,
+                    newOctave: 5
+                }
+            ]);
+            expect(block.blocks.redoActionHistory).toEqual([]);
         });
     });
 
@@ -2843,6 +3280,98 @@ describe("Block Foundation", () => {
             expect(block.text.text).toBe("this is a...");
         });
 
+        it("trims a store-in name when the edit is committed", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "box";
+            block._capturedInitialValue = "box";
+            block.label = { value: " myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "box" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+            mockBlocksForRename.newStorein2Block = jest.fn();
+            mockBlocksForRename.newNamedboxBlock = jest.fn();
+            mockBlocksForRename.renameBoxes = jest.fn();
+            mockBlocksForRename.renameNamedboxes = jest.fn();
+            mockBlocksForRename.renameStoreinBoxes = jest.fn();
+            mockBlocksForRename.renameStorein2Boxes = jest.fn();
+            mockBlocksForRename.palettes = {
+                hide: jest.fn(),
+                show: jest.fn(),
+                updatePalettes: jest.fn()
+            };
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(mockBlocksForRename.newStorein2Block).toHaveBeenCalledWith("myBox");
+            expect(mockBlocksForRename.newNamedboxBlock).toHaveBeenCalledWith("myBox");
+        });
+
+        it("trims a box name on blur after it was updated while typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "myBox";
+            block._capturedInitialValue = "myBox";
+            block.label = { value: "myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "myBox" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "box",
+                connections: [null, 2]
+            };
+
+            block._labelChanged(false, true);
+            expect(block.value).toBe("myBox ");
+            expect(block.label.value).toBe("myBox ");
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(block.text.text).toBe("myBox");
+        });
+
+        it("leaves a store-in name untrimmed while the user is still typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "my";
+            block._capturedInitialValue = "my";
+            block.label = { value: "my ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "my" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+
+            block._labelChanged(false, true);
+
+            expect(block.label.value).toBe("my ");
+            expect(block.value).toBe("my ");
+        });
+
         it("_labelChanged storein/action wideLabel truncation", () => {
             global.getTextWidth.mockReturnValue(500); // Forces > TEXTWIDTH
             block.name = "storein";
@@ -2908,6 +3437,38 @@ describe("Block Foundation", () => {
             expect(args[2]).toContain("custom");
             expect(args[3]).toBe("custom");
             expect(args[4]).toBe("C(+0¢)");
+        });
+
+        it("_changeLabel customNote seeds selectedCustom from active inTemperament when customID is null", () => {
+            global.piemenuCustomNotes = jest.fn();
+            global.piemenuPitches = jest.fn();
+            block.name = "customNote";
+            block.value = "C(+0¢)";
+            block.customID = null;
+            block.activity = {
+                logo: {
+                    customTemperamentDefined: true,
+                    synth: { inTemperament: "active_custom" }
+                },
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { y: 0 }
+            };
+            block.blocks = { blockScale: 1 };
+            block.container = { x: 0, y: 0 };
+            block.piemenuOKtoLaunch = jest.fn().mockReturnValue(true);
+            block._usePiemenu = jest.fn().mockReturnValue(true);
+
+            const customDef = {
+                0: [1, "C", 4],
+                1: [1.2, "D", 4],
+                pitchNumber: 2
+            };
+            addTemperamentToDictionary("active_custom", customDef);
+
+            block._changeLabel();
+            expect(global.piemenuCustomNotes).toHaveBeenCalledTimes(1);
+            const args = global.piemenuCustomNotes.mock.calls[0];
+            expect(args[3]).toBe("active_custom");
         });
     });
 
@@ -3133,6 +3694,31 @@ describe("Block Foundation", () => {
             expect(el.id).toBe("accessible-block-0");
         });
 
+        it.each(["hidden", "hiddennoflow"])(
+            "_setupAccessibleElement skips the invisible %s connector block",
+            name => {
+                const hiddenBlock = new Block(
+                    { name, staticLabels: [], image: "", docks: [] },
+                    testBlocks
+                );
+                hiddenBlock.blockIndex = 5;
+                hiddenBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+
+                expect(hiddenBlock._setupAccessibleElement()).toBeNull();
+                expect(hiddenBlock.accessibleElement).toBeFalsy();
+                expect(document.getElementById("accessible-block-5")).toBeNull();
+            }
+        );
+
+        it("_setupAccessibleElement removes a stale element when the block becomes hidden", () => {
+            block._setupAccessibleElement();
+            expect(document.getElementById("accessible-block-0")).not.toBeNull();
+
+            block.name = "hidden";
+            expect(block._setupAccessibleElement()).toBeNull();
+            expect(document.getElementById("accessible-block-0")).toBeNull();
+        });
+
         it("activate dispatches synthetic click event to container", () => {
             block.activate();
             expect(block.container.dispatchEvent).toHaveBeenCalledWith(
@@ -3144,9 +3730,10 @@ describe("Block Foundation", () => {
             );
         });
 
-        it("activate scales click coordinates using getStageScale", () => {
+        it("activate scales click coordinates to canvas pixels", () => {
             block.activity = {
-                getStageScale: jest.fn().mockReturnValue(2)
+                getStageScale: jest.fn().mockReturnValue(1),
+                turtleBlocksScale: 2
             };
             block.activate();
             expect(block.container.dispatchEvent).toHaveBeenCalledWith(
@@ -3178,6 +3765,270 @@ describe("Block Foundation", () => {
             const spaceEvent = new KeyboardEvent("keydown", { key: " ", bubbles: true });
             el.dispatchEvent(spaceEvent);
             expect(activateSpy).toHaveBeenCalledTimes(2);
+        });
+
+        describe("keyboard collapse and expand", () => {
+            const press = (el, key, init = {}) =>
+                el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+
+            beforeEach(() => {
+                block.isCollapsible = jest.fn().mockReturnValue(true);
+                block.collapseToggle = jest.fn();
+                block.activate = jest.fn();
+            });
+
+            it("Shift+Enter and Shift+Space toggle collapse instead of activating", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                press(el, " ", { shiftKey: true });
+
+                expect(block.collapseToggle).toHaveBeenCalledTimes(2);
+                expect(block.activate).not.toHaveBeenCalled();
+            });
+
+            it("plain Enter and Space still activate a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter");
+                press(el, " ");
+
+                expect(block.activate).toHaveBeenCalledTimes(2);
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+            });
+
+            it("Shift+Enter on a block that cannot collapse just activates it", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+                expect(block.activate).toHaveBeenCalledTimes(1);
+            });
+
+            it("reports aria-expanded for a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapsed = true;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                block.collapsed = false;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("leaves aria-expanded off a block that cannot collapse", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                expect(el.hasAttribute("aria-expanded")).toBe(false);
+            });
+
+            it("collapseToggle keeps aria-expanded in step with the visible state", () => {
+                const realToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = { visible: true };
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("Shift+Enter does nothing until the collapse artwork is ready, then toggles", () => {
+                // Use the real keyboard listener and the real collapseToggle().
+                block.collapseToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = null;
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(false);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapseBlockBitmap = { visible: true };
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(true);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+            });
+        });
+
+        it("announces a value set after the accessible element was created", () => {
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = 4;
+            // Nothing refreshed the label yet, so it is still stale.
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 4");
+        });
+
+        it("keeps the label current when the value changes between focuses", () => {
+            block.value = 1;
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 1");
+
+            block.value = 9;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 9");
+
+            block.value = null;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+        });
+
+        it("announces falsy values that are real values, and clears an empty string", () => {
+            block.value = 5;
+            const el = block._setupAccessibleElement();
+            const refresh = value => {
+                block.value = value;
+                el.dispatchEvent(new FocusEvent("focus"));
+                return el.getAttribute("aria-label");
+            };
+
+            expect(refresh(0)).toBe("forward, value: 0");
+            expect(refresh(false)).toBe("forward, value: false");
+            expect(refresh("")).toBe("forward block");
+        });
+
+        it("describes a file block by its filename and never its data URL", () => {
+            block.value = ["song.wav", "data:audio/wav;base64,AAAA"];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: song.wav");
+            expect(el.getAttribute("aria-label")).not.toContain("base64");
+
+            block.value = ["", "data:audio/wav;base64,AAAA"];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = "data:audio/wav;base64,AAAA";
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = [];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+        });
+
+        it("announces a sample block's pitch and octave along with its name", () => {
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4");
+
+            // The same sample at another octave is announced differently.
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 5];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 5");
+
+            // A sample with no name yet still announces its pitch, and never the payload.
+            block.value = ["", "", "do", 4];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: do, 4");
+        });
+
+        it("includes a sample's cent adjustment when it has one", () => {
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4, 25];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4, 25");
+
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4, 0];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4, 0");
+        });
+
+        it("keeps the blob: URL of a recorded sample out of the label", () => {
+            const url = "blob:https://musicblocks.example/1f3c-9a";
+            block.value = [url, url, "do", 4];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: do, 4");
+            expect(el.getAttribute("aria-label")).not.toContain("blob:");
+
+            // A real name next to a blob: URL still shows the name.
+            block.value = ["snare", url, "re", 3];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: snare, re, 3");
+
+            // Only the URL schemes are filtered, not names that merely contain the word.
+            block.value = ["blobfish", "data:audio/wav;base64,AAAA", "do", 4];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: blobfish, do, 4");
+        });
+
+        it.each(["loadFile", "audiofile"])(
+            "announces only the filename of a %s block, never its contents",
+            name => {
+                const fileBlock = new Block(
+                    { name, staticLabels: [name], image: "", docks: [] },
+                    testBlocks
+                );
+                fileBlock.blockIndex = 9;
+                fileBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+
+                // loadFile reads plain text, which no data: filter can recognise.
+                fileBlock.value = ["notes.txt", "hello world, this is the whole file"];
+                expect(fileBlock.getAccessibleLabel()).toBe(`${name}, value: notes.txt`);
+
+                const el = fileBlock._setupAccessibleElement();
+                expect(el.getAttribute("aria-label")).toBe(`${name}, value: notes.txt`);
+                expect(el.getAttribute("aria-label")).not.toContain("hello world");
+
+                fileBlock.value = ["song.wav", "data:audio/wav;base64,AAAA"];
+                el.dispatchEvent(new FocusEvent("focus"));
+                expect(el.getAttribute("aria-label")).toBe(`${name}, value: song.wav`);
+
+                // No filename yet: fall back to the plain label, whatever the contents are.
+                fileBlock.value = ["", "some text"];
+                el.dispatchEvent(new FocusEvent("focus"));
+                expect(el.getAttribute("aria-label")).toBe(`${name} block`);
+            }
+        );
+
+        it("does not announce the turtle number held by a start block", () => {
+            const startBlock = new Block(
+                { name: "start", staticLabels: ["start"], image: "start.svg", docks: [] },
+                testBlocks
+            );
+            startBlock.blockIndex = 7;
+            startBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+            startBlock.value = 0;
+
+            expect(startBlock.getAccessibleLabel()).toBe("start block");
+
+            const el = startBlock._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("start block");
+
+            startBlock.value = 2;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("start block");
         });
 
         it("arrow keys navigate between sibling block elements", () => {
@@ -3250,6 +4101,798 @@ describe("Block Foundation", () => {
             // Expand: should call _setupAccessibleElement
             block._toggle_inline(0, true);
             expect(childBlock._setupAccessibleElement).toHaveBeenCalled();
+        });
+
+        describe("keyboard block move", () => {
+            let origAnnounce;
+            let press;
+
+            beforeEach(() => {
+                origAnnounce = global.announceToScreenReader;
+                global.announceToScreenReader = jest.fn();
+                testBlocks.showSnapIndicator = jest.fn();
+                testBlocks.hideSnapIndicator = jest.fn();
+                testBlocks.dropBlockAtTarget = jest.fn().mockResolvedValue(undefined);
+                testBlocks.findKeyboardDropTargets = jest.fn().mockReturnValue([]);
+                testBlocks.countBlocksBelow = jest.fn().mockReturnValue(0);
+                testBlocks.dragGroup = [0];
+                press = (el, key, init = {}) => {
+                    const evt = new KeyboardEvent("keydown", {
+                        key,
+                        bubbles: true,
+                        cancelable: true,
+                        ...init
+                    });
+                    el.dispatchEvent(evt);
+                    return evt;
+                };
+            });
+
+            afterEach(() => {
+                global.announceToScreenReader = origAnnounce;
+            });
+
+            function makeTargetBlock(idx, { name, docks, connections, value = null }) {
+                const b = new Block(
+                    { name, staticLabels: [name], image: `${name}.svg`, docks: [] },
+                    testBlocks
+                );
+                b.blockIndex = idx;
+                b.docks = docks;
+                b.connections = connections;
+                if (value !== null) b.value = value;
+                return b;
+            }
+
+            it("M enters carrying mode, shows snap indicator, and announces instructions and first target", () => {
+                const repeat = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null, null, null]
+                });
+                testBlocks.blockList = [block, repeat];
+                testBlocks.countBlocksBelow.mockReturnValue(2);
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                const evt = press(el, "m");
+
+                expect(evt.defaultPrevented).toBe(true);
+                expect(testBlocks.countBlocksBelow).toHaveBeenCalledWith(0);
+                expect(testBlocks._keyboardMove).toEqual({ blk: 0, targets, index: 0 });
+                expect(testBlocks.showSnapIndicator).toHaveBeenCalledWith(targets[0]);
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    1,
+                    "Picked up forward block and 2 blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+                    { interrupt: true }
+                );
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    2,
+                    "inside repeat block, at the start",
+                    { interrupt: false }
+                );
+            });
+
+            it('does not say "blocks below" for a block with nothing after it in its stack', () => {
+                testBlocks.blockList = [block];
+                // The block's own arguments are not blocks below it.
+                testBlocks.dragGroup = [0, 5, 6, 7];
+                testBlocks.countBlocksBelow.mockReturnValue(0);
+                testBlocks.findKeyboardDropTargets.mockReturnValue([{ stay: true }]);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    1,
+                    "Picked up forward block. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+                    { interrupt: true }
+                );
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    2,
+                    "where it is now",
+                    { interrupt: false }
+                );
+            });
+
+            it("says there is nowhere to move a block that has no targets, such as Start", () => {
+                testBlocks.blockList = [block];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([]);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+
+                expect(testBlocks._keyboardMove).toBeUndefined();
+                expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                    "Nowhere to move this block.",
+                    { interrupt: true }
+                );
+            });
+
+            it("drops at the stay target without moving anything and says it was left alone", async () => {
+                testBlocks.blockList = [block];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { stay: true },
+                    { targetBlock: 0, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "Enter");
+
+                expect(testBlocks.dropBlockAtTarget).toHaveBeenCalledWith(0, { stay: true });
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Left where it was.",
+                    { interrupt: true }
+                );
+            });
+
+            it("names the block a spacer hangs from instead of the spacer itself", () => {
+                const note = makeTargetBlock(1, {
+                    name: "note",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, 2]
+                });
+                const spacer = makeTargetBlock(2, {
+                    name: "vspace",
+                    docks: [
+                        [0, 0, "vspaceout"],
+                        [0, 20, "vspacein"]
+                    ],
+                    connections: [1, null]
+                });
+                testBlocks.blockList = [block, note, spacer];
+
+                expect(
+                    block._formatKeyboardDropTarget({
+                        targetBlock: 2,
+                        connectionIndex: 1,
+                        dockX: 0,
+                        dockY: 20
+                    })
+                ).toBe("after note block");
+            });
+
+            it("announces a failed drop instead of leaving an unhandled rejection", async () => {
+                const origHandler = global.ErrorHandler;
+                global.ErrorHandler = { recoverable: jest.fn() };
+                try {
+                    testBlocks.blockList = [block];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 0, connectionIndex: 1, dockX: 0, dockY: 40 }
+                    ]);
+                    testBlocks.dropBlockAtTarget.mockRejectedValue(new Error("boom"));
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+
+                    await new Promise(resolve => setTimeout(resolve, 0));
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "Could not move the block.",
+                        { interrupt: true }
+                    );
+                    expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+                        expect.any(Error),
+                        { operation: "keyboardBlockMove" }
+                    );
+                    // The pending-drop guard is released, so the user can try again.
+                    expect(testBlocks._keyboardDropPending).toBe(false);
+                } finally {
+                    global.ErrorHandler = origHandler;
+                }
+            });
+
+            it("announces when there are no valid targets and ignores M with modifier keys", () => {
+                testBlocks.blockList = [block];
+                const el = block._setupAccessibleElement();
+
+                press(el, "M", { ctrlKey: true });
+                expect(testBlocks.findKeyboardDropTargets).not.toHaveBeenCalled();
+
+                press(el, "M");
+                expect(testBlocks.findKeyboardDropTargets).toHaveBeenCalledWith(0);
+                expect(testBlocks._keyboardMove).toBeUndefined();
+                expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                    "Nowhere to move this block.",
+                    { interrupt: true }
+                );
+            });
+
+            it("arrows cycle and wrap through all target types and update snap indicator and announcements", () => {
+                const repeat = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, 2, null, null]
+                });
+                const existingNum = makeTargetBlock(2, {
+                    name: "number",
+                    docks: [[0, 0, "numberout"]],
+                    connections: [1],
+                    value: 4
+                });
+                testBlocks.blockList = [block, repeat, existingNum];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 },
+                    { targetBlock: 1, connectionIndex: 1, dockX: 30, dockY: 10 },
+                    { ownStack: true }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                global.announceToScreenReader.mockClear();
+
+                // Next -> after repeat block
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(1);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[1]);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after repeat block",
+                    { interrupt: true }
+                );
+
+                // Next -> occupied argument 1
+                press(el, "ArrowRight");
+                expect(testBlocks._keyboardMove.index).toBe(2);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[2]);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 1 of repeat block, replacing number, value: 4",
+                    { interrupt: true }
+                );
+
+                // Next -> ownStack (hides snap indicator)
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(3);
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "on its own, as a new stack",
+                    { interrupt: true }
+                );
+
+                // Next -> wraps to index 0
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(0);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[0]);
+
+                // Previous -> wraps backward to ownStack
+                press(el, "ArrowUp");
+                expect(testBlocks._keyboardMove.index).toBe(3);
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalledTimes(2);
+            });
+
+            it("distinguishes clamp bodies by section number on multi-body blocks like ifthenelse", () => {
+                const ifThenElse = makeTargetBlock(1, {
+                    name: "ifthenelse",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "booleanin"],
+                        [20, 30, "in"],
+                        [20, 60, "in"],
+                        [0, 90, "in"]
+                    ],
+                    connections: [null, null, null, null, null]
+                });
+                testBlocks.blockList = [block, ifThenElse];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 20, dockY: 60 },
+                    { targetBlock: 1, connectionIndex: 4, dockX: 0, dockY: 90 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "inside ifthenelse block, section 1, at the start",
+                    { interrupt: false }
+                );
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "inside ifthenelse block, section 2, at the start",
+                    { interrupt: true }
+                );
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after ifthenelse block",
+                    { interrupt: true }
+                );
+            });
+
+            it("announces casein and caseout docks as flow positions rather than arguments", () => {
+                const caseBlock = makeTargetBlock(1, {
+                    name: "case",
+                    docks: [
+                        [0, 0, "caseout"],
+                        [30, 10, "anyin"],
+                        [20, 30, "in"],
+                        [0, 80, "casein"]
+                    ],
+                    connections: [null, null, null, null]
+                });
+                const caseOutHost = makeTargetBlock(2, {
+                    name: "switch",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "caseout"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, caseBlock, caseOutHost];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 },
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 80 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("after case block", {
+                    interrupt: false
+                });
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after switch block",
+                    { interrupt: true }
+                );
+            });
+
+            it("names the visible block, not a hidden connector, as the drop target", () => {
+                const clamp = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [40, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null, null, 2]
+                });
+                const hidden = makeTargetBlock(2, {
+                    name: "hidden",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ],
+                    connections: [1, null]
+                });
+                testBlocks.blockList = [block, clamp, hidden];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 20 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after repeat block",
+                    { interrupt: false }
+                );
+            });
+
+            it.each(["hidden", "vspace"])(
+                "announces a %s connector that opens a clamp body as inside the clamp",
+                name => {
+                    const clamp = makeTargetBlock(1, {
+                        name: "repeat",
+                        docks: [
+                            [0, 0, "out"],
+                            [40, 10, "numberin"],
+                            [20, 30, "in"],
+                            [0, 80, "in"]
+                        ],
+                        connections: [null, null, 2, null]
+                    });
+                    const connector = makeTargetBlock(2, {
+                        name,
+                        docks: [
+                            [0, 0, "out"],
+                            [0, 20, "in"]
+                        ],
+                        connections: [1, null]
+                    });
+                    testBlocks.blockList = [block, clamp, connector];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 20 }
+                    ]);
+
+                    press(block._setupAccessibleElement(), "m");
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "inside repeat block, at the start",
+                        { interrupt: false }
+                    );
+                }
+            );
+
+            it("ignores keys except Tab while a keyboard drop is still settling", () => {
+                block.activate = jest.fn();
+                testBlocks._keyboardDropPending = true;
+                const el = block._setupAccessibleElement();
+                const enter = new KeyboardEvent("keydown", {
+                    key: "Enter",
+                    bubbles: true,
+                    cancelable: true
+                });
+
+                el.dispatchEvent(enter);
+
+                expect(enter.defaultPrevented).toBe(true);
+                expect(block.activate).not.toHaveBeenCalled();
+
+                const tab = new KeyboardEvent("keydown", {
+                    key: "Tab",
+                    bubbles: true,
+                    cancelable: true
+                });
+                el.dispatchEvent(tab);
+                expect(tab.defaultPrevented).toBe(false);
+
+                testBlocks._keyboardDropPending = false;
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+                );
+                expect(block.activate).toHaveBeenCalledTimes(1);
+            });
+
+            it("arrow announcements interrupt each other so no backlog builds", () => {
+                const a = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                const b = makeTargetBlock(2, {
+                    name: "forward",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, a, b];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 80 },
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                global.announceToScreenReader.mockClear();
+
+                press(el, "ArrowDown");
+                press(el, "ArrowUp");
+
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(2);
+                global.announceToScreenReader.mock.calls.forEach(call =>
+                    expect(call[1]).toEqual({ interrupt: true })
+                );
+            });
+
+            it("announces inserting below, not replacing, for an occupied slot of an argument clamp", () => {
+                const makeClamp = (idx, connections) => {
+                    const clamp = makeTargetBlock(idx, {
+                        name: "namedcalcArg",
+                        docks: [
+                            [0, 0, "numberout"],
+                            [30, 10, "anyin"],
+                            [30, 30, "numberin"]
+                        ],
+                        connections
+                    });
+                    clamp.protoblock.style = "argclamp";
+                    clamp.isArgumentLikeBlock = () => true;
+                    return clamp;
+                };
+                const occupant = makeTargetBlock(2, {
+                    name: "number",
+                    docks: [[0, 0, "numberout"]],
+                    connections: [1],
+                    value: 4
+                });
+                const clamp = makeClamp(1, [null, null, 2]);
+                occupant.connections = [1];
+                testBlocks.blockList = [block, clamp, occupant];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 2, dockX: 30, dockY: 30 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 3 of namedcalcArg block, below number, value: 4",
+                    { interrupt: false }
+                );
+            });
+
+            it("still announces replacing for the name slot of an argument clamp", () => {
+                const clamp = makeTargetBlock(1, {
+                    name: "namedcalcArg",
+                    docks: [
+                        [0, 0, "numberout"],
+                        [30, 10, "anyin"]
+                    ],
+                    connections: [null, 2]
+                });
+                clamp.protoblock.style = "argclamp";
+                clamp.isArgumentLikeBlock = () => true;
+                const occupant = makeTargetBlock(2, {
+                    name: "text",
+                    docks: [[0, 0, "textout"]],
+                    connections: [1],
+                    value: "verse"
+                });
+                testBlocks.blockList = [block, clamp, occupant];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 30, dockY: 10 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 1 of namedcalcArg block, replacing text, value: verse",
+                    { interrupt: false }
+                );
+            });
+
+            it("asks for a canvas refresh whenever the keyboard indicator changes, including on cancel", () => {
+                const a = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "in"],
+                        [0, 120, "in"]
+                    ],
+                    connections: [null, null, null]
+                });
+                testBlocks.blockList = [block, a];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 80 },
+                    { targetBlock: 1, connectionIndex: 2, dockX: 0, dockY: 120 }
+                ]);
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                press(el, "m");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(1);
+                press(el, "ArrowDown");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(2);
+                press(el, "Escape");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(3);
+            });
+
+            describe("a drop that is still settling", () => {
+                let target;
+                let release;
+
+                beforeEach(() => {
+                    target = makeTargetBlock(1, {
+                        name: "right",
+                        docks: [
+                            [0, 0, "out"],
+                            [0, 40, "in"]
+                        ],
+                        connections: [null, null]
+                    });
+                    testBlocks.blockList = [block, target];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                    ]);
+                    testBlocks.dropBlockAtTarget.mockImplementation(
+                        () => new Promise(resolve => (release = () => resolve(true)))
+                    );
+                });
+
+                it("cannot be overlapped by a new pick-up", async () => {
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+                    testBlocks.findKeyboardDropTargets.mockClear();
+
+                    press(el, "m");
+                    expect(testBlocks.findKeyboardDropTargets).not.toHaveBeenCalled();
+                    expect(testBlocks._keyboardMove).toBeNull();
+
+                    release();
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                    press(el, "m");
+                    expect(testBlocks.findKeyboardDropTargets).toHaveBeenCalledTimes(1);
+                    expect(testBlocks._keyboardMove).not.toBeNull();
+                });
+
+                it("does not take focus back from a block the user moved to", async () => {
+                    const other = document.createElement("div");
+                    other.tabIndex = 0;
+                    document.body.appendChild(other);
+                    try {
+                        const el = block._setupAccessibleElement();
+                        el.focus();
+                        press(el, "m");
+                        press(el, "Enter");
+
+                        other.focus();
+                        release();
+                        await new Promise(resolve => setTimeout(resolve, 0));
+
+                        expect(document.activeElement).toBe(other);
+                    } finally {
+                        other.remove();
+                    }
+                });
+
+                it("announces the confirmed drop, replacing any choice still queued", async () => {
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+                    release();
+                    await new Promise(resolve => setTimeout(resolve, 0));
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "Dropped forward block: after right block.",
+                        { interrupt: true }
+                    );
+                });
+            });
+
+            it("announces cancellation when dropBlockAtTarget refuses the drop", async () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                testBlocks.dropBlockAtTarget.mockResolvedValue(false);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "Enter");
+
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "That place is no longer available. Move cancelled.",
+                    { interrupt: true }
+                );
+                expect(testBlocks._keyboardMove).toBeNull();
+            });
+
+            it("Escape cancels carrying mode without dropping or moving", () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                const targets = [{ targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                const escEvt = press(el, "Escape");
+
+                expect(escEvt.defaultPrevented).toBe(true);
+                expect(testBlocks._keyboardMove).toBeNull();
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalled();
+                expect(testBlocks.dropBlockAtTarget).not.toHaveBeenCalled();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Move cancelled.", {
+                    interrupt: true
+                });
+            });
+
+            it("Enter drops at the selected target, clears state, and re-focuses the accessible element", async () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 },
+                    { ownStack: true }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                let recreatedEl = null;
+                testBlocks.dropBlockAtTarget.mockImplementation(async () => {
+                    recreatedEl = block._setupAccessibleElement();
+                });
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "ArrowDown"); // select ownStack
+                const enterEvt = press(el, "Enter");
+
+                expect(enterEvt.defaultPrevented).toBe(true);
+                expect(testBlocks._keyboardMove).toBeNull();
+                expect(testBlocks.dropBlockAtTarget).toHaveBeenCalledWith(0, { ownStack: true });
+
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Moved to its own stack.",
+                    { interrupt: true }
+                );
+                expect(document.activeElement).toBe(recreatedEl);
+            });
+
+            it("stops propagation for handled carrying keys, while Tab and blur cancel without blocking Tab", async () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+
+                const parentListener = jest.fn();
+                document.addEventListener("keydown", parentListener);
+                try {
+                    const el = block._setupAccessibleElement();
+                    block.activate = jest.fn();
+
+                    press(el, "m");
+                    press(el, "ArrowDown");
+                    press(el, "Escape");
+                    expect(parentListener).not.toHaveBeenCalled();
+
+                    press(el, "m");
+                    press(el, " ");
+                    expect(parentListener).not.toHaveBeenCalled();
+                    expect(block.activate).not.toHaveBeenCalled();
+                    // Let the drop settle; a new pick-up is ignored until it has.
+                    await new Promise(resolve => setTimeout(resolve, 0));
+
+                    press(el, "m");
+                    const tabEvt = press(el, "Tab");
+                    expect(tabEvt.defaultPrevented).toBe(false);
+                    expect(parentListener).toHaveBeenCalledTimes(1);
+                    expect(testBlocks._keyboardMove).toBeNull();
+
+                    press(el, "m");
+                    expect(testBlocks._keyboardMove).not.toBeNull();
+                    el.dispatchEvent(new Event("blur"));
+                    expect(testBlocks._keyboardMove).toBeNull();
+                } finally {
+                    document.removeEventListener("keydown", parentListener);
+                }
+            });
         });
     });
 
@@ -3501,5 +5144,440 @@ describe("Block Foundation", () => {
             expect(block.isArgClamp()).toBe(true);
             expect(block.isClampBlock()).toBe(false);
         });
+    });
+
+    describe("dragStart coordinate cleanup", () => {
+        const makeDragEventBlock = () => {
+            const handlers = {};
+            const block = new Block(mockProtoBlock, mockBlocks);
+
+            block.blockIndex = 0;
+            block.connections = [null, null];
+            block.container = {
+                x: 120,
+                y: 180,
+                children: [],
+                on: jest.fn((type, handler) => {
+                    handlers[type] = handler;
+                }),
+                globalToLocal: jest.fn().mockReturnValue({ x: 5, y: 5 }),
+                setChildIndex: jest.fn()
+            };
+            block._calculateBlockHitArea = jest.fn();
+            block._setDragGroupTrashHoverScale = jest.fn();
+            block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+
+            mockBlocks.blockList = [block];
+            mockBlocks.longPressTimeout = null;
+            mockBlocks.raiseStackToTop = jest.fn();
+            mockBlocks.cacheDragGroup = jest.fn();
+            mockBlocks.clearCachedDragGroup = jest.fn();
+            mockBlocks.invalidateTopBlockCache = jest.fn();
+            mockBlocks.triggerLongPress = jest.fn();
+            mockBlocks.clearLongPress = jest.fn();
+            mockBlocks.syncDragGroupSpatialGrid = jest.fn();
+            mockBlocks._updateViewportCulling = jest.fn();
+
+            block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
+            block.activity.blocksContainer = { x: 0, y: 0, children: [] };
+            block.activity.trashcan = {
+                show: jest.fn(),
+                hide: jest.fn(),
+                isVisible: false,
+                overTrashcan: jest.fn().mockReturnValue(false)
+            };
+
+            block._loadEventHandlers();
+            global.docById.mockReturnValue({ style: {} });
+            return { block, handlers };
+        };
+
+        it("clears dragStartX and dragStartY when long press triggers", () => {
+            let scheduledLongPress = null;
+            mockBlocks.setTimeout = jest.fn(cb => {
+                scheduledLongPress = cb;
+                return 1;
+            });
+            const { handlers } = makeDragEventBlock();
+
+            handlers.mousedown({ stageX: 120, stageY: 180, nativeEvent: { button: 0 } });
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+            expect(scheduledLongPress).toBeInstanceOf(Function);
+
+            scheduledLongPress();
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(mockBlocks.triggerLongPress).toHaveBeenCalledTimes(1);
+        });
+
+        it("clears dragStartX and dragStartY on collapse/expand button clicks", () => {
+            mockBlocks.setTimeout = jest.fn(() => 1);
+            const { block, handlers } = makeDragEventBlock();
+            block.collapseButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(true)
+                })
+            };
+            block.expandButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(false)
+                })
+            };
+
+            handlers.mousedown({ stageX: 125, stageY: 185 });
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
+            expect(block.activity.trashcan.show).not.toHaveBeenCalled();
+        });
+
+        it("clears dragStartX and dragStartY on _mouseoutCallback only when dragEnded is true", () => {
+            const { block } = makeDragEventBlock();
+            mockBlocks.dragStartX = 120;
+            mockBlocks.dragStartY = 180;
+
+            block._mouseoutCallback({}, false, false, false, false, false);
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+
+            block._mouseoutCallback({}, false, false, false, true, false);
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+        });
+    });
+
+    describe("unhighlightSelectedBlocks()", () => {
+        let block;
+        let mockUnhighlight;
+        let mockContainerUpdateCache;
+        let updateCacheSpy;
+
+        beforeEach(() => {
+            block = new Block(mockProtoBlock, mockBlocks);
+            mockContainerUpdateCache = jest.fn();
+            block.container = {
+                ...new global.createjs.Container(),
+                updateCache: mockContainerUpdateCache
+            };
+            block.bounds = { x: 0, y: 0, width: 100, height: 50 };
+            updateCacheSpy = jest.spyOn(block, "updateCache");
+            mockUnhighlight = jest.fn();
+            block.blocks = {
+                ...mockBlocks,
+                unhighlight: mockUnhighlight
+            };
+            block.collapsed = false;
+            // disconnectedBitmap is null by default (constructor state before artwork loads)
+            block.disconnectedBitmap = null;
+        });
+
+        it("should not throw when disconnectedBitmap is null and selection is true", () => {
+            // Regression: previously threw TypeError: Cannot set properties of null (setting 'visible')
+            // because disconnectedBitmap is null until artwork generation completes.
+            expect(() => block.unhighlightSelectedBlocks(0, true)).not.toThrow();
+        });
+
+        it("should call blocks.unhighlight and update container cache when selection is true", async () => {
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(mockUnhighlight).toHaveBeenCalledWith(0, true);
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).toHaveBeenCalledTimes(1);
+            expect(mockBlocks.activity.refreshCanvas).toHaveBeenCalledTimes(1);
+        });
+
+        it("should skip container cache update when bitmapCache has not been created", async () => {
+            block.container.bitmapCache = null;
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+            expect(mockBlocks.activity.refreshCanvas).not.toHaveBeenCalled();
+        });
+
+        it("should set disconnectedBitmap.visible to true when it exists and block is not collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(true);
+        });
+
+        it("should not set disconnectedBitmap.visible when block is collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.collapsed = true;
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(false);
+        });
+
+        it("should do nothing when selection is false", () => {
+            block.unhighlightSelectedBlocks(0, false);
+            expect(mockUnhighlight).not.toHaveBeenCalled();
+            expect(updateCacheSpy).not.toHaveBeenCalled();
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("_changeLabel input values", () => {
+        let originalDocById;
+        let originalHasMouse;
+
+        beforeEach(() => {
+            originalDocById = global.docById;
+            originalHasMouse = window.hasMouse;
+            document.body.innerHTML = '<div id="labelDiv"></div>';
+            global.docById = id => document.getElementById(id);
+            window.hasMouse = true;
+        });
+
+        afterEach(() => {
+            global.docById = originalDocById;
+            window.hasMouse = originalHasMouse;
+            document.body.innerHTML = "";
+        });
+
+        function makeInputBlock(name, value) {
+            const mockBlocks = {
+                activity: {
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { x: 0, y: 0 },
+                    getStageScale: () => 1
+                },
+                blockList: [],
+                blockScale: 1,
+                octaveNumber: jest.fn().mockReturnValue(false),
+                noteValueNumber: jest.fn().mockReturnValue(false),
+                octaveModifierNumber: jest.fn().mockReturnValue(false),
+                intervalModifierNumber: jest.fn().mockReturnValue(false),
+                setTimeout: jest.fn()
+            };
+            const block = new Block({ name, x: 0, y: 0, scale: 1 }, mockBlocks);
+            block.activity = mockBlocks.activity;
+            block.value = value;
+            block.label = null;
+            block.labelattr = null;
+            block.text = { text: String(value) };
+            block.container = { x: 0, y: 0 };
+            block.connections = [null];
+            block._usePiemenu = jest.fn().mockReturnValue(false);
+            return block;
+        }
+
+        it("preserves raw special characters in text block input value", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", rawText);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves raw special characters when reading from an existing text label", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", "old");
+            const existingLabel = document.createElement("input");
+            existingLabel.value = rawText;
+            block.label = existingLabel;
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label).not.toBe(existingLabel);
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves empty text in text block input value", () => {
+            const block = makeInputBlock("text", "");
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("");
+        });
+
+        it("populates number block input value directly", () => {
+            const block = makeInputBlock("number", 42);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("42");
+        });
+
+        it("populates numeric zero in number block input value", () => {
+            const block = makeInputBlock("number", 0);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("0");
+        });
+    });
+});
+
+describe("_blockMakeBitmap", () => {
+    const { _blockMakeBitmap } = Block;
+    let savedImage;
+    let savedBitmap;
+    let savedBase64Encode;
+    let images;
+    let drawn;
+
+    // Decoded images outlive a test, so every test uses its own SVG strings.
+    const makeBlock = name => ({ name, container: {} });
+    const draw = (svg, block = makeBlock(svg)) =>
+        _blockMakeBitmap(svg, (bitmap, that) => drawn.push([that.name, bitmap]), block);
+    const drawnNames = () => drawn.map(([name]) => name);
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        savedImage = global.Image;
+        savedBitmap = global.createjs.Bitmap;
+        savedBase64Encode = global.window.base64Encode;
+        images = [];
+        drawn = [];
+        global.Image = class {
+            constructor() {
+                images.push(this);
+            }
+        };
+        global.createjs.Bitmap = function (image) {
+            this.image = image;
+        };
+        global.window.base64Encode = text => text;
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+        global.Image = savedImage;
+        global.createjs.Bitmap = savedBitmap;
+        global.window.base64Encode = savedBase64Encode;
+    });
+
+    it("decodes identical artwork once and gives each request its own bitmap", () => {
+        draw("same");
+        draw("same");
+        expect(images).toHaveLength(1);
+
+        images[0].onload();
+        jest.runAllTimers();
+        draw("same");
+        jest.runAllTimers();
+
+        expect(images).toHaveLength(1);
+        expect(drawn).toHaveLength(3);
+        expect(new Set(drawn.map(([, bitmap]) => bitmap)).size).toBe(3);
+        expect(drawn.every(([, bitmap]) => bitmap.image === images[0])).toBe(true);
+    });
+
+    it("draws in request order even when later artwork is ready first", () => {
+        draw("older");
+        draw("newer");
+
+        images[1].onload();
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(0);
+
+        images[0].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["older", "newer"]);
+    });
+
+    it("skips artwork that fails to load and decodes it again next time", () => {
+        draw("broken");
+        draw("after broken");
+        images[1].onload();
+        jest.runAllTimers();
+        images[0].onerror();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after broken"]);
+
+        draw("broken");
+        expect(images).toHaveLength(3);
+        images[2].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after broken", "broken"]);
+    });
+
+    it("keeps drawing after a callback throws", () => {
+        const fail = () => {
+            throw new Error("bad block");
+        };
+        _blockMakeBitmap("throws", fail, makeBlock("throws"));
+        draw("after throw");
+        images.forEach(image => image.onload());
+
+        expect(() => jest.runOnlyPendingTimers()).toThrow("bad block");
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["after throw"]);
+    });
+
+    it("yields between slices, but not while the page is hidden", () => {
+        const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(false);
+        let now = 0;
+        jest.spyOn(performance, "now").mockImplementation(() => now);
+        const slowDraws = () => {
+            for (let i = 0; i < 3; i++) {
+                const slowDraw = () => {
+                    drawn.push(["slow"]);
+                    now += 30;
+                };
+                _blockMakeBitmap("slow", slowDraw, makeBlock("slow"));
+            }
+        };
+
+        slowDraws();
+        images[0].onload();
+        jest.runOnlyPendingTimers();
+        expect(drawn).toHaveLength(1);
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(3);
+
+        hidden.mockReturnValue(true);
+        slowDraws();
+        jest.runOnlyPendingTimers();
+        expect(drawn).toHaveLength(6);
+    });
+
+    it("skips blocks that were disposed while waiting", () => {
+        const disposed = makeBlock("disposed");
+        draw("waiting", disposed);
+        draw("waiting");
+        disposed.container = null;
+        images[0].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["waiting"]);
+    });
+
+    it("keeps the newer image when a dropped one fails later", () => {
+        draw("dropped");
+        for (let i = 0; i < 512; i++) draw("other " + i);
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images[0].onerror();
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images.slice(1).forEach(image => image.onload());
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(514);
+    });
+
+    it("drops the oldest image once 512 are kept", () => {
+        for (let i = 0; i < 513; i++) draw("fill " + i);
+        expect(images).toHaveLength(513);
+        draw("fill 512");
+        expect(images).toHaveLength(513);
+        draw("fill 0");
+        expect(images).toHaveLength(514);
+
+        images.forEach(image => image.onload());
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(515);
     });
 });

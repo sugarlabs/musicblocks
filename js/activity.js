@@ -234,10 +234,23 @@ function lazyLoad(modulePaths) {
         return Promise.resolve();
     }
 
-    // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
-        require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
+    const modules = Array.isArray(modulePaths) ? modulePaths : [modulePaths];
+
+    // In browser with RequireJS (AMD), load modules dynamically and propagate errors
+    // with RequireJS undef cleanup so subsequent attempts can retry cleanly.
+    return new Promise((resolve, reject) => {
+        require(modules, function () {
             resolve();
+        }, err => {
+            const reqJs =
+                typeof window !== "undefined" && window.requirejs ? window.requirejs : null;
+            if (reqJs && typeof reqJs.undef === "function") {
+                const failed = Array.isArray(err?.requireModules) ? err.requireModules : modules;
+                for (const mod of failed) {
+                    reqJs.undef(mod);
+                }
+            }
+            reject(err);
         });
     });
 }
@@ -404,6 +417,25 @@ class Activity {
                 }
             }, 1000);
         }
+
+        // Moving the window to a screen with another pixel density changes
+        // devicePixelRatio without a resize event; redraw at the new resolution.
+        const watchPixelRatio = () => {
+            if (typeof window.matchMedia !== "function") {
+                return;
+            }
+            window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+                "change",
+                () => {
+                    if (typeof this._onResize === "function") {
+                        this._onResize(false);
+                    }
+                    watchPixelRatio();
+                },
+                { once: true }
+            );
+        };
+        watchPixelRatio();
         try {
             // Detect system theme preference (using same logic as ThemeBox)
             const getSystemTheme = () => {
@@ -463,11 +495,7 @@ class Activity {
                 // named en/en_GB/zh_CN. Hand i18next the file name, not the menu id.
                 i18next.changeLanguage(normalizeLanguageCode(lang));
             } else {
-                lang = navigator.language;
-                if (lang.includes("-")) {
-                    lang = lang.slice(0, lang.indexOf("-"));
-                }
-                i18next.changeLanguage(lang);
+                i18next.changeLanguage(normalizeLanguageCode(navigator.language));
             }
         } catch (e) {
             ErrorHandler.recoverable(e, { operation: "loadLanguagePreference" });
@@ -661,7 +689,7 @@ class Activity {
                             // the rest of the session. Report the frame and keep going.
                             frameErrored = true;
                             this.stageDirty = true;
-                            console.error("Music Blocks: render frame failed", err);
+                            ErrorHandler.capture(err, { operation: "renderFrame" });
                         }
 
                         // On error: always keep the loop alive (prevents canvas freeze).
@@ -852,6 +880,50 @@ class Activity {
             activity._doFastButton(env);
         };
 
+        /**
+         * Runs a Play, Run slowly or Run step by step action now, or once the project has
+         * finished loading: until then the workspace holds only part of the project, with Start
+         * blocks that have no mouse yet and actions that are not there, so running it fails.
+         * Pressed several times while loading, only the last action runs, and only once.
+         * The action gets a function that tells it whether it is still the latest press, for
+         * an action that waits on something more before it runs (see _doFastButton).
+         * @private
+         * @param {function(function(): boolean): void} action
+         * @returns {void}
+         */
+        this._runWhenLoaded = action => {
+            this._runRequest = (this._runRequest || 0) + 1;
+            const request = this._runRequest;
+            const isLatest = () => request === this._runRequest;
+            this._afterLoad(() => action(isLatest));
+        };
+
+        // Runs callback now, or as the pending run once the load has finished.
+        this._afterLoad = callback => {
+            if (!this.blocks.isLoading()) {
+                callback();
+                return;
+            }
+
+            this._actionAfterLoad = callback;
+            this.blocks.runAfterLoad(this._runActionAfterLoad);
+        };
+
+        // Stop cancels a run that is still waiting for the load or for audio.
+        this._cancelPendingRun = () => {
+            this._actionAfterLoad = null;
+            this._runRequest = (this._runRequest || 0) + 1;
+        };
+
+        // Passed to runAfterLoad() as the same function every time, so it is queued once.
+        this._runActionAfterLoad = () => {
+            const action = this._actionAfterLoad;
+            this._actionAfterLoad = null;
+            if (action) {
+                action();
+            }
+        };
+
         this._doFastButton = env => {
             // Prevent spam-clicking by checking if already running
             if (this.logo._alreadyRunning) {
@@ -905,11 +977,27 @@ class Activity {
             };
 
             // Unlock the Web Audio context while the play click is still a user
-            // gesture, then run the rest of the Play action once that settles.
+            // gesture, then run the rest of the Play action once that settles and
+            // the project has finished loading. The press is queued now, so a Run
+            // slowly or Run step by step pressed while audio starts replaces it.
             if (this.logo.synth && typeof this.logo.synth.startAudio === "function") {
-                this.logo.synth.startAudio().then(runPlayAction, runPlayAction);
+                // Play runs whether or not audio starts, so a failure needs no handling
+                // beyond not being left unhandled while the press waits.
+                const audioStarted = this.logo.synth.startAudio().catch(() => {});
+                this._runWhenLoaded(isLatest => {
+                    audioStarted.then(() => {
+                        // Another load may have started while audio was starting.
+                        if (isLatest()) {
+                            this._afterLoad(() => {
+                                if (isLatest()) {
+                                    runPlayAction();
+                                }
+                            });
+                        }
+                    });
+                });
             } else {
-                runPlayAction();
+                this._runWhenLoaded(runPlayAction);
             }
         };
 
@@ -929,10 +1017,12 @@ class Activity {
          * @private
          */
         this._doSlowButton = () => {
-            this.blocks.activeBlock = null;
-            hideDOMLabel();
+            this._runWhenLoaded(() => {
+                this.blocks.activeBlock = null;
+                hideDOMLabel();
 
-            this.toolbarController.runSlow();
+                this.toolbarController.runSlow();
+            });
         };
 
         /*
@@ -949,16 +1039,18 @@ class Activity {
          * @private
          */
         this._doStepButton = () => {
-            this.blocks.activeBlock = null;
-            hideDOMLabel();
+            this._runWhenLoaded(() => {
+                this.blocks.activeBlock = null;
+                hideDOMLabel();
 
-            const didRunStart = this.toolbarController.runStep();
+                const didRunStart = this.toolbarController.runStep();
 
-            if (didRunStart === "started") {
-                this.toolbar.highlightStop(this.toolbar.stopIconColorWhenPlaying);
-            } else if (didRunStart === "stopped") {
-                this.toolbar.resetStop();
-            }
+                if (didRunStart === "started") {
+                    this.toolbar.highlightStop(this.toolbar.stopIconColorWhenPlaying);
+                } else if (didRunStart === "stopped") {
+                    this.toolbar.resetStop();
+                }
+            });
         };
 
         /**
@@ -982,6 +1074,8 @@ class Activity {
             if (!stopped) {
                 return;
             }
+
+            this._cancelPendingRun();
 
             if (this.cleanupIdleWatcher) {
                 this.cleanupIdleWatcher();
@@ -1035,7 +1129,6 @@ class Activity {
          */
         const setScroller = activity => {
             activity._setScroller();
-            activity._setupBlocksContainerEvents();
             activity.closeHelpfulWheel();
         };
         // Exposed so ContextMenuController (activity/context-menu-controller.js) can
@@ -1107,9 +1200,7 @@ class Activity {
 
             if (deleted) {
                 // 1. Remove from session memory
-                if (this.pluginObjs && this.pluginObjs["PALETTEPLUGINS"]) {
-                    delete this.pluginObjs["PALETTEPLUGINS"][paletteName];
-                }
+                this.pluginController.deletePluginFromSession(paletteName, protoList);
 
                 // 2. Remove from palettes dictionary and hide it if it's currently showing
                 if (this.palettes && this.palettes.dict) {
@@ -1483,15 +1574,19 @@ class Activity {
                     // Deselect active block if moving the block container
                     that.blocks.activeBlock = null;
 
+                    // stageX is in canvas pixels; blocksContainer is in stage units.
                     const delta =
-                        Math.abs(event.stageX - lastCoords.x) +
-                        Math.abs(event.stageY - lastCoords.y);
+                        (Math.abs(event.stageX - lastCoords.x) +
+                            Math.abs(event.stageY - lastCoords.y)) /
+                        that.turtleBlocksScale;
 
                     if (that.scrollBlockContainer) {
-                        that.blocksContainer.x += event.stageX - lastCoords.x;
+                        that.blocksContainer.x +=
+                            (event.stageX - lastCoords.x) / that.turtleBlocksScale;
                     }
 
-                    that.blocksContainer.y += event.stageY - lastCoords.y;
+                    that.blocksContainer.y +=
+                        (event.stageY - lastCoords.y) / that.turtleBlocksScale;
                     lastCoords = {
                         x: event.stageX,
                         y: event.stageY,
@@ -1507,12 +1602,13 @@ class Activity {
         };
 
         /**
-         * Sets up scrolling functionality in palette and across canvas
-         * Retrieves the scale of the stage.
+         * CSS pixels per stage unit, for placing DOM elements over the canvas.
+         * Stage units are CSS pixels, so this is 1; canvas pixels per stage unit
+         * (devicePixelRatio) is turtleBlocksScale.
          * @returns {number} - The scale of the stage.
          */
         this.getStageScale = () => {
-            return this.turtleBlocksScale;
+            return 1;
         };
 
         /**
@@ -1528,8 +1624,9 @@ class Activity {
          * @returns {number} - The Y coordinate of the stage.
          */
         this.getStageY = () => {
+            // stageY is in canvas pixels, toolbarHeight in CSS pixels.
             return this.turtles.screenY2turtleY(
-                (this.stageY - this.toolbarHeight) / this.turtleBlocksScale
+                this.stageY / this.turtleBlocksScale - this.toolbarHeight
             );
         };
 
@@ -1703,13 +1800,35 @@ class Activity {
                    */
             }
 
-            this.turtleBlocksScale = 1.0;
+            // Draw at the screen's real resolution: the canvas keeps its CSS size,
+            // gets devicePixelRatio pixels per CSS pixel, and the stage scales by
+            // the same ratio, so stage units stay CSS pixels.
+            this.turtleBlocksScale = window.devicePixelRatio || 1;
+
+            if (this.stage.scaleX !== this.turtleBlocksScale) {
+                // Caches drawn at the old ratio would be stretched; redraw them.
+                const recache = container => {
+                    for (const child of container.children || []) {
+                        if (
+                            child.bitmapCache &&
+                            child.bitmapCache.scale !== this.turtleBlocksScale
+                        ) {
+                            child.bitmapCache.scale = this.turtleBlocksScale;
+                            child.updateCache();
+                        }
+                        recache(child);
+                    }
+                };
+                recache(this.stage);
+            }
 
             this.stage.scaleX = this.turtleBlocksScale;
             this.stage.scaleY = this.turtleBlocksScale;
 
-            this.stage.canvas.width = w;
-            this.stage.canvas.height = h;
+            this.stage.canvas.style.width = w + "px";
+            this.stage.canvas.style.height = h + "px";
+            this.stage.canvas.width = Math.round(w * this.turtleBlocksScale);
+            this.stage.canvas.height = Math.round(h * this.turtleBlocksScale);
 
             // Viewport size changed — recompute culling on next render frame.
             this._lastCullContainerX = undefined;
@@ -1742,10 +1861,11 @@ class Activity {
                 }
             }
 
-            this.turtles.doScale(w, h, this.turtleBlocksScale);
+            // Turtle art (overlayCanvas) stays at CSS resolution: one pixel per stage unit.
+            this.turtles.doScale(w, h, 1);
 
-            this.boundary.setScale(w, h, this.turtleBlocksScale);
-            this.trashcan.resizeEvent(this.turtleBlocksScale);
+            this.boundary.setScale(w, h, 1);
+            this.trashcan.resizeEvent(1);
 
             // We need to reposition the palette buttons
             this.setupPaletteMenu();
@@ -1903,12 +2023,14 @@ class Activity {
 
             container.style.width = windowWidth + "px";
             container.style.height = windowHeight + "px";
-            canvas.width = windowWidth;
-            canvas.height = windowHeight;
-            overCanvas.width = canvas.width;
-            overCanvas.height = canvas.height;
-            canvasHolder.width = canvas.width;
-            canvasHolder.height = canvas.height;
+            // Same backing size as _onResize: devicePixelRatio pixels per CSS pixel.
+            const pixelRatio = window.devicePixelRatio || 1;
+            canvas.width = Math.round(windowWidth * pixelRatio);
+            canvas.height = Math.round(windowHeight * pixelRatio);
+            overCanvas.width = windowWidth;
+            overCanvas.height = windowHeight;
+            canvasHolder.width = windowWidth;
+            canvasHolder.height = windowHeight;
 
             const hideContents = document.getElementById("hideContents");
             if (hideContents) {
@@ -2039,25 +2161,32 @@ class Activity {
             const dx = 0;
             const dy = this.cellSize * 3;
 
-            // Defer checkBounds during bulk block moves to avoid O(N²)
-            // overhead: each moveBlockRelative call triggers checkBounds()
-            // which scans all blocks, so N moves × N blocks = O(N²).
-            this.blocks._beginDeferCheckBounds();
+            // Snapshot active blocks before deleteActionBlock() can mark related
+            // top-level action-call blocks as trashed during this bulk operation.
+            const activeBlockIds = Object.keys(this.blocks.blockList).filter(blk => {
+                const block = this.blocks.blockList[blk];
+                return block && !block.trash;
+            });
 
-            for (const blk of Object.keys(this.blocks.blockList)) {
-                const myBlock = this.blocks.blockList[blk];
-                // Blocks already in the trash were recorded when they were trashed.
-                if (!myBlock || myBlock.trash) continue;
+            for (const blk of activeBlockIds) {
+                const block = this.blocks.blockList[blk];
 
-                // If this block is at the top of a stack, push it
-                // onto the trashStacks list.
-                if (this.blocks.blockList[blk].connections[0] === null) {
+                if (block.connections[0] === null) {
                     const preview = this.blocks.captureStackPreview(blk);
                     if (preview) {
                         this.blocks.trashPreviews[blk] = preview;
                     }
                     this.blocks.trashStacks.push(blk);
                 }
+            }
+
+            // Defer checkBounds during bulk block moves to avoid O(N²)
+            // overhead: each moveBlockRelative call triggers checkBounds()
+            // which scans all blocks, so N moves × N blocks = O(N²).
+            this.blocks._beginDeferCheckBounds();
+            for (const blk of activeBlockIds) {
+                const myBlock = this.blocks.blockList[blk];
+                if (!myBlock) continue;
 
                 if (
                     this.blocks.blockList[blk].name === "start" ||
@@ -2112,6 +2241,22 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.actionHistory = [];
+            this.blocks.redoActionHistory = [];
+            this.blocks.trimTrashHistory();
+
+            // A new or opened project starts with its blocks shown, even if
+            // the blocks were hidden when the old project was cleared.
+            if (this.blocks.visible === false) {
+                this._changeBlockVisibility();
+            }
+
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+                if (typeof this.hideSearchWidget === "function") {
+                    this.hideSearchWidget();
+                }
+            }
 
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
@@ -2632,14 +2777,13 @@ class Activity {
                                 this.storage["SESSION_TIMESTAMP" + p] = timestamp.toString();
                             }
                         } catch (storageErr) {
-                            console.warn(
-                                "Failed to write session timestamp to localStorage:",
-                                storageErr
-                            );
+                            ErrorHandler.recoverable(storageErr, {
+                                operation: "saveSessionTimestamp"
+                            });
                         }
                     }
                 } catch (e) {
-                    console.error("Failed to save session to IndexedDB:", e);
+                    ErrorHandler.capture(e, { operation: "saveSession" });
                     throw e;
                 }
             }
@@ -2857,6 +3001,8 @@ class Activity {
                 this.toolbar.renderChooseKeyIcon(chooseKeyMenu);
             }
             this.toolbar.renderJavaScriptIcon(this.toggleJSWindow);
+            /* istanbul ignore next -- toolbar wiring executed in browser init */
+            this.toolbar.renderCodeMapIcon(this.showCodeMap);
             this.toolbar.renderLanguageSelectIcon(this.languageBox);
             this.toolbar.renderWrapIcon();
             this._perfMark("activity.init.ui_ready");

@@ -104,11 +104,24 @@ class TrashController {
         activity.blocks.findDragGroup(blockId);
         for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
             const blk = activity.blocks.dragGroup[b];
-            activity.blocks.blockList[blk].trash = false;
-            activity.blocks.moveBlockRelative(blk, dx, dy);
-            activity.blocks._updateViewportGrid(blk);
-
             const block = activity.blocks.blockList[blk];
+            block.trash = false;
+
+            const savedPos = activity.blocks.trashPositions && activity.blocks.trashPositions[blk];
+            if (
+                savedPos &&
+                block.container &&
+                typeof block.container.x === "number" &&
+                typeof block.container.y === "number"
+            ) {
+                const restoreDx = savedPos.x - block.container.x;
+                const restoreDy = savedPos.y - block.container.y;
+                activity.blocks.moveBlockRelative(blk, restoreDx, restoreDy);
+                delete activity.blocks.trashPositions[blk];
+            } else {
+                activity.blocks.moveBlockRelative(blk, dx, dy);
+            }
+            activity.blocks._updateViewportGrid(blk);
 
             // Re-populate blocks.blockArt[blk] if it was deleted on trash.
             // sendStackToTrash() and sendAllToTrash() both delete blockArt[blk]
@@ -123,7 +136,13 @@ class TrashController {
             // Re-cache the container if it was uncached to save
             // memory in sendStackToTrash().
             if (block.container && !block.container.bitmapCache) {
-                block.container.cache(0, 0, Math.max(block.width, 1), Math.max(block.height, 1));
+                block.container.cache(
+                    0,
+                    0,
+                    Math.max(block.width, 1),
+                    Math.max(block.height, 1),
+                    activity.turtleBlocksScale
+                );
             }
 
             activity.blocks.blockList[blk].show();
@@ -158,15 +177,14 @@ class TrashController {
             }
         } else if (restoredBlock.name === "action") {
             const actionArg = activity.blocks.blockList[restoredBlock.connections[1]];
-            // eslint-disable-next-line eqeqeq
-            if (actionArg != null) {
+            if (actionArg !== null && actionArg !== undefined) {
                 let label;
                 const oldName = actionArg.value;
                 restoredBlock.trash = true;
                 const uniqueName = activity.blocks.findUniqueActionName(oldName);
                 restoredBlock.trash = false;
 
-                if (uniqueName !== actionArg) {
+                if (uniqueName !== oldName) {
                     actionArg.value = uniqueName;
                     const translatedName = _(uniqueName);
                     label =
@@ -210,6 +228,68 @@ class TrashController {
                     activity.blocks.actionHasArgs(blockId)
                 );
                 activity.palettes.updatePalettes("action");
+            }
+        }
+
+        if (
+            typeof activity.blocks.newStorein2Block === "function" &&
+            typeof activity.blocks.newNamedboxBlock === "function"
+        ) {
+            const boxNamesToRestore = new Set();
+            for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
+                const blk = activity.blocks.dragGroup[b];
+                const block = activity.blocks.blockList[blk];
+                if (!block) {
+                    continue;
+                }
+
+                let rawBoxName = null;
+                if (block.name === "storein") {
+                    const nameBlkId = block.connections && block.connections[1];
+                    const nameBlk =
+                        nameBlkId !== null && nameBlkId !== undefined
+                            ? activity.blocks.blockList[nameBlkId]
+                            : null;
+                    if (nameBlk && ["text", "string", "number"].includes(nameBlk.name)) {
+                        rawBoxName = nameBlk.value;
+                    }
+                } else if (block.name === "storein2" || block.name === "namedbox") {
+                    rawBoxName = block.privateData;
+                }
+
+                const boxName =
+                    typeof rawBoxName === "string"
+                        ? rawBoxName
+                        : typeof rawBoxName === "number" && Number.isFinite(rawBoxName)
+                          ? String(rawBoxName)
+                          : null;
+                const excludedNames =
+                    block.name === "storein"
+                        ? ["box", _("box")]
+                        : ["box", "box1", "box2", _("box")];
+                if (
+                    boxName !== null &&
+                    !["__proto__", "constructor", "prototype"].includes(boxName) &&
+                    !excludedNames.includes(boxName)
+                ) {
+                    boxNamesToRestore.add(boxName);
+                }
+            }
+
+            let restoredCustomBox = false;
+            const protoDict = activity.blocks.protoBlockDict || {};
+            for (const boxName of boxNamesToRestore) {
+                const missing =
+                    !("yourStorein2_" + boxName in protoDict) || !("myBox_" + boxName in protoDict);
+                activity.blocks.newStorein2Block(boxName);
+                activity.blocks.newNamedboxBlock(boxName);
+                if (missing) {
+                    restoredCustomBox = true;
+                }
+            }
+
+            if (restoredCustomBox && activity.palettes.activePalette === "boxes") {
+                activity.palettes.updatePalettes("boxes");
             }
         }
         activity.textMsg(_("Item restored from the trash."), 3000);
@@ -319,7 +399,7 @@ class TrashController {
 
             const img = document.createElement("img");
             img.src = imgSrc;
-            img.alt = "Block Icon";
+            img.alt = "";
             img.classList.add("trash-item-icon");
 
             const textNode = document.createTextNode(block.name);

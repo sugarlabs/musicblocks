@@ -2622,7 +2622,7 @@ msgstr "هل تريد السماح بتشغيل هذا البرنامج المس
 
 #: js/utils/plugin-utils.js:63
 msgid "Source: %s"
-msgstr "مصادر"
+msgstr "المصدر: %s"
 
 #: js/utils/plugin-utils.js:63
 #: js/blocks/ExtrasBlocks.js:788

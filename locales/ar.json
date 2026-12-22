@@ -429,7 +429,7 @@
   "Security Warning": "تحذير أمني",
   "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code.": "يحتوي هذا البرنامج المساعد على التعليمات البرمجية التي سيتم تنفيذها في المتصفح الخاص بك. لم يتم تحميله من دليل المكونات الإضافية المضمن وقد يحتوي على تعليمات برمجية غير آمنة.",
   "Do you want to allow this plugin to run?": "هل تريد السماح بتشغيل هذا البرنامج المساعد؟",
-  "Source: %s": "مصادر",
+  "Source: %s": "المصدر: %s",
   "unknown": "المجهول",
   "Before we start": "قبل أن نبدأ",
   "Agreeing counts for all the AI tools until you reload the page.": "Agreeing counts for all the AI tools until you reload the page.",

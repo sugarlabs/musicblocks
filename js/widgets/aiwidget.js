@@ -14,7 +14,7 @@
 
    _, docById, DOUBLEFLAT, FLAT, NATURAL, SHARP, DOUBLESHARP,
    CUSTOMSAMPLES, wheelnav, getVoiceSynthName, Singer, DRUMS, Tone,
-   instruments, slicePath, platformColor, ABCJS, ensureABCJS
+   instruments, slicePath, platformColor, ABCJS, ensureABCJS, announceToScreenReader
 */
 
 /* exported Abhijeet Singh */
@@ -163,7 +163,28 @@ function AIWidget() {
         pauseImg.style.verticalAlign = "middle";
         this.playBtn.textContent = "";
         this.playBtn.appendChild(pauseImg);
+        this.playBtn.setAttribute("aria-label", _("Pause"));
         this.isMoving = true;
+    };
+
+    /**
+     * Resets the play button to the Play state and clears the moving flag.
+     * @returns {void}
+     */
+    this._resetPlayButton = function () {
+        if (this.playBtn) {
+            const playImg = document.createElement("img");
+            playImg.src = "header-icons/play-button.svg";
+            playImg.title = _("Play");
+            playImg.alt = _("Play");
+            playImg.height = ICONSIZE;
+            playImg.width = ICONSIZE;
+            playImg.style.verticalAlign = "middle";
+            this.playBtn.textContent = "";
+            this.playBtn.appendChild(playImg);
+            this.playBtn.setAttribute("aria-label", _("Play"));
+        }
+        this.isMoving = false;
     };
 
     /**
@@ -288,6 +309,7 @@ function AIWidget() {
         this.divisions = [];
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("AI opened"));
 
         // For the button callbacks
         const that = this;
@@ -315,6 +337,7 @@ function AIWidget() {
                 this._octavesWheel.removeWheel();
             }
             this._disposePitchAnalysers();
+            announceToScreenReader(_("AI closed"));
             widgetWindow.destroy();
         };
 
@@ -324,16 +347,7 @@ function AIWidget() {
         this.playBtn.onclick = () => {
             if (this.isMoving) {
                 this.pause();
-                const playImg = document.createElement("img");
-                playImg.src = "header-icons/play-button.svg";
-                playImg.title = _("Play");
-                playImg.alt = _("Play");
-                playImg.height = ICONSIZE;
-                playImg.width = ICONSIZE;
-                playImg.style.verticalAlign = "middle";
-                this.playBtn.textContent = "";
-                this.playBtn.appendChild(playImg);
-                this.isMoving = false;
+                this._resetPlayButton();
             } else {
                 if (!(abcNotationSong === "")) {
                     this.resume();
@@ -369,7 +383,7 @@ function AIWidget() {
                         cancelText: _("Cancel")
                     });
                 } else {
-                    key = prompt(_("Enter your Groq API Key: %s").replace(/%s/g, currentKey));
+                    key = prompt(_("Enter your Groq API Key:"), currentKey);
                 }
 
                 if (key !== null) {
@@ -406,16 +420,16 @@ function AIWidget() {
      * @returns {void}
      */
     this._playABCSong = async function () {
-        await ensureABCJS();
-        const abc = abcNotationSong;
+        try {
+            await ensureABCJS();
+            const abc = abcNotationSong;
 
-        const visualObj = ABCJS.renderAbc("*", abc, {
-            responsive: "resize"
-        })[0];
+            const visualObj = ABCJS.renderAbc("*", abc, {
+                responsive: "resize"
+            })[0];
 
-        if (ABCJS.synth.supportsAudio()) {
-            const audioContext = this.activity.logo.synth.tone.context;
-            try {
+            if (ABCJS.synth.supportsAudio()) {
+                const audioContext = this.activity.logo.synth.tone.context;
                 await audioContext.resume();
 
                 if (this.midiBuffer) {
@@ -433,12 +447,14 @@ function AIWidget() {
 
                 await this.midiBuffer.prime();
                 this.midiBuffer.start();
-            } catch (error) {
-                console.warn("synth error", error);
-                this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, error.message));
+            } else {
+                this.activity.errorMsg(_("Audio not supported in this browser."));
+                this._resetPlayButton();
             }
-        } else {
-            this.activity.errorMsg(_("Audio not supported in this browser."));
+        } catch (error) {
+            console.warn("synth error", error);
+            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, () => error.message));
+            this._resetPlayButton();
         }
     };
 
@@ -661,7 +677,7 @@ function AIWidget() {
         const inputField = document.createElement("input");
         inputField.type = "text";
         inputField.className = "inputField";
-        inputField.placeholder = "Enter text here";
+        inputField.placeholder = _("Enter text here");
         inputField.style.cssText =
             "font-size:20px;margin-right:2px;margin-left:64px;" +
             "padding:10px;margin-bottom:10px;width:60%";
@@ -673,7 +689,7 @@ function AIWidget() {
 
         const submitButton = document.createElement("button");
         submitButton.className = "submitButton";
-        submitButton.textContent = "Submit";
+        submitButton.textContent = _("Submit");
         submitButton.style.fontSize = "20px";
         submitButton.style.padding = "10px 20px";
         submitButton.style.marginBottom = "20px";

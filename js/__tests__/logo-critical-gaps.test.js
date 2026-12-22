@@ -36,7 +36,8 @@ global.Notation = jest.fn().mockImplementation(() => ({
     pickupPoint: {},
     pickupPOW2: {},
     doUpdateNotation: jest.fn(),
-    notationInsertTie: jest.fn()
+    notationInsertTie: jest.fn(),
+    notationInsertDrumTie: jest.fn()
 }));
 
 global.Synth = jest.fn().mockImplementation(() => ({
@@ -288,9 +289,9 @@ describe("_iterationBudget init order", () => {
 
 // ─── resetTemperament ────────────────────────────────────────────────────────
 //
-// This is called at the start of every run. If the project no longer has a
-// settemperament block, the temperament should be wiped so it doesn't bleed
-// into the next project the user opens.
+// This is called at the start of every run. Each run starts in equal
+// temperament so a tuning set by one stack or project doesn't bleed into the
+// next run.
 
 describe("resetTemperament", () => {
     let logo;
@@ -314,14 +315,15 @@ describe("resetTemperament", () => {
         expect(logo.temperamentSelected).toEqual([]);
     });
 
-    test("keeps temperament when the project still has a settemperament block", () => {
+    test("wipes temperament even when the project still has a settemperament block", () => {
         logo._userTemperament = "pythagorean";
         logo.temperamentSelected = ["pythagorean"];
         logo.blockList = [{ name: "settemperament", trash: false }];
 
         logo.resetTemperament();
 
-        expect(logo._userTemperament).toBe("pythagorean");
+        expect(logo._userTemperament).toBeNull();
+        expect(logo.temperamentSelected).toEqual([]);
     });
 
     test("trashed settemperament blocks don't count — temperament gets cleared", () => {
@@ -351,13 +353,13 @@ describe("resetTemperament", () => {
         expect(logo.synth.inTemperament).toBe("equal");
     });
 
-    test("synth picks up a persisted temperament when the block is present", () => {
+    test("synth starts in equal even when the block is present", () => {
         logo._userTemperament = "just";
         logo.blockList = [{ name: "settemperament", trash: false }];
 
         logo.resetTemperament();
 
-        expect(logo.synth.inTemperament).toBe("just");
+        expect(logo.synth.inTemperament).toBe("equal");
     });
 });
 
@@ -477,6 +479,18 @@ describe("_cleanupAfterCompletion", () => {
         logo._cleanupAfterCompletion();
 
         expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledWith("cam-1", logo.setCameraID);
+    });
+
+    test("natural completion does not cancel a still-photo capture with no cameraID", () => {
+        // A pending getUserMedia request (user has not clicked Allow yet) must
+        // survive natural completion; only explicit Stop cancels it.
+        logo._synthsInitialized = true;
+        logo.cameraID = null;
+        logo.deps.utils.doStopVideoCam = jest.fn();
+
+        logo._cleanupAfterCompletion();
+
+        expect(logo.deps.utils.doStopVideoCam).not.toHaveBeenCalled();
     });
 });
 
@@ -783,6 +797,46 @@ describe("doStopTurtles", () => {
     test("sets stopTurtle", () => {
         logo.doStopTurtles();
         expect(logo.stopTurtle).toBe(true);
+    });
+
+    test("explicit Stop releases the webcam even when cameraID is null (still-photo Camera block)", () => {
+        logo.cameraID = null;
+        logo.deps.utils.doStopVideoCam = jest.fn();
+
+        logo.doStopTurtles();
+
+        expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledWith(null, logo.setCameraID);
+    });
+
+    test("explicit Stop releases the webcam even if completion cleanup already ran", () => {
+        // _cleanupAfterCompletion returns early when nothing is left to clean,
+        // so the webcam release must not live only inside it.
+        logo._synthsInitialized = false;
+        logo.sounds = [];
+        logo.cameraID = null;
+        logo.deps.utils.doStopVideoCam = jest.fn();
+
+        logo.doStopTurtles();
+
+        expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledTimes(1);
+    });
+
+    test("explicit Stop cancels pending sample-load starts even if completion cleanup already ran", () => {
+        // _cleanupAfterCompletion returns early here, so it never reaches disposeAllInstruments.
+        logo._synthsInitialized = false;
+        logo.sounds = [];
+        logo.synth.cancelPendingStarts = jest.fn();
+
+        logo.doStopTurtles();
+
+        expect(logo.synth.cancelPendingStarts).toHaveBeenCalledTimes(1);
+    });
+
+    test("explicit Stop does not throw when deps.utils is not provided", () => {
+        // Some callers (and tests) construct Logo without a utils dependency.
+        logo.deps.utils = undefined;
+
+        expect(() => logo.doStopTurtles()).not.toThrow();
     });
 
     test("clears _alreadyRunning so the next Run can start", () => {

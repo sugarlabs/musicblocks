@@ -22,6 +22,7 @@ const { escapeHTML, isSafeUrl } = require("../../utils/utils");
 global.escapeHTML = escapeHTML;
 global.isSafeUrl = isSafeUrl;
 global._ = text => text;
+global.announceToScreenReader = jest.fn();
 global.ManagedTimer = require("../../utils/ManagedTimer.js");
 global.DOMPurify = require("../../../lib/purify.min.js");
 
@@ -202,6 +203,39 @@ describe("ReflectionSession", () => {
 
             expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
             expect(reflection.isProcessingPendingMessage).toBe(false);
+        });
+
+        test("enables Summary when user message reaches minimum even if reply fails", async () => {
+            const historyNine = Array.from({ length: 9 }, (_, i) => ({
+                role: i % 2 ? "user" : "meta",
+                content: "m"
+            }));
+            const reflection = await open(historyNine);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("true");
+            // jsdom does not clear the background shorthand on removeProperty.
+            const removeSpy = jest.spyOn(reflection.summaryButton.style, "removeProperty");
+            answers["/chat"] = { error: "Failed to send message." };
+
+            await send(reflection, "Tenth message");
+
+            expect(reflection.chatHistory).toHaveLength(10);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("false");
+            expect(removeSpy).toHaveBeenCalledWith("background");
+        });
+
+        test("keeps Summary disabled when history remains below minimum after failed reply", async () => {
+            const historySeven = Array.from({ length: 7 }, (_, i) => ({
+                role: i % 2 ? "user" : "meta",
+                content: "m"
+            }));
+            const reflection = await open(historySeven);
+            answers["/chat"] = { error: "Failed to send message." };
+
+            await send(reflection, "Eighth message");
+
+            expect(reflection.chatHistory).toHaveLength(8);
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("true");
+            expect(reflection.summaryButton.style.background).toBe("gray");
         });
     });
 

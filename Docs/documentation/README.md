@@ -36,8 +36,7 @@ You can run it from
 4. [Keyboard Shortcuts Guide](#4-keyboard-shortcuts-guide)
     1. [General Shortcuts](#1-general-shortcuts)
     2. [Navigation Shortcuts](#2-navigation-shortcuts)
-    3. [Music Note Creation](#3-music-note-creation)
-    4. [Special Block Manipulations](#4-special-block-manipulations)
+    3. [Special Block Manipulations](#3-special-block-manipulations)
 5. [Block Palettes](#5-block-palettes)
     1. [Defining a Note](#1-defining-a-note)
     2. [A Quick Tour of Selected Blocks](#2-a-quick-tour-of-selected-blocks)
@@ -165,7 +164,10 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
         custom JavaScript code.<br>
 6. *Record*: Adds a "Record" button to the main palette, enabling
         users to record their compositions directly (Not supported on
-        Firefox and Safari browsers).
+        Firefox and Safari browsers).<br>
+7. *Code Map*: Visualizes Action definitions, Start/Drum stacks, missing
+        or dynamic calls, and recursive cycles in an interactive call graph
+        (see the [Code Map Guide](../code-map-guide.md)).
 
 - **Select Language**: Offers a multilingual interface, allowing users
       to change the language as per their preference.
@@ -193,8 +195,9 @@ the canvas.
 
 - **Show Grids**: Displays a grid overlay on the canvas for alignment
       and organization.
-- **Clear Screen**: Clears the entire canvas, removing all blocks and
-      drawings.
+- **Clear Screen**: Clears drawings, grids, overlays, and temporary canvas
+      state, resets turtles, and clears box values, heaps, and dictionaries.
+      Block programs remain in the workspace.
 - **Toggle Display Size**: Adjusts the size of the canvas or blocks
       for a better viewing experience.
 
@@ -340,7 +343,9 @@ For further details on how to use these toolbars effectively, you can refer to t
 | `Ctrl + Z`                | `Control + Z`              | Undo the last block action.                            |
 | `Ctrl + Y` or `Ctrl + Shift + Z` | `Control + Y` or `Control + Shift + Z` | Redo the last undone block action. |
 | `Shift + Space`           | `Shift + Space`            | Toggle the zoom level of the stage.                    |
+| `Ctrl + F`                | `Command + F`              | Open or refocus Block Search when workspace shortcuts are enabled and no widget window is open. |
 | `ESC`                     | `ESC`                     | Hide the block search bar when the search input is focused. |
+| `Shift + Enter` or `Shift + Space` | `Shift + Return` or `Shift + Space` | Collapse or expand the focused block, when a collapsible block (such as Start, Action or Note) has keyboard focus. `Enter` or `Space` on its own still activates the block. |
 
 ### 2. Navigation Shortcuts
 
@@ -355,19 +360,7 @@ For further details on how to use these toolbars effectively, you can refer to t
 | `Arrow Left`       | `Arrow Left`                        | Move the active block or scroll left (In Horizontal mode).|
 | `Arrow Right`      | `Arrow Right`                       | Move the active block or scroll right (In Horizontal mode).|
 
-### 3. Music Note Creation
-
-| Key (Windows) | Key (Mac)     | Description               |
-|---------------|---------------|---------------------------|
-| `D`           | `D`           | Create a "Do" note.       |
-| `R`           | `R`           | Create a "Re" note.       |
-| `M`           | `M`           | Create a "Mi" note.       |
-| `F`           | `F`           | Create a "Fa" note.       |
-| `S`           | `S`           | Create a "Sol" note.      |
-| `L`           | `L`           | Create a "La" note.       |
-| `T`           | `T`           | Create a "Ti" note.       |
-
-### 4. Special Block Manipulations
+### 3. Special Block Manipulations
 
 | Key (Windows) | Key (Mac) | Description                                                 |
 |----------------------------|-----------------------|-------------------------------------------------------------|

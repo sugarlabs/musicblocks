@@ -17,10 +17,10 @@
    createjs, DEFAULTACCIDENTAL, DEFAULTDRUM, DEFAULTEFFECT,
    DEFAULTFILTERTYPE, DEFAULTINTERVAL, DEFAULTINVERT, DEFAULTMODE,
    DEFAULTNOISE, DEFAULTOSCILLATORTYPE, DEFAULTTEMPERAMENT,
-   DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
+   announceToScreenReader, DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
    DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR, docById, DOUBLEFLAT,
    DOUBLESHARP, DRUMNAMES, EASTINDIANSOLFNOTES, EFFECTSNAMES,
-    EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
+    ErrorHandler, EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
    getModeNumbers, getNoiseName, getTemperament, getTemperamentKeys,
     getTemperamentsList, getTextWidth, hideDOMLabel, HIGHLIGHTSTROKECOLORS,
     i18nSolfege, INVERTMODES, isCustomTemperament, isEquallyTempered, last, MEDIASAFEAREA,
@@ -95,23 +95,106 @@ const STRINGLEN = 9;
 const LONGPRESSTIME = 1500;
 
 /**
+ * Vertical flow dock types (including the switch/case docks), as opposed to argument docks.
+ * @type {Set<string>}
+ */
+const FLOW_DOCK_TYPES = new Set(["in", "out", "vspacein", "vspaceout", "casein", "caseout"]);
+
+/**
+ * Formats a localized template containing `%s` placeholders sequentially.
+ * @param {string} template - Translated string template.
+ * @param {...string} args - Replacement values.
+ * @returns {string}
+ * @private
+ */
+const _formatMessage = (template, ...args) => {
+    let idx = 0;
+    return template.replace(/%s/g, () => (idx < args.length ? args[idx++] : "%s"));
+};
+
+// Blocks of the same kind share their artwork, so each distinct SVG is decoded once.
+const MAX_ARTWORK_IMAGES = 512;
+const _artworkImages = new Map();
+
+/**
+ * Get the image for some SVG data, reusing it if the same data was requested before.
+ * @param {string} data - SVG data.
+ * @returns {{img: HTMLImageElement, status: string}} - status is "loading", "ready" or "failed".
+ * @private
+ */
+const _getArtworkImage = data => {
+    let entry = _artworkImages.get(data);
+    if (entry) {
+        return entry;
+    }
+
+    const img = new Image();
+    entry = { img, status: "loading" };
+    img.onload = () => {
+        entry.status = "ready";
+        _scheduleDraw();
+    };
+    img.onerror = () => {
+        entry.status = "failed";
+        // The cache may have dropped this image and loaded the same SVG again since.
+        if (_artworkImages.get(data) === entry) {
+            _artworkImages.delete(data);
+        }
+        _scheduleDraw();
+    };
+
+    if (_artworkImages.size >= MAX_ARTWORK_IMAGES) {
+        _artworkImages.delete(_artworkImages.keys().next().value);
+    }
+    _artworkImages.set(data, entry);
+    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    return entry;
+};
+
+// Draws run in request order, so older artwork never replaces newer artwork, and in
+// short slices: one task per draw is slow for large projects, one big task freezes the page.
+const DRAW_SLICE_MS = 25;
+const _drawQueue = [];
+let _drawTimer = null;
+
+const _canDraw = () => _drawQueue.length > 0 && _drawQueue[0].entry.status !== "loading";
+
+const _scheduleDraw = () => {
+    if (_drawTimer === null && _canDraw()) {
+        _drawTimer = setTimeout(_drawArtwork, 0);
+    }
+};
+
+const _drawArtwork = () => {
+    _drawTimer = null;
+    // Browsers slow timers down in hidden tabs, where there is also no page to freeze.
+    const sliceEnd = document.hidden ? Infinity : performance.now() + DRAW_SLICE_MS;
+    try {
+        while (_canDraw() && performance.now() < sliceEnd) {
+            const { entry, callback, block } = _drawQueue.shift();
+            // dispose() clears the container, so there is nothing left to draw on.
+            if (entry.status === "ready" && block.container !== null) {
+                callback(new createjs.Bitmap(entry.img), block);
+            }
+        }
+    } finally {
+        // Also reached when a callback throws, so one bad block cannot stall the rest.
+        _scheduleDraw();
+    }
+};
+
+/**
  * Async function to create bitmap from SVG data.
  * @param {string} data - SVG data.
  * @param {Function} callback - Callback function.
- * @param {any[]} args - Additional arguments for the callback.
+ * @param {Block} block - The block being drawn, passed on to the callback.
  * @private
  */
-const _blockMakeBitmap = (data, callback, args) => {
+const _blockMakeBitmap = (data, callback, block) => {
     // Async creation of bitmap from SVG data.
     // Works with Chrome, Safari, Firefox (untested on IE).
-    const img = new Image();
-
-    img.onload = () => {
-        const bitmap = new createjs.Bitmap(img);
-        callback(bitmap, args);
-    };
-
-    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    _drawQueue.push({ entry: _getArtworkImage(data), callback, block });
+    _scheduleDraw();
 };
 
 // Optimization: Cache static DOM elements to avoid repetitive querySelector/getElementById calls
@@ -382,7 +465,14 @@ class Block {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Cache at canvas resolution so text and edges stay sharp.
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
                 callback(that, args);
             },
             onRetry: () => {
@@ -1666,6 +1756,8 @@ class Block {
                     that.postProcess(that.postProcessArg);
                     that.postProcess = null;
                 }
+
+                that.blocks.cleanupAfterLoad(that._loadGeneration);
             };
 
             if (this.isCollapsible()) {
@@ -1696,7 +1788,6 @@ class Block {
             }
 
             that.activity.refreshCanvas();
-            that.blocks.cleanupAfterLoad(that._loadGeneration);
             if (that.trash) {
                 that.collapseText.visible = false;
                 that.collapseButtonBitmap.visible = false;
@@ -2503,7 +2594,16 @@ class Block {
      * @param {string|null} oldText - Displayed text before the edit.
      * @param {string|null} newText - Displayed text after the edit.
      */
-    _recordValueChange(oldValue, newValue, oldText = null, newText = null) {
+    _recordValueChange(
+        oldValue,
+        newValue,
+        oldText = null,
+        newText = null,
+        oldCustomID = undefined,
+        newCustomID = undefined,
+        oldOctave = undefined,
+        newOctave = undefined
+    ) {
         const valuesMatch =
             oldValue === newValue ||
             (Array.isArray(oldValue) &&
@@ -2511,8 +2611,13 @@ class Block {
                 oldValue.length === newValue.length &&
                 oldValue.every((value, index) => value === newValue[index]));
 
+        const customIDChanged =
+            oldCustomID !== undefined && newCustomID !== undefined && oldCustomID !== newCustomID;
+        const octaveChanged =
+            oldOctave !== undefined && newOctave !== undefined && oldOctave !== newOctave;
+
         if (
-            valuesMatch ||
+            (valuesMatch && !customIDChanged && !octaveChanged) ||
             !this.blocks.actionHistory ||
             this.blocks.isUndoingOrRedoing ||
             this.blockIndex < 0
@@ -2520,14 +2625,26 @@ class Block {
             return;
         }
 
-        this.blocks.actionHistory.push({
+        const action = {
             type: "value_change",
             blockId: this.blockIndex,
             oldValue,
             newValue,
             oldText,
             newText
-        });
+        };
+        if (
+            this.name === "customNote" &&
+            (oldCustomID !== undefined || newCustomID !== undefined)
+        ) {
+            action.oldCustomID = oldCustomID;
+            action.newCustomID = newCustomID;
+        }
+        if (this.name === "customNote" && octaveChanged) {
+            action.oldOctave = oldOctave;
+            action.newOctave = newOctave;
+        }
+        this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
     }
 
@@ -2844,6 +2961,7 @@ class Block {
         if (typeof this.blocks._updateViewportGrid === "function") {
             this.blocks._updateViewportGrid(thisBlock);
         }
+        this._updateAccessibleElement();
         this.activity.refreshCanvas();
     }
 
@@ -3424,6 +3542,7 @@ class Block {
 
         let haveClick = false;
         let moved = false;
+        let suppressClickAfterDrag = false;
         let locked = false;
         let getInput = window.hasMouse;
 
@@ -3455,6 +3574,10 @@ class Block {
                 }
             };
             // We might be able to check which button was clicked.
+            if (suppressClickAfterDrag) {
+                suppressClickAfterDrag = false;
+                return;
+            }
             if (that._triggerLongPress) {
                 that._triggerLongPress = false;
                 if (
@@ -3521,10 +3644,10 @@ class Block {
 
             let topBlk;
 
-            const dx = event.stageX / that.activity.getStageScale() - that.container.x;
+            const dx = event.stageX / that.activity.turtleBlocksScale - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
-            } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
+            } else if (!moved && (window.hasMouse || getInput)) {
                 if (["media", "audiofile", "loadFile"].includes(that.name)) {
                     that._doOpenMedia(thisBlock);
                 } else if (that.hasValueDrivenLabel()) {
@@ -3598,6 +3721,8 @@ class Block {
             const onLongPress = () => {
                 that.blocks.activeBlock = that.blockIndex;
                 that._triggerLongPress = true;
+                that.blocks.dragStartX = undefined;
+                that.blocks.dragStartY = undefined;
                 window._contextWheelIgnoreNextClick = that._longPressButton === 0;
                 window._contextWheelIgnoreNextMouseUp = true;
                 that.blocks.triggerLongPress();
@@ -3618,6 +3743,8 @@ class Block {
                     this.expandButtonBitmap.getBounds().contains(localPoint.x, localPoint.y);
 
                 if (isColExpClick) {
+                    that.blocks.dragStartX = undefined;
+                    that.blocks.dragStartY = undefined;
                     that.activity.trashcan.hide();
                     return;
                 }
@@ -3630,11 +3757,12 @@ class Block {
             that.blocks.raiseStackToTop(thisBlock);
 
             // And possibly the collapse button.
-            // eslint-disable-next-line eqeqeq
-            if (that.collapseContainer != null) {
+            if (that.collapseContainer !== null && that.collapseContainer !== undefined) {
                 // Ensure the blocksContainer still exisits.
-                // eslint-disable-next-line eqeqeq
-                if (that.activity.blocksContainer != null) {
+                if (
+                    that.activity.blocksContainer !== null &&
+                    that.activity.blocksContainer !== undefined
+                ) {
                     that.activity.blocksContainer.setChildIndex(
                         that.collapseContainer,
                         that.activity.blocksContainer.children.length - 1
@@ -3643,9 +3771,13 @@ class Block {
             }
 
             moved = false;
+            suppressClickAfterDrag = false;
+            getInput =
+                window.hasMouse ||
+                (typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel());
             that.original = {
-                x: event.stageX / that.activity.getStageScale(),
-                y: event.stageY / that.activity.getStageScale()
+                x: event.stageX / that.activity.turtleBlocksScale,
+                y: event.stageY / that.activity.turtleBlocksScale
             };
 
             that.offset = {
@@ -3672,8 +3804,7 @@ class Block {
             // mouse move event.
             _dragHasRest2 = false;
             let checkBlock = that.blocks.blockList[that.connections[1]];
-            // eslint-disable-next-line eqeqeq
-            while (checkBlock != null) {
+            while (checkBlock !== null && checkBlock !== undefined) {
                 if (checkBlock?.name === "rest2") {
                     _dragHasRest2 = true;
                     break;
@@ -3718,15 +3849,29 @@ class Block {
                 return;
             }
 
+            // Do not move blocks while a pie menu is visible.
+            const wheelDiv = typeof docById === "function" ? docById("wheelDiv") : null;
+            if (wheelDiv && wheelDiv.style && wheelDiv.style.display !== "none") {
+                return;
+            }
+
+            const stageScale = that.activity.turtleBlocksScale;
+            const movedDx = Math.abs(event.stageX / stageScale - that.original.x);
+            const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
+            if (movedDx > 0 || movedDy > 0) {
+                that._clearLongPress();
+            }
+            const hasValueLabel =
+                typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
+            const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
+
             if (window.hasMouse) {
-                const movedDx = Math.abs(
-                    event.stageX / that.activity.getStageScale() - that.original.x
-                );
-                const movedDy = Math.abs(
-                    event.stageY / that.activity.getStageScale() - that.original.y
-                );
-                if (movedDx + movedDy > 5) {
+                const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;
+                if (hitThreshold) {
                     moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
                     // Announce block drag to screen readers (screen reader only, no visual message)
                     if (!that._announced) {
                         that._announced = true;
@@ -3735,17 +3880,32 @@ class Block {
                             that.name;
                         announceToScreenReader(_("picked up") + " " + blockLabel);
                     }
+                } else if (hasValueLabel && !moved) {
+                    return;
                 }
             } else {
+                // Keep small click jitter on value-driven pie-menu blocks from moving the block.
+                if (hasValueLabel && dragDistance <= 8 && !moved) {
+                    return;
+                }
+
+                // On touch, mark moved & suppress input as soon as the gesture crosses the
+                // checkMoved/drag threshold so flicks under 200 ms cannot trigger click or
+                // pressup input simulation upon release.
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > 8)) {
+                    getInput = false;
+                    moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
+                }
+
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
-                    moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
-                            Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
-                            ) >
-                            20 && !window.hasMouse;
-                    getInput = !moved;
+                    if (!that._dragPointerDown || moved) {
+                        return;
+                    }
+                    getInput = true;
                 };
                 if (that.blocks && typeof that.blocks.setTimeout === "function") {
                     that.blocks.setTimeout(checkMoved, 200);
@@ -3758,10 +3918,10 @@ class Block {
             const oldY = that.container.y;
 
             const dx = Math.round(
-                event.stageX / that.activity.getStageScale() + that.offset.x - oldX
+                event.stageX / that.activity.turtleBlocksScale + that.offset.x - oldX
             );
             let dy = Math.round(
-                event.stageY / that.activity.getStageScale() + that.offset.y - oldY
+                event.stageY / that.activity.turtleBlocksScale + that.offset.y - oldY
             );
 
             const finalPos = oldY + dy;
@@ -3772,34 +3932,29 @@ class Block {
             // Edge-scroll: throttled to ~60fps (16ms) to avoid
             // running moveAllBlocksExcept on every mouse event.
             const now = Date.now();
+            // Compare in CSS pixels: stageX is in canvas pixels.
+            const pointerX = event.stageX / that.activity.turtleBlocksScale;
+            const pointerY = event.stageY / that.activity.turtleBlocksScale;
             if (now - that.blocks._lastEdgeScrollTime >= 16) {
-                if (event.stageX < 10 && that.activity.scrollBlockContainer) {
+                if (pointerX < 10 && that.activity.scrollBlockContainer) {
                     that.blocks.moveAllBlocksExcept(that, 10, 0);
                     that.blocks._lastEdgeScrollTime = now;
                 } else if (
-                    event.stageX > window.innerWidth - 10 &&
+                    pointerX > window.innerWidth - 10 &&
                     that.activity.scrollBlockContainer
                 ) {
                     that.blocks.moveAllBlocksExcept(that, -10, 0);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY > window.innerHeight - 10) {
+                } else if (pointerY > window.innerHeight - 10) {
                     that.blocks.moveAllBlocksExcept(that, 0, -10);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY < 60) {
+                } else if (pointerY < 60) {
                     that.blocks.moveAllBlocksExcept(that, 0, 10);
                     that.blocks._lastEdgeScrollTime = now;
                 }
             }
 
-            if (that.blocks.longPressTimeout !== null) {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
-            }
+            that._clearLongPress(true);
 
             if (!moved && that.label !== null) {
                 that.label.style.display = "none";
@@ -3811,8 +3966,8 @@ class Block {
 
             // If we are over the trash, warn the user.
             const overTrash = that.activity.trashcan.overTrashcan(
-                event.stageX / that.activity.getStageScale(),
-                event.stageY / that.activity.getStageScale()
+                event.stageX / that.activity.turtleBlocksScale,
+                event.stageY / that.activity.turtleBlocksScale
             );
             if (overTrash) {
                 that.activity.trashcan.startHighlightAnimation();
@@ -3886,16 +4041,7 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
-                    if (typeof that.blocks.clearTimeout === "function") {
-                        that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                    } else {
-                        clearTimeout(that.blocks.longPressTimeout);
-                    }
-                    that.blocks.longPressTimeout = null;
-                }
-                that.blocks.clearLongPress();
+                that._clearLongPress();
                 return;
             }
 
@@ -3904,15 +4050,9 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, false);
+                that._mouseoutCallback(event, moved, haveClick, false, false, false, getInput);
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
             if (!that.blocks.selectionModeOn) {
                 that.blocks.unhighlight(thisBlock, true);
@@ -3943,15 +4083,17 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, true, _dragSpatialGridDirty);
+                that._mouseoutCallback(
+                    event,
+                    moved,
+                    haveClick,
+                    false,
+                    true,
+                    _dragSpatialGridDirty,
+                    getInput
+                );
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
 
             that.blocks.unhighlight(thisBlock, true);
@@ -3969,6 +4111,34 @@ class Block {
     }
 
     /**
+     * Cancels any pending long-press timer and resets long-press state.
+     * @private
+     * @param {boolean} [onlyWhenActive=false] - Skip clearLongPress when no timer was pending.
+     * @returns {void}
+     */
+    _clearLongPress(onlyWhenActive = false) {
+        if (!this.blocks) {
+            return;
+        }
+        // eslint-disable-next-line eqeqeq
+        const hasPendingTimeout = this.blocks.longPressTimeout != null;
+        if (hasPendingTimeout) {
+            if (typeof this.blocks.clearTimeout === "function") {
+                this.blocks.clearTimeout(this.blocks.longPressTimeout);
+            } else {
+                clearTimeout(this.blocks.longPressTimeout);
+            }
+            this.blocks.longPressTimeout = null;
+        }
+        if (
+            (!onlyWhenActive || hasPendingTimeout) &&
+            typeof this.blocks.clearLongPress === "function"
+        ) {
+            this.blocks.clearLongPress();
+        }
+    }
+
+    /**
      * Handles mouseout events and processes related actions.
      * @private
      * @param {Event} event - The mouse event.
@@ -3977,6 +4147,7 @@ class Block {
      * @param {boolean} hideDOM - Indicates whether to hide DOM elements.
      * @param {boolean} dragEnded - Indicates whether this callback is from drag release.
      * @param {boolean} spatialGridDirty - Indicates whether grid reconciliation was deferred.
+     * @param {boolean} allowTouchInput - Whether touch input simulation is allowed on release.
      * Sets cursor style to default.
      * @returns {void}
      */
@@ -3986,7 +4157,8 @@ class Block {
         haveClick,
         hideDOM,
         dragEnded = false,
-        spatialGridDirty = false
+        spatialGridDirty = false,
+        allowTouchInput = true
     ) {
         const thisBlock = this.blockIndex;
         if (!this.activity.logo.runningLilypond) {
@@ -4008,22 +4180,14 @@ class Block {
             this.activity.trashcan.hide();
         }
 
-        if (this.blocks.longPressTimeout !== null) {
-            if (typeof this.blocks.clearTimeout === "function") {
-                this.blocks.clearTimeout(this.blocks.longPressTimeout);
-            } else {
-                clearTimeout(this.blocks.longPressTimeout);
-            }
-            this.blocks.longPressTimeout = null;
-            this.blocks.clearLongPress();
-        }
+        this._clearLongPress(true);
 
         if (moved && dragEnded) {
             // Check if block is in the trash.
             if (
                 this.activity.trashcan.overTrashcan(
-                    event.stageX / this.activity.getStageScale(),
-                    event.stageY / this.activity.getStageScale()
+                    event.stageX / this.activity.turtleBlocksScale,
+                    event.stageY / this.activity.turtleBlocksScale
                 )
             ) {
                 this.blocks.sendStackToTrash(this);
@@ -4054,7 +4218,8 @@ class Block {
                 }
             }
         } else if (this.hasValueDrivenLabel() || ["media", "loadFile"].includes(this.name)) {
-            if (!haveClick) {
+            const canOpenTouchInput = ["media", "loadFile"].includes(this.name) || allowTouchInput;
+            if (!haveClick && !window.hasMouse && canOpenTouchInput) {
                 // Simulate click on Android.
                 if (new Date().getTime() - this.blocks.mouseDownTime < 500) {
                     if (!this.trash) {
@@ -4069,14 +4234,19 @@ class Block {
             }
         }
 
+        if (dragEnded) {
+            this.blocks.dragStartX = undefined;
+            this.blocks.dragStartY = undefined;
+        }
+
         if (hideDOM) {
             // Did the mouse move out off the block? If so, hide the
             // label DOM element.
             if (
-                event.stageX / this.activity.getStageScale() < this.container.x ||
-                event.stageX / this.activity.getStageScale() > this.container.x + this.width ||
-                event.stageY < this.container.y ||
-                event.stageY > this.container.y + this.hitHeight
+                event.stageX / this.activity.turtleBlocksScale < this.container.x ||
+                event.stageX / this.activity.turtleBlocksScale > this.container.x + this.width ||
+                event.stageY / this.activity.turtleBlocksScale < this.container.y ||
+                event.stageY / this.activity.turtleBlocksScale > this.container.y + this.hitHeight
             ) {
                 // There are lots of special cases where we want to
                 // use piemenus. Make sure this is not one of them.
@@ -4306,23 +4476,6 @@ class Block {
 
         const labelElem = _getStatic("labelDiv");
 
-        const safetext = text => {
-            // Best to avoid using these special characters in text strings
-            // without first converting them to their "safe" form.
-            const table = {
-                "<": "lt",
-                ">": "gt",
-                '"': "quot",
-                "'": "apos",
-                "&": "amp",
-                "\r": "#10",
-                "\n": "#13"
-            };
-            return text.toString().replace(/[<>"'\r\n&]/g, chr => {
-                return "&" + table[chr] + ";";
-            });
-        };
-
         if (this.name === "text") {
             // Create a new input element for this block
             const el = document.createElement("input");
@@ -4339,7 +4492,7 @@ class Block {
             labelElem.appendChild(el);
 
             this.label = el;
-            this.label.value = safetext(labelValue);
+            this.label.value = labelValue;
             this.label.style.display = "";
             labelElem.classList.add("hasKeyboard");
 
@@ -4396,8 +4549,15 @@ class Block {
                 }
             }
             let selectedCustom;
+            const activeTemperament =
+                this.activity &&
+                this.activity.logo &&
+                this.activity.logo.synth &&
+                this.activity.logo.synth.inTemperament;
             if (this.customID !== null && customLabels.includes(this.customID)) {
                 selectedCustom = this.customID;
+            } else if (activeTemperament && customLabels.includes(activeTemperament)) {
+                selectedCustom = activeTemperament;
             } else {
                 selectedCustom = customLabels[0];
             }
@@ -4932,7 +5092,7 @@ class Block {
                 labelElem.appendChild(el);
 
                 this.label = el;
-                this.label.value = safetext(labelValue);
+                this.label.value = labelValue;
                 labelElem.classList.add("hasKeyboard");
 
                 // set the position of cursor to the end (for number value)
@@ -5157,6 +5317,28 @@ class Block {
 
         let newValue = this.label.value;
 
+        // Trim a Store in / Box name when the edit is committed. Leave the
+        // field alone while typing so a name like "my box" can still be entered.
+        if (closeInput && this.name === "text" && typeof newValue === "string") {
+            const parentIndex = this.connections[0];
+            const parent =
+                parentIndex !== null && this.blocks && this.blocks.blockList
+                    ? this.blocks.blockList[parentIndex]
+                    : null;
+            if (
+                parent &&
+                (parent.name === "storein" || parent.name === "box") &&
+                parent.connections &&
+                parent.connections[1] === this.blockIndex
+            ) {
+                const trimmed = newValue.trim();
+                if (trimmed.length > 0 && trimmed !== newValue) {
+                    newValue = trimmed;
+                    this.label.value = trimmed;
+                }
+            }
+        }
+
         if (this.labelattr !== null) {
             const attrValue = this.labelattr.value;
             switch (attrValue) {
@@ -5173,7 +5355,7 @@ class Block {
 
         let c = this.connections[0];
 
-        if (oldValue === newValue) {
+        if (oldValue === newValue && this.value === newValue) {
             // Nothing to do in this case.
             this._labelLock = false;
 
@@ -5526,13 +5708,28 @@ class Block {
             (this.protoblock && this.protoblock.staticLabels && this.protoblock.staticLabels[0]) ||
             this.name ||
             "block";
-        if (
-            this.value !== null &&
-            this.value !== undefined &&
-            this.value !== "" &&
-            !(typeof this.value === "string" && this.value.startsWith("data:"))
-        ) {
-            return `${name}, value: ${this.value}`;
+        // A start block carries its turtle number, which means nothing to a listener.
+        if (this.name === "start") {
+            return `${name} block`;
+        }
+        // A file block holds [filename, contents], and the contents can be a data URL or the
+        // whole text of the file, so announce only the filename.
+        let value = this.value;
+        if (["audiofile", "loadFile"].includes(this.name) && Array.isArray(value)) {
+            value = value.slice(0, 1);
+        }
+        // Other blocks can hold a list of values, such as a sample's [name, dataURL, pitch,
+        // octave]. Announce every part except empty ones and data: or blob: URLs (a recorded
+        // sample keeps its blob: URL as both name and data).
+        const parts = (Array.isArray(value) ? value : [value]).filter(
+            part =>
+                part !== null &&
+                part !== undefined &&
+                part !== "" &&
+                !(typeof part === "string" && /^(data|blob):/.test(part))
+        );
+        if (parts.length > 0) {
+            return `${name}, value: ${parts.join(", ")}`;
         }
         return `${name} block`;
     }
@@ -5545,10 +5742,8 @@ class Block {
         if (!this.container) {
             return;
         }
-        const scale =
-            this.activity && typeof this.activity.getStageScale === "function"
-                ? this.activity.getStageScale()
-                : 1;
+        // Synthesized pointer events are in canvas pixels, like EaselJS's.
+        const scale = (this.activity && this.activity.turtleBlocksScale) || 1;
         const event = {
             type: "click",
             stageX: ((this.container.x || 0) + 50) * scale,
@@ -5557,6 +5752,309 @@ class Block {
         };
         if (typeof this.container.dispatchEvent === "function") {
             this.container.dispatchEvent(event);
+        }
+    }
+
+    /**
+     * Announces a message to screen readers when the announcer helper is available.
+     * @param {string} msg - Message to announce.
+     * @param {{interrupt?: boolean}} [options] - Passed to announceToScreenReader.
+     * @private
+     * @returns {void}
+     */
+    _announceScreenReader(msg, options = { interrupt: false }) {
+        if (typeof announceToScreenReader === "function") {
+            announceToScreenReader(msg, options);
+        }
+    }
+
+    /**
+     * Formats a keyboard drop target into a whole-sentence screen-reader label.
+     * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean }} target
+     * @private
+     * @returns {string}
+     */
+    _formatKeyboardDropTarget(target) {
+        if (!target) {
+            return "";
+        }
+        if (target.stay) {
+            return _("where it is now");
+        }
+        if (target.ownStack) {
+            return _("on its own, as a new stack");
+        }
+        const blockList = this.blocks && this.blocks.blockList;
+        const targetBlock = blockList ? blockList[target.targetBlock] : null;
+        if (!targetBlock) {
+            return "";
+        }
+        const labelOf = block =>
+            typeof block.getAccessibleLabel === "function"
+                ? block.getAccessibleLabel()
+                : block.name || "block";
+        // A hidden connector has no artwork and no accessible element, and a spacer (vspace)
+        // has no readable name, so name the block it hangs from, which is what the listener
+        // can find in the workspace.
+        let labelBlock = targetBlock;
+        // The slot of labelBlock that the connector we walked up from hangs in.
+        let slotIndex = target.connectionIndex;
+        let walked = false;
+        for (
+            let guard = 0;
+            guard < 10 &&
+            labelBlock &&
+            ["hidden", "hiddennoflow", "vspace"].includes(labelBlock.name) &&
+            labelBlock.connections &&
+            blockList[labelBlock.connections[0]];
+            guard++
+        ) {
+            const parent = blockList[labelBlock.connections[0]];
+            const slot = parent.connections
+                ? parent.connections.indexOf(blockList.indexOf(labelBlock))
+                : -1;
+            slotIndex = slot === -1 ? slotIndex : slot;
+            walked = true;
+            labelBlock = parent;
+        }
+        const targetLabel = labelOf(labelBlock);
+        const dock = targetBlock.docks && targetBlock.docks[target.connectionIndex];
+        const dockType = dock ? dock[2] : "";
+
+        if (FLOW_DOCK_TYPES.has(dockType)) {
+            // A connector that opens a clamp body is announced as inside that clamp, not after
+            // it: the slot it hangs in on the block we named is what tells them apart.
+            const owner = walked ? labelBlock : targetBlock;
+            const ownerSlot = walked ? slotIndex : target.connectionIndex;
+            const ownerDock = owner.docks && owner.docks[ownerSlot];
+            if (
+                ownerSlot === owner.connections.length - 1 ||
+                !ownerDock ||
+                !FLOW_DOCK_TYPES.has(ownerDock[2])
+            ) {
+                //.TRANS: where a moved block will go, e.g., after note block
+                return _formatMessage(_("after %s"), targetLabel);
+            }
+            let bodyCount = 0;
+            let bodyIndex = 0;
+            for (let i = 1; i < owner.connections.length - 1; i++) {
+                const candidateDock = owner.docks && owner.docks[i];
+                if (candidateDock && FLOW_DOCK_TYPES.has(candidateDock[2])) {
+                    bodyCount += 1;
+                    if (i === ownerSlot) {
+                        bodyIndex = bodyCount;
+                    }
+                }
+            }
+            if (bodyCount > 1) {
+                return _formatMessage(
+                    //.TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
+                    _("inside %s, section %s, at the start"),
+                    targetLabel,
+                    String(bodyIndex)
+                );
+            }
+            //.TRANS: where a moved block will go, e.g., inside repeat block, at the start
+            return _formatMessage(_("inside %s, at the start"), targetLabel);
+        }
+
+        let argNum = 0;
+        for (let i = 1; i <= target.connectionIndex; i++) {
+            const candidateDock = targetBlock.docks && targetBlock.docks[i];
+            if (!candidateDock || !FLOW_DOCK_TYPES.has(candidateDock[2])) {
+                argNum += 1;
+            }
+        }
+        const occupantIdx = targetBlock.connections
+            ? targetBlock.connections[target.connectionIndex]
+            : null;
+        const occupant =
+            occupantIdx !== null &&
+            occupantIdx !== undefined &&
+            occupantIdx !== this.blockIndex &&
+            blockList
+                ? blockList[occupantIdx]
+                : null;
+        if (occupant) {
+            const occupantLabel =
+                typeof occupant.getAccessibleLabel === "function"
+                    ? occupant.getAccessibleLabel()
+                    : occupant.name || "block";
+            // An argument clamp keeps the occupant and puts the new block in the slot below it;
+            // only its name slot (connection 1) is a true replacement.
+            const insertsBelow =
+                typeof targetBlock.isArgClamp === "function" &&
+                targetBlock.isArgClamp() &&
+                !(
+                    typeof targetBlock.isArgumentLikeBlock === "function" &&
+                    targetBlock.isArgumentLikeBlock() &&
+                    target.connectionIndex === 1
+                );
+            if (insertsBelow) {
+                return _formatMessage(
+                    //.TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
+                    _("argument %s of %s, below %s"),
+                    String(argNum + 1),
+                    targetLabel,
+                    occupantLabel
+                );
+            }
+            return _formatMessage(
+                //.TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
+                _("argument %s of %s, replacing %s"),
+                String(argNum),
+                targetLabel,
+                occupantLabel
+            );
+        }
+        //.TRANS: where a moved block will go, e.g., argument 1 of repeat block
+        return _formatMessage(_("argument %s of %s"), String(argNum), targetLabel);
+    }
+
+    /**
+     * Updates the canvas snap indicator for the currently selected keyboard drop target.
+     * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean } | null} target
+     * @private
+     * @returns {void}
+     */
+    _updateKeyboardMoveIndicator(target) {
+        if (!this.blocks) {
+            return;
+        }
+        if (!target || target.ownStack) {
+            if (typeof this.blocks.hideSnapIndicator === "function") {
+                this.blocks.hideSnapIndicator();
+            }
+        } else if (typeof this.blocks.showSnapIndicator === "function") {
+            this.blocks.showSnapIndicator(target);
+        }
+        // The indicator moves without anything else asking for a frame.
+        if (this.activity && typeof this.activity.refreshCanvas === "function") {
+            this.activity.refreshCanvas();
+        }
+    }
+
+    /**
+     * Enters keyboard carrying mode for this block if valid drop targets exist.
+     * @private
+     * @returns {void}
+     */
+    _startKeyboardMove() {
+        if (!this.blocks || typeof this.blocks.findKeyboardDropTargets !== "function") {
+            return;
+        }
+        // A drop can still be settling its connections; moving again now could leave a block
+        // linked to two parents.
+        if (this.blocks._keyboardDropPending) {
+            return;
+        }
+        const targets = this.blocks.findKeyboardDropTargets(this.blockIndex);
+        if (!targets || targets.length === 0) {
+            this._announceScreenReader(_("Nowhere to move this block."), { interrupt: true });
+            return;
+        }
+
+        this.blocks._keyboardMove = { blk: this.blockIndex, targets, index: 0 };
+        const firstTarget = targets[0];
+        this._updateKeyboardMoveIndicator(firstTarget);
+
+        const label = this.getAccessibleLabel();
+        // Only the blocks that follow in the stack count, not this block's own arguments.
+        const belowCount =
+            typeof this.blocks.countBlocksBelow === "function"
+                ? this.blocks.countBlocksBelow(this.blockIndex)
+                : 0;
+        let pickupMsg;
+        if (belowCount === 0) {
+            pickupMsg = _formatMessage(
+                //.TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
+                _(
+                    "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label
+            );
+        } else if (belowCount === 1) {
+            pickupMsg = _formatMessage(
+                //.TRANS: e.g., Picked up forward block and 1 block below. ...
+                _(
+                    "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label
+            );
+        } else {
+            pickupMsg = _formatMessage(
+                //.TRANS: e.g., Picked up forward block and 2 blocks below. ...
+                _(
+                    "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label,
+                String(belowCount)
+            );
+        }
+        this._announceScreenReader(pickupMsg, { interrupt: true });
+        this._announceScreenReader(this._formatKeyboardDropTarget(firstTarget));
+    }
+
+    /**
+     * Cancels keyboard carrying mode without moving any blocks.
+     * @private
+     * @returns {void}
+     */
+    _cancelKeyboardMove() {
+        if (!this.blocks || !this.blocks._keyboardMove) {
+            return;
+        }
+        this.blocks._keyboardMove = null;
+        this._updateKeyboardMoveIndicator(null);
+        this._announceScreenReader(_("Move cancelled."), { interrupt: true });
+    }
+
+    /**
+     * Drops the carried block at the selected target and restores focus to its element.
+     * @param {{ blk: number, targets: Array, index: number }} moveState
+     * @private
+     * @returns {Promise<void>}
+     */
+    async _confirmKeyboardDrop(moveState) {
+        const { blk, targets, index } = moveState;
+        const target = targets[index];
+        this.blocks._keyboardMove = null;
+        // Describe the target now: once the block is dropped the structure around it changes.
+        const targetLabel = this._formatKeyboardDropTarget(target);
+        const focusBefore = typeof document !== "undefined" ? document.activeElement : null;
+        let dropped = true;
+        if (typeof this.blocks.dropBlockAtTarget === "function") {
+            this.blocks._keyboardDropPending = true;
+            try {
+                dropped = await this.blocks.dropBlockAtTarget(blk, target);
+            } finally {
+                this.blocks._keyboardDropPending = false;
+            }
+        }
+        // The result replaces any choice or connection message still waiting to be read.
+        if (dropped === false) {
+            this._announceScreenReader(_("That place is no longer available. Move cancelled."), {
+                interrupt: true
+            });
+        } else if (target && target.stay) {
+            this._announceScreenReader(_("Left where it was."), { interrupt: true });
+        } else if (target && target.ownStack) {
+            this._announceScreenReader(_("Moved to its own stack."), { interrupt: true });
+        } else if (targetLabel) {
+            this._announceScreenReader(
+                //.TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
+                _formatMessage(_("Dropped %s: %s."), this.getAccessibleLabel(), targetLabel),
+                { interrupt: true }
+            );
+        }
+        // Give focus back to the moved block unless the user has already moved on.
+        if (typeof document !== "undefined" && document.getElementById) {
+            const active = document.activeElement;
+            const stillHere = !active || active === document.body || active === focusBefore;
+            const updatedEl = document.getElementById("accessible-block-" + blk);
+            if (stillHere && updatedEl && typeof updatedEl.focus === "function") {
+                updatedEl.focus();
+            }
         }
     }
 
@@ -5570,6 +6068,12 @@ class Block {
             return null;
         }
         this._removeAccessibleElement();
+
+        // Hidden connector blocks have no size and no artwork (see ignore()), so
+        // they must not become empty keyboard and screen-reader stops.
+        if (this.name === "hidden" || this.name === "hiddennoflow") {
+            return null;
+        }
 
         const container = Block.getAccessibleContainer();
         if (!container || typeof container.appendChild !== "function") {
@@ -5585,12 +6089,95 @@ class Block {
         }
 
         el.setAttribute("aria-label", this.getAccessibleLabel());
+        this._syncAccessibleExpanded(el);
+
+        // The value is often set after this element is created (project load, undo,
+        // programmatic changes), so refresh the label when the block gains focus.
+        el.addEventListener("focus", () => this._updateAccessibleElement());
 
         el.addEventListener("keydown", event => {
-            if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+            // A drop is still settling; Enter or Space now would activate the block instead.
+            if (this.blocks && this.blocks._keyboardDropPending && event.key !== "Tab") {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+            const moveState = this.blocks ? this.blocks._keyboardMove : null;
+            if (moveState && moveState.blk === this.blockIndex) {
+                if (event.key === "Tab") {
+                    this._cancelKeyboardMove();
+                    return;
+                }
+                const isConfirmKey =
+                    event.key === "Enter" || event.key === " " || event.key === "Spacebar";
+                if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveState.index = (moveState.index + 1) % moveState.targets.length;
+                    const nextTarget = moveState.targets[moveState.index];
+                    this._updateKeyboardMoveIndicator(nextTarget);
+                    this._announceScreenReader(this._formatKeyboardDropTarget(nextTarget), {
+                        interrupt: true
+                    });
+                } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveState.index =
+                        (moveState.index - 1 + moveState.targets.length) % moveState.targets.length;
+                    const prevTarget = moveState.targets[moveState.index];
+                    this._updateKeyboardMoveIndicator(prevTarget);
+                    this._announceScreenReader(this._formatKeyboardDropTarget(prevTarget), {
+                        interrupt: true
+                    });
+                } else if (isConfirmKey) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    // A failure here would otherwise be an unhandled rejection the user never hears.
+                    Promise.resolve(this._confirmKeyboardDrop(moveState)).catch(error => {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(error, { operation: "keyboardBlockMove" });
+                        }
+                        this._announceScreenReader(_("Could not move the block."), {
+                            interrupt: true
+                        });
+                    });
+                } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this._cancelKeyboardMove();
+                } else if (
+                    (event.key === "m" || event.key === "M") &&
+                    !event.ctrlKey &&
+                    !event.altKey &&
+                    !event.metaKey
+                ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
+
+            const isActivateKey =
+                event.key === "Enter" || event.key === " " || event.key === "Spacebar";
+            if (isActivateKey && event.shiftKey && this.isCollapsible()) {
+                // Shift+Enter / Shift+Space collapses or expands the block, the way the
+                // collapse button does for a pointer. Plain Enter / Space still activates it.
+                event.preventDefault();
+                event.stopPropagation();
+                this.collapseToggle();
+            } else if (isActivateKey) {
                 event.preventDefault();
                 event.stopPropagation();
                 this.activate();
+            } else if (
+                (event.key === "m" || event.key === "M") &&
+                !event.ctrlKey &&
+                !event.altKey &&
+                !event.metaKey
+            ) {
+                event.preventDefault();
+                event.stopPropagation();
+                this._startKeyboardMove();
             } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
                 event.preventDefault();
                 const next = el.nextElementSibling;
@@ -5606,6 +6193,16 @@ class Block {
             }
         });
 
+        el.addEventListener("blur", () => {
+            if (
+                this.blocks &&
+                this.blocks._keyboardMove &&
+                this.blocks._keyboardMove.blk === this.blockIndex
+            ) {
+                this._cancelKeyboardMove();
+            }
+        });
+
         container.appendChild(el);
         this.accessibleElement = el;
         return el;
@@ -5617,6 +6214,13 @@ class Block {
      * @returns {void}
      */
     _removeAccessibleElement() {
+        if (
+            this.blocks &&
+            this.blocks._keyboardMove &&
+            this.blocks._keyboardMove.blk === this.blockIndex
+        ) {
+            this._cancelKeyboardMove();
+        }
         if (this.accessibleElement) {
             if (this.accessibleElement.parentNode) {
                 this.accessibleElement.parentNode.removeChild(this.accessibleElement);
@@ -5638,6 +6242,22 @@ class Block {
             this.accessibleElement.id = "accessible-block-" + this.blockIndex;
         }
         this.accessibleElement.setAttribute("aria-label", this.getAccessibleLabel());
+        this._syncAccessibleExpanded(this.accessibleElement);
+    }
+
+    /**
+     * Tell assistive technology whether a collapsible block is expanded.
+     * Blocks that cannot collapse carry no aria-expanded attribute.
+     * @private
+     * @param {HTMLElement} el - The accessible mirror element.
+     * @returns {void}
+     */
+    _syncAccessibleExpanded(el) {
+        if (this.isCollapsible()) {
+            el.setAttribute("aria-expanded", String(!this.collapsed));
+        } else {
+            el.removeAttribute("aria-expanded");
+        }
     }
 }
 
@@ -5654,4 +6274,5 @@ document.addEventListener(
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Block;
+    module.exports._blockMakeBitmap = _blockMakeBitmap;
 }

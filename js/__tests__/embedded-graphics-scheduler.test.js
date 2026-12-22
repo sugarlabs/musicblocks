@@ -125,6 +125,33 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.embeddedGraphicsPending).toBe(0);
     });
 
+    test("a muted mouse does not speak inside a note", () => {
+        mockLogo.blockList = [null, { name: "speak", connections: [null, 7] }];
+
+        turtle0.muted = true;
+        scheduler._speak(false, 0, 1, 0);
+        expect(mockLogo.processSpeak).not.toHaveBeenCalled();
+
+        turtle0.muted = false;
+        scheduler._speak(false, 0, 1, 0);
+        expect(mockLogo.processSpeak).toHaveBeenCalledWith(9);
+    });
+
+    test("speech scheduled before the mouse is muted stays silent", () => {
+        mockLogo.blockList = [null, { name: "speak", connections: [null, 7] }];
+        let due;
+        mockLogo._timerManager.setGuardedTimeout = jest.fn(fn => {
+            due = fn;
+        });
+
+        turtle0.muted = false;
+        scheduler._speak(false, 0, 1, 250);
+        turtle0.muted = true;
+        due();
+
+        expect(mockLogo.processSpeak).not.toHaveBeenCalled();
+    });
+
     test("set translucency in a note passes the block value, not an alpha, to the painter", async () => {
         mockLogo.parseArg = jest.fn(() => 50);
         mockLogo.blockList = [null, { name: "settranslucency", connections: [null, 7] }];
@@ -428,5 +455,27 @@ describe("EmbeddedGraphicsScheduler", () => {
         resolveFresh();
         await freshCall;
         expect(turtle0.embeddedGraphicsPending).toBe(0);
+    });
+
+    test.each([null, undefined])("print in a note ignores %s without throwing", async value => {
+        mockLogo.blockList = [null, { name: "print", connections: [null, null] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        mockLogo.parseArg = jest.fn(() => value);
+
+        await expect(scheduler.schedule(0, 0.5, 3, 0)).resolves.toBeUndefined();
+        expect(mockLogo.deps.textMsg).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        [0, "0"],
+        [false, "false"],
+        ["", ""]
+    ])("print in a note still prints falsy value %p", async (value, expected) => {
+        mockLogo.blockList = [null, { name: "print", connections: [null, 7] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        mockLogo.parseArg = jest.fn(() => value);
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+        expect(mockLogo.deps.textMsg).toHaveBeenCalledWith(expected);
     });
 });

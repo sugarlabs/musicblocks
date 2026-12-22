@@ -17,7 +17,7 @@
 
    _, docById, getNote, setCustomChord, keySignatureToMode,
    getModeNumbers, getTemperament, normalizeNoteAccidentals, DEFAULTVOICE,
-   ManagedTimer, parseNoteString
+   ManagedTimer, parseNoteString, announceToScreenReader
 */
 /*
    Global locations
@@ -124,6 +124,7 @@ class Arpeggio {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Arpeggio opened"));
         if (typeof widgetWindow.takeFocus === "function") {
             widgetWindow.takeFocus();
         }
@@ -204,6 +205,7 @@ class Arpeggio {
 
             arpeggioTableDiv.style.visibility = "hidden";
             this._activity.hideMsgs();
+            announceToScreenReader(_("Arpeggio closed"));
             widgetWindow.destroy();
         };
 
@@ -311,13 +313,13 @@ class Arpeggio {
 
             // A cell for the row label
             labelCell = arpeggioTableRow.insertCell();
-            labelCell.style.backgroundColor = "var(--color-label-bg)";
+            labelCell.classList.add("mb-bg-label");
             labelCell.style.fontSize = this._cellScale * 50 + "%";
             labelCell.style.height = Arpeggio.CELLSIZE + "px";
             labelCell.style.width = Arpeggio.CELLSIZE + "px";
             labelCell.style.minWidth = 0;
             labelCell.style.maxWidth = 0;
-            labelCell.className = "headcol";
+            labelCell.classList.add("headcol");
             labelCell.textContent = this._rowLabels[j];
 
             arpeggioCell = arpeggioTableRow.insertCell();
@@ -340,13 +342,13 @@ class Arpeggio {
         // An extra row for the time values
         arpeggioTableRow = arpeggioTable.insertRow();
         labelCell = arpeggioTableRow.insertCell();
-        labelCell.style.backgroundColor = "var(--color-label-bg)";
+        labelCell.classList.add("mb-bg-label");
         labelCell.style.fontSize = this._cellScale * 50 + "%";
         labelCell.style.height = Arpeggio.CELLSIZE + "px";
         labelCell.style.width = Arpeggio.CELLSIZE + "px";
         labelCell.style.minWidth = Arpeggio.CELLSIZE + "px";
         labelCell.style.maxWidth = labelCell.style.minWidth;
-        labelCell.className = "headcol";
+        labelCell.classList.add("headcol");
         labelCell.textContent = "";
 
         const outerDiv = docById("arpeggioOuterDiv");
@@ -681,6 +683,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Stop"));
             }
         } else {
             if (icon && typeof icon.replaceChildren === "function") {
@@ -699,6 +702,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
             if (this._playTimeout) {
                 this._clearWidgetTimeout(this._playTimeout);
@@ -812,6 +816,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
             this._playing = false;
         }
@@ -986,6 +991,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
         }
         // "Unclick" every entry in the matrix.

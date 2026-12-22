@@ -116,16 +116,13 @@ class Painter {
         this._penDown = true;
         this.wrap = null;
 
-        // Performance optimizations: DOM caching and RAF-based updates
-        this._cachedCanvas = null;
-        this._cachedCanvasWidth = 0;
-        this._cachedCanvasHeight = 0;
+        // Performance optimization: RAF-based canvas updates
         this._pendingCanvasUpdate = false;
         this._rafId = null;
     }
 
     /**
-     * Resets transient bezier control-point state for consecutive runs.
+     * Resets transient bezier control-point and wrap state for consecutive runs.
      * Closes any open SVG path while preserving accumulated SVG output
      * and persistent pen styling attributes (color, value, chroma, stroke, font).
      *
@@ -139,6 +136,8 @@ class Painter {
         this.cp1y = 100;
         this.cp2x = 100;
         this.cp2y = 100;
+        this.wrap = null;
+        this._wrapStack = [];
     }
 
     // ========= Setters, Getters =============================================
@@ -284,25 +283,16 @@ class Painter {
     }
 
     /**
-     * Gets cached canvas dimensions, updating cache if canvas reference changed.
-     * Separates read operations to prevent layout thrashing.
+     * Gets the current canvas dimensions.
      *
      * @private
      * @returns {Object} Object with width and height properties
      */
     _getCanvasDimensions() {
-        const currentCanvas = this.turtle.ctx.canvas;
-
-        // Update cache if canvas reference changed or not yet cached
-        if (this._cachedCanvas !== currentCanvas) {
-            this._cachedCanvas = currentCanvas;
-            this._cachedCanvasWidth = currentCanvas.width;
-            this._cachedCanvasHeight = currentCanvas.height;
-        }
-
+        const canvas = this.turtle.ctx.canvas;
         return {
-            width: this._cachedCanvasWidth,
-            height: this._cachedCanvasHeight
+            width: canvas.width,
+            height: canvas.height
         };
     }
 
@@ -841,7 +831,7 @@ class Painter {
                 : "none;";
             this._svgOutput += "stroke:" + svgColor + "stroke-opacity:" + this._canvasAlpha + ";";
             const strokeScaled = this.stroke * this.turtles.scale;
-            this._svgOutput += "stroke-width:" + strokeScaled + 'pt;" />';
+            this._svgOutput += "stroke-width:" + strokeScaled + ';" />';
             this._svgPath = false;
         }
     }
@@ -928,21 +918,29 @@ class Painter {
             }
 
             while (steps >= 0) {
+                let wrapped = false;
                 if (this.turtle.container.x > w) {
                     this.turtle.container.x = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.x < 0) {
                     this.turtle.container.x = w;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y > h) {
                     this.turtle.container.y = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y < 0) {
                     this.turtle.container.y = h;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
+                }
+                if (wrapped) {
+                    this.closeSVG();
                 }
 
                 // Start a new path for each segment; otherwise every stroke() redraws
@@ -1109,23 +1107,48 @@ class Painter {
     }
 
     /**
+     * Extracts and validates finite control-point coordinates.
+     *
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
+     * @returns {number[]|null} [x, y] pair or null if invalid
+     */
+    _parseControlPoint(vector, optY) {
+        const x = Array.isArray(vector) ? vector[0] : vector;
+        const y = Array.isArray(vector) ? vector[1] : optY;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return null;
+        }
+        return [x, y];
+    }
+
+    /**
      * Sets control point 1 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint1(vector) {
-        this.cp1x = vector[0];
-        this.cp1y = vector[1];
+    setControlPoint1(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp1x, this.cp1y] = point;
     }
 
     /**
      * Sets control point 2 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint2(vector) {
-        this.cp2x = vector[0];
-        this.cp2y = vector[1];
+    setControlPoint2(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp2x, this.cp2y] = point;
     }
 
     /**
@@ -1139,6 +1162,18 @@ class Painter {
         const cp1y = this.cp1y;
         const cp2x = this.cp2x;
         const cp2y = this.cp2y;
+
+        if (
+            !Number.isFinite(x2) ||
+            !Number.isFinite(y2) ||
+            !Number.isFinite(cp1x) ||
+            !Number.isFinite(cp1y) ||
+            !Number.isFinite(cp2x) ||
+            !Number.isFinite(cp2y)
+        ) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
 
         let fx, fy;
         let ax, ay, bx, by, cx, cy, dx, dy;
@@ -1370,6 +1405,8 @@ class Painter {
      * Clears the media layer
      */
     doClearMedia() {
+        this.turtle._imageRequestId++;
+
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }
@@ -1510,6 +1547,11 @@ class Painter {
      * @param dy - change in y coordinate
      */
     doScrollXY(dx, dy) {
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
+
         // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
 
         const imgData = this.turtle.ctx.getImageData(
@@ -1542,11 +1584,27 @@ class Painter {
 
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // Clamp scroll position so the visible area stays inside the buffer canvas
+        // When the visible area would leave the buffer canvas on an axis, move the
+        // buffer's contents by whole pixels so that axis is back in the middle,
+        // keeping its fraction, and keep scrolling
         const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
         const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
-        turtles.gx = clampNumber(turtles.gx, 0, maxScrollX);
-        turtles.gy = clampNumber(turtles.gy, 0, maxScrollY);
+        const recenterShift = (offset, max) =>
+            offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
+        const shiftX = recenterShift(turtles.gx, maxScrollX);
+        const shiftY = recenterShift(turtles.gy, maxScrollY);
+        if (shiftX !== 0 || shiftY !== 0) {
+            const bufferData = turtles.c1ctx.getImageData(
+                0,
+                0,
+                turtles.canvas1.width,
+                turtles.canvas1.height
+            );
+            turtles.c1ctx.clearRect(0, 0, turtles.canvas1.width, turtles.canvas1.height);
+            turtles.c1ctx.putImageData(bufferData, shiftX, shiftY);
+            turtles.gx += shiftX;
+            turtles.gy += shiftY;
+        }
 
         const newImgData = turtles.c1ctx.getImageData(
             turtles.gx,
@@ -1729,6 +1787,7 @@ class Painter {
      */
     doStartFill() {
         /// Start tracking points here
+        this.closeSVG();
         this.turtle.ctx.beginPath();
         this._fillState = true;
     }
