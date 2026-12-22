@@ -283,6 +283,97 @@ class PhraseMaker {
          * @private
          */
         this._lyricsInputs = [];
+
+        /**
+         * Timer manager for tracking and cancelling widget timeouts.
+         * @type {ManagedTimer|null}
+         * @private
+         */
+        this._timerManager = null;
+
+        /**
+         * Pending debounced/delayed sort timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._sortTimeout = null;
+
+        /**
+         * Pending instrument/pitch preview timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._previewTimeout = null;
+    }
+
+    /**
+     * Retrieves or initializes the ManagedTimer instance for PhraseMaker.
+     * Shares `this._timerManager` with PhraseMakerAudio.
+     * @returns {Object|null} The timer manager instance.
+     * @private
+     */
+    _getTimerManager() {
+        if (!this._timerManager) {
+            if (typeof ManagedTimer !== "undefined") {
+                this._timerManager = new ManagedTimer();
+            } else if (typeof require !== "undefined") {
+                try {
+                    const ManagedTimerCtor = require("../utils/ManagedTimer");
+                    this._timerManager = new ManagedTimerCtor();
+                } catch (e) {
+                    this._timerManager = null;
+                }
+            }
+        }
+        return this._timerManager || null;
+    }
+
+    /**
+     * Schedules a timeout tracked by ManagedTimer when available.
+     * @param {Function} callback - Function to invoke when the timer fires.
+     * @param {number} delay - Delay in milliseconds.
+     * @returns {number} Timer identifier.
+     * @private
+     */
+    _setManagedTimeout(callback, delay) {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.setTimeout === "function") {
+            return timerManager.setTimeout(callback, delay);
+        }
+        return setTimeout(callback, delay);
+    }
+
+    /**
+     * Cancels a single tracked timeout ID if present.
+     * @param {number|null|undefined} id - Timer identifier to cancel.
+     * @private
+     */
+    _clearManagedTimeout(id) {
+        if (id === null || id === undefined) {
+            return;
+        }
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearTimeout === "function") {
+            timerManager.clearTimeout(id);
+        } else {
+            clearTimeout(id);
+        }
+    }
+
+    /**
+     * Cancels all pending widget timeouts so none fire after close.
+     * @private
+     */
+    _clearManagedTimers() {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearAll === "function") {
+            timerManager.clearAll();
+        } else {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._clearManagedTimeout(this._previewTimeout);
+        }
+        this._sortTimeout = null;
+        this._previewTimeout = null;
     }
 
     /**
@@ -1194,7 +1285,9 @@ class PhraseMaker {
 
         // Sort them if there are note blocks.
         if (!this.sorted) {
-            setTimeout(() => {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._sortTimeout = this._setManagedTimeout(() => {
+                this._sortTimeout = null;
                 this._sort();
             }, 1000);
         } else {
@@ -1287,6 +1380,7 @@ class PhraseMaker {
         this._stopOrCloseClicked = true;
         this.playingNow = false;
         PhraseMakerAudio.clearPlaybackTimers(this);
+        this._clearManagedTimers();
         if (this.activity && typeof this.activity.hideMsgs === "function") {
             this.activity.hideMsgs();
         }
@@ -1555,7 +1649,7 @@ class PhraseMaker {
 
             this.makeClickable();
             if (label === "pitch") {
-                setTimeout(() => {
+                this._setManagedTimeout(() => {
                     this.pitchBlockAdded(newBlock);
                 }, 200);
             }
@@ -1575,7 +1669,7 @@ class PhraseMaker {
      * @param {number} blockN - The index of the block being added.
      */
     pitchBlockAdded(blockN, retryCount = 0) {
-        setTimeout(() => {
+        this._setManagedTimeout(() => {
             this.init(this.activity);
             let i;
             for (i = 0; i < this.columnBlocksMap.length; i++) {
@@ -2583,7 +2677,9 @@ class PhraseMaker {
                     timeout = 0;
                 }
 
-                setTimeout(() => {
+                this._clearManagedTimeout(this._previewTimeout);
+                this._previewTimeout = this._setManagedTimeout(() => {
+                    this._previewTimeout = null;
                     this.activity.logo.synth.setMasterVolume(DEFAULTVOLUME);
                     this._deps.Singer.setSynthVolume(this.activity.logo, 0, label, DEFAULTVOLUME);
                     this.activity.logo.synth.trigger(0, "G4", 1 / 4, label, null, null, false);

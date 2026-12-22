@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES */
+/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES */
 
 /* exported setupActivityMxmlParser */
 
@@ -1186,6 +1186,59 @@ function _initialTimeSignature(partEl) {
 }
 
 /**
+ * The length of the pickup a part starts with: a first measure shorter than the
+ * time signature, with more measures after it. Save as MusicXML writes a pickup
+ * block this way, as an implicit first measure. A short first measure counts even
+ * without implicit="yes", which some scores leave out. The measure is read the way
+ * _processPart reads it: notes that aren't chord tones or grace notes, and
+ * <forward> gaps, up to the first <backup>.
+ *
+ * Only lengths that convertFactor() names come back: Save as MusicXML, ABC and
+ * Lilypond write a Pickup block of any other length as rests at the start, which
+ * would add rests the file doesn't have.
+ * @param {Element} partEl - a MusicXML <part> element
+ * @param {{beats: number, beatType: number}} timeSignature
+ * @returns {[number, number]|null} its length in whole notes, or null when the
+ *     part has no pickup or one of another length
+ */
+function _pickupLength(partEl, timeSignature) {
+    const measures = partEl.querySelectorAll(":scope > measure");
+    if (measures.length < 2) return null;
+
+    let divisions = 1;
+    let length = null;
+    for (const child of measures[0].children) {
+        if (child.tagName === "backup") break;
+        let duration = null;
+        if (child.tagName === "attributes") {
+            const divisionsText = _text(child, "divisions");
+            if (divisionsText !== null) divisions = Number(divisionsText);
+        } else if (child.tagName === "forward") {
+            const durationText = _text(child, "duration");
+            const forwardLength = durationText?.trim() ? Number(durationText) : NaN;
+            if (Number.isFinite(forwardLength) && forwardLength > 0 && divisions > 0) {
+                duration = [forwardLength, divisions * 4];
+            }
+        } else if (
+            child.tagName === "note" &&
+            child.querySelector(":scope > chord, :scope > grace") === null
+        ) {
+            duration = _noteDuration(child, divisions);
+        }
+        if (duration !== null) {
+            length = length === null ? duration : _addFractions(length, duration);
+        }
+    }
+
+    if (length === null) return null;
+    const [numerator, denominator] = length;
+    if (numerator * timeSignature.beatType >= timeSignature.beats * denominator) return null;
+    if (convertFactor(numerator / denominator) === null) return null;
+    const divisor = GCD(numerator, denominator);
+    return [numerator / divisor, denominator / divisor];
+}
+
+/**
  * Resolves the instrument of the first playable pitch in the imported stream.
  * @param {Document} doc - MusicXML document
  * @param {Element} partEl - MusicXML part
@@ -1274,7 +1327,7 @@ function _pitchedInstrumentName(doc, partEl) {
 }
 
 /**
- * Builds the start/turtlename/meter/setkey2/[tempo]/settimbre preamble for one
+ * Builds the start/turtlename/meter/setkey2/[pickup]/[tempo]/settimbre preamble for one
  * part, in the same spirit js/activity/abc-parser.js's _buildStartBlock uses --
  * but computed from named segment-start ids rather than literal numbers or
  * array-position arithmetic (preamble.length - N once silently pointed at the
@@ -1289,6 +1342,8 @@ function _pitchedInstrumentName(doc, partEl) {
  * @param {number|null} tempoBpm - quarter notes per minute, or null to omit
  *     the tempo block entirely (MusicXML tempo is optional)
  * @param {string} instrumentName - resolved instrument for the part
+ * @param {[number, number]|null} [pickup] - the pickup's length in whole notes,
+ *     or null to omit the pickup block
  * @returns {{preamble: Array, settimbreId: number, nextBlockId: number}}
  */
 function _buildPreamble(
@@ -1298,16 +1353,20 @@ function _buildPreamble(
     timeSignature,
     keySignature,
     tempoBpm,
-    instrumentName
+    instrumentName,
+    pickup = null
 ) {
     const startSeg = startId; // start, print, text, setturtlename2, text -- 5 blocks
     const meterSeg = startSeg + 5; // meter, number, divide, number, number, vspace -- 6 blocks
     const keySeg = meterSeg + 6; // setkey2, notename, modename -- 3 blocks
-    const tempoSeg = keySeg + 3; // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
+    const pickupSeg = keySeg + 3; // pickup, divide, number, number, vspace -- 5 blocks, optional
+    const tempoSeg = pickupSeg + (pickup !== null ? 5 : 0); // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
     const timbreSeg = tempoSeg + (tempoBpm !== null ? 6 : 0); // settimbre, voicename, hidden -- 3 blocks
     const nextBlockId = timbreSeg + 3;
-    const afterKeySeg = tempoBpm !== null ? tempoSeg : timbreSeg;
-    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : keySeg;
+    const afterPickupSeg = tempoBpm !== null ? tempoSeg : timbreSeg;
+    const afterKeySeg = pickup !== null ? pickupSeg : afterPickupSeg;
+    const beforeTempoSeg = pickup !== null ? pickupSeg + 4 : keySeg;
+    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : beforeTempoSeg;
 
     const preamble = [
         [startSeg, ["start", { collapsed: false }], 100, 100, [null, startSeg + 1, null]],
@@ -1340,12 +1399,28 @@ function _buildPreamble(
         // same conversion js/midi.js's finalizeTracks() uses for its setbpm3 block.
         const bpmValue = (tempoBpm * timeSignature.beatType) / 4;
         preamble.push(
-            [tempoSeg, ["setbpm3"], 0, 0, [keySeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]],
+            [
+                tempoSeg,
+                ["setbpm3"],
+                0,
+                0,
+                [beforeTempoSeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]
+            ],
             [tempoSeg + 1, ["number", { value: bpmValue }], 0, 0, [tempoSeg]],
             [tempoSeg + 2, "divide", 0, 0, [tempoSeg, tempoSeg + 3, tempoSeg + 4]],
             [tempoSeg + 3, ["number", { value: 1 }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 4, ["number", { value: timeSignature.beatType }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 5, "vspace", 0, 0, [tempoSeg, timbreSeg]]
+        );
+    }
+
+    if (pickup !== null) {
+        preamble.push(
+            [pickupSeg, "pickup", 0, 0, [keySeg, pickupSeg + 1, pickupSeg + 4]],
+            [pickupSeg + 1, "divide", 0, 0, [pickupSeg, pickupSeg + 2, pickupSeg + 3]],
+            [pickupSeg + 2, ["number", { value: pickup[0] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 3, ["number", { value: pickup[1] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 4, "vspace", 0, 0, [pickupSeg, afterPickupSeg]]
         );
     }
 
@@ -2373,7 +2448,8 @@ function _buildPartBlocks(
         timeSignature,
         keySignature,
         tempoBpm,
-        instrumentName
+        instrumentName,
+        _pickupLength(partEl, timeSignature)
     );
     const { noteBlocks, producedNotes, lastBlockId, firstBlockId } = _processPart(
         partEl,

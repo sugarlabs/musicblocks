@@ -25,7 +25,7 @@
    noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
    EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
-   noteToFrequency, getTemperament,
+   noteToFrequency, getTemperament, generateNoteNames, getEdoNoteNamePosition,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
    edoTranspositionCents, transposeInRatioTable,
    keySignatureToMode, getSavedCustomModes,
@@ -41,7 +41,7 @@
         numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents,
-        transposeInRatioTable
+        transposeInRatioTable, generateNoteNames, getEdoNoteNamePosition
     js/utils/musicutils-constants.js
         FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
         EQUIVALENTNATURALS
@@ -781,6 +781,25 @@ class Singer {
         const maxSteps = Math.max(1000, 10 * edo);
 
         let i = 0;
+        if (isNonEDO(temp)) {
+            // A ratio temperament's step sizes are not in steps of its own table, so walk the
+            // scale with the move Scalar Step makes and count it: 1/4-comma C4 to G4 read 6.
+            // Name the first note from the table pitchToNumber numbered it in: the temperament's
+            // own table can start on another pitch or list other names.
+            const names = generateNoteNames(edo);
+            const position = Math.floor(n2) + getEdoNoteNamePosition("A", edo);
+            const octave = Math.floor(position / edo);
+            let noteObj = [names[position - octave * edo], octave];
+            while (n2 < n1 && i < maxSteps) {
+                noteObj = Singer.addScalarTransposition(logo, turtle, noteObj[0], noteObj[1], 1);
+                const next = pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temp);
+                // A step that doesn't move would otherwise count up to maxSteps.
+                if (!(next > n2)) break;
+                n2 = next;
+                i++;
+            }
+            return positive ? i : -i;
+        }
         let noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
         while (n2 < n1 && i < maxSteps) {
             const stepSize = getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
@@ -2268,6 +2287,10 @@ class Singer {
             return;
         }
 
+        // A Milliseconds block's noteValue is a time, so it counts as the note value it
+        // lasts at this tempo. Ties and swing change noteBeatValue below; the count doesn't.
+        const countedNoteValue = noteBeatValue;
+
         let vibratoValue = 0;
         let partials = [];
         const neighborArgNote1 = [];
@@ -2683,7 +2706,8 @@ class Singer {
 
                         tur.singer.inNoteBlock.pop();
 
-                        if (!tur.singer.suppressOutput) {
+                        // Inside another note, that note moves the clock on for both.
+                        if (!tur.singer.suppressOutput && tur.singer.inNoteBlock.length === 1) {
                             const rawDuration = tur.singer.tieNoteExtras[7];
                             const wasOsc = tur.singer.tieNoteExtras[6];
 
@@ -2829,7 +2853,8 @@ class Singer {
                     tur.singer.swingTarget[tur.singer.swingTarget.length - 1] = noteBeatValue;
                 }
 
-                const swingValue = last(tur.singer.swing);
+                // The second note can only give back what it has (these are reciprocals).
+                const swingValue = Math.max(last(tur.singer.swing), last(tur.singer.swingTarget));
                 // If this notevalue matches the target, either we are starting a swing or ending a swing
                 if (noteBeatValue === last(tur.singer.swingTarget)) {
                     if (tur.singer.swingCarryOver === 0) {
@@ -2842,10 +2867,6 @@ class Singer {
                             noteBeatValue = 1 / (1 / noteBeatValue - 1 / swingValue);
                         }
                         tur.singer.swingCarryOver = 0;
-                    }
-
-                    if (noteBeatValue < 0) {
-                        noteBeatValue = 0;
                     }
                 }
             }
@@ -2940,7 +2961,7 @@ class Singer {
                 if (tur.singer.inNoteBlock.length === tur.singer.whichNoteToCount) {
                     const [notesPlayed, notesPlayedErr] = rationalSum(tur.singer.notesPlayed, [
                         1,
-                        noteValue
+                        countedNoteValue
                     ]);
                     if (notesPlayedErr) {
                         activity.errorMsg(notesPlayedErr);

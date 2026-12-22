@@ -821,6 +821,17 @@ describe("doStopTurtles", () => {
         expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledTimes(1);
     });
 
+    test("explicit Stop cancels pending sample-load starts even if completion cleanup already ran", () => {
+        // _cleanupAfterCompletion returns early here, so it never reaches disposeAllInstruments.
+        logo._synthsInitialized = false;
+        logo.sounds = [];
+        logo.synth.cancelPendingStarts = jest.fn();
+
+        logo.doStopTurtles();
+
+        expect(logo.synth.cancelPendingStarts).toHaveBeenCalledTimes(1);
+    });
+
     test("explicit Stop does not throw when deps.utils is not provided", () => {
         // Some callers (and tests) construct Logo without a utils dependency.
         logo.deps.utils = undefined;

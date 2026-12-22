@@ -1670,8 +1670,24 @@ function TemperamentWidget() {
         }
 
         const lines = ["! temperament.scl", "!", data.name, String(data.pitchNumber)];
+        // Close pitches can round to the same cent value, which Scala import rejects.
+        const cents = data.ratios.map(ratio => ratioToCents(ratio, 2));
+        const rounded = cents.map(value => value.toFixed(2));
+        const needsPrecision = rounded.some(
+            (value, i) => i > 0 && Number(value) === Number(rounded[i - 1])
+        );
+        let previous = 1;
         for (let i = 1; i <= data.pitchNumber; i++) {
-            lines.push(ratioToCents(data.ratios[i], 2).toFixed(2));
+            const value = needsPrecision ? cents[i].toFixed(14) : rounded[i];
+            const ratio = Math.pow(2, Number(value) / 1200);
+            if (!(ratio > previous)) {
+                this.activity.errorMsg(
+                    _("Invalid .scl file: pitches must be strictly ascending above 1/1.")
+                );
+                return;
+            }
+            lines.push(value);
+            previous = ratio;
         }
 
         downloadTextFile(

@@ -69,6 +69,14 @@ function setupRhythmBlockPaletteBlocks(activity) {
     const scheduleNote = (logo, activity, beat, blk, turtle, callback, timeout) => {
         const processNote = () => Singer.processNote(activity, beat, false, blk, turtle, callback);
 
+        // A notation export runs on its own clock, not in real time, so a timer would fire
+        // after the blocks that follow. Each note advances the turtle's time, so staging the
+        // notes now still puts them in order.
+        if (logo._exportingNotation) {
+            processNote();
+            return;
+        }
+
         logo._timerManager.setGuardedTimeout(processNote, timeout, () => logo.stopTurtle);
     };
 

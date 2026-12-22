@@ -94,9 +94,11 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            const oldHeap = Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)
-                ? logo.turtleHeaps[name]
-                : [];
+            const ensureHeap = () => {
+                if (!Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)) {
+                    logo.turtleHeaps[name] = [];
+                }
+            };
 
             // Use async fetch to avoid blocking the UI
             if (!isSafeUrl(url)) {
@@ -118,12 +120,12 @@ function setupProgramBlocks(activity) {
                         logo.turtleHeaps[name] = data;
                     } catch (e) {
                         activity.errorMsg(`${_("Error parsing JSON data:")} ${e}`, blk);
-                        logo.turtleHeaps[name] = oldHeap;
+                        ensureHeap();
                     }
                 })
                 .catch(error => {
                     console.error("Fetch error:", error);
-                    logo.turtleHeaps[name] = oldHeap;
+                    ensureHeap();
                 });
         }
     }
@@ -1479,9 +1481,10 @@ function setupProgramBlocks(activity) {
             // We need to wait for the new block to load before continuing
             tur.doWait(1);
 
-            // We special case note blocks.
+            // We special case note blocks. The name may be typed in English or
+            // in the current language.
             //.TRANS: a musical note consisting of pitch and duration
-            if (name === _("note")) {
+            if (name === "note" || name === _("note")) {
                 let p, o, v;
                 switch (blockArgs.length) {
                     case 1:
@@ -1519,15 +1522,15 @@ function setupProgramBlocks(activity) {
                 ];
                 activity.blocks.loadNewBlocks(newNote);
                 return blockNumber;
-            } else if (name === _("start")) {
+            } else if (name === "start" || name === _("start")) {
                 const newBlock = [[0, "start", x, y, [null, null, null]]];
                 activity.blocks.loadNewBlocks(newBlock);
                 return blockNumber;
-            } else if (name === _("silence")) {
+            } else if (name === "silence" || name === _("silence")) {
                 const newBlock = [[0, "rest2", x, y, [null, null]]];
                 activity.blocks.loadNewBlocks(newBlock);
                 return blockNumber;
-            } else if (name === _("tempo")) {
+            } else if (name === "tempo" || name === _("tempo")) {
                 let bpm, beat;
                 switch (blockArgs.length) {
                     case 1:
@@ -1553,7 +1556,7 @@ function setupProgramBlocks(activity) {
                 ];
                 activity.blocks.loadNewBlocks(newTempo);
                 return blockNumber;
-            } else if (name === _("volume")) {
+            } else if (name === "volume" || name === _("volume")) {
                 let synth, vol;
                 switch (blockArgs.length) {
                     case 1:
@@ -1576,7 +1579,7 @@ function setupProgramBlocks(activity) {
                 ];
                 activity.blocks.loadNewBlocks(newVolume);
                 return blockNumber;
-            } else if (name === _("instrument")) {
+            } else if (name === "instrument" || name === _("instrument")) {
                 let instr = blockArgs.length > 1 ? blockArgs[1] : "piano";
                 const newInstrument = [
                     [0, "settimbre", x, y, [null, 1, null, 2]],

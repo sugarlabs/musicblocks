@@ -2699,6 +2699,35 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     });
 
+    test("counts a Milliseconds note as the note value it lasts at the current tempo", () => {
+        const previousPosition = global.getMeasurePosition;
+        const previousSum = global.rationalSum;
+        global.getMeasurePosition = require("../utils/musicutils-rhythm").getMeasurePosition;
+        global.rationalSum = require("../utils/utils-logic").rationalSum;
+        global.TONEBPM = 240;
+        const play = (blk, milliseconds) => {
+            Singer.RhythmActions.playNote(milliseconds, "osctime", 0, blk);
+            seedNoteBlock(singer, blk);
+            const listener = activityMock.logo.setTurtleListener.mock.calls.at(-1)[2];
+            listener();
+        };
+        const wholeNotesPlayed = () => singer.notesPlayed[0] / singer.notesPlayed[1];
+
+        try {
+            // 500 ms is a quarter note at 120 bpm.
+            play("note1", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(1 / 4);
+
+            // and an eighth note at 60 bpm.
+            singer.bpm = [60];
+            play("note2", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(3 / 8);
+        } finally {
+            global.getMeasurePosition = previousPosition;
+            global.rationalSum = previousSum;
+        }
+    });
+
     test("a muted mouse keeps time and its Status but sends nothing to the synth", () => {
         const play = (blk, mute, drums = []) => {
             turtleMock.muted = mute;
@@ -3000,11 +3029,56 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
         singer.bpm.push(60);
+        singer.inNoteBlock = []; // the note has ended by the time its Tie does
         cleanup();
 
         expect(getScheduledEvents()).toHaveLength(1);
         expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.25);
         expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
+        expect(singer.turtleTime).toBeCloseTo(0.25);
+    });
+
+    test("a Tie of different pitches inside a Note leaves the clock to that Note", () => {
+        let endOfTie;
+        activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
+            endOfTie = cb;
+        });
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const [blk, pitch] of [
+            ["note1", "C"],
+            ["note2", "D"]
+        ]) {
+            seedNoteBlock(singer, blk, pitch, 4, 4);
+            singer.inNoteBlock = ["outerNote", blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        // The Tie ends while the outer note is still open, and plays the second note.
+        singer.inNoteBlock = ["outerNote"];
+        endOfTie();
+
+        expect(getScheduledEvents().map(event => [event.note, event.beatValue])).toEqual([
+            ["C4", 0.25],
+            ["D4", 0.25]
+        ]);
+        expect(singer.turtleTime).toBe(0);
+        expect(turtleMock.doWait).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["shorter than", 1 / 16, 3 / 16],
+        ["as long as", 1 / 8, 1 / 4],
+        ["longer than", 1 / 4, 1 / 4]
+    ])("a swing %s the note keeps the length of the pair", (_name, swing, firstNote) => {
+        Singer.RhythmActions.addSwing(swing, 1 / 8, 0, "swing");
+        const play = blk => {
+            seedNoteBlock(singer, blk, "C", 4, 8);
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 8, false, blk, 0, jest.fn());
+        };
+        play("note1");
+        expect(singer.turtleTime).toBeCloseTo(firstNote);
+        play("note2");
+        expect(singer.turtleTime).toBeCloseTo(1 / 4);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
@@ -3196,6 +3270,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(4);
 
         // Outer clamp exits -> listener flushes Note 3 at its original quarter-note duration (0.25s)
+        singer.inNoteBlock = []; // Note 3 has ended by the time its Tie does
         outerCleanupListener();
 
         expect(getScheduledEvents()).toHaveLength(2);
@@ -3211,6 +3286,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         // Total duration: 0.5s + 0.25s = 0.75s (three quarter notes exactly; 0 dropped duration)
         const totalDuration = getScheduledEvents().reduce((sum, e) => sum + e.beatValue, 0);
         expect(totalDuration).toBe(0.75);
+        expect(singer.turtleTime).toBe(0.75);
         expect(singer.tie).toBe(false);
         expect(singer.tieCarryOver).toBe(0);
     });

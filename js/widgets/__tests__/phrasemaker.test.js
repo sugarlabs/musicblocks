@@ -4610,6 +4610,52 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             jest.advanceTimersByTime(1000);
             expect(phraseMaker.init).toHaveBeenCalledTimes(6);
         });
+
+        test("handleClose cancels pending pitchBlockAdded retry timer", () => {
+            phraseMaker.init = jest.fn();
+            phraseMaker.columnBlocksMap = [[5]];
+            phraseMaker._createColumnPieSubmenu = jest.fn();
+
+            phraseMaker.pitchBlockAdded(99, 0);
+            phraseMaker.handleClose();
+            jest.runAllTimers();
+
+            expect(phraseMaker.init).not.toHaveBeenCalled();
+            expect(phraseMaker._createColumnPieSubmenu).not.toHaveBeenCalled();
+        });
+
+        test("handleClose cancels all tracked managed timers and clears timeout refs", () => {
+            const sortCallback = jest.fn();
+            const previewCallback = jest.fn();
+            const connectCallback = jest.fn();
+
+            phraseMaker._sortTimeout = phraseMaker._setManagedTimeout(sortCallback, 1000);
+            phraseMaker._previewTimeout = phraseMaker._setManagedTimeout(previewCallback, 500);
+            phraseMaker._setManagedTimeout(connectCallback, 500);
+
+            phraseMaker.handleClose();
+            jest.runAllTimers();
+
+            expect(sortCallback).not.toHaveBeenCalled();
+            expect(previewCallback).not.toHaveBeenCalled();
+            expect(connectCallback).not.toHaveBeenCalled();
+            expect(phraseMaker._sortTimeout).toBeNull();
+            expect(phraseMaker._previewTimeout).toBeNull();
+        });
+
+        test("re-scheduling _clearManagedTimeout replaces earlier pending timer", () => {
+            const first = jest.fn();
+            const second = jest.fn();
+
+            phraseMaker._previewTimeout = phraseMaker._setManagedTimeout(first, 500);
+            phraseMaker._clearManagedTimeout(phraseMaker._previewTimeout);
+            phraseMaker._previewTimeout = phraseMaker._setManagedTimeout(second, 500);
+
+            jest.advanceTimersByTime(500);
+
+            expect(first).not.toHaveBeenCalled();
+            expect(second).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("_createMatrixGraphics2PieSubmenu", () => {

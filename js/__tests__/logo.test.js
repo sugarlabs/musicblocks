@@ -5866,6 +5866,41 @@ describe("Logo updateNotation", () => {
             });
         });
 
+        test.each([
+            ["7/12 after two triplet eighths", 5 / 12, 7 / 12, [1 / 12, 1 / 2]],
+            ["7/12 from the barline", 0, 7 / 12, [1 / 2, 1 / 12]],
+            ["7/12 after a triplet quarter", 1 / 6, 7 / 12, [1 / 3, 1 / 4]],
+            ["5/12 from the barline", 0, 5 / 12, [1 / 4, 1 / 6]],
+            ["11/12 after a triplet eighth", 1 / 12, 11 / 12, [1 / 6, 3 / 4]],
+            ["13/24 after a triplet sixteenth", 1 / 24, 13 / 24, [1 / 12, 3 / 8, 1 / 12]]
+        ])("ties triplet and plain notes to write %s", (_name, start, length, expected) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(expected.length);
+            pieces.forEach((piece, i) => expect(piece).toBeCloseTo(expected[i], 10));
+            expect(ties).toBe(expected.length - 1);
+        });
+
+        test("ties the triplet part of a note cut at a barline", () => {
+            // 4/4, a whole note after a triplet quarter: 5/6 before the barline and 1/6 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 1 / 6, 1);
+            expect(pieces).toHaveLength(3);
+            [1 / 3, 1 / 2, 1 / 6].forEach((piece, i) => expect(pieces[i]).toBeCloseTo(piece, 10));
+            expect(ties).toBe(2);
+        });
+
+        test.each([
+            ["the last triplet eighth of a group", 5 / 12, 1 / 12],
+            ["7/12 after a quintuplet note", 1 / 5, 7 / 12]
+        ])("keeps %s whole", (_name, start, length) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(length, 10);
+            expect(ties).toBe(0);
+        });
+
         test("strikes a drum once when its note is written as several rests", () => {
             Object.assign(singer, {
                 beatsPerMeasure: 4,
@@ -5913,6 +5948,38 @@ describe("Logo updateNotation", () => {
             );
             expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
         });
+
+        test.each([
+            ["halfway through the bar", 1 / 2, [1 / 2, 1 / 12]],
+            ["after two triplet eighths", 5 / 12, [1 / 12, 1 / 2]]
+        ])(
+            "writes a 7/12 drum note starting %s as two tied parts that end with the last",
+            (_name, start, pieces) => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                singer.notesPlayed = [start + 7 / 12, 1];
+                logo.updateNotation(["C4"], 12 / 7, 0, false, ["snare drum"], true);
+
+                const calls = logo.notation.doUpdateNotation.mock.calls;
+                expect(calls.map(call => 1 / call[1])).toEqual(
+                    pieces.map(p => expect.closeTo(p, 10))
+                );
+                expect(calls.reduce((sum, call) => sum + 1 / call[1], 0)).toBeCloseTo(7 / 12, 10);
+                // The drum is on both parts and tied, so it is struck once. The first part is
+                // marked as continuing: Notation puts a staccato only on the part that isn't.
+                expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
+                expect(calls.map(call => call[5])).toEqual([true, false]);
+                // Each tie joins the two parts, so it has to be staged between them.
+                const [first, last] = logo.notation.doUpdateNotation.mock.invocationCallOrder;
+                for (const tie of [
+                    logo.notation.notationInsertTie,
+                    logo.notation.notationInsertDrumTie
+                ]) {
+                    expect(tie.mock.calls).toEqual([[0]]);
+                    expect(tie.mock.invocationCallOrder[0]).toBeGreaterThan(first);
+                    expect(tie.mock.invocationCallOrder[0]).toBeLessThan(last);
+                }
+            }
+        );
 
         test("does not hang on a very small meter", () => {
             // Each measure is too short to change the remaining time when subtracted.

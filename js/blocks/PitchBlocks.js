@@ -647,7 +647,9 @@ function setupPitchBlocks(activity) {
                                     notePlayed = arg1 + foundOctave;
                                 }
                             } else {
-                                notePlayed = arg1;
+                                // A name not listed above, such as D♯♯ in 31 EDO, keeps its
+                                // octave too; without it the note was read in octave 4.
+                                notePlayed = arg1 + foundOctave;
                             }
                         } else {
                             // less than 55 hertz (A1)
@@ -1069,12 +1071,10 @@ function setupPitchBlocks(activity) {
         static _parseCents(value) {
             if (typeof value !== "string") return [value, 0];
             const match = value.match(
-                new RegExp(
-                    `^([v^]{0,2}[A-Ga-g](?:[#b♯♭]{1,2}|𝄪|𝄫)?)(\\(([+-]?\\d+)(?:${CENTSSYMBOL}|c)?\\))?$`
-                )
+                new RegExp(`\\(([+-]?\\d+(?:\\.\\d+)?)\\s*(?:${CENTSSYMBOL}|c)?\\)$`)
             );
-            if (match) {
-                return [match[1], match[3] !== undefined ? parseInt(match[3], 10) : 0];
+            if (match && match.index > 0) {
+                return [value.slice(0, match.index), parseFloat(match[1])];
             }
             return [value, 0];
         }
@@ -2329,15 +2329,20 @@ function setupPitchBlocks(activity) {
                     );
                     cents = 0;
                 } else {
+                    const [parsedNote, parsedCents] = CustomNoteBlock._parseCents(arg0);
                     octave = calcOctave(
                         tur.singer.currentOctave,
                         arg1,
                         tur.singer.lastNotePlayed,
-                        arg0
+                        parsedNote
                     );
 
                     // Octave must be an integer in [0, 9]
-                    [note, octave, cents] = [arg0, Math.floor(Math.min(9, Math.max(0, octave))), 0];
+                    [note, octave, cents] = [
+                        parsedNote,
+                        Math.floor(Math.min(9, Math.max(0, octave))),
+                        parsedCents
+                    ];
                 }
             }
 

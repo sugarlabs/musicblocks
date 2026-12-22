@@ -19,6 +19,12 @@
 /* exported setupFlowBlocks */
 
 function setupFlowBlocks(activity) {
+    // Marks a Default entry in a Switch's case list. A Symbol, not a
+    // string: a selector holding that text used to match the first
+    // Default as if it were a Case with that value, while the
+    // JavaScript exporter keeps only the last Default.
+    const SWITCH_DEFAULT = Symbol("switch default");
+
     /**
      * Represents a block for running code in reverse order (Musical retrograde).
      * @extends {FlowClampBlock}
@@ -366,7 +372,7 @@ function setupFlowBlocks(activity) {
 
             const cases = logo.switchCases[turtle][switchBlk];
             const i = cases.length;
-            cases[i - 1].push(["__default__", args[0]]);
+            cases[i - 1].push([SWITCH_DEFAULT, args[0]]);
         }
     }
 
@@ -509,7 +515,7 @@ function setupFlowBlocks(activity) {
                 let switchCase;
                 const argBlk = activity.blocks.blockList[switchBlk].connections[1];
                 if (argBlk === null || argBlk === undefined) {
-                    switchCase = "__default__";
+                    switchCase = SWITCH_DEFAULT;
                 } else {
                     switchCase = logo.parseArg(logo, turtle, argBlk, switchBlk, receivedArg);
                 }
@@ -520,11 +526,14 @@ function setupFlowBlocks(activity) {
                 const activeCasesLength = activeCases.length;
                 for (let i = 0; i < activeCasesLength; i++) {
                     const currentCase = activeCases[i];
-                    if (currentCase[0] === switchCase) {
+                    if (currentCase[0] === SWITCH_DEFAULT) {
+                        // Record it and keep scanning: a matching Case
+                        // wins, and with more than one Default the
+                        // last one is the one that runs.
+                        caseFlow = currentCase[1];
+                    } else if (currentCase[0] === switchCase) {
                         caseFlow = currentCase[1];
                         break;
-                    } else if (currentCase[0] === "__default__") {
-                        caseFlow = currentCase[1];
                     }
                 }
 
