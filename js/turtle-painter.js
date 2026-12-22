@@ -1731,6 +1731,43 @@ class Painter {
     }
 
     /**
+     * Restores the visible region of the retained scroll buffer onto the current
+     * viewport canvas after a resize clears overlayCanvas.
+     */
+    restoreScrollBuffer() {
+        const turtles = this.turtles;
+        if (!turtles.canvas1 || !turtles.c1ctx) {
+            return;
+        }
+        const viewWidth = this.turtle.ctx.canvas.width;
+        const viewHeight = this.turtle.ctx.canvas.height;
+        this._ensureScrollBuffer(viewWidth, viewHeight);
+
+        const readX = Math.trunc(turtles.gx);
+        const readY = Math.trunc(turtles.gy);
+        const prevComposite = this.turtle.ctx.globalCompositeOperation;
+        const prevSmoothing = this.turtle.ctx.imageSmoothingEnabled;
+        this.turtle.ctx.globalCompositeOperation = "copy";
+        this.turtle.ctx.imageSmoothingEnabled = false;
+        try {
+            this.turtle.ctx.drawImage(
+                turtles.canvas1,
+                readX,
+                readY,
+                viewWidth,
+                viewHeight,
+                0,
+                0,
+                viewWidth,
+                viewHeight
+            );
+        } finally {
+            this.turtle.ctx.globalCompositeOperation = prevComposite;
+            this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
+        }
+    }
+
+    /**
      * As the canvas scrolls the turtle is drawn under.
      *
      * @param dx - change in x coordinate
