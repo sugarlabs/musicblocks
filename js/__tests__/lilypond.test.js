@@ -1674,6 +1674,27 @@ describe("saveLilypondOutput - turtle that only plays drums", () => {
         expect(result).toContain(written);
     });
 
+    it("keeps its staff of rests when a tempo mark follows a key", () => {
+        const result = saveLilypondOutput(
+            build(["key", "C", "major", "tempo", 90, 4, note("R"), note("R")])
+        );
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it("keeps its staff of rests when it carries markdown text", () => {
+        const result = saveLilypondOutput(build(["markdown", "hello", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+    });
+
+    it("drops its staff of rests when a note has no pitches", () => {
+        const empty = [[], 4, 0, null, 0, -1, false];
+        const result = saveLilypondOutput(build([empty, note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
+
     it("drops its staff of rests when its key's mode shares a marker's name", () => {
         const result = saveLilypondOutput(build(["key", "C", "tempo", note("R"), note("R")]));
 
