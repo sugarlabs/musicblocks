@@ -439,5 +439,55 @@ describe("LegoBricksPlayback", () => {
 
             expect(widget.synth.trigger).not.toHaveBeenCalled();
         });
+
+        test("plays exact 1000ms non-background columns", async () => {
+            const colorData = [
+                {
+                    note: "C4",
+                    colorSegments: [
+                        { color: "red", duration: 1000 },
+                        { color: "green", duration: 1000 }
+                    ]
+                }
+            ];
+            widget.colorData = colorData;
+
+            const done = widget.playColorMusicPolyphonic(colorData);
+            await jest.advanceTimersByTimeAsync(1000);
+            await done;
+
+            expect(widget.synth.trigger).toHaveBeenCalledTimes(1);
+            expect(widget.synth.trigger).toHaveBeenCalledWith(
+                0,
+                "C4",
+                999,
+                "electronic synth",
+                null,
+                null,
+                false,
+                0
+            );
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", "C4");
+        });
+
+        test("plays a note when adjacent non-background segments fill a merged column", async () => {
+            const colorData = [
+                {
+                    note: "C4",
+                    colorSegments: [
+                        { color: "red", duration: 600 },
+                        { color: "blue", duration: 600 }
+                    ]
+                }
+            ];
+            widget.colorData = colorData;
+
+            const done = widget.playColorMusicPolyphonic(colorData);
+            await jest.advanceTimersByTimeAsync(1200);
+            await done;
+
+            expect(widget.synth.trigger).toHaveBeenCalledTimes(1);
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", "C4");
+        });
     });
 });
