@@ -7089,7 +7089,8 @@ class Blocks {
                                         name +
                                         ": punting loading of new blocks!",
                                     blockObjs[b],
-                                    _("Cannot load project: malformed block structure detected.")
+                                    _("Cannot load project: malformed block structure detected."),
+                                    { preserveSession: true }
                                 );
                                 return;
                             }

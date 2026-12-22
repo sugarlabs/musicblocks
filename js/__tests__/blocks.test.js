@@ -4289,6 +4289,27 @@ describe("Blocks Foundation", () => {
                 expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
             });
 
+            // Startup recovery deletes a saved session the loader refuses,
+            // unless the refusal is marked to keep it.
+            it("keeps the saved session when its connections are cut short", async () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks._makeNewBlockWithConnections = jest.fn();
+                let failedPayload = null;
+                const onFailed = payload => {
+                    failedPayload = payload;
+                };
+                global.pubsub.on("loadFailed", onFailed);
+                try {
+                    blocks.loadNewBlocks([[0, name, 0, 0, [null]]]);
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                } finally {
+                    global.pubsub.off("loadFailed", onFailed);
+                }
+                expect(failedPayload).not.toBeNull();
+                expect(failedPayload.error.preserveSession).toBe(true);
+            });
+
             it("lets the restore check know the block after it gets a new parent", () => {
                 const project = clampStack(end);
                 project.push([end, "print", 0, 0, [1, end + 1, null]]);
