@@ -427,9 +427,42 @@ describe("JSEditor", () => {
                 helpBtn.dispatchEvent(new MouseEvent("mouseover"));
                 jest.advanceTimersByTime(250);
                 expect(tooltips[0].style.visibility).toBe("visible");
+
+                // Mixed hover + focus keeps tooltip visible while either remains active
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseover"));
+                helpBtn.dispatchEvent(new FocusEvent("blur"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("visible");
+
+                helpBtn.dispatchEvent(new MouseEvent("mouseout"));
+                jest.advanceTimersByTime(250);
+                expect(tooltips[0].style.visibility).toBe("hidden");
             } finally {
                 jest.useRealTimers();
             }
+        });
+
+        test("Escape inside codebox moves focus to the console toggle button", () => {
+            const editor = createEditor();
+            const codebox = editor._editor.querySelector(".editor");
+            const arrowBtn = document.getElementById("editor_console_btn");
+            codebox.tabIndex = 0;
+            codebox.focus();
+
+            const escEvent = new KeyboardEvent("keydown", {
+                key: "Escape",
+                bubbles: true,
+                cancelable: true
+            });
+            codebox.dispatchEvent(escEvent);
+
+            expect(escEvent.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(arrowBtn);
         });
 
         test("activates toolbar and console buttons with Enter and Space keys", () => {
@@ -2156,6 +2189,42 @@ describe("JSEditor", () => {
                     new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
                 );
                 expect(document.activeElement).toBe(codebox);
+            });
+
+            test("_updateDebugButtons keeps focused breakpoint control visible on mouseleave and syncs code scroll", () => {
+                editor._code = Array.from({ length: 12 }, (_, i) => `let line${i} = ${i};`).join(
+                    "\n"
+                );
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const btnLine0 = debugContainer.children[0];
+                btnLine0.focus();
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new MouseEvent("mouseleave"));
+                expect(btnLine0.style.opacity).toBe("1");
+                btnLine0.dispatchEvent(new FocusEvent("blur"));
+                expect(btnLine0.style.opacity).toBe("0");
+
+                // Focusing offscreen line 10 scrolls codebox, debugButtons, and editorLines together
+                const btnLine10 = debugContainer.children[10];
+                btnLine10.focus();
+                expect(codebox.scrollTop).toBe(160);
+                expect(debugContainer.scrollTop).toBe(160);
+                expect(codeLines.scrollTop).toBe(160);
+
+                // Bidirectional scroll from gutter updates codebox and line numbers
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(40);
+                expect(codeLines.scrollTop).toBe(40);
             });
         });
 

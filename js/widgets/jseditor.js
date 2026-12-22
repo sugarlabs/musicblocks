@@ -403,6 +403,8 @@ class JSEditor {
             const tooltipBox = document.createElement("div");
             const tooltip = document.createElement("div");
             let hideTimer = null;
+            let isHovered = false;
+            let isFocused = false;
 
             tooltipBox.appendChild(tooltip);
 
@@ -451,10 +453,30 @@ class JSEditor {
                 }, 250);
             };
 
-            targetButton.addEventListener("mouseover", showTooltip);
-            targetButton.addEventListener("focus", showTooltip);
-            targetButton.addEventListener("mouseout", hideTooltip);
-            targetButton.addEventListener("blur", hideTooltip);
+            const syncTooltipVisibility = () => {
+                if (isHovered || isFocused) {
+                    showTooltip();
+                } else {
+                    hideTooltip();
+                }
+            };
+
+            targetButton.addEventListener("mouseover", () => {
+                isHovered = true;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("focus", () => {
+                isFocused = true;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("mouseout", () => {
+                isHovered = false;
+                syncTooltipVisibility();
+            });
+            targetButton.addEventListener("blur", () => {
+                isFocused = false;
+                syncTooltipVisibility();
+            });
 
             return tooltip;
         };
@@ -747,6 +769,14 @@ class JSEditor {
         this._jar.onUpdate(code => {
             if (!this._showingHelp) this._code = code;
             this._setLinesCount(this._code);
+        });
+
+        codebox.addEventListener("keydown", e => {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                arrowBtn.focus();
+            }
         });
 
         this.widgetWindow.takeFocus();
@@ -1109,10 +1139,19 @@ class JSEditor {
         const debugButtons = docById("debugButtons");
 
         if (codebox && codeLines && debugButtons) {
-            codebox.addEventListener("scroll", () => {
-                codeLines.scrollTop = codebox.scrollTop;
-                debugButtons.scrollTop = codebox.scrollTop;
-            });
+            let syncing = false;
+            const syncFrom = (source, ...targets) => {
+                if (syncing) return;
+                syncing = true;
+                for (const target of targets) {
+                    target.scrollTop = source.scrollTop;
+                }
+                syncing = false;
+            };
+            codebox.addEventListener("scroll", () => syncFrom(codebox, codeLines, debugButtons));
+            debugButtons.addEventListener("scroll", () =>
+                syncFrom(debugButtons, codebox, codeLines)
+            );
         }
     }
 
@@ -1532,6 +1571,28 @@ class JSEditor {
             btnDiv.style.height = "20px";
             btnDiv.style.lineHeight = "20px";
 
+            const scrollCodeToLine = () => {
+                const codebox = this._editor
+                    ? this._editor.querySelector(".editor")
+                    : document.querySelector(".editor");
+                const codeLines = docById("editorLines");
+                if (!codebox || !codebox.clientHeight) return;
+                const lineHeight = 20;
+                const lineTop = lineNumber * lineHeight;
+                const lineBottom = lineTop + lineHeight;
+                let nextScrollTop = codebox.scrollTop;
+                if (lineTop < nextScrollTop) {
+                    nextScrollTop = lineTop;
+                } else if (lineBottom > nextScrollTop + codebox.clientHeight) {
+                    nextScrollTop = lineBottom - codebox.clientHeight;
+                }
+                if (nextScrollTop !== codebox.scrollTop) {
+                    codebox.scrollTop = nextScrollTop;
+                    debugContainer.scrollTop = nextScrollTop;
+                    if (codeLines) codeLines.scrollTop = nextScrollTop;
+                }
+            };
+
             if (lineContent === "") {
                 btnDiv.textContent = "\u00a0";
             } else if (hasDebugger) {
@@ -1542,6 +1603,7 @@ class JSEditor {
                 btnDiv.style.borderRadius = "4px";
                 btnDiv.title = removeLabel;
                 btnDiv.textContent = "🔴";
+                btnDiv.addEventListener("focus", scrollCodeToLine);
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._removeDebuggerFromLine(lineNumber);
                 });
@@ -1556,16 +1618,28 @@ class JSEditor {
                 btnDiv.title = addLabel;
                 btnDiv.textContent = "🔴";
 
-                const showBtn = () => {
-                    btnDiv.style.opacity = "1";
+                let btnHovered = false;
+                let btnFocused = false;
+                const syncBtnOpacity = () => {
+                    btnDiv.style.opacity = btnHovered || btnFocused ? "1" : "0";
                 };
-                const hideBtn = () => {
-                    btnDiv.style.opacity = "0";
-                };
-                btnDiv.addEventListener("mouseenter", showBtn);
-                btnDiv.addEventListener("focus", showBtn);
-                btnDiv.addEventListener("mouseleave", hideBtn);
-                btnDiv.addEventListener("blur", hideBtn);
+                btnDiv.addEventListener("mouseenter", () => {
+                    btnHovered = true;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("focus", () => {
+                    btnFocused = true;
+                    syncBtnOpacity();
+                    scrollCodeToLine();
+                });
+                btnDiv.addEventListener("mouseleave", () => {
+                    btnHovered = false;
+                    syncBtnOpacity();
+                });
+                btnDiv.addEventListener("blur", () => {
+                    btnFocused = false;
+                    syncBtnOpacity();
+                });
                 btnDiv.addEventListener("click", () => {
                     if (window.jsEditor) window.jsEditor._addDebuggerToLine(lineNumber);
                 });

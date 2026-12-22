@@ -2954,7 +2954,15 @@ describe("widgetWindows", () => {
 
             expect(win._rolled).toBe(true);
             expect(win._body.style.display).toBe("none");
+            expect(win._frame.style.display).not.toBe("none");
             expect(win._drag.style.display).not.toBe("none");
+            expect(win._rollButton.style.display).not.toBe("none");
+            expect(win._rollButton.style.visibility).not.toBe("hidden");
+            expect(win._rollButton.style.opacity).not.toBe("0");
+            const rollStyle = window.getComputedStyle(win._rollButton);
+            expect(rollStyle.display).not.toBe("none");
+            expect(rollStyle.visibility).not.toBe("hidden");
+            expect(rollStyle.opacity).not.toBe("0");
             expect(document.activeElement).toBe(win._rollButton);
             expect(win._rollButton.getAttribute("aria-expanded")).toBe("false");
         });
