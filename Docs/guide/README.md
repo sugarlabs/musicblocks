@@ -1429,9 +1429,9 @@ Another approach to graphics is to modulate them based on the
 [beat](#335-beat). In the example above, we call the same graphics
 action for each note, but the parameters associated with the action,
 such as pen width, are dependent upon which beat we are on. On Beat 1,
-the pen size is set to `50` and the volume to `75`. On Beat `3`, the
-pen size is set to `25` and the volume to `50`. On off beats, the pen
-size is set to `5` and the volume to `5`. The resultant graphic is
+the pen size is set to `25` and the volume to `75`. On Beat `3`, the
+pen size is set to `15` and the volume to `50`. On off beats, the pen
+size is set to `5` and the volume to `25`. The resultant graphic is
 shown below. <!-- [RUN LIVE]() -->
 
 ![graphics](./graphics6.svg "graphics modulated by beat")
