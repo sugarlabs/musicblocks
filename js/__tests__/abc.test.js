@@ -1800,6 +1800,20 @@ describe("processABCNotes - bar lines", () => {
         expect(body).toContain("G16 |");
     });
 
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const body = exportBody([
+            note("R"),
+            "tie",
+            note("R"),
+            note("C4"),
+            "tie",
+            note("R"),
+            note("E4")
+        ]);
+        expect(body).not.toContain("-");
+        expect(exportBody([note("C4"), "tie", note("C4")])).toContain("C4-");
+    });
+
     it("handles isolated ties and slurs gracefully", () => {
         const bodyTie = exportBody(["tie", note("C4")]);
         expect(bodyTie).toContain("-C4 ");

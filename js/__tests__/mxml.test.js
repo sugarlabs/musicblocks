@@ -360,6 +360,41 @@ describe("saveMxmlOutput", () => {
         expect(output).toContain('<tie type="stop"/>');
     });
 
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const rest = [["R"], 4, 0];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [rest, "tie", rest, [["C"], 4, 0], "tie", rest, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(output).not.toContain("<tie ");
+        expect(output).not.toContain("<tied ");
+    });
+
+    it("keeps the drum tie of tied Set Drum notes, which are rests in the melody", () => {
+        const setDrumNote = [["R"], 4, 0, null, null, -1, false, ["snare drum"]];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [
+                        setDrumNote,
+                        "tie",
+                        setDrumNote,
+                        [["E4"], 4, 0, null, null, -1, false, null]
+                    ]
+                }
+            }
+        });
+        const [melody, percussion] = output.split('<part id="D1">');
+
+        expect(melody).not.toContain("<tie ");
+        expect(percussion).toContain('<tie type="start"/>');
+        expect(percussion).toContain('<tie type="stop"/>');
+    });
+
     it("should compute duration correctly for a single-dotted note (base * 1.5)", () => {
         const logo = {
             notation: {
