@@ -1402,7 +1402,7 @@ function setupPitchBlocks(activity) {
             } else {
                 const [note, cents] = CustomNoteBlock._parseCents(args[0]);
                 const octave = args[1];
-                return Singer.PitchActions.playPitch(note, octave, cents, turtle, blk);
+                return Singer.PitchActions.playPitch(note, octave, cents, turtle, blk, cents !== 0);
             }
         }
     }
@@ -2344,12 +2344,20 @@ function setupPitchBlocks(activity) {
                         parsedNote
                     );
 
-                    // Octave must be an integer in [0, 9]
-                    [note, octave, cents] = [
-                        parsedNote,
-                        Math.floor(Math.min(9, Math.max(0, octave))),
-                        parsedCents
-                    ];
+                    // A box or action argument can supply the same note string as a custom note.
+                    octave = Math.floor(Math.min(9, Math.max(0, octave)));
+                    if (parsedCents !== 0) {
+                        return Singer.PitchActions.playPitch(
+                            parsedNote,
+                            octave,
+                            parsedCents,
+                            turtle,
+                            blk,
+                            true
+                        );
+                    }
+                    note = parsedNote;
+                    cents = 0;
                 }
             }
 

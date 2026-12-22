@@ -1508,8 +1508,9 @@ class Singer {
      * @param {Number} cents - semitone offset due to accidentals
      * @param {Object} turtle - Turtle index in turtles.turtleList
      * @param {Object} blk - corresponding Block object index in blocks.blockList
+     * @param {boolean} [hasNoteCents] - Whether cents came from the note label.
      */
-    static processPitch(activity, note, octave, cents, turtle, blk) {
+    static processPitch(activity, note, octave, cents, turtle, blk, hasNoteCents = false) {
         const tur = activity.turtles.ithTurtle(turtle);
         const edo = getCurrentEDO(activity.logo.synth.inTemperament);
         const getNoteHertz = (pitch, oct, offset) => {
@@ -1518,14 +1519,8 @@ class Singer {
             // Only apply explicit note cents to the custom tuning, as in the preview.
             // Ratio blocks convert Hz back to a pitch with their own cent remainder.
             const synth = activity.logo.synth;
-            const blocks = activity.blocks?.blockList;
-            const block = blocks?.[blk];
-            const customNote =
-                block?.name === "custompitch" ||
-                (block?.name === "pitch" && blocks[block.connections?.[1]]?.name === "customNote");
             if (
-                customNote &&
-                cents !== 0 &&
+                hasNoteCents &&
                 !tur.singer.transpositionRatios.length &&
                 !tur.singer.ratioIntervals.length &&
                 isCustomTemperament(synth.inTemperament)

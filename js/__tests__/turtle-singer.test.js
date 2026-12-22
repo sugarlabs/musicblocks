@@ -5244,7 +5244,6 @@ describe("processPitch internal addPitch behavior", () => {
             global.isCustomTemperament = musicUtils.isCustomTemperament;
             activityMock.logo.synth.inTemperament = "testScale";
             activityMock.logo.synth.getCustomFrequency = jest.fn().mockReturnValue(base);
-            activityMock.blocks.blockList.blk = { name: "custompitch" };
         });
 
         afterEach(() => {
@@ -5253,7 +5252,7 @@ describe("processPitch internal addPitch behavior", () => {
 
         test.each([1, -1])("applies %i cent to the custom frequency inside a Note", cents => {
             turtleMock.singer.inNoteBlock = ["blk"];
-            Singer.processPitch(activityMock, "C", 4, cents, 0, "blk");
+            Singer.processPitch(activityMock, "C", 4, cents, 0, "blk", true);
 
             expect(activityMock.logo.synth.getCustomFrequency).toHaveBeenCalledWith(
                 "C4",
@@ -5263,9 +5262,7 @@ describe("processPitch internal addPitch behavior", () => {
         });
 
         test("uses the same tuning for a stand-alone Pitch with a custom note", () => {
-            activityMock.blocks.blockList.blk = { name: "pitch", connections: [null, 1] };
-            activityMock.blocks.blockList[1] = { name: "customNote" };
-            Singer.processPitch(activityMock, "C", 4, 14, 0, "blk");
+            Singer.processPitch(activityMock, "C", 4, 14, 0, "blk", true);
 
             expect(turtleMock.singer.noteHertz.blk[0]).toBeCloseTo(base * 2 ** (14 / 1200), 6);
         });
@@ -5298,7 +5295,7 @@ describe("processPitch internal addPitch behavior", () => {
 
         test("falls back when a custom pitch name cannot be resolved", () => {
             activityMock.logo.synth.getCustomFrequency.mockReturnValue("C");
-            Singer.processPitch(activityMock, "C", 4, 25, 0, "blk");
+            Singer.processPitch(activityMock, "C", 4, 25, 0, "blk", true);
             expect(turtleMock.singer.noteHertz.blk[0]).toBe(440);
         });
 
