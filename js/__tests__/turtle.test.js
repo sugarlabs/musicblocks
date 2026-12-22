@@ -1549,6 +1549,74 @@ describe("Turtle.TurtleView", () => {
             expect(view.activity.refreshCanvas).toHaveBeenCalled();
         });
 
+        it("shows an error and displays a fallback image when image loading fails", async () => {
+            const view = withImageMembers(makeView());
+            view.activity.errorMsg = jest.fn();
+
+            await view.doShowImage(110, "broken-image.png");
+
+            images[0].onerror();
+
+            expect(images).toHaveLength(2);
+            expect(images[1].src).toBe("images/image-load-error.svg");
+
+            images[1].onload();
+
+            expect(view.activity.errorMsg).toHaveBeenCalledWith("Failed to load image");
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[1]);
+
+            expect(view._media[0].scaleX).toBe(2);
+            expect(view._media[0].scaleY).toBe(2);
+            expect(view._media[0].x).toBe(view.container.x);
+            expect(view._media[0].y).toBe(view.container.y);
+        });
+
+        it("does not display a stale fallback image after a new image request", async () => {
+            const view = withImageMembers(makeView());
+            view.activity.errorMsg = jest.fn();
+
+            await view.doShowImage(110, "broken-image.png");
+
+            images[0].onerror();
+
+            expect(images).toHaveLength(2);
+
+            await view.doShowImage(110, "new-image.png");
+
+            expect(images).toHaveLength(3);
+
+            images[2].onload();
+
+            images[1].onload();
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[2]);
+        });
+
+        it("ignores a failed image request after a newer image request starts", async () => {
+            const view = withImageMembers(makeView());
+            view.activity.errorMsg = jest.fn();
+
+            await view.doShowImage(110, "old-broken-image.png");
+
+            await view.doShowImage(110, "new-image.png");
+
+            images[0].onerror();
+
+            expect(images).toHaveLength(2);
+            expect(view.activity.errorMsg).not.toHaveBeenCalled();
+
+            images[1].onload();
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[1]);
+        });
+
         it("hands an animated gif to the animator instead of drawing a bitmap", async () => {
             const view = withImageMembers(makeView());
             view.activity.gifAnimator = {

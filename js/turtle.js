@@ -788,6 +788,46 @@ Turtle.TurtleView = class {
             bitmap.rotation = this.orientation;
             this.activity.refreshCanvas();
         };
+
+        image.onerror = () => {
+            if (
+                requestId !== this._imageRequestId ||
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
+            ) {
+                return;
+            }
+
+            this.activity.errorMsg("Failed to load image");
+
+            const fallbackImage = new Image();
+
+            fallbackImage.onload = () => {
+                if (
+                    requestId !== this._imageRequestId ||
+                    (gifAnimator && gifAnimator.generation !== animatorGeneration)
+                ) {
+                    return;
+                }
+
+                const bitmap = new createjs.Bitmap(fallbackImage);
+                this.imageContainer.addChild(bitmap);
+                this._media.push(bitmap);
+
+                bitmap.scaleX = Number(size) / fallbackImage.width;
+                bitmap.scaleY = bitmap.scaleX;
+                bitmap.scale = bitmap.scaleX;
+                bitmap.x = this.container.x;
+                bitmap.y = this.container.y;
+                bitmap.regX = fallbackImage.width / 2;
+                bitmap.regY = fallbackImage.height / 2;
+                bitmap.rotation = this.orientation;
+
+                this.activity.refreshCanvas();
+            };
+
+            fallbackImage.src = "images/image-load-error.svg";
+        };
+
         image.src = myImage;
     }
 
