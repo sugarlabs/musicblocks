@@ -1907,6 +1907,46 @@ describe("ProjectStorage", () => {
             expect(Object.keys(storage.data.Projects)).toEqual(["dup1"]);
         });
 
+        it.each([true, false])(
+            "queued saves respect the import outcome (success: %s)",
+            async success => {
+                storage.data = { Projects: { old: { ProjectName: "Original" } } };
+                jest.spyOn(storage, "generateID").mockReturnValue("added");
+                let release;
+                const gate = new Promise(resolve => {
+                    release = resolve;
+                });
+                let started;
+                const writing = new Promise(resolve => {
+                    started = resolve;
+                });
+                const write = storage._setSerialized.bind(storage);
+                jest.spyOn(storage, "_setSerialized").mockImplementationOnce(async (key, value) => {
+                    started();
+                    await gate;
+                    if (!success) throw new Error("quota");
+                    return write(key, value);
+                });
+                const imported = storage.importBackup({
+                    format: "musicblocks-planet-backup",
+                    version: 1,
+                    projects: [{ ProjectName: "Song", ProjectData: [["a"]] }]
+                });
+                await writing;
+                storage.data.Projects.old.ProjectName = "Queued";
+                const queued = storage.save();
+                storage.data.Projects.old.ProjectName = "Later";
+                release();
+                if (success) await imported;
+                else await expect(imported).rejects.toThrow("quota");
+                await queued;
+                const saved = await storage.get(storage.LocalStorageKey);
+                expect(saved.Projects.old.ProjectName).toBe("Queued");
+                expect(Boolean(saved.Projects.added)).toBe(success);
+                expect(Boolean(storage.data.Projects.added)).toBe(success);
+            }
+        );
+
         it("rejects invalid backup payloads", async () => {
             await expect(storage.importBackup(null)).rejects.toThrow(
                 "Invalid Music Blocks backup file"

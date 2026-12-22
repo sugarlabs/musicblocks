@@ -123,6 +123,12 @@ const _MAX_MXL_CONTAINER_SIZE = 1024 * 1024;
 const _ZIP_EOCD_SIGNATURE = 0x06054b50;
 const _ZIP_CENTRAL_SIGNATURE = 0x02014b50;
 const _ZIP_LOCAL_SIGNATURE = 0x04034b50;
+// A later finishedLoading subscriber can still abort startup or an import.
+const afterLoadDispatch = (payload, complete) => {
+    if (typeof payload?.afterDispatch === "function") payload.afterDispatch(complete);
+    else return complete();
+};
+
 const _isArrayBuffer = value => Object.prototype.toString.call(value) === "[object ArrayBuffer]";
 
 // A project is a list of blocks. A block is a list with its connections list at index 4;
@@ -702,7 +708,7 @@ class ProjectManager {
             };
             const onSucceeded = payload => {
                 if (!belongsToThisLoad(payload)) return;
-                stopWatching();
+                afterLoadDispatch(payload, stopWatching);
             };
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);
@@ -1481,12 +1487,6 @@ class ProjectManager {
         const getProjectName = file => {
             const extensionIndex = file.name.lastIndexOf(".");
             return extensionIndex === -1 ? file.name : file.name.slice(0, extensionIndex);
-        };
-
-        // A later finishedLoading listener can still fail and abort the import.
-        const afterLoadDispatch = (payload, complete) => {
-            if (typeof payload?.afterDispatch === "function") payload.afterDispatch(complete);
-            else return complete();
         };
 
         const importMusicXML = async result => {

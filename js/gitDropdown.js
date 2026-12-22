@@ -521,23 +521,36 @@ class GitDropdownUI {
         const projectData = this._getProjectData();
         if (projectData === null) return false;
         const projectId = this._getProjectGitData()?.projectId;
+        // Planet routes by project ID. Standalone workspaces share one storage slot.
+        const standalone = !this.activity.planet;
+        const ownsWorkspace = this._captureRestoreDialogTarget();
+        const projectName = standalone && (this.activity.storage?.currentProject || "My Project");
+        const isCurrent = () =>
+            !standalone ||
+            (!this.activity.planet &&
+                (this.activity.storage?.currentProject || "My Project") === projectName &&
+                ownsWorkspace());
+        const snapshot = standalone ? JSON.stringify(projectData) : undefined;
+        const originalThumbnail = standalone ? this._getThumbnail() : null;
         const fullDesc = description || `${displayName} — a Music Blocks project`;
 
         try {
             // Standalone projects can checkpoint in IndexedDB when localStorage is full.
             const saveResult =
-                !this.activity.planet && typeof this.activity.saveSessionAsync === "function"
+                standalone && typeof this.activity.saveSessionAsync === "function"
                     ? await this.activity.saveSessionAsync({ allowLocalCheckpoint: true })
                     : await this.activity.saveLocally();
+            if (!isCurrent()) return;
             if (saveResult === false || saveResult === null) {
                 this._showToast(_("Could not save your project. Please try again."), "error");
                 return;
             }
         } catch (e) {
+            if (!isCurrent()) return;
             this._showToast(_("Could not save your project. Please try again."), "error");
             return;
         }
-        const thumbnail = this._getThumbnail();
+        const thumbnail = standalone ? originalThumbnail : this._getThumbnail();
 
         // ── Instant offline pre-check ─────────────────────────────────────────
         // Same pattern as _doCommit: if the device has no network right now,
@@ -569,12 +582,13 @@ class GitDropdownUI {
 
             try {
                 const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
+                if (!isCurrent()) return;
                 if (result.success) {
                     const offlineRepo = result.repository;
                     gitStorage.setItem("mbGitRepoName", offlineRepo);
                     gitStorage.setItem("mbGitHashedKey", "");
                     gitStorage.setItem("mbGitDisplayName", (displayName || "").trim());
-                    this.onSaveLocally(projectId);
+                    this.onSaveLocally(projectId, snapshot);
                     this._syncMenuState();
                     this._showToast(
                         _("Got it! We will set up tracking when you are back online.") + " ✔",
@@ -590,6 +604,7 @@ class GitDropdownUI {
                     );
                 }
             } catch (e) {
+                if (!isCurrent()) return;
                 console.error("[GitDropdownUI] offline create bridge timeout:", e);
                 this._showToast(_("Offline setup timed out — please try again."), "error");
             }
@@ -630,16 +645,18 @@ class GitDropdownUI {
             // Repo names are shared by everyone, so a common name may already be
             // taken. The display name is stored separately, so retry once with a
             // short suffix (like the offline path does) before asking to rename.
-            if (res.status === 422) {
+            if (res.status === 422 && isCurrent()) {
                 const suffix = Math.random().toString(36).slice(2, 6).padEnd(4, "0");
                 createdName = repoName.substring(0, 95).replace(/-+$/, "") + "-" + suffix;
                 res = await postCreate(createdName);
             }
 
             window.removeEventListener("offline", abortCreateOnOffline);
+            if (!isCurrent()) return;
 
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
+                if (!isCurrent()) return;
                 if (res.status === 422) {
                     await window.MBDialog.alert(
                         _(
@@ -653,6 +670,7 @@ class GitDropdownUI {
             }
 
             const data = await res.json();
+            if (!isCurrent()) return;
             const savedRepoName = data.repoName || data.repository || createdName;
             const savedKey = data.hashedKey || data.key || "";
             gitStorage.setItem("mbGitRepoName", savedRepoName);
@@ -663,7 +681,7 @@ class GitDropdownUI {
             gitStorage.setItem("mbGitDisplayName", displayName);
             gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this.onSaveLocally(projectId);
+            this.onSaveLocally(projectId, snapshot);
             if (this._isOpenProject(projectId)) {
                 this._syncMenuState(savedRepoName);
                 this._prefetchCommits(savedRepoName); // Refresh cache for this new repo
@@ -694,6 +712,7 @@ class GitDropdownUI {
             );
         } catch (e) {
             window.removeEventListener("offline", abortCreateOnOffline);
+            if (!isCurrent()) return;
 
             // Network failure mid-create (abort or TypeError) → silently queue offline
             const isNetworkFailure =
@@ -728,11 +747,12 @@ class GitDropdownUI {
                 );
                 try {
                     const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
+                    if (!isCurrent()) return;
                     if (result.success) {
                         gitStorage.setItem("mbGitRepoName", result.repository);
                         gitStorage.setItem("mbGitHashedKey", "");
                         gitStorage.setItem("mbGitDisplayName", displayName);
-                        this.onSaveLocally(projectId);
+                        this.onSaveLocally(projectId, snapshot);
                         this._syncMenuState();
                         this._showToast(
                             _("Got it! We will set up tracking when you are back online.") + " ✔",
@@ -748,6 +768,7 @@ class GitDropdownUI {
                         );
                     }
                 } catch (e) {
+                    if (!isCurrent()) return;
                     this._showToast(_("Offline setup timed out — please try again."), "error");
                 }
             } else {

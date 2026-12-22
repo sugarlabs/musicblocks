@@ -263,6 +263,73 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 2. Track My Project Flow (Online & Offline) ──────────────────────────
     describe("Track My Project (_doCreate)", () => {
+        test.each(["save", "slot", "response", "retry", "offline", "network"])(
+            "drops standalone tracking after replacement during %s",
+            async phase => {
+                mockActivity.planet = null;
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(phase === "offline");
+                const replace = () => {
+                    gitDropdown.clearForNewProject();
+                    localStorage.setItem("mbGitRepoName", "new-project");
+                };
+                mockActivity.saveSessionAsync = jest.fn(async () => {
+                    if (phase === "save") replace();
+                    if (phase === "slot") mockActivity.storage = { currentProject: "New" };
+                });
+                // The response is driven below. Do not also schedule the iframe's default timer.
+                mockIframe.contentWindow.postMessage.mockImplementation(() => {});
+                jest.spyOn(gitDropdown, "_waitForMessage").mockImplementation(async () => {
+                    if (phase === "offline") replace();
+                    return { success: true, repository: "old" };
+                });
+                global.fetch.mockImplementationOnce(async () => {
+                    if (phase === "network") {
+                        replace();
+                        throw new TypeError("offline");
+                    }
+                    if (phase === "retry") {
+                        replace();
+                        return { status: 422 };
+                    }
+                    return {
+                        ok: true,
+                        json: async () => {
+                            replace();
+                            return { repository: "old" };
+                        }
+                    };
+                });
+                await gitDropdown._doCreate("old", "Old project", "");
+                expect(global.fetch).toHaveBeenCalledTimes(
+                    ["save", "slot", "offline"].includes(phase) ? 0 : 1
+                );
+                expect(localStorage.getItem("mbGitRepoName")).toBe(
+                    phase === "slot" ? null : "new-project"
+                );
+                if (phase !== "offline")
+                    expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalled();
+            }
+        );
+
+        test("uses the initial thumbnail and leaves edits during a standalone save dirty", async () => {
+            mockActivity.planet = null;
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            mockActivity.saveSessionAsync = jest.fn(async () => {
+                mockActivity.canvas.toDataURL.mockReturnValue("edited");
+                mockActivity.prepareExport.mockReturnValue('[["edit"]]');
+            });
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ repository: "song" })
+            });
+            await gitDropdown._doCreate("song", "Song", "");
+            expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+                projectData: { blocks: ["note1"] },
+                thumbnail: "data:image/png;base64,abc"
+            });
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+        });
+
         test("creates repo online and dispatches MB_GIT_CREATED to iframe", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 

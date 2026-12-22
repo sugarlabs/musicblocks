@@ -831,6 +831,8 @@ describe("_loadStart", () => {
         activity.blocks.loadNewBlocks = jest.fn(() => 7);
         await new ProjectManager(activity)._loadStart(activity);
         expect(activity.blocks.beginReplacement).toHaveBeenCalledTimes(1);
+        // A later subscriber throws before the loader can run success callbacks.
+        global.pubsub.emit("finishedLoading", { token: 7, afterDispatch: jest.fn() });
         global.pubsub.emit("loadFinalizationFailed", { token: 7, error: new Error("palette") });
         global.pubsub.emit("loadFailed", { token: 7, error: new Error("late") });
         await Promise.resolve();
