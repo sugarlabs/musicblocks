@@ -656,6 +656,8 @@ class HelpWidget {
 
         const helpButtons = docById("helpButtonsDiv");
         if (helpButtons) {
+            const hadJumpFocus =
+                document.activeElement && document.activeElement.id === "helpTourJump";
             helpButtons.replaceChildren();
             if (totalPages > 1) {
                 const jumpSelect = document.createElement("select");
@@ -688,6 +690,9 @@ class HelpWidget {
                     this._showPage(nextPage);
                 };
                 helpButtons.append(jumpSelect);
+                if (hadJumpFocus && typeof jumpSelect.focus === "function") {
+                    jumpSelect.focus();
+                }
             }
         }
 
@@ -703,16 +708,13 @@ class HelpWidget {
             bodyFragment.append(linkParagraph);
         }
 
+        const rightArrowCell = docById("right-arrow");
         if ([_("Congratulations.")].includes(HELPCONTENT[page][0])) {
-            const cell = docById("right-arrow");
-
-            cell.onclick = () => {
+            rightArrowCell.onclick = () => {
                 this._prepareBlockList();
             };
         } else {
-            const cell = docById("right-arrow");
-            const leftArrow = docById("left-arrow");
-            cell.onclick = () => {
+            rightArrowCell.onclick = () => {
                 if (page >= HELPCONTENT.length - 1) {
                     return;
                 }
@@ -723,25 +725,25 @@ class HelpWidget {
                 this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
                 this._showPage(page);
             };
+        }
+        if (page === 0) {
+            leftArrow.classList.add("disabled");
+        }
+        leftArrow.onclick = () => {
+            if (page > 0) {
+                page = page - 1;
+                leftArrow.classList.remove("disabled");
+                if (page === 0) {
+                    this.widgetWindow.updateTitle(_("Take a tour"));
+                } else {
+                    this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
+                }
+                this._showPage(page);
+            }
             if (page === 0) {
                 leftArrow.classList.add("disabled");
             }
-            leftArrow.onclick = () => {
-                if (page > 0) {
-                    page = page - 1;
-                    leftArrow.classList.remove("disabled");
-                    if (page === 0) {
-                        this.widgetWindow.updateTitle(_("Take a tour"));
-                    } else {
-                        this.widgetWindow.updateTitle(HELPCONTENT[page][0]);
-                    }
-                    this._showPage(page);
-                }
-                if (page === 0) {
-                    leftArrow.classList.add("disabled");
-                }
-            };
-        }
+        };
 
         helpBody.append(bodyFragment);
         const highlightedTarget = this._highlightTourTarget(title, HELPCONTENT[page][1]);
@@ -751,7 +753,7 @@ class HelpWidget {
                   _("%s: %s, highlighted").replace("%s", pageCount).replace("%s", title)
                 : // TRANS: Announced by screen readers on a Take a Tour slide without a highlighted control. Example: "1/37: Welcome to Music Blocks"
                   _("%s: %s").replace("%s", pageCount).replace("%s", title);
-            announceToScreenReader(label);
+            announceToScreenReader(label, { interrupt: true });
         }
 
         this.widgetWindow.takeFocus();
@@ -967,19 +969,31 @@ class HelpWidget {
      */
     _isElementVisible(el) {
         if (!el) return false;
-        if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) {
-            return false;
-        }
-        if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-            const computed = window.getComputedStyle(el);
+        let current = el;
+        while (current) {
+            if (current.id === "aux-toolbar") {
+                // Controls inside #aux-toolbar are revealed automatically by _highlightTourTarget.
+                break;
+            }
             if (
-                computed &&
-                (computed.display === "none" ||
-                    computed.visibility === "hidden" ||
-                    computed.visibility === "collapse")
+                current.style &&
+                (current.style.display === "none" || current.style.visibility === "hidden")
             ) {
                 return false;
             }
+            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                const computed = window.getComputedStyle(current);
+                if (
+                    computed &&
+                    (computed.display === "none" ||
+                        computed.visibility === "hidden" ||
+                        computed.visibility === "collapse")
+                ) {
+                    return false;
+                }
+            }
+            if (current === document.body) break;
+            current = current.parentElement;
         }
         return true;
     }

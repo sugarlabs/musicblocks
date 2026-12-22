@@ -2077,11 +2077,15 @@ describe("Take a tour element highlighting", () => {
         global.announceToScreenReader.mockClear();
 
         help._showPage(1); // Play (2/8)
-        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted", {
+            interrupt: true
+        });
 
         global.announceToScreenReader.mockClear();
         help._showPage(7); // About (8/8, no target)
-        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About", {
+            interrupt: true
+        });
     });
 
     test("renders a slide quick-jump selector that navigates and updates highlight", () => {
@@ -2098,15 +2102,56 @@ describe("Take a tour element highlighting", () => {
         expect(select.value).toBe("1");
         expect(play.classList.contains("help-tour-highlighted")).toBe(true);
 
-        // Jump straight to "Run slowly" (index 3)
+        // Jump straight to "Run slowly" (index 3) while keeping keyboard focus on the selector
+        select.focus();
         select.value = "3";
         select.dispatchEvent(new Event("change"));
 
+        const updatedSelect = document.getElementById("helpTourJump");
         expect(play.classList.contains("help-tour-highlighted")).toBe(false);
         expect(auxToolbar.style.display).toBe("block");
         expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
-        expect(document.getElementById("helpTourJump").value).toBe("3");
+        expect(updatedSelect.value).toBe("3");
+        expect(document.activeElement).toBe(updatedSelect);
         expect(mockWidgetWindow.updateTitle).toHaveBeenLastCalledWith("Run slowly");
+    });
+
+    test("rebinds Previous arrow when jumping to terminal Congratulations slide", () => {
+        setupTourDOM();
+        global.HELPCONTENT = [
+            ["Welcome to Music Blocks", "Welcome", "images/welcome.svg"],
+            ["Play", "Play project", "images/play.svg"],
+            ["About", "About MB", "images/about.svg"],
+            ["Congratulations.", "Done!", "images/congrats.svg"]
+        ];
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(0); // Welcome
+        const select = document.getElementById("helpTourJump");
+        select.value = "3"; // Jump to Congratulations.
+        select.dispatchEvent(new Event("change"));
+
+        document.getElementById("left-arrow").click();
+        expect(document.getElementById("helpTourJump").value).toBe("2");
+        expect(mockWidgetWindow.updateTitle).toHaveBeenLastCalledWith("About");
+    });
+
+    test("rejects a candidate inside a hidden ancestor container", () => {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "none";
+        const hiddenSave = document.createElement("a");
+        hiddenSave.id = "saveButton";
+        wrapper.appendChild(hiddenSave);
+        document.body.appendChild(wrapper);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(help._isElementVisible(hiddenSave)).toBe(false);
+        expect(help._pickVisibleElement(hiddenSave)).toBeNull();
     });
 });
 
