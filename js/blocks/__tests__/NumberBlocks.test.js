@@ -704,6 +704,17 @@ describe("setupNumberBlocks", () => {
             expect(result).toContain("♯");
         });
 
+        it.each(["plus", "namedarg"])("should evaluate a %s used as the scale degree", name => {
+            activity.blocks.blockList[200] = { connections: ["pitch_blk", "c1", "c2"] };
+            activity.blocks.blockList["pitch_blk"] = { name: "pitch", connections: [null, 200] };
+            activity.blocks.blockList["c1"] = { name, value: null };
+            activity.blocks.blockList["c2"] = { name: "accidentalname", value: "flat ♭" };
+            logo.parseArg = jest.fn(() => 3);
+
+            expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
+            expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c1", 200, [3]);
+        });
+
         it("updateParameter should return string value directly", () => {
             activity.blocks.blockList[200] = { value: "hello" };
             const plusBlock = createdBlocks["plus"];
