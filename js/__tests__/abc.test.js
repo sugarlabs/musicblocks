@@ -1828,4 +1828,11 @@ describe("processABCNotes - fractional tuplets", () => {
         const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
         expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
     });
+
+    it("writes a short note in an unwritable tuplet at its true length", () => {
+        const note = [["G4"], 1, 0, [11, 16], 128, -1, false, null];
+        const body = exportRaw([note]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/11");
+    });
 });

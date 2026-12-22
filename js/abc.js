@@ -229,22 +229,27 @@ class AbcExporter {
         this.turtle = turtle;
         this.keySignature = keySignature;
         this.voiceId = voiceId;
-        this.staging = plainUnwritableTuplets(
-            logo.notation.notationStaging[turtle] || [],
-            ABC_MAX_TUPLET
-        ).map(row => {
+        const staged = (logo.notation.notationStaging[turtle] || []).map(row => {
             const tuplet = Array.isArray(row) ? row[NOTATIONTUPLETVALUE] : null;
             if (!Array.isArray(tuplet)) return row;
             // durationToNoteValue caps the rounded-down value at 128, so a note
-            // shorter than a 128th would sound too long under its tuplet header.
-            // Write it as a plain note with its exact length instead.
-            if (tuplet[1] * getTupletTime(tuplet[0]) <= row[NOTATIONROUNDDOWN]) return row;
+            // shorter than a 128th would sound too long under its tuplet header,
+            // and plainUnwritableTuplets would cap an unwritable tuplet the same
+            // way. Write such notes as plain notes with their exact length.
+            const exactDuration = tuplet[0] * tuplet[1];
+            const unwritable =
+                !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
+            if (unwritable && exactDuration <= 128) return row;
+            if (!unwritable && tuplet[1] * getTupletTime(tuplet[0]) <= row[NOTATIONROUNDDOWN]) {
+                return row;
+            }
             const plainNote = row.slice();
-            plainNote[NOTATIONDURATION] = tuplet[0] * tuplet[1];
+            plainNote[NOTATIONDURATION] = exactDuration;
             plainNote[NOTATIONDOTCOUNT] = 0;
             plainNote[NOTATIONTUPLETVALUE] = null;
             return plainNote;
         });
+        this.staging = plainUnwritableTuplets(staged, ABC_MAX_TUPLET);
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
         const repeatStart = this.staging.lastIndexOf("begin repeat");
