@@ -4630,28 +4630,24 @@ describe("MusicXML accents", () => {
 
     // The notes in playing order, each with the clamps around it, outermost first.
     const clampedNotes = blocks => {
-        const byIndex = new Map(blocks.map(block => [block[0], block]));
-        return blocks
-            .filter(block => blockName(block) === "newnote")
-            .map(newnote => {
-                const clamps = [];
-                let block = newnote;
-                for (
-                    let above = byIndex.get(block[4][0]);
-                    above;
-                    above = byIndex.get(block[4][0])
-                ) {
-                    const name = blockName(above);
-                    // A clamp holds its flow at slot 2; its hidden block and next block are later.
-                    if (["articulation", "newstaccato"].includes(name) && above[4][2] === block[0])
-                        clamps.unshift(name);
-                    block = above;
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const walk = (id, clamps) => {
+            const notes = [];
+            for (let block = byId.get(id); block; block = byId.get(block[4].at(-1))) {
+                const name = blockName(block);
+                if (name === "newnote") {
+                    const pitch = blocks.find(
+                        other => blockName(other) === "pitch" && other[4][0] === block[4][2]
+                    );
+                    notes.push([pitch ? byId.get(pitch[4][1])[1][1].value : "R", ...clamps]);
+                } else if (["articulation", "newstaccato"].includes(name)) {
+                    notes.push(...walk(block[4][2], [...clamps, name]));
                 }
-                const pitch = blocks.find(
-                    other => blockName(other) === "pitch" && other[4][0] === newnote[4][2]
-                );
-                return [pitch ? byIndex.get(pitch[4][1])[1][1].value : "R", ...clamps];
-            });
+            }
+            return notes;
+        };
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        return walk(timbre[4][2], []);
     };
     const importMeasure = async measure => {
         const { blocks } = await parseAndCapture(scorePartwise(measure));
@@ -4739,13 +4735,11 @@ describe("MusicXML accents", () => {
         );
 
         // The staccato is only in the first ending, so the second pass has the accent alone.
-        expect(clampedNotes(blocks)).toEqual(
-            expect.arrayContaining([
-                ["C", "newstaccato", "articulation"],
-                ["C", "articulation"],
-                ["F"]
-            ])
-        );
+        expect(clampedNotes(blocks)).toEqual([
+            ["C", "newstaccato", "articulation"],
+            ["C", "articulation"],
+            ["F"]
+        ]);
         expect(noteValues(blocks)).toEqual([
             [1, 2],
             [1, 4],
