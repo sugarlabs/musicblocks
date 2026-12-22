@@ -6982,6 +6982,7 @@ class Blocks {
 
                     for (const blkData of blockObjs) {
                         name = blockName(blkData);
+                        // Custom notes store their temperament in customID, so follow any rename during merge.
                         if (name === "customNote" && Array.isArray(blkData[1])) {
                             const info = blkData[1][1];
                             if (renamedTemperaments.has(info?.customID)) {
