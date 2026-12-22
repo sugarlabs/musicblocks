@@ -422,4 +422,53 @@ describe("Activity Event Listener Management", () => {
         });
         expect(removeSpy).toHaveBeenCalledWith(myCanvas, "touchend", expect.any(Function));
     });
+
+    describe("_layOutWhenVisible", () => {
+        let hidden;
+        const setHidden = value => {
+            hidden = value;
+            document.dispatchEvent(new Event("visibilitychange"));
+        };
+        const pending = () => activity._listeners.filter(l => l.type === "visibilitychange");
+
+        beforeEach(() => {
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+            activity._onResize = jest.fn();
+        });
+
+        afterEach(() => delete document.hidden);
+
+        test("lays out at once in a visible tab", () => {
+            hidden = false;
+            activity._layOutWhenVisible();
+
+            expect(activity._onResize.mock.calls).toEqual([[true]]);
+            expect(pending()).toHaveLength(0);
+        });
+
+        test("waits in a hidden tab, then lays out exactly once", () => {
+            hidden = true;
+            activity._layOutWhenVisible();
+            setHidden(true);
+            expect(activity._onResize).not.toHaveBeenCalled();
+
+            setHidden(false);
+            setHidden(true);
+            setHidden(false);
+
+            expect(activity._onResize.mock.calls).toEqual([[true]]);
+            expect(pending()).toHaveLength(0);
+        });
+
+        test("cleanup removes the pending listener", () => {
+            hidden = true;
+            activity._layOutWhenVisible();
+            expect(pending()).toHaveLength(1);
+
+            activity.cleanupEventListeners();
+            setHidden(false);
+
+            expect(activity._onResize).not.toHaveBeenCalled();
+        });
+    });
 });

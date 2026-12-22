@@ -79,7 +79,8 @@ class PlanetInterface {
             window.scroll(0, 0);
             const buttonContainerBottom = docById("buttoncontainerBOTTOM");
             if (buttonContainerBottom) buttonContainerBottom.style.display = "block";
-            docById("buttoncontainerTOP").style.display = "block";
+            const buttonContainerTop = docById("buttoncontainerTOP");
+            if (buttonContainerTop) buttonContainerTop.style.display = "block";
 
             if (
                 this.activity &&
@@ -204,7 +205,13 @@ class PlanetInterface {
                 return;
             }
 
-            this.closePlanet();
+            // The current project has already changed: if the old blocks are not
+            // replaced now, the next save writes them over the opened project.
+            try {
+                this.closePlanet();
+            } catch (error) {
+                console.error("[PlanetInterface] could not close Planet:", error);
+            }
             if (!merge) {
                 this.activity.sendAllToTrash(false, true);
             }
