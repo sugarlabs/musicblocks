@@ -104,12 +104,7 @@ describe("munsell", () => {
             expect(getcolor(-10)).toEqual(getcolor(90));
             expect(getcolor(-100)).toEqual(getcolor(0));
             expect(getcolor(-1e12)).toEqual(getcolor(0));
-            const huge = getcolor(-1e20);
-            expect(Array.isArray(huge)).toBe(true);
-            expect(huge.length).toBe(3);
-            expect(Number.isFinite(huge[0])).toBe(true);
-            expect(Number.isFinite(huge[1])).toBe(true);
-            expect(huge[2]).toMatch(/^(#[0-9a-fA-F]{6}|rgba\(\d+, \d+, \d+, \d+\.?\d*\))$/);
+            expect(getcolor(-1e20)).toEqual(getcolor(0));
         });
     });
 

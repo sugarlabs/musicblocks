@@ -6806,17 +6806,11 @@ let getcolor = color => {
         color = 0;
     }
 
-    let h1 = Math.floor(color / 2.5);
-    let h2 = h1 + 1;
-    const p = h2 - color / 2.5;
-
-    // A modulo, not a loop that adds 40: huge negative values would never get out of the loop.
-    h1 = ((h1 % 40) + 40) % 40;
-
-    h2 = h1 + 1;
-    if (h2 === 40) {
-        h2 = 0;
-    }
+    // Wrap into [0, 100) before computing h1/h2/p so huge magnitudes keep exact weights.
+    const wrapped = ((color % 100) + 100) % 100;
+    const h1 = Math.floor(wrapped / 2.5) % 40;
+    const h2 = (h1 + 1) % 40;
+    const p = Math.floor(wrapped / 2.5) + 1 - wrapped / 2.5;
 
     const v = Math.floor(COLORS40[h1][0] * p + COLORS40[h2][0] * (1 - p));
     const c = Math.floor(COLORS40[h1][1] * p + COLORS40[h2][1] * (1 - p));
