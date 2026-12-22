@@ -1940,6 +1940,35 @@ describe("Logo doStopTurtles", () => {
         expect(mockActivity.stage.dispatchEvent).toHaveBeenCalledWith("_tie_1");
     });
 
+    test("tells an open Score widget about each block a turtle runs, unless exporting", () => {
+        jest.spyOn(logo._timerManager, "setTimeout").mockImplementation(() => 1);
+        turtle.queue = [];
+        turtle.parentFlowQueue = [];
+        turtle.running = true;
+        turtle.singer.suppressOutput = false;
+        turtle.singer.justCounting = [];
+        turtle.singer.inNoteBlock = [7];
+        logo.turtles.running = jest.fn().mockReturnValue(false);
+        logo.turtles.turtleList = [turtle];
+        logo.turtles.getTurtleCount = () => 1;
+        logo.turtles.getTurtle = () => turtle;
+        logo.turtles.ithTurtle = () => turtle;
+        logo._cleanupAfterCompletion = jest.fn();
+        logo.blockList = [makeFlowBlock("penup")];
+        logo.scoreWidget = { turtleAction: jest.fn() };
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).toHaveBeenCalledWith(0, "penup", [], true);
+        expect(logo.blockList[0].protoblock.flow).toHaveBeenCalled();
+
+        logo.scoreWidget.turtleAction.mockClear();
+        logo.runningAbc = true;
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
+        logo.runningAbc = false;
+        logo.scoreWidget = null;
+    });
+
     test("stops recorder and resets recording flag when _lastNoteTimeout fires on completion", () => {
         const scheduledTimeouts = [];
         jest.spyOn(logo._timerManager, "setTimeout").mockImplementation(cb => {

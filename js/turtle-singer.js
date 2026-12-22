@@ -3399,7 +3399,13 @@ class Singer {
                                         tur.singer.keySignature
                                     );
                                 }
-                                if (exporting || tur.singer.recordingNotation) {
+                                // An open Score widget follows the notes as they play.
+                                const scoreWidget = activity.logo.scoreWidget;
+                                const followScore =
+                                    !exporting &&
+                                    scoreWidget &&
+                                    typeof scoreWidget.notePlayed === "function";
+                                if (exporting || tur.singer.recordingNotation || followScore) {
                                     activity.logo.updateNotation(
                                         playedBySetDrum ? ["R"] : chordNotes,
                                         d,
@@ -3407,6 +3413,9 @@ class Singer {
                                         -1,
                                         playedDrums
                                     );
+                                    if (followScore) {
+                                        scoreWidget.notePlayed(turtle);
+                                    }
                                 }
                             }
                         }
