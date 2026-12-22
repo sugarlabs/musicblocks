@@ -3205,6 +3205,21 @@ class Logo {
                     // Clamp blocks will return the child flow.
                     res = logo.pluginReturnValue;
                 } else {
+                    // An open Score widget writes the turtle's moves on its turtle staff.
+                    const scoreWidget = logo.scoreWidget;
+                    if (
+                        scoreWidget &&
+                        typeof scoreWidget.turtleAction === "function" &&
+                        !logo._exportingNotation &&
+                        !logo.inMatrix
+                    ) {
+                        scoreWidget.turtleAction(
+                            turtle,
+                            currentBlock.name,
+                            args,
+                            Boolean(tur && tur.singer && tur.singer.inNoteBlock.length > 0)
+                        );
+                    }
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
                 }
 

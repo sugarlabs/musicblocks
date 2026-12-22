@@ -4701,6 +4701,27 @@ describe("record notation while playing", () => {
         // MIDI data is only collected for a MIDI export.
         expect(activityMock.logo.notationMIDI).not.toHaveBeenCalled();
     });
+
+    test("stages notes and tells an open Score widget while playing", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+            ["C4"],
+            expect.any(Number),
+            0,
+            -1,
+            []
+        );
+        expect(activityMock.logo.scoreWidget.notePlayed).toHaveBeenCalledWith(0);
+    });
+
+    test("does not tell an open Score widget about notes staged for an export", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        activityMock.logo.runningLilypond = true;
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalled();
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
+    });
 });
 
 describe("scalarDistance edge cases", () => {

@@ -367,6 +367,7 @@ describe("setupWidgetBlocks", () => {
                 "timbre",
                 "temperament",
                 "modewidget",
+                "score",
                 "chordbuilder",
                 "meterwidget",
                 "tempo",
