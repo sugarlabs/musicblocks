@@ -1857,6 +1857,11 @@ class ModeWidget {
         const workspaceClears = this.activity.workspaceClears;
         const loadDefineMode = () => {
             if (this.activity.workspaceClears !== workspaceClears) return;
+            // Another waiting callback may have started a load first.
+            if (this.blocks.isLoading()) {
+                waitForLoads();
+                return;
+            }
             this.blocks.loadNewBlocks(newStack);
         };
         const waitForLoads = () => {

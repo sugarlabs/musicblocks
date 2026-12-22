@@ -337,6 +337,7 @@ describe("ModeWidget", () => {
             },
             blocks: {
                 blockList: [],
+                isLoading: jest.fn(() => false),
                 runAfterLoad: jest.fn(callback => callback())
             },
             storage: {},
@@ -1848,6 +1849,27 @@ describe("ModeWidget", () => {
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
             expect(modeWidget.blocks.loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("definemode");
+        });
+
+        test("Save waits again if another callback starts a load first", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // An earlier callback started a load before this one ran.
+            modeWidget.blocks.isLoading = jest.fn(() => true);
+            waiting.shift()();
+            expect(waiting).toHaveLength(1);
+
+            // A lesson clears the workspace before that load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            modeWidget.blocks.isLoading = jest.fn(() => false);
+            waiting.shift()();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
         });
 
         test("closing the widget still cancels its own timers", () => {
