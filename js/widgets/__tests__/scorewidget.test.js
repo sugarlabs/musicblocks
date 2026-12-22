@@ -243,6 +243,15 @@ describe("ScoreWidget playback", () => {
         expect(widget._scheduleRender).not.toHaveBeenCalled();
     });
 
+    it("plays like the main Play button", () => {
+        const widget = makeWidget({}, 1);
+        widget.activity = { _doFastButton: jest.fn() };
+        widget.logo.runLogoCommands = jest.fn();
+        widget._play();
+        expect(widget.activity._doFastButton).toHaveBeenCalled();
+        expect(widget.logo.runLogoCommands).not.toHaveBeenCalled();
+    });
+
     it("names what the Follow button will do next", () => {
         const widget = makeWidget({}, 1);
         widget._follow = true;

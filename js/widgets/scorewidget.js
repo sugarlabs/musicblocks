@@ -539,8 +539,8 @@ class ScoreWidget {
     }
 
     _play() {
-        this.activity._doHardStopButton();
-        this.logo.runLogoCommands();
+        // The same as the main Play button, which waits for blocks still loading.
+        this.activity._doFastButton();
     }
 
     _toggleFollow() {
