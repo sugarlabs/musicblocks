@@ -2321,9 +2321,10 @@ function _processPart(
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
             const content = _noteContent(child, instrumentMap, interval);
-            const hasAccent =
-                content !== null &&
-                child.querySelector(":scope > notations > articulations > accent") !== null;
+            const isAccented = note =>
+                note.querySelector(":scope > notations > articulations > accent") !== null;
+            // An accent on any note of a chord is for the whole chord. A rest has none.
+            let hasAccent = content !== null && isAccented(child);
 
             // The <chord/> notes that follow sound with this one (a triad, or a
             // kick and hi-hat on the same beat), so they join its content
@@ -2345,6 +2346,7 @@ function _processPart(
                             : content.type === "drum" && nextUnpitched !== null
                               ? { name: _drumName(next, instrumentMap) }
                               : null;
+                    if (member !== null && isAccented(next)) hasAccent = true;
                     // Each sounding note on its own: the lead's content.chord
                     // already holds the members pushed so far, and comparing
                     // the whole chord against one note would keep a doubled C.

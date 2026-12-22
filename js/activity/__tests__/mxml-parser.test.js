@@ -4691,6 +4691,14 @@ describe("MusicXML accents", () => {
         expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["C", "E"]);
     });
 
+    it("accents a chord whose accent is on a later note", async () => {
+        const chordNote = `<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${marks("accent")}</note>`;
+        const blocks = await importMeasure(quarter("F") + chordNote + quarter("D"));
+
+        expect(clampedNotes(blocks)).toEqual([["F", "articulation"], ["D"]]);
+        expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["F", "A", "D"]);
+    });
+
     it("adds no block for an accent on a rest", async () => {
         const blocks = await importMeasure(
             `<note><rest/><duration>8</duration><type>quarter</type>${marks("accent")}</note>` +
