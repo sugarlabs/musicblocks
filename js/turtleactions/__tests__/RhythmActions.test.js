@@ -1370,6 +1370,20 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
     });
 
+    it("asks for a smaller Multiply note value when a Milliseconds note overflows", () => {
+        activity.errorMsg = jest.fn();
+
+        // Multiply note value 1e306 makes 500 ms longer than a number can hold.
+        targetTurtle.singer.beatFactor = 1e-306;
+        Singer.RhythmActions.playNote(500, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block.",
+            1
+        );
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
     it("rejects a note whose scaled value overflows at a huge beatFactor", () => {
         activity.errorMsg = jest.fn();
 

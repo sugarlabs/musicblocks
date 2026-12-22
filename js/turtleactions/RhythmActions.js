@@ -94,10 +94,15 @@ function setupRhythmActions(activity) {
                 !Number.isFinite(storedNoteValue) ||
                 !Number.isFinite(1 / storedNoteValue)
             ) {
+                // Multiply note value makes a Milliseconds note longer, so it only overflows long.
                 activity.errorMsg(
-                    _(
-                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-                    ),
+                    blkName === "osctime"
+                        ? _(
+                              "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+                          )
+                        : _(
+                              "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                          ),
                     blk
                 );
                 return false;
