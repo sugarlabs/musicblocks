@@ -176,12 +176,9 @@ describe("Code Map Visualizer Widget", () => {
             .invoke("attr", "transform")
             .then(beforeThemeTransform => {
                 const openThemeAndPick = themeId => {
-                    cy.get("body").then($body => {
-                        if ($body.find("#themedropdown").css("display") !== "block") {
-                            cy.get("#themeSelectIcon").click();
-                        }
-                    });
-                    cy.get(`#${themeId}`).click();
+                    cy.get("#themedropdown").should("not.be.visible");
+                    cy.get("#themeSelectIcon").click();
+                    cy.get(`#themedropdown #${themeId}`).should("be.visible").click();
                 };
 
                 cy.get("body").then($body => {
