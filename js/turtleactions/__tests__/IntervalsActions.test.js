@@ -980,7 +980,10 @@ describe("setupIntervalsActions", () => {
             ["E♯", "locrian", "E♯"],
             // No key signature has a double flat or sharp: F♭ major needs B𝄫, B♯ minor C𝄪.
             ["F♭", "major", "E"],
-            ["B♯", "minor", "C"]
+            ["B♯", "minor", "C"],
+            // Nor does any key signature hold a double sharp or flat tonic.
+            ["C𝄪", "major", "D"],
+            ["D𝄫", "major", "C"]
         ])("%s %s is %s", (key, mode, name) => {
             Singer.IntervalsActions.setKey(key, mode, 0);
             expect(turtle.singer.keySignature).toBe(`${name} ${mode}`);

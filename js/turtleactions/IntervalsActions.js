@@ -346,12 +346,12 @@ function setupIntervalsActions(activity) {
             // getNote turns solfege and pitch numbers into a letter and transposes it, but it
             // also respells a letter: C♭ as B, F♭ as E, E♯ as F and B♯ as C, so C♭ major
             // exported as B major. Keep the letter as written, except where no key signature
-            // holds it (F♭ major needs a double flat) and outside 12 steps, where the step
-            // names may have no C♭ to play the scale from.
+            // holds it (a double sharp or flat tonic, or F♭ major, which needs one in its
+            // scale) and outside 12 steps, where the step names may have no C♭ to play from.
             const written =
                 tur.singer.transposition === 0 &&
                 getCurrentEDO(activity.logo.synth.inTemperament) === 12 &&
-                /^[A-G](♯|♭|𝄪|𝄫)?$/.test(key) &&
+                /^[A-G][♯♭]?$/.test(key) &&
                 (key === respelled ||
                     !/𝄪|𝄫/.test(buildScale(key + " " + modename, 12)[0].join("")));
             const name = written ? key : respelled;
