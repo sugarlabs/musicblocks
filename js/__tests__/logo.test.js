@@ -1972,6 +1972,19 @@ describe("Logo doStopTurtles", () => {
         logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
         expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
         turtle.singer.justCounting = [];
+
+        // While the widget loads, the move is kept with how much was staged.
+        const staged = ["meter", 4, 4];
+        const realNotation = logo._notation;
+        logo._notation = { notationStaging: { 0: staged } };
+        logo.scoreWidget = "loading";
+        logo.scorePendingMoves = [];
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scorePendingMoves).toEqual([
+            { turtle: 0, name: "penup", args: [], inNote: true, staged, upTo: 3 }
+        ]);
+        logo.scorePendingMoves = [];
+        logo._notation = realNotation;
         logo.scoreWidget = null;
     });
 

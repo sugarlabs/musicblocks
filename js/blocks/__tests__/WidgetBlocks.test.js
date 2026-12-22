@@ -926,6 +926,39 @@ describe("setupWidgetBlocks", () => {
             }
         });
 
+        it("opens the Score widget for a run restarted while an earlier run loads it", () => {
+            global.ScoreWidget = jest.fn(() => ({ widgetWindow: { show: jest.fn() } }));
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            const realRun = logo.runGeneration;
+            const loads = [];
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, ok) => loads.push(ok));
+            try {
+                logo.runGeneration = 1;
+                score.flow([], logo, 0, "scoreBlk");
+                logo.scorePendingMoves.push({ turtle: 0 });
+                // Stopped and run again before the widget loaded.
+                logo.runGeneration = 2;
+                score.flow([], logo, 0, "scoreBlk");
+                expect(loads).toHaveLength(2);
+                expect(logo.scorePendingMoves).toEqual([]);
+
+                loads.forEach(ok => ok());
+                expect(global.ScoreWidget).toHaveBeenCalledTimes(1);
+                expect(logo.scoreWidget).not.toBe("loading");
+                expect(logo.scoreWidget).not.toBeNull();
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.runGeneration = realRun;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
         it("does not open the Score widget while notation is being saved", () => {
             global.ScoreWidget = jest.fn();
             const score = getBlock("score");

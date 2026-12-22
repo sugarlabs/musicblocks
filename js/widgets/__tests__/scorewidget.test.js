@@ -310,6 +310,24 @@ describe("ScoreWidget turtle actions", () => {
         expect(widget._scheduleRender).toHaveBeenCalled();
     });
 
+    it("adds the moves of this run kept while it was loading, at their notes", () => {
+        const old = [note("C4")];
+        const staging = { 0: ["meter", 4, 4, note("C4")], 1: [] };
+        const widget = makeWidget(staging);
+        widget.logo.scorePendingMoves = [
+            // Before the first note, though a note was staged since.
+            { turtle: 0, name: "forward", args: [100], inNote: true, staged: staging[0], upTo: 3 },
+            { turtle: 0, name: "right", args: [90], inNote: false, staged: staging[0], upTo: 4 },
+            // From an earlier run's staging.
+            { turtle: 1, name: "back", args: [50], inNote: true, staged: old, upTo: 0 }
+        ];
+
+        widget._addPendingMoves();
+        expect(summary(widget, 0)).toEqual(["0:forward 100", "1~right 90"]);
+        expect(summary(widget, 1)).toEqual([]);
+        expect(widget.logo.scorePendingMoves).toEqual([]);
+    });
+
     it("ignores blocks that are not on the turtle staff", () => {
         const widget = makeWidget({ 0: [] });
         widget.turtleAction(0, "setcolor", [50], true);
