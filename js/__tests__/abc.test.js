@@ -1703,6 +1703,26 @@ describe("processABCNotes - bar lines", () => {
         expect(body).toBe("(3:2:1G2 | (3:2C2D2E2 F4 G4 A4 | B4 ");
     });
 
+    it("counts a chord as one note when it ends a triplet group at a pickup's barline", () => {
+        const triplet = (pitch, chord = -1) => [[pitch], 1, 0, [3, 4], 8, chord, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            triplet("G4", 1),
+            triplet("B4", 1),
+            triplet("C4"),
+            triplet("D4", 2),
+            triplet("F4", 2),
+            triplet("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1[GB]2 | (3:2C2[DF]2E2 F4 G4 A4 | B4 ");
+    });
+
     it("bars a pickup that float error leaves a hair longer than its notes", () => {
         // Five triplet eighths add up to just under 5/12.
         const tripletEighth = [["G4"], 1, 0, [3, 4], 8, -1, false];
