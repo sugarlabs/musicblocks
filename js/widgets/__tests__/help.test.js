@@ -2108,6 +2108,46 @@ describe("Take a tour element highlighting", () => {
         expect(document.querySelector(".help-tour-highlighted")).toBeNull();
         expect(auxToolbar.style.display).toBe("none");
     });
+
+    test("skips stylesheet-hidden candidates and returns null when all are hidden", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        saveBeg.style.display = "";
+        saveAdv.style.display = "";
+
+        const computedSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(el => {
+            if (el === saveBeg) return { display: "none", visibility: "visible" };
+            if (el === saveAdv) return { display: "block", visibility: "hidden" };
+            return { display: "block", visibility: "visible" };
+        });
+
+        try {
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(2); // Save project -> both hidden by computed style
+            expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
+        } finally {
+            computedSpy.mockRestore();
+        }
+    });
+
+    test("announces slide count, title, and highlight state to screen readers", () => {
+        setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        global.announceToScreenReader.mockClear();
+
+        help._showPage(1); // Play (2/8)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted");
+
+        global.announceToScreenReader.mockClear();
+        help._showPage(7); // About (8/8, no target)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About");
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {
