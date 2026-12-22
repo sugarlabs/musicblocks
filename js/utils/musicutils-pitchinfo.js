@@ -52,7 +52,8 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsPitch =
         (typeof window !== "undefined" && window.MusicUtilsPitch) ||
         (typeof require !== "undefined" ? require("./musicutils-pitch") : {});
-    var { _parse_pitch_string, _calculate_pitch_number, frequencyToPitch } = MusicUtilsPitch;
+    var { _parse_pitch_string, _calculate_pitch_number, frequencyToPitch, ratioTableOctaveShift } =
+        MusicUtilsPitch;
     var MusicUtilsPitchScale =
         (typeof window !== "undefined" && window.MusicUtilsPitchScale) ||
         (typeof require !== "undefined" ? require("./musicutils-pitchscale") : {});
@@ -250,6 +251,10 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
         const labels = t.noteLabels.map(written);
         let index = labels.indexOf(playedPitch);
         let tableOctave = Number(octave);
+        if (index !== -1 && Array.isArray(t.ratios)) {
+            // numberToPitch writes a C♭ at the top of a row in the octave above the row.
+            tableOctave -= ratioTableOctaveShift(labels[index], t.ratios[index]);
+        }
         if (index === -1 && labels.length === 12) {
             // Tables with only sharps play B♭ as A♯, and C♭ as the B of the octave below.
             const pitchClass = _notePitchClass(playedPitch);
@@ -387,9 +392,9 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                     return INVALIDPITCH;
                 }
                 if (table) {
+                    // Like numberToPitch, the octave changes at C, not at the starting pitch.
                     return (
-                        (table.octave - table.startOctave) * table.steps +
-                        ((((table.index - table.start) % table.steps) + table.steps) % table.steps)
+                        (table.octave - table.startOctave) * table.steps + table.index - table.start
                     );
                 }
                 return (
