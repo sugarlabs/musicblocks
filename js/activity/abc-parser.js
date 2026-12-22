@@ -59,9 +59,25 @@ const _ABC_MODE_MAP = {
 };
 
 /**
+ * ABC's two Highland bagpipe keys. Both sound F♯ and C♯, the notes of A mixolydian. K:Hp
+ * shows them in the key signature. K:HP doesn't, and abcjs lists no accidentals for it.
+ */
+const _ABC_BAGPIPE_KEYS = ["HP", "Hp"];
+const _ABC_BAGPIPE_ACCIDENTALS = [
+    { acc: "sharp", note: "f" },
+    { acc: "sharp", note: "c" }
+];
+
+/**
  * abcjs bar types for |:, :| and ::.
  */
 const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat"];
+
+/**
+ * Whether an abcjs element is a "y", which only adds space between notes on the page.
+ * abcjs gives it a duration like a rest, but it takes no time.
+ */
+const _isSpacer = element => element.rest?.type === "spacer";
 
 /**
  * Strips ABC inline accidental prefixes (^, ^^, _, __, =) and octave
@@ -90,8 +106,12 @@ function _adjustPitch(note, keySignature, inlineAccidental) {
         return bare + _ABC_ACCIDENTAL_SUFFIX[inlineAccidental];
     }
 
-    // Fall back to the key signature.
-    const ksa = keySignature.accidentals.find(acc => {
+    // Fall back to the key signature. Accidentals written in a bagpipe key's header, such as
+    // K:HP =c, come first, so they win over the key's own.
+    const keyAccidentals = _ABC_BAGPIPE_KEYS.includes(keySignature.root)
+        ? [...keySignature.accidentals, ..._ABC_BAGPIPE_ACCIDENTALS]
+        : keySignature.accidentals;
+    const ksa = keyAccidentals.find(acc => {
         const noteToCompare = _stripAbcAccidentalPrefix(acc.note);
         return noteToCompare.toLowerCase() === bare.toLowerCase();
     });
@@ -110,9 +130,35 @@ function _abcToStandardValue(pitchValue) {
     return octave;
 }
 
+// The abc prefix keeps this apart from mxml-parser's DOM-based _lyricTexts:
+// both files load as browser scripts, so their top-level helpers share a scope.
+//
+// A note's w: syllables. ABCJS gives element.lyric one entry per verse, each
+// { syllable, divider }. A "-" divider means the word continues on the next
+// note, which Music Blocks' lyric convention writes as a trailing hyphen, the
+// same shape the MusicXML importer uses. An empty syllable is a melisma or a
+// skipped verse slot and adds no line rather than a blank print.
+function _abcLyricTexts(element) {
+    if (!Array.isArray(element?.lyric)) {
+        return [];
+    }
+
+    const texts = [];
+    for (const verse of element.lyric) {
+        const syllable = typeof verse?.syllable === "string" ? verse.syllable : "";
+        if (syllable === "") {
+            continue;
+        }
+        texts.push(verse.divider === "-" && !syllable.endsWith("-") ? syllable + "-" : syllable);
+    }
+    return texts;
+}
+
 // Creates the newnote block for one ABC note, rest or chord: a pitch block
 // (pitch, notename, octave) for each note of the chord, chained inside the
-// newnote's clamp, or a rest2 when there are none.
+// newnote's clamp, or a rest2 when there are none. Lyrics are print blocks
+// nested between the note's vspace and its content, one per verse, which is
+// how Music Blocks writes and reads a lyric (see issue #948).
 function _createPitchBlocks(
     chord,
     blockId,
@@ -120,10 +166,13 @@ function _createPitchBlocks(
     keySignature,
     actionBlock,
     inlineAccidentals,
-    octaveShift = 0
+    octaveShift = 0,
+    lyrics = []
 ) {
     const duration = toFraction(pitchDuration);
-    const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
+    const contentStartId = blockId + 5 + lyrics.length * 2;
+    const contentPrevId = lyrics.length === 0 ? blockId + 4 : contentStartId - 2;
+    const hiddenBlockId = contentStartId + (chord.length ? 3 * chord.length : 1);
     const hasQuarterTone = inlineAccidentals.some(
         accidental => _ABC_QUARTER_TONE_CENTS[accidental] !== undefined
     );
@@ -139,11 +188,21 @@ function _createPitchBlocks(
         [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
         [blockId + 2, ["number", { value: duration[0] }], 0, 0, [blockId + 1]],
         [blockId + 3, ["number", { value: duration[1] }], 0, 0, [blockId + 1]],
-        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+        [blockId + 4, "vspace", 0, 0, [blockId, lyrics.length === 0 ? contentStartId : blockId + 5]]
     ];
 
+    lyrics.forEach((text, index) => {
+        const printId = blockId + 5 + index * 2;
+        const previous = index === 0 ? blockId + 4 : printId - 2;
+        const next = index === lyrics.length - 1 ? contentStartId : printId + 2;
+        noteBlocks.push(
+            [printId, "print", 0, 0, [previous, printId + 1, next]],
+            [printId + 1, ["text", { value: text }], 0, 0, [printId]]
+        );
+    });
+
     chord.forEach((pitch, i) => {
-        const id = blockId + 5 + 3 * i;
+        const id = contentStartId + 3 * i;
         const adjustedNote = _adjustPitch(
             pitch.name,
             keySignature,
@@ -157,7 +216,7 @@ function _createPitchBlocks(
                 0,
                 0,
                 [
-                    i === 0 ? blockId + 4 : id - 3,
+                    i === 0 ? contentPrevId : id - 3,
                     id + 1,
                     id + 2,
                     i === chord.length - 1 ? null : id + 3
@@ -185,7 +244,7 @@ function _createPitchBlocks(
         );
     });
     if (chord.length === 0) {
-        noteBlocks.push([blockId + 5, "rest2", 0, 0, [blockId + 4, null]]);
+        noteBlocks.push([contentStartId, "rest2", 0, 0, [contentPrevId, null]]);
     }
 
     noteBlocks.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
@@ -256,6 +315,25 @@ function _organizeStaffs(lines) {
     return organizedStaffs;
 }
 
+// Moves a voice's position past one element, by the time the importer plays it for. A
+// spacer (y) takes no time, and a tuplet ends after its note count, as abcjs can leave
+// out endTriplet when the group crosses a staff line.
+function _advancePosition(state, element) {
+    if (element.el_type !== "note") return;
+    if (element.startTriplet !== null && element.startTriplet !== undefined) {
+        state.tuplet = {
+            multiplier: element.tripletMultiplier ?? 1,
+            remaining: element.tripletR ?? element.startTriplet
+        };
+    }
+    if (_isSpacer(element)) return;
+    state.position += element.duration * (state.tuplet?.multiplier ?? 1);
+    if (state.tuplet) {
+        state.tuplet.remaining--;
+        if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
+    }
+}
+
 // Collect tempo changes by musical position, then apply them to every voice.
 function _shareTempoChanges(organizedStaffs) {
     const timelines = new Map();
@@ -268,21 +346,6 @@ function _shareTempoChanges(organizedStaffs) {
             });
         });
     };
-    const advance = (state, element) => {
-        if (element.el_type !== "note") return;
-        const spacer = element.rest?.type === "spacer";
-        if (element.startTriplet !== null && element.startTriplet !== undefined) {
-            state.tuplet = {
-                multiplier: element.tripletMultiplier ?? 1,
-                remaining: element.tripletR ?? element.startTriplet
-            };
-        }
-        state.position += element.duration * (spacer ? 1 : (state.tuplet?.multiplier ?? 1));
-        if (state.tuplet && !spacer) {
-            state.tuplet.remaining--;
-            if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
-        }
-    };
     visit((key, voice) => {
         lastVoiceLines.set(key, voice);
         const state = timelines.get(key) ?? { position: 0, tuplet: null };
@@ -294,7 +357,7 @@ function _shareTempoChanges(organizedStaffs) {
                 }
                 events.get(position).byVoice.set(key, element);
             }
-            advance(state, element);
+            _advancePosition(state, element);
         });
         timelines.set(key, state);
     });
@@ -317,12 +380,11 @@ function _shareTempoChanges(organizedStaffs) {
                     output.push(tempoForVoice(ordered[state.next++]));
                 }
                 const change = ordered[state.next];
-                const multiplier =
-                    element.rest?.type === "spacer"
-                        ? 1
-                        : element.startTriplet !== null && element.startTriplet !== undefined
-                          ? (element.tripletMultiplier ?? 1)
-                          : (state.tuplet?.multiplier ?? 1);
+                const multiplier = _isSpacer(element)
+                    ? 0
+                    : element.startTriplet !== null && element.startTriplet !== undefined
+                      ? (element.tripletMultiplier ?? 1)
+                      : (state.tuplet?.multiplier ?? 1);
                 const totalDuration = element.duration * multiplier;
                 if (change && change.position < state.position + totalDuration - 1e-9) {
                     const changes = [];
@@ -343,12 +405,12 @@ function _shareTempoChanges(organizedStaffs) {
                             changes
                         }
                     });
-                    advance(state, element);
+                    _advancePosition(state, element);
                     return;
                 }
             }
             output.push(element);
-            advance(state, element);
+            _advancePosition(state, element);
         });
         while (
             voice === lastVoiceLines.get(key) &&
@@ -368,7 +430,7 @@ function _shareTempoChanges(organizedStaffs) {
  *
  * @param {number} blockId - Current block ID counter.
  * @param {object} staff - The staff object from the parsed tune.
- * @param {string} title - The tune title (lowercased).
+ * @param {string} title - The tune title as written.
  * @param {string} instruction - The instrument name (lowercased).
  * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @returns {{ startBlock: Array, newBlockId: number }}
@@ -389,6 +451,41 @@ function _meterOf(staff) {
     return { num: Number(value?.num) || 4, den: Number(value?.den) || 4 };
 }
 
+/**
+ * The pickup a voice starts with: a first bar shorter than the meter's, with more music
+ * after it. abcjs has tune.getPickupLength(), but it reads the bar length its own way, so
+ * this measures against the same meter the voice's meter block is built from, and counts
+ * time the way the voice is played.
+ * @param {Array} voice - the voice's elements across all its lines, each line's meter
+ *   change included as a meter element
+ * @param {{num: number, den: number}} meter - the voice's meter
+ * @returns {?Array<number>} the pickup as [numerator, denominator], or null if the first
+ *   bar is full, there is no bar line to end it, or nothing follows it
+ */
+function _pickupOf(voice, meter) {
+    let barLength = meter.num / meter.den;
+    const state = { position: 0, tuplet: null };
+    // A note or rest, as opposed to a spacer (y), which only adds space on the page.
+    const written = element => element.el_type === "note" && !_isSpacer(element);
+    for (const [index, element] of voice.entries()) {
+        // A meter set before the first note is the meter of the first bar.
+        if (element.el_type === "meter" && state.position <= 1e-8) {
+            const opening = _meterOf({ meter: element });
+            barLength = opening.num / opening.den;
+        }
+        if (element.el_type === "bar") {
+            // A bar line before any note, such as an opening |:, doesn't end the first bar.
+            if (state.position <= 1e-8) continue;
+            // A tune that is one short bar has no full bar for a pickup to lead into.
+            const followed = voice.slice(index + 1).some(written);
+            const short = barLength - state.position > 1e-8;
+            return short && followed ? toFraction(state.position) : null;
+        }
+        _advancePosition(state, element);
+    }
+    return null;
+}
+
 function _tempoOf(tempo) {
     if (!Number.isFinite(tempo?.bpm) || tempo.bpm <= 0 || tempo.suppressBpm) return null;
     // An ABC tempo may define its beat as a sum, such as Q:1/4 1/8=60.
@@ -402,6 +499,9 @@ function _keyNamesOf(key) {
     // K:none has no key signature, which reads the same as C major.
     if (key.root === "none") {
         return { root: "C", mode: "major" };
+    }
+    if (_ABC_BAGPIPE_KEYS.includes(key.root)) {
+        return { root: "A", mode: "mixolydian" };
     }
     return {
         root: key.root + (_ABC_KEY_ACC_SUFFIX[key.acc] || ""),
@@ -460,12 +560,15 @@ function _createAbcTempoBlocks(element, blockId, actionBlock) {
     return 6;
 }
 
-function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo) {
+function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo, pickup) {
     const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
     const meter = _meterOf(staff);
-    const tempoId = blockId + 14;
+    // After the key come the optional pickup, then the optional tempo, then the timbre.
+    const pickupId = blockId + 14;
+    const tempoId = pickupId + (pickup ? 5 : 0);
     const timbreId = tempoId + (tempo ? 6 : 0);
-    const beforeTimbreId = tempo ? tempoId + 5 : blockId + 11;
+    const beforeTempoId = pickup ? pickupId + 4 : blockId + 11;
+    const beforeTimbreId = tempo ? tempoId + 5 : beforeTempoId;
 
     const startBlock = [
         [blockId, ["start", { collapsed: false }], 100, 100, [null, blockId + 1, null]],
@@ -488,11 +591,23 @@ function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo
         [timbreId + 2, "hidden", 0, 0, [timbreId, null]]
     ];
 
-    if (tempo) {
+    if (pickup) {
         startBlock.splice(
             14,
             0,
-            [tempoId, "setbpm3", 0, 0, [blockId + 11, tempoId + 1, tempoId + 2, tempoId + 5]],
+            [pickupId, "pickup", 0, 0, [blockId + 11, pickupId + 1, pickupId + 4]],
+            [pickupId + 1, "divide", 0, 0, [pickupId, pickupId + 2, pickupId + 3]],
+            [pickupId + 2, ["number", { value: pickup[0] }], 0, 0, [pickupId + 1]],
+            [pickupId + 3, ["number", { value: pickup[1] }], 0, 0, [pickupId + 1]],
+            [pickupId + 4, "vspace", 0, 0, [pickupId, tempoId]]
+        );
+    }
+
+    if (tempo) {
+        startBlock.splice(
+            pickup ? 19 : 14,
+            0,
+            [tempoId, "setbpm3", 0, 0, [beforeTempoId, tempoId + 1, tempoId + 2, tempoId + 5]],
             [tempoId + 1, ["number", { value: tempo.bpm }], 0, 0, [tempoId]],
             [tempoId + 2, "divide", 0, 0, [tempoId, tempoId + 3, tempoId + 4]],
             [tempoId + 3, ["number", { value: tempo.duration[0] }], 0, 0, [tempoId + 2]],
@@ -597,8 +712,9 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
 function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
     const tuplets = staffRecord.tuplets;
     // abcjs keeps octave-transposing clefs separate from the written pitches.
-    const clefShift = clef =>
-        clef?.type?.endsWith("-8") ? -1 : clef?.type?.endsWith("+8") ? 1 : 0;
+    // A -16/+16 suffix transposes by two octaves.
+    const octaveShifts = { "-8": -1, "+8": 1, "-16": -2, "+16": 2 };
+    const clefShift = clef => octaveShifts[clef?.type?.match(/[+-](?:8|16)$/)?.[0]] ?? 0;
     let octaveShift = clefShift(staff.clef);
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run
@@ -620,7 +736,6 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
 
     voice.forEach(element => {
         if (element.el_type === "note") {
-            const isSpacerRest = element.rest?.type === "spacer";
             if (element?.startTriplet !== null && element?.startTriplet !== undefined) {
                 // abcjs supplies the ratio, including explicit p:q:r tuplets.
                 // Apply it to each written duration, independently of the meter.
@@ -629,6 +744,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     remaining: element.tripletR ?? element.startTriplet
                 };
             }
+
+            if (_isSpacer(element)) return;
 
             // Every note of a chord ([CEG]) is played, each with its own
             // carried accidental; reading pitches[0] alone kept just the first.
@@ -646,12 +763,12 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     return _createPitchBlocks(
                         chord,
                         noteId,
-                        element.duration *
-                            (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                        element.duration * (tuplets[voiceIdx]?.multiplier ?? 1),
                         staffRecord.keySignature,
                         actionBlock,
                         accidentals,
-                        octaveShift
+                        octaveShift,
+                        _abcLyricTexts(element)
                     );
                 }
                 let nextId = noteId;
@@ -671,7 +788,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         staffRecord.keySignature,
                         actionBlock,
                         accidentals,
-                        octaveShift
+                        octaveShift,
+                        elapsed === 0 ? _abcLyricTexts(element) : undefined
                     );
                     if (tie && elapsed > 0) {
                         actionBlock[noteStart][1][1].abcTempoContinuation = true;
@@ -704,7 +822,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 blockId += addNote(blockId);
             }
 
-            if (tuplets[voiceIdx] && !isSpacerRest) {
+            if (tuplets[voiceIdx]) {
                 // abcjs can omit endTriplet when the group crosses a staff line.
                 tuplets[voiceIdx].remaining--;
                 if (element.endTriplet || tuplets[voiceIdx].remaining === 0) {
@@ -854,7 +972,7 @@ const setupActivityAbcParser = activityInstance => {
         const voiceBlocks = [];
         let blockId = 0;
         let voiceNumber = 0;
-        const title = (tune.metaText?.title ?? "title").toString().toLowerCase();
+        const title = (tune.metaText?.title ?? "title").toString();
         const instruction = (tune.metaText?.instruction ?? "guitar").toString().toLowerCase();
         const tempo = _tempoOf(tune.metaText?.tempo);
 
@@ -862,19 +980,28 @@ const setupActivityAbcParser = activityInstance => {
         _shareTempoChanges(organizedStaffs);
         Object.keys(organizedStaffs).forEach(staffIdx => {
             const staffVoices = new Map();
-            organizedStaffs[staffIdx].arrangedBlocks?.forEach(staff => {
+            const lines = organizedStaffs[staffIdx].arrangedBlocks;
+            // A voice's first bar can run on to its next line, so read it across them all,
+            // with the meter a line starts with, if it changes there.
+            const voiceAcrossLines = voiceIdx =>
+                lines.flatMap(line => [
+                    ...(line.meter ? [{ el_type: "meter", ...line.meter }] : []),
+                    ...(line.voices[voiceIdx] ?? [])
+                ]);
+            lines.forEach(staff => {
                 staff.voices.forEach((voice, voiceIdx) => {
                     if (!staffVoices.has(voiceIdx)) {
                         voiceNumber += 1;
+                        const staffMeter = _meterOf(staff);
                         const { startBlock, newBlockId } = _buildStartBlock(
                             blockId,
                             staff,
                             title,
                             instruction,
                             voiceNumber,
-                            tempo
+                            tempo,
+                            _pickupOf(voiceAcrossLines(voiceIdx), staffMeter)
                         );
-                        const staffMeter = _meterOf(staff);
                         staffVoices.set(voiceIdx, {
                             voiceNumber,
                             meterNum: staffMeter.num,

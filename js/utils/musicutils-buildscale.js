@@ -171,13 +171,21 @@ var _respellInEdo = (keySignature, edoNames, idx) => {
     const stacked = name =>
         name.replaceAll(DOUBLESHARP, SHARP + SHARP).replaceAll(DOUBLEFLAT, FLAT + FLAT);
     const spelled = buildScale(keySignature, 12)[0].map(stacked);
+    // The 21-note table has no C♭ or F♭ and names that slot B♯ or E♯, as buildScale does
+    // for a C♭ tonic. Without this, every key with a C♭ or F♭ in it fell back to the
+    // stretched pattern: G♭ major played G♭ A B C under 1/4-comma meantone. Other tables
+    // without them place B♯ and E♯ elsewhere, so they are left alone.
+    const slotOf = name =>
+        edoNames.length !== 21 || edoNames.includes(name)
+            ? name
+            : ({ ["C" + FLAT]: "B" + SHARP, ["F" + FLAT]: "E" + SHARP }[name] ?? name);
     const scale = [edoNames[idx]];
     const steps = [];
     let pos = idx;
     for (let i = 1; i < spelled.length; i++) {
         let next = -1;
         for (let j = 1; j <= edoNames.length; j++) {
-            if (edoNames[(pos + j) % edoNames.length] === spelled[i]) {
+            if (edoNames[(pos + j) % edoNames.length] === slotOf(spelled[i])) {
                 next = j;
                 break;
             }
@@ -292,10 +300,6 @@ var buildScale = (keySignature, edo) => {
 
     let obj = keySignatureToMode(keySignature);
     let myKeySignature = obj[0];
-    if (currentEDO === 12 && myKeySignature === "C" + FLAT) {
-        obj = keySignatureToMode("B " + obj[1]);
-        myKeySignature = obj[0];
-    }
 
     // For non-12 EDO: convert 12-EDO semitone intervals to EDO step counts
     // using cumulative positions to preserve the total interval sum.
@@ -413,6 +417,14 @@ var buildScale = (keySignature, edo) => {
         scale.push(thisScale[ii % thisScale.length]);
     }
 
+    // The octave was looked up in thisScale, which need not hold the tonic: G♭ phrygian is
+    // spelled from NOTESSHARP (modeMapper maps it to D major) and ended on F♯; E♯ ended on F.
+    // Name it before the letter checks below, so they see the tonic's letter: E♯ chinese
+    // would otherwise end E E♯ instead of D𝄪 E♯.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
+
     // Make sure there are no repeated letter names for seven step scales
     if (scale.length < 9) {
         for (let i = 0; i < scale.length - 1; i++) {
@@ -466,6 +478,19 @@ var buildScale = (keySignature, edo) => {
             }
         }
 
+        // A five-note mode has no major/minor row in the preference tables, so its
+        // accidentals came from the tonic alone: D chinese was D G♭ A♭ A D♭.
+        const fiveNoteDegrees = {
+            "major pentatonic": [0, 1, 2, 4, 5],
+            "minor pentatonic": [0, 2, 3, 4, 6],
+            "minyo": [0, 2, 3, 4, 6],
+            "chinese": [0, 2, 3, 4, 6],
+            "egyptian": [0, 1, 3, 4, 6],
+            "hirajoshi": [0, 1, 3, 4, 6],
+            "in": [0, 1, 3, 4, 5],
+            "alt pentatonic": [0, 1, 3, 4, 5]
+        };
+
         // A scale that needs both sharps and flats (harmonic or melodic minor,
         // for example) can still repeat a letter here: A harmonic minor came
         // out as A B C D E F A♭. Spell such a scale with one letter per degree.
@@ -485,6 +510,8 @@ var buildScale = (keySignature, edo) => {
         } else if (obj[1] === "prometheus" && halfSteps.length === 6) {
             // C D E F♯ A B♭: no fifth, so the sixth note takes the A.
             letterDegrees = [0, 1, 2, 3, 5, 6];
+        } else if (halfSteps.length === 5 && Array.isArray(fiveNoteDegrees[obj[1]])) {
+            letterDegrees = fiveNoteDegrees[obj[1]];
         }
         if (letterDegrees !== null) {
             const letters = "CDEFGAB";
@@ -517,11 +544,21 @@ var buildScale = (keySignature, edo) => {
             }
 
             if (spellable) {
-                letterScale.push(myKeySignature);
+                // The last step is the tonic only when the steps close the octave.
+                letterScale.push(
+                    (ii - idx) % thisScale.length === 0 ? myKeySignature : scale[scale.length - 1]
+                );
                 return [letterScale, halfSteps];
             }
         }
     }
+
+    // The repair passes above can rename the octave again: a one-step custom mode
+    // (MUSICALMODES.custom = [12]) came back as C♯ D♭. Name it once more, after them.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
+
     return [scale, halfSteps];
 };
 

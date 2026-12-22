@@ -38,6 +38,7 @@
 
     <script type="text/javascript" src="js/LocalCard.js"></script>
     <script type="text/javascript" src="js/Publisher.js"></script>
+    <script type="text/javascript" src="js/ZipHelper.js"></script>
     <script type="text/javascript" src="js/LocalPlanet.js"></script>
 
     <script type="text/javascript" src="../js/utils/utils-logic.js"></script>
@@ -105,6 +106,39 @@
         <div class="section no-pad-bot">
             <div class="container">
                 <div class="projects-title-row">
+                    <div class="local-backup-actions">
+                        <button
+                            id="local-export-backup"
+                            type="button"
+                            class="btn-flat waves-effect local-backup-btn tooltipped"
+                            data-position="bottom"
+                            data-delay="50"
+                            data-tooltip=""
+                            aria-label="Export backup"
+                        >
+                            <i class="material-icons left" aria-hidden="true">file_download</i>
+                            <span id="local-export-backup-label"></span>
+                        </button>
+                        <button
+                            id="local-import-backup"
+                            type="button"
+                            class="btn-flat waves-effect local-backup-btn tooltipped"
+                            data-position="bottom"
+                            data-delay="50"
+                            data-tooltip=""
+                            aria-label="Import backup"
+                        >
+                            <i class="material-icons left" aria-hidden="true">file_upload</i>
+                            <span id="local-import-backup-label"></span>
+                        </button>
+                        <input
+                            id="local-import-backup-input"
+                            type="file"
+                            accept=".zip,.json,application/zip,application/json"
+                            hidden
+                        />
+                    </div>
+
                     <h3 class="header light-green-text" id="localtitle"></h3>
 
                     <div class="project-search-preview">
@@ -241,6 +275,7 @@
                         <div class="input-field col s4 m3 offset-m9 offset-s8">
                             <select id="sort-select">
                                 <option value="RECENT" id="option-recent" selected></option>
+                                <option value="CREATED" id="option-created"></option>
                                 <option value="LIKED" id="option-liked"></option>
                                 <option value="DOWNLOADED" id="option-downloaded"></option>
                                 <option value="ALPHABETICAL" id="option-alphabetical"></option>

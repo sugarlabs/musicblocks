@@ -27,6 +27,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        GitDropdownUI.gitStorage._reset();
         iframeMessages = [];
 
         global.window.MBDialog = {
@@ -565,6 +566,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash")).toBeTruthy();
             expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
             expect(saved).toBe(true);
+            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
+                { type: "MB_GIT_UPDATED", repoName: "my-repo" },
+                window.location.origin
+            );
         });
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
@@ -573,6 +578,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot 1");
 
             expect(global.fetch).not.toHaveBeenCalled();
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: "MB_OFFLINE_COMMIT",
@@ -625,6 +634,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Denied moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "You don't have permission to save this project.",
                 "error"
@@ -643,6 +656,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Broken moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "Could not save this moment — the server returned an error.",
                 "error"
@@ -719,7 +736,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
 
         test("_restoreCommit loads project blocks into workspace", async () => {
-            const projectData = { blocks: [["start", [0, 0], null]] };
+            const projectData = [[0, "start", 0, 0, [null, null]]];
 
             await gitDropdown._restoreCommit({
                 sha: "target-sha-123",
@@ -730,9 +747,492 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-123");
         });
+
+        test("_restoreCommit loads project blocks from a JSON string", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+
+            await gitDropdown._restoreCommit({
+                sha: "target-sha-json",
+                message: "Moment JSON",
+                projectData: JSON.stringify(projectData)
+            });
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-json");
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is malformed JSON", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-1",
+                message: "Corrupt",
+                projectData: "{bad json"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is not an object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-2",
+                message: "Invalid",
+                projectData: "123"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData parses to null", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-3",
+                message: "Null",
+                projectData: "null"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is a plain object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-4",
+                message: "Plain object",
+                projectData: "{}"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ["empty plain object", {}],
+            ["plain object with blocks property", { blocks: [] }],
+            ["serialized plain object", "{}"],
+            ["array containing null", [null]],
+            ["serialized array containing null", "[null]"],
+            ["array containing primitive", [123]],
+            ["array containing empty block tuple", [[]]],
+            ["incomplete block record missing connections", [[0, "start"]]],
+            ["serialized incomplete block record", '[[0, "start"]]'],
+            [
+                "incomplete block record before valid block",
+                [
+                    [0, "start"],
+                    [1, "note", 0, 0, [null, null]]
+                ]
+            ],
+            ["block entry with non-array connections field", [[0, "start", 0, 0, "bad"]]],
+            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]],
+            [
+                "valid block followed by malformed trailing block record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "note", 0, 0, "bad"]
+                ]
+            ],
+            [
+                "valid block followed by array-like trailing connection object",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]
+                ]
+            ],
+            [
+                "valid block followed by malformed numeric record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, 99, "bad"]
+                ]
+            ],
+            ["out-of-range positive dock target", [[0, "start", 0, 0, [null, 99]]]],
+            ["out-of-range negative dock target", [[0, "start", 0, 0, [null, -1]]]],
+            ["non-integer dock target", [[0, "start", 0, 0, [null, 1.5]]]],
+            [
+                "incomplete legacy note with fewer than 3 connections",
+                [[0, "note", 0, 0, [null, null]]]
+            ],
+            [
+                "incomplete legacy vibrato with fewer than 2 connections",
+                [[0, "vibrato", 0, 0, [null]]]
+            ]
+        ])(
+            "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
+            async (_label, badPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "bad-struct-sha",
+                    message: "Structurally Invalid Moment",
+                    projectData: badPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit preserves valid blocks followed by trailing legacy metadata", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "_saved_font_scale", 0, 0, 1]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-meta-sha",
+                message: "Legacy Moment",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
+        });
+
+        test("_restoreCommit preserves valid blocks followed by deprecated playbackQueue entries", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, 2, [0, "penup"]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-pq-sha",
+                message: "Legacy Playback Queue",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-pq-sha");
+        });
+
+        test.each([
+            ["self-referencing block on child dock", [[0, "start", 0, 0, [null, 0]]]],
+            ["self-referencing block on parent dock", [[0, "start", 0, 0, [0, null]]]],
+            ["serialized self-referencing block", JSON.stringify([[0, "start", 0, 0, [null, 0]]])],
+            [
+                "self-referencing block followed by trailing legacy metadata",
+                [
+                    [0, "start", 0, 0, [null, 0]],
+                    [1, "_saved_font_scale", 0, 0, 1]
+                ]
+            ],
+            [
+                "two-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "note", 0, 0, [0, 0]]
+                ]
+            ],
+            [
+                "two-block parent-dock circular connection",
+                [
+                    [0, "start", 0, 0, [1, null]],
+                    [1, "forward", 0, 0, [0, null]]
+                ]
+            ],
+            [
+                "three-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "repeat", 0, 0, [0, 2, null]],
+                    [2, "note", 0, 0, [1, 1]]
+                ]
+            ]
+        ])(
+            "_restoreCommit rejects %s before clearing workspace, SHA, or draft",
+            async (_label, cyclicPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "cyclic-sha",
+                    message: "Cyclic Moment",
+                    projectData: cyclicPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit still restores valid parent-child block trees", async () => {
+            const treeProjectData = [
+                [0, "start", 0, 0, [null, 1]],
+                [1, "note", 0, 0, [0, 2, null]],
+                [2, "number", 0, 0, [1, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "valid-tree-sha",
+                message: "Valid Tree",
+                projectData: treeProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(treeProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("valid-tree-sha");
+        });
+
+        test("_restoreCommit preserves repairable clamp successor with stale out-of-range parent pointer", async () => {
+            const repairableProjectData = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "repairable-clamp-sha",
+                message: "Repairable Clamp",
+                projectData: repairableProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(repairableProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("repairable-clamp-sha");
+        });
+    });
+
+    test("does not restore a different draft with the same message", async () => {
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    draftId: "draft-1",
+                    message: "Test",
+                    projectData: [["wrong-block"]]
+                }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({
+            sha: "target-sha",
+            message: "Test"
+        });
+
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test("restores the exact SHA when commit messages are identical", async () => {
+        const projectData = [[0, "start", 0, 0, [null, null]]];
+
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    sha: "wrong-sha",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                },
+                {
+                    sha: "target-sha",
+                    message: "Test",
+                    projectData
+                }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({
+            sha: "target-sha",
+            message: "Test"
+        });
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+    });
+
+    test("restores the matching offline draft when messages are identical", async () => {
+        const projectData = [[0, "start", 0, 0, [null, null]]];
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                },
+                { draftId: "target", message: "Test", projectData }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+        const key = gitDropdown._projectKey("mbGitCurrentDraftId");
+        expect(localStorage.getItem(key)).toBe("target");
+    });
+
+    test("keeps the project intact when the requested offline draft is missing", async () => {
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });
+
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
+    describe("Time Travel path", () => {
+        // A fake panel: stops stacked 100px tall (or the given heights) with a
+        // 72px gap, node on alternating sides. The panel can sit anywhere on screen.
+        const panel = (count, { heights = [], left = 0, top: wrapTop = 0 } = {}) => {
+            const wrap = document.createElement("div");
+            const rect = (left, top, width, height) => () => ({
+                left,
+                top,
+                width,
+                height,
+                right: left + width,
+                bottom: top + height
+            });
+            let top = wrapTop + 36;
+            for (let i = 0; i < count; i++) {
+                const height = heights[i] ?? 100;
+                const stop = document.createElement("div");
+                stop.className = "git-tt-stop";
+                stop.getBoundingClientRect = rect(left, top, 500, height);
+                const node = document.createElement("div");
+                node.className = "git-tt-node";
+                node.getBoundingClientRect = rect(left + (i % 2 ? 10 : 426), top + 18, 64, 64);
+                stop.appendChild(node);
+                wrap.appendChild(stop);
+                top += height + 72;
+            }
+            wrap.getBoundingClientRect = rect(left, wrapTop, 500, top - wrapTop);
+            return wrap;
+        };
+        // every number in the path, as [x, y] pairs per curve
+        const curves = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .split("M ")
+                .filter(seg => seg.trim())
+                .map(seg => {
+                    const n = seg.replace("C", "").trim().split(/\s+/).map(Number);
+                    return [0, 2, 4, 6].map(i => [n[i], n[i + 1]]);
+                });
+        const segments = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .trim()
+                .split("M ")
+                .filter(Boolean)
+                .map(seg =>
+                    seg
+                        .replace("C", "")
+                        .trim()
+                        .split(/\s+/)
+                        .map(Number)
+                        .filter((_n, i) => i % 2 === 1)
+                );
+
+        test("draws each curve in the gap between stops, not over their text", () => {
+            const wrap = panel(3);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // the y of each point: a curve leaves the bottom of one stop (136, 308),
+            // bends halfway through the gap, and lands on top of the next (208, 380)
+            expect(segments(wrap)).toEqual([
+                [136, 172, 172, 208],
+                [308, 344, 344, 380]
+            ]);
+        });
+
+        test("measures from the panel, wherever it is and however tall each stop is", () => {
+            // stops of 100, 160 and 60px, in a panel 40px from the left and 200px down
+            const wrap = panel(3, { heights: [100, 160, 60], left: 40, top: 200 });
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // bottom of stop 1 (136) to top of stop 2 (208), then bottom of the
+            // tall stop 2 (368) to top of stop 3 (440), all inside the panel
+            expect(curves(wrap)).toEqual([
+                [
+                    [360, 136],
+                    [360, 172],
+                    [140, 172],
+                    [140, 208]
+                ],
+                [
+                    [140, 368],
+                    [140, 404],
+                    [360, 404],
+                    [360, 440]
+                ]
+            ]);
+        });
+
+        test("draws nothing for an empty panel", () => {
+            const wrap = panel(0);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
+        });
+
+        test("draws nothing for a single stop", () => {
+            const wrap = panel(1);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
+        });
+    });
+
     describe("Open Project Binding", () => {
         const useProject = gitData => {
             mockActivity.planet.getCurrentGitRepoData = jest.fn(() => gitData);
@@ -861,12 +1361,12 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         test("keeps the Time Travel position of each project", async () => {
             const drums = { ...guitar, projectId: "drums", repoName: "drum-beat" };
             useProject(guitar);
-            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: {} });
+            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: [] });
             useProject(drums);
             await gitDropdown._restoreCommit({
                 sha: "groove-sha",
                 message: "Groove",
-                projectData: {}
+                projectData: []
             });
             useProject(guitar);
 
@@ -1144,6 +1644,429 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
     });
 
+    describe("What changed between saved moments", () => {
+        // Tiny saved projects: a start block, notes, and named actions.
+        const project = ({ notes = 0, actions = [] } = {}) => {
+            const blocks = [[0, ["start", { collapsed: false }], 100, 100, [null, null, null]]];
+            let id = 1;
+            for (let i = 0; i < notes; i++) blocks.push([id++, "newnote", 0, 0, [null]]);
+            for (const name of actions) {
+                const actionId = id++;
+                const labelId = id++;
+                blocks.push([actionId, ["action", { collapsed: false }], 0, 0, [null, labelId]]);
+                blocks.push([labelId, ["text", { value: name }], 0, 0, [actionId]]);
+                blocks.push([id++, "hidden", 0, 0, [actionId, null]]);
+            }
+            return blocks;
+        };
+        const respond = bySha => {
+            global.fetch = jest.fn(async url => {
+                const sha = new URL(url, "http://x").searchParams.get("sha");
+                if (!(sha in bySha)) return { ok: false, status: 404, json: async () => null };
+                return { ok: true, status: 200, json: async () => bySha[sha] };
+            });
+        };
+        const lines = () =>
+            [...document.querySelectorAll(".git-tt-changes")].map(el =>
+                el.hidden ? null : el.textContent
+            );
+
+        beforeEach(() => {
+            localStorage.setItem("mbGitRepoName", "my-song");
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+        });
+
+        afterEach(() => {
+            gitDropdown._closeHistoryPanel();
+            localStorage.clear();
+        });
+
+        test("counts added and removed blocks and new or removed actions", () => {
+            const diff = gitDropdown._diffProjects(
+                project({ notes: 3, actions: ["verse"] }),
+                project({ notes: 5, actions: ["chorus"] })
+            );
+
+            expect(diff).toEqual({
+                added: 2,
+                removed: 0,
+                newActions: ["chorus"],
+                removedActions: ["verse"],
+                edited: true
+            });
+
+            expect(gitDropdown._diffProjects(project({ notes: 5 }), project({ notes: 2 }))).toEqual(
+                { added: 0, removed: 3, newActions: [], removedActions: [], edited: true }
+            );
+        });
+
+        test("doesn't count hidden helper blocks", () => {
+            const before = project();
+            const after = [...project(), [9, "hidden", 0, 0, []], [10, "vspace", 0, 0, []]];
+
+            expect(gitDropdown._diffProjects(before, after)).toEqual({
+                added: 0,
+                removed: 0,
+                newActions: [],
+                removedActions: [],
+                edited: false
+            });
+        });
+
+        test("counts every block, including the ones plugged into a slot", () => {
+            const start = [0, ["start", { collapsed: false }], 100, 100, [null, null, null]];
+            const note = [
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, 5, null]],
+                [2, "divide", 0, 0, [1, 3, 4]],
+                [3, ["number", { value: 1 }], 0, 0, [2]],
+                [4, ["number", { value: 4 }], 0, 0, [2]],
+                [5, "vspace", 0, 0, [1, 6]],
+                [6, "pitch", 0, 0, [5, 7, 8, null]],
+                [7, ["solfege", { value: "sol" }], 0, 0, [6]],
+                [8, ["number", { value: 4 }], 0, 0, [6]]
+            ];
+
+            const diff = gitDropdown._diffProjects([start], [start, ...note]);
+
+            // everything but the hidden vspace
+            expect(diff.added).toBe(7);
+            expect(diff.removed).toBe(0);
+        });
+
+        test("sees a note length flipped from 1/4 to 4/1", () => {
+            const note = (top, bottom) => [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]],
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, null]],
+                [2, "divide", 0, 0, [1, 3, 4]],
+                [3, ["number", { value: top }], 0, 0, [2]],
+                [4, ["number", { value: bottom }], 0, 0, [2]]
+            ];
+
+            expect(gitDropdown._diffProjects(note(1, 4), note(4, 1)).edited).toBe(true);
+            expect(gitDropdown._diffProjects(note(1, 4), note(1, 4)).edited).toBe(false);
+        });
+
+        test("ignores the hidden blocks the loader adds to the end of a stack", () => {
+            const start = [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]];
+            // newnote is one of the blocks the loader gives a hidden next block
+            const plain = [
+                start,
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 4 }], 0, 0, [1]]
+            ];
+            const loaded = [
+                start,
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, 3]],
+                [2, ["number", { value: 4 }], 0, 0, [1]],
+                [3, "hidden", 0, 0, [1, null]]
+            ];
+
+            expect(gitDropdown._diffProjects(plain, loaded).edited).toBe(false);
+        });
+
+        test("ignores a vspace between two flow blocks", () => {
+            const plain = [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]],
+                [1, "forward", 0, 0, [0, 2, null]],
+                [2, ["number", { value: 9 }], 0, 0, [1]]
+            ];
+            const spaced = [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 4, null]],
+                [4, "vspace", 0, 0, [0, 1]],
+                [1, "forward", 0, 0, [4, 2, null]],
+                [2, ["number", { value: 9 }], 0, 0, [1]]
+            ];
+
+            expect(gitDropdown._diffProjects(plain, spaced).edited).toBe(false);
+        });
+
+        test("sees saved widget data like Phrase Maker cells, but not collapsing", () => {
+            const matrix = args => [[0, ["matrix", { collapsed: false, ...args }], 0, 0, [null]]];
+
+            expect(
+                gitDropdown._diffProjects(
+                    matrix({ matrixCells: [[1, [2, 1], 0]] }),
+                    matrix({ matrixCells: [[1, [2, 1], 3]] })
+                ).edited
+            ).toBe(true);
+            expect(gitDropdown._diffProjects(matrix({}), matrix({ collapsed: true })).edited).toBe(
+                false
+            );
+        });
+
+        test("doesn't call it an edit when only the mouse moved by running the project", () => {
+            const start = mouse => [
+                [0, ["start", { id: 0, collapsed: false, heading: 0, ...mouse }], 0, 0, [null]]
+            ];
+
+            const ran = gitDropdown._diffProjects(
+                start({ xcor: 0, ycor: 0 }),
+                start({ xcor: 120, ycor: -40, heading: 90 })
+            );
+            expect(ran.edited).toBe(false);
+            expect(gitDropdown._diffProjects(start({}), start({ muted: true })).edited).toBe(true);
+        });
+
+        test("keeps versions it already loaded when the connection drops", async () => {
+            respond({ "new-sha": project({ notes: 3 }), "old-sha": project({ notes: 1 }) });
+            const history = [
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ];
+            gitDropdown._renderHistoryPanel(history);
+            await gitDropdown._changeSummaryPromise;
+            const calls = global.fetch.mock.calls.length;
+
+            gitDropdown._isOffline = jest.fn(() => true);
+            gitDropdown._renderHistoryPanel(history);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()[0]).toBe("+2 blocks");
+            expect(global.fetch.mock.calls.length).toBe(calls);
+        });
+
+        test("redraws the path once the summary lines are in", async () => {
+            const data = { "new-sha": project({ notes: 3 }), "old-sha": project({ notes: 1 }) };
+            // The versions arrive only after the panel is first drawn
+            let release;
+            const arrived = new Promise(resolve => (release = resolve));
+            global.fetch = jest.fn(async url => {
+                await arrived;
+                const sha = new URL(url, "http://x").searchParams.get("sha");
+                return { ok: true, status: 200, json: async () => data[sha] };
+            });
+            const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            const spy = jest.spyOn(gitDropdown, "_drawTimeTravelPath");
+
+            gitDropdown._renderHistoryPanel([
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ]);
+            await nextFrame();
+            const firstDraws = spy.mock.calls.length;
+
+            release();
+            await gitDropdown._changeSummaryPromise;
+            await nextFrame();
+
+            expect(lines()[0]).toBe("+2 blocks");
+            expect(spy.mock.calls.length).toBe(firstDraws + 1);
+            spy.mockRestore();
+        });
+
+        test("says when blocks changed but nothing was added or removed", () => {
+            const melody = (pitch, x = 0) => [
+                [0, ["start", { collapsed: false }], x, 100, [null, 1, null]],
+                [1, "pitch", x, 0, [0, 2, 3, null]],
+                [2, ["solfege", { value: pitch }], 0, 0, [1]],
+                [3, ["number", { value: 4 }], 0, 0, [1]]
+            ];
+
+            const newPitch = gitDropdown._diffProjects(melody("sol"), melody("do"));
+            expect(newPitch).toEqual({
+                added: 0,
+                removed: 0,
+                newActions: [],
+                removedActions: [],
+                edited: true
+            });
+            expect(gitDropdown._changeSummaryText(newPitch)).toBe("changed some blocks");
+
+            // moving blocks around isn't a change
+            expect(gitDropdown._diffProjects(melody("sol"), melody("sol", 400)).edited).toBe(false);
+            // the line only says it when there's nothing else to say
+            expect(gitDropdown._changeSummaryText({ ...newPitch, added: 1 })).toBe("+1 block");
+        });
+
+        test("treats data with no blocks in it as broken instead of an empty project", async () => {
+            expect(gitDropdown._parseProjectData("[null]")).toBeNull();
+            expect(gitDropdown._parseProjectData([])).toBeNull();
+            expect(gitDropdown._parseProjectData({ blocks: [] })).toBeNull();
+            expect(gitDropdown._parseProjectData("[[0, null], [1, [null, {}]]]")).toBeNull();
+            expect(
+                gitDropdown._parseProjectData([[0, ["start", {}], 0, 0, [null]]])
+            ).not.toBeNull();
+
+            respond({ "new-sha": project({ notes: 2 }), "old-sha": "[null]" });
+            gitDropdown._renderHistoryPanel([
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ]);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()).toEqual([null, null]);
+        });
+
+        test("writes a short line, using singular and plural strings", () => {
+            const line = diff =>
+                gitDropdown._changeSummaryText({
+                    added: 0,
+                    removed: 0,
+                    newActions: [],
+                    removedActions: [],
+                    ...diff
+                });
+
+            expect(line({ added: 1 })).toBe("+1 block");
+            expect(line({ added: 4, removed: 1, newActions: ["chorus"] })).toBe(
+                "+4 blocks, -1 block, new action: chorus"
+            );
+            expect(line({ removed: 3, removedActions: ["intro"] })).toBe(
+                "-3 blocks, removed action: intro"
+            );
+            expect(line({})).toBe("");
+        });
+
+        test("translates the line and keeps action names as typed", () => {
+            const identity = global._;
+            global._ = text => `[${text}]`;
+            try {
+                expect(
+                    gitDropdown._changeSummaryText({
+                        added: 2,
+                        removed: 0,
+                        newActions: ["Rock $& Roll"],
+                        removedActions: []
+                    })
+                ).toBe("[+2 blocks], [new action: Rock $& Roll]");
+            } finally {
+                global._ = identity;
+            }
+        });
+
+        test("shows what changed in each moment, comparing the oldest one with the start", async () => {
+            respond({
+                "chorus-sha": JSON.stringify(project({ notes: 4, actions: ["chorus"] })),
+                "riff-sha": project({ notes: 2 }),
+                "data-sha": project()
+            });
+
+            gitDropdown._renderHistoryPanel([
+                { sha: "chorus-sha", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "riff-sha", message: "Riff", date: "2026-10-23T10:00:00Z" },
+                { sha: "data-sha", message: "Add projectData.json", date: "2026-10-22T10:00:00Z" },
+                { sha: "meta-sha", message: "Add metaData.json", date: "2026-10-22T09:00:00Z" }
+            ]);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()).toEqual(["+4 blocks, new action: chorus", "+2 blocks"]);
+        });
+
+        test("shows no line when nothing changed or a version can't be loaded", async () => {
+            respond({ "same-sha": project({ notes: 1 }), "older-sha": project({ notes: 1 }) });
+
+            gitDropdown._renderHistoryPanel([
+                { sha: "same-sha", message: "Renamed", date: "2026-10-24T10:00:00Z" },
+                { sha: "older-sha", message: "Notes", date: "2026-10-23T10:00:00Z" },
+                { sha: "lost-sha", message: "Lost", date: "2026-10-22T10:00:00Z" }
+            ]);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()).toEqual([null, null, null]);
+        });
+
+        test("uses the saved data of offline moments without fetching", async () => {
+            gitDropdown._isOffline.mockReturnValue(true);
+            global.fetch = jest.fn();
+
+            gitDropdown._renderHistoryPanel(
+                [
+                    {
+                        sha: null,
+                        draftId: "draft-1",
+                        message: "Drums",
+                        date: "2026-10-25T10:00:00Z",
+                        projectData: JSON.stringify(project({ notes: 3 })),
+                        _pending: true
+                    },
+                    {
+                        sha: "cached-sha",
+                        message: "Melody",
+                        date: "2026-10-24T10:00:00Z",
+                        projectData: project({ notes: 2 })
+                    },
+                    { sha: "remote-sha", message: "Intro", date: "2026-10-23T10:00:00Z" }
+                ],
+                true
+            );
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()).toEqual(["+1 block", null, null]);
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
+
+        test("fetches each saved moment once and tries a failed one again later", async () => {
+            respond({ "b-sha": project({ notes: 1 }) });
+            const commits = [
+                { sha: "b-sha", message: "B", date: "2026-10-24T10:00:00Z" },
+                { sha: "a-sha", message: "A", date: "2026-10-23T10:00:00Z" }
+            ];
+
+            gitDropdown._renderHistoryPanel(commits);
+            await gitDropdown._changeSummaryPromise;
+            expect(lines()).toEqual([null, null]);
+
+            respond({ "a-sha": project() });
+            gitDropdown._renderHistoryPanel(commits);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()[0]).toBe("+1 block");
+            const urls = global.fetch.mock.calls.map(call => call[0]);
+            expect(urls).toHaveLength(1);
+            expect(urls[0]).toContain("repoName=my-song&sha=a-sha");
+        });
+
+        test("gives up quietly on a missing moment, a network error or broken data", async () => {
+            global.fetch = jest.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+
+            expect(await gitDropdown._loadCommitData(null)).toBeNull();
+            expect(await gitDropdown._loadCommitData({ sha: "net-sha" })).toBeNull();
+            expect(await gitDropdown._loadCommitData({ projectData: "not json" })).toBeNull();
+            expect(gitDropdown._commitDataCache.has("net-sha")).toBe(false);
+        });
+
+        test("only looks up the newest 10 moments", async () => {
+            respond({});
+            const commits = Array.from({ length: 14 }, (_x, i) => ({
+                sha: `sha-${i}`,
+                message: `Moment ${i}`,
+                date: "2026-10-24T10:00:00Z"
+            }));
+
+            gitDropdown._renderHistoryPanel(commits);
+            await gitDropdown._changeSummaryPromise;
+
+            const shas = new Set(
+                global.fetch.mock.calls.map(call =>
+                    new URL(call[0], "http://x").searchParams.get("sha")
+                )
+            );
+            expect(shas.size).toBe(11);
+            expect(shas.has("sha-11")).toBe(false);
+        });
+
+        test("doesn't touch a panel that was closed before the data arrived", async () => {
+            let release;
+            const gate = new Promise(resolve => (release = resolve));
+            global.fetch = jest.fn(async () => {
+                await gate;
+                return { ok: true, status: 200, json: async () => project({ notes: 1 }) };
+            });
+
+            gitDropdown._renderHistoryPanel([
+                { sha: "b-sha", message: "B", date: "2026-10-24T10:00:00Z" },
+                { sha: "a-sha", message: "A", date: "2026-10-23T10:00:00Z" }
+            ]);
+            const el = document.querySelector(".git-tt-changes");
+            gitDropdown._closeHistoryPanel();
+            release();
+            await gitDropdown._changeSummaryPromise;
+
+            expect(el.hidden).toBe(true);
+            expect(el.textContent).toBe("");
+        });
+    });
+
     describe("_makeDraggable", () => {
         test("handles drag and drop correctly with requestAnimationFrame", () => {
             const previousRaf = window.requestAnimationFrame;
@@ -1353,6 +2276,220 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
     });
 
+    // ── 7. SVG Icon Rendering ────────────────────────────────────────────────
+    describe("SVG icon rendering (_parseSVG)", () => {
+        afterEach(() => {
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
+        });
+
+        test("returns an SVG element, not a string or plain HTML element", () => {
+            const svgStr =
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">' +
+                '<path d="M210.3,56.34l-80-24"/></svg>';
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el).toBeInstanceOf(Element);
+            expect(el.tagName.toLowerCase()).toBe("svg");
+            expect(el.namespaceURI).toBe("http://www.w3.org/2000/svg");
+        });
+
+        test("preserves SVG child elements as real DOM nodes", () => {
+            const svgStr =
+                '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/>' +
+                '<path d="M12 9v4l3 2"/></svg>';
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el.children.length).toBe(2);
+            expect(el.children[0].tagName.toLowerCase()).toBe("circle");
+            expect(el.children[1].tagName.toLowerCase()).toBe("path");
+        });
+
+        test("preserves SVG attributes on the returned element", () => {
+            const svgStr =
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white">' +
+                "<path/></svg>";
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el.getAttribute("viewBox")).toBe("0 0 256 256");
+            expect(el.getAttribute("fill")).toBe("white");
+        });
+
+        test("each node icon in the rendered history panel is an SVG DOM element", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(3);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.tagName.toLowerCase()).toBe("svg");
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+
+        test("Undo and Go back button icons are each SVG DOM elements", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const clearBtn = document.querySelector(".git-tt-clear-btn");
+            expect(clearBtn).not.toBeNull();
+            const clearSvg = clearBtn.querySelector("svg");
+            expect(clearSvg).not.toBeNull();
+            expect(clearSvg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+
+            const goBtns = document.querySelectorAll(".git-tt-go-btn");
+            expect(goBtns.length).toBeGreaterThanOrEqual(1);
+            goBtns.forEach(btn => {
+                const svg = btn.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+
+        test("exercises all seven rotating icon variants", () => {
+            const commits = Array.from({ length: 8 }, (_, i) => ({
+                sha: `sha-${i}`,
+                message: `Commit ${i}`,
+                date: new Date(2026, 9, 24 - i).toISOString()
+            }));
+            gitDropdown._renderHistoryPanel(commits);
+
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(9);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+    });
+
+    // ── 8. Dropdown Items Rendering ───────────────────────────────────────────
+    describe("History panel dropdown items", () => {
+        afterEach(() => {
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
+        });
+
+        test("renders the correct number of stops (commits + origin flag)", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const stops = document.querySelectorAll(".git-tt-stop");
+            expect(stops.length).toBe(3);
+        });
+
+        test("displays all commit messages in order", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Intro", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const msgs = [...document.querySelectorAll(".git-tt-msg")];
+            expect(msgs[0].textContent).toContain("Chorus");
+            expect(msgs[1].textContent).toContain("Verse");
+            expect(msgs[2].textContent).toContain("Intro");
+        });
+
+        test("marks the first (newest) commit as 'now' with YOU ARE HERE badge", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const nowStops = document.querySelectorAll(".now-stop");
+            expect(nowStops.length).toBe(1);
+            expect(nowStops[0].querySelector(".git-tt-you-here").textContent).toBe("YOU ARE HERE");
+        });
+
+        test("shows 'Undo my changes' on the current commit and 'Go back' on others", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            expect(document.querySelectorAll(".git-tt-clear-btn").length).toBe(1);
+            expect(document.querySelectorAll(".git-tt-go-btn").length).toBeGreaterThanOrEqual(1);
+        });
+
+        test("renders the origin flag with 'Where your project started'", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const flags = document.querySelectorAll(".git-tt-flag-note");
+            expect(flags.length).toBe(1);
+            expect(flags[0].textContent).toBe("The very beginning");
+        });
+
+        test("filters out infrastructure commits (metaData/projectData)", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Add metaData.json", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Add projectData.json", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const msgs = [...document.querySelectorAll(".git-tt-msg")].map(el => el.textContent);
+            expect(msgs.some(m => m.includes("Chorus"))).toBe(true);
+            expect(msgs.some(m => m.includes("metaData"))).toBe(false);
+            expect(msgs.some(m => m.includes("projectData"))).toBe(false);
+        });
+
+        test("shows 'Sync Pending' badge on offline draft commits", () => {
+            gitDropdown._renderHistoryPanel([
+                {
+                    sha: null,
+                    message: "Offline save",
+                    date: "2026-10-25T10:00:00Z",
+                    _pending: true
+                },
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const badges = document.querySelectorAll(".git-tt-sync-pending-badge");
+            expect(badges.length).toBe(1);
+            expect(badges[0].textContent).toContain("Sync Pending");
+        });
+
+        test("shows 'Latest' badge on the first non-pending commit", () => {
+            gitDropdown._renderHistoryPanel([
+                {
+                    sha: null,
+                    message: "Offline save",
+                    date: "2026-10-25T10:00:00Z",
+                    _pending: true
+                },
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const badges = document.querySelectorAll(".git-tt-latest-badge");
+            expect(badges.length).toBe(1);
+            expect(badges[0].textContent).toBe("Latest");
+        });
+
+        test("alternates stops between left and right sides", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Intro", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const stops = document.querySelectorAll(".git-tt-stop");
+            expect(stops[0].classList.contains("right")).toBe(true);
+            expect(stops[1].classList.contains("left")).toBe(true);
+            expect(stops[2].classList.contains("right")).toBe(true);
+        });
+    });
+
     describe("Git dialog and toast translations", () => {
         const identity = global._;
         let toast;
@@ -1453,7 +2590,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._restoreCommit({
                 sha: null,
                 message: "Add metaData.json",
-                projectData: { blocks: [] }
+                projectData: []
             });
 
             expect(toast).toHaveBeenCalledWith('[Traveled back to: "[Start point]"] ✔', "success");
@@ -1644,6 +2781,161 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(document.querySelector(".git-tt-frame").textContent).toContain("[Offline save]");
             gitDropdown._closeHistoryPanel();
+        });
+    });
+
+    describe("Unavailable storage", () => {
+        beforeEach(() => {
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(console, "warn").mockImplementation(() => {});
+            gitDropdown._prefetchCommits = jest.fn();
+        });
+
+        test("applies the git state and refreshes the menu when the store is full", () => {
+            expect(() => gitDropdown._applyGitState("my-repo", "key-1", "My Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("my-repo");
+            expect(gitDropdown._getHashedKey()).toBe("key-1");
+            expect(mockItemCreate.style.display).toBe("none");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+            expect(mockBtn.setAttribute).toHaveBeenCalledWith(
+                "data-tooltip",
+                "My project: My Repo"
+            );
+            expect(gitDropdown._prefetchCommits).toHaveBeenCalled();
+        });
+
+        test("reads fall back to empty values when the store cannot be read", () => {
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(gitDropdown._getHashedKey()).toBe("");
+            expect(gitDropdown._getLastSavedHash()).toBe("");
+        });
+
+        test("clears a new project and stores a hash without throwing", () => {
+            gitDropdown._applyGitState("my-repo", "key-1", "My Repo");
+
+            expect(() => gitDropdown.clearForNewProject()).not.toThrow();
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(mockItemCreate.style.display).toBe("list-item");
+            expect(mockItemCommit.style.display).toBe("none");
+            expect(mockItemHistory.style.display).toBe("none");
+
+            expect(() => gitDropdown._setLastSavedHash("hash-1")).not.toThrow();
+            expect(gitDropdown._getLastSavedHash()).toBe("hash-1");
+        });
+
+        test("MB_GIT_STATE and MB_NEW_PROJECT keep the menu usable when storage throws", () => {
+            expect(() => {
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_GIT_STATE",
+                            repoName: "planet-project-xyz",
+                            hashedKey: "planet-key-xyz",
+                            projectName: "Planet Project",
+                            projectId: "p99"
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+            }).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("planet-project-xyz");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+
+            expect(() => {
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_NEW_PROJECT"
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+            }).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(mockItemCreate.style.display).toBe("list-item");
+            expect(mockItemCommit.style.display).toBe("none");
+        });
+    });
+
+    describe("Quota-exceeded writes", () => {
+        beforeEach(() => {
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(console, "warn").mockImplementation(() => {});
+            gitDropdown._prefetchCommits = jest.fn();
+        });
+
+        test("a failed persist is the repo the menu shows", () => {
+            expect(() => gitDropdown._applyGitState("my-repo", "key-1", "My Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("my-repo");
+            expect(gitDropdown._getHashedKey()).toBe("key-1");
+            expect(localStorage.getItem("mbGitRepoName")).toBeNull();
+            expect(mockItemCreate.style.display).toBe("none");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+        });
+
+        test("a failed switch shows the repo we tried to store", () => {
+            Storage.prototype.setItem.mockRestore();
+            localStorage.setItem("mbGitRepoName", "old-repo");
+            expect(gitDropdown._getRepoName()).toBe("old-repo");
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+
+            expect(() => gitDropdown._applyGitState("new-repo", "key-2", "New Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("new-repo");
+            expect(localStorage.getItem("mbGitRepoName")).toBe("old-repo");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemCreate.style.display).toBe("none");
+        });
+
+        test("a second menu keeps a value storage rejected", () => {
+            gitDropdown._applyGitState("kept-repo", "key-kept", "Kept");
+
+            const second = new GitDropdownUI();
+            second.init(mockActivity);
+
+            expect(second._getRepoName()).toBe("kept-repo");
+            expect(mockItemCommit.style.display).toBe("list-item");
+        });
+
+        test("a repo written straight to localStorage is the next read", () => {
+            Storage.prototype.setItem.mockRestore();
+            gitDropdown._applyGitState("repo-a", "key-a", "Project A");
+            expect(gitDropdown._getRepoName()).toBe("repo-a");
+
+            localStorage.setItem("mbGitRepoName", "repo-b");
+
+            expect(gitDropdown._getRepoName()).toBe("repo-b");
+        });
+
+        test("a later persisted project replaces a rejected in-memory write", () => {
+            gitDropdown._applyGitState("fallback", "key-a", "Fallback");
+            expect(gitDropdown._getRepoName()).toBe("fallback");
+
+            Storage.prototype.setItem.mockRestore();
+            localStorage.setItem("mbGitRepoName", "persisted");
+
+            expect(gitDropdown._getRepoName()).toBe("persisted");
         });
     });
 });

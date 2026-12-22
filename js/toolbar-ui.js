@@ -159,6 +159,7 @@ class ToolbarUI {
                 ["mergeWithCurrentIcon", _("Merge with current project")],
                 ["chooseKeyIcon", _("Set Pitch Preview")],
                 ["toggleJavaScriptIcon", _("JavaScript Editor")],
+                ["codeMapIcon", _("Code Map")],
                 ["restoreIcon", _("Restore")],
                 ["beginnerMode", _("Switch to beginner mode")],
                 ["advancedMode", _("Switch to advanced mode")],
@@ -175,6 +176,9 @@ class ToolbarUI {
                 ["save-mxml", _("Save sheet music as MusicXML"), true],
                 ["save-blockartwork-svg", _("Save block artwork as SVG"), true],
                 ["save-blockartwork-png", _("Save block artwork as PNG"), true],
+                ["git-create", _("Track my project"), true],
+                ["git-commit", _("Mark this moment"), true],
+                ["git-history", _("Time travel"), true],
                 ["new-project", _("Confirm"), true],
                 ["enUS", "English (United States)", true],
                 ["enUK", "English (United Kingdom)", true],
@@ -238,6 +242,7 @@ class ToolbarUI {
                 ["highcontrast", _("High-contrast Mode")],
                 ["mergeWithCurrentIcon", _("Merge with current project")],
                 ["toggleJavaScriptIcon", _("JavaScript Editor")],
+                ["codeMapIcon", _("Code Map")],
                 ["restoreIcon", _("Restore")],
                 ["beginnerMode", _("Switch to beginner mode")],
                 ["advancedMode", _("Switch to advanced mode")],
@@ -923,8 +928,8 @@ class ToolbarUI {
                         this.activity.canvas,
                         this.activity.logo,
                         this.activity.turtles,
-                        this.activity.canvas.width,
-                        this.activity.canvas.height,
+                        this.activity.canvas.width / this.activity.turtleBlocksScale,
+                        this.activity.canvas.height / this.activity.turtleBlocksScale,
                         1.0
                     );
 
@@ -956,8 +961,8 @@ class ToolbarUI {
                     this.activity.canvas,
                     this.activity.logo,
                     this.activity.turtles,
-                    this.activity.canvas.width,
-                    this.activity.canvas.height,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale,
                     1.0
                 );
 
@@ -1454,6 +1459,12 @@ class ToolbarUI {
                     toggleJavaScriptIcon.style.display = "block";
                 }
 
+                // Code Map Toggle
+                const codeMapIcon = docById("codeMapIcon");
+                if (codeMapIcon) {
+                    codeMapIcon.style.display = "block";
+                }
+
                 // Update helpful wheel items visibility for advanced mode
                 if (this.activity.helpfulWheelItems) {
                     this.activity.helpfulWheelItems.forEach(item => {
@@ -1470,7 +1481,8 @@ class ToolbarUI {
                     "delPluginIcon",
                     "enableHorizScrollIcon",
                     "disableHorizScrollIcon",
-                    "toggleJavaScriptIcon"
+                    "toggleJavaScriptIcon",
+                    "codeMapIcon"
                 ];
 
                 advancedIcons.forEach(iconId => {
@@ -1682,6 +1694,20 @@ class ToolbarUI {
     }
 
     /**
+     * Renders the Code Map icon with the provided onclick handler.
+     *
+     * @public
+     * @param {Function} onclick - The onclick handler for the Code Map icon.
+     * @returns {void}
+     */
+    renderCodeMapIcon(onclick) {
+        const icon = docById("codeMapIcon");
+        if (icon) {
+            icon.onclick = () => onclick(this.activity);
+        }
+    }
+
+    /**
      * Renders the language select icon with the provided languageBox object.
      *
      * @public
@@ -1850,7 +1876,7 @@ class ToolbarUI {
 
             // Aux toolbar button selectors (Option A: Playback & Inspection, Workspace & Tools, Preferences & Modes)
             const auxSelectors =
-                "#runSlowlyIcon, #runStepByStepIcon, #displayStatsIcon, #toggleJavaScriptIcon, " +
+                "#runSlowlyIcon, #runStepByStepIcon, #displayStatsIcon, #toggleJavaScriptIcon, #codeMapIcon, " +
                 "#wrapTurtle, #enableHorizScrollIcon, #disableHorizScrollIcon, #restoreIcon, " +
                 "#chooseKeyIcon, #mergeWithCurrentIcon, #loadPluginIcon, #delPluginIcon, " +
                 "#beginnerMode, #advancedMode, #themeSelectIcon, #languageSelectIcon";
