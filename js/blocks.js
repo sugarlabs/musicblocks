@@ -7014,14 +7014,18 @@ class Blocks {
                         case "arpeggio":
                         case "articulation":
                         case "backward":
+                        case "chorus":
                         case "crescendo":
+                        case "decrescendo":
                         case "definemode":
+                        case "dis":
                         case "drift":
                         case "duplicatenotes":
                         case "interval":
                         case "invert1":
                         case "fill":
                         case "flat":
+                        case "harmonic2":
                         case "hollowline":
                         case "mapdrum":
                         case "multiplybeatfactor":
@@ -7033,6 +7037,7 @@ class Blocks {
                         case "newswing":
                         case "newswing2":
                         case "osctime":
+                        case "phaser":
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":

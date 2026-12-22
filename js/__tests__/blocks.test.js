@@ -4196,13 +4196,18 @@ describe("Blocks Foundation", () => {
         // These clamps hook the end of their effect onto the block after them
         // (Logo.setDispatchBlock), and the JavaScript Editor adds no hidden
         // block. Last in a stack, the clamp never ended: the notes after it
-        // kept its neighbor, timbre, drum, accidental or tremolo, and a
+        // kept its effect, timbre, drum, accidental or volume change, and a
         // Define Mode never defined its mode.
         describe.each([
             ["accidental", 1],
+            ["chorus", 3],
+            ["decrescendo", 1],
             ["definemode", 1],
+            ["dis", 1],
+            ["harmonic2", 1],
             ["mapdrum", 1],
             ["neighbor2", 2],
+            ["phaser", 3],
             ["setdrum", 1],
             ["settimbre", 1],
             ["tremolo", 2]
