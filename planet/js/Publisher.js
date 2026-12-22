@@ -612,10 +612,20 @@ class Publisher {
             banner.style.cssText =
                 "background:#92400e;color:#fff;border-radius:4px;padding:10px 14px;" +
                 "margin-bottom:12px;font-size:13px;display:flex;align-items:flex-start;gap:8px;";
-            banner.innerHTML =
-                `<svg viewBox="0 0 24 24" fill="white" width="16" height="16" style="flex-shrink:0;margin-top:1px">` +
-                `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
-                `</svg>`;
+            const svgNS = "http://www.w3.org/2000/svg";
+            const icon = document.createElementNS(svgNS, "svg");
+            icon.setAttribute("viewBox", "0 0 24 24");
+            icon.setAttribute("fill", "white");
+            icon.setAttribute("width", "16");
+            icon.setAttribute("height", "16");
+            icon.setAttribute("style", "flex-shrink:0;margin-top:1px");
+            const iconPath = document.createElementNS(svgNS, "path");
+            iconPath.setAttribute(
+                "d",
+                "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"
+            );
+            icon.appendChild(iconPath);
+            banner.appendChild(icon);
             const message = document.createElement("span");
             message.textContent = _(
                 "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."

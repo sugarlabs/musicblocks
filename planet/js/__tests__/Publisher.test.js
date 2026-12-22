@@ -875,6 +875,27 @@ describe("Publisher", () => {
             expect(banner.querySelector("span").textContent).toContain("currently offline");
         });
 
+        it("builds the warning icon as an SVG element before the message", () => {
+            const svgNS = "http://www.w3.org/2000/svg";
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const banner = document.getElementById("publisher-offline-banner");
+            const icon = banner.firstElementChild;
+            expect(icon.namespaceURI).toBe(svgNS);
+            expect(icon.localName).toBe("svg");
+            expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
+            expect(icon.getAttribute("width")).toBe("16");
+            expect(icon.getAttribute("height")).toBe("16");
+            const path = icon.firstElementChild;
+            expect(path.namespaceURI).toBe(svgNS);
+            expect(path.localName).toBe("path");
+            expect(path.getAttribute("d")).toMatch(/^M12 2C6\.48 2/);
+            expect(icon.nextElementSibling.tagName).toBe("SPAN");
+            expect(banner.children).toHaveLength(2);
+        });
+
         it("treats the translated text as plain text, not markup", () => {
             global._.mockImplementationOnce(() => "<b>offline</b>");
             publisher.Planet.ConnectedToServer = false;
