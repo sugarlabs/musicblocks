@@ -132,61 +132,20 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // Use explicit clamp.synthIndices markers recorded by
-                    // VolumeActions so untagged setSynthVolume pushes inside or
-                    // before clamps never corrupt the restored baseline.
+                    // Join the open volume clamps at the default voice's levels, so
+                    // each clamp's end restores this synth too.
                     const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
-                    const clamps = Array.isArray(tur.singer.volumeClamps)
-                        ? tur.singer.volumeClamps
-                        : [];
-                    let baseVolume;
-                    let clampVolumes;
-
-                    if (clamps.length === 0) {
-                        if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
-                            baseVolume = last(defaultVolumes);
+                    if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
+                        tur.singer.synthVolume[synth] = [...defaultVolumes];
+                        tur.singer.crescendoInitialVolume[synth] = [
+                            ...(tur.singer.crescendoInitialVolume[DEFAULTVOICE] ?? [])
+                        ];
+                        for (const clamp of tur.singer.volumeClamps ?? []) {
+                            clamp.synths.push(synth);
                         }
-                    } else if (
-                        Array.isArray(defaultVolumes) &&
-                        clamps.every((clamp, idx) => {
-                            const levelIdx = clamp.synthIndices?.[DEFAULTVOICE];
-                            const prevIdx =
-                                idx === 0
-                                    ? levelIdx - 1
-                                    : clamps[idx - 1].synthIndices?.[DEFAULTVOICE];
-                            return (
-                                Number.isInteger(levelIdx) &&
-                                prevIdx >= 0 &&
-                                levelIdx > prevIdx &&
-                                levelIdx < defaultVolumes.length
-                            );
-                        })
-                    ) {
-                        baseVolume = defaultVolumes[clamps[0].synthIndices[DEFAULTVOICE] - 1];
-                        clampVolumes = clamps.map(clamp =>
-                            Number.isFinite(clamp.crescendoLevel)
-                                ? clamp.crescendoLevel
-                                : defaultVolumes[clamp.synthIndices[DEFAULTVOICE]]
-                        );
-                    }
-
-                    if (baseVolume === undefined) {
-                        baseVolume = DEFAULTVOLUME;
-                    }
-
-                    if (
-                        typeof Singer.VolumeActions !== "undefined" &&
-                        typeof Singer.VolumeActions.initSynthVolume === "function"
-                    ) {
-                        Singer.VolumeActions.initSynthVolume(
-                            synth,
-                            baseVolume,
-                            turtle,
-                            clampVolumes
-                        );
                     } else {
-                        tur.singer.synthVolume[synth] = [baseVolume];
-                        tur.singer.crescendoInitialVolume[synth] = [baseVolume];
+                        tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
+                        tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
                     }
                 }
             }

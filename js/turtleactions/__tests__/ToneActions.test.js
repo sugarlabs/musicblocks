@@ -462,18 +462,18 @@ describe("setupToneActions", () => {
                 expect(targetTurtle.singer.synthVolume["default-voice"]).toEqual([50, 80, 40]);
 
                 Singer.ToneActions.setTimbre("piano", 0, 23);
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([80, 40]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    40
-                );
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80, 40]);
 
                 listenerCallbacks["_settimbre_0_23"]();
                 listenerCallbacks["_articulation_0_22"]();
 
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([80]);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    80
+                );
             });
 
             it("preserves decrescendo progress when setTimbre runs after earlier notes", () => {
@@ -481,17 +481,11 @@ describe("setupToneActions", () => {
                 Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 24);
                 // Simulate one note advancing the active decrescendo from 50 to 40.
                 targetTurtle.singer.synthVolume["default-voice"][1] = 40;
-                targetTurtle.singer.volumeClamps[0].crescendoLevel = 40;
 
                 Singer.ToneActions.setTimbre("piano", 0, 25);
 
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 40]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    40
-                );
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
 
                 listenerCallbacks["_settimbre_0_25"]();
                 listenerCallbacks["_crescendo_0_24"]();
@@ -499,134 +493,32 @@ describe("setupToneActions", () => {
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
 
-            it("preserves decrescendo progress even after an absolute default-voice write inside the clamp", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 41);
-                // Simulate setSynthVolume(DEFAULTVOICE, 80), then one decrescendo note stepping the tail to 70
-                // and advancing the clamp's tracked crescendoLevel from 50 to 40.
-                targetTurtle.singer.synthVolume["default-voice"].push(80);
-                targetTurtle.singer.synthVolume["default-voice"][2] = 70;
-                targetTurtle.singer.volumeClamps[0].crescendoLevel = 40;
-
-                Singer.ToneActions.setTimbre("piano", 0, 42);
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 40]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    40
-                );
-
-                listenerCallbacks["_settimbre_0_42"]();
-                listenerCallbacks["_crescendo_0_41"]();
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
-            });
-
-            it("falls back to DEFAULTVOLUME when default-voice entry is missing inside a clamp", () => {
+            it("falls back to DEFAULTVOLUME when default-voice entry is missing or empty", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 delete targetTurtle.singer.synthVolume["default-voice"];
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 26);
 
                 Singer.ToneActions.setTimbre("piano", 0, 27);
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
-                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
-
-                listenerCallbacks["_settimbre_0_27"]();
-                listenerCallbacks["_articulation_0_26"]();
-
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
-            });
 
-            it("falls back to DEFAULTVOLUME when default-voice array is empty inside a clamp", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 28);
+                delete targetTurtle.singer.synthVolume[synthName];
+                targetTurtle.singer.instrumentNames = [];
                 targetTurtle.singer.synthVolume["default-voice"] = [];
-
                 Singer.ToneActions.setTimbre("piano", 0, 29);
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
-                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
-
-                listenerCallbacks["_settimbre_0_29"]();
-                listenerCallbacks["_articulation_0_28"]();
-
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
 
-            it("uses the clamp entry rather than a scoped default-voice push inside setRelativeVolume", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 35);
-                // Simulate a scoped setsynthvolume2(DEFAULTVOICE, 100) push inside setRelativeVolume.
-                targetTurtle.singer.synthVolume["default-voice"].push(100);
-
-                Singer.ToneActions.setTimbre("piano", 0, 36);
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    25
-                );
-
-                listenerCallbacks["_settimbre_0_36"]();
-                listenerCallbacks["_articulation_0_35"]();
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
-            });
-
-            it("restores outside-clamp baseline when default-voice volume was pushed inside a decrescendo", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 30);
-                // Simulate a note stepping default-voice to 0, then an explicit setSynthVolume(30) inside the clamp.
-                targetTurtle.singer.synthVolume["default-voice"][1] = 0;
-                targetTurtle.singer.volumeClamps[0].crescendoLevel = 0;
-                targetTurtle.singer.synthVolume["default-voice"].push(30);
-
-                Singer.ToneActions.setTimbre("piano", 0, 31);
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 0]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    0
-                );
-
-                listenerCallbacks["_settimbre_0_31"]();
-                listenerCallbacks["_crescendo_0_30"]();
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    50
-                );
-            });
-
-            it("restores each clamp baseline across nested volume blocks with intermediate default-voice pushes", () => {
+            it("registers with nested volume clamps and restores each level on exit", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 Singer.VolumeActions.setRelativeVolume(-50, 0, 32);
-                // Explicit setSynthVolume(80) pushed inside setRelativeVolume before starting decrescendo.
-                targetTurtle.singer.synthVolume["default-voice"].push(80);
                 Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 33);
-                // Simulate one note advancing the inner decrescendo from 80 to 70.
-                targetTurtle.singer.synthVolume["default-voice"][3] = 70;
-                targetTurtle.singer.volumeClamps[1].crescendoLevel = 70;
+                // Simulate one note advancing the inner decrescendo from 25 to 15.
+                targetTurtle.singer.synthVolume["default-voice"][2] = 15;
 
                 Singer.ToneActions.setTimbre("piano", 0, 34);
 
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 70]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    70
-                );
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 15]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+                expect(targetTurtle.singer.volumeClamps[1].synths).toContain(synthName);
 
                 listenerCallbacks["_settimbre_0_34"]();
                 listenerCallbacks["_crescendo_0_33"]();
@@ -634,86 +526,6 @@ describe("setupToneActions", () => {
 
                 listenerCallbacks["_articulation_0_32"]();
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
-            });
-
-            it("preserves a later setSynthVolume write on the new instrument when setRelativeVolume exits", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 37);
-                Singer.ToneActions.setTimbre("piano", 0, 38);
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
-
-                // Simulate setSynthVolume("piano", 80) pushing onto the stack inside the clamp.
-                targetTurtle.singer.synthVolume[synthName].push(80);
-
-                listenerCallbacks["_settimbre_0_38"]();
-                listenerCallbacks["_articulation_0_37"]();
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    80
-                );
-            });
-
-            it("preserves a later setSynthVolume write on the new instrument when decrescendo exits", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 39);
-                targetTurtle.singer.synthVolume["default-voice"][1] = 0;
-                targetTurtle.singer.volumeClamps[0].crescendoLevel = 0;
-
-                Singer.ToneActions.setTimbre("piano", 0, 40);
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 0]);
-
-                // Simulate setSynthVolume("piano", 30) pushing onto the stack inside the clamp.
-                targetTurtle.singer.synthVolume[synthName].push(30);
-
-                listenerCallbacks["_settimbre_0_40"]();
-                listenerCallbacks["_crescendo_0_39"]();
-
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 30]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    30
-                );
-            });
-
-            it("rebases a later clamp's index when an earlier clamp exits first", () => {
-                const synthName = global.VOICENAMES.Piano[1];
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 41);
-                Singer.VolumeActions.setRelativeVolume(-50, 0, 42);
-                Singer.ToneActions.setTimbre("piano", 0, 43);
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 12.5]);
-                expect(targetTurtle.singer.volumeClamps[0].synthIndices[synthName]).toBe(1);
-                expect(targetTurtle.singer.volumeClamps[1].synthIndices[synthName]).toBe(2);
-
-                // Simulate setSynthVolume("piano", 80) pushing onto the stack inside both clamps.
-                targetTurtle.singer.synthVolume[synthName].push(80);
-
-                // Exit the outer clamp first so removeClampVolumeEntry must rebase the inner index.
-                listenerCallbacks["_articulation_0_41"]();
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 12.5, 80]);
-                expect(targetTurtle.singer.volumeClamps).toHaveLength(1);
-                expect(targetTurtle.singer.volumeClamps[0].synthIndices[synthName]).toBe(1);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    80
-                );
-
-                // Exit the remaining clamp and confirm the explicit push is still preserved.
-                listenerCallbacks["_articulation_0_42"]();
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
-                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
-                    activity.logo,
-                    0,
-                    synthName,
-                    80
-                );
             });
         });
     });

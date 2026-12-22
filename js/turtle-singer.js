@@ -1173,20 +1173,6 @@ class Singer {
                     arr.push(volume);
                 }
             }
-
-            const defaultArr = synthVolume[DEFAULTVOICE];
-            if (Array.isArray(defaultArr) && Array.isArray(turtle.singer.volumeClamps)) {
-                const defaultTailIdx = defaultArr.length - 1;
-                for (let k = 0; k < turtle.singer.volumeClamps.length; k++) {
-                    const clamp = turtle.singer.volumeClamps[k];
-                    if (
-                        Number.isFinite(clamp.crescendoLevel) &&
-                        clamp.synthIndices?.[DEFAULTVOICE] === defaultTailIdx
-                    ) {
-                        clamp.crescendoLevel = volume;
-                    }
-                }
-            }
         }
 
         // Every instrument is at the master level now, including ones not loaded yet.
@@ -1229,15 +1215,6 @@ class Singer {
                     arr.fill(DEFAULTVOLUME);
                 } else {
                     arr.push(DEFAULTVOLUME);
-                }
-            }
-
-            const clamps = turtleList[i].singer.volumeClamps;
-            if (Array.isArray(clamps)) {
-                for (let k = 0; k < clamps.length; k++) {
-                    if (Number.isFinite(clamps[k].crescendoLevel)) {
-                        clamps[k].crescendoLevel = DEFAULTVOLUME;
-                    }
                 }
             }
         }
@@ -2308,17 +2285,6 @@ class Singer {
                     turtle,
                     last(tur.singer.crescendoDelta)
                 );
-            }
-
-            const delta = last(tur.singer.crescendoDelta);
-            if (Array.isArray(tur.singer.volumeClamps) && tur.singer.volumeClamps.length > 0) {
-                const innermostClamp = tur.singer.volumeClamps[tur.singer.volumeClamps.length - 1];
-                if (Number.isFinite(innermostClamp.crescendoLevel)) {
-                    innermostClamp.crescendoLevel = Math.min(
-                        Math.max(innermostClamp.crescendoLevel + delta, 0),
-                        100
-                    );
-                }
             }
 
             const synthKeys = Object.keys(tur.singer.synthVolume);
