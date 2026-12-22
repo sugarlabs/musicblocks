@@ -425,6 +425,30 @@ describe("AST2BlockList Class", () => {
             );
         });
 
+        // A last case or default can't fall through, so these are rejected only because
+        // of the nested break, not as fall-through.
+        test.each([
+            [
+                "the last case",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            ["a last default", "default: if (true) { break; }"]
+        ])("rejects a nested break in %s, which can't fall through", (_, switchCase) => {
+            const code = wrap(
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { case 2: await mouse.print("c"); break; ${switchCase} } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
         test("still converts a break that ends a loop inside a case", () => {
             const code = wrap(
                 "switch (1) { case 1: for (let i0 = 0; i0 < 2; i0++) { if (true) { break; } } break; }"
