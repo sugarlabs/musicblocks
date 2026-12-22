@@ -1936,6 +1936,15 @@ describe("processABCNotes - fractional tuplets", () => {
             const [noteValue, dotCount, tuplet, roundDown] = durationToNoteValue(duration);
             return [["G4"], noteValue, dotCount, tuplet, roundDown, -1, false, null];
         };
+        const remainder127_128 = [2, 4, 8, 16, 32, 64, 128].map(val => [
+            ["C4"],
+            val,
+            0,
+            null,
+            null,
+            -1,
+            false
+        ]);
 
         // Two 256th notes (= 1/128) followed by 127/128 should fill one 4/4 bar cleanly.
         const n256 = stageFor(256);
@@ -1943,17 +1952,7 @@ describe("processABCNotes - fractional tuplets", () => {
             notationNotes: { 0: "" },
             notation: {
                 notationStaging: {
-                    0: [
-                        n256,
-                        n256,
-                        [["C4"], 2, 0, null, null, -1, false],
-                        [["C4"], 4, 0, null, null, -1, false],
-                        [["C4"], 8, 0, null, null, -1, false],
-                        [["C4"], 16, 0, null, null, -1, false],
-                        [["C4"], 32, 0, null, null, -1, false],
-                        [["C4"], 64, 0, null, null, -1, false],
-                        [["C4"], 128, 0, null, null, -1, false]
-                    ]
+                    0: [n256, n256, ...remainder127_128]
                 }
             }
         };
@@ -1961,14 +1960,20 @@ describe("processABCNotes - fractional tuplets", () => {
         expect(logo256.notationNotes["0"]).toContain("(2:2G1/16G1/16");
         expect(logo256.notationNotes["0"]).toMatch(/\| $/);
 
-        // Triplet 256th notes (duration 384 -> [3, 128], roundDown 128) must write G1/16, not G1/8.
+        // Triplet 256th notes (duration 384 -> [3, 128], roundDown 128) must write G1/16, not G1/8,
+        // and three of them (= 1/128) + 127/128 must align on the 4/4 barline.
         const nTriplet256 = stageFor(384);
         const logoTriplet256 = {
             notationNotes: { 0: "" },
-            notation: { notationStaging: { 0: [nTriplet256, nTriplet256, nTriplet256] } }
+            notation: {
+                notationStaging: {
+                    0: [nTriplet256, nTriplet256, nTriplet256, ...remainder127_128]
+                }
+            }
         };
         processABCNotes(logoTriplet256, "0");
-        expect(logoTriplet256.notationNotes["0"]).toBe("(3:2G1/16G1/16G1/16 ");
+        expect(logoTriplet256.notationNotes["0"]).toContain("(3:2G1/16G1/16G1/16 ");
+        expect(logoTriplet256.notationNotes["0"]).toMatch(/\| $/);
 
         // 512th notes (duration 512 -> [2, 256], roundDown 128) must write G1/32.
         const n512 = stageFor(512);
@@ -1978,6 +1983,27 @@ describe("processABCNotes - fractional tuplets", () => {
         };
         processABCNotes(logo512, "0");
         expect(logo512.notationNotes["0"]).toBe("(2:2G1/32G1/32 ");
+
+        // Boundary (duration 192 -> [3, 64], roundDown 128 where computed === roundDown === 128)
+        // must keep G1/8.
+        const n192 = stageFor(192);
+        const logo192 = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: [n192, n192, n192] } }
+        };
+        processABCNotes(logo192, "0");
+        expect(logo192.notationNotes["0"]).toBe("(3:2G1/8G1/8G1/8 ");
+
+        // Invalid tuplet bases (0 and Infinity) must fall back to roundDown (128 -> G1/8).
+        for (const badBase of [0, Infinity]) {
+            const invalidBaseEntry = [["G4"], 1, 0, [2, badBase], 128, -1, false, null];
+            const logoInvalid = {
+                notationNotes: { 0: "" },
+                notation: { notationStaging: { 0: [invalidBaseEntry, invalidBaseEntry] } }
+            };
+            processABCNotes(logoInvalid, "0");
+            expect(logoInvalid.notationNotes["0"]).toBe("(2:2G1/8G1/8 ");
+        }
     });
 });
 
