@@ -4094,6 +4094,11 @@ describe("_setupFileHandlers inner callbacks", () => {
                 .fn()
                 .mockReturnValueOnce(waiting)
                 .mockReturnValue(false);
+            const stage = new EventTarget();
+            activity.stage.addEventListener = stage.addEventListener.bind(stage);
+            activity.stage.removeAllEventListeners = jest.fn();
+            activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent(new Event("trashsignal")));
+            activity.blocks.loadNewBlocks = jest.fn(() => 42);
             activity.blocks.runAfterLoad = (_, fail) => fail(new Error("previous load failed"));
             const handlers = captureHandlers(activity);
             new ProjectManager(activity)._setupFileHandlers();
@@ -4104,7 +4109,22 @@ describe("_setupFileHandlers inner callbacks", () => {
             confirm.mockRestore();
             expect(activity.saveLocally).not.toHaveBeenCalled();
             expect(activity.sendAllToTrash).toHaveBeenCalledTimes(consent ? 1 : 0);
-            if (!consent) expect(activity.storage.currentProject).toBe("Test Project");
+            if (!consent) {
+                expect(activity.storage.currentProject).toBe("Test Project");
+                expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                return;
+            }
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([
+                [0, "start", 0, 0, [null]]
+            ]);
+            expect(activity.loading).toBe(true);
+            global.pubsub.emit("finishedLoading", { token: 41 });
+            expect(activity.loading).toBe(true);
+            activity.blocks.hasAbandonedBlocks = () => false;
+            global.pubsub.emit("finishedLoading", { token: 42 });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(activity.loading).toBe(false);
+            expect(activity.saveLocally).toHaveBeenCalledTimes(1);
         }
     );
 

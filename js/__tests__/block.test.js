@@ -820,6 +820,23 @@ describe("Block Foundation", () => {
                 expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledWith(3);
             });
 
+            it("propagates a palette error without failing the live restore", () => {
+                const blocks = {
+                    ...mockBlocks,
+                    _loadAttempt: { abandoned: false },
+                    cleanupAfterLoad: jest.fn(),
+                    failBlockLoad: jest.fn()
+                };
+                const block = new Block({ ...mockProtoBlock, name: "nameddo" }, blocks);
+                const error = new Error("palette initialization failed");
+                block.postProcess = () => {
+                    throw error;
+                };
+                expect(() => block._finalizeBlockPostProcess()).toThrow(error);
+                expect(blocks.failBlockLoad).not.toHaveBeenCalled();
+                expect(blocks.cleanupAfterLoad).not.toHaveBeenCalled();
+            });
+
             it("reports load failure via failBlockLoad when postProcess throws during async block finish", () => {
                 const block = new Block({ ...mockProtoBlock, name: "number" }, mockBlocks);
                 block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);

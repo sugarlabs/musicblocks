@@ -330,6 +330,50 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(gitDropdown._hasUnsavedChanges()).toBe(true);
         });
 
+        test.each(["request", "json"])(
+            "recovers a late standalone create during %s without a second POST",
+            async phase => {
+                mockActivity.planet = null;
+                mockActivity.storage = { currentProject: "Original" };
+                const replace = () => {
+                    gitDropdown.clearForNewProject();
+                    mockActivity.storage.currentProject = "Successor";
+                };
+                global.fetch.mockImplementationOnce(async () => {
+                    if (phase === "request") replace();
+                    return {
+                        ok: true,
+                        json: async () => {
+                            if (phase === "json") replace();
+                            return { repository: "song-123", hashedKey: "saved-key" };
+                        }
+                    };
+                });
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                jest.spyOn(gitDropdown, "_prefetchCommits").mockImplementation(() => {});
+                const confirm = jest
+                    .spyOn(window, "confirm")
+                    .mockReturnValueOnce(false)
+                    .mockReturnValueOnce(true);
+                try {
+                    await gitDropdown._doCreate("song", "Song", "");
+                    expect(localStorage.getItem("mbGitRepoName")).toBeNull();
+                    expect(localStorage.getItem("mbGitHashedKey")).toBeNull();
+                    expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalled();
+                    mockActivity.storage.currentProject = "Original";
+                    await gitDropdown._doCreate("song", "Song", "");
+                    expect(localStorage.getItem("mbGitRepoName")).toBeNull();
+                    await gitDropdown._doCreate("song", "Song", "");
+                    expect(confirm).toHaveBeenCalledTimes(2);
+                    expect(global.fetch).toHaveBeenCalledTimes(1);
+                    expect(localStorage.getItem("mbGitRepoName")).toBe("song-123");
+                    expect(localStorage.getItem("mbGitHashedKey")).toBe("saved-key");
+                } finally {
+                    confirm.mockRestore();
+                }
+            }
+        );
+
         test("creates repo online and dispatches MB_GIT_CREATED to iframe", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 
@@ -824,6 +868,17 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 4. Time Travel / Restore Commit ─────────────────────────────────────
     describe("Time Travel & Restore Commit", () => {
+        test("offers the guard when the workspace cannot be compared with history", async () => {
+            mockActivity.prepareExport.mockImplementation(() => {
+                throw new Error("export failed");
+            });
+            const guard = jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(() => {});
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            await gitDropdown._confirmTimeTravel("old", "Old moment");
+            expect(guard).toHaveBeenCalledTimes(1);
+            expect(restore).not.toHaveBeenCalled();
+        });
+
         test("keeps current blocks when saving before time travel fails", async () => {
             localStorage.setItem("mbGitRepoName", "my-repo");
             jest.spyOn(gitDropdown, "_hasUnsavedChanges").mockReturnValue(true);
@@ -1916,6 +1971,32 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 }
                 expect(save).toHaveBeenCalledTimes(1);
                 expect(restore).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["commit", "draft", "unknown"])(
+            "offers Time Travel after a Planet checkpoint without losing the %s baseline",
+            async mode => {
+                useProject(guitar);
+                const guard = jest
+                    .spyOn(gitDropdown, "_showUnsavedGuard")
+                    .mockImplementation(() => {});
+                const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+                const original = mockActivity.prepareExport();
+                if (mode !== "unknown") {
+                    jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(mode === "draft");
+                    await gitDropdown._doCommit("guitar-song", "key", "Original");
+                }
+                mockActivity.prepareExport.mockReturnValue('[["edit"]]');
+                gitDropdown.onSaveLocally(guitar.projectId, mockActivity.prepareExport());
+                await gitDropdown._confirmTimeTravel("old", "Old moment");
+                expect(guard).toHaveBeenCalledTimes(1);
+                expect(restore).not.toHaveBeenCalled();
+                if (mode !== "unknown") {
+                    mockActivity.prepareExport.mockReturnValue(original);
+                    await gitDropdown._confirmTimeTravel("old", "Old moment");
+                    expect(restore).toHaveBeenCalledTimes(1);
+                }
             }
         );
 

@@ -184,7 +184,9 @@ class GitDropdownUI {
         try {
             const data = snapshot ?? this.activity.prepareExport();
             if (data) {
-                this._setLastSavedHash(this._simpleHash(data));
+                const hash = this._simpleHash(data);
+                this._setLastSavedHash(hash);
+                return hash;
             }
         } catch (e) {
             // Dirty checking is best-effort.
@@ -289,6 +291,12 @@ class GitDropdownUI {
         const gitData = this._getProjectGitData();
         return gitData ? gitData.hashedKey : gitStorage.getItem("mbGitHashedKey") || "";
     }
+    // Local checkpoints can be overwritten. Only history entries protect a restore.
+    _recordMoment(projectId, snapshot) {
+        const hash = this.onSaveLocally(projectId, snapshot);
+        if (hash) gitStorage.setItem(this._projectKey("mbGitMomentHash", projectId), hash);
+    }
+
     _getLastSavedHash() {
         return gitStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
     }
@@ -422,6 +430,7 @@ class GitDropdownUI {
         gitStorage.removeItem("mbGitHashedKey");
         gitStorage.removeItem("mbGitDisplayName");
         gitStorage.removeItem("mbGitLastSavedHash");
+        gitStorage.removeItem("mbGitMomentHash");
         gitStorage.removeItem("mbGitCurrentSha");
         gitStorage.removeItem("mbGitCurrentDraftId");
         gitStorage.removeItem("mbGitCurrentProjectId");
@@ -517,6 +526,46 @@ class GitDropdownUI {
         await this._doCreate(repoName, rawName.trim(), desc.trim());
     }
 
+    _linkCreatedRepo(savedRepoName, savedKey, displayName, description, projectId, snapshot) {
+        gitStorage.setItem("mbGitRepoName", savedRepoName);
+        gitStorage.setItem("mbGitHashedKey", savedKey);
+        gitStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
+        // Store the user-facing display name so the toolbar tooltip shows
+        // "My project: Guitar Song" instead of the sanitised repo slug.
+        gitStorage.setItem("mbGitDisplayName", displayName);
+        gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+        gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+        this._recordMoment(projectId, snapshot);
+        if (this._isOpenProject(projectId)) {
+            this._syncMenuState(savedRepoName);
+            this._prefetchCommits(savedRepoName); // Refresh cache for this new repo
+        }
+
+        // Notify the planet iframe so it:
+        //   1. Renames the local project to the user's chosen display name.
+        //   2. Records GitRepoData (repoName + hashedKey) for this project.
+        //   3. Refreshes the local planet card list.
+        const planetIframe = document.getElementById("planet-iframe");
+        if (planetIframe && planetIframe.contentWindow) {
+            planetIframe.contentWindow.postMessage(
+                {
+                    type: "MB_GIT_CREATED",
+                    projectId,
+                    repoName: savedRepoName,
+                    hashedKey: savedKey,
+                    displayName: displayName,
+                    description: description
+                },
+                "*"
+            );
+        }
+
+        this._showToast(
+            _("Tracking started! Every moment you save will be remembered."),
+            "success"
+        );
+    }
+
     async _doCreate(repoName, displayName, description) {
         const projectData = this._getProjectData();
         if (projectData === null) return false;
@@ -530,7 +579,7 @@ class GitDropdownUI {
             (!this.activity.planet &&
                 (this.activity.storage?.currentProject || "My Project") === projectName &&
                 ownsWorkspace());
-        const snapshot = standalone ? JSON.stringify(projectData) : undefined;
+        const snapshot = JSON.stringify(projectData);
         const originalThumbnail = standalone ? this._getThumbnail() : null;
         const fullDesc = description || `${displayName} — a Music Blocks project`;
 
@@ -548,6 +597,28 @@ class GitDropdownUI {
         } catch (e) {
             if (!isCurrent()) return;
             this._showToast(_("Could not save your project. Please try again."), "error");
+            return;
+        }
+        // Require the same local slot, original snapshot and user confirmation.
+        const recoveryKey = standalone
+            ? "mbGitPendingCreate:" +
+              JSON.stringify([projectName, displayName, this._simpleHash(snapshot)])
+            : null;
+        const recovered = recoveryKey && gitStorage.getItem(recoveryKey);
+        if (recovered) {
+            if (
+                !window.confirm(
+                    _("Tracking was already created for this project. Reconnect to %s?").replace(
+                        "%s",
+                        () => recovered
+                    )
+                ) ||
+                !isCurrent()
+            )
+                return;
+            const key = gitStorage.getItem("mb_git_key_" + recovered) || "";
+            this._linkCreatedRepo(recovered, key, displayName, description, projectId, snapshot);
+            gitStorage.removeItem(recoveryKey);
             return;
         }
         const thumbnail = standalone ? originalThumbnail : this._getThumbnail();
@@ -652,9 +723,8 @@ class GitDropdownUI {
             }
 
             window.removeEventListener("offline", abortCreateOnOffline);
-            if (!isCurrent()) return;
-
             if (!res.ok) {
+                if (!isCurrent()) return;
                 const err = await res.json().catch(() => ({}));
                 if (!isCurrent()) return;
                 if (res.status === 422) {
@@ -670,45 +740,21 @@ class GitDropdownUI {
             }
 
             const data = await res.json();
-            if (!isCurrent()) return;
             const savedRepoName = data.repoName || data.repository || createdName;
             const savedKey = data.hashedKey || data.key || "";
-            gitStorage.setItem("mbGitRepoName", savedRepoName);
-            gitStorage.setItem("mbGitHashedKey", savedKey);
-            gitStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
-            // Store the user-facing display name so the toolbar tooltip shows
-            // "My project: Guitar Song" instead of the sanitised repo slug.
-            gitStorage.setItem("mbGitDisplayName", displayName);
-            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this.onSaveLocally(projectId, snapshot);
-            if (this._isOpenProject(projectId)) {
-                this._syncMenuState(savedRepoName);
-                this._prefetchCommits(savedRepoName); // Refresh cache for this new repo
+            if (!isCurrent()) {
+                // Preserve the server's result without linking the replacement workspace.
+                gitStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
+                gitStorage.setItem(recoveryKey, savedRepoName);
+                return;
             }
-
-            // Notify the planet iframe so it:
-            //   1. Renames the local project to the user's chosen display name.
-            //   2. Records GitRepoData (repoName + hashedKey) for this project.
-            //   3. Refreshes the local planet card list.
-            const planetIframe = document.getElementById("planet-iframe");
-            if (planetIframe && planetIframe.contentWindow) {
-                planetIframe.contentWindow.postMessage(
-                    {
-                        type: "MB_GIT_CREATED",
-                        projectId,
-                        repoName: savedRepoName,
-                        hashedKey: savedKey,
-                        displayName: displayName,
-                        description: description
-                    },
-                    "*"
-                );
-            }
-
-            this._showToast(
-                _("Tracking started! Every moment you save will be remembered."),
-                "success"
+            this._linkCreatedRepo(
+                savedRepoName,
+                savedKey,
+                displayName,
+                description,
+                projectId,
+                snapshot
             );
         } catch (e) {
             window.removeEventListener("offline", abortCreateOnOffline);
@@ -859,7 +905,7 @@ class GitDropdownUI {
                 throw new Error(err.message || `HTTP ${res.status}`);
             }
 
-            this.onSaveLocally(projectId);
+            this._recordMoment(projectId, JSON.stringify(projectData));
             document
                 .getElementById("planet-iframe")
                 ?.contentWindow?.postMessage(
@@ -943,7 +989,7 @@ class GitDropdownUI {
         try {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
-                this.onSaveLocally(projectId);
+                this._recordMoment(projectId, JSON.stringify(projectData));
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
@@ -1725,7 +1771,7 @@ class GitDropdownUI {
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
         const isCurrent = this._captureRestoreDialogTarget();
-        const isDirty = this._hasUnsavedChanges();
+        const isDirty = this._hasUnsavedChanges({ historyOnly: true });
 
         if (!isDirty) {
             if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
@@ -2109,7 +2155,7 @@ class GitDropdownUI {
                 }
 
                 this.restoreGeneration++;
-                this.onSaveLocally();
+                this._recordMoment();
                 const draftId =
                     typeof commitTarget === "object" && commitTarget !== null
                         ? commitTarget.draftId || null
@@ -2403,15 +2449,20 @@ class GitDropdownUI {
         return parts.join(", ");
     }
 
-    _hasUnsavedChanges() {
+    _hasUnsavedChanges({ historyOnly = false } = {}) {
         try {
             const currentData = this.activity.prepareExport();
-            if (!currentData) return false;
+            if (!currentData) return historyOnly;
             const currentHash = this._simpleHash(currentData);
+            if (historyOnly) {
+                const moment = gitStorage.getItem(this._projectKey("mbGitMomentHash"));
+                return !moment || currentHash !== moment;
+            }
             const lastSavedHash = this._getLastSavedHash();
             return lastSavedHash !== "" && currentHash !== lastSavedHash;
         } catch (e) {
-            return false;
+            // A failed comparison cannot establish that a restore is safe.
+            return historyOnly;
         }
     }
 
