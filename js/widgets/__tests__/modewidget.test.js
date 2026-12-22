@@ -336,7 +336,8 @@ describe("ModeWidget", () => {
                 })
             },
             blocks: {
-                blockList: []
+                blockList: [],
+                runAfterLoad: jest.fn(callback => callback())
             },
             storage: {},
             textMsg: jest.fn(),
@@ -1810,6 +1811,22 @@ describe("ModeWidget", () => {
             // New Project, Load or a lesson clears the workspace.
             modeWidget.activity.workspaceClears += 1;
             jest.advanceTimersByTime(2000);
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save waits for a load in progress and checks again before adding Define Mode", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            // A lesson clears the workspace before the other load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            waiting.forEach(callback => callback());
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
         });
