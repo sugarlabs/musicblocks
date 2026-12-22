@@ -3938,6 +3938,117 @@ describe("Logo runFromBlockNow", () => {
             expect(mockActivity.textMsg).toHaveBeenCalledWith("3");
         });
 
+        test("a graphics block in a Note keeps the value of a box but not of the mouse", () => {
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [1],
+                isValueBlock: () => true
+            });
+            let box = 10;
+            let x = 1;
+            const graphics = [];
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            logo.blockList = [
+                {
+                    name: "forward",
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["out", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                {
+                    name: "plus",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["anyout", "anyin", "anyin"],
+                        arg: () => logo.parseArg(logo, 0, 2, 1) + logo.parseArg(logo, 0, 3, 1)
+                    },
+                    connections: [0, 2, 3],
+                    isValueBlock: () => false
+                },
+                value("namedbox", () => box),
+                value("x", () => x)
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            box = 40;
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            box = 70;
+            x = 2;
+
+            expect(graphics.map(entry => entry.blk)).toEqual([0, 0]);
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            // The box as it was, x as it is when the note plays.
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 1))).toEqual([12, 42]);
+            // Outside the scheduler the box reads as usual.
+            expect(logo.parseArg(logo, 0, 1, 0)).toBe(72);
+        });
+
+        test("a graphics block in a Note keeps action arguments, heap entries and Calculate's arguments", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            const heap = [30, 20, 10];
+            const graphics = [];
+            const forward = child => {
+                logo.blockList = [
+                    {
+                        name: "forward",
+                        protoblock: {
+                            args: 1,
+                            dockTypes: ["out", "numberin", "in"],
+                            flow: () => void graphics.push(0)
+                        },
+                        connections: [null, 1, null],
+                        isValueBlock: () => false,
+                        isArgBlock: () => false
+                    },
+                    ...child
+                ];
+                graphics.length = 0;
+                logo.runFromBlockNow(logo, 0, 0, 0, [1]);
+                logo.runFromBlockNow(logo, 0, 0, 0, [2]);
+                logo.receivedArg = null;
+                return graphics.map(entry => scheduler._parseArg(0, entry, 1));
+            };
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const namedarg = value("namedarg", (l, turtle, blk, received) => received?.[0]);
+
+            expect(forward([namedarg])).toEqual([1, 2]);
+
+            // Playing the note does not take more from the heap.
+            expect(forward([value("pop", () => heap.pop())])).toEqual([10, 20]);
+            expect(heap).toEqual([30]);
+
+            const calculate = {
+                name: "namedcalcArg",
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["anyout", "anyin"],
+                    arg: (l, turtle, blk, received) =>
+                        logo.parseArg(logo, turtle, 2, blk, received) +
+                        logo.parseArg(logo, turtle, 3, blk, received)
+                },
+                connections: [0, 2, 3],
+                isValueBlock: () => false,
+                isArgClamp: () => true
+            };
+            expect(forward([calculate, namedarg, { ...namedarg }])).toEqual([2, 4]);
+        });
+
         test("standalone arg-block echo forwards the real receivedArg, not a stale logo.receivedArg (#8690)", () => {
             timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
                 fn();

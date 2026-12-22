@@ -234,6 +234,17 @@ Queue._pool = [];
 // Shared across all Logo instances and never reset across stop/restart/cleanup.
 let _nextListenerId = 0;
 
+// Blocks whose value can change between running a Note's blocks and playing the note.
+const KEPT_VALUE_BLOCKS = new Set([
+    "box",
+    "namedbox",
+    "arg",
+    "namedarg",
+    "pop",
+    "indexHeap",
+    "heapLength"
+]);
+
 /**
  * @classdesc Logo owns global execution, scheduling, widget and session context, notation and
  * export, synth and transport, camera and shared resources, and orchestration state.
@@ -354,6 +365,8 @@ class Logo {
 
         this.eventList = {};
         this.receivedArg = null;
+        // Set while a graphics block in a Note reads its arguments: block id to value
+        this._keptValues = null;
 
         this.inputValues = {};
         this.boxes = {};
@@ -1422,6 +1435,10 @@ class Logo {
             return null;
         }
 
+        if (logo._keptValues && logo._keptValues.has(blk)) {
+            return logo._keptValues.get(blk);
+        }
+
         const currentBlock = logo.blockList[blk];
         const proto = currentBlock.protoblock;
 
@@ -1524,6 +1541,36 @@ class Logo {
         }
 
         return blk;
+    }
+
+    /**
+     * Collects the values that the box, action argument and heap blocks in a
+     * block's arguments had when they were last evaluated. A graphics block in a
+     * Note runs when the note plays, after the program has moved on, so it needs
+     * these values. Blocks that read the mouse, such as x or heading, are left out:
+     * they depend on the graphics that run before them in the note.
+     *
+     * @param {number} blk - Block whose arguments are read.
+     * @param {Map<number, *>} [values] - Map to fill.
+     * @returns {Map<number, *>|null} Block ids and their values, or null if none.
+     */
+    _keepArgValues(blk, values = new Map()) {
+        const block = this.blockList[blk];
+        // Calculate has a connection for each argument it passes to its action.
+        const argCount = block.isArgClamp?.()
+            ? block.connections.length - 1
+            : block.protoblock.args;
+        for (let i = 1; i <= argCount; i++) {
+            const cblk = block.connections[i];
+            const child = this.blockList[cblk];
+            if (!child || block.protoblock.dockTypes[i] === "in") continue;
+            if (KEPT_VALUE_BLOCKS.has(child.name)) {
+                values.set(cblk, child.value);
+            } else {
+                this._keepArgValues(cblk, values);
+            }
+        }
+        return values.size > 0 ? values : null;
     }
 
     /**
@@ -3205,7 +3252,15 @@ class Logo {
                     // Clamp blocks will return the child flow.
                     res = logo.pluginReturnValue;
                 } else {
+                    const graphics =
+                        tur.singer.embeddedGraphics?.[logo.deps.utils.last(tur.singer.inNoteBlock)];
+                    const graphicsCount = graphics?.length;
+                    // Read before flow, as the values are the ones args was built from.
+                    const kept = graphics && proto.args > 0 ? logo._keepArgValues(blk) : null;
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
+                    if (kept && graphics.length > graphicsCount && graphics.at(-1) === blk) {
+                        graphics[graphics.length - 1] = { blk, values: kept };
+                    }
                 }
 
                 if (res) {

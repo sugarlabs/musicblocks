@@ -67,6 +67,7 @@ const buildLogo = turtle => ({
     processShow: jest.fn(),
     processSpeak: jest.fn(),
     receivedArg: null,
+    _keptValues: null,
     stopTurtle: false,
     svgBackground: true,
     _timerManager: {
@@ -123,6 +124,88 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(mockLogo.svgBackground).toBe(true);
         expect(mockLogo.deps.utils.delayExecution).toHaveBeenCalledWith(500);
         expect(turtle0.embeddedGraphicsPending).toBe(0);
+    });
+
+    test("each repeat of a block uses the values kept with it", async () => {
+        mockLogo.blockList = [null, { name: "setcolor", connections: [null, 7] }];
+        mockLogo.parseArg = jest.fn((logo, turtle, cblk) => logo._keptValues.get(cblk));
+        turtle0.singer.embeddedGraphics = {
+            3: [
+                { blk: 1, values: new Map([[7, 0]]) },
+                { blk: 1, values: new Map([[7, 30]]) }
+            ]
+        };
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+
+        expect(turtle0.painter.doSetColor.mock.calls).toEqual([[0], [30]]);
+        expect(mockLogo._keptValues).toBeNull();
+    });
+
+    test("each block reads its arguments after the graphics before it", async () => {
+        const names = ["forward", "right", "arc", "setcolor", "show", "speak", "print"];
+        mockLogo.blockList = [
+            null,
+            { name: "setxy", connections: [null, 6, 6] },
+            ...names.map(name => ({ name, connections: [null, 7, 7] }))
+        ];
+        let x = 1;
+        turtle0.painter.doSetXY = jest.fn(() => (x = 90));
+        mockLogo.parseArg = jest.fn((logo, turtle, cblk) => (cblk === 7 ? x : 0));
+
+        for (let i = 0; i < names.length; i++) {
+            const timers = [];
+            mockLogo._timerManager.setGuardedTimeout = jest.fn(fn => timers.push(fn));
+            turtle0.singer.embeddedGraphics = { 3: [1, i + 2] };
+            x = 1;
+            await scheduler.schedule(0, 0.5, 3, 0);
+            timers.forEach(fn => fn());
+        }
+
+        const sum = mock => mock.mock.calls.reduce((total, [step]) => total + step, 0);
+        expect(sum(turtle0.painter.doForward)).toBeCloseTo(90);
+        expect(sum(turtle0.painter.doRight)).toBeCloseTo(90);
+        expect(sum(turtle0.painter.doArc)).toBeCloseTo(90);
+        expect(turtle0.painter.doArc).toHaveBeenLastCalledWith(expect.any(Number), 90);
+        expect(turtle0.painter.doSetColor).toHaveBeenCalledWith(90);
+        expect(mockLogo.processShow).toHaveBeenCalledWith(0, null, 90, 90);
+        expect(mockLogo.processSpeak).toHaveBeenCalledWith(90);
+        expect(mockLogo.deps.textMsg).toHaveBeenCalledWith("90");
+    });
+
+    test("a moving argument is read once for the whole move", async () => {
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 7] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+
+        expect(turtle0.painter.doForward.mock.calls.length).toBeGreaterThan(1);
+        expect(mockLogo.parseArg).toHaveBeenCalledTimes(1);
+    });
+
+    test("reading an argument puts back the values of an argument around it", () => {
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 7] }];
+        const inner = { blk: 1, values: new Map([[7, 5]]) };
+        const outer = { blk: 1, values: new Map([[7, 2]]) };
+        const read = () => mockLogo._keptValues.get(7);
+        mockLogo.parseArg = jest
+            .fn(read)
+            // Calculate plays another note, then the rest of the argument is read.
+            .mockImplementationOnce(() => [scheduler._parseArg(0, inner, 1), read()]);
+
+        expect(scheduler._parseArg(0, outer, 1)).toEqual([5, 2]);
+        expect(mockLogo._keptValues).toBeNull();
+    });
+
+    test("an argument that throws does not leave its values behind", () => {
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 7] }];
+        mockLogo.parseArg = jest.fn(() => {
+            throw new Error("bad input");
+        });
+
+        const entry = { blk: 1, values: new Map([[7, 5]]) };
+        expect(() => scheduler._parseArg(0, entry, 1)).toThrow("bad input");
+        expect(mockLogo._keptValues).toBeNull();
     });
 
     test("a muted mouse does not speak inside a note", () => {
