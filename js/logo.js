@@ -2147,6 +2147,9 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
+            this.synth.cancelPendingStarts();
+        }
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
 

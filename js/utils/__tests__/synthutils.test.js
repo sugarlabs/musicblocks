@@ -864,6 +864,102 @@ describe("Utility Functions (logic-only)", () => {
             expect(notes[0]).toBeCloseTo(261.6256 * Math.pow(2, 50 / 1200), 2);
         });
 
+        test("should decode a voice sample once however many turtles use it", async () => {
+            const sourceName = "sharedDecodeVoice";
+            const data = "data:audio/ogg;base64,U2hhcmVk";
+            Synth.samples.voice[sourceName] = data;
+            const fromUrl = jest.spyOn(Tone.ToneAudioBuffer, "fromUrl");
+            const turtles = ["sharedTurtle1", "sharedTurtle2", "sharedTurtle3"];
+            turtles.forEach(name => {
+                instruments[name] = {};
+            });
+
+            await Promise.all(turtles.map(name => loadSynth(name, sourceName)));
+
+            expect(fromUrl).toHaveBeenCalledTimes(1);
+            const buffers = turtles.map(name => instruments[name][sourceName].noteDict.C4);
+            expect(buffers[0]).not.toBe(data);
+            expect(buffers[1]).toBe(buffers[0]);
+            expect(buffers[2]).toBe(buffers[0]);
+            fromUrl.mockRestore();
+        });
+
+        test("should decode a drum sample once however many turtles use it", async () => {
+            const sourceName = "sharedDecodeDrum";
+            Synth.samples.drum[sourceName] = "data:audio/ogg;base64,RHJ1bQ==";
+            const fromUrl = jest.spyOn(Tone.ToneAudioBuffer, "fromUrl");
+            const turtles = ["sharedDrum1", "sharedDrum2"];
+            turtles.forEach(name => {
+                instruments[name] = {};
+            });
+
+            await Promise.all(turtles.map(name => loadSynth(name, sourceName)));
+
+            expect(fromUrl).toHaveBeenCalledTimes(1);
+            turtles.forEach(name => {
+                expect(instruments[name][sourceName]).toBeInstanceOf(Tone.Player);
+            });
+            fromUrl.mockRestore();
+        });
+
+        test("should not recreate an instrument that Stop disposed while its sample decoded", async () => {
+            const sourceName = "staleDecodeVoice";
+            Synth.samples.voice[sourceName] = "data:audio/ogg;base64,U3RhbGU=";
+            instruments.staleTurtle = {};
+
+            const loading = loadSynth("staleTurtle", sourceName);
+            Synth.disposeAllInstruments();
+            await loading;
+
+            expect(instruments.staleTurtle[sourceName]).toBeUndefined();
+        });
+
+        test("should not create an instrument for a widget closed while its sample decoded", async () => {
+            const sourceName = "closedWidgetVoice";
+            Synth.samples.voice[sourceName] = "data:audio/ogg;base64,Q2xvc2Vk";
+            instruments.closedWidgetTurtle = {};
+
+            const loading = loadSynth("closedWidgetTurtle", sourceName);
+            Synth.disposeOwnedInstruments();
+            await loading;
+
+            expect(instruments.closedWidgetTurtle[sourceName]).toBeUndefined();
+        });
+
+        test("should advance the Stop epoch on Stop but not when a widget's instruments are disposed", () => {
+            const stopEpoch = Synth._stopEpoch;
+            Synth.disposeOwnedInstruments();
+            expect(Synth._stopEpoch).toBe(stopEpoch);
+
+            Synth.disposeAllInstruments();
+            expect(Synth._stopEpoch).toBe(stopEpoch + 1);
+        });
+
+        test("should advance only the Stop epoch when pending starts are cancelled", () => {
+            const stopEpoch = Synth._stopEpoch;
+            const instrumentEpoch = Synth._instrumentEpoch;
+
+            Synth.cancelPendingStarts();
+
+            expect(Synth._stopEpoch).toBe(stopEpoch + 1);
+            expect(Synth._instrumentEpoch).toBe(instrumentEpoch);
+        });
+
+        test("should still create the synth from the raw sample when decoding fails", async () => {
+            const sourceName = "undecodableVoice";
+            const data = "data:audio/ogg;base64,QmFk";
+            Synth.samples.voice[sourceName] = data;
+            const fromUrl = jest
+                .spyOn(Tone.ToneAudioBuffer, "fromUrl")
+                .mockRejectedValueOnce(new Error("decode failed"));
+            instruments.undecodableTurtle = {};
+
+            await loadSynth("undecodableTurtle", sourceName);
+
+            expect(instruments.undecodableTurtle[sourceName].noteDict.C4).toBe(data);
+            fromUrl.mockRestore();
+        });
+
         test("should play a custom sample at the pitch tuned in the sampler widget", async () => {
             if (!instruments[turtle]) {
                 instruments[turtle] = {};
