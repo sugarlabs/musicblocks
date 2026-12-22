@@ -3633,6 +3633,9 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isLegacyMetadataEntry([1, ["turtle", "Yertle"], 0, 0, [null]])).toBe(
                 false
             );
+            expect(Blocks.isLegacyMetadataEntry([-1, ["turtle", "Yertle"], 0, 0, "90"])).toBe(
+                false
+            );
 
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];
@@ -3665,6 +3668,29 @@ describe("Blocks Foundation", () => {
             ]);
             // The load now waits on the two blocks only, not on the metadata rows.
             expect(blocks._loadCounter).toBe(2);
+        });
+
+        it.each([
+            [
+                "a connections array",
+                [null, 99],
+                "Cannot load project: invalid block connection detected."
+            ],
+            [
+                "a heading that is not a number",
+                "90",
+                "Cannot load project: malformed block structure detected."
+            ]
+        ])("still rejects a trailing turtle row with %s", (_label, slot, message) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, null, null]],
+                [1, ["turtle", "Yertle"], 0, 0, slot]
+            ]);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(message);
+            expect(blocks.blockList).toEqual([]);
         });
 
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {

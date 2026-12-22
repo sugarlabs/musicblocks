@@ -199,7 +199,8 @@ class Blocks {
 
     /**
      * Returns true only for explicitly supported trailing legacy metadata rows
-     * (`turtle` or `_saved_font_scale` with a non-object scalar connections slot).
+     * (`_saved_font_scale` with a non-object scalar connections slot, or `turtle`
+     * with a numeric heading in that slot).
      *
      * @param {*} entry - Serialized project row.
      * @returns {boolean} True if entry is a supported legacy metadata record.
@@ -214,7 +215,10 @@ class Blocks {
             return false;
         }
         // Turtle Blocks saves a turtle row (heading at index 4) and a font scale row.
-        return name === "turtle" || name === "_saved_font_scale";
+        if (name === "turtle") {
+            return typeof connections === "number";
+        }
+        return name === "_saved_font_scale";
     }
 
     /**
