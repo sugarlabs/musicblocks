@@ -1950,6 +1950,60 @@ describe("Block Foundation", () => {
             window.scroll = originalScroll;
         });
 
+        it("does not hand a later upload to a block whose file dialog was cancelled", () => {
+            const originalFileReader = global.FileReader;
+            const originalDocById = global.docById;
+            const originalScroll = window.scroll;
+            const input = document.createElement("input");
+            input.type = "file";
+            input.click = jest.fn();
+            Object.defineProperty(input, "files", { value: [{ name: "photo.png" }] });
+            global.docById = jest.fn().mockReturnValue(input);
+            window.scroll = jest.fn();
+            global.FileReader = class {
+                constructor() {
+                    this.result = "uploaded-image";
+                }
+
+                readAsDataURL() {
+                    this.onloadend();
+                }
+            };
+            const makeBlock = index => {
+                const block = new Block(
+                    { ...mockProtoBlock, name: "media", capabilities: Object.create(null) },
+                    {
+                        ...mockBlocks,
+                        actionHistory: [],
+                        redoActionHistory: [],
+                        isUndoingOrRedoing: false
+                    }
+                );
+                block.blockIndex = index;
+                block.value = "old-image";
+                block.loadThumbnail = jest.fn();
+                return block;
+            };
+
+            try {
+                const cancelled = makeBlock(1);
+                const chosen = makeBlock(2);
+
+                // Dismissing the OS dialog fires "cancel" and no "change".
+                cancelled._doOpenMediaFromDevice(1);
+                input.dispatchEvent(new Event("cancel"));
+                chosen._doOpenMediaFromDevice(2);
+                input.dispatchEvent(new Event("change"));
+
+                expect(chosen.value).toBe("uploaded-image");
+                expect(cancelled.value).toBe("old-image");
+            } finally {
+                global.FileReader = originalFileReader;
+                global.docById = originalDocById;
+                window.scroll = originalScroll;
+            }
+        });
+
         it.each([
             ["media", "myMedia"],
             ["audiofile", "audioInput"],
