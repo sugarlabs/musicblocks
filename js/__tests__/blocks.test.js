@@ -3625,6 +3625,28 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
         });
 
+        it("loads a Turtle Blocks file that ends with turtle and font scale rows", () => {
+            // The last two rows of a file saved by Turtle Blocks.
+            const turtleRow = [-1, ["turtle", "Yertle"], -1144.79, 980.36, 100.0, 78, 99, 25.0];
+            const fontScaleRow = [-1, "_saved_font_scale", 0, 0, 2.0];
+            expect(Blocks.isLegacyMetadataEntry(turtleRow)).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, ["turtle", "Yertle"], 0, 0, [null]])).toBe(
+                false
+            );
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, 1, null]],
+                [1, ["number", { value: 25 }], 160, 100, [0]],
+                turtleRow,
+                fontScaleRow
+            ]);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._lastLoadFailed).not.toBe(true);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],
