@@ -1849,7 +1849,10 @@ class ModeWidget {
 
         // This only adds blocks to the workspace, so it is not a widget timer:
         // closing the widget right after Save must not drop the Define Mode block.
+        // It is skipped if the workspace was cleared for another project meanwhile.
+        const workspaceClears = this.activity.workspaceClears;
         setTimeout(() => {
+            if (this.activity.workspaceClears !== workspaceClears) return;
             this.blocks.loadNewBlocks(newStack);
         }, 2000);
     }

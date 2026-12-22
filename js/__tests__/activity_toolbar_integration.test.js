@@ -814,9 +814,11 @@ describe("Activity Toolbar Integration", () => {
             activity.refreshCanvas = jest.fn();
             activity.saveLocally = jest.fn();
             activity.stage = { dispatchEvent: jest.fn() };
+            const workspaceClears = activity.workspaceClears;
 
             activity.sendAllToTrash(false, true, false);
 
+            expect(activity.workspaceClears).toBe(workspaceClears + 1);
             expect(activity.blocksContainer.x).toBe(0);
             expect(activity.blocksContainer.y).toBe(0);
             expect(hideMenu).toHaveBeenCalledWith(true);

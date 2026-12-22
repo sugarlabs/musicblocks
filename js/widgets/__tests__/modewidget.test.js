@@ -1802,6 +1802,18 @@ describe("ModeWidget", () => {
             }
         );
 
+        test("Save does not add the Define Mode block to a project opened meanwhile", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            modeWidget._save();
+            modeWidget.widgetWindow.onclose();
+            // New Project, Load or a lesson clears the workspace.
+            modeWidget.activity.workspaceClears += 1;
+            jest.advanceTimersByTime(2000);
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
         test("closing the widget still cancels its own timers", () => {
             modeWidget._rotateRight();
             expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);
