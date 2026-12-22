@@ -3758,7 +3758,14 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.neighborArgBeat = [16];
         turtleMock.singer.neighborArgCurrentBeat = [8];
 
-        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        // Each pitch keeps its own name, so a chord stays a chord.
+        const originalGetNote = global.getNote;
+        global.getNote = jest.fn((note, octave) => [note, octave]);
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
 
         return activityMock.logo.notationMIDI.mock.calls.map(call => call.slice(0, 3));
     };
@@ -3782,6 +3789,26 @@ describe("processNote notation and MIDI emission guards against non-positive dur
     test("writes a silent note that still has a neighbor pitch to MIDI as one rest", () => {
         expect(playInNeighbor({ pitches: ["rest"], octaves: [4] })).toEqual([[["R"], [], 4]]);
     });
+
+    test("writes a chord in a Neighbor to MIDI as the three chords it plays", () => {
+        expect(
+            playInNeighbor({ pitches: ["C", "E"], octaves: [4, 4], neighbors: ["D4", "F4"] })
+        ).toEqual([
+            [["C4", "E4"], [], 16],
+            [["F4", "D4"], [], 16],
+            [["C4", "E4"], [], 8]
+        ]);
+    });
+
+    test.each([
+        ["an oscillator, with no neighbor", ["C"], [4], [], ["C4"]],
+        ["an interval, with one neighbor for two pitches", ["C", "E"], [4, 4], ["D4"], ["C4", "E4"]]
+    ])(
+        "writes a note in a Neighbor from %s to MIDI as one note",
+        (_case, pitches, octaves, neighbors, written) => {
+            expect(playInNeighbor({ pitches, octaves, neighbors })).toEqual([[written, [], 4]]);
+        }
+    );
 
     test("writes a note in a Neighbor that Swing lengthens to MIDI as one note", () => {
         turtleMock.singer.swing = [8];

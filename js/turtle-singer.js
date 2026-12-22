@@ -3321,16 +3321,18 @@ class Singer {
                                     // A Neighbor plays the note, its neighbor, then the note
                                     // again, with the lengths the synth plays them for. Other
                                     // notes stay one note: a silent one (a rest, a skipped
-                                    // note, an arpeggio rest); one with drums, which play for
-                                    // the whole note, and a MIDI note's drums last as long as
-                                    // its pitches; and one whose length Swing changed, so the
-                                    // three lengths no longer add up to it.
+                                    // note, an arpeggio rest); one without a neighbor for each
+                                    // pitch (an oscillator, an interval); one with drums, which
+                                    // play for the whole note, and a MIDI note's drums last as
+                                    // long as its pitches; and one whose length Swing changed,
+                                    // so the three lengths no longer add up to it.
                                     if (
                                         doNeighbor &&
                                         !playedBySetDrum &&
                                         d === duration &&
                                         playedDrums.length === 0 &&
                                         midiNotes.some(note => note !== "R") &&
+                                        midiNotes.length === neighborArgNote2.length &&
                                         Math.abs(
                                             2 / neighborNoteValue +
                                                 1 / neighborLastNoteValue -
