@@ -521,7 +521,21 @@ class ScoreWidget {
         const frame = this.widgetWindow.getWidgetFrame();
         const room = frame.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
         this._paper.style.minHeight = Math.max(0, Math.floor(room)) + "px";
+        this._addPendingMoves();
         this._render();
+    }
+
+    /**
+     * Adds the moves logo kept for this run while the widget was loading.
+     */
+    _addPendingMoves() {
+        const pending = this.logo.scorePendingMoves || [];
+        this.logo.scorePendingMoves = [];
+        for (const move of pending) {
+            // A move of an earlier run belongs to staging that is gone.
+            if (this.logo.notation.notationStaging[move.turtle] !== move.staged) continue;
+            this.turtleAction(move.turtle, move.name, move.args, move.inNote, move.upTo);
+        }
     }
 
     _play() {
@@ -605,17 +619,19 @@ class ScoreWidget {
      * @param {string} name - block name
      * @param {Array} args - the block's evaluated arguments
      * @param {boolean} inNote - whether the block is inside a note block
+     * @param {number} [upTo] - how much was staged when it ran, if not now
      */
-    turtleAction(turtle, name, args, inNote) {
+    turtleAction(turtle, name, args, inNote, upTo) {
         if (!(name in SCORE_TURTLE_MARKS)) return;
         const staged = this.logo.notation.notationStaging[turtle];
         if (!Array.isArray(staged)) return;
+        const before = upTo === undefined ? staged : staged.slice(0, upTo);
         // Staging is a new array on every run.
         if (!this._actions[turtle] || this._actions[turtle].staged !== staged) {
             this._actions[turtle] = { staged, list: [] };
         }
         this._actions[turtle].list.push({
-            index: staged.filter(Array.isArray).length,
+            index: before.filter(Array.isArray).length,
             name,
             values: scoreActionValues(name, args),
             inNote: Boolean(inNote)
