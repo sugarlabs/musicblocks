@@ -895,11 +895,13 @@ describe("Tests for Singer.PitchActions setup", () => {
                 number: musicUtils.pitchToNumber(note, octave, keySignature, temperament)
             }));
             const drops = [];
-            for (let i = 1; i < played.length; i++) {
-                if (!Number.isFinite(played[i].number) || played[i].number <= played[i - 1].number) {
-                    drops.push(`${degrees[i]}: ${played[i - 1].name} -> ${played[i].name}`);
+            played.forEach(({ name, number }, i) => {
+                if (!Number.isFinite(number)) {
+                    drops.push(`${degrees[i]}: ${name} is not a valid pitch`);
+                } else if (i > 0 && number <= played[i - 1].number) {
+                    drops.push(`${degrees[i]}: ${played[i - 1].name} -> ${name}`);
                 }
-            }
+            });
             expect(drops).toEqual([]);
         });
     });
