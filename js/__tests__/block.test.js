@@ -612,7 +612,12 @@ describe("Block Foundation", () => {
         });
 
         describe("collapsed block labels", () => {
-            it("should translate the chord progression widget label", () => {
+            it.each([
+                ["chordbuilder", "chords"],
+                // The phrase maker block is named "matrix" internally, but users only ever
+                // see it called "phrase maker".
+                ["matrix", "phrase maker"]
+            ])("should translate the collapsed label of the %s block", (blockName, label) => {
                 const globalNames = [
                     "Image",
                     "COLLAPSEBUTTON",
@@ -635,7 +640,7 @@ describe("Block Foundation", () => {
                 const block = new Block(
                     {
                         ...mockProtoBlock,
-                        name: "chordbuilder",
+                        name: blockName,
                         scale: 1,
                         palette: { name: "test" }
                     },
@@ -657,7 +662,7 @@ describe("Block Foundation", () => {
                 global.COLLAPSETEXTY = 0;
                 global.safeSVG = text => text;
                 global.platformColor.blockText = "#000000";
-                global._ = jest.fn(key => (key === "chords" ? "translated chords" : key));
+                global._ = jest.fn(key => (key === label ? `translated ${label}` : key));
                 global.window.base64Encode = text => text;
                 global.createjs.Text = jest.fn(text => ({ text, visible: true }));
                 block.blockIndex = 0;
@@ -672,8 +677,8 @@ describe("Block Foundation", () => {
                     block._generateCollapseArtwork(null);
                     jest.runAllTimers();
 
-                    expect(block.collapseText.text).toBe("translated chords");
-                    expect(global._).toHaveBeenCalledWith("chords");
+                    expect(block.collapseText.text).toBe(`translated ${label}`);
+                    expect(global._).toHaveBeenCalledWith(label);
                 } finally {
                     jest.useRealTimers();
                     Object.assign(global, savedGlobals);
