@@ -19,6 +19,16 @@
 /* exported setupMeterBlocks */
 
 function setupMeterBlocks(activity) {
+    const cleanupTurtleListener = (logo, tur, listenerName, listener) => {
+        if (logo?.stage && typeof logo.stage.removeEventListener === "function") {
+            logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
     /**
      * The beats per minute a set BPM block gives the Tempo widget: the evaluated argument, so an
      * expression such as 60 x 2 gives 120, or the label of the block in the BPM slot when the
@@ -1274,10 +1284,14 @@ function setupMeterBlocks(activity) {
                 logo.notation.notationTempo(turtle, (bpm * 0.25) / args[1], args[1]);
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle + "_" + blk;
+                const listenerName = logo.constructListenerName("bpm", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
+                let cleanedUp = false;
                 const __listener = event => {
+                    if (cleanedUp) return;
+                    cleanedUp = true;
+                    cleanupTurtleListener(logo, tur, listenerName, __listener);
                     tur.singer.bpm.pop();
                 };
 
@@ -1348,10 +1362,14 @@ function setupMeterBlocks(activity) {
 
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle + "_" + blk;
+                const listenerName = logo.constructListenerName("bpm", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
+                let cleanedUp = false;
                 const __listener = event => {
+                    if (cleanedUp) return;
+                    cleanedUp = true;
+                    cleanupTurtleListener(logo, tur, listenerName, __listener);
                     tur.singer.bpm.pop();
                 };
 
