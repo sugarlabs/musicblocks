@@ -167,6 +167,27 @@ describe("piemenuBlockContext", () => {
         expect(wheelDiv.style.top).toBe(expectedTop + "px");
     });
 
+    test.each([
+        ["the toolbar is missing", null, true],
+        ["the toolbar bottom is zero", 0, true],
+        ["the offset parent is null", 65, false]
+    ])("preserves the desired top when %s", (_description, toolbarBottom, hasOffsetParent) => {
+        const block = makeBlock();
+        const wheelDiv = getDomElement("contextWheelDiv");
+        const toolbar = getDomElement("toolbars");
+        toolbar.getBoundingClientRect = () => ({ bottom: toolbarBottom });
+        wheelDiv.offsetParent = hasOffsetParent
+            ? { getBoundingClientRect: () => ({ top: 0 }), clientTop: 0, scrollTop: 0 }
+            : null;
+
+        global.docById.withImplementation(
+            id => (id === "toolbars" && toolbarBottom === null ? null : getDomElement(id)),
+            () => piemenuBlockContext(block)
+        );
+
+        expect(wheelDiv.style.top).toBe("-124px");
+    });
+
     test("does nothing when there is no active block", () => {
         const block = makeBlock({ blocks: { activeBlock: null } });
 
