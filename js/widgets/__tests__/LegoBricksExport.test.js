@@ -197,12 +197,13 @@ describe("LegoBricksExport", () => {
         test("still ignores short non-background spillovers below 1000ms", () => {
             widget.colorData = [
                 row("C4", [
-                    ["green", 900],
-                    ["red", 300]
+                    ["green", 600],
+                    ["red", 600]
                 ])
             ];
             widget._collectNotesToPlay();
             expect(widget._notesToPlay).toHaveLength(1);
+            expect(widget._notesToPlay[0].duration).toBe(1200);
             expect(widget._notesToPlay[0].isRest).toBe(true);
             expect(widget._notesToPlay[0].pitches).toEqual([]);
         });
