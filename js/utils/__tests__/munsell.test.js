@@ -79,6 +79,38 @@ describe("munsell", () => {
             expect(getcolor(-10)).toBeDefined();
             expect(getcolor(110)).toBeDefined();
         });
+
+        it("should fall back to color 0 for non-numeric or non-finite inputs", () => {
+            const fallback = getcolor(0);
+            for (const invalid of [
+                NaN,
+                Infinity,
+                -Infinity,
+                undefined,
+                null,
+                "abc",
+                "50",
+                "",
+                true,
+                {},
+                [],
+                Symbol("color")
+            ]) {
+                expect(getcolor(invalid)).toEqual(fallback);
+            }
+        });
+
+        it("should wrap negative and huge finite values without hanging", () => {
+            expect(getcolor(-10)).toEqual(getcolor(90));
+            expect(getcolor(-100)).toEqual(getcolor(0));
+            expect(getcolor(-1e12)).toEqual(getcolor(0));
+            const huge = getcolor(-1e20);
+            expect(Array.isArray(huge)).toBe(true);
+            expect(huge.length).toBe(3);
+            expect(Number.isFinite(huge[0])).toBe(true);
+            expect(Number.isFinite(huge[1])).toBe(true);
+            expect(huge[2]).toMatch(/^(#[0-9a-fA-F]{6}|rgba\(\d+, \d+, \d+, \d+\.?\d*\))$/);
+        });
     });
 
     describe("searchColors", () => {

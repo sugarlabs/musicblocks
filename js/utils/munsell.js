@@ -6802,14 +6802,16 @@ let getMunsellColor = (hue, value, chroma) => {
  * @returns {Array} An array containing value, chroma, and RGB components of the color.
  */
 let getcolor = color => {
+    if (typeof color !== "number" || !Number.isFinite(color)) {
+        color = 0;
+    }
+
     let h1 = Math.floor(color / 2.5);
     let h2 = h1 + 1;
     const p = h2 - color / 2.5;
 
-    h1 %= 40; // doesn't guarentee it will be positive.
-    while (h1 < 0) {
-        h1 += 40;
-    }
+    // A modulo, not a loop that adds 40: huge negative values would never get out of the loop.
+    h1 = ((h1 % 40) + 40) % 40;
 
     h2 = h1 + 1;
     if (h2 === 40) {
