@@ -5728,7 +5728,12 @@ class Block {
         }
 
         for (let i = 1; i < this.connections.length; i++) {
+            if (!FLOW_DOCK_TYPES.has(this.docks?.[i]?.[2])) {
+                continue;
+            }
+
             const childIndex = this._getVisibleKeyboardChildIndex(this.connections[i], new Set());
+
             if (childIndex !== null) {
                 return childIndex;
             }
@@ -5737,12 +5742,6 @@ class Block {
         return null;
     }
 
-    /**
-     * Finds a previous or next direct sibling relative to this block.
-     * @param {"previous"|"next"} direction
-     * @private
-     * @returns {number|null}
-     */
     _getKeyboardSiblingIndex(direction) {
         const parentIndex = this._getKeyboardParentIndex();
         if (

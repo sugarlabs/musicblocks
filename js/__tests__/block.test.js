@@ -3699,6 +3699,10 @@ describe("Block Foundation", () => {
             ];
 
             block.connections = [1, 2];
+            block.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
 
             const child = new Block(
                 { name: "forward", staticLabels: ["forward"], image: "forward.svg", docks: [] },
@@ -3800,7 +3804,12 @@ describe("Block Foundation", () => {
                 [20, 10, "numberin"],
                 [0, 40, "in"]
             ];
-            block.connections = [1];
+            block.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"],
+                [0, 40, "in"]
+            ];
+            block.connections = [1, 2];
 
             const argument = new Block(
                 { name: "number", staticLabels: ["4"], image: "number.svg", docks: [] },
@@ -3945,6 +3954,11 @@ describe("Block Foundation", () => {
             visibleChild.blockIndex = 2;
             visibleChild.connections = [0];
 
+            block.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"],
+                [0, 40, "in"]
+            ];
             block.connections = [null, 1, 2];
             testBlocks.blockList = [block, collapsedChild, visibleChild];
             global.announceToScreenReader = jest.fn();
