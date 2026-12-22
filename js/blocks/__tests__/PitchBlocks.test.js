@@ -1015,12 +1015,18 @@ describe("setupPitchBlocks", () => {
             activity.blocks.blockList[10].name = "number2pitch";
             activity.blocks.blockList[10].connections[1] = 15;
             logo.stopTurtle = false;
+            global.Singer.PitchActions.numToPitch.mockClear();
 
             global.Singer.PitchActions.numToPitch.mockImplementation(() => {
                 throw new Error("NoArgError");
             });
 
-            const result = block.arg(logo, 0, 10, null);
+            const result = block.arg(logo, 0, 10, 55);
+            expect(global.Singer.PitchActions.numToPitch).toHaveBeenCalledWith(
+                55,
+                "pitch",
+                expect.anything()
+            );
             expect(result).toBe("A");
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
             expect(logo.stopTurtle).toBe(true);
@@ -1032,11 +1038,35 @@ describe("setupPitchBlocks", () => {
                 connections: [null, 25, null, null, null]
             };
             logo.stopTurtle = false;
+            global.Singer.PitchActions.numToPitch.mockClear();
 
-            const resultOct = blockOct.arg(logo, 0, 20, null);
+            const resultOct = blockOct.arg(logo, 0, 20, 55);
+            expect(global.Singer.PitchActions.numToPitch).toHaveBeenCalledWith(
+                55,
+                "octave",
+                expect.anything()
+            );
             expect(resultOct).toBe(4);
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 20);
             expect(logo.stopTurtle).toBe(true);
+        });
+
+        it("returns fallback when parseArg throws", () => {
+            const block = createdBlocks["number2pitch"];
+            activity.blocks.blockList[10].name = "number2pitch";
+            activity.blocks.blockList[10].connections[1] = 15;
+            const origParseArg = logo.parseArg;
+            const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+            logo.parseArg = jest.fn(() => {
+                throw new Error("parse boom");
+            });
+            try {
+                expect(block.arg(logo, 0, 10)).toBe("A");
+                expect(spy).toHaveBeenCalled();
+            } finally {
+                logo.parseArg = origParseArg;
+                spy.mockRestore();
+            }
         });
 
         it.each([NaN, Infinity, -Infinity])(
