@@ -1082,6 +1082,9 @@ class Palettes {
         td.style.backgroundColor = platformColor.paletteBackground;
         td.setAttribute("role", "tab");
         td.setAttribute("aria-label", MULTIPALETTENAMES[i]);
+        if (MULTIPALETTENAMES[i]) {
+            td.title = toTitleCase(MULTIPALETTENAMES[i]);
+        }
         td.setAttribute("aria-selected", i === 0 ? "true" : "false");
         td.tabIndex = i === 0 ? 0 : -1; // Make only the first tab focusable by default
 
@@ -1173,17 +1176,16 @@ class Palettes {
 
     getSearchPos() {
         return {
-            x: this.cellSize * this.activity.turtleBlocksScale * 1.5,
+            x: this.cellSize * this.activity.getStageScale() * 1.5,
             y:
                 (this.top + this.cellSize * 0.95 + (this.activity.toolbarHeight || 0)) *
-                this.activity.turtleBlocksScale
+                this.activity.getStageScale()
         };
     }
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        // eslint-disable-next-line eqeqeq
-        if (obj != null) {
+        if (obj !== null && obj !== undefined) {
             obj[0][2] = x;
             obj[0][3] = y;
         }
@@ -1267,6 +1269,7 @@ class Palettes {
         img.style.height = `${this.cellSize}px`;
         img.style.flexShrink = "0";
         label.textContent = toTitleCase(_(name));
+        row.title = label.textContent;
         label.style.color = platformColor.paletteText;
         row.style.borderBottom = "1px solid #0CAFFF";
         label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
@@ -1314,6 +1317,7 @@ class Palettes {
         img.style.height = `${this.cellSize}px`;
         img.style.flexShrink = "0";
         label.textContent = toTitleCase(_(name));
+        row.title = label.textContent;
         label.style.color = platformColor.paletteText;
         label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
         label.style.padding = "4px";
@@ -1385,8 +1389,7 @@ class Palettes {
     }
 
     updatePalettes(showPalette) {
-        // eslint-disable-next-line eqeqeq
-        if (showPalette != null) {
+        if (showPalette !== null && showPalette !== undefined) {
             // Show the action palette after adding/deleting new
             // nameddo blocks.
             if (showPalette in this.dict) {
@@ -1520,6 +1523,37 @@ class Palettes {
         // Force an update if a block was removed.
         if (blockRemoved) {
             this.updatePalettes("action");
+        }
+    }
+
+    clearCustomBoxPrototypes() {
+        const boxesPalette = this.dict["boxes"];
+        const protoBlockDict = this.activity?.blocks?.protoBlockDict;
+        if (!protoBlockDict) {
+            return;
+        }
+
+        let blockRemoved = false;
+        for (const key of Object.keys(protoBlockDict)) {
+            let boxName = null;
+            if (key.startsWith("yourStorein2_")) {
+                boxName = key.slice("yourStorein2_".length);
+            } else if (key.startsWith("myBox_")) {
+                boxName = key.slice("myBox_".length);
+            } else {
+                continue;
+            }
+
+            const protoBlock = protoBlockDict[key];
+            if (boxesPalette && typeof boxesPalette.remove === "function") {
+                boxesPalette.remove(protoBlock, boxName);
+            }
+            delete protoBlockDict[key];
+            blockRemoved = true;
+        }
+
+        if (blockRemoved && boxesPalette && this.activePalette === "boxes") {
+            this.updatePalettes("boxes");
         }
     }
 }
@@ -1736,8 +1770,8 @@ class PaletteModel {
                 "nameddoArg",
                 "namedcalcArg"
             ].indexOf(protoBlock.name) !== -1 &&
-            // eslint-disable-next-line eqeqeq
-            label != null
+            label !== null &&
+            label !== undefined
         ) {
             if (getTextWidth(label, "bold 20pt Sans") > TEXTWIDTH) {
                 label = label.slice(0, STRINGLEN) + "...";
@@ -1820,7 +1854,8 @@ class PaletteModel {
             image: block.image,
             scale: block.scale,
             palettename: this.palette.name,
-            hidden: block.hidden
+            hidden: block.hidden,
+            protoblock: block
         };
     }
 }
@@ -2236,17 +2271,39 @@ class Palette {
         }
 
         for (let i = 0; i < this.model.blocks.length; i++) {
+            const modelBlock = this.model.blocks[i];
+            if (modelBlock.protoblock !== undefined) {
+                if (modelBlock.protoblock === protoblock) {
+                    this.model.blocks.splice(i, 1);
+                    break;
+                }
+                continue;
+            }
             if (
                 ["nameddo", "nameddoArg", "namedcalc", "namedcalcArg"].includes(
-                    this.model.blocks[i].blkname
+                    modelBlock.blkname
                 ) &&
-                this.model.blocks[i].modname === name
+                modelBlock.modname === name
             ) {
                 this.model.blocks.splice(i, 1);
                 break;
             } else if (
-                ["storein"].includes(this.model.blocks[i].blkname) &&
-                this.model.blocks[i].modname === `${_("store in")} ${name}`
+                ["storein"].includes(modelBlock.blkname) &&
+                modelBlock.modname === `${_("store in")} ${name}`
+            ) {
+                this.model.blocks.splice(i, 1);
+                break;
+            } else if (
+                protoblock?.name === "storein2" &&
+                modelBlock.blkname === "storein2" &&
+                modelBlock.modname === `store in2 ${name}`
+            ) {
+                this.model.blocks.splice(i, 1);
+                break;
+            } else if (
+                protoblock?.name === "namedbox" &&
+                modelBlock.blkname === "namedbox" &&
+                String(modelBlock.modname) === String(name)
             ) {
                 this.model.blocks.splice(i, 1);
                 break;

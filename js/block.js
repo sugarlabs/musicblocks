@@ -112,24 +112,89 @@ const _formatMessage = (template, ...args) => {
     return template.replace(/%s/g, () => (idx < args.length ? args[idx++] : "%s"));
 };
 
+// Blocks of the same kind share their artwork, so each distinct SVG is decoded once.
+const MAX_ARTWORK_IMAGES = 512;
+const _artworkImages = new Map();
+
+/**
+ * Get the image for some SVG data, reusing it if the same data was requested before.
+ * @param {string} data - SVG data.
+ * @returns {{img: HTMLImageElement, status: string}} - status is "loading", "ready" or "failed".
+ * @private
+ */
+const _getArtworkImage = data => {
+    let entry = _artworkImages.get(data);
+    if (entry) {
+        return entry;
+    }
+
+    const img = new Image();
+    entry = { img, status: "loading" };
+    img.onload = () => {
+        entry.status = "ready";
+        _scheduleDraw();
+    };
+    img.onerror = () => {
+        entry.status = "failed";
+        // The cache may have dropped this image and loaded the same SVG again since.
+        if (_artworkImages.get(data) === entry) {
+            _artworkImages.delete(data);
+        }
+        _scheduleDraw();
+    };
+
+    if (_artworkImages.size >= MAX_ARTWORK_IMAGES) {
+        _artworkImages.delete(_artworkImages.keys().next().value);
+    }
+    _artworkImages.set(data, entry);
+    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    return entry;
+};
+
+// Draws run in request order, so older artwork never replaces newer artwork, and in
+// short slices: one task per draw is slow for large projects, one big task freezes the page.
+const DRAW_SLICE_MS = 25;
+const _drawQueue = [];
+let _drawTimer = null;
+
+const _canDraw = () => _drawQueue.length > 0 && _drawQueue[0].entry.status !== "loading";
+
+const _scheduleDraw = () => {
+    if (_drawTimer === null && _canDraw()) {
+        _drawTimer = setTimeout(_drawArtwork, 0);
+    }
+};
+
+const _drawArtwork = () => {
+    _drawTimer = null;
+    // Browsers slow timers down in hidden tabs, where there is also no page to freeze.
+    const sliceEnd = document.hidden ? Infinity : performance.now() + DRAW_SLICE_MS;
+    try {
+        while (_canDraw() && performance.now() < sliceEnd) {
+            const { entry, callback, block } = _drawQueue.shift();
+            // dispose() clears the container, so there is nothing left to draw on.
+            if (entry.status === "ready" && block.container !== null) {
+                callback(new createjs.Bitmap(entry.img), block);
+            }
+        }
+    } finally {
+        // Also reached when a callback throws, so one bad block cannot stall the rest.
+        _scheduleDraw();
+    }
+};
+
 /**
  * Async function to create bitmap from SVG data.
  * @param {string} data - SVG data.
  * @param {Function} callback - Callback function.
- * @param {any[]} args - Additional arguments for the callback.
+ * @param {Block} block - The block being drawn, passed on to the callback.
  * @private
  */
-const _blockMakeBitmap = (data, callback, args) => {
+const _blockMakeBitmap = (data, callback, block) => {
     // Async creation of bitmap from SVG data.
     // Works with Chrome, Safari, Firefox (untested on IE).
-    const img = new Image();
-
-    img.onload = () => {
-        const bitmap = new createjs.Bitmap(img);
-        callback(bitmap, args);
-    };
-
-    img.src = "data:image/svg+xml;base64," + window.btoa(window.base64Encode(data));
+    _drawQueue.push({ entry: _getArtworkImage(data), callback, block });
+    _scheduleDraw();
 };
 
 // Optimization: Cache static DOM elements to avoid repetitive querySelector/getElementById calls
@@ -400,7 +465,14 @@ class Block {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Cache at canvas resolution so text and edges stay sharp.
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
                 callback(that, args);
             },
             onRetry: () => {
@@ -2522,7 +2594,16 @@ class Block {
      * @param {string|null} oldText - Displayed text before the edit.
      * @param {string|null} newText - Displayed text after the edit.
      */
-    _recordValueChange(oldValue, newValue, oldText = null, newText = null) {
+    _recordValueChange(
+        oldValue,
+        newValue,
+        oldText = null,
+        newText = null,
+        oldCustomID = undefined,
+        newCustomID = undefined,
+        oldOctave = undefined,
+        newOctave = undefined
+    ) {
         const valuesMatch =
             oldValue === newValue ||
             (Array.isArray(oldValue) &&
@@ -2530,8 +2611,13 @@ class Block {
                 oldValue.length === newValue.length &&
                 oldValue.every((value, index) => value === newValue[index]));
 
+        const customIDChanged =
+            oldCustomID !== undefined && newCustomID !== undefined && oldCustomID !== newCustomID;
+        const octaveChanged =
+            oldOctave !== undefined && newOctave !== undefined && oldOctave !== newOctave;
+
         if (
-            valuesMatch ||
+            (valuesMatch && !customIDChanged && !octaveChanged) ||
             !this.blocks.actionHistory ||
             this.blocks.isUndoingOrRedoing ||
             this.blockIndex < 0
@@ -2539,14 +2625,26 @@ class Block {
             return;
         }
 
-        this.blocks.actionHistory.push({
+        const action = {
             type: "value_change",
             blockId: this.blockIndex,
             oldValue,
             newValue,
             oldText,
             newText
-        });
+        };
+        if (
+            this.name === "customNote" &&
+            (oldCustomID !== undefined || newCustomID !== undefined)
+        ) {
+            action.oldCustomID = oldCustomID;
+            action.newCustomID = newCustomID;
+        }
+        if (this.name === "customNote" && octaveChanged) {
+            action.oldOctave = oldOctave;
+            action.newOctave = newOctave;
+        }
+        this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
     }
 
@@ -3444,6 +3542,7 @@ class Block {
 
         let haveClick = false;
         let moved = false;
+        let suppressClickAfterDrag = false;
         let locked = false;
         let getInput = window.hasMouse;
 
@@ -3475,6 +3574,10 @@ class Block {
                 }
             };
             // We might be able to check which button was clicked.
+            if (suppressClickAfterDrag) {
+                suppressClickAfterDrag = false;
+                return;
+            }
             if (that._triggerLongPress) {
                 that._triggerLongPress = false;
                 if (
@@ -3541,10 +3644,10 @@ class Block {
 
             let topBlk;
 
-            const dx = event.stageX / that.activity.getStageScale() - that.container.x;
+            const dx = event.stageX / that.activity.turtleBlocksScale - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
-            } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
+            } else if (!moved && (window.hasMouse || getInput)) {
                 if (["media", "audiofile", "loadFile"].includes(that.name)) {
                     that._doOpenMedia(thisBlock);
                 } else if (that.hasValueDrivenLabel()) {
@@ -3654,11 +3757,12 @@ class Block {
             that.blocks.raiseStackToTop(thisBlock);
 
             // And possibly the collapse button.
-            // eslint-disable-next-line eqeqeq
-            if (that.collapseContainer != null) {
+            if (that.collapseContainer !== null && that.collapseContainer !== undefined) {
                 // Ensure the blocksContainer still exisits.
-                // eslint-disable-next-line eqeqeq
-                if (that.activity.blocksContainer != null) {
+                if (
+                    that.activity.blocksContainer !== null &&
+                    that.activity.blocksContainer !== undefined
+                ) {
                     that.activity.blocksContainer.setChildIndex(
                         that.collapseContainer,
                         that.activity.blocksContainer.children.length - 1
@@ -3667,9 +3771,13 @@ class Block {
             }
 
             moved = false;
+            suppressClickAfterDrag = false;
+            getInput =
+                window.hasMouse ||
+                (typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel());
             that.original = {
-                x: event.stageX / that.activity.getStageScale(),
-                y: event.stageY / that.activity.getStageScale()
+                x: event.stageX / that.activity.turtleBlocksScale,
+                y: event.stageY / that.activity.turtleBlocksScale
             };
 
             that.offset = {
@@ -3696,8 +3804,7 @@ class Block {
             // mouse move event.
             _dragHasRest2 = false;
             let checkBlock = that.blocks.blockList[that.connections[1]];
-            // eslint-disable-next-line eqeqeq
-            while (checkBlock != null) {
+            while (checkBlock !== null && checkBlock !== undefined) {
                 if (checkBlock?.name === "rest2") {
                     _dragHasRest2 = true;
                     break;
@@ -3742,15 +3849,29 @@ class Block {
                 return;
             }
 
+            // Do not move blocks while a pie menu is visible.
+            const wheelDiv = typeof docById === "function" ? docById("wheelDiv") : null;
+            if (wheelDiv && wheelDiv.style && wheelDiv.style.display !== "none") {
+                return;
+            }
+
+            const stageScale = that.activity.turtleBlocksScale;
+            const movedDx = Math.abs(event.stageX / stageScale - that.original.x);
+            const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
+            if (movedDx > 0 || movedDy > 0) {
+                that._clearLongPress();
+            }
+            const hasValueLabel =
+                typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
+            const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
+
             if (window.hasMouse) {
-                const movedDx = Math.abs(
-                    event.stageX / that.activity.getStageScale() - that.original.x
-                );
-                const movedDy = Math.abs(
-                    event.stageY / that.activity.getStageScale() - that.original.y
-                );
-                if (movedDx + movedDy > 5) {
+                const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;
+                if (hitThreshold) {
                     moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
                     // Announce block drag to screen readers (screen reader only, no visual message)
                     if (!that._announced) {
                         that._announced = true;
@@ -3759,17 +3880,32 @@ class Block {
                             that.name;
                         announceToScreenReader(_("picked up") + " " + blockLabel);
                     }
+                } else if (hasValueLabel && !moved) {
+                    return;
                 }
             } else {
+                // Keep small click jitter on value-driven pie-menu blocks from moving the block.
+                if (hasValueLabel && dragDistance <= 8 && !moved) {
+                    return;
+                }
+
+                // On touch, mark moved & suppress input as soon as the gesture crosses the
+                // checkMoved/drag threshold so flicks under 200 ms cannot trigger click or
+                // pressup input simulation upon release.
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > 8)) {
+                    getInput = false;
+                    moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
+                }
+
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
-                    moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
-                            Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
-                            ) >
-                            20 && !window.hasMouse;
-                    getInput = !moved;
+                    if (!that._dragPointerDown || moved) {
+                        return;
+                    }
+                    getInput = true;
                 };
                 if (that.blocks && typeof that.blocks.setTimeout === "function") {
                     that.blocks.setTimeout(checkMoved, 200);
@@ -3782,10 +3918,10 @@ class Block {
             const oldY = that.container.y;
 
             const dx = Math.round(
-                event.stageX / that.activity.getStageScale() + that.offset.x - oldX
+                event.stageX / that.activity.turtleBlocksScale + that.offset.x - oldX
             );
             let dy = Math.round(
-                event.stageY / that.activity.getStageScale() + that.offset.y - oldY
+                event.stageY / that.activity.turtleBlocksScale + that.offset.y - oldY
             );
 
             const finalPos = oldY + dy;
@@ -3796,34 +3932,29 @@ class Block {
             // Edge-scroll: throttled to ~60fps (16ms) to avoid
             // running moveAllBlocksExcept on every mouse event.
             const now = Date.now();
+            // Compare in CSS pixels: stageX is in canvas pixels.
+            const pointerX = event.stageX / that.activity.turtleBlocksScale;
+            const pointerY = event.stageY / that.activity.turtleBlocksScale;
             if (now - that.blocks._lastEdgeScrollTime >= 16) {
-                if (event.stageX < 10 && that.activity.scrollBlockContainer) {
+                if (pointerX < 10 && that.activity.scrollBlockContainer) {
                     that.blocks.moveAllBlocksExcept(that, 10, 0);
                     that.blocks._lastEdgeScrollTime = now;
                 } else if (
-                    event.stageX > window.innerWidth - 10 &&
+                    pointerX > window.innerWidth - 10 &&
                     that.activity.scrollBlockContainer
                 ) {
                     that.blocks.moveAllBlocksExcept(that, -10, 0);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY > window.innerHeight - 10) {
+                } else if (pointerY > window.innerHeight - 10) {
                     that.blocks.moveAllBlocksExcept(that, 0, -10);
                     that.blocks._lastEdgeScrollTime = now;
-                } else if (event.stageY < 60) {
+                } else if (pointerY < 60) {
                     that.blocks.moveAllBlocksExcept(that, 0, 10);
                     that.blocks._lastEdgeScrollTime = now;
                 }
             }
 
-            if (that.blocks.longPressTimeout !== null) {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
-            }
+            that._clearLongPress(true);
 
             if (!moved && that.label !== null) {
                 that.label.style.display = "none";
@@ -3835,8 +3966,8 @@ class Block {
 
             // If we are over the trash, warn the user.
             const overTrash = that.activity.trashcan.overTrashcan(
-                event.stageX / that.activity.getStageScale(),
-                event.stageY / that.activity.getStageScale()
+                event.stageX / that.activity.turtleBlocksScale,
+                event.stageY / that.activity.turtleBlocksScale
             );
             if (overTrash) {
                 that.activity.trashcan.startHighlightAnimation();
@@ -3910,16 +4041,7 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
-                    if (typeof that.blocks.clearTimeout === "function") {
-                        that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                    } else {
-                        clearTimeout(that.blocks.longPressTimeout);
-                    }
-                    that.blocks.longPressTimeout = null;
-                }
-                that.blocks.clearLongPress();
+                that._clearLongPress();
                 return;
             }
 
@@ -3928,15 +4050,9 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, false);
+                that._mouseoutCallback(event, moved, haveClick, false, false, false, getInput);
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
             if (!that.blocks.selectionModeOn) {
                 that.blocks.unhighlight(thisBlock, true);
@@ -3967,15 +4083,17 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, true, _dragSpatialGridDirty);
+                that._mouseoutCallback(
+                    event,
+                    moved,
+                    haveClick,
+                    false,
+                    true,
+                    _dragSpatialGridDirty,
+                    getInput
+                );
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
 
             that.blocks.unhighlight(thisBlock, true);
@@ -3993,6 +4111,34 @@ class Block {
     }
 
     /**
+     * Cancels any pending long-press timer and resets long-press state.
+     * @private
+     * @param {boolean} [onlyWhenActive=false] - Skip clearLongPress when no timer was pending.
+     * @returns {void}
+     */
+    _clearLongPress(onlyWhenActive = false) {
+        if (!this.blocks) {
+            return;
+        }
+        // eslint-disable-next-line eqeqeq
+        const hasPendingTimeout = this.blocks.longPressTimeout != null;
+        if (hasPendingTimeout) {
+            if (typeof this.blocks.clearTimeout === "function") {
+                this.blocks.clearTimeout(this.blocks.longPressTimeout);
+            } else {
+                clearTimeout(this.blocks.longPressTimeout);
+            }
+            this.blocks.longPressTimeout = null;
+        }
+        if (
+            (!onlyWhenActive || hasPendingTimeout) &&
+            typeof this.blocks.clearLongPress === "function"
+        ) {
+            this.blocks.clearLongPress();
+        }
+    }
+
+    /**
      * Handles mouseout events and processes related actions.
      * @private
      * @param {Event} event - The mouse event.
@@ -4001,6 +4147,7 @@ class Block {
      * @param {boolean} hideDOM - Indicates whether to hide DOM elements.
      * @param {boolean} dragEnded - Indicates whether this callback is from drag release.
      * @param {boolean} spatialGridDirty - Indicates whether grid reconciliation was deferred.
+     * @param {boolean} allowTouchInput - Whether touch input simulation is allowed on release.
      * Sets cursor style to default.
      * @returns {void}
      */
@@ -4010,7 +4157,8 @@ class Block {
         haveClick,
         hideDOM,
         dragEnded = false,
-        spatialGridDirty = false
+        spatialGridDirty = false,
+        allowTouchInput = true
     ) {
         const thisBlock = this.blockIndex;
         if (!this.activity.logo.runningLilypond) {
@@ -4032,22 +4180,14 @@ class Block {
             this.activity.trashcan.hide();
         }
 
-        if (this.blocks.longPressTimeout !== null) {
-            if (typeof this.blocks.clearTimeout === "function") {
-                this.blocks.clearTimeout(this.blocks.longPressTimeout);
-            } else {
-                clearTimeout(this.blocks.longPressTimeout);
-            }
-            this.blocks.longPressTimeout = null;
-            this.blocks.clearLongPress();
-        }
+        this._clearLongPress(true);
 
         if (moved && dragEnded) {
             // Check if block is in the trash.
             if (
                 this.activity.trashcan.overTrashcan(
-                    event.stageX / this.activity.getStageScale(),
-                    event.stageY / this.activity.getStageScale()
+                    event.stageX / this.activity.turtleBlocksScale,
+                    event.stageY / this.activity.turtleBlocksScale
                 )
             ) {
                 this.blocks.sendStackToTrash(this);
@@ -4078,7 +4218,8 @@ class Block {
                 }
             }
         } else if (this.hasValueDrivenLabel() || ["media", "loadFile"].includes(this.name)) {
-            if (!haveClick) {
+            const canOpenTouchInput = ["media", "loadFile"].includes(this.name) || allowTouchInput;
+            if (!haveClick && !window.hasMouse && canOpenTouchInput) {
                 // Simulate click on Android.
                 if (new Date().getTime() - this.blocks.mouseDownTime < 500) {
                     if (!this.trash) {
@@ -4102,10 +4243,10 @@ class Block {
             // Did the mouse move out off the block? If so, hide the
             // label DOM element.
             if (
-                event.stageX / this.activity.getStageScale() < this.container.x ||
-                event.stageX / this.activity.getStageScale() > this.container.x + this.width ||
-                event.stageY < this.container.y ||
-                event.stageY > this.container.y + this.hitHeight
+                event.stageX / this.activity.turtleBlocksScale < this.container.x ||
+                event.stageX / this.activity.turtleBlocksScale > this.container.x + this.width ||
+                event.stageY / this.activity.turtleBlocksScale < this.container.y ||
+                event.stageY / this.activity.turtleBlocksScale > this.container.y + this.hitHeight
             ) {
                 // There are lots of special cases where we want to
                 // use piemenus. Make sure this is not one of them.
@@ -4408,8 +4549,15 @@ class Block {
                 }
             }
             let selectedCustom;
+            const activeTemperament =
+                this.activity &&
+                this.activity.logo &&
+                this.activity.logo.synth &&
+                this.activity.logo.synth.inTemperament;
             if (this.customID !== null && customLabels.includes(this.customID)) {
                 selectedCustom = this.customID;
+            } else if (activeTemperament && customLabels.includes(activeTemperament)) {
+                selectedCustom = activeTemperament;
             } else {
                 selectedCustom = customLabels[0];
             }
@@ -5594,10 +5742,8 @@ class Block {
         if (!this.container) {
             return;
         }
-        const scale =
-            this.activity && typeof this.activity.getStageScale === "function"
-                ? this.activity.getStageScale()
-                : 1;
+        // Synthesized pointer events are in canvas pixels, like EaselJS's.
+        const scale = (this.activity && this.activity.turtleBlocksScale) || 1;
         const event = {
             type: "click",
             stageX: ((this.container.x || 0) + 50) * scale,
@@ -6128,4 +6274,5 @@ document.addEventListener(
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Block;
+    module.exports._blockMakeBitmap = _blockMakeBitmap;
 }

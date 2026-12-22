@@ -45,6 +45,7 @@ function makeActivity() {
     const blockList = {};
 
     const activity = {
+        turtleBlocksScale: 2,
         blocks: {
             trashStacks: [],
             trashPreviews: {},
@@ -229,20 +230,24 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.blocks.trashPositions.blk2).toBeUndefined();
     });
 
-    test("regenerates artwork and re-caches the container when they were freed by trashing", () => {
-        const activity = makeActivity();
-        const block = makeBlock();
-        block.container.bitmapCache = null;
-        activity.blocks.blockList.blk1 = block;
-        activity.blocks.trashStacks = ["blk1"];
-        activity.blocks.blockArt.blk1 = undefined;
-        const controller = new TrashController(activity);
+    test.each([1, 2])(
+        "regenerates artwork and re-caches the container at scale %p when they were freed by trashing",
+        scale => {
+            const activity = makeActivity();
+            activity.turtleBlocksScale = scale;
+            const block = makeBlock();
+            block.container.bitmapCache = null;
+            activity.blocks.blockList.blk1 = block;
+            activity.blocks.trashStacks = ["blk1"];
+            activity.blocks.blockArt.blk1 = undefined;
+            const controller = new TrashController(activity);
 
-        controller.restoreTrashById("blk1");
+            controller.restoreTrashById("blk1");
 
-        expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
-        expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40);
-    });
+            expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
+            expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40, scale);
+        }
+    );
 
     test("restores the primary and companion turtle for a trashed start block", () => {
         const activity = makeActivity();
@@ -393,6 +398,119 @@ describe("TrashController.restoreTrashById", () => {
 
         const controller = new TrashController(activity);
         expect(() => controller.restoreTrashById("blk1")).not.toThrow();
+    });
+
+    test("re-registers custom box prototypes for restored storein, storein2, and namedbox blocks", () => {
+        const activity = makeActivity();
+        activity.blocks.protoBlockDict = {};
+        activity.blocks.newStorein2Block = jest.fn();
+        activity.blocks.newNamedboxBlock = jest.fn();
+        activity.palettes.activePalette = "boxes";
+
+        const start = makeBlock({ name: "start", connections: [null, "store1", null] });
+        start.value = 0;
+        activity.turtles.getTurtle.mockReturnValue({
+            inTrash: true,
+            container: { visible: false },
+            companionTurtle: null
+        });
+        const storein = makeBlock({
+            name: "storein",
+            connections: ["startId", "txtId", null, "s2"]
+        });
+        const txt = makeBlock({ name: "text", connections: ["store1"] });
+        txt.value = "counter";
+        const storeNum = makeBlock({ name: "storein", connections: ["s2", "numId", null, null] });
+        const num = makeBlock({ name: "number", connections: ["storeNumId"] });
+        num.value = 0;
+        const storeBox1 = makeBlock({
+            name: "storein",
+            connections: ["numId", "box1TxtId", null, null]
+        });
+        const box1Txt = makeBlock({ name: "text", connections: ["storeBox1Id"] });
+        box1Txt.value = "box1";
+        const storeMissingConn = makeBlock({
+            name: "storein",
+            connections: ["storeBox1Id", null, null, null]
+        });
+        const storein2 = { ...makeBlock({ name: "storein2" }), privateData: "score" };
+        const namedboxDup = { ...makeBlock({ name: "namedbox" }), privateData: "score" };
+        const builtInBox2Macro = { ...makeBlock({ name: "namedbox" }), privateData: "box2" };
+        const nullPrivateDataBox = { ...makeBlock({ name: "namedbox" }), privateData: null };
+        const unsafeBox = { ...makeBlock({ name: "namedbox" }), privateData: "__proto__" };
+        const emptyBox = { ...makeBlock({ name: "namedbox" }), privateData: "" };
+
+        Object.assign(activity.blocks.blockList, {
+            startId: start,
+            store1: storein,
+            txtId: txt,
+            storeNumId: storeNum,
+            numId: num,
+            storeBox1Id: storeBox1,
+            box1TxtId: box1Txt,
+            storeMissingId: storeMissingConn,
+            s2: storein2,
+            nb1: namedboxDup,
+            nbBuiltIn2: builtInBox2Macro,
+            nbNull: nullPrivateDataBox,
+            nbUnsafe: unsafeBox,
+            nbEmpty: emptyBox
+        });
+        activity.blocks.trashStacks = ["startId"];
+        activity.blocks.findDragGroup.mockImplementation(() => {
+            activity.blocks.dragGroup = [
+                "startId",
+                "store1",
+                "txtId",
+                "storeNumId",
+                "numId",
+                "storeBox1Id",
+                "box1TxtId",
+                "storeMissingId",
+                "s2",
+                "nb1",
+                "nbBuiltIn2",
+                "nbNull",
+                "nbUnsafe",
+                "nbEmpty"
+            ];
+        });
+
+        const controller = new TrashController(activity);
+        controller.restoreTrashById("startId");
+
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(5);
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("counter");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("box1");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("score");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(5);
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("counter");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("box1");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("");
+        expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+    });
+
+    test("does not switch an unrelated open palette when restoring custom box blocks from trash", () => {
+        const activity = makeActivity();
+        activity.blocks.protoBlockDict = {};
+        activity.blocks.newStorein2Block = jest.fn();
+        activity.blocks.newNamedboxBlock = jest.fn();
+        activity.palettes.activePalette = "number";
+
+        const namedbox = { ...makeBlock({ name: "namedbox" }), privateData: "tempo" };
+        activity.blocks.blockList.nb1 = namedbox;
+        activity.blocks.trashStacks = ["nb1"];
+
+        const controller = new TrashController(activity);
+        controller.restoreTrashById("nb1");
+
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("tempo");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("tempo");
+        expect(activity.palettes.updatePalettes).not.toHaveBeenCalled();
     });
 });
 

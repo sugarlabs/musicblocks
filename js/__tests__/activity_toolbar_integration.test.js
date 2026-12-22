@@ -148,7 +148,7 @@ describe("Activity Toolbar Integration", () => {
     });
 
     test("keeps coordinate grids aligned with the turtle stage after resize", () => {
-        const canvas = { width: 0, height: 0 };
+        const canvas = { width: 0, height: 0, style: {} };
         const overlayCanvas = { width: 0, height: 0 };
         const makeBitmap = () => ({ x: 0, y: 0 });
         const gridNames = [
@@ -880,6 +880,7 @@ describe("Activity Toolbar Integration", () => {
                     visible,
                     _beginDeferCheckBounds: jest.fn(),
                     _endDeferCheckBounds: jest.fn(),
+                    trimTrashHistory: jest.fn(),
                     trashPreviews: {},
                     trashStacks: [],
                     blockArt: {},
@@ -983,6 +984,69 @@ describe("Activity Toolbar Integration", () => {
             expect(actionCall.container.uncache).toHaveBeenCalled();
             expect(activity.blocks.moveBlockRelative).toHaveBeenCalledTimes(2);
             expect(activity.blocks.trimTrashHistory).toHaveBeenCalledTimes(1);
+        });
+
+        test("sendAllToTrash keeps the trash but drops the undo and redo history", () => {
+            activity.palettes = { dict: {} };
+            const live = {
+                connections: [null],
+                name: "pitch",
+                trash: false,
+                hide: jest.fn(),
+                container: { uncache: jest.fn() }
+            };
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [{ connections: [null], name: "action", trash: true }, live],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                trashPreviews: {},
+                trashStacks: ["0"],
+                actionHistory: [{ type: "trash", blockId: 0, from: { parent: null, slot: null } }],
+                redoActionHistory: [{ type: "move", blockId: 1 }],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(activity.blocks.trashStacks).toEqual(["0", "1"]);
+            expect(activity.blocks.actionHistory).toEqual([]);
+            expect(activity.blocks.redoActionHistory).toEqual([]);
+        });
+
+        test("sendAllToTrash clears custom box prototypes on palettes", () => {
+            const clearCustomBoxPrototypes = jest.fn();
+            const hideSearchWidget = jest.fn();
+            activity.palettes = { dict: {}, clearCustomBoxPrototypes };
+            activity.hideSearchWidget = hideSearchWidget;
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                trashPreviews: {},
+                trashStacks: [],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(clearCustomBoxPrototypes).toHaveBeenCalledTimes(1);
+            expect(hideSearchWidget).toHaveBeenCalledTimes(1);
         });
 
         test("clearCache skips empty and trashed slots in blockList", () => {

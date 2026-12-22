@@ -21,8 +21,24 @@ const saveMxmlOutput = require("../mxml");
 const { frequencyToPitch } = require("../utils/musicutils");
 global.frequencyToPitch = frequencyToPitch;
 global.getMidiDrum = () => ({ "snare drum": 38, "kick drum": 36 });
+global.MIDI_INSTRUMENTS = require("../utils/musicutils-constants").MIDI_INSTRUMENTS;
 
 describe("saveMxmlOutput", () => {
+    it("preserves the violin instrument in pitched MusicXML", () => {
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [[["C4"], 4, 0, null, null, false, false, null, "violin"]]
+                }
+            }
+        });
+
+        expect(output).toContain("<instrument-name>violin</instrument-name>");
+        expect(output).toContain("<midi-program>41</midi-program>");
+        expect(output).toContain('<instrument id="P1-I1"/>');
+        expect(output).toContain("<step>C</step>");
+    });
+
     it("exports a drum-only note as unpitched percussion rather than only a rest", () => {
         const output = saveMxmlOutput({
             notation: {
@@ -1507,6 +1523,37 @@ describe("saveMxmlOutput notation markers", () => {
         expect(stepsOf(words[0].parentNode.parentNode.nextElementSibling)).toEqual(["C"]);
     });
 
+    it("writes the text of a voice with pitches and drums once, on the pitched part", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(
+            exportVoice([note("C4"), "markdown", "markup", hit, "markdown", "hit", "markup", 440])
+        );
+        const wordsOf = id =>
+            Array.from(doc.querySelectorAll(`part[id="${id}"] words`)).map(w => w.textContent);
+
+        expect(wordsOf("P1")).toEqual(["markup", "hit", "440"]);
+        expect(wordsOf("D1")).toEqual([]);
+        expect(doc.querySelectorAll('part[id="D1"] unpitched')).toHaveLength(1);
+        expect(doc.querySelectorAll('part[id="D1"] note')).toHaveLength(2);
+    });
+
+    it("repeats the drum part after a custom mode called markup", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice(["key", "C", "markup", "begin repeat", hit]));
+
+        expect(doc.querySelectorAll('part[id="P1"] repeat')).toHaveLength(2);
+        expect(doc.querySelectorAll('part[id="D1"] repeat')).toHaveLength(2);
+    });
+
+    it("keeps the text of a voice with only drum hits on its drum part", () => {
+        const hit = [["R"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice([hit, "markdown", "hit", hit]));
+        const words = doc.querySelectorAll('part[id="D1"] words');
+
+        expect(doc.querySelector('part[id="P1"]')).toBeNull();
+        expect(Array.from(words).map(w => w.textContent)).toEqual(["hit"]);
+    });
+
     describe("ties and slurs between notes", () => {
         const marksOf = n =>
             ["tie", "slur"].flatMap(tag =>
@@ -1572,6 +1619,26 @@ describe("saveMxmlOutput notation markers", () => {
             const doc = parseScore(exportVoice([note("C4"), note("C4"), "begin slur", note("D4")]));
 
             expect(doc.getElementsByTagName("tied")).toHaveLength(0);
+        });
+
+        it("leaves out a slur with no notes in it", () => {
+            const doc = parseScore(
+                exportVoice([
+                    note("C4"),
+                    "begin slur",
+                    "end slur",
+                    note("D4"),
+                    "begin slur",
+                    note("E4"),
+                    note("F4"),
+                    "end slur",
+                    "begin slur",
+                    "end slur",
+                    note("G4")
+                ])
+            );
+
+            expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
         });
 
         it("does not mistake a marker's argument for a tie or slur", () => {
@@ -1646,6 +1713,15 @@ describe("saveMxmlOutput notation markers", () => {
 
         expect(words).toHaveLength(1);
         expect(words[0].textContent).toBe("swing");
+    });
+
+    it("leaves out characters that XML doesn't allow in markup text", () => {
+        const text = "a\u0000b\u0007c\u001Fd\uFFFFe\uD800f ド 🎵 ♯";
+        const doc = parseScore(exportVoice([note("C4"), "markdown", text]));
+
+        expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+        expect(doc.getElementsByTagName("words")[0].textContent).toBe("abcdef ド 🎵 ♯");
+        expect(doc.getElementsByTagName("step")[0].textContent).toBe("C");
     });
 
     it("keeps markup text intact through XML escaping", () => {
@@ -1944,6 +2020,20 @@ describe("saveMxmlOutput - forever repeats", () => {
         expect(measures).toHaveLength(1);
         expect(barlinesOf(measures[0])).toEqual(["left:forward", "right:backward"]);
         expect(stepsOf(measures[0])).toEqual(["G", "E"]);
+    });
+
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        const repeatsOf = staged =>
+            Array.from(exportVoice(staged).getElementsByTagName("repeat")).map(repeat =>
+                repeat.getAttribute("direction")
+            );
+
+        expect(repeatsOf([note("C4"), ...text, note("G4")])).toEqual([]);
+        expect(repeatsOf(["begin repeat", note("C4"), ...text, note("G4")])).toEqual([
+            "forward",
+            "backward"
+        ]);
     });
 
     it("splits the measure where a forever starts mid-measure", () => {
@@ -2717,6 +2807,46 @@ describe("saveMxmlOutput - nested notes", () => {
             "F4 2@0.063",
             "G4 2@0.125"
         ]);
+    });
+
+    it("preserves instrument references in nested voices", () => {
+        const staged = (pitch, duration, instrument) => [
+            [pitch],
+            duration,
+            0,
+            null,
+            null,
+            false,
+            false,
+            null,
+            instrument
+        ];
+
+        const measures = measuresOf([
+            "voice two",
+            staged("E4", 4, "flute"),
+            "voice one",
+            staged("C5", 2, "violin"),
+            "one voice",
+            staged("D5", 2, "violin")
+        ]);
+
+        const doc = measures[0].ownerDocument;
+
+        const names = new Map(
+            Array.from(doc.querySelectorAll("score-instrument")).map(i => [
+                i.getAttribute("id"),
+                i.querySelector("instrument-name").textContent
+            ])
+        );
+
+        const notes = Array.from(measures[0].querySelectorAll("note")).filter(n =>
+            n.querySelector("pitch")
+        );
+
+        expect(
+            notes.map(n => names.get(n.querySelector("instrument")?.getAttribute("id")))
+        ).toEqual(["violin", "violin", "flute"]);
     });
 
     it("starts every note of a chord in a nested passage together", () => {
