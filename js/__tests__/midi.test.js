@@ -2596,6 +2596,25 @@ describe("transcribeMidi", () => {
             }
         );
 
+        it.each([240, 245])(
+            "preserves the onset and duration of a 1/128 note after a rest at %i bpm",
+            async bpm => {
+                const file = new Midi();
+                file.header.setTempo(bpm);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 260, durationTicks: 15 });
+                track.addNote({ midi: 67, ticks: 480, durationTicks: 120 });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                const attacks = attacksOf(readPlayback(blocks));
+                const secondsPerTick = 60 / (PPQ * bpm);
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                const [, start, end] = attacks[0];
+                expect(start).toBeCloseTo(260 * secondsPerTick, 7);
+                expect(end - start).toBeCloseTo(15 * secondsPerTick, 7);
+            }
+        );
+
         it("keeps conventional note values before a long rest and a short attack", async () => {
             const blocks = await importBlocks(
                 midiFile({ tempos: [[0, 120]], lengths: [96 / PPQ, 1, 1, -97.8, 1 / PPQ] })

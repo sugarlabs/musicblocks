@@ -1055,7 +1055,9 @@ class MidiTranscriber {
                 }
                 continue;
             }
-            if (noteValue < shortestStandardDuration) {
+            // Rounded start and end times can shift the duration by one clock unit.
+            const shortestNoteSeconds = (shortestStandardDuration * 240) / bpm;
+            if (duration <= shortestNoteSeconds + 1 / this.timeUnitsPerSecond) {
                 shortAttackStarts.add(start);
                 protectAttacks = true;
             }
