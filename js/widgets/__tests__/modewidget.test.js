@@ -1831,6 +1831,25 @@ describe("ModeWidget", () => {
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
         });
 
+        test("Save still adds Define Mode when a load in progress fails", () => {
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn((callback, onFailure) =>
+                waiting.push({ callback, onFailure })
+            );
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // The other load fails, which drops the waiting callback.
+            waiting.shift().onFailure(new Error("load failed"));
+            jest.advanceTimersByTime(0);
+            expect(waiting).toHaveLength(1);
+            waiting.shift().callback();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(modeWidget.blocks.loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("definemode");
+        });
+
         test("closing the widget still cancels its own timers", () => {
             modeWidget._rotateRight();
             expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);

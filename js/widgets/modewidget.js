@@ -1852,13 +1852,17 @@ class ModeWidget {
         // It is skipped if the workspace was cleared for another project meanwhile.
         // runAfterLoad() waits for any load in progress, so the check is made
         // right before these blocks are loaded, not while they sit in the queue.
+        // A failed load drops the waiting callback, so wait again after it
+        // (on the next tick, once the loader has moved on to any queued load).
         const workspaceClears = this.activity.workspaceClears;
-        setTimeout(() => {
-            this.blocks.runAfterLoad(() => {
-                if (this.activity.workspaceClears !== workspaceClears) return;
-                this.blocks.loadNewBlocks(newStack);
-            });
-        }, 2000);
+        const loadDefineMode = () => {
+            if (this.activity.workspaceClears !== workspaceClears) return;
+            this.blocks.loadNewBlocks(newStack);
+        };
+        const waitForLoads = () => {
+            this.blocks.runAfterLoad(loadDefineMode, () => setTimeout(waitForLoads, 0));
+        };
+        setTimeout(waitForLoads, 2000);
     }
 
     /** Title font size for a wheel of `count` slices, clamped to the widget's limits. */
