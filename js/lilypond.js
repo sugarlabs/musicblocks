@@ -891,14 +891,25 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
-    // Tempo marks and text are written only on the pitched staff, so keep a
-    // staff that carries them even when all its notes are rests.
-    const __onlyRests = entries =>
-        entries.every(obj =>
-            Array.isArray(obj)
-                ? Array.isArray(obj[0]) && obj[0].every(note => note === "R")
-                : !["tempo", "markup", "markdown"].includes(obj)
-        );
+    // Meter, pickup, swing, tempo marks and text are written only on the pitched
+    // staff, so keep a staff that carries them even when all its notes are rests.
+    const __pitchedOnly = ["meter", "pickup", "swing", "tempo", "markup", "markdown"];
+    const __onlyRests = entries => {
+        for (let i = 0; i < entries.length; i++) {
+            const obj = entries[i];
+            if (Array.isArray(obj)) {
+                if (!(Array.isArray(obj[0]) && obj[0].every(note => note === "R"))) {
+                    return false;
+                }
+            } else if (__pitchedOnly.includes(obj)) {
+                return false;
+            } else if (obj === "key") {
+                // Skip the key's root and mode, which could share a marker's name.
+                i += 2;
+            }
+        }
+        return true;
+    };
 
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {

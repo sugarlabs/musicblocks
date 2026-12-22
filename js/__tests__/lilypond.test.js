@@ -1662,6 +1662,23 @@ describe("saveLilypondOutput - turtle that only plays drums", () => {
         expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
         expect(result).toContain("drummerVoice");
     });
+
+    it.each([
+        ["a meter", ["meter", 3, 4], "\\time 3/4"],
+        ["a pickup", ["pickup", 4], "\\partial 4"],
+        ["swing", ["swing"], "swing"]
+    ])("keeps its staff of rests when it carries %s", (_label, command, written) => {
+        const result = saveLilypondOutput(build([...command, note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain(written);
+    });
+
+    it("drops its staff of rests when its key's mode shares a marker's name", () => {
+        const result = saveLilypondOutput(build(["key", "C", "tempo", note("R"), note("R")]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
 });
 
 describe("processLilypondNotes - fractional tuplets", () => {
