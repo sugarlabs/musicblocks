@@ -41,7 +41,7 @@ describe("TempoSave", () => {
         jest.useFakeTimers();
         loadNewBlocks = jest.fn();
         tempo = new Tempo();
-        tempo.activity = { blocks: { loadNewBlocks }, textMsg: jest.fn() };
+        tempo.activity = { blocks: { loadNewBlocks }, textMsg: jest.fn(), errorMsg: jest.fn() };
         tempo.widgetWindow = { timerManager: new ManagedTimer() };
     });
 
@@ -113,6 +113,29 @@ describe("TempoSave", () => {
             [142, 142],
             [184, 184]
         ]);
+    });
+
+    test("_saveTempo exports the typed BPM even without pressing Enter", () => {
+        tempo.BPMs = [90];
+        tempo._intervals = [60000 / 90];
+        const input = document.createElement("input");
+        input.value = "120";
+        tempo.BPMInputs = [input];
+
+        tempo._saveTempo();
+
+        expect(loadNewBlocks.mock.calls[0][0][1][1][1].value).toBe(120);
+        expect(tempo._intervals[0]).toBe(500);
+    });
+
+    test("_saveTempo reports an invalid edit before exporting any rows", () => {
+        tempo.BPMs = [90, 120];
+        tempo.BPMInputs = [{ value: "90" }, { value: "" }];
+
+        tempo._saveTempo();
+
+        expect(tempo.activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(loadNewBlocks).not.toHaveBeenCalled();
     });
 
     test("closing the widget after Save does not discard any BPM blocks", () => {

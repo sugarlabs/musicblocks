@@ -57,7 +57,14 @@ class TempoSave {
      * @returns {void}
      */
     _saveTempo() {
-        // Save a BPM block for each tempo.
+        // Apply pending edits before creating any blocks, just as Enter does in a BPM field.
+        for (let i = 0; i < this.BPMs.length; i++) {
+            const input = this.BPMInputs[i];
+            if (input && String(input.value) !== String(this.BPMs[i]) && !this._useBPM(i)) {
+                return;
+            }
+        }
+
         for (let i = 0; i < this.BPMs.length; i++) {
             this.__save(i);
         }

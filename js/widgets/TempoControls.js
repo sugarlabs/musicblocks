@@ -175,7 +175,7 @@ class TempoControls {
     /**
      * @private
      * @param {number} i
-     * @returns {void}
+     * @returns {boolean} Whether the input could be applied.
      */
     _useBPM(i) {
         const input = this.BPMInputs[i].value;
@@ -189,7 +189,7 @@ class TempoControls {
                     ? _("Please enter a number between 30 and 1000")
                     : this._bpmLimitMessage(i, false) + "; " + this._bpmLimitMessage(i, true);
             this.activity.errorMsg(msg, null, null, 3000);
-            return;
+            return false;
         }
 
         this.BPMs[i] = Number(this.BPMInputs[i].value);
@@ -204,6 +204,7 @@ class TempoControls {
 
         this._updateBPM(i);
         this.BPMInputs[i].value = this.BPMs[i];
+        return true;
     }
 
     /**
