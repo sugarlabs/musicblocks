@@ -2817,6 +2817,9 @@ describe("Block Foundation", () => {
         it("does not move block during pressmove while wheelDiv pie menu is visible", () => {
             const origHasMouse = window.hasMouse;
             window.hasMouse = true;
+            // The press is never released, so keep its long-press timer from
+            // firing during a later test.
+            jest.useFakeTimers();
             try {
                 const { block, handlers } = makeClickBlock(false);
                 block.blocks.moveBlockRelativeBatched = jest.fn();
@@ -2844,6 +2847,7 @@ describe("Block Foundation", () => {
                 expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
             } finally {
                 window.hasMouse = origHasMouse;
+                jest.useRealTimers();
             }
         });
 
