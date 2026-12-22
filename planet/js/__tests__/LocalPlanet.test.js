@@ -400,6 +400,41 @@ describe("LocalPlanet", () => {
             expect(project("testProj2").style.display).toBe("");
         });
 
+        it("ignores a folder read that finishes after a newer refresh", async () => {
+            const storage = mockPlanet.ProjectStorage;
+            let finishRead;
+            storage.getProjectFolders.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        finishRead = resolve;
+                    })
+            );
+            const olderRead = localPlanet.refreshProjectFolders();
+            storage.getProjectFolders.mockResolvedValueOnce([savedFolders()[1]]);
+
+            await localPlanet.refreshProjectFolders();
+            finishRead(savedFolders());
+            await olderRead;
+
+            expect(Array.from(control("filter").options, option => option.text)).toEqual([
+                "All projects",
+                "Unfiled",
+                "Practice"
+            ]);
+        });
+
+        it("keeps the current folder list when its refresh fails", async () => {
+            mockPlanet.ProjectStorage.getProjectFolders.mockRejectedValueOnce(new Error("Offline"));
+
+            await localPlanet.refreshProjectFolders();
+
+            expect(document.getElementById("local-project-folder-testProj1").value).toBe("lessons");
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Could not load project folders.",
+                true
+            );
+        });
+
         it("combines the active folder with name search, then switches to Unfiled", () => {
             choose(control("filter"), "lessons");
             expect(project("testProj1").style.display).toBe("");
@@ -473,6 +508,21 @@ describe("LocalPlanet", () => {
             expect(document.activeElement).toBe(control("filter"));
             choose(control("filter"), "practice");
             expect(project("testProj1").style.display).toBe("");
+        });
+
+        it("returns focus to the project selector when moving from All projects", async () => {
+            mockPlanet.ProjectStorage.moveProjectToFolder.mockResolvedValue([
+                { id: "lessons", name: "Lessons", projectIds: [] },
+                { id: "practice", name: "Practice", projectIds: ["testProj1"] }
+            ]);
+            const select = document.getElementById("local-project-folder-testProj1");
+            control("filter").focus();
+
+            choose(select, "practice");
+            await finishChange();
+
+            expect(select.value).toBe("practice");
+            expect(document.activeElement).toBe(select);
         });
 
         it("resets to All projects after removing a folder, keeping its project visible", async () => {
