@@ -243,6 +243,53 @@ describe("ThemeBox", () => {
         expect(document.body.classList.contains("dark")).toBe(false);
     });
 
+    test("OS theme change does not overwrite explicit highcontrast mode", () => {
+        const originalMatchMedia = window.matchMedia;
+        let capturedHandler;
+        const mockMq = {
+            matches: false,
+            addEventListener: jest.fn((_, handler) => {
+                capturedHandler = handler;
+            }),
+            addListener: jest.fn()
+        };
+        window.matchMedia = jest.fn().mockReturnValue(mockMq);
+
+        try {
+            // Startup in highcontrast mode
+            themeBox._theme = "highcontrast";
+            themeBox.initializeTheme();
+            mockActivity.textMsg.mockClear();
+
+            capturedHandler({ matches: true });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(document.body.classList.contains("dark")).toBe(false);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+
+            capturedHandler({ matches: false });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(document.body.classList.contains("light")).toBe(false);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+
+            // Switching to light resumes OS auto-switching; returning to highcontrast locks it again
+            themeBox.light_onclick();
+            capturedHandler({ matches: true });
+            expect(themeBox._theme).toBe("dark");
+
+            themeBox.highcontrast_onclick();
+            mockActivity.textMsg.mockClear();
+            capturedHandler({ matches: false });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+        } finally {
+            window.matchMedia = originalMatchMedia;
+            document.body.classList.remove("highcontrast", "light", "dark");
+        }
+    });
+
     // Regression test for #7172: applyThemeInstantly must read from
     // platformThemes, not a duplicate table inside themebox.js.
     test("applyThemeInstantly() picks up mutations to platformThemes", () => {
