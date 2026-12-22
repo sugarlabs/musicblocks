@@ -2615,12 +2615,15 @@ function setupWidgetBlocks(activity) {
 
         flow(args, logo) {
             // Saving notation reruns the project; that must not open the widget.
-            if (logo._exportingNotation) return;
+            if (logo._exportingNotation || logo.scoreWidget === "loading") return;
 
-            if (logo.scoreWidget && logo.scoreWidget !== "loading") {
+            if (logo.scoreWidget) {
                 logo.scoreWidget.widgetWindow.show();
                 return;
             }
+            // The stack goes on while the widget loads. Its notes are staged
+            // meanwhile, so the widget draws them once it opens.
+            logo.scoreWidget = "loading";
             _lazyLoadWidget(
                 logo,
                 "scoreWidget",

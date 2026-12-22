@@ -898,6 +898,47 @@ describe("setupWidgetBlocks", () => {
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
         });
 
+        it("loads the Score widget once without pausing the stack, then shows it", () => {
+            global.ScoreWidget = jest.fn(() => ({ widgetWindow: { show: jest.fn() } }));
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            let loaded;
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, ok) => (loaded = ok));
+            try {
+                expect(score.flow([], logo, 0, "scoreBlk")).toBeUndefined();
+                expect(logo.scoreWidget).toBe("loading");
+                // A second score block while it loads does not load it again.
+                expect(score.flow([], logo, 1, "scoreBlk2")).toBeUndefined();
+                expect(global.requirejs).toHaveBeenCalledTimes(1);
+
+                loaded();
+                expect(global.ScoreWidget).toHaveBeenCalledTimes(1);
+                score.flow([], logo, 0, "scoreBlk");
+                expect(logo.scoreWidget.widgetWindow.show).toHaveBeenCalled();
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
+        it("does not open the Score widget while notation is being saved", () => {
+            global.ScoreWidget = jest.fn();
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            logo._exportingNotation = true;
+
+            expect(score.flow([], logo, 0, "scoreBlk")).toBeUndefined();
+            expect(global.ScoreWidget).not.toHaveBeenCalled();
+            expect(logo.scoreWidget).toBeNull();
+            logo._exportingNotation = false;
+            delete global.ScoreWidget;
+        });
+
         it("gives the Music Keyboard the turtle that ran the block (#9337)", () => {
             const keyboard = getBlock("musickeyboard");
             let turtleAtInit = null;

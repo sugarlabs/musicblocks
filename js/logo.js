@@ -3345,7 +3345,8 @@ class Logo {
                         scoreWidget &&
                         typeof scoreWidget.turtleAction === "function" &&
                         !logo._exportingNotation &&
-                        !logo.inMatrix
+                        !logo.inMatrix &&
+                        !(tur && tur.singer && tur.singer.justCounting.length > 0)
                     ) {
                         scoreWidget.turtleAction(
                             turtle,

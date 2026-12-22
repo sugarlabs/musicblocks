@@ -409,6 +409,8 @@ class ScoreWidget {
         this._notesByTurtle = {};
         // turtle id -> how many staged notes the current run has played
         this._played = {};
+        // turtle id -> the staging array those notes were counted in
+        this._playedStaging = {};
         // turtle id -> [from, to): the staged notes sounding now
         this._current = {};
         // turtle id -> { staged, list }: the actions of the run whose staging
@@ -561,8 +563,11 @@ class ScoreWidget {
         if (!Array.isArray(staged)) return;
 
         const counted = staged.filter(Array.isArray).length;
-        // Staging starts empty on every run, so a smaller count is a new run.
-        if (counted < (this._played[turtle] || 0)) this._played[turtle] = 0;
+        // Staging is a new array on every run.
+        if (this._playedStaging[turtle] !== staged) {
+            this._playedStaging[turtle] = staged;
+            this._played[turtle] = 0;
+        }
         // A note across a barline stages as tied pieces; they all sound now.
         const from = Math.min(this._played[turtle] || 0, counted - 1);
         this._played[turtle] = counted;
@@ -688,7 +693,10 @@ class ScoreWidget {
             const heights = [];
             const placed = [];
             for (const t of turtles) {
-                if (!scoreHasPitches(staging[t])) continue;
+                // A turtle that only rests still needs its time, for its moves.
+                const onlyRests =
+                    !scoreDrumStaging(staging[t], getDrumSymbol) && staging[t].some(Array.isArray);
+                if (!scoreHasPitches(staging[t]) && !onlyRests) continue;
                 parts[t] = staging[t];
                 kinds.push(scoreVoiceIsLow(staging[t]) ? "bass" : "treble");
                 heights.push(scorePitchHeight(staging[t]));
@@ -818,11 +826,14 @@ class ScoreWidget {
         const savedWarnings = this.logo.abcExportWarnings;
         const notes = this.logo.notationNotes;
         const savedNotes = notes ? { ...notes } : null;
+        // Setting the staging drops text that is waiting for the run's next note.
+        const savedMarkup = notation._markup;
         notation.notationStaging = parts;
         try {
             return saveAbcOutput(this.activity);
         } finally {
             notation.notationStaging = staging;
+            notation._markup = savedMarkup;
             this.logo.notationOutput = savedOutput;
             this.logo.abcExportWarnings = savedWarnings;
             if (savedNotes) {

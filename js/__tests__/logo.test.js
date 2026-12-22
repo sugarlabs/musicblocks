@@ -1966,6 +1966,12 @@ describe("Logo doStopTurtles", () => {
         logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
         expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
         logo.runningAbc = false;
+
+        // Nor while a block counts notes in a silent pass.
+        turtle.singer.justCounting = [true];
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
+        turtle.singer.justCounting = [];
         logo.scoreWidget = null;
     });
 

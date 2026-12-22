@@ -3399,12 +3399,13 @@ class Singer {
                                         tur.singer.keySignature
                                     );
                                 }
-                                // An open Score widget follows the notes as they play.
+                                // An open Score widget, or one still loading, follows the
+                                // notes as they play.
                                 const scoreWidget = activity.logo.scoreWidget;
                                 const followScore =
                                     !exporting &&
-                                    scoreWidget &&
-                                    typeof scoreWidget.notePlayed === "function";
+                                    tur.singer.justCounting.length === 0 &&
+                                    Boolean(scoreWidget);
                                 if (exporting || tur.singer.recordingNotation || followScore) {
                                     activity.logo.updateNotation(
                                         playedBySetDrum ? ["R"] : chordNotes,
@@ -3413,7 +3414,10 @@ class Singer {
                                         -1,
                                         playedDrums
                                     );
-                                    if (followScore) {
+                                    if (
+                                        followScore &&
+                                        typeof scoreWidget.notePlayed === "function"
+                                    ) {
                                         scoreWidget.notePlayed(turtle);
                                     }
                                 }
