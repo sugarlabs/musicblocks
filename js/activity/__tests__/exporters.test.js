@@ -194,6 +194,8 @@ describe("printBlockSVG", () => {
             '<svg xmlns="http://www.w3.org/2000/svg"><rect class="collapsed" width="80" height="20"/></svg>';
 
         const block = makeBlock({ x: 0, y: 0, width: 80, height: 40, collapsed: true });
+        block.isInlineCollapsible = () => true;
+        block.collapseText = { text: "sol 4" };
         const activity = makeActivity([block], {
             blockArt: { 0: normalArt },
             blockCollapseArt: { 0: collapseArt }
@@ -205,6 +207,25 @@ describe("printBlockSVG", () => {
         const decoded = decodeURIComponent(result);
         expect(decoded).toContain("collapsed");
         expect(decoded).not.toContain('"normal"');
+    });
+
+    test("exports the current pitch and duration each time a collapsed Note is saved", () => {
+        const block = makeBlock({
+            name: "newnote",
+            collapsed: true,
+            isCollapsible: () => true,
+            isInlineCollapsible: () => true
+        });
+        const art =
+            '<svg xmlns="http://www.w3.org/2000/svg"><text><tspan>note value</tspan></text></svg>';
+        const activity = makeActivity([block], { blockCollapseArt: { 0: art } });
+        const exportArt = () => decodeURIComponent(printBlockSVG(activity));
+
+        expect(exportArt()).toContain("<tspan>note value</tspan>");
+        block.collapseText = { text: "sol 4 | 1/4♩" };
+        expect(exportArt()).toContain("<tspan>sol 4 | 1/4♩</tspan>");
+        block.collapseText.text = "mi 4 | 1/8♪";
+        expect(exportArt()).toContain("<tspan>mi 4 | 1/8♪</tspan>");
     });
 
     test("skips blocks that are in trash (ignore() returns true)", () => {

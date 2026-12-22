@@ -12,7 +12,7 @@
 
 /* global DOMParser, XMLSerializer, _, EXPANDBUTTON, COLLAPSEBUTTON, TURTLESVG, FILLCOLORS, STROKECOLORS */
 
-const extractSVGInner = svgString => {
+const extractSVGInner = (svgString, label) => {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svgString, "image/svg+xml");
     const svgEl = doc.querySelector("svg");
@@ -22,6 +22,11 @@ const extractSVGInner = svgString => {
     svgEl.querySelectorAll("[filter]").forEach(el => {
         el.removeAttribute("filter");
     });
+
+    if (label !== undefined) {
+        const span = svgEl.querySelector("text tspan");
+        if (span) span.textContent = label;
+    }
 
     return svgEl.innerHTML;
 };
@@ -81,8 +86,13 @@ const printBlockSVG = activity => {
                 ')">'
         );
 
-        if (!activity.blocks.blockList[i].hasValueDrivenLabel()) {
-            svgParts.push(extractSVGInner(rawSVG));
+        const block = activity.blocks.blockList[i];
+        if (!block.hasValueDrivenLabel()) {
+            const label =
+                block.collapsed && block.isInlineCollapsible()
+                    ? block.collapseText?.text
+                    : undefined;
+            svgParts.push(extractSVGInner(rawSVG, label));
         } else {
             // Safer SVG manipulation using DOM instead of string splitting
             const parser = new DOMParser();
@@ -114,7 +124,6 @@ const printBlockSVG = activity => {
             }
 
             if (target) {
-                const block = activity.blocks.blockList[i];
                 // Use the label shown on the canvas, which is shortened
                 // with "..." to fit the block, so a long value doesn't run
                 // past the edge of the block in the artwork.
