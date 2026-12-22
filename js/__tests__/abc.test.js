@@ -1929,4 +1929,54 @@ describe("processABCNotes - fractional tuplets", () => {
         const triplet = [["G4"], 1, 0, [3, 0.5], 1, -1, false, null];
         expect(exportParsed([triplet, triplet, triplet])).toContain("(3:2");
     });
+
+    it("writes notes shorter than a 128th at their true length and keeps barlines aligned", () => {
+        const { durationToNoteValue } = require("../utils/musicutils-rhythm");
+        const stageFor = duration => {
+            const [noteValue, dotCount, tuplet, roundDown] = durationToNoteValue(duration);
+            return [["G4"], noteValue, dotCount, tuplet, roundDown, -1, false, null];
+        };
+
+        // Two 256th notes (= 1/128) followed by 127/128 should fill one 4/4 bar cleanly.
+        const n256 = stageFor(256);
+        const logo256 = {
+            notationNotes: { 0: "" },
+            notation: {
+                notationStaging: {
+                    0: [
+                        n256,
+                        n256,
+                        [["C4"], 2, 0, null, null, -1, false],
+                        [["C4"], 4, 0, null, null, -1, false],
+                        [["C4"], 8, 0, null, null, -1, false],
+                        [["C4"], 16, 0, null, null, -1, false],
+                        [["C4"], 32, 0, null, null, -1, false],
+                        [["C4"], 64, 0, null, null, -1, false],
+                        [["C4"], 128, 0, null, null, -1, false]
+                    ]
+                }
+            }
+        };
+        processABCNotes(logo256, "0");
+        expect(logo256.notationNotes["0"]).toContain("(2:2G1/16G1/16");
+        expect(logo256.notationNotes["0"]).toMatch(/\| $/);
+
+        // Triplet 256th notes (duration 384 -> [3, 128], roundDown 128) must write G1/16, not G1/8.
+        const nTriplet256 = stageFor(384);
+        const logoTriplet256 = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: [nTriplet256, nTriplet256, nTriplet256] } }
+        };
+        processABCNotes(logoTriplet256, "0");
+        expect(logoTriplet256.notationNotes["0"]).toBe("(3:2G1/16G1/16G1/16 ");
+
+        // 512th notes (duration 512 -> [2, 256], roundDown 128) must write G1/32.
+        const n512 = stageFor(512);
+        const logo512 = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: [n512, n512] } }
+        };
+        processABCNotes(logo512, "0");
+        expect(logo512.notationNotes["0"]).toBe("(2:2G1/32G1/32 ");
+    });
 });

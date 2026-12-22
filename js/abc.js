@@ -193,6 +193,19 @@ const isSameTuplet = (a, b) =>
 
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
+// durationToNoteValue() caps NOTATIONROUNDDOWN at 128, so notes shorter than a
+// 128th arrive with roundDown = 128 even when tupletValue is [2, 128] or [3, 128].
+// Under (n:t, each note sounds for t/n of its written value, so [n, base] needs
+// a written value of base * t = base * getTupletTime(n).
+const getTupletNoteDuration = tupletNotes => {
+    const tuplet = tupletNotes[NOTATIONTUPLETVALUE];
+    const base = Array.isArray(tuplet) ? Number(tuplet[1]) : NaN;
+    if (Number.isFinite(base) && base > 0) {
+        return base * getTupletTime(tuplet[0]);
+    }
+    return tupletNotes[NOTATIONROUNDDOWN];
+};
+
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
 // arithmetic convertDuration() reduces to a fraction, kept as a number so that
 // measures can be counted off.
@@ -746,22 +759,14 @@ class AbcExporter {
                     this.parts.push("]");
                 }
 
-                this.parts.push(
-                    convertDuration(
-                        tupletNotes[NOTATIONROUNDDOWN],
-                        tupletNotes[NOTATIONDOTCOUNT] || 0
-                    )
-                );
-                // A tuplet note is written as the value it rounds down to but sounds
-                // shorter, in the ratio its (n:t header states.
+                const writtenDuration = getTupletNoteDuration(tupletNotes);
+                const dotCount = tupletNotes[NOTATIONDOTCOUNT] || 0;
+                this.parts.push(convertDuration(writtenDuration, dotCount));
+                // A tuplet note is written so that, under its (n:t header, it sounds
+                // for its true duration.
                 const inTuplet = tupletNotes[NOTATIONTUPLETVALUE][0];
                 this.sixteenths +=
-                    (sixteenthsOf(
-                        tupletNotes[NOTATIONROUNDDOWN],
-                        tupletNotes[NOTATIONDOTCOUNT] || 0
-                    ) *
-                        getTupletTime(inTuplet)) /
-                    inTuplet;
+                    (sixteenthsOf(writtenDuration, dotCount) * getTupletTime(inTuplet)) / inTuplet;
             }
             j++;
             k++;
