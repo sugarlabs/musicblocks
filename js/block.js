@@ -3480,6 +3480,30 @@ class Block {
         bitmap.y = (MEDIASAFEAREA[1] * blockScale) / 2;
     }
     /**
+     * Shrink the collapsed label's font when the text is wider than the
+     * collapsed block, so long translations stay inside it.
+     * @private
+     * @param blockScale - scale
+     * @returns {void}
+     */
+    _fitCollapseLabel(blockScale) {
+        const fontSize = 10 * blockScale;
+        this.collapseText.font = fontSize + "px Sans";
+
+        const bitmap = this.collapseBlockBitmap;
+        const bounds = bitmap && bitmap.getBounds ? bitmap.getBounds() : null;
+        if (!bounds || typeof this.collapseText.getMeasuredWidth !== "function") {
+            return;
+        }
+
+        const available = bounds.width * bitmap.scaleX - this.collapseText.x - 6 * blockScale;
+        const textWidth = this.collapseText.getMeasuredWidth();
+        if (available > 0 && textWidth > available) {
+            this.collapseText.font = Math.floor((fontSize * available) / textWidth) + "px Sans";
+        }
+    }
+
+    /**
      * Position the label for a collapsed block.
      * @private
      * @param blockscale - scale
@@ -3495,6 +3519,8 @@ class Block {
             this.collapseText.x = Math.floor(((COLLAPSETEXTX + 30) * blockScale) / 2 + 0.5);
             this.collapseText.y = Math.floor((COLLAPSETEXTY * blockScale) / 2 + 0.5);
         }
+
+        this._fitCollapseLabel(blockScale);
 
         // Ensure text is on top.
         const zIndex = this.container.children.length - 1;

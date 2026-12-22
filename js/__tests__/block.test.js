@@ -5042,6 +5042,65 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("_fitCollapseLabel()", () => {
+        // The collapsed block is 100px wide here, and the label starts at x = 20.
+        // With the 6px right margin at scale 1, the label has 74px of room.
+        const makeBlock = textWidthAt10px => {
+            const block = new Block(mockProtoBlock, mockBlocks);
+            block.collapseBlockBitmap = {
+                scaleX: 1,
+                getBounds: () => ({ width: 100 })
+            };
+            block.collapseText = {
+                x: 20,
+                font: "",
+                getMeasuredWidth() {
+                    return (textWidthAt10px * parseFloat(this.font)) / 10;
+                }
+            };
+            return block;
+        };
+
+        it("keeps the normal font when the label fits", () => {
+            const block = makeBlock(60);
+
+            block._fitCollapseLabel(1);
+
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+
+        it("shrinks the font so a long translated label stays inside the block", () => {
+            // For example, "phrase maker" in Spanish is "matriz de tono y tiempo".
+            const block = makeBlock(148);
+
+            block._fitCollapseLabel(1);
+
+            expect(block.collapseText.font).toBe("5px Sans");
+            expect(
+                block.collapseText.x + block.collapseText.getMeasuredWidth()
+            ).toBeLessThanOrEqual(94);
+        });
+
+        it("goes back to the normal font when the label fits again", () => {
+            const block = makeBlock(148);
+            block._fitCollapseLabel(1);
+
+            block.collapseText.getMeasuredWidth = () => 40;
+            block._fitCollapseLabel(1);
+
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+
+        it("leaves the font alone when the collapsed artwork is not loaded yet", () => {
+            const block = makeBlock(148);
+            block.collapseBlockBitmap = null;
+
+            block._fitCollapseLabel(1);
+
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+    });
+
     describe("getLayoutUpdateType()", () => {
         let block;
         let mockPb;
