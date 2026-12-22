@@ -288,8 +288,12 @@ class CallGraphWidget {
                 this.activity.isInputON = true;
             }
         };
-        searchInput.onblur = () => {
-            if (this._searchFocused && this.activity) {
+        searchInput.onblur = e => {
+            if (
+                this._searchFocused &&
+                this.activity &&
+                this._canReleaseInputLock(e?.relatedTarget || null, searchInput)
+            ) {
                 this.activity.isInputON = false;
             }
             this._searchFocused = false;
@@ -1157,11 +1161,48 @@ class CallGraphWidget {
     }
 
     /**
+     * Returns true when releasing this widget's search input lock will not
+     * clobber another lock-owning window or an active editable element.
+     *
+     * @private
+     * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
+     * @param {Element|null} [excludedEl=null] - Element losing focus / being destroyed.
+     * @returns {boolean}
+     */
+    _canReleaseInputLock(nextFocused = null, excludedEl = null) {
+        const ww = typeof window !== "undefined" ? window.widgetWindows : null;
+        if (
+            ww &&
+            typeof ww.hasActiveInputLock === "function" &&
+            ww.hasActiveInputLock(this.widgetWindow)
+        ) {
+            return false;
+        }
+        const candidate =
+            nextFocused || (typeof document !== "undefined" ? document.activeElement : null);
+        if (!candidate || candidate === excludedEl) {
+            return true;
+        }
+        if (ww && typeof ww.isEditableElement === "function") {
+            return !ww.isEditableElement(candidate);
+        }
+        return !(
+            candidate.tagName === "INPUT" ||
+            candidate.tagName === "TEXTAREA" ||
+            candidate.isContentEditable
+        );
+    }
+
+    /**
      * Cleans up event listeners, pending timers, and destroys the widget window.
      */
     destroy() {
         this.isOpen = false;
-        if (this._searchFocused && this.activity) {
+        if (
+            this._searchFocused &&
+            this.activity &&
+            this._canReleaseInputLock(null, this.searchInput)
+        ) {
             this.activity.isInputON = false;
         }
         this._searchFocused = false;

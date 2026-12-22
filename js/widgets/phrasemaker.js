@@ -1221,8 +1221,19 @@ class PhraseMaker {
                 inputCell.addEventListener("mouseout", event => {
                     event.target.style.backgroundColor = this.platformColor.lyricsInputBackground;
                 });
-                lyricsInput.addEventListener("focus", () => (this.activity.isInputON = true));
-                lyricsInput.addEventListener("blur", () => (this.activity.isInputON = false));
+                lyricsInput.addEventListener("focus", () => {
+                    if (this.activity) {
+                        this.activity.isInputON = true;
+                    }
+                });
+                lyricsInput.addEventListener("blur", event => {
+                    if (
+                        this.activity &&
+                        this._canReleaseInputLock(event?.relatedTarget || null, lyricsInput)
+                    ) {
+                        this.activity.isInputON = false;
+                    }
+                });
                 lyricsInput.addEventListener("input", event => {
                     this._lyrics[i] = event.target.value;
                 });
@@ -1319,6 +1330,39 @@ class PhraseMaker {
                 item.titleHoverAttr.cursor = "pointer";
             }
         }
+    }
+
+    /**
+     * Returns true when releasing input focus from a Phrase Maker lyrics input
+     * will not clobber another lock-owning window or an active editable element.
+     *
+     * @private
+     * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
+     * @param {Element|null} [excludedEl=null] - Lyrics input losing focus.
+     * @returns {boolean}
+     */
+    _canReleaseInputLock(nextFocused = null, excludedEl = null) {
+        const ww = typeof window !== "undefined" ? window.widgetWindows : null;
+        if (
+            ww &&
+            typeof ww.hasActiveInputLock === "function" &&
+            ww.hasActiveInputLock(this.widgetWindow)
+        ) {
+            return false;
+        }
+        const candidate =
+            nextFocused || (typeof document !== "undefined" ? document.activeElement : null);
+        if (!candidate || candidate === excludedEl) {
+            return true;
+        }
+        if (ww && typeof ww.isEditableElement === "function") {
+            return !ww.isEditableElement(candidate);
+        }
+        return !(
+            candidate.tagName === "INPUT" ||
+            candidate.tagName === "TEXTAREA" ||
+            candidate.isContentEditable
+        );
     }
 
     /**

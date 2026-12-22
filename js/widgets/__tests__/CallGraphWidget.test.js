@@ -301,6 +301,67 @@ describe("CallGraphWidget", () => {
         expect(activity.isInputON).toBe(true);
     });
 
+    test("preserves activity.isInputON on blur and destroy when another lock or editable element is active", () => {
+        const previousWidgetWindows = window.widgetWindows;
+        const otherInput = document.createElement("textarea");
+        document.body.appendChild(otherInput);
+        try {
+            // Case 1: another lock-owning widget window is active
+            window.widgetWindows = {
+                ...previousWidgetWindows,
+                hasActiveInputLock: jest.fn(() => true),
+                isEditableElement: jest.fn(() => false)
+            };
+            activity.isInputON = true;
+            const widget = new CallGraphWidget(activity);
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget.searchInput.dispatchEvent(new FocusEvent("blur"));
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(
+                widget.widgetWindow
+            );
+            expect(activity.isInputON).toBe(true);
+
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Case 2: focus moves straight into another editable element (relatedTarget)
+            window.widgetWindows = {
+                ...previousWidgetWindows,
+                hasActiveInputLock: jest.fn(() => false),
+                isEditableElement: jest.fn(el => el === otherInput)
+            };
+            const widget2 = new CallGraphWidget(activity);
+            activity.isInputON = false;
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget2.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: otherInput })
+            );
+            expect(activity.isInputON).toBe(true);
+
+            // Case 3: destroy while external editable element holds focus preserves lock
+            otherInput.focus();
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget2.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Case 4: blur to non-editable element with no other lock releases isInputON
+            document.body.focus();
+            const widget3 = new CallGraphWidget(activity);
+            widget3.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget3.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: document.body })
+            );
+            expect(activity.isInputON).toBe(false);
+            widget3.destroy();
+        } finally {
+            otherInput.remove();
+            window.widgetWindows = previousWidgetWindows;
+        }
+    });
+
     test("destroy removes listeners and cleans up references", () => {
         const widget = new CallGraphWidget(activity);
         activity.codeMapWidget = widget;
