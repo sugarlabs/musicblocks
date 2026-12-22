@@ -195,7 +195,14 @@ class LocalPlanet {
         if (d === null) {
             await Planet.ProjectStorage.initialiseNewProject();
             Planet.loadProjectFromData(this.ProjectTable[id].ProjectData);
-        } else Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
+        } else {
+            // Deleting the open project changes the current one, but the hidden
+            // workspace still holds the deleted blocks, so load it before merging.
+            if (Planet.ProjectStorage.getCurrentProjectID() !== Planet.oldCurrentProjectID) {
+                Planet.loadProjectFromData(d);
+            }
+            Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
+        }
     }
 
     _notify(message, isError = false) {
