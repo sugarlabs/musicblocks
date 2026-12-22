@@ -1990,7 +1990,7 @@ class Activity {
             }
 
             for (let turtle = 0; turtle < this.turtles.getTurtleCount(); turtle++) {
-                this.turtles.getTurtle(turtle).painter.doClear(false, false, true);
+                this.turtles.getTurtle(turtle).painter.doClear(false, false, true, true);
             }
 
             const artcanvas = document.getElementById("overlayCanvas");

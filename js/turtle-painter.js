@@ -1513,8 +1513,10 @@ class Painter {
      * (color, blockname etc) should be reset
      * @param resetPosition - boolean value regarding whether the turtle's
      * position (orientation, x, y etc) should be reset
+     * @param preserveScrollBuffer - boolean value; when true, keep canvas1
+     * pixels and scroll offsets intact (used during viewport resize)
      */
-    doClear(resetPen, resetSkin, resetPosition) {
+    doClear(resetPen, resetSkin, resetPosition, preserveScrollBuffer = false) {
         const turtles = this.turtles;
 
         // Reset turtle
@@ -1522,7 +1524,9 @@ class Painter {
             this.turtle.x = 0;
             this.turtle.y = 0;
             this.turtle.orientation = 0.0;
-            this._centerScroll();
+            if (!preserveScrollBuffer) {
+                this._centerScroll();
+            }
         }
 
         const i = turtles.getIndexOfTurtle(this.turtle) % 10;
@@ -1590,7 +1594,7 @@ class Painter {
         this.turtle.penstrokes.image = null;
         this.turtle.ctx.beginPath();
         this.turtle.ctx.clearRect(0, 0, this.turtle.canvas.width, this.turtle.canvas.height);
-        if (turtles.c1ctx) {
+        if (turtles.c1ctx && !preserveScrollBuffer) {
             const clearWidth = turtles.canvas1
                 ? turtles.canvas1.width
                 : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.width;
@@ -1712,6 +1716,9 @@ class Painter {
             const prevBufferSmoothing = turtles.c1ctx.imageSmoothingEnabled;
             turtles.c1ctx.imageSmoothingEnabled = false;
             try {
+                // Clear the old buffer region so #F9F9F9 stays only in new margins
+                // and transparent/semi-transparent pixels from scratch are preserved.
+                turtles.c1ctx.clearRect(offsetX, offsetY, oldWidth, oldHeight);
                 turtles.c1ctx.drawImage(scratch.canvas, offsetX, offsetY);
             } finally {
                 turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
@@ -1762,6 +1769,8 @@ class Painter {
             turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
         }
 
+        const prevGx = turtles.gx;
+        const prevGy = turtles.gy;
         turtles.gy -= dy;
         turtles.gx -= dx;
         // When the visible area would leave the buffer canvas on an axis, move the
@@ -1800,6 +1809,11 @@ class Painter {
                 } finally {
                     this._releaseScrollScratch(scratch.canvas);
                 }
+            } else {
+                // Scratch allocation failed: restore offsets so the viewport read
+                // matches the buffer written above and stays within bounds.
+                turtles.gx = prevGx;
+                turtles.gy = prevGy;
             }
         }
 
