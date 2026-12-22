@@ -232,7 +232,19 @@ class AbcExporter {
         this.staging = plainUnwritableTuplets(
             logo.notation.notationStaging[turtle] || [],
             ABC_MAX_TUPLET
-        );
+        ).map(row => {
+            const tuplet = Array.isArray(row) ? row[NOTATIONTUPLETVALUE] : null;
+            if (!Array.isArray(tuplet)) return row;
+            // durationToNoteValue caps the rounded-down value at 128, so a note
+            // shorter than a 128th would sound too long under its tuplet header.
+            // Write it as a plain note with its exact length instead.
+            if (tuplet[1] * getTupletTime(tuplet[0]) <= row[NOTATIONROUNDDOWN]) return row;
+            const plainNote = row.slice();
+            plainNote[NOTATIONDURATION] = tuplet[0] * tuplet[1];
+            plainNote[NOTATIONDOTCOUNT] = 0;
+            plainNote[NOTATIONTUPLETVALUE] = null;
+            return plainNote;
+        });
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
         const repeatStart = this.staging.lastIndexOf("begin repeat");
