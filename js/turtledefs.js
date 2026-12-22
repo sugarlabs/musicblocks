@@ -107,6 +107,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
         "graphics",
         "pen",
         "number",
+        "advanced math",
         "boolean",
         "media",
         "sensors",
@@ -135,6 +136,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
         _("graphics"),
         _("pen"),
         _("number"),
+        _("advanced math"),
         _("boolean"),
         _("media"),
         _("sensors"),
@@ -155,6 +157,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
             "action",
             "boxes",
             "number",
+            "advanced math",
             "boolean",
             "heap",
             "dictionary",
@@ -167,6 +170,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
 
     // Skip these palettes in beginner mode.
     SKIPPALETTES = [
+        "advanced math",
         "heap",
         "dictionary",
         "extras",
@@ -205,6 +209,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
         "graphics",
         "pen",
         "number",
+        "advanced math",
         "boolean",
         "media",
         "sensors",
@@ -233,6 +238,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
         _("graphics"),
         _("pen"),
         _("number"),
+        _("advanced math"),
         _("boolean"),
         _("media"),
         _("sensors"),
@@ -252,6 +258,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
             "action",
             "boxes",
             "number",
+            "advanced math",
             "boolean",
             "heap",
             "dictionary",
@@ -263,7 +270,7 @@ if (_THIS_IS_TURTLE_BLOCKS_) {
     ];
 
     // Skip these palettes in beginner mode.
-    SKIPPALETTES = ["heap", "dictionary", "extras", "program"];
+    SKIPPALETTES = ["advanced math", "heap", "dictionary", "extras", "program"];
 
     // Icons used to select between multipalettes.
     MULTIPALETTEICONS = ["music", "logic", "artwork"];

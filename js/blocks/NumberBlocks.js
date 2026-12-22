@@ -1039,7 +1039,7 @@ function setupNumberBlocks(activity) {
     class SinBlock extends LeftBlock {
         constructor() {
             super("sin");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The Sin block returns the sine of an angle in degrees."),
                 "documentation",
@@ -1077,7 +1077,7 @@ function setupNumberBlocks(activity) {
     class CosBlock extends LeftBlock {
         constructor() {
             super("cos");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The Cos block returns the cosine of an angle in degrees."),
                 "documentation",
@@ -1115,7 +1115,7 @@ function setupNumberBlocks(activity) {
     class TanBlock extends LeftBlock {
         constructor() {
             super("tan");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The Tan block returns the tangent of an angle in degrees."),
                 "documentation",
@@ -1153,7 +1153,7 @@ function setupNumberBlocks(activity) {
     class ArcSinBlock extends LeftBlock {
         constructor() {
             super("arcsin");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The ArcSin block returns the arcsine (in degrees) of a number."),
                 "documentation",
@@ -1191,7 +1191,7 @@ function setupNumberBlocks(activity) {
     class ArcCosBlock extends LeftBlock {
         constructor() {
             super("arccos");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The ArcCos block returns the arccosine (in degrees) of a number."),
                 "documentation",
@@ -1229,7 +1229,7 @@ function setupNumberBlocks(activity) {
     class ArcTanBlock extends LeftBlock {
         constructor() {
             super("arctan");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The ArcTan block returns the arctangent (in degrees) of a number."),
                 "documentation",
@@ -1267,7 +1267,7 @@ function setupNumberBlocks(activity) {
     class LnBlock extends LeftBlock {
         constructor() {
             super("ln");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The Ln block returns the natural logarithm of a number."),
                 "documentation",
@@ -1305,7 +1305,7 @@ function setupNumberBlocks(activity) {
     class LogBlock extends LeftBlock {
         constructor() {
             super("log");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.setHelpString([
                 _("The Log block returns the base-10 logarithm of a number."),
                 "documentation",
@@ -1351,7 +1351,7 @@ function setupNumberBlocks(activity) {
          */
         constructor() {
             super("pi", "π");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.parameter = true;
             this.extraSearchTerms = ["pi", "constant", "trigonometry"];
             this.setHelpString([
@@ -1395,7 +1395,7 @@ function setupNumberBlocks(activity) {
          */
         constructor() {
             super("e", "e");
-            this.setPalette("number", activity);
+            this.setPalette("advanced math", activity);
             this.parameter = true;
             this.extraSearchTerms = ["e", "euler", "constant", "logarithm"];
             this.setHelpString([
