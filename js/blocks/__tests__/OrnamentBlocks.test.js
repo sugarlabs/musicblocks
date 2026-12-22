@@ -279,12 +279,16 @@ describe("setupOrnamentBlocks", () => {
             const signals = logo.setDispatchBlock.mock.calls.map(call => call[2]);
             const [outer, inner] = signals;
             const states = [];
-            Logo.dispatchClampSignals(signals, {
-                dispatchEvent(name) {
-                    logo.stage.dispatchEvent(new Event(name));
-                    states.push([name, tur.singer.glide.slice(), tur.singer.glideOverride]);
-                }
-            });
+            Logo.dispatchClampSignals(
+                signals,
+                {
+                    dispatchEvent(name) {
+                        logo.stage.dispatchEvent(new Event(name));
+                        states.push([name, tur.singer.glide.slice(), tur.singer.glideOverride]);
+                    }
+                },
+                tur.listeners
+            );
             expect(states).toEqual([
                 [inner, [0.1], remaining],
                 [outer, [], 0]
@@ -311,31 +315,44 @@ describe("setupOrnamentBlocks", () => {
             expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
         });
 
-        it("keeps the outer Glide active until the shared exit is visited again", () => {
+        it("dispatches unmarked signals even when their names resemble Glide callbacks", () => {
+            const signals = ["_glide_7_0_1", "_glide_7_0_2"];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage, {});
+            expect(stage.dispatchEvent.mock.calls).toEqual([["_glide_7_0_2"], ["_glide_7_0_1"]]);
+        });
+
+        it.each([7, 0])("keeps outer Glide %i active until the shared exit is revisited", blk => {
             const tur = activity.turtles.ithTurtle(0);
             tur.singer.backward = [];
             tur.endOfClampSignals = {};
             logo.turtles = activity.turtles;
-            logo.blockList = { 7: { connections: [null, 1, 8, 10] } };
+            logo.blockList = { [blk]: { connections: [null, 1, 8, 10] } };
+            if (blk === 0) {
+                logo.constructListenerName = jest
+                    .fn()
+                    .mockReturnValueOnce("outer")
+                    .mockReturnValueOnce("inner");
+            }
             logo.deps = { utils: { last: array => array[array.length - 1] } };
             logo.setDispatchBlock = Logo.prototype.setDispatchBlock;
             logo.setTurtleListener = Logo.prototype.setTurtleListener;
             const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
-            createdBlocks.glide.flow([0.1, 8], logo, 0, 7);
-            createdBlocks.glide.flow([0.2, 2], logo, 0, 7);
+            createdBlocks.glide.flow([0.1, 8], logo, 0, blk);
+            createdBlocks.glide.flow([0.2, 2], logo, 0, blk);
             const signals = tur.endOfClampSignals[10];
             const [outer] = signals;
             expect(signals).toHaveLength(2);
             expect(tur.singer.glideOverride).toBe(2);
 
-            Logo.dispatchClampSignals(signals, stage);
+            Logo.dispatchClampSignals(signals, stage, tur.listeners);
             expect(tur.singer.glide).toEqual([0.1]);
             expect(tur.singer.glideOverride).toBe(8);
             expect(signals).toEqual([outer]);
             expect(Object.keys(tur.listeners)).toEqual([outer]);
             expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(1);
 
-            Logo.dispatchClampSignals(signals, stage);
+            Logo.dispatchClampSignals(signals, stage, tur.listeners);
             expect(tur.singer.glide).toEqual([]);
             expect(tur.singer.glideOverride).toBe(0);
             expect(signals).toEqual([]);

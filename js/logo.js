@@ -1142,7 +1142,7 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
-    static dispatchClampSignals(signals, stage) {
+    static dispatchClampSignals(signals, stage, listeners) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
         let visitedClamps;
@@ -1152,12 +1152,9 @@ class Logo {
                 if (finishedDuplicate) break;
                 finishedDuplicate = true;
             }
-            // A shared exit ends one invocation per block. Ignore only the unique
-            // listener suffix so distinct blocks can still unwind on the same visit.
-            const match =
-                typeof signal === "string" && /^(_(?:pitchinvert|glide)_\d+_.+)_\d+$/.exec(signal);
-            if (match) {
-                const clamp = match[1];
+            // Unique names distinguish callbacks. A shared exit visits each block once.
+            const clamp = listeners?.[signal]?.clampBlock;
+            if (clamp !== undefined) {
                 if (!visitedClamps) visitedClamps = new Set();
                 if (visitedClamps.has(clamp)) break;
                 visitedClamps.add(clamp);
@@ -3224,7 +3221,11 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
+                    Logo.dispatchClampSignals(
+                        tur.endOfClampSignals[blk],
+                        logo.stage,
+                        tur.listeners
+                    );
                 }
             }
 

@@ -444,6 +444,7 @@ function setupOrnamentBlocks(activity) {
                 tur.singer.glideOverride = tur.singer.glide.length > 0 ? outerOverride : 0;
             };
 
+            __listener.clampBlock = blk;
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             return [args[1], 1];
