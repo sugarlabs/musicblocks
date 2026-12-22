@@ -3318,9 +3318,19 @@ class Singer {
                                     const midiNotes = playedBySetDrum
                                         ? ["R"]
                                         : chordNotes.map(toMidiNote);
-                                    if (doNeighbor && !playedBySetDrum && d === duration) {
-                                        // A Neighbor plays the note, its neighbor, then the note
-                                        // again, with the lengths the synth plays them for.
+                                    // A Neighbor plays the note, its neighbor, then the note
+                                    // again, with the lengths the synth plays them for. A rest
+                                    // or a skipped note is silent, so it stays one rest. Drums
+                                    // stay one note too: they play for the whole note, and a
+                                    // MIDI note's drums last as long as its pitches.
+                                    if (
+                                        doNeighbor &&
+                                        !playedBySetDrum &&
+                                        !forceSilence &&
+                                        d === duration &&
+                                        neighborArgNote2.length > 0 &&
+                                        playedDrums.length === 0
+                                    ) {
                                         writeMIDI(midiNotes, playedDrums, neighborNoteValue);
                                         writeMIDI(
                                             neighborArgNote2.map(toMidiNote),
