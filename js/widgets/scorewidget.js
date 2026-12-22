@@ -425,6 +425,8 @@ class ScoreWidget {
         // All turtles on one grand staff, one drum staff and one turtle staff,
         // or each turtle on its own staff.
         this._compact = true;
+        // Whether the compact view gives each turtle its own color, or is black.
+        this._colored = true;
         this._zoom = ScoreWidget.DEFAULT_ZOOM;
         this._renderTimer = null;
         this._lastDrawMs = 0;
@@ -470,6 +472,11 @@ class ScoreWidget {
             ScoreWidget.ICONSIZE,
             _("Show each turtle on its own staff")
         ).onclick = () => this._toggleCompact();
+        this.widgetWindow.addButton(
+            "palette-button.svg",
+            ScoreWidget.ICONSIZE,
+            _("Show the score in black and white")
+        ).onclick = () => this._toggleColors();
 
         this._paper = document.createElement("div");
         this._paper.style.background = "#fff";
@@ -542,6 +549,19 @@ class ScoreWidget {
             this._compact
                 ? _("Show each turtle on its own staff")
                 : _("Show all turtles on one grand staff")
+        );
+        this._render();
+    }
+
+    _toggleColors() {
+        this._colored = !this._colored;
+        this.widgetWindow.modifyButton(
+            6,
+            "palette-button.svg",
+            ScoreWidget.ICONSIZE,
+            this._colored
+                ? _("Show the score in black and white")
+                : _("Show each turtle in its own color")
         );
         this._render();
     }
@@ -675,10 +695,12 @@ class ScoreWidget {
             return scoreVoiceLabel(name, _(instrument));
         });
         this._colors = {};
-        turtles.forEach((t, voice) => {
-            const colors = ScoreWidget.TURTLE_COLORS;
-            this._colors[t] = colors[voice % colors.length];
-        });
+        if (this._colored) {
+            turtles.forEach((t, voice) => {
+                const colors = ScoreWidget.TURTLE_COLORS;
+                this._colors[t] = colors[voice % colors.length];
+            });
+        }
 
         const moving = turtles.map(t => this._actionsOf(t).length > 0);
         const turtleRoom = moving.some(Boolean) ? ScoreWidget.TURTLE_ROOM : 0;
@@ -723,7 +745,11 @@ class ScoreWidget {
                 "%%continueall\n" +
                 scoreCompactAbc(scoreWithoutTitles(this._exportAbc(parts)), kinds, heights);
             this._labels.replaceChildren();
-            this._showLegend(turtles, labels);
+            if (this._colored) {
+                this._showLegend(turtles, labels);
+            } else {
+                this._legend.replaceChildren();
+            }
         } else {
             // One unbroken line per turtle, which scrolls sideways, with room above
             // each staff for its label and below it for a turtle staff.
@@ -885,6 +911,7 @@ class ScoreWidget {
         }
         if (!this._compact) return;
         for (const [turtle, notes] of Object.entries(this._notesByTurtle)) {
+            if (!this._colors[turtle]) continue;
             for (const els of notes) {
                 for (const el of els) el.setAttribute("fill", this._colors[turtle]);
             }

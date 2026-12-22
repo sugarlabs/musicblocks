@@ -561,6 +561,45 @@ describe("compact view", () => {
             expect(kick.getAttribute("fill")).toBe("#E53935");
         });
 
+        it("leaves the notes black when the score is in black and white", () => {
+            const widget = Object.create(ScoreWidget.prototype);
+            widget._compact = true;
+            widget._colors = {};
+            const pitch = element();
+            const tune = {
+                lines: [
+                    {
+                        staff: [
+                            {
+                                voices: [
+                                    [{ el_type: "note", abselem: { elemset: [pitch], x: 10 } }]
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            };
+            widget._collectNotes(tune, [{ turtle: "0", staff: 0, voice: 0 }]);
+            expect(widget._notesByTurtle[0]).toEqual([[pitch]]);
+            expect(pitch.hasAttribute("fill")).toBe(false);
+        });
+
+        it("switches between colors and black and white, naming what a click does", () => {
+            const widget = Object.create(ScoreWidget.prototype);
+            widget._colored = true;
+            widget._render = jest.fn();
+            widget.widgetWindow = { modifyButton: jest.fn() };
+            const label = () => widget.widgetWindow.modifyButton.mock.calls.at(-1)[3];
+
+            widget._toggleColors();
+            expect(widget._colored).toBe(false);
+            expect(label()).toBe("Show each turtle in its own color");
+            widget._toggleColors();
+            expect(widget._colored).toBe(true);
+            expect(label()).toBe("Show the score in black and white");
+            expect(widget._render).toHaveBeenCalledTimes(2);
+        });
+
         it("lends the exporter other staging and puts everything back", () => {
             const real = { 0: [note("C4")] };
             const logo = {
