@@ -2333,17 +2333,62 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
             clearRect: jest.fn(),
             drawImage: jest.fn()
         };
-        HTMLCanvasElement.prototype.getContext.mockReturnValueOnce(bufferCtx);
+        const scratchCtx = {
+            clearRect: jest.fn(),
+            drawImage: jest.fn()
+        };
+        const resizedBufferCtx = {
+            globalCompositeOperation: "source-over",
+            rect: jest.fn(),
+            fill: jest.fn(),
+            beginPath: jest.fn(),
+            clearRect: jest.fn(),
+            drawImage: jest.fn()
+        };
+        HTMLCanvasElement.prototype.getContext
+            .mockReturnValueOnce(bufferCtx)
+            .mockReturnValueOnce(scratchCtx)
+            .mockReturnValueOnce(resizedBufferCtx);
 
         painter.doScrollXY(10, 20);
         expect(painter.turtles.gx).toBe(390);
         expect(painter.turtles.gy).toBe(280);
         bufferCtx.clearRect.mockClear();
+        mockTurtle.ctx.drawImage.mockClear();
 
+        // Simulate _onResize(): preserve buffer while clearing overlay, grow overlay, then restore
         painter.doClear(false, false, true, true);
         expect(painter.turtles.gx).toBe(390);
         expect(painter.turtles.gy).toBe(280);
         expect(bufferCtx.clearRect).not.toHaveBeenCalled();
+
+        mockTurtle.ctx.canvas.width = 1920;
+        mockTurtle.ctx.canvas.height = 1080;
+        painter.restoreScrollBuffer();
+
+        // Buffer grows to 3840x2160, offsets shift by (1120, 480) -> (1510, 760),
+        // and the resized overlay receives the retained canvas1 region before any scroll write-back.
+        expect(painter.turtles.canvas1.width).toBe(3840);
+        expect(painter.turtles.canvas1.height).toBe(2160);
+        expect(painter.turtles.gx).toBe(1510);
+        expect(painter.turtles.gy).toBe(760);
+        expect(mockTurtle.ctx.drawImage).toHaveBeenCalledWith(
+            painter.turtles.canvas1,
+            1510,
+            760,
+            1920,
+            1080,
+            0,
+            0,
+            1920,
+            1080
+        );
+    });
+
+    test("restoreScrollBuffer is a no-op when canvas1 has not been allocated yet", () => {
+        mockTurtle.ctx.drawImage.mockClear();
+        painter.restoreScrollBuffer();
+        expect(mockTurtle.ctx.drawImage).not.toHaveBeenCalled();
     });
 
     test.each([

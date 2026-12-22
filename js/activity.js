@@ -2003,6 +2003,10 @@ class Activity {
                 artcanvas.height = h;
             }
 
+            if (this.turtles.getTurtleCount() > 0) {
+                this.turtles.getTurtle(0).painter.restoreScrollBuffer();
+            }
+
             this.blocks.checkBounds();
         };
 
