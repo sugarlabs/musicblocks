@@ -237,6 +237,7 @@ class AbcExporter {
             // and plainUnwritableTuplets would cap an unwritable tuplet the same
             // way. Write such notes as plain notes with their exact length.
             const exactDuration = tuplet[0] * tuplet[1];
+            if (!Number.isFinite(exactDuration) || exactDuration <= 0) return row;
             const unwritable =
                 !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
             if (unwritable && exactDuration <= 128) return row;
