@@ -3636,6 +3636,20 @@ describe("Blocks Foundation", () => {
 
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];
+            blocks.protoBlockDict = {
+                forward: { hasCapability: () => false, dockTypes: [] },
+                number: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn((name, offset, conns, post, args) => {
+                blocks.blockList.push({ name, connections: conns, container: { x: 0, y: 0 } });
+                if (post) {
+                    post(args);
+                }
+            });
+
             blocks.loadNewBlocks([
                 [0, "forward", 100, 100, [null, 1, null]],
                 [1, ["number", { value: 25 }], 160, 100, [0]],
@@ -3644,7 +3658,13 @@ describe("Blocks Foundation", () => {
             ]);
 
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
-            expect(blocks._lastLoadFailed).not.toBe(true);
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.blockList.map(b => [b.name, b.connections])).toEqual([
+                ["forward", [null, 1, null]],
+                ["number", [0]]
+            ]);
+            // The load now waits on the two blocks only, not on the metadata rows.
+            expect(blocks._loadCounter).toBe(2);
         });
 
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
