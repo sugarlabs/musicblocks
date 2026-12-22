@@ -527,6 +527,34 @@ class BlockDragController {
                     });
                 }
             }
+
+            // Add sibling argument docks for keyboard navigation when appropriate
+            // This enables arrow key movement between blocks within the same parent block
+            const myDockType = myBlock.docks[0][2];
+            const blockHasInlineArgs =
+                (myDockType === "vspacein" || myDockType === "vspaceout") &&
+                targetBlock.docks[targetBlock.connections.length - 1] &&
+                targetBlock.docks[targetBlock.connections.length - 1][2] === "inline";
+
+            if (blockHasInlineArgs) {
+                const myConnections = [];
+                for (let i = start; i < targetBlock.docks.length; i++) {
+                    if (i >= targetBlock.connections.length) break;
+
+                    if (this._isUsableTargetDock(targetBlock, i, blkType)) {
+                        myConnections.push(i);
+                    }
+                }
+
+                for (const idx of myConnections) {
+                    targets.push({
+                        targetBlock: b,
+                        connectionIndex: idx,
+                        dockX: targetBlock.container.x + targetBlock.docks[idx][0],
+                        dockY: targetBlock.container.y + targetBlock.docks[idx][1]
+                    });
+                }
+            }
         }
 
         const isConnected =
