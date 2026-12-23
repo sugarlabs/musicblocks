@@ -2798,9 +2798,15 @@ class Block {
                 reader.readAsText(fileChooser.files[0]);
             }
             fileChooser.removeEventListener("change", __readerAction);
+            fileChooser.removeEventListener("cancel", __cancelAction);
         };
 
+        // Dismissing the OS dialog fires "cancel", not "change". Without this the
+        // listener stays on the shared input and also runs for the next upload.
+        const __cancelAction = () => fileChooser.removeEventListener("change", __readerAction);
+
         fileChooser.addEventListener("change", __readerAction, false);
+        fileChooser.addEventListener("cancel", __cancelAction, { once: true });
         fileChooser.focus();
         fileChooser.click();
         window.scroll(0, 0);
@@ -5687,7 +5693,10 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.setAttribute("aria-label", "Workspace Blocks");
+            container.setAttribute(
+                "aria-label",
+                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
+            );
             container.style.cssText =
                 "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;

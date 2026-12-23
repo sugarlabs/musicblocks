@@ -1832,6 +1832,47 @@ function Synth() {
         _trackOwnedInstrument(turtle, "custom", instruments[turtle]["custom"]);
     };
 
+    // Decoded audio, by sample data. Tone decodes whatever string it is given, so without
+    // this every turtle decodes its own copy of the same instrument.
+    this._sampleBuffers = new Map();
+
+    /**
+     * Starts decoding the audio of a loaded voice or drum sample, once however many turtles
+     * ask. A failed decode is forgotten, and the synth falls back to the raw sample data.
+     * @param {string} sourceName - The name of the sample.
+     * @returns {Promise|null} Resolves when the audio is ready; null if there is nothing to wait for.
+     */
+    this._decodeSample = sourceName => {
+        const source = sourceName in this.samples.voice ? "voice" : "drum";
+        const raw = this.samples[source][sourceName];
+        const pending = [];
+        for (const data of Array.isArray(raw) ? raw : [raw]) {
+            if (typeof data !== "string") continue;
+            const entry = this._sampleBuffers.get(data);
+            if (entry === undefined) {
+                const promise = Tone.ToneAudioBuffer.fromUrl(data).then(
+                    buffer => {
+                        this._sampleBuffers.set(data, { buffer: buffer.get() });
+                    },
+                    () => {
+                        this._sampleBuffers.delete(data);
+                    }
+                );
+                this._sampleBuffers.set(data, { promise });
+                pending.push(promise);
+            } else if (entry.promise) {
+                pending.push(entry.promise);
+            }
+        }
+        return pending.length > 0 ? Promise.all(pending) : null;
+    };
+
+    /**
+     * @param {string} data - Sample data.
+     * @returns {string|AudioBuffer} The decoded audio, or the data itself if it is not decoded.
+     */
+    this._sharedSampleBuffer = data => this._sampleBuffers.get(data)?.buffer || data;
+
     /**
      * Creates a synth using existing samples: drums and voices.
      * @function
@@ -1847,18 +1888,23 @@ function Synth() {
             instrumentsSource[instrumentName] = [2, sourceName];
             const noteDict = {};
             if (sourceName in SAMPLECENTERNO) {
-                noteDict[SAMPLECENTERNO[sourceName][0]] = this.samples.voice[sourceName];
+                noteDict[SAMPLECENTERNO[sourceName][0]] = this._sharedSampleBuffer(
+                    this.samples.voice[sourceName]
+                );
             } else if (sourceName in MULTIPITCH) {
                 for (let i = 0; i < MULTIPITCH[sourceName].length; i++) {
-                    noteDict[MULTIPITCH[sourceName][i]] = this.samples.voice[sourceName][i];
+                    noteDict[MULTIPITCH[sourceName][i]] = this._sharedSampleBuffer(
+                        this.samples.voice[sourceName][i]
+                    );
                 }
             } else {
-                noteDict["C4"] = this.samples.voice[sourceName];
+                noteDict["C4"] = this._sharedSampleBuffer(this.samples.voice[sourceName]);
             }
             tempSynth = new Tone.Sampler(noteDict);
         } else if (sourceName in this.samples.drum) {
             instrumentsSource[instrumentName] = [1, sourceName];
-            tempSynth = new Tone.Player(this.samples.drum[sourceName]);
+            const drum = this._sharedSampleBuffer(this.samples.drum[sourceName]);
+            tempSynth = new Tone.Player(typeof drum === "string" ? drum : { url: drum });
         } else if (sourceName in CUSTOMSAMPLES) {
             instrumentsSource[instrumentName] = [2, sourceName];
             const noteDict = {};
@@ -2031,27 +2077,41 @@ function Synth() {
         if (sourceName in SAMPLE_INFO.voice) sampleType = "voice";
         else if (sourceName in SAMPLE_INFO.drum) sampleType = "drum";
 
+        // Creates the synth at once, or when the sample's audio is decoded (once, not per turtle).
+        const epoch = this._instrumentEpoch;
+        const createWhenDecoded = () => {
+            const decoding =
+                sourceName in this.samples.voice || sourceName in this.samples.drum
+                    ? this._decodeSample(sourceName)
+                    : null;
+            if (decoding === null) {
+                this.___createSynth(turtle, instrumentName, sourceName, params);
+                return Promise.resolve();
+            }
+            return decoding.then(() => {
+                // Stop ran while decoding: do not recreate what it just disposed.
+                if (this._instrumentEpoch !== epoch) return;
+                this.___createSynth(turtle, instrumentName, sourceName, params);
+            });
+        };
+
         // If it's a sample...
         if (sampleType) {
             // If already loaded, proceed synchronously
             if (this.samples[sampleType][sourceName] !== null) {
-                this.___createSynth(turtle, instrumentName, sourceName, params);
-                return Promise.resolve();
+                return createWhenDecoded();
             }
 
             // If not loaded, load asynchronously (lazy loading)
             return this._loadSample(sourceName)
-                .then(() => {
-                    this.___createSynth(turtle, instrumentName, sourceName, params);
-                })
+                .then(createWhenDecoded)
                 .catch(err => {
                     console.error(`Failed to load ${sourceName}:`, err);
                 });
         }
 
         // Not a sample (built-in, custom synth, etc.) - create synchronously
-        this.___createSynth(turtle, instrumentName, sourceName, params);
-        return Promise.resolve();
+        return createWhenDecoded();
     };
 
     /**
@@ -3603,6 +3663,17 @@ function Synth() {
     };
 
     /**
+     * Cancels starts that are waiting for a sample to load, such as the keyboard metronome.
+     * Project Stop calls this even when its cleanup has already run and has nothing to dispose.
+     * @function
+     * @memberof Synth
+     * @returns {void}
+     */
+    this.cancelPendingStarts = () => {
+        this._stopEpoch++;
+    };
+
+    /**
      * Disposes all Tone.js instruments, filters, and effects for every turtle
      * to free audio memory (decoded AudioBuffers, Web Audio nodes, etc.).
      * Instruments will be re-created by prepSynths() on the next run.
@@ -3612,6 +3683,7 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        this.cancelPendingStarts();
         this._requestedVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
@@ -3692,6 +3764,7 @@ function Synth() {
      * @returns {void}
      */
     this.disposeOwnedInstruments = () => {
+        this._instrumentEpoch++;
         for (const [key, ownedNode] of ownedInstruments.entries()) {
             const sep = key.indexOf("\0");
             const turtle = key.slice(0, sep);
@@ -3723,6 +3796,8 @@ function Synth() {
     };
 
     this._instrumentEpoch = 0;
+    // Counts project Stops only, unlike _instrumentEpoch, which a widget closing also advances.
+    this._stopEpoch = 0;
     this._pendingEffectNodes = new Set();
     // The last volume asked for each instrument in this run, by turtle and instrument name
     this._requestedVolumes = {};
