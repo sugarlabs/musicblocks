@@ -241,3 +241,48 @@ describe("isMusicBlocks injection", () => {
         expect(activity._hideTreble).not.toHaveBeenCalled();
     });
 });
+
+test.each([4, 5, 6, 7, 8, 9])(
+    "Turtle Blocks mode: selecting %i skips staff overlays and resets currentGrid to 0",
+    selectedNavItemIndex => {
+        const activity = makeActivity({
+            isMusicBlocks: false,
+            currentGrid: 1,
+            selectedNavItemIndex
+        });
+        setupGridController(activity);
+
+        activity._doCartesianPolar();
+
+        expect(activity._hideCartesian).toHaveBeenCalledTimes(1);
+        expect(activity._showTreble).not.toHaveBeenCalled();
+        expect(activity._showGrand).not.toHaveBeenCalled();
+        expect(activity._showSoprano).not.toHaveBeenCalled();
+        expect(activity._showAlto).not.toHaveBeenCalled();
+        expect(activity._showTenor).not.toHaveBeenCalled();
+        expect(activity._showBass).not.toHaveBeenCalled();
+        expect(activity.turtles.currentGrid).toBe(0);
+        expect(activity.refreshCanvas).toHaveBeenCalledTimes(1);
+    }
+);
+
+test.each([4, 5, 6, 7, 8, 9])(
+    "Turtle Blocks mode: previous currentGrid %i never hides musical staff overlays",
+    currentGrid => {
+        const activity = makeActivity({
+            isMusicBlocks: false,
+            currentGrid,
+            selectedNavItemIndex: 0
+        });
+        setupGridController(activity);
+
+        activity._doCartesianPolar();
+
+        expect(activity._hideTreble).not.toHaveBeenCalled();
+        expect(activity._hideGrand).not.toHaveBeenCalled();
+        expect(activity._hideSoprano).not.toHaveBeenCalled();
+        expect(activity._hideAlto).not.toHaveBeenCalled();
+        expect(activity._hideTenor).not.toHaveBeenCalled();
+        expect(activity._hideBass).not.toHaveBeenCalled();
+    }
+);
