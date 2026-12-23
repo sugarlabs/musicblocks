@@ -1467,9 +1467,12 @@ body.highcontrast #themedropdown li > a:hover {
 }
 
 /* Below this width the app is in play only mode (see play-only-mode.js), and
-   the toolbar has no room for Undo and Redo. */
+   the toolbar has no room for Undo and Redo. The buttons are hidden as well as
+   their group because arrow-key navigation checks each button's own display. */
 @media (max-width: 767px) {
-    .history-group {
+    .history-group,
+    #undoButton,
+    #redoButton {
         display: none !important;
     }
 }
