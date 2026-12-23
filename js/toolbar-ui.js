@@ -624,37 +624,8 @@ class ToolbarUI {
         const canRedo =
             Array.isArray(blocks?.redoActionHistory) && blocks.redoActionHistory.length > 0;
 
-        const undoButton = docById("undoButton");
-        const redoButton = docById("redoButton");
-
-        this._setHistoryButtonEnabled(undoButton, canUndo);
-        this._setHistoryButtonEnabled(redoButton, canRedo);
-        this._reconcileHistoryFocus(undoButton, redoButton);
-    }
-
-    /**
-     * Keeps keyboard focus on a button that can still act. Arrow-key
-     * navigation skips disabled buttons, so focus left on one would strand
-     * the user; it moves to the other history button, or is dropped.
-     *
-     * @private
-     * @param {HTMLElement} undoButton - The undo button.
-     * @param {HTMLElement} redoButton - The redo button.
-     * @returns {void}
-     */
-    _reconcileHistoryFocus(undoButton, redoButton) {
-        if (typeof document === "undefined") return;
-
-        const focused = document.activeElement;
-        if (!focused || (focused !== undoButton && focused !== redoButton)) return;
-        if (focused.getAttribute("aria-disabled") !== "true") return;
-
-        const other = focused === undoButton ? redoButton : undoButton;
-        if (other && other.getAttribute("aria-disabled") !== "true") {
-            other.focus();
-        } else if (typeof focused.blur === "function") {
-            focused.blur();
-        }
+        this._setHistoryButtonEnabled(docById("undoButton"), canUndo);
+        this._setHistoryButtonEnabled(docById("redoButton"), canRedo);
     }
 
     /**
@@ -2024,7 +1995,13 @@ class ToolbarUI {
                 const style = window.getComputedStyle(btn);
                 // Undo and redo stay in the toolbar when disabled, but arrow-key
                 // navigation skips them until there is history to move through.
-                if (btn.getAttribute("aria-disabled") === "true") return false;
+                // One disabled while focused stays, so the arrows move on from it.
+                if (
+                    btn.getAttribute("aria-disabled") === "true" &&
+                    btn !== document.activeElement
+                ) {
+                    return false;
+                }
                 return style.display !== "none" && style.visibility !== "hidden";
             };
 
@@ -2090,6 +2067,11 @@ class ToolbarUI {
                     });
                 }
             });
+
+            // Undo and redo join and leave the list as the history changes, so
+            // follow the focused button rather than its old position.
+            const focusedIndex = buttons.allButtons.indexOf(document.activeElement);
+            if (focusedIndex >= 0) currentFocusIndex = focusedIndex;
 
             // Clamp currentFocusIndex to valid range
             if (currentFocusIndex >= buttons.allButtons.length) {
@@ -2535,6 +2517,9 @@ class ToolbarUI {
          * Allows clicking on toolbar background to focus it
          */
         toolbars.addEventListener("click", event => {
+            // Undo and redo focus themselves. Refocusing the toolbar restores a
+            // position, which their clicks can shift onto a neighbour.
+            if (event.target.closest("#undoButton, #redoButton")) return;
             if (event.target === toolbars || event.target.closest("nav")) {
                 toolbars.focus();
             }

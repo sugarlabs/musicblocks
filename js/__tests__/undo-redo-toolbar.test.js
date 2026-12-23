@@ -305,21 +305,54 @@ describe("ToolbarUI undo and redo buttons", () => {
         expect(document.getElementById("redoButton").getAttribute("aria-disabled")).toBe("false");
     });
 
-    it("hands focus to Redo when Undo empties the history while focused", async () => {
-        activity.blocks.actionHistory.push(moveAction());
-        activity.blocks._historyChanged();
+    describe("keyboard focus", () => {
+        const press = key =>
+            document.activeElement.dispatchEvent(
+                new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+            );
 
-        const undo = document.getElementById("undoButton");
-        undo.focus();
-        expect(document.activeElement).toBe(undo);
+        beforeEach(() => {
+            const toolbars = document.createElement("div");
+            toolbars.id = "toolbars";
+            const nav = document.createElement("nav");
+            nav.append(...document.querySelectorAll("#undoButton, #redoButton"));
+            nav.insertAdjacentHTML("beforeend", '<a id="load" role="button" tabindex="0"></a>');
+            toolbars.append(nav);
+            document.body.append(toolbars);
+            toolbar.setupKeyboardNavigation();
 
-        undo.click();
-        await settle();
+            activity.blocks.actionHistory.push(moveAction());
+            activity.blocks._historyChanged();
+        });
 
-        // Undo is now disabled and out of the arrow-key list, so focus moves
-        // to the button that can still act.
-        expect(undo.getAttribute("aria-disabled")).toBe("true");
-        expect(document.activeElement).toBe(document.getElementById("redoButton"));
+        it("stays on Undo when it empties the history, so Enter cannot redo", async () => {
+            const redoAction = jest.spyOn(activity.blocks, "redoAction");
+            const undo = document.getElementById("undoButton");
+            undo.focus();
+
+            press("Enter");
+            await settle();
+            expect(undo.getAttribute("aria-disabled")).toBe("true");
+            expect(document.activeElement).toBe(undo);
+
+            press("Enter");
+            await settle();
+            expect(document.activeElement).toBe(undo);
+            expect(redoAction).not.toHaveBeenCalled();
+        });
+
+        it("moves on from a button that was disabled while focused", async () => {
+            document.getElementById("undoButton").focus();
+            press("Enter");
+            await settle();
+            press("ArrowRight");
+            expect(document.activeElement.id).toBe("redoButton");
+
+            press("Enter");
+            await settle();
+            press("ArrowRight");
+            expect(document.activeElement.id).toBe("load");
+        });
     });
 
     it("re-applies the action when Redo is clicked, and disables Redo again", async () => {

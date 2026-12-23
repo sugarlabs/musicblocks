@@ -1466,6 +1466,14 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
+/* Below this width the app is in play only mode (see play-only-mode.js), and
+   the toolbar has no room for Undo and Redo. */
+@media (max-width: 767px) {
+    .history-group {
+        display: none !important;
+    }
+}
+
 /* The logo opens the same page as Help, and browsers have their own install
    control, so leave both out where the toolbar would otherwise be wider than
    the screen. */
@@ -1535,30 +1543,6 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
-/* Undo and redo are the newest controls, so on phone widths they use the
-   compact sizing, and the two controls a phone browser already provides --
-   fullscreen, and Git Planet, which needs a connection -- give up their room
-   so Help and the menu stay on screen. */
-@media (max-width: 480px) {
-    #FullScreen,
-    #planetIcon,
-    #planetIconDisabled {
-        display: none !important;
-    }
-    #undoButton,
-    #redoButton {
-        min-width: 26px !important;
-        padding: 0 1px !important;
-    }
-    #toolbars .main-nav-container {
-        padding: 0 2px !important;
-    }
-    .toolbar-pill-group {
-        padding: 1px !important;
-        gap: 0 !important;
-    }
-}
-
 /* Advanced mode has the most buttons, so squeeze them a little more to keep
    Help and the menu on screen down to 320px. */
 @media (max-width: 360px) {
@@ -1572,7 +1556,7 @@ body.highcontrast #themedropdown li > a:hover {
     }
     .toolbar-pill-group > li > a {
         min-width: 24px !important;
-        padding: 0 !important;
+        padding: 0 1px !important;
     }
     .toolbar-pill-group > li > a > .material-icons,
     .toolbar-pill-group > li > a > .material-icons.md-48 {
