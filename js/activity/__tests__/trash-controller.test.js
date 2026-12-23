@@ -798,4 +798,23 @@ describe("TrashController.emptyTrash", () => {
         expect(activity.logo.doStopTurtles).toHaveBeenCalledTimes(1);
         expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blk1");
     });
+
+    test("emptyTrash refuses to run while an undo or redo step is in flight", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.isUndoingOrRedoing = true;
+        activity.blocks.disposeBlock = jest.fn();
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.blocks.trashStacks).toEqual(["blk1"]);
+        expect(activity.blocks.disposeBlock).not.toHaveBeenCalled();
+        expect(activity.textMsg).toHaveBeenCalledWith(
+            "Wait for the current undo or redo to finish.",
+            3000
+        );
+    });
 });

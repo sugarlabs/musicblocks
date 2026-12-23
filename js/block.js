@@ -631,6 +631,7 @@ class Block {
         this.postProcessArg = null;
         this.controller = null;
 
+        this._thumbnailLoadGeneration = (this._thumbnailLoadGeneration || 0) + 1;
         this.protoblock = null;
         this.blocks = null;
         this.activity = null;
@@ -2404,7 +2405,11 @@ class Block {
         const image = new Image();
 
         image.onload = () => {
-            if (loadGeneration !== that._thumbnailLoadGeneration) {
+            if (
+                loadGeneration !== that._thumbnailLoadGeneration ||
+                !that.blocks ||
+                !that.container
+            ) {
                 return;
             }
 
@@ -2479,7 +2484,11 @@ class Block {
             that.updateCache();
         };
         image.onerror = () => {
-            if (loadGeneration !== that._thumbnailLoadGeneration) {
+            if (
+                loadGeneration !== that._thumbnailLoadGeneration ||
+                !that.blocks ||
+                !that.container
+            ) {
                 return;
             }
 

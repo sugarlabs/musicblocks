@@ -90,6 +90,10 @@ class TrashController {
             activity.textMsg(_("Trash can is empty."), 3000);
             return;
         }
+        if (activity.blocks.isUndoingOrRedoing) {
+            activity.textMsg(_("Wait for the current undo or redo to finish."), 3000);
+            return;
+        }
 
         const trashedStacks = Array.from(activity.blocks.trashStacks);
         const disposedIds = new Set(trashedStacks);
