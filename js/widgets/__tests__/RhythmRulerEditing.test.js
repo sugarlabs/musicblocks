@@ -817,10 +817,15 @@ describe("RhythmRulerEditing", () => {
         test("clamps the final tap timestamp to _tapEndTime when Date.getTime() exceeds it", () => {
             const { widget, cell } = makeTapWidget(4, [0, 400, 1500], 1000, 4000, 2);
             widget._rulerSelected = 0;
+            let capturedTapTimes;
+            widget.__divideFromList.mockImplementation(() => {
+                capturedTapTimes = widget._tapTimes.slice();
+            });
             jest.spyOn(Date.prototype, "getTime").mockReturnValue(1500);
 
             RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
 
+            expect(capturedTapTimes).toEqual([0, 400, 1000]);
             expect(widget.__divideFromList).toHaveBeenCalledWith(cell, [8, 8], true);
         });
 
