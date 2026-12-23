@@ -2930,6 +2930,17 @@ input.timbreName {
     overflow-x: auto;
 }
 
+/* Wide enough for the longest frequency label, "16744.04". */
+.pitchSliderColumn > .wfbtItem {
+    width: 72px;
+}
+
+/* The slider is rotated, so the Materialize value bubble lands on top of it.
+   The label below the slider already shows the frequency. */
+.pitchSlider + .thumb {
+    display: none;
+}
+
 .pitchSlider::-webkit-slider-thumb {
     -webkit-appearance: none;
     box-shadow: 1px 1px 1px #000031;
