@@ -91,13 +91,13 @@ class RhythmBlocksAPI {
      * Multiplies the duration of a note by a specified factor.
      * @param {number} factor - The multiplication factor to apply
      * @param {Function} flow - Flow function to execute after multiplication
-     * @returns {string} ENDFLOWCOMMAND
+     * @returns {Promise<void>} Ends only the listener registered by this multiplier.
      */
     async multiplyNoteValue(factor, flow) {
         const args = JSInterface.validateArgs("multiplyNoteValue", [factor, flow]);
-        await this.runCommand("multiplyNoteValue", [args[0], this.turIndex]);
+        const listening = await this.runCommand("multiplyNoteValue", [args[0], this.turIndex]);
         await args[1]();
-        return this.ENDFLOWCOMMAND;
+        return listening === false ? this.ENDFLOW : this.ENDFLOWCOMMAND;
     }
 
     /**

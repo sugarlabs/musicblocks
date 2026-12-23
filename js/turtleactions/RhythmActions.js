@@ -459,13 +459,13 @@ function setupRhythmActions(activity) {
          * @param {Number} factor - multiply factor
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {boolean} Whether the multiplier registered an exit listener.
          */
         static multiplyNoteValue(factor, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             if (!Number.isFinite(factor) || factor === 0) {
-                return;
+                return false;
             }
 
             // A tiny finite factor makes beatFactor huge enough to overflow
@@ -487,7 +487,7 @@ function setupRhythmActions(activity) {
                     ),
                     blk
                 );
-                return;
+                return false;
             }
             if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
                 activity.errorMsg(
@@ -496,7 +496,7 @@ function setupRhythmActions(activity) {
                     ),
                     blk
                 );
-                return;
+                return false;
             }
 
             tur.singer.beatFactor = newBeatFactor;
@@ -514,6 +514,7 @@ function setupRhythmActions(activity) {
             const __listener = () => (tur.singer.beatFactor *= tur.singer.beatFactorValues.pop());
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**

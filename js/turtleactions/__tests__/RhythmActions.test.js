@@ -1729,10 +1729,48 @@ describe("setupRhythmActions", () => {
             global.MusicBlocks.isRun = true;
             global.Mouse.getMouseFromTurtle = jest.fn(() => mockMouse);
 
-            Singer.RhythmActions.multiplyNoteValue(2, 0, undefined);
+            expect(Singer.RhythmActions.multiplyNoteValue(2, 0, undefined)).toBe(true);
 
             expect(mockMouse.MB.listeners).toContain("_multiplybeat_0");
         });
+        it.each([
+            [107, 1000],
+            [1, 0]
+        ])(
+            "keeps %i outer JavaScript multipliers active when rejecting %p",
+            async (depth, factor) => {
+                const RhythmBlocksAPI = require("../../js-export/API/RhythmBlocksAPI");
+                const api = new RhythmBlocksAPI();
+                const listeners = [];
+                global.MusicBlocks.isRun = true;
+                global.Mouse.getMouseFromTurtle = () => ({ MB: { listeners } });
+                activity.errorMsg = jest.fn();
+                api.turIndex = 0;
+                api.runCommand = (name, args) => Singer.RhythmActions[name](...args);
+                api.ENDFLOW = "ENDFLOW";
+                Object.defineProperty(api, "ENDFLOWCOMMAND", { get: () => listeners.pop() });
+
+                for (let i = 0; i < depth; i++) {
+                    Singer.RhythmActions.multiplyNoteValue(1000, 0);
+                }
+                const outerBeat = targetTurtle.singer.beatFactor;
+                expect(outerBeat).toBeGreaterThan(0);
+                const flow = jest.fn();
+                const originalInterface = global.JSInterface;
+                global.JSInterface = { validateArgs: (_, args) => args };
+                try {
+                    const end = await api.multiplyNoteValue(factor, flow);
+                    expect(listeners).toHaveLength(depth);
+                    expect(end).toBe("ENDFLOW");
+                } finally {
+                    global.JSInterface = originalInterface;
+                }
+                expect(flow).toHaveBeenCalledTimes(1);
+                expect(targetTurtle.singer.beatFactor).toBe(outerBeat);
+                expect(targetTurtle.singer.beatFactorValues).toHaveLength(depth);
+            }
+        );
+
         it("multiplyNoteValue does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             global.MusicBlocks.isRun = true;
             global.Mouse.getMouseFromTurtle = jest.fn(() => null);
