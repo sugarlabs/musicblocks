@@ -1137,20 +1137,27 @@ describe("Fill and hollow state", () => {
     });
 
     test("nested doStartFill and doEndFill keep fillState active until outer fill ends", () => {
+        const closeSVGSpy = jest.spyOn(painter, "closeSVG");
+
         painter.doStartFill();
+        expect(closeSVGSpy).toHaveBeenCalledTimes(1);
+
         painter.doStartFill();
         expect(painter._fillState).toBe(true);
         expect(mockTurtle.ctx.beginPath).toHaveBeenCalledTimes(1);
+        expect(closeSVGSpy).toHaveBeenCalledTimes(1);
 
         painter.doEndFill();
         expect(painter._fillState).toBe(true);
         expect(mockTurtle.ctx.fill).not.toHaveBeenCalled();
         expect(mockTurtle.ctx.closePath).not.toHaveBeenCalled();
+        expect(closeSVGSpy).toHaveBeenCalledTimes(1);
 
         painter.doEndFill();
         expect(painter._fillState).toBe(false);
         expect(mockTurtle.ctx.fill).toHaveBeenCalledTimes(1);
         expect(mockTurtle.ctx.closePath).toHaveBeenCalledTimes(1);
+        expect(closeSVGSpy).toHaveBeenCalledTimes(2);
     });
 
     test("nested doStartHollowLine and doEndHollowLine keep hollowState active until outer ends", () => {
@@ -1163,6 +1170,53 @@ describe("Fill and hollow state", () => {
 
         painter.doEndHollowLine();
         expect(painter._hollowState).toBe(false);
+    });
+
+    test("reset clears abandoned fill depth and state for a subsequent non-clearing run", () => {
+        painter.svgOutput = "<path d='M0 0' />";
+        painter.doStartFill();
+        expect(painter._fillState).toBe(true);
+        expect(painter._fillDepth).toBe(1);
+
+        // Simulate stopping mid-clamp and starting a non-clearing block-click run
+        painter.reset();
+        expect(painter._fillState).toBe(false);
+        expect(painter._fillDepth).toBe(0);
+        expect(painter.svgOutput).toBe("<path d='M0 0' />");
+
+        mockTurtle.ctx.beginPath.mockClear();
+        mockTurtle.ctx.fill.mockClear();
+        mockTurtle.ctx.closePath.mockClear();
+
+        painter.doStartFill();
+        expect(painter._fillState).toBe(true);
+        expect(mockTurtle.ctx.beginPath).toHaveBeenCalledTimes(1);
+
+        painter.doEndFill();
+        expect(painter._fillState).toBe(false);
+        expect(painter._fillDepth).toBe(0);
+        expect(mockTurtle.ctx.fill).toHaveBeenCalledTimes(1);
+        expect(mockTurtle.ctx.closePath).toHaveBeenCalledTimes(1);
+    });
+
+    test("reset clears abandoned hollow depth and state for a subsequent non-clearing run", () => {
+        painter.svgOutput = "<path d='M0 0' />";
+        painter.doStartHollowLine();
+        expect(painter._hollowState).toBe(true);
+        expect(painter._hollowDepth).toBe(1);
+
+        // Simulate stopping mid-clamp and starting a non-clearing block-click run
+        painter.reset();
+        expect(painter._hollowState).toBe(false);
+        expect(painter._hollowDepth).toBe(0);
+        expect(painter.svgOutput).toBe("<path d='M0 0' />");
+
+        painter.doStartHollowLine();
+        expect(painter._hollowState).toBe(true);
+
+        painter.doEndHollowLine();
+        expect(painter._hollowState).toBe(false);
+        expect(painter._hollowDepth).toBe(0);
     });
 });
 

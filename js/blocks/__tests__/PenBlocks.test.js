@@ -281,6 +281,36 @@ describe("setupPenBlocks", () => {
         expect(painter.doEndHollowLine).toHaveBeenCalledTimes(2);
     });
 
+    test("recursive fill and hollowline with constructListenerName use unique listeners per invocation", () => {
+        let nextId = 0;
+        logo.constructListenerName = jest.fn(
+            (prefix, blk, turtleIndex) => `_${prefix}_${turtleIndex}_${blk}_${++nextId}`
+        );
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((_, name, fn) => {
+            listeners[name] = fn;
+        });
+
+        activity.blocks.blockList.fill.flow([1], logo, 0, "fill-blk");
+        activity.blocks.blockList.fill.flow([1], logo, 0, "fill-blk");
+        activity.blocks.blockList.hollowline.flow([1], logo, 0, "hollow-blk");
+        activity.blocks.blockList.hollowline.flow([1], logo, 0, "hollow-blk");
+
+        expect(Object.keys(listeners)).toEqual([
+            "_fill_0_fill-blk_1",
+            "_fill_0_fill-blk_2",
+            "_hollowline_0_hollow-blk_3",
+            "_hollowline_0_hollow-blk_4"
+        ]);
+
+        listeners["_fill_0_fill-blk_2"]();
+        listeners["_fill_0_fill-blk_1"]();
+        listeners["_hollowline_0_hollow-blk_4"]();
+        listeners["_hollowline_0_hollow-blk_3"]();
+        expect(painter.doEndFill).toHaveBeenCalledTimes(2);
+        expect(painter.doEndHollowLine).toHaveBeenCalledTimes(2);
+    });
+
     test("numeric setters error on null", () => {
         ["sethue", "setshade", "setgrey", "setpensize", "settranslucency"].forEach(b => {
             activity.blocks.blockList[b].flow([null], logo, 0, b);

@@ -78,8 +78,8 @@ class EmbeddedGraphicsScheduler {
 
         const suppressOutput = tur.singer.suppressOutput;
 
-        const fillState = { inFillClamp: false };
-        const hollowState = { inHollowLineClamp: false };
+        const fillState = { activeBlocks: new Set() };
+        const hollowState = { activeBlocks: new Set() };
 
         const embeddedGraphicsLength = tur.singer.embeddedGraphics[blk].length;
         let extendedGraphicsCounter = 0;
@@ -152,11 +152,11 @@ class EmbeddedGraphicsScheduler {
                     break;
 
                 case "fill":
-                    this._fill(tur, suppressOutput, fillState, waitTime);
+                    this._fill(tur, suppressOutput, fillState, b, waitTime);
                     break;
 
                 case "hollowline":
-                    this._hollowline(tur, suppressOutput, hollowState, waitTime);
+                    this._hollowline(tur, suppressOutput, hollowState, b, waitTime);
                     break;
 
                 case "controlpoint1":
@@ -747,60 +747,44 @@ class EmbeddedGraphicsScheduler {
         }
     }
 
-    _fill(tur, suppressOutput, fillState, timeout) {
+    _fill(tur, suppressOutput, fillState, blk, timeout) {
+        const toggleFill = () => {
+            if (fillState.activeBlocks.has(blk)) {
+                fillState.activeBlocks.delete(blk);
+                tur.painter.doEndFill();
+            } else {
+                fillState.activeBlocks.add(blk);
+                tur.painter.doStartFill();
+            }
+        };
+
         if (suppressOutput) {
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            if (fillState.inFillClamp) {
-                tur.painter.doEndFill();
-                fillState.inFillClamp = false;
-            } else {
-                tur.painter.doStartFill();
-                fillState.inFillClamp = true;
-            }
+            toggleFill();
             tur.painter.penState = savedPenState;
         } else {
             const logo = this._logo;
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    if (fillState.inFillClamp) {
-                        tur.painter.doEndFill();
-                        fillState.inFillClamp = false;
-                    } else {
-                        tur.painter.doStartFill();
-                        fillState.inFillClamp = true;
-                    }
-                },
-                timeout,
-                this._stopped(tur)
-            );
+            logo._timerManager.setGuardedTimeout(toggleFill, timeout, this._stopped(tur));
         }
     }
 
-    _hollowline(tur, suppressOutput, hollowState, timeout) {
-        if (suppressOutput) {
-            if (hollowState.inHollowLineClamp) {
+    _hollowline(tur, suppressOutput, hollowState, blk, timeout) {
+        const toggleHollowLine = () => {
+            if (hollowState.activeBlocks.has(blk)) {
+                hollowState.activeBlocks.delete(blk);
                 tur.painter.doEndHollowLine();
-                hollowState.inHollowLineClamp = false;
             } else {
+                hollowState.activeBlocks.add(blk);
                 tur.painter.doStartHollowLine();
-                hollowState.inHollowLineClamp = true;
             }
+        };
+
+        if (suppressOutput) {
+            toggleHollowLine();
         } else {
             const logo = this._logo;
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    if (hollowState.inHollowLineClamp) {
-                        tur.painter.doEndHollowLine();
-                        hollowState.inHollowLineClamp = false;
-                    } else {
-                        tur.painter.doStartHollowLine();
-                        hollowState.inHollowLineClamp = true;
-                    }
-                },
-                timeout,
-                this._stopped(tur)
-            );
+            logo._timerManager.setGuardedTimeout(toggleHollowLine, timeout, this._stopped(tur));
         }
     }
 }

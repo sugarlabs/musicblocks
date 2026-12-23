@@ -124,7 +124,7 @@ class Painter {
     }
 
     /**
-     * Resets transient bezier control-point and wrap state for consecutive runs.
+     * Resets transient bezier control-point, wrap, and fill/hollow state for consecutive runs.
      * Closes any open SVG path while preserving accumulated SVG output
      * and persistent pen styling attributes (color, value, chroma, stroke, font).
      *
@@ -140,6 +140,10 @@ class Painter {
         this.cp2y = 100;
         this.wrap = null;
         this._wrapStack = [];
+        this._fillState = false;
+        this._fillDepth = 0;
+        this._hollowState = false;
+        this._hollowDepth = 0;
     }
 
     // ========= Setters, Getters =============================================
