@@ -1046,6 +1046,10 @@ const ExplorerJournalUI = {
             }
 
             const page = PracticeManager.createGeneralNote(title, content);
+            if (!page) {
+                this.showJournalSaveError();
+                return;
+            }
             PracticeUI.showQuestNotice(
                 _("Note Saved"),
                 _("Your personal note is tucked safely in My Notes."),
@@ -1112,7 +1116,10 @@ const ExplorerJournalUI = {
                 PracticeManager.saveGeneralNoteEntry(page.id, text, noteId),
             onDeleteNote: noteId => PracticeManager.deleteGeneralNoteEntry(page.id, noteId),
             onDeletePage: () => {
-                PracticeManager.deleteGeneralNote(page.id);
+                if (!PracticeManager.deleteGeneralNote(page.id)) {
+                    this.showJournalSaveError();
+                    return;
+                }
                 PracticeUI.showQuestNotice(
                     _("Note Removed"),
                     _("That personal note has been cleared from your book."),
@@ -1191,6 +1198,16 @@ const ExplorerJournalUI = {
         });
     },
 
+    showJournalSaveError() {
+        PracticeUI.showQuestNotice(
+            _("Journal change not saved"),
+            _(
+                "The journal may have changed in another tab, or local storage is unavailable. Keep a copy of any unsaved text before reloading."
+            ),
+            "hint"
+        );
+    },
+
     bindNotePageActions(options) {
         const {
             container,
@@ -1213,7 +1230,10 @@ const ExplorerJournalUI = {
             const titleInput = container.querySelector("#journal-general-page-title");
             if (titleInput) {
                 titleInput.addEventListener("change", () => {
-                    onTitleChange(titleInput.value);
+                    if (!onTitleChange(titleInput.value)) {
+                        this.showJournalSaveError();
+                        return;
+                    }
                     PracticeUI.showQuestNotice(
                         _("Title Updated"),
                         _("Your note title has been saved."),
@@ -1237,7 +1257,10 @@ const ExplorerJournalUI = {
                     return;
                 }
 
-                onSaveNote(textarea.value, noteId);
+                if (!onSaveNote(textarea.value, noteId)) {
+                    this.showJournalSaveError();
+                    return;
+                }
                 onRefresh();
                 PracticeUI.showQuestNotice(
                     updateNoteLabel || _("Note Updated"),
@@ -1250,7 +1273,10 @@ const ExplorerJournalUI = {
         container.querySelectorAll(".journal-delete-note").forEach(button => {
             button.onclick = () => {
                 const noteId = button.dataset.noteId;
-                if (!onDeleteNote(noteId)) return;
+                if (!onDeleteNote(noteId)) {
+                    this.showJournalSaveError();
+                    return;
+                }
 
                 onRefresh();
                 PracticeUI.showQuestNotice(
@@ -1274,7 +1300,10 @@ const ExplorerJournalUI = {
                     return;
                 }
 
-                onSaveNote(textarea.value);
+                if (!onSaveNote(textarea.value)) {
+                    this.showJournalSaveError();
+                    return;
+                }
                 onRefresh();
                 PracticeUI.showQuestNotice(
                     addNoteLabel || _("Note Added"),
@@ -1365,8 +1394,12 @@ const ExplorerJournalUI = {
             this.skipCompletionPrompt(problem);
         document.getElementById("save-journal-prompt").onclick = () => {
             const note = document.getElementById("journal-prompt-note").value;
-            if (note.trim()) {
-                PracticeManager.saveJournalNote(problem, note, "What surprised you today?");
+            if (
+                note.trim() &&
+                !PracticeManager.saveJournalNote(problem, note, "What surprised you today?")
+            ) {
+                this.showJournalSaveError();
+                return;
             }
             this.closeCompletionPrompt();
             PracticeUI.showQuestNotice(

@@ -38,20 +38,48 @@ const getInitialProgress = () => {
     return {};
 };
 
+const emptyJournal = () => ({ version: 1, pages: {}, generalNotes: [] });
+
+const decodeJournal = raw => {
+    if (raw === null) return emptyJournal();
+    const stored = JSON.parse(raw);
+    if (
+        !stored ||
+        !stored.version ||
+        !stored.pages ||
+        typeof stored.pages !== "object" ||
+        Array.isArray(stored.pages)
+    ) {
+        throw new Error("Invalid Explorer Journal");
+    }
+    if (!Array.isArray(stored.generalNotes)) {
+        stored.generalNotes = [];
+    }
+    return stored;
+};
+
 const getInitialJournal = () => {
+    let raw;
     try {
-        const stored = JSON.parse(localStorage.getItem(JOURNAL_STORAGE_KEY));
-        if (stored && stored.version && stored.pages) {
-            if (!Array.isArray(stored.generalNotes)) {
-                stored.generalNotes = [];
-            }
-            return stored;
-        }
+        raw = localStorage.getItem(JOURNAL_STORAGE_KEY);
+        return { raw, journal: decodeJournal(raw) };
     } catch (e) {
         console.debug("Explorer Journal storage could not be read", e);
+        // A malformed initial value is not a valid observed storage baseline.
+        // Let readers fall back to a fresh view but never overwrite unread data.
+        return { raw: undefined, journal: emptyJournal() };
     }
+};
 
-    return { version: 1, pages: {}, generalNotes: [] };
+const initialJournal = getInitialJournal();
+
+const journalId = (prefix, existing) => {
+    let id = prefix;
+    let suffix = 1;
+    while (existing.some(item => item.id === id)) {
+        id = `${prefix}-${suffix++}`;
+    }
+    return id;
 };
 
 const normalizeGeneralNote = note => {
@@ -70,13 +98,9 @@ const normalizeGeneralNote = note => {
 
 const PracticeManager = {
     progress: getInitialProgress(),
-    journal: (() => {
-        const journal = getInitialJournal();
-        if (!Array.isArray(journal.generalNotes)) {
-            journal.generalNotes = [];
-        }
-        return journal;
-    })(),
+    journal: initialJournal.journal,
+    _journalStorageRaw: initialJournal.raw,
+    _journalSaveFailed: false,
 
     getLevelRecord(level) {
         const record = this.progress[level];
@@ -99,12 +123,63 @@ const PracticeManager = {
         }
     },
 
+    // Tabs can stay open while another tab saves or removes a note. Refresh
+    // before applying an operation rather than merging whole stale snapshots.
+    refreshJournal() {
+        try {
+            const raw = localStorage.getItem(JOURNAL_STORAGE_KEY);
+            if (raw === this._journalStorageRaw) return true;
+            if (this._journalSaveFailed) {
+                // Keep unsaved local work instead of replacing it with another tab's
+                // data. Refuse further persistent writes until the conflict is resolved.
+                return false;
+            }
+            // Validate before marking the new storage as observed. An unrelated
+            // corrupt write must not authorize overwriting it with a stale snapshot.
+            const journal = decodeJournal(raw);
+            this.journal = journal;
+            this._journalStorageRaw = raw;
+        } catch (e) {
+            console.debug("Explorer Journal storage could not be read", e);
+            return false;
+        }
+        return true;
+    },
+
     saveJournal() {
         try {
-            localStorage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(this.journal));
+            // Avoid overwriting a change made after the operation read storage.
+            // This check is not an atomic lock across browser tabs.
+            if (localStorage.getItem(JOURNAL_STORAGE_KEY) !== this._journalStorageRaw) {
+                this._journalSaveFailed = true;
+                return false;
+            }
+            const raw = JSON.stringify(this.journal);
+            localStorage.setItem(JOURNAL_STORAGE_KEY, raw);
+            this._journalStorageRaw = raw;
+            this._journalSaveFailed = false;
+            return true;
         } catch (e) {
+            this._journalSaveFailed = true;
             console.debug("Explorer Journal storage could not be saved", e);
+            return false;
         }
+    },
+
+    journalSavepoint() {
+        return {
+            journal: JSON.parse(JSON.stringify(this.journal)),
+            saveFailed: this._journalSaveFailed
+        };
+    },
+
+    commitJournalChange(savepoint) {
+        if (this.saveJournal()) return true;
+        // A failed explicit user action keeps the editable text in the form.
+        // Roll back the attempted mutation so retrying does not duplicate it.
+        this.journal = savepoint.journal;
+        this._journalSaveFailed = savepoint.saveFailed;
+        return false;
     },
 
     isLevelComplete(level) {
@@ -148,54 +223,46 @@ const PracticeManager = {
     },
 
     getJournalPage(level) {
+        this.refreshJournal();
         return this.journal.pages[String(level)] || null;
     },
 
     getJournalPages() {
+        this.refreshJournal();
         return Object.values(this.journal.pages).sort((a, b) => a.level - b.level);
     },
 
-    ensureJournalPage(problem) {
-        const key = String(problem.level);
+    buildJournalPage(problem) {
         const now = new Date().toISOString();
-        const existing = this.journal.pages[key];
+        const existing = this.journal.pages[String(problem.level)];
 
-        if (existing) {
-            existing.title = problem.journal?.title || problem.title;
-            existing.island = problem.journal?.island || problem.island || "";
-            existing.learned = Array.isArray(problem.journal?.learned)
-                ? problem.journal.learned
-                : [];
-            existing.updatedAt = existing.updatedAt || now;
-            this.journal.pages[key] = this.normalizeJournalPage(existing, problem);
-            this.saveJournal();
-            return this.journal.pages[key];
-        }
-
-        const page = this.normalizeJournalPage(
+        return this.normalizeJournalPage(
             {
                 id: `lesson-${problem.level}`,
                 level: problem.level,
+                completedAt: now,
+                ...existing,
                 title: problem.journal?.title || problem.title,
                 island: problem.journal?.island || problem.island || "",
                 learned: Array.isArray(problem.journal?.learned) ? problem.journal.learned : [],
-                completedAt: now,
-                updatedAt: now,
-                artifacts: {
-                    notes: [],
-                    drawings: [],
-                    stickers: [],
-                    badges: [],
-                    images: [],
-                    audio: [],
-                    videos: []
-                }
+                updatedAt: existing?.updatedAt || now
             },
             problem
         );
+    },
 
+    ensureJournalPage(problem) {
+        const current = this.refreshJournal();
+        const key = String(problem.level);
+        const page = this.buildJournalPage(problem);
+        if (!current) return page;
+
+        const existing = this.journal.pages[key];
+        if (existing && JSON.stringify(existing) === JSON.stringify(page)) return existing;
+
+        const savepoint = this.journalSavepoint();
         this.journal.pages[key] = page;
-        this.saveJournal();
+        this.commitJournalChange(savepoint);
         return page;
     },
 
@@ -224,12 +291,18 @@ const PracticeManager = {
     },
 
     saveJournalNote(problem, text, prompt, noteId) {
-        const page = this.ensureJournalPage(problem);
+        if (!this.refreshJournal()) return null;
+        // Prepare page metadata without a separate write. The note and its
+        // page are one mutation, so a failed commit rolls back both.
+        const savepoint = this.journalSavepoint();
+        const page = this.buildJournalPage(problem);
         const trimmedText = String(text || "").trim();
         const now = new Date().toISOString();
         const notes = page.artifacts.notes;
-        const note = notes.find(item => item.id === noteId) || {
-            id: `note-${problem.level}-${now}`,
+        const existing = notes.find(item => item.id === noteId);
+        if (noteId && !existing) return null;
+        const note = existing || {
+            id: journalId(`note-${problem.level}-${now}`, notes),
             type: "text",
             createdAt: now
         };
@@ -244,12 +317,11 @@ const PracticeManager = {
 
         page.updatedAt = now;
         this.journal.pages[String(problem.level)] = page;
-        this.saveJournal();
-
-        return page;
+        return this.commitJournalChange(savepoint) ? page : null;
     },
 
     deleteJournalNote(problem, noteId) {
+        if (!this.refreshJournal()) return false;
         const page = this.getJournalPage(problem.level);
         if (!page) return false;
 
@@ -257,15 +329,15 @@ const PracticeManager = {
         const index = notes.findIndex(item => item.id === noteId);
         if (index === -1) return false;
 
+        const savepoint = this.journalSavepoint();
         notes.splice(index, 1);
         page.updatedAt = new Date().toISOString();
         this.journal.pages[String(problem.level)] = page;
-        this.saveJournal();
-
-        return true;
+        return this.commitJournalChange(savepoint);
     },
 
     getGeneralNotes() {
+        this.refreshJournal();
         if (!Array.isArray(this.journal.generalNotes)) {
             this.journal.generalNotes = [];
         }
@@ -280,11 +352,12 @@ const PracticeManager = {
     },
 
     createGeneralNote(title, initialText) {
+        if (!this.refreshJournal()) return null;
         const now = Date.now();
         const trimmedTitle = String(title || "").trim() || _("Untitled Note");
         const trimmedText = String(initialText || "").trim();
         const page = normalizeGeneralNote({
-            id: `general-${now}`,
+            id: journalId(`general-${now}`, this.getGeneralNotes()),
             title: trimmedTitle,
             createdAt: new Date(now).toISOString(),
             updatedAt: new Date(now).toISOString(),
@@ -306,32 +379,35 @@ const PracticeManager = {
             this.journal.generalNotes = [];
         }
 
+        const savepoint = this.journalSavepoint();
         this.journal.generalNotes.unshift(page);
-        this.saveJournal();
-
-        return page;
+        return this.commitJournalChange(savepoint) ? page : null;
     },
 
     updateGeneralNoteTitle(notePageId, title) {
+        if (!this.refreshJournal()) return null;
         const page = this.journal.generalNotes?.find(item => item.id === notePageId);
         if (!page) return null;
 
+        const savepoint = this.journalSavepoint();
         page.title = String(title || "").trim() || _("Untitled Note");
         page.updatedAt = new Date().toISOString();
-        this.saveJournal();
-
-        return page;
+        return this.commitJournalChange(savepoint) ? page : null;
     },
 
     saveGeneralNoteEntry(notePageId, text, noteId) {
+        if (!this.refreshJournal()) return null;
         const page = this.journal.generalNotes?.find(item => item.id === notePageId);
         if (!page) return null;
 
         const trimmedText = String(text || "").trim();
         const now = Date.now();
         const notes = page.artifacts.notes;
-        const note = notes.find(item => item.id === noteId) || {
-            id: `note-general-${now}`,
+        const existing = notes.find(item => item.id === noteId);
+        if (noteId && !existing) return null;
+        const savepoint = this.journalSavepoint();
+        const note = existing || {
+            id: journalId(`note-general-${now}`, notes),
             type: "text",
             createdAt: new Date(now).toISOString()
         };
@@ -345,12 +421,11 @@ const PracticeManager = {
         }
 
         page.updatedAt = new Date(now).toISOString();
-        this.saveJournal();
-
-        return page;
+        return this.commitJournalChange(savepoint) ? page : null;
     },
 
     deleteGeneralNoteEntry(notePageId, noteId) {
+        if (!this.refreshJournal()) return false;
         const page = this.journal.generalNotes?.find(item => item.id === notePageId);
         if (!page) return false;
 
@@ -358,23 +433,22 @@ const PracticeManager = {
         const index = notes.findIndex(item => item.id === noteId);
         if (index === -1) return false;
 
+        const savepoint = this.journalSavepoint();
         notes.splice(index, 1);
         page.updatedAt = new Date().toISOString();
-        this.saveJournal();
-
-        return true;
+        return this.commitJournalChange(savepoint);
     },
 
     deleteGeneralNote(notePageId) {
+        if (!this.refreshJournal()) return false;
         if (!Array.isArray(this.journal.generalNotes)) return false;
 
         const index = this.journal.generalNotes.findIndex(item => item.id === notePageId);
         if (index === -1) return false;
 
+        const savepoint = this.journalSavepoint();
         this.journal.generalNotes.splice(index, 1);
-        this.saveJournal();
-
-        return true;
+        return this.commitJournalChange(savepoint);
     },
 
     syncCompletedJournalPages(problems) {
