@@ -5091,6 +5091,80 @@ describe("Block Foundation", () => {
         });
     });
 
+    describe("_fitCollapseLabel()", () => {
+        // Each letter is half as wide as the font size. At scale 1 there is room for 74px.
+        const makeBlock = (text, scale = 1) => {
+            const block = new Block(mockProtoBlock, mockBlocks);
+            block.collapseBlockBitmap = { scaleX: 1, getBounds: () => ({ width: 100 * scale }) };
+            block.collapseText = {
+                text,
+                x: 20 * scale,
+                font: "",
+                getMeasuredWidth() {
+                    return (Array.from(this.text).length * parseFloat(this.font)) / 2;
+                }
+            };
+            return block;
+        };
+
+        it("keeps the normal font when the label fits", () => {
+            const block = makeBlock("action");
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.font).toBe("10px Sans");
+            expect(block.collapseText.text).toBe("action");
+        });
+
+        it("uses a smaller font when the label is a little too wide", () => {
+            const block = makeBlock("a".repeat(16));
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.font).toBe("9px Sans");
+            expect(block.collapseText.text).toBe("a".repeat(16));
+        });
+
+        it("cuts off a very long label at the smallest font", () => {
+            const block = makeBlock("a".repeat(180));
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.font).toBe("8px Sans");
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+            expect(block.collapseText.getMeasuredWidth()).toBeLessThanOrEqual(74);
+        });
+
+        it("scales the smallest font with the block", () => {
+            const block = makeBlock("a".repeat(180), 2);
+            block._fitCollapseLabel(2);
+            expect(block.collapseText.font).toBe("16px Sans");
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+        });
+
+        it("shows the full label again when there is room for it", () => {
+            const block = makeBlock("a".repeat(25));
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+
+            block.collapseBlockBitmap.getBounds = () => ({ width: 150 });
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe("a".repeat(25));
+            expect(block.collapseText.font).toBe("9px Sans");
+        });
+
+        it("fits a new label set after an earlier one was cut off", () => {
+            const block = makeBlock("a".repeat(180));
+            block._fitCollapseLabel(1);
+            block.collapseText.text = "sol | 1/4";
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe("sol | 1/4");
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+
+        it("keeps the label as it is when the artwork is not ready", () => {
+            const block = makeBlock("a".repeat(180));
+            block.collapseBlockBitmap = null;
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe("a".repeat(180));
+            expect(block.collapseText.font).toBe("10px Sans");
+        });
+    });
+
     describe("getLayoutUpdateType()", () => {
         let block;
         let mockPb;
