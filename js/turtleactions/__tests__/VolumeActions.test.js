@@ -1245,6 +1245,11 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.singer.synthVolume[DEFAULTVOICE]).toContain(70);
         });
 
+        it("treats $-replacement tokens in invalid synth names as literal text", () => {
+            Singer.VolumeActions.setSynthVolume("bad$&$$$1", 70, 0, "testBlock");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Synth not found: bad$&$$$1");
+        });
+
         it("loads a synth the turtle doesn't have yet", () => {
             Singer.VolumeActions.setSynthVolume("violin", 70, 0, "testBlock");
 

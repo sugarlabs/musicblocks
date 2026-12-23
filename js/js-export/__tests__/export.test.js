@@ -1005,4 +1005,13 @@ describe("MusicBlocks Class", () => {
             expect(mockMouse.run).toHaveBeenCalledTimes(1);
         });
     });
+
+    describe("ENDMOUSE cleanup", () => {
+        test("does not remove another mouse from Mouse.MouseList when this.mouse is absent", async () => {
+            const otherMouse = { id: "activeMouse" };
+            Mouse.MouseList = [otherMouse];
+            await mouse.MB.ENDMOUSE;
+            expect(Mouse.MouseList).toEqual([otherMouse]);
+        });
+    });
 });

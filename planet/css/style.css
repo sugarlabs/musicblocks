@@ -723,6 +723,37 @@ a {
     text-align: center;
 }
 
+.local-backup-actions {
+    grid-column: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.local-backup-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    height: 32px;
+    line-height: 32px;
+    min-width: 0;
+    border-radius: 6px;
+    border: 1px solid rgba(156, 204, 101, 0.55);
+    color: inherit;
+    text-transform: none;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.local-backup-btn i.left {
+    margin-right: 2px;
+    font-size: 18px;
+    line-height: 32px;
+    width: auto;
+}
+
 .project-search-preview {
     --project-search-expanded-width: min(230px, 45vw);
 
@@ -883,6 +914,12 @@ a {
         --project-search-expanded-width: min(190px, 45vw);
 
         grid-column: 2;
+    }
+
+    .projects-title-row .local-backup-actions {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: start;
     }
 }
 

@@ -114,8 +114,20 @@ const SamplerFiles = {
          * Displays a message indicating that recording has started.
          * @returns {void}
          */
+        const showStatusMessage = message => {
+            const msgTarget =
+                this.activity && typeof this.activity.textMsg === "function"
+                    ? this.activity
+                    : typeof activity !== "undefined"
+                      ? activity
+                      : null;
+            if (msgTarget && typeof msgTarget.textMsg === "function") {
+                msgTarget.textMsg(message, 3000);
+            }
+        };
+
         this.displayRecordingStartMessage = function () {
-            activity.textMsg(_("Recording started"), 3000);
+            showStatusMessage(_("Recording started"));
         };
 
         /**
@@ -123,7 +135,7 @@ const SamplerFiles = {
          * @returns {void}
          */
         this.displayRecordingStopMessage = function () {
-            activity.textMsg(_("Recording complete"), 3000);
+            showStatusMessage(_("Recording complete"));
         };
 
         /**

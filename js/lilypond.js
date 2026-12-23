@@ -237,7 +237,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     };
 
     let noteCounter = 0;
-    let queueSlur = false;
+    // The ( and \( of the slurs that begin on the next note written.
+    let queuedSlurs = "";
     let queueCrescendo = false;
     let queueDecrescendo = false;
     // With nested forevers, only the innermost one ever repeats, and a
@@ -250,6 +251,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // out: both its begin and its end marker are skipped.
     const skippedSpanners = new Set();
     const openSpanners = { slur: [], crescendo: [], decrescendo: [] };
+    // Nor can it open a slur inside another one. It has a second kind, the phrasing slur
+    // \( \), to go around them, so a slur with others inside it is written as one. There is
+    // no third kind, so a slur inside both is left out.
+    const phrasingSlurs = new Set();
     let notesStaged = 0;
     for (let s = 0; s < staged.length; s++) {
         const entry = staged[s];
@@ -274,10 +279,23 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (notesStaged - begin.notesBefore < 2) {
                 skippedSpanners.add(begin.index);
                 skippedSpanners.add(s);
+            } else if (kind === "slur") {
+                const around = openSpanners.slur;
+                if (around.length > 1) {
+                    skippedSpanners.add(begin.index);
+                    skippedSpanners.add(s);
+                } else if (around.length === 1) {
+                    around[0].hasSlurInside = true;
+                } else if (begin.hasSlurInside) {
+                    phrasingSlurs.add(begin.index);
+                    phrasingSlurs.add(s);
+                }
             }
         }
     }
-    let articulation = false;
+    // Blocks that accent notes can be nested, so count how deep the notes are: an inner
+    // block ending must not end the accents of the outer one.
+    let articulationDepth = 0;
     let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
@@ -291,10 +309,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
     // A slur or hairpin begins on the first note written after it is staged.
     const __startQueuedSpanners = () => {
-        if (queueSlur) {
-            queueSlur = false;
-            logo.notationNotes[turtle] += "(  ";
-        }
+        logo.notationNotes[turtle] += queuedSlurs;
+        queuedSlurs = "";
         if (queueCrescendo) {
             queueCrescendo = false;
             logo.notationNotes[turtle] += "\\< ";
@@ -340,11 +356,13 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
                 logo.notationNotes[turtle] += staging[turtle][i + j][NOTATIONROUNDDOWN];
 
-                if (articulation) {
+                // A rest isn't played, so it has no accent or staccato.
+                const isRest = notes[0] === "R";
+                if (articulationDepth > 0 && !isRest) {
                     logo.notationNotes[turtle] += "->";
                 }
 
-                if (staging[turtle][i + j][NOTATIONSTACCATO]) {
+                if (staging[turtle][i + j][NOTATIONSTACCATO] && !isRest) {
                     logo.notationNotes[turtle] += " \\staccato ";
                 }
 
@@ -372,7 +390,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (skippedSpanners.has(i + j)) {
                 j += 1; // Its begin marker was skipped too.
             } else if (nextObj === "end slur") {
-                logo.notationNotes[turtle] += ")  ";
+                logo.notationNotes[turtle] += phrasingSlurs.has(i + j) ? "\\)  " : ")  ";
                 j += 1;
             } else if (nextObj === "end crescendo" || nextObj === "end decrescendo") {
                 logo.notationNotes[turtle] += "\\! ";
@@ -445,10 +463,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     noteCounter = 0;
                     break;
                 case "begin articulation":
-                    articulation = true;
+                    articulationDepth++;
                     break;
                 case "end articulation":
-                    articulation = false;
+                    articulationDepth = Math.max(0, articulationDepth - 1);
                     break;
                 case "begin crescendo":
                     logo.notationNotes[turtle] += "  ";
@@ -466,10 +484,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "begin slur":
                     // The ( is added after the first note.
-                    queueSlur = true;
+                    queuedSlurs += phrasingSlurs.has(i) ? "\\(  " : "(  ";
                     break;
                 case "end slur":
-                    logo.notationNotes[turtle] += ")  ";
+                    logo.notationNotes[turtle] += phrasingSlurs.has(i) ? "\\)  " : ")  ";
                     break;
                 case "begin repeat":
                     if (i === repeatStart) {
@@ -487,13 +505,19 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "key": {
                     let wroteKey = false;
-                    key = staging[turtle][i + 1]
-                        .toLowerCase()
-                        .replace(FLAT, "es")
-                        .replace(SHARP, "is")
-                        .replace(NATURAL, "")
-                        .replace(DOUBLESHARP, "isis")
-                        .replace(DOUBLEFLAT, "eses");
+                    // Preserve the leading note letter (e.g., "b" in "Bb") before replacing accidentals.
+                    const rawKey = staging[turtle][i + 1].toLowerCase();
+                    key =
+                        rawKey.slice(0, 1) +
+                        rawKey
+                            .slice(1)
+                            .replaceAll(DOUBLEFLAT, "eses")
+                            .replaceAll(DOUBLESHARP, "isis")
+                            .replaceAll(FLAT, "es")
+                            .replaceAll(SHARP, "is")
+                            .replaceAll(NATURAL, "")
+                            .replaceAll("b", "es")
+                            .replaceAll("#", "is");
                     mode = staging[turtle][i + 2];
                     // Lilypond knows about common modes.
                     if (
@@ -675,7 +699,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         // Break up tuplet on POW2 values
                         incompleteTuplet = j;
                         break;
-                    } else if (staging[turtle][i + j][NOTATIONTUPLETVALUE] === null) {
+                    } else if (
+                        !Array.isArray(staging[turtle][i + j]) ||
+                        staging[turtle][i + j][NOTATIONTUPLETVALUE] === null
+                    ) {
                         incompleteTuplet = j;
                         break;
                     } else if (
@@ -765,6 +792,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 targetDuration = 0;
                 tupletDuration = 0;
             } else {
+                // A rest, "r", isn't played, so it has no accent or staccato either.
                 if (typeof notes === "object") {
                     if (notes.length > 1) {
                         logo.notationNotes[turtle] += "<";
@@ -787,13 +815,13 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         logo.notationNotes[turtle] += ".";
                     }
 
-                    if (articulation) {
+                    if (articulationDepth > 0 && note !== "r") {
                         logo.notationNotes[turtle] += "->";
                     }
                 }
                 logo.notationNotes[turtle] += " ";
 
-                if (obj[NOTATIONSTACCATO]) {
+                if (obj[NOTATIONSTACCATO] && note !== "r") {
                     logo.notationNotes[turtle] += "\\staccato ";
                 }
 
