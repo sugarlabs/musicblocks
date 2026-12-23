@@ -43,6 +43,9 @@ class GlobalCard {
                         <img class="project-image project-card-image" alt="${_(
                             "Project thumbnail"
                         )}" id="global-project-image-{ID}" src="images/planetgraphic.png"> 
+                        <button type="button" class="btn-floating halfway-fab waves-effect waves-light orange tooltipped" data-position="top" data-delay="50" data-tooltip="${_(
+                            "Unpublish project"
+                        )}" aria-label="${_("Unpublish project")}" style="display:none;" id="global-project-unpublish-{ID}"><i class="material-icons" aria-hidden="true">cloud_off</i></button>
                     </div> 
 
                     <div class="card-content"> 
@@ -142,6 +145,93 @@ class GlobalCard {
 
     _getProjectShareUrl() {
         return `${this._getAppShareBaseUrl()}?repo=${encodeURIComponent(this.id)}`;
+    }
+
+    unpublish() {
+        const Planet = this.Planet;
+        const repoName = this.id;
+        if (!repoName || !Planet.ServerInterface.ownsRepo(repoName)) {
+            Planet.SaveInterface.showToast(
+                _("You do not have permission to unpublish this project from this browser."),
+                true
+            );
+            return;
+        }
+
+        document.getElementById("unpublisher-title").textContent = this.ProjectData.ProjectName;
+        document.getElementById("unpublisher-button").onclick = () => {
+            // Captured before the request so a publish that finishes meanwhile is kept.
+            const targets = this._getPublishedLocalProjects(Planet, repoName);
+            Planet.ServerInterface.toggleProjectVisibility(repoName, false, async result => {
+                if (!result.success) {
+                    Planet.SaveInterface.showToast(
+                        _("Could not unpublish project. Please try again."),
+                        true
+                    );
+                    return;
+                }
+
+                let saveFailed = result.cacheCleared === false;
+                try {
+                    await this._clearLocalPublishedState(Planet, repoName, targets);
+                } catch (error) {
+                    saveFailed = true;
+                    console.error("[GlobalCard] Could not save publication state:", error);
+                }
+
+                if (saveFailed) {
+                    Planet.SaveInterface.showToast(
+                        _("Project unpublished, but the change could not be saved on this device."),
+                        true
+                    );
+                } else {
+                    Planet.SaveInterface.showToast(_("Project unpublished."));
+                }
+                Planet.LocalPlanet.updateProjects();
+                Planet.GlobalPlanet.refreshProjects();
+            });
+        };
+        jQuery("#unpublisher").modal("open");
+    }
+
+    _getPublishedLocalProjects(Planet, repoName) {
+        return Object.entries(Planet.LocalPlanet?.ProjectTable || {})
+            .map(([localId, project]) => ({
+                localId,
+                project,
+                published: project?.PublishedData
+            }))
+            .filter(({ published }) => published?.repoName === repoName);
+    }
+
+    async _clearLocalPublishedState(Planet, repoName, targets) {
+        let failure = null;
+
+        for (const { localId, project, published } of targets) {
+            const isCurrent = () =>
+                Planet.LocalPlanet.ProjectTable?.[localId] === project &&
+                project.PublishedData === published;
+            if (!isCurrent()) continue;
+
+            try {
+                const gitRepo = project.GitRepoData;
+                if (!gitRepo?.repoName || gitRepo.repoName === repoName) {
+                    await Planet.ProjectStorage.addGitRepoData(
+                        localId,
+                        repoName,
+                        published.ProjectDescription,
+                        published.ProjectTags,
+                        gitRepo?.hashedKey
+                    );
+                }
+                if (isCurrent()) await Planet.ProjectStorage.addPublishedData(localId, null);
+            } catch (error) {
+                // Keep going so the other local copies are still cleared.
+                failure = failure || error;
+            }
+        }
+
+        if (failure) throw failure;
     }
 
     _positionShareCard(shareBox, trigger) {
@@ -397,6 +487,19 @@ class GlobalCard {
                 if (shareBox && shareTrigger) {
                     this._positionShareCard(shareBox, shareTrigger);
                 }
+            });
+        }
+
+        const unpublishButton = frag.getElementById(`global-project-unpublish-${this.id}`);
+        if (
+            unpublishButton &&
+            Planet.GlobalPlanet.searchMode === "USER_PROJECTS" &&
+            Planet.ServerInterface?.ownsRepo?.(this.id)
+        ) {
+            unpublishButton.style.display = "";
+            unpublishButton.addEventListener("click", evt => {
+                evt.stopPropagation();
+                this.unpublish();
             });
         }
 

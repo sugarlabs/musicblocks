@@ -93,7 +93,9 @@ class ServerInterface {
         });
 
         this.cacheInitialized = false;
+        // Edits advance both versions; publishing and unpublishing only affect metadata.
         this.projectVersions = new Map();
+        this.metadataVersions = new Map();
         this.metadataWrites = new Map();
 
         // Number of repos sampled when building the topic manifest
@@ -636,16 +638,17 @@ class ServerInterface {
      * @param {boolean}  [skipCache=false] if true, bypasses metadata cache
      */
     async getProjectDetails(repoName, callback, skipCache = false) {
-        const version = this.projectVersions.get(repoName);
-        const superseded = () => version !== this.projectVersions.get(repoName);
+        const version = this.metadataVersions.get(repoName);
+        const superseded = () => version !== this.metadataVersions.get(repoName);
+        const supersededData = { ...this.ConnectionFailureData, superseded: true };
         try {
             await this._initCache();
             const pending = this.metadataWrites.get(repoName);
             if (pending) await pending;
-            if (superseded()) return callback(this.ConnectionFailureData);
+            if (superseded()) return callback(supersededData);
             if (!skipCache) {
                 const cached = await this.cacheManager.getMetadata(repoName);
-                if (superseded()) return callback(this.ConnectionFailureData);
+                if (superseded()) return callback(supersededData);
                 if (cached) {
                     callback({ success: true, data: cached });
                     return;
@@ -653,13 +656,13 @@ class ServerInterface {
             }
 
             const response = await this._get(`/project/${encodeURIComponent(repoName)}`, true);
-            if (superseded()) return callback(this.ConnectionFailureData);
+            if (superseded()) return callback(supersededData);
 
             if (response?.__httpError && response.status === 404) {
                 await this._queueMetadataWrite(repoName, () =>
                     this.cacheManager.deleteMetadata(repoName)
                 );
-                if (superseded()) return callback(this.ConnectionFailureData);
+                if (superseded()) return callback(supersededData);
 
                 callback({
                     success: false,
@@ -684,7 +687,7 @@ class ServerInterface {
             await this._queueMetadataWrite(repoName, () =>
                 this.cacheManager.cacheMetadata(repoName, normalised)
             );
-            if (superseded()) return callback(this.ConnectionFailureData);
+            if (superseded()) return callback(supersededData);
 
             callback({ success: true, data: normalised });
         } catch (err) {
@@ -877,6 +880,7 @@ class ServerInterface {
                 return;
             }
 
+            await this._invalidateMetadata(repoName, { visible: 1 });
             callback({ success: true, message: response.message });
         } catch (err) {
             console.error("[ServerInterface] publishProject error:", err);
@@ -889,7 +893,8 @@ class ServerInterface {
      * The backend verifies ownership using the key returned by /create.
      * @param {string} repoName
      * @param {boolean} visible
-     * @param {Function} callback
+     * @param {Function} callback  called with { success, visible, cacheCleared }; the caller
+     *                             must refresh the gallery to load the server's current state
      */
     async toggleProjectVisibility(repoName, visible, callback) {
         const key = this.getKey(repoName);
@@ -909,7 +914,10 @@ class ServerInterface {
                 callback({ success: false, error: response?.error || "VISIBILITY_UPDATE_FAILED" });
                 return;
             }
-            callback({ success: true, visible });
+            const cacheCleared = await this._invalidateMetadata(repoName, {
+                visible: visible ? 1 : 0
+            });
+            callback({ success: true, visible, cacheCleared });
         } catch (_) {
             callback(this.ConnectionFailureData);
         }
@@ -948,6 +956,40 @@ class ServerInterface {
         }
     }
 
+    /**
+     * Discards a project's metadata so the next gallery refresh loads it from the server.
+     * @param {string} repoName
+     * @param {Object} changes  values to show if the server cannot be reached
+     * @returns {Promise<boolean>} whether the saved copy on this device was removed
+     */
+    async _invalidateMetadata(repoName, changes) {
+        this._markMetadataStale(repoName, changes);
+        let cleared = false;
+        try {
+            await this._queueMetadataWrite(repoName, async () => {
+                await this._initCache();
+                cleared = await this.cacheManager.deleteMetadata(repoName);
+            });
+        } catch (err) {
+            console.warn("[ServerInterface] Could not invalidate project metadata:", err);
+        }
+        return cleared;
+    }
+
+    // Drop responses already in flight, and make the gallery refetch this project.
+    _markMetadataStale(repoName, changes) {
+        this._advanceVersion(this.metadataVersions, repoName);
+        const gallery = this.Planet.GlobalPlanet;
+        if (gallery) gallery._requestId = (gallery._requestId ?? 0) + 1;
+        // Keep display fields available to an open viewer while the list reloads.
+        const cached = gallery?.cache?.[repoName];
+        if (cached) gallery.cache[repoName] = { ...cached, ...changes, metadataStale: true };
+    }
+
+    _advanceVersion(versions, repoName) {
+        versions.set(repoName, (versions.get(repoName) || 0) + 1);
+    }
+
     // Finish any in-flight write before invalidating the same project's metadata.
     async _queueMetadataWrite(repoName, write) {
         const previous = this.metadataWrites.get(repoName);
@@ -961,19 +1003,9 @@ class ServerInterface {
     }
 
     async refreshProjectGallery(repoName) {
-        this.projectVersions.set(repoName, (this.projectVersions.get(repoName) || 0) + 1);
+        this._advanceVersion(this.projectVersions, repoName);
+        this._markMetadataStale(repoName, { ProjectData: null, ProjectLastUpdated: null });
         const gallery = this.Planet.GlobalPlanet;
-        if (gallery) gallery._requestId = (gallery._requestId ?? 0) + 1;
-        // Keep display fields available to an open viewer while the list reloads.
-        const cached = gallery?.cache?.[repoName];
-        if (cached) {
-            gallery.cache[repoName] = {
-                ...cached,
-                ProjectData: null,
-                ProjectLastUpdated: null,
-                metadataStale: true
-            };
-        }
         try {
             await this._queueMetadataWrite(repoName, async () => {
                 await this._initCache();

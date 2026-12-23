@@ -58,8 +58,7 @@ function makeMockPlanet(overrides = {}) {
         },
         ServerInterface: {
             ownsRepo: jest.fn().mockReturnValue(true),
-            toggleProjectVisibility: jest.fn(),
-            cacheManager: { cacheMetadata: jest.fn().mockResolvedValue() }
+            toggleProjectVisibility: jest.fn()
         },
         ...overrides
     };
@@ -327,6 +326,33 @@ describe("LocalCard", () => {
             }
         });
 
+        it("warns when the saved metadata could not be cleared", async () => {
+            const card = prepareCard("published", { PublishedData: { repoName: "repo" } });
+            const originalJQuery = global.jQuery;
+            global.jQuery = jest.fn(() => ({ modal: jest.fn() }));
+            const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                card.unpublish();
+                document.getElementById("unpublisher-button").click();
+                await planet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                    success: true,
+                    cacheCleared: false
+                });
+                expect(planet.ProjectStorage.addPublishedData).toHaveBeenCalledWith(
+                    "published",
+                    null
+                );
+                expect(planet.SaveInterface.showToast).toHaveBeenCalledWith(
+                    "Project unpublished, but the change could not be saved on this device.",
+                    true
+                );
+            } finally {
+                consoleError.mockRestore();
+                global.jQuery = originalJQuery;
+            }
+        });
+
         it("shows an error when the browser lacks the ownership key", () => {
             planet.ServerInterface.ownsRepo.mockReturnValue(false);
             const card = prepareCard("published", { PublishedData: { repoName: "repo" } });
@@ -427,12 +453,27 @@ describe("LocalCard", () => {
             );
         });
 
+        it("should not open the viewer when the project could not be loaded", () => {
+            const card = prepareCard("p14", { PublishedData: { repoName: "repo" } });
+            card.render();
+            document.body.insertAdjacentHTML("beforeend", '<a id="global-tab"></a>');
+            planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb());
+            document.getElementById("local-project-cloud-p14").click();
+
+            expect(planet.GlobalPlanet.ProjectViewer.open).not.toHaveBeenCalled();
+            expect(planet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Could not load project. Please check your connection and try again.",
+                true
+            );
+        });
+
         it("should invoke ProjectViewer.open inside forceAddToCache callback", () => {
             const card = prepareCard("p13", {
                 PublishedData: { ProjectDescription: "desc" }
             });
             // Make forceAddToCache immediately invoke its callback
             planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb());
+            planet.GlobalPlanet.cache.p13 = {};
 
             card.render();
             document.getElementById("local-project-cloud-p13").click();

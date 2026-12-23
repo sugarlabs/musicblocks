@@ -1548,6 +1548,19 @@ describe("GlobalPlanet", () => {
             );
         });
 
+        it("forceAddToCache should retry when the project changed while loading", () => {
+            const getProjectDetails = mockPlanet.ServerInterface.getProjectDetails;
+            const cb = jest.fn();
+            gp.forceAddToCache("repo-1", cb);
+            getProjectDetails.mock.calls[0][1]({ success: false, superseded: true });
+            expect(cb).not.toHaveBeenCalled();
+            expect(getProjectDetails).toHaveBeenCalledTimes(2);
+
+            getProjectDetails.mock.calls[1][1]({ success: true, data: { visible: 0 } });
+            expect(cb).toHaveBeenCalledTimes(1);
+            expect(gp.cache["repo-1"].visible).toBe(0);
+        });
+
         it("downloadDataToCache should pass expectedUpdatedAt from cache to downloadProject", () => {
             gp.cache["repo-1"] = {
                 ProjectLastUpdated: "2026-10-01T12:00:00Z"

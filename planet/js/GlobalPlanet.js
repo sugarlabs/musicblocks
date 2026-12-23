@@ -372,7 +372,9 @@ class GlobalPlanet {
         this.Planet.ServerInterface.getProjectDetails(
             id,
             function (d) {
-                this.addProjectToCache(id, d, callback);
+                // The project changed while loading, so this response was discarded.
+                if (d.superseded) this.forceAddToCache(id, callback);
+                else this.addProjectToCache(id, d, callback);
             }.bind(this),
             true
         );
