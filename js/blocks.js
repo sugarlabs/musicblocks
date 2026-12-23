@@ -398,12 +398,13 @@ class Blocks {
                 }
             }
 
-            // Record parent back-pointer (dock 0) for parent-cycle detection.
-            // A block the repair re-parents gets the repairing block above it.
+            // Record parent back-pointer (dock 0) for parent-cycle detection,
+            // by array position as the loader reads connections. A block the
+            // repair re-parents gets the repairing block above it.
             const parentId =
                 repairedParents && repairedParents.has(b) ? repairedParents.get(b) : connections[0];
             if (parentId !== null && parentId !== undefined) {
-                parentOf.set(id, parentId);
+                parentOf.set(b, parentId);
             }
 
             // Build directed adjacency from child docks only (index >= 1).

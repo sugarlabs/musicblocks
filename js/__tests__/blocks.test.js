@@ -3778,14 +3778,24 @@ describe("Blocks Foundation", () => {
             expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
         });
 
-        it("accepts a stale parent pointer the clamp repair replaces without a cycle", () => {
+        it("accepts a stale parent cycle that the clamp repair removes", () => {
+            // 2 and 3 are each other's parent until the repair puts 2 below the clamp.
             const repairable = [
                 [0, "start", 0, 0, [null, 1, null]],
                 [1, "vibrato", 0, 0, [0, null, null, null, 2]],
                 [2, "forward", 0, 0, [3, null]],
-                [3, "forward", 0, 0, [null, null]]
+                [3, "forward", 0, 0, [2, null]]
             ];
+            expect(Blocks.hasCycle(repairable)).toBe(true);
             expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+        });
+
+        it("follows repaired parents by array position, not by the stored block id", () => {
+            const renumbered = [
+                [10, "backward", 0, 0, [null, 1]],
+                [0, "forward", 0, 0, [99, null]]
+            ];
+            expect(Blocks.hasCycle(renumbered, { ignoreRepairedParents: true })).toBe(false);
         });
 
         it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
