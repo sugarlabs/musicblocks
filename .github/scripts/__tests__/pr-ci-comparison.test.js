@@ -29,6 +29,7 @@ const {
     sanitizeText,
     normalizeTestFilePath,
     computeErrorFingerprint,
+    buildErrorPreview,
     buildJestFailureManifest,
     parseManifest,
     extractFileFromZipBuffer,
@@ -143,6 +144,62 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(fpDiff).not.toBe(fpLinux);
             expect(computeErrorFingerprint([])).toBeNull();
         });
+
+        test.each([
+            ["milliseconds", "Expected 100ms", "Expected 200ms"],
+            ["object values", 'Error: expected {"tempo":120}', 'Error: expected {"tempo":100}'],
+            ["ratios", 'Expected: "3:2"', 'Expected: "3:4"']
+        ])("tells errors apart when only their %s differ", (_name, a, b) => {
+            expect(computeErrorFingerprint(a)).not.toBe(computeErrorFingerprint(b));
+        });
+
+        test.each([
+            [
+                "syntax error position",
+                "SyntaxError: /ws/js/a.js: Unexpected token (12:3)",
+                "SyntaxError: /ws/js/a.js: Unexpected token (15:7)"
+            ],
+            ["source location", "Error in /ws/js/a.js:12:3", "Error in /ws/js/a.js:90:1"],
+            [
+                "code frame",
+                "ReferenceError: x\n    11 | foo();\n  > 12 | x();\n       | ^",
+                "ReferenceError: x\n    14 | foo();\n  > 15 | x();\n       | ^"
+            ],
+            [
+                "local port",
+                "connect ECONNREFUSED 127.0.0.1:41233",
+                "connect ECONNREFUSED 127.0.0.1:50999"
+            ]
+        ])("ignores a changed %s", (_name, a, b) => {
+            expect(computeErrorFingerprint(a, "/ws")).toBe(computeErrorFingerprint(b, "/ws"));
+        });
+    });
+
+    describe("buildErrorPreview", () => {
+        test.each([
+            [
+                "Error: expect(received).toBe(expected)\n\nExpected: 120\nReceived: 100\n    at x (/ws/a.js:1:2)",
+                "Expected: 120, Received: 100"
+            ],
+            [
+                'Error: expect(received).toEqual(expected)\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   "a": 1,\n+   "a": 2,\n  }',
+                '- "a": 1, + "a": 2'
+            ],
+            ["TypeError: /ws/js/a.js is broken", "TypeError: js/a.js is broken"],
+            [
+                "● Test suite failed to run\n\n    ReferenceError: x is not defined",
+                "ReferenceError: x is not defined"
+            ]
+        ])("summarizes %j", (message, expected) => {
+            expect(buildErrorPreview(message, "/ws")).toBe(expected);
+        });
+
+        test("stays within 160 characters and still shows the received value", () => {
+            const preview = buildErrorPreview(`Expected: ${"a".repeat(500)}\nReceived: 7`);
+            expect(preview.length).toBeLessThanOrEqual(160);
+            expect(preview).toMatch(/…, Received: 7$/);
+            expect(buildErrorPreview("")).toBeNull();
+        });
     });
 
     describe("buildJestFailureManifest & parseManifest", () => {
@@ -224,7 +281,8 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     file: "js/__tests__/a.test.js",
                     title: "A > nested > fails here",
                     kind: "assertion",
-                    errorFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/)
+                    errorFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/),
+                    errorPreview: "Error: huge stack trace"
                 },
                 {
                     id: "jest :: js/__tests__/crashed.test.js :: [suite error]",
@@ -233,12 +291,15 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     file: "js/__tests__/crashed.test.js",
                     title: "[suite error]",
                     kind: "suite_error",
-                    errorFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/)
+                    errorFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/),
+                    errorPreview: "SyntaxError: Unexpected token"
                 }
             ]);
 
             expect(parseManifest(serialized)).toEqual({
                 schemaVersion: 2,
+                fingerprintVersion: 2,
+                duplicates: {},
                 sha: "abc123",
                 numTotalTests: 5,
                 numPassedTests: 1,
@@ -529,6 +590,111 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     reason: "missing_execution_evidence"
                 })
             ]);
+        });
+    });
+
+    describe("compareManifests with error details", () => {
+        const build = tests =>
+            buildJestFailureManifest(
+                {
+                    testResults: [
+                        {
+                            name: "/ws/js/a.test.js",
+                            status: tests.some(test => test[1] === "failed") ? "failed" : "passed",
+                            assertionResults: tests.map(([title, status, error]) => ({
+                                ancestorTitles: ["S"],
+                                title,
+                                status,
+                                failureMessages: error ? [error] : []
+                            }))
+                        }
+                    ]
+                },
+                { workspaceRoot: "/ws" }
+            );
+        const count = diff => [
+            diff.existing.length,
+            diff.newFailures.length,
+            diff.fixed.length,
+            diff.inconclusive.length
+        ];
+        const FAIL = ["same name", "failed", "Error: one"];
+        const OTHER_FAIL = ["same name", "failed", "Error: two"];
+        const PASS = ["same name", "passed"];
+        const SKIP = ["same name", "pending"];
+
+        // Counts are [existing, new, fixed, inconclusive].
+        test.each([
+            ["a passing test is added above the failure", [FAIL], [PASS, FAIL], [1, 0, 0, 0]],
+            ["tests are reordered", [FAIL, PASS], [PASS, FAIL], [1, 0, 0, 0]],
+            ["the failing test is removed", [PASS, FAIL], [PASS], [0, 0, 0, 1]],
+            ["the first failing test is removed", [FAIL, PASS], [PASS], [0, 0, 0, 1]],
+            ["the failing test is skipped", [FAIL, PASS], [PASS, SKIP], [0, 0, 0, 1]],
+            ["every test passes", [FAIL, PASS], [PASS, PASS], [0, 0, 1, 0]],
+            ["a different failure moves", [FAIL, PASS], [PASS, OTHER_FAIL], [0, 0, 0, 1]],
+            ["a second failure is added", [FAIL, PASS], [FAIL, OTHER_FAIL], [1, 1, 0, 0]],
+            ["master had no failures", [PASS, PASS], [PASS, FAIL], [0, 1, 0, 0]]
+        ])("handles duplicate names when %s", (_name, master, pr, expected) => {
+            const viaJson = tests => parseManifest(JSON.stringify(build(tests)));
+            expect(count(compareManifests(viaJson(master), viaJson(pr)))).toEqual(expected);
+        });
+
+        test("does not claim fixed for duplicates when an older manifest has no counts", () => {
+            const master = build([PASS, FAIL]);
+            delete master.duplicates;
+            expect(count(compareManifests(master, build([PASS, PASS])))).toEqual([0, 0, 0, 1]);
+        });
+
+        test("shows both errors when the error changed", () => {
+            const diff = compareManifests(build([FAIL]), build([OTHER_FAIL]));
+            expect(diff.existing).toEqual([
+                expect.objectContaining({
+                    errorChanged: true,
+                    masterErrorPreview: "Error: one",
+                    errorPreview: "Error: two"
+                })
+            ]);
+            const comment = formatFailureComment({
+                prRun: { id: 1 },
+                masterBaseline: { matchType: "pr-base", run: {}, manifest: {} },
+                diff,
+                prManifest: build([OTHER_FAIL])
+            });
+            expect(comment).toContain("  - On `master`: `Error: one`");
+            expect(comment).toContain("  - In this PR: `Error: two`");
+        });
+
+        test("does not compare fingerprints made by different versions", () => {
+            const master = build([FAIL]);
+            delete master.fingerprintVersion;
+            const prManifest = build([FAIL]);
+            const diff = compareManifests(master, prManifest);
+            expect(diff.existing[0]).toMatchObject({ errorNotCompared: true });
+            expect(diff.existing[0].errorChanged).toBeUndefined();
+
+            const comment = formatFailureComment({
+                prRun: { id: 1 },
+                masterBaseline: { matchType: "pr-base", run: {}, manifest: master },
+                diff,
+                prManifest
+            });
+            expect(comment).toContain("could not be compared");
+            expect(comment).not.toContain("No new regressions");
+        });
+
+        test("limits and escapes untrusted manifest values", () => {
+            const parsed = parseManifest(
+                JSON.stringify({
+                    failures: [{ id: "x", errorPreview: `\`<!-- a --> < 5\n${"b".repeat(900)}` }],
+                    duplicates: { ok: 2, huge: 1e12, bad: "3" }
+                })
+            );
+            expect(parsed.failures[0].errorPreview.length).toBe(160);
+            expect(parsed.duplicates).toEqual({ ok: 2 });
+
+            const comment = formatFailureComment({ prRun: { id: 1 }, prManifest: parsed });
+            expect(comment).toContain("  - `'&lt;!-- a --> < 5 bbb");
+            expect(comment).not.toContain("<!-- a -->");
         });
     });
 

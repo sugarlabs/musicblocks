@@ -32,12 +32,19 @@ const STRUCTURED_JOB_MAP = {
     "Lint & format-check changed JS files": "Lint"
 };
 const MAX_DISPLAY_ITEMS = 15;
+const MAX_ERROR_PREVIEW_LENGTH = 160;
+// Bump whenever normalizeErrorMessage changes, so old and new hashes are never compared.
+const FINGERPRINT_VERSION = 2;
+const MAX_DUPLICATE_COUNT = 10000;
 const MAX_COMMENT_LENGTH = 60000;
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cypress/"];
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
+const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
+const LOCAL_PORT_RE = /\b(localhost|127\.0\.0\.1):\d+\b/g;
+const CODE_FRAME_MARKER_RE = /^\s*>\s*\d+\s*\|/m;
 
 /**
  * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
@@ -122,22 +129,20 @@ function normalizeTestFilePath(filePath, workspaceRoot) {
 }
 
 /**
- * Extracts and normalizes core failure text for stable error fingerprinting
- * (strips ANSI codes, workspace paths, stack frames, and volatile line numbers).
+ * Splits a Jest failure message into lines without the parts that move between runs:
+ * ANSI codes, workspace paths, stack frames, and source locations. Numbers that belong to
+ * the error itself (expected/received values, ratios, timeouts) are kept.
  *
  * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
  * @param {string} [workspaceRoot] - Workspace root directory path.
- * @returns {string} Normalized error text.
+ * @returns {Array<string>} Cleaned, non-empty lines.
  */
-function normalizeErrorMessage(failureMessages, workspaceRoot) {
+function getStableErrorLines(failureMessages, workspaceRoot) {
     const raw = Array.isArray(failureMessages)
         ? failureMessages.filter(Boolean).join("\n")
         : typeof failureMessages === "string"
           ? failureMessages
           : "";
-    if (!raw.trim()) {
-        return "";
-    }
 
     let text = raw.replace(ANSI_ESCAPE_RE, "").replace(/\\/g, "/");
     if (typeof workspaceRoot === "string" && workspaceRoot.trim().length > 0) {
@@ -147,17 +152,82 @@ function normalizeErrorMessage(failureMessages, workspaceRoot) {
         }
     }
 
-    // Drop `at ...` stack lines, line:col numbers, and timings so shifting lines don't look like a new error.
-    const coreLines = text
-        .split(/\r?\n/)
-        .filter(line => !/^\s*at\s+/.test(line))
-        .join("\n")
-        .replace(/:\d+(?::\d+)?\b/g, "")
-        .replace(/\b\d+\s*ms\b/g, "<ms>")
+    const hasCodeFrame = CODE_FRAME_MARKER_RE.test(text);
+    const lines = text.split(/\r?\n/).filter(line => line.trim());
+    const withoutStack = lines.filter(line => !/^\s*at\s+/.test(line));
+
+    return (withoutStack.length > 0 ? withoutStack : lines).map(line => {
+        let stable = line;
+        // Babel reports syntax errors as `file.js: Unexpected token (12:3)`.
+        if (/SyntaxError/.test(line)) {
+            stable = stable.replace(/\(\d+:\d+\)/g, "");
+        }
+        if (hasCodeFrame) {
+            stable = stable.replace(/^(\s*>?)\s*\d+\s*\|/, "$1 |");
+        }
+        return stable.replace(SOURCE_LOCATION_RE, "$1").replace(LOCAL_PORT_RE, "$1");
+    });
+}
+
+/**
+ * Normalizes failure text into a single line for stable error fingerprinting.
+ *
+ * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
+ * @param {string} [workspaceRoot] - Workspace root directory path.
+ * @returns {string} Normalized error text.
+ */
+function normalizeErrorMessage(failureMessages, workspaceRoot) {
+    return getStableErrorLines(failureMessages, workspaceRoot)
+        .join(" ")
         .replace(/\s+/g, " ")
         .trim();
+}
 
-    return coreLines || text.replace(/\s+/g, " ").trim();
+function clipText(text, maxLength) {
+    const chars = Array.from(text.replace(/\s+/g, " ").trim());
+    return chars.length > maxLength
+        ? `${chars
+              .slice(0, maxLength - 1)
+              .join("")
+              .trimEnd()}…`
+        : chars.join("");
+}
+
+/**
+ * Picks a short, readable summary of a Jest failure for the PR comment. Display only:
+ * use computeErrorFingerprint to decide whether two errors match.
+ *
+ * @param {string|Array<string>} failureMessages - Raw Jest failure message(s).
+ * @param {string} [workspaceRoot] - Workspace root directory path.
+ * @returns {string|null} Single-line preview, or null if no failure text was present.
+ */
+function buildErrorPreview(failureMessages, workspaceRoot) {
+    const lines = getStableErrorLines(failureMessages, workspaceRoot)
+        .map(line => line.replace(/<workspace>\/?/g, "").trim())
+        .filter(line => line && !SUITE_EXEC_ERROR_RE.test(line));
+    if (lines.length === 0) {
+        return null;
+    }
+
+    // Prefer the values over `expect(received).toBe(expected)`, which says little on its own.
+    const pickPair = (first, second) =>
+        [lines.find(line => first.test(line)), lines.find(line => second.test(line))].filter(
+            Boolean
+        );
+    let parts = pickPair(/^Expected[^:]*:\s*\S/, /^Received[^:]*:\s*\S/);
+    if (parts.length === 0) {
+        parts = pickPair(/^-\s+(?!Expected\b|Snapshot\b)\S/, /^\+\s+(?!Received\b)\S/);
+    }
+    if (parts.length === 0) {
+        parts = [lines[0]];
+    }
+
+    // Share the space, so a long expected value cannot push out the received one.
+    const separator = ", ";
+    const budget = Math.floor(
+        (MAX_ERROR_PREVIEW_LENGTH - separator.length * (parts.length - 1)) / parts.length
+    );
+    return parts.map(part => clipText(part.replace(/,$/, ""), budget)).join(separator);
 }
 
 /**
@@ -220,6 +290,7 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
     const passedHashSet = new Set();
     const executedFileSet = new Set();
     const suiteErrorFileSet = new Set();
+    const duplicates = {};
 
     for (const suite of rawSuites) {
         if (!suite || typeof suite !== "object") {
@@ -256,6 +327,10 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                     const item = { id, key, job: "Jest", file, title, kind: "assertion" };
                     if (errorFingerprint) {
                         item.errorFingerprint = errorFingerprint;
+                        item.errorPreview = buildErrorPreview(
+                            assertion.failureMessages,
+                            workspaceRoot
+                        );
                     }
                     seen.set(key, item);
                 }
@@ -264,6 +339,12 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                 passedHashSet.add(hashId(key));
             } else if (SKIPPED_STATUSES.has(assertion.status)) {
                 skippedSet.add(key);
+            }
+        }
+
+        for (const [baseKey, count] of titleCounts) {
+            if (count > 1) {
+                duplicates[hashId(baseKey)] = count;
             }
         }
 
@@ -289,6 +370,10 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
                 const item = { id, key, job: "Jest", file, title, kind: "suite_error" };
                 if (errorFingerprint) {
                     item.errorFingerprint = errorFingerprint;
+                    item.errorPreview = buildErrorPreview(
+                        suiteExecErrorText || suite.message,
+                        workspaceRoot
+                    );
                 }
                 seen.set(key, item);
             }
@@ -301,6 +386,7 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
 
     return {
         schemaVersion: 2,
+        fingerprintVersion: FINGERPRINT_VERSION,
         job: "Jest",
         sha: typeof sha === "string" && sha.length > 0 ? sha : null,
         numTotalTests: Number.isFinite(jestResults && jestResults.numTotalTests)
@@ -317,7 +403,8 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
         executedFiles: Array.from(executedFileSet)
             .filter(file => !suiteErrorFileSet.has(file))
             .sort(),
-        passedHashes: Array.from(passedHashSet).sort()
+        passedHashes: Array.from(passedHashSet).sort(),
+        duplicates
     };
 }
 
@@ -350,6 +437,10 @@ function parseManifest(rawJson) {
         if (typeof item.errorFingerprint === "string" && item.errorFingerprint.length > 0) {
             entry.errorFingerprint = item.errorFingerprint;
         }
+        // Manifests from PRs are untrusted, so enforce the length limit again here.
+        if (typeof item.errorPreview === "string" && item.errorPreview.trim()) {
+            entry.errorPreview = clipText(item.errorPreview, MAX_ERROR_PREVIEW_LENGTH);
+        }
         failures.push(entry);
     }
 
@@ -367,6 +458,16 @@ function parseManifest(rawJson) {
         if (Array.isArray(parsed[key])) {
             result[key] = parsed[key].filter(v => typeof v === "string");
         }
+    }
+    if (Number.isInteger(parsed.fingerprintVersion)) {
+        result.fingerprintVersion = parsed.fingerprintVersion;
+    }
+    if (parsed.duplicates && typeof parsed.duplicates === "object") {
+        result.duplicates = Object.fromEntries(
+            Object.entries(parsed.duplicates).filter(
+                ([, count]) => Number.isInteger(count) && count > 1 && count <= MAX_DUPLICATE_COUNT
+            )
+        );
     }
     return result;
 }
@@ -521,6 +622,122 @@ function getItemKey(item) {
     return typeof item.key === "string" && item.key.length > 0 ? item.key : item.id;
 }
 
+// Manifests written before fingerprintVersion existed used the first normalization.
+function haveComparableFingerprints(masterManifest, prManifest) {
+    const versionOf = manifest => (manifest && manifest.fingerprintVersion) || 1;
+    return versionOf(masterManifest) === versionOf(prManifest);
+}
+
+// Returns the identity shared by every test with the same file, suites, and title.
+function getDuplicateBaseKey(key) {
+    if (!key.startsWith('["assertion",')) {
+        return key;
+    }
+    try {
+        return JSON.stringify(JSON.parse(key).slice(0, 4));
+    } catch {
+        return key;
+    }
+}
+
+/**
+ * Classifies failures of tests that share one name. Jest gives them no stable identity, and
+ * their "(#2)" position shifts when a test is added or removed, so they are matched by error
+ * instead of position. Whatever cannot be matched is `inconclusive`, never "fixed".
+ *
+ * Handled entries are removed from both maps; the rest is left to the normal comparison.
+ *
+ * @param {Map<string, Object>} masterMap - `master` failures by identity.
+ * @param {Map<string, Object>} prMap - PR failures by identity.
+ * @param {Object} masterManifest - Baseline manifest from `master`.
+ * @param {Object} prManifest - PR manifest.
+ * @returns {{existing: Array<Object>, newFailures: Array<Object>, inconclusive: Array<Object>}} Classified failures.
+ */
+function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest) {
+    const result = { existing: [], newFailures: [], inconclusive: [] };
+    const countIn = (manifest, hash) =>
+        manifest && manifest.duplicates ? manifest.duplicates[hash] || 1 : null;
+    const groups = new Map();
+    for (const [side, map] of [
+        ["master", masterMap],
+        ["pr", prMap]
+    ]) {
+        for (const key of map.keys()) {
+            const baseKey = getDuplicateBaseKey(key);
+            const group = groups.get(baseKey) || { master: [], pr: [], hasSuffix: false };
+            group[side].push(key);
+            group.hasSuffix = group.hasSuffix || key !== baseKey;
+            groups.set(baseKey, group);
+        }
+    }
+
+    const comparable = haveComparableFingerprints(masterManifest, prManifest);
+    const prPassedHashes = new Set((prManifest && prManifest.passedHashes) || []);
+    const unclear = item => ({ ...item, reason: "duplicate_name" });
+
+    for (const [baseKey, group] of groups) {
+        const hash = hashId(baseKey);
+        const masterCount = countIn(masterManifest, hash);
+        const prCount = countIn(prManifest, hash);
+        const isDuplicate = group.hasSuffix || masterCount > 1 || prCount > 1;
+        // Without failures on master, every PR failure is new.
+        if (!isDuplicate || group.master.length === 0) {
+            continue;
+        }
+        const sameCount = masterCount !== null && masterCount === prCount;
+
+        if (group.pr.length === 0) {
+            // A pass only proves a fix if no test with this name was removed or skipped.
+            const passKeys = Array.from({ length: prCount || 0 }, (_, i) =>
+                i === 0 ? baseKey : JSON.stringify([...JSON.parse(baseKey), i + 1])
+            );
+            const allPassed =
+                prCount !== null &&
+                masterCount !== null &&
+                prCount >= masterCount &&
+                passKeys.every(key => prPassedHashes.has(hashId(key)));
+            for (const key of group.master) {
+                if (!allPassed && prPassedHashes.has(hashId(key))) {
+                    result.inconclusive.push(unclear(masterMap.get(key)));
+                    masterMap.delete(key);
+                }
+            }
+            continue;
+        }
+
+        // Same number of tests and same failing positions: nothing moved.
+        if (sameCount && group.master.join() === group.pr.join()) {
+            continue;
+        }
+
+        const masterLeft = group.master.map(key => masterMap.get(key));
+        const prLeft = [];
+        for (const key of group.pr) {
+            const prItem = prMap.get(key);
+            const match = comparable
+                ? masterLeft.findIndex(
+                      item =>
+                          item.errorFingerprint && item.errorFingerprint === prItem.errorFingerprint
+                  )
+                : -1;
+            if (match === -1) {
+                prLeft.push(prItem);
+            } else {
+                masterLeft.splice(match, 1);
+                result.existing.push(prItem);
+            }
+        }
+        if (masterLeft.length === 0) {
+            result.newFailures.push(...prLeft);
+        } else {
+            result.inconclusive.push(...(prLeft.length > 0 ? prLeft : masterLeft).map(unclear));
+        }
+        group.master.forEach(key => masterMap.delete(key));
+        group.pr.forEach(key => prMap.delete(key));
+    }
+    return result;
+}
+
 /**
  * Compares baseline `master` and PR failure manifests.
  * Distinguishes genuinely fixed tests from skipped, deleted, or suite-error-blocked
@@ -550,10 +767,14 @@ function compareManifests(masterManifest, prManifest) {
     const hasPassedJobs = Array.isArray(prManifest && prManifest.passedJobs);
     const prPassedJobs = new Set(hasPassedJobs ? prManifest.passedJobs : []);
 
-    const existing = [];
-    const newFailures = [];
+    const { existing, newFailures, inconclusive } = classifyDuplicateFailures(
+        masterMap,
+        prMap,
+        masterManifest,
+        prManifest
+    );
     const fixed = [];
-    const inconclusive = [];
+    const comparableFingerprints = haveComparableFingerprints(masterManifest, prManifest);
 
     for (const [key, prItem] of prMap.entries()) {
         if (masterMap.has(key)) {
@@ -567,12 +788,18 @@ function compareManifests(masterManifest, prManifest) {
                 inconclusive.push({ ...prItem, reason: "job_not_comparable" });
                 continue;
             }
-            const errorChanged = Boolean(
-                masterItem.errorFingerprint &&
-                prItem.errorFingerprint &&
-                masterItem.errorFingerprint !== prItem.errorFingerprint
-            );
-            existing.push(errorChanged ? { ...prItem, errorChanged: true } : prItem);
+            const hasBothErrors = Boolean(masterItem.errorFingerprint && prItem.errorFingerprint);
+            if (hasBothErrors && !comparableFingerprints) {
+                existing.push({ ...prItem, errorNotCompared: true });
+            } else if (hasBothErrors && masterItem.errorFingerprint !== prItem.errorFingerprint) {
+                const changed = { ...prItem, errorChanged: true };
+                if (masterItem.errorPreview) {
+                    changed.masterErrorPreview = masterItem.errorPreview;
+                }
+                existing.push(changed);
+            } else {
+                existing.push(prItem);
+            }
         } else {
             newFailures.push(prItem);
         }
@@ -638,8 +865,24 @@ const REASON_LABELS = {
     test_not_found: "not found / deleted",
     missing_execution_evidence: "missing execution evidence",
     job_not_succeeded: "job did not succeed",
-    job_not_comparable: "not comparable (job-level only)"
+    job_not_comparable: "not comparable (job-level only)",
+    duplicate_name: "several tests share this name"
 };
+
+// Inside backticks GitHub shows `&lt;` literally, so keep `<` readable and only break up `<!--`.
+function formatErrorPreview(value) {
+    return `\`${sanitizeText(value).replace(/&lt;(?!!--)/g, "<")}\``;
+}
+
+function formatErrorPreviewLines(item) {
+    if (item.errorChanged && item.masterErrorPreview && item.errorPreview) {
+        return [
+            `  - On \`master\`: ${formatErrorPreview(item.masterErrorPreview)}`,
+            `  - In this PR: ${formatErrorPreview(item.errorPreview)}`
+        ];
+    }
+    return item.errorPreview ? [`  - ${formatErrorPreview(item.errorPreview)}`] : [];
+}
 
 /**
  * Formats a collapsible list section for one failure category.
@@ -661,11 +904,14 @@ function formatFailureSection(
     }
     const openAttr = open ? " open" : "";
     const displayed = items.slice(0, maxItems);
-    const lines = displayed.map(item => {
+    const lines = displayed.flatMap(item => {
         const job = escapeMarkdownLabel(item.job || "CI");
         const tags = [];
         if (item.errorChanged) {
             tags.push("error changed");
+        }
+        if (item.errorNotCompared) {
+            tags.push("error not compared");
         }
         if (item.reason) {
             tags.push(REASON_LABELS[item.reason] || sanitizeText(item.reason));
@@ -674,7 +920,10 @@ function formatFailureSection(
         if (item.kind === "job") {
             return `- **[${job}]** \`${sanitizeText(item.title)}\`${suffix}`;
         }
-        return `- **[${job}]** \`${sanitizeText(item.file)}\` — \`${sanitizeText(item.title)}\`${suffix}`;
+        return [
+            `- **[${job}]** \`${sanitizeText(item.file)}\` — \`${sanitizeText(item.title)}\`${suffix}`,
+            ...formatErrorPreviewLines(item)
+        ];
     });
     if (items.length > maxItems) {
         lines.push(`- _...and ${items.length - maxItems} more_`);
@@ -740,6 +989,7 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
             : `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
 
         const errorChangedCount = diff.existing.filter(item => item.errorChanged).length;
+        const errorNotComparedCount = diff.existing.filter(item => item.errorNotCompared).length;
         let verdict;
         if (!hasExactBaseline) {
             verdict = `> **Verdict (Inconclusive baseline):** Exact baseline for PR base \`${baseSha || "unknown"}\` is unavailable; comparing against latest \`master\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
@@ -753,6 +1003,8 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
             verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
         } else if (diff.inconclusive.length > 0) {
             verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+        } else if (errorNotComparedCount > 0) {
+            verdict = `> **Verdict (Inconclusive):** No brand-new failing tests, but the errors of **${errorNotComparedCount}** existing failure(s) could not be compared with \`master\`.`;
         } else if (diff.existing.length > 0) {
             verdict =
                 "> **Verdict:** No new regressions introduced — all failures below already exist on `master`.";
@@ -897,6 +1149,7 @@ module.exports = {
     sanitizeText,
     normalizeTestFilePath,
     computeErrorFingerprint,
+    buildErrorPreview,
     buildJestFailureManifest,
     parseManifest,
     extractFileFromZipBuffer,
