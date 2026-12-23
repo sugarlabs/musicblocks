@@ -6497,7 +6497,7 @@ describe("processNote — drum mode parent block traversal null and cycle safety
                 const blk = path.at(-1);
                 setUpNote(blk, pitch);
                 singer.inNoteBlock = ["outer", ...path];
-                global.getNote.mockImplementation(() => [pitch, 4]);
+                global.getNote.mockImplementation((note, octave) => [note, octave]);
                 Singer.processNote(activityMock, value, isOsc, blk, 0, jest.fn());
                 return singer.pitchStatus?.at(-1)?.startsAt - 5000;
             };
@@ -6545,9 +6545,18 @@ describe("processNote — drum mode parent block traversal null and cycle safety
                 activityMock.logo.notation = { notationRemoveTie: jest.fn() };
                 singer.tie = true;
                 singer.tieCarryOver = 0;
+                play(["before"], "G", 4);
                 play(["first"], "C", 4);
                 play(["second"], "E", 4);
-                expect(singer.nestedNoteTime[1]).toBe(1 / 4);
+                // The held C is played when E arrives, in its own place after G.
+                const starts = singer.pitchStatus.map(p => [p.notes[0], p.startsAt - 5000]);
+                expect(starts).toEqual([
+                    ["G4", 0],
+                    ["C4", 250]
+                ]);
+                // E is now the held note, played when the Tie ends, after G and C.
+                expect(singer.tieNotePitches.map(p => p[0])).toEqual(["E"]);
+                expect(singer.nestedNoteTime[1]).toBe(1 / 2);
             });
 
             it("counts a depth with no note yet as no time", () => {
