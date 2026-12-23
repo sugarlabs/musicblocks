@@ -1975,7 +1975,7 @@ describe("processABCNotes - fractional tuplets", () => {
 
     it("leaves ordinary tuplet notes alone", () => {
         const quint = [["G4"], 5, 0, [5, 4], 8, 1, false, null];
-        expect(exportRaw([quint])).toContain("(5:4:1G2 ");
+        expect(exportRaw([quint])).toContain("(5:4:1[G]2 ");
     });
 
     it("does not crash on a tuplet with a non-finite length", () => {
