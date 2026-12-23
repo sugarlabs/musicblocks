@@ -697,7 +697,13 @@ describe("RhythmRulerEditing", () => {
     describe("__endTapping", () => {
         const utilsLogic = require("../../utils/utils-logic.js");
 
-        function makeTapWidget(noteValue, tapTimes, endTime = 1000, bpmFactor = 4000) {
+        function makeTapWidget(
+            noteValue,
+            tapTimes,
+            endTime = 1000,
+            bpmFactor = 4000,
+            dissectNumber = 2
+        ) {
             const table = document.createElement("table");
             const row = table.insertRow();
             row.setAttribute("data-row", "0");
@@ -711,7 +717,7 @@ describe("RhythmRulerEditing", () => {
                 _tapButton: {},
                 _tapMode: true,
                 _progressBar: null,
-                _getDissectNumber: () => 2,
+                _getDissectNumber: () => dissectNumber,
                 __divideFromList: jest.fn(),
                 _setButtonIcon: jest.fn()
             };
@@ -735,6 +741,7 @@ describe("RhythmRulerEditing", () => {
                 "two eighth-note taps fill a quarter-note cell without Infinity",
                 4,
                 [0, 400, 800, 1000],
+                2,
                 [8, 8],
                 0.25
             ],
@@ -742,6 +749,7 @@ describe("RhythmRulerEditing", () => {
                 "six rapid taps on a quarter-note cell never emit negative rests",
                 4,
                 [0, 160, 320, 480, 640, 800, 1000],
+                2,
                 [16, 16, 16, 16],
                 0.25
             ],
@@ -749,6 +757,7 @@ describe("RhythmRulerEditing", () => {
                 "very fast taps rounding to 0 stay at 1/minimumBeat without inflating duration",
                 4,
                 [0, 80, 160, 240, 1000],
+                2,
                 [16, 16, 16, 16],
                 0.25
             ],
@@ -756,12 +765,43 @@ describe("RhythmRulerEditing", () => {
                 "whole-note cell tapping keeps total duration equal to 1",
                 1,
                 [0, 1000, 2000, 3000, 4000],
+                2,
                 [4, 4, 4, 4],
                 1
+            ],
+            [
+                "non-power-of-two 27-beat subdivision ignores floating-point residue",
+                1,
+                Array.from({ length: 29 }, (_, i) => i * 50),
+                3,
+                Array(27).fill(27),
+                1
+            ],
+            [
+                "non-power-of-two 14-beat subdivision ignores floating-point residue",
+                1,
+                Array.from({ length: 16 }, (_, i) => i * 50),
+                7,
+                Array(14).fill(14),
+                1
+            ],
+            [
+                "tied two-whole-note cell with 7-dissection ignores floating-point residue",
+                0.5,
+                Array.from({ length: 9 }, (_, i) => i * 1140),
+                7,
+                Array(7).fill(3.5),
+                2
             ]
-        ])("%s", (_, noteValue, tapTimes, expectedValues, expectedDuration) => {
+        ])("%s", (_, noteValue, tapTimes, dissectNumber, expectedValues, expectedDuration) => {
             const endTime = tapTimes[tapTimes.length - 1];
-            const { widget, cell, lastTime } = makeTapWidget(noteValue, tapTimes, endTime);
+            const { widget, cell, lastTime } = makeTapWidget(
+                noteValue,
+                tapTimes,
+                endTime,
+                4000,
+                dissectNumber
+            );
             jest.spyOn(Date.prototype, "getTime").mockReturnValue(lastTime);
 
             RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });

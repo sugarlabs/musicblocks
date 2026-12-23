@@ -237,6 +237,7 @@ class RhythmRulerEditing {
             }
 
             const targetDuration = 1 / Math.abs(noteValues[this._tapCell.cellIndex]);
+            const durationEpsilon = 1e-9;
             const newNoteValues = [];
             let sum = 0;
             let obj;
@@ -250,7 +251,7 @@ class RhythmRulerEditing {
                         obj[0] = 1;
                     }
 
-                    if (obj[1] > 0 && sum + obj[0] / obj[1] < targetDuration) {
+                    if (obj[1] > 0 && sum + obj[0] / obj[1] < targetDuration - durationEpsilon) {
                         sum += obj[0] / obj[1];
                         newNoteValues.push(obj[1] / obj[0]);
                     }
@@ -259,7 +260,7 @@ class RhythmRulerEditing {
                     // ensure that the final beat make the
                     // total add up to the proper note value.
                     const remaining = targetDuration - sum;
-                    if (remaining > 0) {
+                    if (remaining > durationEpsilon) {
                         obj = rationalToFraction(remaining);
                         if (obj[0] > 0) {
                             newNoteValues.push(obj[1] / obj[0]);
