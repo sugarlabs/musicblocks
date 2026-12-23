@@ -20,7 +20,7 @@ const _paletteIconCache = new Map();
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix, Blocks,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
-   announceToScreenReader, ErrorHandler, pubsub
+   announceToScreenReader, ErrorHandler, pubsub, deepClone
 */
 
 /* exported Palettes, initPalettes */
@@ -2760,7 +2760,7 @@ class Palette {
                         if (valueEntry[0] === "number") {
                             newValue = [valueEntry[0], Number(valueEntry[1]["value"])];
                         } else {
-                            newValue = [valueEntry[0], { value: valueEntry[1]["value"] }];
+                            newValue = [valueEntry[0], deepClone(valueEntry[1])];
                         }
                     }
 
