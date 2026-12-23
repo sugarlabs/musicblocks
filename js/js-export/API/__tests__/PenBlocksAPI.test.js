@@ -112,6 +112,26 @@ describe("PenBlocksAPI", () => {
         expect(global.globalActivity.turtles.refreshCanvas).toHaveBeenCalled();
     });
 
+    test("fillShape balances doEndFill when flow rejects and allows subsequent fillShape", async () => {
+        const failingFlow = jest.fn().mockRejectedValue(new Error("flow failed"));
+        await expect(penBlocksAPI.fillShape(failingFlow)).rejects.toThrow("flow failed");
+        expect(penBlocksAPI.runCommand.mock.calls.map(call => call[0])).toEqual([
+            "doStartFill",
+            "doEndFill"
+        ]);
+
+        penBlocksAPI.runCommand.mockClear();
+        global.globalActivity.turtles.refreshCanvas.mockClear();
+
+        const succeedingFlow = jest.fn().mockResolvedValue(undefined);
+        await expect(penBlocksAPI.fillShape(succeedingFlow)).resolves.toBe(penBlocksAPI.ENDFLOW);
+        expect(penBlocksAPI.runCommand.mock.calls.map(call => call[0])).toEqual([
+            "doStartFill",
+            "doEndFill"
+        ]);
+        expect(global.globalActivity.turtles.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
+
     test("hollowLine calls commands and refreshCanvas", async () => {
         const flow = jest.fn();
         await penBlocksAPI.hollowLine(flow);
@@ -119,6 +139,26 @@ describe("PenBlocksAPI", () => {
         expect(flow).toHaveBeenCalled();
         expect(penBlocksAPI.runCommand).toHaveBeenCalledWith("doEndHollowLine");
         expect(global.globalActivity.turtles.refreshCanvas).toHaveBeenCalled();
+    });
+
+    test("hollowLine balances doEndHollowLine when flow rejects and allows subsequent hollowLine", async () => {
+        const failingFlow = jest.fn().mockRejectedValue(new Error("flow failed"));
+        await expect(penBlocksAPI.hollowLine(failingFlow)).rejects.toThrow("flow failed");
+        expect(penBlocksAPI.runCommand.mock.calls.map(call => call[0])).toEqual([
+            "doStartHollowLine",
+            "doEndHollowLine"
+        ]);
+
+        penBlocksAPI.runCommand.mockClear();
+        global.globalActivity.turtles.refreshCanvas.mockClear();
+
+        const succeedingFlow = jest.fn().mockResolvedValue(undefined);
+        await expect(penBlocksAPI.hollowLine(succeedingFlow)).resolves.toBe(penBlocksAPI.ENDFLOW);
+        expect(penBlocksAPI.runCommand.mock.calls.map(call => call[0])).toEqual([
+            "doStartHollowLine",
+            "doEndHollowLine"
+        ]);
+        expect(global.globalActivity.turtles.refreshCanvas).toHaveBeenCalledTimes(1);
     });
 
     test("fillBackground calls setBackgroundColor", () => {

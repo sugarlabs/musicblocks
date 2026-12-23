@@ -82,8 +82,11 @@ class PenBlocksAPI {
 
     async fillShape(flow) {
         await this.runCommand("doStartFill");
-        await flow();
-        await this.runCommand("doEndFill");
+        try {
+            await flow();
+        } finally {
+            await this.runCommand("doEndFill");
+        }
         globalActivity.turtles.refreshCanvas();
 
         return this.ENDFLOW;
@@ -91,8 +94,11 @@ class PenBlocksAPI {
 
     async hollowLine(flow) {
         await this.runCommand("doStartHollowLine");
-        await flow();
-        await this.runCommand("doEndHollowLine");
+        try {
+            await flow();
+        } finally {
+            await this.runCommand("doEndHollowLine");
+        }
         globalActivity.turtles.refreshCanvas();
 
         return this.ENDFLOW;

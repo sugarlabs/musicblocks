@@ -478,4 +478,34 @@ describe("EmbeddedGraphicsScheduler", () => {
         await scheduler.schedule(0, 0.5, 3, 0);
         expect(mockLogo.deps.textMsg).toHaveBeenCalledWith(expected);
     });
+
+    test("nested fill and hollowline blocks in a note start both before ending either", async () => {
+        const events = [];
+        turtle0.painter.doStartFill.mockImplementation(() => events.push("startFill"));
+        turtle0.painter.doEndFill.mockImplementation(() => events.push("endFill"));
+        turtle0.painter.doStartHollowLine.mockImplementation(() => events.push("startHollow"));
+        turtle0.painter.doEndHollowLine.mockImplementation(() => events.push("endHollow"));
+
+        mockLogo.blockList = [
+            null,
+            { name: "fill", connections: [] },
+            { name: "fill", connections: [] },
+            { name: "hollowline", connections: [] },
+            { name: "hollowline", connections: [] }
+        ];
+        turtle0.singer.embeddedGraphics = { 7: [1, 2, 2, 1, 3, 4, 4, 3] };
+
+        await scheduler.schedule(0, 0.5, 7, 0);
+
+        expect(events).toEqual([
+            "startFill",
+            "startFill",
+            "endFill",
+            "endFill",
+            "startHollow",
+            "startHollow",
+            "endHollow",
+            "endHollow"
+        ]);
+    });
 });

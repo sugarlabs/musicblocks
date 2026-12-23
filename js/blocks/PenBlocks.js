@@ -637,11 +637,20 @@ function setupPenBlocks(activity) {
             }
 
             // Set listener for the turtle.
-            const listenerName = "_hollowline_" + turtle;
+            const listenerName =
+                typeof logo.constructListenerName === "function"
+                    ? logo.constructListenerName("hollowline", blk, turtle)
+                    : "_hollowline_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Define the listener function.
             const __listener = () => {
+                if (logo.stage && typeof logo.stage.removeEventListener === "function") {
+                    logo.stage.removeEventListener(listenerName, __listener, false);
+                }
+                if (tur?.listeners && tur.listeners[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
                 if (tur.singer.inNoteBlock.length > 0) {
                     tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
@@ -723,11 +732,20 @@ function setupPenBlocks(activity) {
             }
 
             // Set listener for the turtle.
-            const listenerName = "_fill_" + turtle;
+            const listenerName =
+                typeof logo.constructListenerName === "function"
+                    ? logo.constructListenerName("fill", blk, turtle)
+                    : "_fill_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Define the listener function.
             const __listener = () => {
+                if (logo.stage && typeof logo.stage.removeEventListener === "function") {
+                    logo.stage.removeEventListener(listenerName, __listener, false);
+                }
+                if (tur?.listeners && tur.listeners[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
                 if (tur.singer.inNoteBlock.length > 0) {
                     tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
