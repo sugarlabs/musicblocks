@@ -1293,6 +1293,25 @@ describe("Planet", () => {
             expect(planet.oldCurrentProjectID).toBe("project-123");
         });
 
+        it("should not draw the list if the Planet was closed before the list was ready", async () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.planetClose = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123"),
+                data: { Projects: { "project-123": {} } }
+            };
+            planet.oldCurrentProjectID = "project-123";
+
+            planet.open("old-image");
+            await planet.closeButton();
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
         it("should not draw the list if the Planet was not opened", () => {
             mockLocalPlanet.updateProjects = jest.fn();
 

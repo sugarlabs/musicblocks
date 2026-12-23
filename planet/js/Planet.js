@@ -569,6 +569,8 @@ class Planet {
     }
 
     async closeButton() {
+        // Closed before the server answered, so don't show the list later.
+        this._pendingOpen = null;
         const currentProjectID = this.ProjectStorage.getCurrentProjectID();
         const projectMissing =
             currentProjectID === undefined ||
