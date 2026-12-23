@@ -63,6 +63,14 @@ describe("parseSclFile", () => {
         expect(result.pitches.map(p => p.cents)).toEqual([700, 1200]);
     });
 
+    it("parses a Scala file with CR-only line endings", () => {
+        const content = ["! fifth.scl", "Fifth", "2", "3/2", "2/1"].join("\r");
+        const result = parseSclFile(content);
+
+        expect(result.description).toBe("Fifth");
+        expect(result.pitches.map(p => p.ratio)).toEqual([1.5, 2]);
+    });
+
     it("preserves a numeric description with comments, blank data lines and CRLF", () => {
         const content = [
             "! numeric.scl",
