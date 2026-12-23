@@ -1121,6 +1121,7 @@ class TimbrePanels {
         ];
 
         let pushedIndex = -1;
+        let pushedFilterPos = -1;
         await this._runGuardedBlockCreation({
             tab: "addFilter",
             blockDef,
@@ -1129,23 +1130,14 @@ class TimbrePanels {
             initialDelay: 0,
             commitState: startIndex => {
                 pushedIndex = startIndex;
+                pushedFilterPos = this.fil.length;
                 this.fil.push(startIndex);
                 this.filterParams.push(chosenFilterType, -12, 392);
             },
-            rollbackState: () => {
-                const idx = this.fil.lastIndexOf(pushedIndex);
-                if (idx !== -1) {
-                    this.fil.splice(idx, 1);
-                    this.filterParams.splice(idx * 3, 3);
-                    if (
-                        instrumentsFilters[0][this.instrumentName] &&
-                        instrumentsFilters[0][this.instrumentName].length > this.fil.length
-                    ) {
-                        instrumentsFilters[0][this.instrumentName].splice(idx, 1);
-                    }
-                }
-            },
+            rollbackState: () => this._rollbackFilterEntry(pushedIndex),
             onComplete: () => {
+                this._registerFilterState(pushedFilterPos, chosenFilterType, -12, 392);
+
                 const anyTabActive = this.activeParams
                     ? this.activeParams.some(tab => this.isActive && this.isActive[tab])
                     : false;

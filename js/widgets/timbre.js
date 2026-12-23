@@ -401,6 +401,7 @@ class TimbreWidget {
             commitState,
             rollbackState,
             onCreated,
+            onCreatedBackground,
             onExisting
         }) => {
             if (items.length === 0) {
@@ -434,6 +435,8 @@ class TimbreWidget {
                     onComplete: () => {
                         if (this.isActive[tab]) {
                             onCreated();
+                        } else if (typeof onCreatedBackground === "function") {
+                            onCreatedBackground();
                         }
                     }
                 });
@@ -470,6 +473,9 @@ class TimbreWidget {
                 },
                 onCreated: () => {
                     this._oscillator(true);
+                },
+                onCreatedBackground: () => {
+                    this._initOscillatorInstrument();
                 },
                 onExisting: () => {
                     this._oscillator(false);
@@ -524,6 +530,9 @@ class TimbreWidget {
                 onCreated: () => {
                     this._envelope(true); // create a new synth instrument
                 },
+                onCreatedBackground: () => {
+                    this._initEnvelopeInstrument();
+                },
                 onExisting: () => {
                     this._envelope(false);
                 }
@@ -554,6 +563,7 @@ class TimbreWidget {
 
         filterButtonCell.onclick = async () => {
             let pushedIndex = -1;
+            let pushedFilterPos = -1;
             await createOrShowTab({
                 button: filterButtonCell,
                 tab: "filter",
@@ -567,24 +577,17 @@ class TimbreWidget {
                 ],
                 commitState: startIndex => {
                     pushedIndex = startIndex;
+                    pushedFilterPos = this.fil.length;
                     this.fil.push(startIndex);
                     this.filterParams.push(DEFAULTFILTERTYPE, -12, 392);
                 },
-                rollbackState: () => {
-                    const idx = this.fil.lastIndexOf(pushedIndex);
-                    if (idx !== -1) {
-                        this.fil.splice(idx, 1);
-                        this.filterParams.splice(idx * 3, 3);
-                        if (
-                            instrumentsFilters[0][this.instrumentName] &&
-                            instrumentsFilters[0][this.instrumentName].length > this.fil.length
-                        ) {
-                            instrumentsFilters[0][this.instrumentName].splice(idx, 1);
-                        }
-                    }
-                },
+                rollbackState: () => this._rollbackFilterEntry(pushedIndex),
                 onCreated: () => {
+                    this._registerFilterState(pushedFilterPos, DEFAULTFILTERTYPE, -12, 392);
                     this._filter();
+                },
+                onCreatedBackground: () => {
+                    this._registerFilterState(pushedFilterPos, DEFAULTFILTERTYPE, -12, 392);
                 },
                 onExisting: () => {
                     this._filter();
@@ -639,6 +642,146 @@ class TimbreWidget {
     }
 
     /**
+     * Completes non-DOM oscillator instrument setup when block creation finishes
+     * while the user is viewing another tab.
+     * @private
+     * @returns {void}
+     */
+    _initOscillatorInstrument() {
+        this.synthVals["oscillator"]["type"] = this.oscParams[0] + this.oscParams[1].toString();
+        this.synthVals["oscillator"]["source"] = this.oscParams[0];
+        if (this.activity?.logo?.synth?.createSynth) {
+            this.activity.logo.synth.createSynth(
+                0,
+                this.instrumentName,
+                this.oscParams[0],
+                this.synthVals
+            );
+        }
+    }
+
+    /**
+     * Completes non-DOM envelope instrument setup when block creation finishes
+     * while the user is viewing another tab.
+     * @private
+     * @returns {void}
+     */
+    _initEnvelopeInstrument() {
+        for (let i = 0; i < 4; i++) {
+            this.synthVals["envelope"][this.adsrMap[i]] = parseFloat(this.ENVs[i]) / 100;
+        }
+        if (this.activity?.logo?.synth?.createSynth) {
+            this.activity.logo.synth.createSynth(
+                0,
+                this.instrumentName,
+                this.synthVals["oscillator"]["source"],
+                this.synthVals
+            );
+        }
+    }
+
+    /**
+     * Registers filter preview audio state in instrumentsFilters independently
+     * of panel DOM rendering.
+     * @private
+     * @param {number} filterIndex
+     * @param {string} filterType
+     * @param {number} [rolloff=-12]
+     * @param {number} [frequency=392]
+     * @returns {void}
+     */
+    _registerFilterState(filterIndex, filterType, rolloff = -12, frequency = 392) {
+        if (!instrumentsFilters[0][this.instrumentName]) {
+            instrumentsFilters[0][this.instrumentName] = [];
+        }
+        if (instrumentsFilters[0][this.instrumentName].length <= filterIndex) {
+            instrumentsFilters[0][this.instrumentName].push({
+                filterType,
+                filterRolloff: rolloff,
+                filterFrequency: frequency
+            });
+        }
+    }
+
+    /**
+     * Removes a filter entry created by an aborted operation without disturbing
+     * entries created by other sessions.
+     * @private
+     * @param {number} pushedIndex
+     * @returns {void}
+     */
+    _rollbackFilterEntry(pushedIndex) {
+        const idx = this.fil.lastIndexOf(pushedIndex);
+        if (idx === -1) {
+            return;
+        }
+        this.fil.splice(idx, 1);
+        this.filterParams.splice(idx * 3, 3);
+        const instFilters = instrumentsFilters[0][this.instrumentName];
+        if (instFilters && instFilters.length > this.fil.length) {
+            instFilters.splice(idx, 1);
+        }
+    }
+
+    /**
+     * Detaches a cancelled stack root from its flow parent and re-bridges any
+     * downstream stack attached by a newer session before trashing only the
+     * cancelled allocation.
+     * @private
+     * @param {Object} blocks
+     * @param {number} startIndex
+     * @returns {void}
+     */
+    _detachAndTrashCancelledStack(blocks, startIndex) {
+        if (
+            !blocks ||
+            !blocks.blockList ||
+            startIndex < 0 ||
+            startIndex >= blocks.blockList.length ||
+            !blocks.blockList[startIndex]
+        ) {
+            return;
+        }
+        const allocatedRoot = blocks.blockList[startIndex];
+        const conns = allocatedRoot.connections;
+        if (Array.isArray(conns) && conns.length >= 2) {
+            const lastDock = conns.length - 1;
+            const parentIdx = conns[0] ?? null;
+            const nextIdx = conns[lastDock] ?? null;
+            if (
+                parentIdx !== null &&
+                blocks.blockList[parentIdx] &&
+                Array.isArray(blocks.blockList[parentIdx].connections)
+            ) {
+                const parentConns = blocks.blockList[parentIdx].connections;
+                for (let k = 0; k < parentConns.length; k++) {
+                    if (parentConns[k] === startIndex) {
+                        parentConns[k] = nextIdx;
+                        break;
+                    }
+                }
+            }
+            if (
+                nextIdx !== null &&
+                blocks.blockList[nextIdx] &&
+                Array.isArray(blocks.blockList[nextIdx].connections)
+            ) {
+                blocks.blockList[nextIdx].connections[0] = parentIdx;
+            }
+            conns[0] = null;
+            conns[lastDock] = null;
+            if (nextIdx !== null && typeof blocks.adjustDocks === "function") {
+                blocks.clampBlocksToCheck?.push([this.blockNo, 0]);
+                blocks.adjustExpandableClampBlock?.();
+                blocks.adjustDocks(this.blockNo, true);
+            }
+        }
+        if (typeof blocks.sendStackToTrash === "function") {
+            blocks.sendStackToTrash(allocatedRoot, false);
+        }
+    }
+
+    /**
      * Runs an asynchronous block-creation flow under the shared creation lock and
      * active session ID, rolling back allocated blocks and state if the session is
      * closed/reopened or an error occurs.
@@ -669,16 +812,7 @@ class TimbreWidget {
                 rollbackState();
                 stateCommitted = false;
             }
-            if (
-                blocks &&
-                blocks.blockList &&
-                startIndex >= 0 &&
-                startIndex < blocks.blockList.length &&
-                blocks.blockList[startIndex] &&
-                typeof blocks.sendStackToTrash === "function"
-            ) {
-                blocks.sendStackToTrash(blocks.blockList[startIndex], false);
-            }
+            this._detachAndTrashCancelledStack(blocks, startIndex);
             if (this.activity && typeof this.activity.refreshCanvas === "function") {
                 this.activity.refreshCanvas();
             }
@@ -706,7 +840,7 @@ class TimbreWidget {
                 return false;
             }
 
-            await this.blockConnection(connectionCount, bottomOfClamp);
+            await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
             if (this._sessionId !== sessionId) {
                 rollback();
                 return false;
