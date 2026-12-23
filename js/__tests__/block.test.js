@@ -5094,7 +5094,7 @@ describe("Block Foundation", () => {
     describe("_fitCollapseLabel()", () => {
         // Each letter is half as wide as the font size. At scale 1 there is room for 74px.
         const makeBlock = (text, scale = 1) => {
-            const block = new Block(mockProtoBlock, mockBlocks);
+            const block = new Block({ ...mockProtoBlock, scale }, mockBlocks);
             block.collapseBlockBitmap = { scaleX: 1, getBounds: () => ({ width: 100 * scale }) };
             block.collapseText = {
                 text,
@@ -5154,6 +5154,22 @@ describe("Block Foundation", () => {
             block._fitCollapseLabel(1);
             expect(block.collapseText.text).toBe("sol | 1/4");
             expect(block.collapseText.font).toBe("10px Sans");
+        });
+
+        it("fits a new name as soon as it is set", () => {
+            const block = makeBlock("start");
+            block._fitCollapseLabel(1);
+            block.setCollapseLabel("a".repeat(180));
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+            expect(block.collapseText.getMeasuredWidth()).toBeLessThanOrEqual(74);
+        });
+
+        it("keeps a new name that is the same as the cut-off label", () => {
+            const block = makeBlock("a".repeat(180));
+            block._fitCollapseLabel(1);
+            const shortName = block.collapseText.text;
+            block.setCollapseLabel(shortName);
+            expect(block._fullCollapseLabel).toBe(shortName);
         });
 
         it("keeps the label as it is when the artwork is not ready", () => {

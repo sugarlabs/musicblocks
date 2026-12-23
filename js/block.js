@@ -3534,6 +3534,18 @@ class Block {
     }
 
     /**
+     * Give the collapsed block a new label, such as a new mouse name, and fit it to the block.
+     * @param {string} text - the full label
+     * @returns {void}
+     */
+    setCollapseLabel(text) {
+        this._fullCollapseLabel = text;
+        this._shownCollapseLabel = text;
+        this.collapseText.text = text;
+        this._fitCollapseLabel(this.protoblock.scale);
+    }
+
+    /**
      * Position the label for a collapsed block.
      * @private
      * @param blockscale - scale

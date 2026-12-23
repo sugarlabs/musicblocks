@@ -749,7 +749,10 @@ describe("Turtle.TurtleModel", () => {
                 overrideName: "",
                 collapseText: { text: "" },
                 value: null,
-                regenerateArtwork: jest.fn()
+                regenerateArtwork: jest.fn(),
+                setCollapseLabel(text) {
+                    this.collapseText.text = text;
+                }
             };
         }
 
