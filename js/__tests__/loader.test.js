@@ -442,5 +442,20 @@ describe("loader.js coverage", () => {
             jest.advanceTimersByTime(60000);
             expect(findNotice()).toBeNull();
         });
+        test("removes a message that is already on screen", () => {
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).not.toBeNull();
+            window.stopSlowBootTimer();
+            expect(findNotice()).toBeNull();
+        });
+
+        test("reloads the page when Refresh is clicked", () => {
+            const reload = jest.fn();
+            loader.showSlowBootNotice(reload);
+            const button = findNotice().querySelector("button");
+            expect(button.textContent).toBe("Refresh");
+            button.click();
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
     });
 });

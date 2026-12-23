@@ -547,7 +547,7 @@ function handleBootFailure(reload = () => window.location.reload()) {
 const SLOW_BOOT_DELAY = 60000;
 let slowBootTimer = null;
 
-function showSlowBootNotice() {
+function showSlowBootNotice(reload = () => window.location.reload()) {
     const container = document.getElementById("loading-image-container");
     if (!container || document.getElementById("slowBootNotice")) return;
     // Music Blocks has opened, so there is nothing to wait for.
@@ -568,9 +568,8 @@ function showSlowBootNotice() {
 
     const button = document.createElement("button");
     button.type = "button";
+    button.addEventListener("click", () => reload());
     button.textContent = translateBootText("Refresh");
-    button.addEventListener("click", () => window.location.reload());
-
     notice.append(message, button);
     container.appendChild(notice);
 }
@@ -584,6 +583,8 @@ function stopSlowBootTimer() {
     const notice = document.getElementById("slowBootNotice");
     if (notice) notice.remove();
 }
+
+window.stopSlowBootTimer = stopSlowBootTimer;
 
 const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     const perfTracker = (() => {
@@ -956,5 +957,10 @@ requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
 });
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { handleBootFailure, startSlowBootTimer, stopSlowBootTimer };
+    module.exports = {
+        handleBootFailure,
+        showSlowBootNotice,
+        startSlowBootTimer,
+        stopSlowBootTimer
+    };
 }
