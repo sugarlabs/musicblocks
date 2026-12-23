@@ -70,6 +70,12 @@ describe("musicutils-rhythm", () => {
         expect(rhythm.durationToNoteValue(4.0000000000001)).toEqual([4, 0, null]);
     });
 
+    it("returns a safe quarter-note fallback for non-positive or non-finite durations", () => {
+        for (const invalid of [0, -6, NaN, Infinity, -Infinity, null, undefined, "4"]) {
+            expect(rhythm.durationToNoteValue(invalid)).toEqual([4, 0, null]);
+        }
+    });
+
     describe("plainUnwritableTuplets", () => {
         beforeAll(() => {
             global.NOTATIONDURATION = 1;

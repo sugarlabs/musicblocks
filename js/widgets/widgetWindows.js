@@ -933,15 +933,17 @@ class WidgetWindow {
      * @param {number} min
      * @param {number} max
      * @param {string} classNm
+     * @param {number|string} [step="any"]
      * @returns {HTMLElement}
      */
-    addRangeSlider(initial, parent, min, max, classNm) {
+    addRangeSlider(initial, parent, min, max, classNm, step = "any") {
         const el = this._create("div", "wfbtItem", parent || this._toolbar);
         const slider = document.createElement("input");
         slider.type = "range";
         if (classNm) slider.className = classNm; // Safe - DOM API escapes automatically
         slider.min = min;
         slider.max = max;
+        slider.step = step;
         slider.value = initial;
 
         el.style.height = "250px";

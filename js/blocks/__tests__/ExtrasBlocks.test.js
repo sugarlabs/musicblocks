@@ -95,6 +95,7 @@ describe("ExtrasBlocks", () => {
     beforeEach(() => {
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {},
                 showBlocks: jest.fn(),
@@ -321,6 +322,7 @@ describe("ExtrasBlocks - additional branch coverage", () => {
     beforeEach(() => {
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {
                     blk1: { connections: [null, null], value: "hello", name: "text" },
@@ -479,6 +481,7 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         instances = {};
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {
                     blk1: { connections: [null, null], value: "hello", name: "text" },
@@ -646,6 +649,16 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.save.saveSVG).toHaveBeenCalledWith(activity, "test.svg");
     });
 
+    test("real SaveSVGBlock flow() sizes the background in CSS pixels at ratio 2", () => {
+        // The same 400x300 CSS canvas with a 800x600 backing store.
+        activity.canvas = { height: 600, width: 800 };
+        activity.turtleBlocksScale = 2;
+        logo.svgBackground = true;
+        logo.svgOutput = "output";
+        instances["SaveSVGBlock"].flow(["test.svg"], logo, turtle, blk);
+        expect(logo.svgOutput).toMatch(/^<rect x="0" y="0" height="300" width="400" /);
+    });
+
     test("real RecordNotationBlock flow() turns on notation recording for its mouse", () => {
         const tur = { singer: { recordingNotation: false } };
         activity.turtles.ithTurtle.mockReturnValueOnce(tur);
@@ -747,6 +760,42 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         activity.textMsg.mockClear();
         expect(() => instances["PrintBlock"].flow([undefined], logo, 0, "blk2")).not.toThrow();
         expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    describe("real PrintBlock flow() while output is suppressed", () => {
+        const printInNote = inNoteBlock => {
+            const tur = { singer: { suppressOutput: true, inNoteBlock } };
+            activity.turtles.ithTurtle.mockReturnValueOnce(tur);
+            activity.textMsg.mockClear();
+            logo.notation.notationMarkup.mockClear();
+            instances["PrintBlock"].flow(["do"], logo, turtle, "blk2");
+        };
+
+        test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+            "adds the text to the note while %s",
+            flag => {
+                logo[flag] = true;
+                printInNote(["noteBlk"]);
+                expect(logo.notation.notationMarkup).toHaveBeenCalledTimes(1);
+                expect(logo.notation.notationMarkup).toHaveBeenCalledWith(turtle, "do");
+                expect(activity.textMsg).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+            "adds nothing outside a note while %s",
+            flag => {
+                logo[flag] = true;
+                printInNote([]);
+                expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
+            }
+        );
+
+        test("adds nothing while saving MIDI, which has no text", () => {
+            logo.runningMIDI = true;
+            printInNote(["noteBlk"]);
+            expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
+        });
     });
 
     test("real CommentBlock flow() calls textMsg", () => {

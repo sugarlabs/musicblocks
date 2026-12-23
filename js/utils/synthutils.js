@@ -858,6 +858,12 @@ function Synth() {
     // this.tone = new Tone();
     this.tone = null;
     this.transport = transport;
+    const ownedInstruments = new Map();
+    const _trackOwnedInstrument = (turtle, instrumentName, synthNode) => {
+        if (synthNode) {
+            ownedInstruments.set(`${turtle}\0${instrumentName}`, synthNode);
+        }
+    };
 
     // Expose the audio-context unlock so the play button can call it while
     // the browser still considers the click a user gesture.
@@ -1216,7 +1222,7 @@ function Synth() {
      * @returns {number|number[]} - The frequency or frequencies.
      */
     this.getCustomFrequency = (notes, customID) => {
-        const _stripCents = n => (typeof n === "string" ? n.replace(/\(.*\)/, "") : n);
+        const _stripCents = n => (typeof n === "string" ? n.replace(/\([^)]*\)/g, "") : n);
         // getNote spells an equally tempered custom temperament with the
         // EDO's own names (generateNoteNames), while each step stores the
         // 12-EDO name nearest to it, so in 7 steps E is the step stored as
@@ -1267,10 +1273,17 @@ function Synth() {
                 entry[0] * startPitchFrequency * Math.pow(ratio, (distance - step) / steps)
             );
         };
+        const _normalizeCustomName = n => {
+            if (typeof n !== "string") {
+                return n;
+            }
+            const stripped = _stripCents(n);
+            return getCustomNote(stripped) || stripped;
+        };
         const __getCustomFrequency = (oneNote, startingPitch) => {
             const parsed = parseNoteString(oneNote);
             const octave = parsed[1];
-            oneNote = getCustomNote(parsed[0]);
+            const parsedName = getCustomNote(parsed[0]);
             const pitch = startingPitch;
             const pitchParsed = parseNoteString(pitch);
             const startPitchFrequency = pitchToFrequency(
@@ -1279,10 +1292,10 @@ function Synth() {
                 0,
                 "C Major"
             );
-            if (typeof oneNote !== "number") {
+            if (typeof parsedName !== "number") {
                 const equalFrequency = __getEqualStepFrequency(
                     getTemperament(customID),
-                    _stripCents(oneNote),
+                    _stripCents(parsedName),
                     octave,
                     pitchParsed,
                     startPitchFrequency
@@ -1291,43 +1304,114 @@ function Synth() {
                     return equalFrequency;
                 }
                 const thisTemperament = getTemperament(customID);
-                const target = _stripCents(oneNote);
-                // The Temperament widget names a 12-step temperament's black
-                // keys as flats, and in 12 steps a sharp is the same step as
-                // the flat above it, so F♯ from a Pitch block, a key or a
-                // transposition plays the G♭ step instead of no note at all.
-                const targets = [target];
-                if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
-                    const enharmonic = EQUIVALENTFLATS[target] || EQUIVALENTSHARPS[target];
-                    if (enharmonic) {
-                        targets.push(enharmonic);
+                const target = _normalizeCustomName(parsedName);
+                // Non-standard custom labels (e.g., "M34", numeric keys) leave parseNoteString
+                // with NaN octave; extract a trailing octave digit only as a fallback match.
+                let fallbackTarget = null;
+                let fallbackRaw = null;
+                let fallbackOctave = NaN;
+                if (Number.isNaN(octave) && typeof oneNote === "string") {
+                    const suffixMatch = _stripCents(oneNote).match(/^(.*?)(-?\d)$/);
+                    if (suffixMatch && suffixMatch[1]) {
+                        fallbackRaw = suffixMatch[1];
+                        fallbackTarget = _normalizeCustomName(suffixMatch[1]);
+                        fallbackOctave = Number(suffixMatch[2]);
                     }
                 }
-                for (const name of targets) {
+                const matchesTarget = (cand, useFallback) => {
+                    if (typeof cand !== "string" && typeof cand !== "number") {
+                        return false;
+                    }
+                    const candStr = String(cand);
+                    const candNormalized = _normalizeCustomName(candStr);
+                    const candRaw = _stripCents(candStr);
+                    const cmpTarget = useFallback ? fallbackTarget : target;
+                    const cmpRaw = useFallback ? fallbackRaw : _stripCents(parsed[0]);
+                    if (
+                        candNormalized === cmpTarget ||
+                        candRaw === cmpTarget ||
+                        candRaw === cmpRaw
+                    ) {
+                        return true;
+                    }
+                    if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
+                        const enharmonic =
+                            EQUIVALENTFLATS[cmpTarget] || EQUIVALENTSHARPS[cmpTarget];
+                        if (
+                            enharmonic &&
+                            (candNormalized === enharmonic || candRaw === enharmonic)
+                        ) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                const resolveEntry = useFallback => {
+                    const effectiveOctave = useFallback ? fallbackOctave : octave;
                     for (const pitchNumber in thisTemperament) {
-                        if (pitchNumber !== "pitchNumber") {
-                            const n3 = thisTemperament[pitchNumber][3];
-                            const n1 = thisTemperament[pitchNumber][1];
+                        if (
+                            !Object.prototype.hasOwnProperty.call(thisTemperament, pitchNumber) ||
+                            pitchNumber === "pitchNumber" ||
+                            pitchNumber === "interval" ||
+                            pitchNumber === "octaveRatio"
+                        ) {
+                            continue;
+                        }
+                        const entry = thisTemperament[pitchNumber];
+                        if (Array.isArray(entry)) {
+                            const n3 = entry[3];
+                            const n1 = entry[1];
                             if (
-                                (isCustomTemperament(customID) && name === _stripCents(n3)) ||
-                                name === _stripCents(n1)
+                                (isCustomTemperament(customID) && matchesTarget(n3, useFallback)) ||
+                                matchesTarget(n1, useFallback)
                             ) {
-                                const octaveDiff = octave - thisTemperament[pitchNumber][2];
+                                const refOctave =
+                                    entry[2] !== null && entry[2] !== undefined && entry[2] !== ""
+                                        ? Number(entry[2])
+                                        : NaN;
+                                const octaveDiff =
+                                    Number.isFinite(effectiveOctave) && Number.isFinite(refOctave)
+                                        ? effectiveOctave - refOctave
+                                        : 0;
                                 const ratio =
                                     typeof getEffectiveOctaveRatio === "function"
                                         ? getEffectiveOctaveRatio(thisTemperament || customID)
                                         : getOctaveRatio();
                                 return Number(
-                                    thisTemperament[pitchNumber][0] *
-                                        startPitchFrequency *
-                                        Math.pow(ratio, octaveDiff)
+                                    entry[0] * startPitchFrequency * Math.pow(ratio, octaveDiff)
                                 );
                             }
+                        } else if (
+                            typeof entry === "number" &&
+                            !isNaN(Number(pitchNumber)) &&
+                            matchesTarget(pitchNumber, useFallback)
+                        ) {
+                            const octaveDiff = Number.isFinite(effectiveOctave)
+                                ? effectiveOctave - 4
+                                : 0;
+                            const ratio =
+                                typeof getEffectiveOctaveRatio === "function"
+                                    ? getEffectiveOctaveRatio(thisTemperament || customID)
+                                    : getOctaveRatio();
+                            return Number(
+                                entry * startPitchFrequency * Math.pow(ratio, octaveDiff)
+                            );
                         }
+                    }
+                    return null;
+                };
+                const directResult = resolveEntry(false);
+                if (directResult !== null) {
+                    return directResult;
+                }
+                if (fallbackTarget !== null) {
+                    const fallbackResult = resolveEntry(true);
+                    if (fallbackResult !== null) {
+                        return fallbackResult;
                     }
                 }
             }
-            return oneNote;
+            return parsedName;
         };
 
         if (typeof notes === "string") {
@@ -1470,15 +1554,7 @@ function Synth() {
                 // Couldn't convert, so save what was recorded, named by its real format.
                 console.debug("Could not convert the recording to WAV:", e);
                 blob = recorded;
-                const mime = type.toLowerCase();
-                if (mime.includes("ogg")) {
-                    ext = ".ogg";
-                } else if (mime.includes("mp4")) {
-                    // Safari records mp4 (aac).
-                    ext = ".m4a";
-                } else {
-                    ext = ".webm";
-                }
+                ext = Synth.recordingExtension(type, "audio");
             }
             const url = URL.createObjectURL(blob);
             const t = text => (typeof window._ === "function" ? window._(text) : text);
@@ -1750,9 +1826,52 @@ function Synth() {
             POLYCOUNT
         ).toDestination();
         instrumentsSource["electronic synth"] = [0, "electronic synth"];
+        _trackOwnedInstrument(turtle, "electronic synth", instruments[turtle]["electronic synth"]);
         instruments[turtle]["custom"] = new Tone.PolySynth(Tone.AMSynth, POLYCOUNT).toDestination();
         instrumentsSource["custom"] = [0, "custom"];
+        _trackOwnedInstrument(turtle, "custom", instruments[turtle]["custom"]);
     };
+
+    // Decoded audio, by sample data. Tone decodes whatever string it is given, so without
+    // this every turtle decodes its own copy of the same instrument.
+    this._sampleBuffers = new Map();
+
+    /**
+     * Starts decoding the audio of a loaded voice or drum sample, once however many turtles
+     * ask. A failed decode is forgotten, and the synth falls back to the raw sample data.
+     * @param {string} sourceName - The name of the sample.
+     * @returns {Promise|null} Resolves when the audio is ready; null if there is nothing to wait for.
+     */
+    this._decodeSample = sourceName => {
+        const source = sourceName in this.samples.voice ? "voice" : "drum";
+        const raw = this.samples[source][sourceName];
+        const pending = [];
+        for (const data of Array.isArray(raw) ? raw : [raw]) {
+            if (typeof data !== "string") continue;
+            const entry = this._sampleBuffers.get(data);
+            if (entry === undefined) {
+                const promise = Tone.ToneAudioBuffer.fromUrl(data).then(
+                    buffer => {
+                        this._sampleBuffers.set(data, { buffer: buffer.get() });
+                    },
+                    () => {
+                        this._sampleBuffers.delete(data);
+                    }
+                );
+                this._sampleBuffers.set(data, { promise });
+                pending.push(promise);
+            } else if (entry.promise) {
+                pending.push(entry.promise);
+            }
+        }
+        return pending.length > 0 ? Promise.all(pending) : null;
+    };
+
+    /**
+     * @param {string} data - Sample data.
+     * @returns {string|AudioBuffer} The decoded audio, or the data itself if it is not decoded.
+     */
+    this._sharedSampleBuffer = data => this._sampleBuffers.get(data)?.buffer || data;
 
     /**
      * Creates a synth using existing samples: drums and voices.
@@ -1769,18 +1888,23 @@ function Synth() {
             instrumentsSource[instrumentName] = [2, sourceName];
             const noteDict = {};
             if (sourceName in SAMPLECENTERNO) {
-                noteDict[SAMPLECENTERNO[sourceName][0]] = this.samples.voice[sourceName];
+                noteDict[SAMPLECENTERNO[sourceName][0]] = this._sharedSampleBuffer(
+                    this.samples.voice[sourceName]
+                );
             } else if (sourceName in MULTIPITCH) {
                 for (let i = 0; i < MULTIPITCH[sourceName].length; i++) {
-                    noteDict[MULTIPITCH[sourceName][i]] = this.samples.voice[sourceName][i];
+                    noteDict[MULTIPITCH[sourceName][i]] = this._sharedSampleBuffer(
+                        this.samples.voice[sourceName][i]
+                    );
                 }
             } else {
-                noteDict["C4"] = this.samples.voice[sourceName];
+                noteDict["C4"] = this._sharedSampleBuffer(this.samples.voice[sourceName]);
             }
             tempSynth = new Tone.Sampler(noteDict);
         } else if (sourceName in this.samples.drum) {
             instrumentsSource[instrumentName] = [1, sourceName];
-            tempSynth = new Tone.Player(this.samples.drum[sourceName]);
+            const drum = this._sharedSampleBuffer(this.samples.drum[sourceName]);
+            tempSynth = new Tone.Player(typeof drum === "string" ? drum : { url: drum });
         } else if (sourceName in CUSTOMSAMPLES) {
             instrumentsSource[instrumentName] = [2, sourceName];
             const noteDict = {};
@@ -1953,27 +2077,41 @@ function Synth() {
         if (sourceName in SAMPLE_INFO.voice) sampleType = "voice";
         else if (sourceName in SAMPLE_INFO.drum) sampleType = "drum";
 
+        // Creates the synth at once, or when the sample's audio is decoded (once, not per turtle).
+        const epoch = this._instrumentEpoch;
+        const createWhenDecoded = () => {
+            const decoding =
+                sourceName in this.samples.voice || sourceName in this.samples.drum
+                    ? this._decodeSample(sourceName)
+                    : null;
+            if (decoding === null) {
+                this.___createSynth(turtle, instrumentName, sourceName, params);
+                return Promise.resolve();
+            }
+            return decoding.then(() => {
+                // Stop ran while decoding: do not recreate what it just disposed.
+                if (this._instrumentEpoch !== epoch) return;
+                this.___createSynth(turtle, instrumentName, sourceName, params);
+            });
+        };
+
         // If it's a sample...
         if (sampleType) {
             // If already loaded, proceed synchronously
             if (this.samples[sampleType][sourceName] !== null) {
-                this.___createSynth(turtle, instrumentName, sourceName, params);
-                return Promise.resolve();
+                return createWhenDecoded();
             }
 
             // If not loaded, load asynchronously (lazy loading)
             return this._loadSample(sourceName)
-                .then(() => {
-                    this.___createSynth(turtle, instrumentName, sourceName, params);
-                })
+                .then(createWhenDecoded)
                 .catch(err => {
                     console.error(`Failed to load ${sourceName}:`, err);
                 });
         }
 
         // Not a sample (built-in, custom synth, etc.) - create synchronously
-        this.___createSynth(turtle, instrumentName, sourceName, params);
-        return Promise.resolve();
+        return createWhenDecoded();
     };
 
     /**
@@ -1989,6 +2127,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else if (sourceName in BUILTIN_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
@@ -2009,6 +2148,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else if (sourceName in CUSTOM_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
@@ -2024,6 +2164,7 @@ function Synth() {
 
             if (!instruments[turtle][instrumentName]) {
                 instruments[turtle][instrumentName] = this._createCustomSynth(sourceName, params);
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
 
             instrumentsSource[instrumentName] = [0, "poly"];
@@ -2046,6 +2187,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else {
             if (sourceName.length >= 4) {
@@ -2064,6 +2206,7 @@ function Synth() {
                     _sampleReady.set(player, ready);
                     instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
+                    _trackOwnedInstrument(turtle, sourceName, player);
                 } else if (sourceName === "drum") {
                     instruments[turtle][sourceName] = this._createSampleSynth(
                         turtle,
@@ -2072,6 +2215,7 @@ function Synth() {
                         null
                     ).toDestination();
                     instrumentsSource[instrumentName] = [1, "drum"];
+                    _trackOwnedInstrument(turtle, sourceName, instruments[turtle][sourceName]);
                 }
             }
         }
@@ -2140,7 +2284,16 @@ function Synth() {
             console.debug("loading " + sourceName);
         }
         await this.createSynth(turtle, sourceName, sourceName, null);
-        this.setVolume(turtle, sourceName, last(Singer.masterVolume));
+        // Use the last volume asked for this instrument in this run, if there is one. It is
+        // kept, not used up, so two loads of the same instrument at once both get it.
+        // The master volume fallback is only applied, not remembered, so a later load still
+        // follows the master volume when nothing was asked for this instrument.
+        const requested = this._requestedVolumes[turtle];
+        if (requested && sourceName in requested) {
+            this._applyVolume(turtle, sourceName, requested[sourceName]);
+        } else {
+            this._applyVolume(turtle, sourceName, last(Singer.masterVolume));
+        }
 
         if (sourceName in instruments[turtle]) {
             const synth = instruments[turtle][sourceName];
@@ -2912,8 +3065,7 @@ function Synth() {
                 instruments[turtle][instrumentName].stop();
                 break;
             default:
-                // eslint-disable-next-line eqeqeq -- loose on purpose, catches null and undefined
-                if (note == undefined) {
+                if (note === null || note === undefined) {
                     instruments[turtle][instrumentName].triggerRelease();
                 } else {
                     instruments[turtle][instrumentName].triggerRelease(note);
@@ -2929,8 +3081,7 @@ function Synth() {
         const flag = instrumentsSource[instrumentName][0];
         const now = Tone.now();
         const loopA = new Tone.Loop(time => {
-            // eslint-disable-next-line eqeqeq -- flag comes from instrumentsSource and may be "1"
-            if (flag == 1) {
+            if (Number(flag) === 1) {
                 this.setVolume(turtle, instrumentName, velocity * 100);
                 instruments[turtle][instrumentName].start();
             } else synthA.triggerAttackRelease(note, duration, now + time, velocity);
@@ -2972,12 +3123,15 @@ function Synth() {
         )
             return;
 
-        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
-
-        let synth = instruments[turtle]["electronic synth"];
-        if (instrumentName in instruments[turtle]) {
-            synth = instruments[turtle][instrumentName];
+        // An instrument that is not loaded yet, such as a drum after Stop, gets the volume when
+        // it loads. Ramping another instrument instead would move the wrong sound.
+        if (!(instrumentName in instruments[turtle])) {
+            this.setVolume(turtle, instrumentName, volume);
+            return;
         }
+
+        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
+        const synth = instruments[turtle][instrumentName];
 
         console.debug(
             "Crescendo(decibels)",
@@ -3021,6 +3175,32 @@ function Synth() {
     this.setVolume = (turtle, instrumentName, volume) => {
         // Resolve instrumentName to internal key
         instrumentName = this.resolveInstrumentName(instrumentName);
+        // Instruments are disposed after every run and loaded again on first use, so
+        // remember the volume for loadSynth() to apply if this one is not loaded yet.
+        if (!this._requestedVolumes[turtle]) this._requestedVolumes[turtle] = {};
+        this._requestedVolumes[turtle][instrumentName] = volume;
+        this._applyVolume(turtle, instrumentName, volume);
+    };
+
+    /**
+     * Forgets every volume asked for an instrument. The master volume sets all instruments to
+     * one level, so a later load should take that level, not a volume asked for before it.
+     * @function
+     * @memberof Synth
+     */
+    this.clearRequestedVolumes = () => {
+        this._requestedVolumes = {};
+    };
+
+    /**
+     * Ramps a loaded instrument to a volume without remembering it as a requested volume.
+     * @function
+     * @memberof Synth
+     * @param {string} turtle - The name of the turtle.
+     * @param {string} instrumentName - The resolved name of the instrument.
+     * @param {number} volume - The volume level (0 to 100).
+     */
+    this._applyVolume = (turtle, instrumentName, volume) => {
         const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
@@ -3483,6 +3663,17 @@ function Synth() {
     };
 
     /**
+     * Cancels starts that are waiting for a sample to load, such as the keyboard metronome.
+     * Project Stop calls this even when its cleanup has already run and has nothing to dispose.
+     * @function
+     * @memberof Synth
+     * @returns {void}
+     */
+    this.cancelPendingStarts = () => {
+        this._stopEpoch++;
+    };
+
+    /**
      * Disposes all Tone.js instruments, filters, and effects for every turtle
      * to free audio memory (decoded AudioBuffers, Web Audio nodes, etc.).
      * Instruments will be re-created by prepSynths() on the next run.
@@ -3492,6 +3683,8 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        this.cancelPendingStarts();
+        this._requestedVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
                 this._pendingEffectNodes.delete(node);
@@ -3561,10 +3754,53 @@ function Synth() {
                 delete instrumentsEffects[turtle][instrumentName];
             }
         }
+        ownedInstruments.clear();
+    };
+
+    /**
+     * Disposes only the instruments created by this Synth instance, leaving entries
+     * owned by other turtles or Synth instances intact in the shared registry.
+     *
+     * @returns {void}
+     */
+    this.disposeOwnedInstruments = () => {
+        this._instrumentEpoch++;
+        for (const [key, ownedNode] of ownedInstruments.entries()) {
+            const sep = key.indexOf("\0");
+            const turtle = key.slice(0, sep);
+            const instrumentName = key.slice(sep + 1);
+            const current = instruments[turtle] && instruments[turtle][instrumentName];
+
+            if (current === ownedNode) {
+                if (ownedNode && typeof ownedNode.dispose === "function") {
+                    try {
+                        ownedNode.dispose();
+                    } catch (e) {
+                        logRecordingDebug("Error disposing owned instrument:", e);
+                    }
+                }
+                delete instruments[turtle][instrumentName];
+            } else if (
+                ownedNode &&
+                !ownedNode.disposed &&
+                typeof ownedNode.dispose === "function"
+            ) {
+                try {
+                    ownedNode.dispose();
+                } catch (e) {
+                    logRecordingDebug("Error disposing stale owned instrument:", e);
+                }
+            }
+        }
+        ownedInstruments.clear();
     };
 
     this._instrumentEpoch = 0;
+    // Counts project Stops only, unlike _instrumentEpoch, which a widget closing also advances.
+    this._stopEpoch = 0;
     this._pendingEffectNodes = new Set();
+    // The last volume asked for each instrument in this run, by turtle and instrument name
+    this._requestedVolumes = {};
     this.tone = null;
     this.noteFrequencies = {};
     this.startingPitch = "C4";
@@ -3591,6 +3827,28 @@ function Synth() {
 
     return this;
 }
+
+// Audio-only MP4 and Ogg downloads use different suffixes from video recordings.
+Synth.recordingExtension = (type, kind) => {
+    const container = type.split(";")[0].trim().toLowerCase();
+    if (kind === "audio") {
+        if (container.endsWith("/mp4")) return ".m4a";
+        if (container.endsWith("/ogg")) return ".ogg";
+        return ".webm";
+    }
+    switch (container) {
+        case "video/mp4":
+            return ".mp4";
+        case "video/ogg":
+            return ".ogv";
+        case "video/webm":
+            return ".webm";
+        case "video/x-matroska":
+            return ".mkv";
+        default:
+            return "";
+    }
+};
 
 Synth.calculateInstrumentVolumeDb = calculateInstrumentVolumeDb;
 Synth.getCalibratedVolumeDb = calculateInstrumentVolumeDb;

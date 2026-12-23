@@ -22,11 +22,12 @@
     pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp,
     getStepSizeDown, numberToPitch, pitchToNumber, rationalSum,
     temperamentHasRatios, isEquallyTempered, isNonEDO,
-   noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1, SOLFEGECONVERSIONTABLE,
-   getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
-   noteToFrequency, getTemperament,
+   noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
+   FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
+   EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
+   noteToFrequency, getTemperament, generateNoteNames, getEdoNoteNamePosition,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
-   edoTranspositionCents,
+   edoTranspositionCents, transposeInRatioTable,
    keySignatureToMode, getSavedCustomModes,
    clampNumber, saveMeterState, restoreMeterState
  */
@@ -37,9 +38,13 @@
         DEFAULTVOLUME, TARGETBPM, TONEBPM
     js/utils/musicutils.js
         frequencyToPitch, pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp, getStepSizeDown,
-        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1,
+        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
-        getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents
+        getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents,
+        transposeInRatioTable, generateNoteNames, getEdoNoteNamePosition
+    js/utils/musicutils-constants.js
+        FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
+        EQUIVALENTNATURALS
     js/utils/musicutils-rhythm.js
         saveMeterState, restoreMeterState
     js/utils/utils.js
@@ -65,11 +70,47 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
     return pitchToFrequencyCache.get(cacheKey);
 };
 
-const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed) => {
+// Save as Lilypond, ABC and MusicXML write a pitch as the project spells it,
+// E♯ rather than the F it plays.
+const writingNotation = logo => logo.runningLilypond || logo.runningAbc || logo.runningMxml;
+
+// A note name as a letter with ♯, ♭, 𝄪 or 𝄫, and the semitone it sounds at;
+// null for anything else, such as a rest.
+const spellNote = note => {
+    const match = /^(do|re|mi|fa|sol|la|ti|[A-G])([#♯b♭x𝄪𝄫]*)$/u.exec(String(note));
+    if (match === null) return null;
+
+    const letter = FIXEDSOLFEGE[match[1]] ?? match[1];
+    const alteration = Array.from(match[2]).reduce(
+        (sum, symbol) => sum + ACCIDENTAL_SEMITONE_MAP[symbol],
+        0
+    );
+    if (Math.abs(alteration) > 2) return null;
+
+    const accidental = alteration === 0 ? "" : SOLFATTRS[ACCIDENTALVALUES.indexOf(alteration)];
+    return [letter + accidental, NOTESTEP[letter] + alteration];
+};
+
+// Whether two spelled notes sound the same. With twelve notes to the octave E♯ plays as F;
+// in an EDO such as 19, or a custom temperament, they can be different pitches, so only the
+// same spelling matches.
+const soundTheSame = (a, octaveA, b, octaveB, twelveTone) =>
+    twelveTone
+        ? a[1] + SEMITONES * octaveA === b[1] + SEMITONES * octaveB
+        : a[0] === b[0] && octaveA === octaveB;
+
+const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed, twelveTone) => {
     if (transformed) return [resolvedNote, resolvedOctave];
 
-    const solfegeIndex = SOLFEGENAMES1.indexOf(note);
-    return [solfegeIndex === -1 ? note : NOTENAMES1[solfegeIndex], octave];
+    // The spelling is kept only where it sounds as the pitch that plays, so a name
+    // the key or Movable Do moves, such as sol in D major, is written as it plays.
+    const written = spellNote(note);
+    const played = spellNote(resolvedNote);
+    if (played === null) return [note, octave];
+    if (written !== null && soundTheSame(written, octave, played, resolvedOctave, twelveTone)) {
+        return [written[0], octave];
+    }
+    return [resolvedNote, resolvedOctave];
 };
 
 /**
@@ -88,6 +129,16 @@ const getOctaveInterval = activity => {
         ? temperament.pitchNumber
         : 12;
 };
+
+/**
+ * Whether the temperament has twelve notes to the octave with the usual names. A custom one
+ * can have twelve too, but it names and tunes each of them itself.
+ * @param {Object} activity - The activity object containing synth information.
+ * @returns {boolean}
+ */
+const isTwelveTone = activity =>
+    getOctaveInterval(activity) === SEMITONES &&
+    !isCustomTemperament(activity.logo?.synth?.inTemperament || "equal");
 
 /**
  * Resolves active audio effects (vibrato, distortion, tremolo, phaser, chorus)
@@ -356,6 +407,8 @@ class Singer {
         this.instrumentNames = [];
         this.inCrescendo = [];
         this.crescendoDelta = [];
+        // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
+        this.volumeClamps = [];
         this.crescendoInitialVolume = {
             DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
@@ -670,19 +723,21 @@ class Singer {
                               temperament,
                               modeEdo
                           );
-                // getStepSizeUp returns EDO-step counts off 12-EDO; normalize to
-                // a semitone offset (isAlreadyEdoSteps=false) so getNote remaps it.
-                const stepSemis = (stepCount * 12) / modeEdo;
+                // getStepSizeUp counts steps of modeEdo. When that is the temperament's own
+                // pitch count, move by those steps of its table directly. Going through
+                // semitones (stepCount * 12 / modeEdo) only came back to the same steps
+                // because getNote rounded the fraction into a step.
+                const inTableSteps = modeEdo === edo;
                 noteObj = getNote(
                     noteObj[0],
                     noteObj[1],
-                    stepSemis,
+                    inTableSteps ? stepCount : (stepCount * 12) / modeEdo,
                     tur.singer.keySignature,
                     tur.singer.movable,
                     null,
                     activity.errorMsg,
                     temperament,
-                    false, // isAlreadyEdoSteps — stepSemis is a raw semitone offset
+                    inTableSteps, // isAlreadyEdoSteps
                     false // allow octave wrap
                 );
             }
@@ -726,6 +781,25 @@ class Singer {
         const maxSteps = Math.max(1000, 10 * edo);
 
         let i = 0;
+        if (isNonEDO(temp)) {
+            // A ratio temperament's step sizes are not in steps of its own table, so walk the
+            // scale with the move Scalar Step makes and count it: 1/4-comma C4 to G4 read 6.
+            // Name the first note from the table pitchToNumber numbered it in: the temperament's
+            // own table can start on another pitch or list other names.
+            const names = generateNoteNames(edo);
+            const position = Math.floor(n2) + getEdoNoteNamePosition("A", edo);
+            const octave = Math.floor(position / edo);
+            let noteObj = [names[position - octave * edo], octave];
+            while (n2 < n1 && i < maxSteps) {
+                noteObj = Singer.addScalarTransposition(logo, turtle, noteObj[0], noteObj[1], 1);
+                const next = pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temp);
+                // A step that doesn't move would otherwise count up to maxSteps.
+                if (!(next > n2)) break;
+                n2 = next;
+                i++;
+            }
+            return positive ? i : -i;
+        }
         let noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
         while (n2 < n1 && i < maxSteps) {
             const stepSize = getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
@@ -822,6 +896,31 @@ class Singer {
         }
 
         return delta;
+    }
+
+    /**
+     * Returns how many semi-tones above A4 = 440 Hz a note sounds, in any temperament.
+     *
+     * @static
+     * @param {Object} synth - logo.synth
+     * @param {String} note - note name
+     * @param {Number} octave
+     * @param {Number} cents
+     * @param {String} keySignature
+     * @returns {Number} semi-tones, with a fraction where the temperament has one
+     */
+    static semitonesFromA4(synth, note, octave, cents, keySignature) {
+        const temperament = synth.inTemperament;
+        let hertz;
+        if (isCustomTemperament(temperament)) {
+            // pitchToFrequency spaces a custom temperament's steps evenly; the synth plays
+            // them from their own ratios. It returns a name it can't find unchanged.
+            hertz = synth.getCustomFrequency(note + octave, temperament) * 2 ** (cents / 1200);
+        }
+        if (!Number.isFinite(hertz) || hertz <= 0) {
+            hertz = pitchToFrequency(note, octave, cents, keySignature, temperament);
+        }
+        return 12 * Math.log2(hertz / 440);
     }
 
     /**
@@ -928,13 +1027,15 @@ class Singer {
 
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        activity.logo.runFromBlockNow(
-            logo,
-            turtle,
-            cblk,
-            true,
-            actionArgs,
-            activity.turtles.getTurtle(turtle).queue.length
+        logo.runWithoutNotation(turtle, () =>
+            activity.logo.runFromBlockNow(
+                logo,
+                turtle,
+                cblk,
+                true,
+                actionArgs,
+                activity.turtles.getTurtle(turtle).queue.length
+            )
         );
 
         const [returnValue, noteCountErr] = rationalSum(tur.singer.notesPlayed, [
@@ -1039,13 +1140,15 @@ class Singer {
         tur.running = true;
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        activity.logo.runFromBlockNow(
-            logo,
-            turtle,
-            cblk,
-            true,
-            actionArgs,
-            activity.turtles.getTurtle(turtle).queue.length
+        logo.runWithoutNotation(turtle, () =>
+            activity.logo.runFromBlockNow(
+                logo,
+                turtle,
+                cblk,
+                true,
+                actionArgs,
+                activity.turtles.getTurtle(turtle).queue.length
+            )
         );
         const returnValue = tur.singer.tallyNotes - saveState.tallyNotes;
 
@@ -1122,6 +1225,11 @@ class Singer {
                 }
             }
         }
+
+        // Every instrument is at the master level now, including ones not loaded yet.
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
     }
 
     /**
@@ -1162,6 +1270,9 @@ class Singer {
             }
         }
 
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
         logo.synth.resetMasterVolume();
     }
 
@@ -1266,15 +1377,75 @@ class Singer {
     }
 
     /**
+     * A note moved by steps of the temperament and then by semitones.
+     *
+     * Semitones are steps too in an EDO, so getNote can take both at once. Where the
+     * steps have different sizes (the meantones), the semitones go to the nearest pitch
+     * above or below the note the steps reached.
+     *
+     * @static
+     * @param {Object} activity
+     * @param {Object} tur - the turtle
+     * @param {String} note - the note before any shift
+     * @param {Number} octave - its octave
+     * @param {Number} semitones - the transposition in semitones
+     * @param {Number} steps - the other shifts, in steps of the temperament
+     * @param {String|Array} keySignature
+     * @param {String|null} direction - passed on to getNote
+     * @returns {Array} what getNote returns
+     */
+    static shiftedNote(
+        activity,
+        tur,
+        note,
+        octave,
+        semitones,
+        steps,
+        keySignature,
+        direction = null
+    ) {
+        const temperament = activity.logo.synth.inTemperament;
+        const shift = (transposition, inSteps) =>
+            getNote(
+                note,
+                octave,
+                transposition,
+                keySignature,
+                tur.singer.movable,
+                direction,
+                activity.errorMsg,
+                temperament,
+                inSteps
+            );
+
+        if (semitones !== 0 && getTemperament(temperament)?.isEDO === false) {
+            // Whole octaves go with the semitones, so that an octave up and twelve
+            // semitones down cancel before the octave is limited to 1 to 10.
+            const edo = getCurrentEDO(temperament);
+            const octaves = Math.trunc(steps / edo);
+            const from = shift(steps - octaves * edo, true);
+            const moved = transposeInRatioTable(
+                temperament,
+                from[0],
+                from[1],
+                semitones + 12 * octaves
+            );
+            if (moved !== null) {
+                return [moved[0], moved[1], 0];
+            }
+        }
+        return shift(...edoTransposition(semitones, steps, getCurrentEDO(temperament)));
+    }
+
+    /**
      * The cents to add to a note when a fractional transposition was rounded to
      * a whole number of steps outside 12 EDO, so the note sounds exactly
      * `semitones` above where the step-based shifts put it.
      *
-     * In an EDO every step has the same size and pitchToFrequency reads cents
-     * as hundredths of a step, so this is edoTranspositionCents. A temperament
-     * with its own table of ratios (the meantones) has steps of different
-     * sizes, and pitchToFrequency reads its cents as hundredths of a semitone,
-     * so the cents come from where the rounded step actually landed.
+     * In an EDO every step has the same size, so this is edoTranspositionCents.
+     * A temperament with its own table of ratios (the meantones) has steps of
+     * different sizes, so the cents come from where the rounded step actually
+     * landed.
      *
      * @static
      * @param {Object} activity
@@ -1450,13 +1621,27 @@ class Singer {
             );
 
             const n = tur.singer.justMeasuring.length;
-            const pitchNumber =
-                pitchToNumber(
+            const temperament = activity.logo.synth.inTemperament;
+            const key = tur.singer.keySignature;
+            const numberOf = (name, oct) => pitchToNumber(name, oct, key, temperament);
+            let pitchNumber;
+            if (last(tur.singer.justMeasuring) !== "semitones") {
+                pitchNumber = numberOf(noteObj[0], noteObj[1]) - tur.singer.pitchNumberOffset;
+            } else if (getCurrentEDO(temperament) === 12) {
+                // From A4, as below, in case the temperament changes between the two pitches.
+                pitchNumber = numberOf(noteObj[0], noteObj[1]) - numberOf("A", 4);
+            } else {
+                // Outside twelve steps a pitch number counts steps of the temperament, so the
+                // semi-tone measure takes the semi-tones the note sounds at, as Semi-tone
+                // interval and Transpose count them.
+                pitchNumber = Singer.semitonesFromA4(
+                    activity.logo.synth,
                     noteObj[0],
                     noteObj[1],
-                    tur.singer.keySignature,
-                    activity.logo.synth.inTemperament
-                ) - tur.singer.pitchNumberOffset;
+                    noteObj[2] || 0,
+                    key
+                );
+            }
             if (tur.singer.firstPitch.length < n) {
                 tur.singer.firstPitch.push(pitchNumber);
             } else if (tur.singer.lastPitch.length < n) {
@@ -1483,25 +1668,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const nnote = getNote(
+            const nnote = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             // Step Pitch steps from the row before, as in the Phrase Maker. Only a pitch row
             // counts, not a rest or a drum column.
@@ -1552,25 +1729,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const noteObj = getNote(
+            const noteObj = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
@@ -1635,25 +1804,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const noteObj = getNote(
+            const noteObj = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
@@ -1732,21 +1893,17 @@ class Singer {
 
                 const register = isInterval ? 0 : tur.singer.register;
                 // getOctaveInterval is the number of steps in an octave.
-                const [pitchTransform, pitchTransformInSteps] = edoTransposition(
-                    atrans,
-                    arpeggioSteps + register * getOctaveInterval(activity),
-                    edo
-                );
-                noteObj = getNote(
+                const steps = arpeggioSteps + register * getOctaveInterval(activity);
+                const [pitchTransform] = edoTransposition(atrans, steps, edo);
+                noteObj = Singer.shiftedNote(
+                    activity,
+                    tur,
                     anote,
                     octave,
-                    pitchTransform,
+                    atrans,
+                    steps,
                     tur.singer.keySignature,
-                    tur.singer.movable,
-                    direction,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    pitchTransformInSteps
+                    direction
                 );
 
                 // Keep the part of a fractional transposition lost to rounding.
@@ -1756,7 +1913,7 @@ class Singer {
                     anote,
                     octave,
                     atrans,
-                    arpeggioSteps + register * getOctaveInterval(activity),
+                    steps,
                     noteObj,
                     direction
                 );
@@ -1795,7 +1952,8 @@ class Singer {
 
                 if (tur.singer.drumStyle.length > 0) {
                     const drumname = last(tur.singer.drumStyle);
-                    tur.singer.pitchDrumTable[noteObj[0] + noteObj[1]] = drumname;
+                    tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj[0] + noteObj[1])] =
+                        drumname;
                 }
 
                 const notationPitch = getNotationPitch(
@@ -1803,7 +1961,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0 || ratio !== 1
+                    !writingNotation(activity.logo) || pitchTransform !== 0 || ratio !== 1,
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -1867,21 +2026,14 @@ class Singer {
             const chordIntervals = tur.singer.chordIntervals;
             for (let i = 0, len = chordIntervals.length; i < len; i++) {
                 const chordInterval = chordIntervals[i];
-                const [chordTrans, chordInSteps] = edoTransposition(
-                    chordInterval[1],
-                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo),
-                    edo
-                );
-                const noteObj2 = getNote(
+                const noteObj2 = Singer.shiftedNote(
+                    activity,
+                    tur,
                     noteObj1[0],
                     noteObj1[1],
-                    chordTrans,
-                    tur.singer.keySignature,
-                    tur.singer.movable,
-                    null,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    chordInSteps
+                    chordInterval[1],
+                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo),
+                    tur.singer.keySignature
                 );
                 addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true);
             }
@@ -1923,7 +2075,8 @@ class Singer {
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
             );
-            tur.singer.pitchDrumTable[noteObj1[0] + noteObj1[1]] = drumname;
+            tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj1[0] + noteObj1[1])] =
+                drumname;
         } else if (activity.logo.inPitchStaircase) {
             const frequency = getCachedPitchToFrequency(
                 note,
@@ -2004,21 +2157,17 @@ class Singer {
                 const register = isInterval ? 0 : tur.singer.register;
 
                 // getOctaveInterval is the number of steps in an octave.
-                const [pitchTransform, pitchTransformInSteps] = edoTransposition(
-                    transposition,
-                    register * getOctaveInterval(activity),
-                    edo
-                );
-                const noteObj = getNote(
+                const steps = register * getOctaveInterval(activity);
+                const [pitchTransform] = edoTransposition(transposition, steps, edo);
+                const noteObj = Singer.shiftedNote(
+                    activity,
+                    tur,
                     note,
                     octave,
-                    pitchTransform,
+                    transposition,
+                    steps,
                     tur.singer.keySignature,
-                    tur.singer.movable,
-                    direction,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    pitchTransformInSteps
+                    direction
                 );
 
                 if (tur.singer.drumStyle.length > 0) {
@@ -2031,7 +2180,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0
+                    !writingNotation(activity.logo) || pitchTransform !== 0,
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2129,6 +2279,17 @@ class Singer {
                 ? 0
                 : (bpmFactor * 1000) / noteValue
             : noteValue;
+
+        // A finite reciprocal can still overflow when scaled by the tempo.
+        if (isOsc && noteValue !== 0 && (!Number.isFinite(noteBeatValue) || noteBeatValue <= 0)) {
+            activity.errorMsg(_("Invalid duration in Milliseconds block."), blk);
+            if (typeof callback === "function") callback();
+            return;
+        }
+
+        // A Milliseconds block's noteValue is a time, so it counts as the note value it
+        // lasts at this tempo. Ties and swing change noteBeatValue below; the count doesn't.
+        const countedNoteValue = noteBeatValue;
 
         let vibratoValue = 0;
         let partials = [];
@@ -2433,9 +2594,20 @@ class Singer {
                     ) {
                         match = false;
                     } else {
-                        // Compare tied chords in an order-independent way (pitch, octave, cents)
+                        // Compare tied chords in an order-independent way. With twelve notes to
+                        // the octave getNote plays E♯ as F, so E♯4 still ties to F4 when an
+                        // export keeps the spelling. F♯ and G♭ stay apart, as it keeps both.
+                        const twelveTone = isTwelveTone(activity);
                         const normalizeChord = chord =>
-                            chord.map(p => `${p[0]}:${p[1]}:${p[2]}`).sort();
+                            chord
+                                .map(p => {
+                                    const spelled = spellNote(p[0]);
+                                    if (spelled === null) return `${p[0]}:${p[1]}:${p[2]}`;
+                                    const [name, semitone] = spelled;
+                                    const played = (twelveTone && EQUIVALENTNATURALS[name]) || name;
+                                    return `${played}:${semitone + SEMITONES * p[1]}:${p[2]}`;
+                                })
+                                .sort();
 
                         const tiedChord = normalizeChord(tur.singer.tieNotePitches);
 
@@ -2534,7 +2706,8 @@ class Singer {
 
                         tur.singer.inNoteBlock.pop();
 
-                        if (!tur.singer.suppressOutput) {
+                        // Inside another note, that note moves the clock on for both.
+                        if (!tur.singer.suppressOutput && tur.singer.inNoteBlock.length === 1) {
                             const rawDuration = tur.singer.tieNoteExtras[7];
                             const wasOsc = tur.singer.tieNoteExtras[6];
 
@@ -2621,12 +2794,36 @@ class Singer {
                     const previousTempo = blocks[blocks[previous]?.connections?.[0]];
                     const nextTempo = blocks[blocks[next]?.connections?.[1]];
                     const nextNote = blocks[blocks[nextTempo?.connections?.[3]]?.connections?.[1]];
+                    let following = blocks[next];
+                    let crossesMeter = false;
+                    const visited = new Set();
+                    while (
+                        following &&
+                        !visited.has(following) &&
+                        [
+                            "hidden",
+                            "vspace",
+                            "meter",
+                            "setbpm3",
+                            "setkey2",
+                            "setsynthvolume"
+                        ].includes(following.name)
+                    ) {
+                        visited.add(following);
+                        crossesMeter ||= following.name === "meter" || following.name === "setbpm3";
+                        following = blocks[following.connections[following.connections.length - 1]];
+                    }
+                    const meterContinuation =
+                        blocks[blk]?.midiMeterContinuation === true &&
+                        crossesMeter &&
+                        following?.name === "newnote";
                     if (
                         !isOsc &&
-                        blocks[blk]?.abcTempoContinuation === true &&
-                        previousTempo?.name === "setbpm3" &&
-                        nextTempo?.name === "setbpm3" &&
-                        nextNote?.name === "newnote"
+                        (meterContinuation ||
+                            (blocks[blk]?.abcTempoContinuation === true &&
+                                previousTempo?.name === "setbpm3" &&
+                                nextTempo?.name === "setbpm3" &&
+                                nextNote?.name === "newnote"))
                     ) {
                         continuedTieDuration = 1 / secondDuration;
                         tur.singer.tieCarryOver = noteBeatValue;
@@ -2651,13 +2848,13 @@ class Singer {
             if (tur.singer.swing.length > 0) {
                 // Deprecated swing path; newswing2 takes the target as an argument.
                 const swingTargetLast = last(tur.singer.swingTarget);
-                // eslint-disable-next-line eqeqeq
-                if (swingTargetLast == null) {
+                if (swingTargetLast === null || swingTargetLast === undefined) {
                     // When we start a swing we need to keep track of the initial beat value
                     tur.singer.swingTarget[tur.singer.swingTarget.length - 1] = noteBeatValue;
                 }
 
-                const swingValue = last(tur.singer.swing);
+                // The second note can only give back what it has (these are reciprocals).
+                const swingValue = Math.max(last(tur.singer.swing), last(tur.singer.swingTarget));
                 // If this notevalue matches the target, either we are starting a swing or ending a swing
                 if (noteBeatValue === last(tur.singer.swingTarget)) {
                     if (tur.singer.swingCarryOver === 0) {
@@ -2670,10 +2867,6 @@ class Singer {
                             noteBeatValue = 1 / (1 / noteBeatValue - 1 / swingValue);
                         }
                         tur.singer.swingCarryOver = 0;
-                    }
-
-                    if (noteBeatValue < 0) {
-                        noteBeatValue = 0;
                     }
                 }
             }
@@ -2749,17 +2942,21 @@ class Singer {
 
                 // If there are multiple notes, remove the rests.
                 if (tur.singer.notePitches[thisBlk].length > 1) {
-                    while (tur.singer.notePitches[thisBlk].includes("rest")) {
-                        tur.singer.notePitches[thisBlk].splice(
-                            tur.singer.notePitches[thisBlk].indexOf("rest"),
-                            1
-                        );
+                    let restIdx;
+                    while ((restIdx = tur.singer.notePitches[thisBlk].indexOf("rest")) !== -1) {
+                        tur.singer.notePitches[thisBlk].splice(restIdx, 1);
+                        tur.singer.noteOctaves[thisBlk]?.splice(restIdx, 1);
+                        tur.singer.noteCents[thisBlk]?.splice(restIdx, 1);
+                        tur.singer.noteHertz[thisBlk]?.splice(restIdx, 1);
                     }
                 }
 
                 // If there is no note, add a rest.
                 if (tur.singer.notePitches[thisBlk].length === 0) {
-                    tur.singer.notePitches[last(tur.singer.inNoteBlock)].push("rest");
+                    tur.singer.notePitches[thisBlk].push("rest");
+                    tur.singer.noteOctaves[thisBlk]?.push(4);
+                    tur.singer.noteCents[thisBlk]?.push(0);
+                    tur.singer.noteHertz[thisBlk]?.push(0);
                 }
 
                 // Stop playing notes if the stop button is pressed.
@@ -2768,7 +2965,7 @@ class Singer {
                 if (tur.singer.inNoteBlock.length === tur.singer.whichNoteToCount) {
                     const [notesPlayed, notesPlayedErr] = rationalSum(tur.singer.notesPlayed, [
                         1,
-                        noteValue
+                        countedNoteValue
                     ]);
                     if (notesPlayedErr) {
                         activity.errorMsg(notesPlayedErr);
@@ -2917,7 +3114,7 @@ class Singer {
                         }
 
                         const notationNote =
-                            activity.logo.runningMxml &&
+                            writingNotation(activity.logo) &&
                             note !== "R" &&
                             tur.singer.noteCents[thisBlk][i] === 0
                                 ? tur.singer.notePitches[thisBlk][i] +
@@ -3581,8 +3778,7 @@ class Singer {
 
         tur.singer.pushedNote = false;
 
-        // eslint-disable-next-line eqeqeq
-        if (callback != null) {
+        if (callback !== null && callback !== undefined) {
             callback();
         }
 

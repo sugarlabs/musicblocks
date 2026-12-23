@@ -41,6 +41,124 @@
  * @param {object} tune - A tune from ABCJS.parseOnly().
  * @returns {boolean}
  */
+// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration and across lines.
+const _applyAbcPlus16Clefs = (tunebook, rawAbcData) => {
+    if (!Array.isArray(tunebook) || typeof rawAbcData !== "string" || !rawAbcData.includes("+16")) {
+        return;
+    }
+    const abcData = rawAbcData.replace(/\r\n?/g, "\n");
+    const stripped = abcData
+        .replace(/%[^\n]*/g, m => " ".repeat(m.length))
+        .replace(/"[^"\n]*"/g, m => " ".repeat(m.length));
+    const decls = [];
+    const fieldRe = /(?:^|\n)[^\S\n]*([KV]:[^\n]*)|(\[[KV]:[^\n\]]*\])/g;
+    let fieldMatch;
+    while ((fieldMatch = fieldRe.exec(stripped)) !== null) {
+        const rawField = fieldMatch[1] ?? fieldMatch[2];
+        const fieldPos = fieldMatch.index + (fieldMatch[0].length - rawField.length);
+        let searchText = rawField;
+        let voiceId = null;
+        const vMatch = rawField.match(/^\[?V:[^\S\n]*([^\s\]]+)/);
+        if (vMatch) {
+            voiceId = vMatch[1];
+            searchText = rawField.slice(vMatch[0].length);
+        }
+        const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
+        let clefMatch;
+        let matchedClef = false;
+        while ((clefMatch = clefRe.exec(searchText)) !== null) {
+            matchedClef = true;
+            decls.push({
+                pos: fieldPos,
+                voiceId,
+                baseType: clefMatch[1].toLowerCase(),
+                plus16: clefMatch[2] === "+16"
+            });
+        }
+        if (voiceId !== null && !matchedClef) {
+            decls.push({
+                pos: fieldPos,
+                voiceId,
+                baseType: null,
+                plus16: false
+            });
+        }
+    }
+    if (!decls.some(d => d.plus16)) {
+        return;
+    }
+    const tuneStarts = [];
+    const xRe = /(?:^|\n)[^\S\n]*X:/g;
+    let xMatch;
+    while ((xMatch = xRe.exec(stripped)) !== null) {
+        tuneStarts.push(xMatch.index);
+    }
+    if (tuneStarts.length === 0) {
+        tuneStarts.push(0);
+    }
+    let declIdx = 0;
+    for (let t = 0; t < tunebook.length; t++) {
+        const tune = tunebook[t];
+        const tuneStart = tuneStarts[t] ?? 0;
+        const tuneEnd = t + 1 < tuneStarts.length ? tuneStarts[t + 1] : Infinity;
+        while (declIdx < decls.length && decls[declIdx].pos < tuneStart) {
+            declIdx += 1;
+        }
+        const activeByStaff = new Map();
+        const activeByVoice = new Map();
+        const seenVoices = [];
+        const applyDecl = (decl, fallbackStaff) => {
+            if (decl.voiceId !== null) {
+                if (!seenVoices.includes(decl.voiceId)) {
+                    seenVoices.push(decl.voiceId);
+                }
+                const mappedStaff = seenVoices.indexOf(decl.voiceId);
+                if (decl.baseType !== null) {
+                    activeByVoice.set(decl.voiceId, decl);
+                    activeByStaff.set(mappedStaff, decl);
+                }
+            } else {
+                activeByStaff.set(fallbackStaff, decl);
+            }
+        };
+        for (const line of tune?.lines ?? []) {
+            for (let s = 0; s < (line?.staff?.length ?? 0); s++) {
+                const staff = line.staff[s];
+                const firstNote = staff?.voices
+                    ?.flat()
+                    .find(el => typeof el?.startChar === "number");
+                const lineLimit = firstNote ? Math.min(firstNote.startChar, tuneEnd) : -Infinity;
+                while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
+                    applyDecl(decls[declIdx], s);
+                    declIdx += 1;
+                }
+                const active = activeByStaff.get(s);
+                if (active?.plus16 && staff?.clef?.type === active.baseType) {
+                    staff.clef.type = `${active.baseType}+16`;
+                }
+                for (const voice of staff?.voices ?? []) {
+                    for (const el of voice ?? []) {
+                        if (el?.el_type === "clef" && typeof el.type === "string") {
+                            const elPos =
+                                typeof el.startChar === "number"
+                                    ? Math.min(el.startChar, tuneEnd)
+                                    : -Infinity;
+                            while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
+                                applyDecl(decls[declIdx], s);
+                                declIdx += 1;
+                            }
+                            const inlineActive = activeByStaff.get(s);
+                            if (inlineActive?.plus16 && el.type === inlineActive.baseType) {
+                                el.type = `${inlineActive.baseType}+16`;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+};
+
 const _hasPlayableAbcNotes = tune =>
     Boolean(
         tune?.lines?.some(line =>
@@ -92,6 +210,30 @@ const _KNOWN_URL_PARAMS = new Set([
 // How long startup will wait on the document named by "inurl" before giving
 // up on it and loading the project without an initial argument.
 const _ENV_ARG_TIMEOUT = 10000;
+
+// The git menu reads these keys through gitStorage. Use that helper when the
+// page has it, so a quota error cannot leave the menu on a different repo.
+function _writeGitKey(storage, key, value) {
+    const shared = typeof window !== "undefined" ? window.gitStorage : undefined;
+    if (shared && typeof shared.setItem === "function") {
+        shared.setItem(key, value);
+        return;
+    }
+    storage[key] = value;
+}
+
+function _removeGitKey(storage, key) {
+    const shared = typeof window !== "undefined" ? window.gitStorage : undefined;
+    if (shared && typeof shared.removeItem === "function") {
+        shared.removeItem(key);
+        return;
+    }
+    if (storage && typeof storage.removeItem === "function") {
+        storage.removeItem(key);
+    } else if (storage) {
+        delete storage[key];
+    }
+}
 
 const MAX_MXL_ARCHIVE_SIZE = 20 * 1024 * 1024;
 const _MAX_MXL_SCORE_SIZE = 20 * 1024 * 1024;
@@ -277,6 +419,17 @@ const _readZipEntry = async (bytes, view, entry, maxSize) => {
     return output;
 };
 
+const _decodeMxlXml = bytes => {
+    const [first, second] = bytes;
+    let encoding = "utf-8";
+    if (first === 0xff && second === 0xfe) {
+        encoding = "utf-16le";
+    } else if (first === 0xfe && second === 0xff) {
+        encoding = "utf-16be";
+    }
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+};
+
 const extractMXMLFromMXL = async archive => {
     const bytes = _isArrayBuffer(archive)
         ? new Uint8Array(archive)
@@ -299,7 +452,7 @@ const extractMXMLFromMXL = async archive => {
         containerEntry,
         _MAX_MXL_CONTAINER_SIZE
     );
-    const containerXML = new TextDecoder("utf-8", { fatal: true }).decode(containerBytes);
+    const containerXML = _decodeMxlXml(containerBytes);
     const containerDocument = new DOMParser().parseFromString(containerXML, "application/xml");
     if (containerDocument.getElementsByTagName("parsererror").length > 0) {
         throw new Error("Invalid MusicXML archive container.");
@@ -319,7 +472,7 @@ const extractMXMLFromMXL = async archive => {
         throw new Error("MusicXML score file is missing from the archive.");
     }
     const scoreBytes = await _readZipEntry(bytes, view, scoreEntry, _MAX_MXL_SCORE_SIZE);
-    return new TextDecoder("utf-8", { fatal: true }).decode(scoreBytes);
+    return _decodeMxlXml(scoreBytes);
 };
 
 class ProjectManager {
@@ -381,8 +534,20 @@ class ProjectManager {
     }
 
     showContents() {
-        clearInterval(window.intervalId);
-        document.getElementById("loadingText").textContent = _("Loading Complete!");
+        if (typeof window !== "undefined") {
+            if (typeof window.stopSplashLoadingText === "function") {
+                window.stopSplashLoadingText();
+            } else {
+                clearTimeout(window.splashTimeoutId);
+                window.splashTimeoutId = undefined;
+                clearInterval(window.intervalId);
+                window.intervalId = undefined;
+            }
+        }
+        const loadingText = document.getElementById("loadingText");
+        if (loadingText) {
+            loadingText.textContent = _("Loading Complete!");
+        }
 
         setTimeout(() => {
             const loadingText = document.getElementById("loadingText");
@@ -528,11 +693,11 @@ class ProjectManager {
                 const repoData =
                     that.planet.getCurrentGitRepoData && that.planet.getCurrentGitRepoData();
                 if (repoData && repoData.repoName) {
-                    that.storage.mbGitRepoName = repoData.repoName;
-                    that.storage.mbGitHashedKey = repoData.hashedKey || "";
-                    that.storage.mbGitCurrentProjectId = repoData.projectId || "";
+                    _writeGitKey(that.storage, "mbGitRepoName", repoData.repoName);
+                    _writeGitKey(that.storage, "mbGitHashedKey", repoData.hashedKey || "");
+                    _writeGitKey(that.storage, "mbGitCurrentProjectId", repoData.projectId || "");
                     if (repoData.displayName) {
-                        that.storage.mbGitDisplayName = repoData.displayName;
+                        _writeGitKey(that.storage, "mbGitDisplayName", repoData.displayName);
                     }
                 }
             } catch (gitRestoreErr) {
@@ -667,7 +832,12 @@ class ProjectManager {
         let fallbackAttempted = false;
         const recoverFromLoadFailure = async (failedSource, error) => {
             ErrorHandler.recoverable(error, { operation: "loadSessionData" });
-            await deleteFromSource(failedSource);
+            // Preserve session entries rejected by stricter loader validation
+            // so incompatible saves are not permanently deleted during startup
+            // fallback to another storage tier or a new workspace.
+            if (!error || !error.preserveSession) {
+                await deleteFromSource(failedSource);
+            }
 
             // The failed load may have only partially populated blockList
             // before it threw. Clear those leftover blocks before loading
@@ -702,7 +872,9 @@ class ProjectManager {
                     ErrorHandler.recoverable(fallbackErr, {
                         operation: "loadFallbackSessionData"
                     });
-                    await deleteFromSource(fallbackSource);
+                    if (!fallbackErr || !fallbackErr.preserveSession) {
+                        await deleteFromSource(fallbackSource);
+                    }
                 }
             }
 
@@ -871,11 +1043,7 @@ class ProjectManager {
             "mbGitCurrentProjectId"
         ];
         for (const key of gitKeys) {
-            if (typeof that.storage.removeItem === "function") {
-                that.storage.removeItem(key);
-            } else {
-                delete that.storage[key];
-            }
+            _removeGitKey(that.storage, key);
         }
         if (that.gitDropdownUI && typeof that.gitDropdownUI.clearForNewProject === "function") {
             that.gitDropdownUI.clearForNewProject();
@@ -1038,6 +1206,9 @@ class ProjectManager {
                                 ...step
                             ]);
                         }
+                        if (myBlock.customID !== undefined && myBlock.customID !== null) {
+                            args.customID = myBlock.customID;
+                        }
                 }
             } else {
                 switch (myBlock.name) {
@@ -1099,6 +1270,9 @@ class ProjectManager {
                         args = { collapsed: myBlock.collapsed };
                         if (myBlock.abcTempoContinuation === true) {
                             args.abcTempoContinuation = true;
+                        }
+                        if (myBlock.midiMeterContinuation === true) {
+                            args.midiMeterContinuation = true;
                         }
                         break;
                     case "interval":
@@ -1273,7 +1447,7 @@ class ProjectManager {
             activity.turtles,
             320,
             240,
-            320 / activity.canvas.width
+            (320 * activity.turtleBlocksScale) / activity.canvas.width
         );
 
         img.onload = () => {
@@ -1301,7 +1475,7 @@ class ProjectManager {
     // MIDI import
     // -----------------------------------------------------------------------
 
-    _midiImportBlocks(midi) {
+    _midiImportBlocks(midi, source) {
         if (document.getElementById("import-midi")) return;
 
         const modal = document.createElement("div");
@@ -1343,8 +1517,13 @@ class ProjectManager {
         importConfirm.style.marginRight = "16px";
         importConfirm.addEventListener("click", () => {
             const maxNoteBlocks = select.value;
-            require(["activity/midi"], function () {
-                transcribeMidi(midi, maxNoteBlocks);
+            require(["activity/midi"], () => {
+                Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+                    ErrorHandler.capture(error, { operation: "midiImport" });
+                    this.activity.errorMsg(
+                        _("Cannot load project from the file. Please check the file type.")
+                    );
+                });
             });
             document.body.removeChild(modal);
         });
@@ -1508,10 +1687,21 @@ class ProjectManager {
             }
         };
 
-        const replaceProjectFromFile = async (obj, file, errorOperation, clearCanvas) => {
+        let projectReplacementQueue = Promise.resolve();
+        const performProjectReplacementFromFile = async (
+            obj,
+            file,
+            errorOperation,
+            clearCanvas
+        ) => {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj)) {
                 throw new Error("The file does not contain a Music Blocks project.");
+            }
+            if (that.blocks.isLoading()) {
+                await new Promise((resolve, reject) => {
+                    that.blocks.runAfterLoad(resolve, reject);
+                });
             }
 
             if (that.planet) {
@@ -1554,7 +1744,9 @@ class ProjectManager {
                 const initialization = that.planet
                     ? that.planet.initialiseNewProject(getProjectName(file), false)
                     : null;
+
                 await Promise.all([trashComplete, initialization]);
+
                 loadImportedBlocks(obj, errorOperation);
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
@@ -1562,6 +1754,16 @@ class ProjectManager {
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
                 finishLoading();
             }
+        };
+
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
+            const replacement = projectReplacementQueue.then(() =>
+                performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
+            );
+
+            projectReplacementQueue = replacement.catch(() => {});
+
+            return replacement;
         };
 
         that.fileChooser.addEventListener("click", event => {
@@ -1606,8 +1808,6 @@ class ProjectManager {
                                     that.palettes.dict[name].hideMenu(true);
                                 }
 
-                                that.stage.removeAllEventListeners("trashsignal");
-
                                 if (!that.merging) {
                                     await replaceProjectFromFile(
                                         obj,
@@ -1638,7 +1838,7 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        pm._midiImportBlocks(midi);
+                        pm._midiImportBlocks(midi, e.target.result);
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
                         if (that && typeof that.errorMsg === "function") {
@@ -1658,7 +1858,10 @@ class ProjectManager {
                             (event && event.target && event.target.result) || abcReader.result;
 
                         await ensureABCJS();
-                        const tunebook = new ABCJS.parseOnly(abcData);
+                        const normalizedAbc =
+                            typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                        const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                        _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                         debugLog(tunebook);
                         const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
@@ -1826,7 +2029,7 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    pm._midiImportBlocks(midi);
+                    pm._midiImportBlocks(midi, e.target.result);
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
                     if (that && typeof that.errorMsg === "function") {
@@ -1846,7 +2049,10 @@ class ProjectManager {
                     abcData = abcData.replace(/\\/g, "");
 
                     await ensureABCJS();
-                    const tunebook = new ABCJS.parseOnly(abcData);
+                    const normalizedAbc =
+                        typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                    const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                    _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                     debugLog(tunebook);
                     const playableTunes = tunebook.filter(_hasPlayableAbcNotes);

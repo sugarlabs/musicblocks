@@ -33,12 +33,15 @@ global.console = {
     warn: jest.fn()
 };
 const ASTUtils = {
-    BAREBONE_AST: { type: "Program", body: [] },
+    get BAREBONE_AST() {
+        return { type: "Program", body: [] };
+    },
     getMethodAST: jest.fn(),
     getMouseAST: jest.fn(),
     setActionNames: jest.fn(),
     setStoppingActions: jest.fn(),
-    getBoxNames: jest.fn(() => [])
+    getBoxNames: jest.fn(() => []),
+    _getActionIdentifier: jest.fn(name => name.replace(/ /g, "_"))
 };
 const astring = {
     generate: jest.fn()
@@ -63,6 +66,8 @@ describe("JSGenerate Class", () => {
         JSGenerate.AST = { type: "Program", body: [] };
         JSGenerate.code = "";
         JSGenerate.generateFailed = false;
+        JSGenerate.convertedStacks = [];
+        JSGenerate.skippedStacks = [];
     });
 
     test("should generate correct AST structure", () => {
@@ -86,23 +91,307 @@ describe("JSGenerate Class", () => {
         expect(JSGenerate.generateFailed).toBe(false);
     });
 
-    test("should handle code generation failure", () => {
+    test("should leave out a stack whose AST can't be generated and keep the rest", () => {
+        JSGenerate.actionBlocks = [5];
         JSGenerate.actionTrees = [[["action", null, null]]];
         JSGenerate.actionNames = ["action1"];
+        JSGenerate.startBlocks = [1];
         JSGenerate.startTrees = [[["start", null, null]]];
 
-        ASTUtils.getMethodAST.mockImplementation(() => {
+        ASTUtils.getMethodAST.mockImplementationOnce(() => {
             throw new Error("Failed to generate AST");
         });
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("mouse code");
 
         JSGenerate.generateCode();
 
-        expect(JSGenerate.generateFailed).toBe(true);
+        expect(JSGenerate.generateFailed).toBe(false);
         expect(console.error).toHaveBeenCalledWith(
             "CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:",
             expect.any(Error)
         );
-        expect(JSGenerate.code).toBe(astring.generate(ASTUtils.BAREBONE_AST));
+        expect(JSGenerate.AST.body).toEqual([{ type: "Mouse" }]);
+        expect(JSGenerate.code).toBe("mouse code");
+        expect(JSGenerate.convertedStacks).toEqual([1]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 5, name: "action1", error: "Failed to generate AST" }
+        ]);
+    });
+
+    test("should not stand in an empty mouse for a stack it can't convert", () => {
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["duplicatenotes", [2], []]]];
+
+        ASTUtils.getMouseAST.mockImplementationOnce(() => {
+            throw 'CANNOT PROCESS "duplicatenotes" BLOCK';
+        });
+        astring.generate.mockReturnValue("MusicBlocks.run();");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.generateFailed).toBe(false);
+        expect(ASTUtils.getMouseAST).not.toHaveBeenCalledWith([]);
+        expect(JSGenerate.AST.body).toEqual([]);
+        expect(JSGenerate.convertedStacks).toEqual([]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 1, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' }
+        ]);
+    });
+
+    test("should keep actions in code order ahead of mice", () => {
+        JSGenerate.actionBlocks = [7, 9];
+        JSGenerate.actionTrees = [[["a", null, null]], [["b", null, null]]];
+        JSGenerate.actionNames = ["first", "second"];
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["start", null, null]]];
+
+        ASTUtils.getMethodAST.mockImplementation(name => ({ type: "Method", name }));
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.AST.body).toEqual([
+            { type: "Method", name: "first" },
+            { type: "Method", name: "second" },
+            { type: "Mouse" }
+        ]);
+        expect(JSGenerate.convertedStacks).toEqual([7, 9, 1]);
+        expect(JSGenerate.skippedStacks).toEqual([]);
+        ASTUtils.getMethodAST.mockReset();
+    });
+
+    test("should convert no stacks when the code can't be written out", () => {
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["start", null, null]]];
+
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate
+            .mockImplementationOnce(() => {
+                throw new Error("Invalid AST");
+            })
+            .mockReturnValueOnce("fallback code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.generateFailed).toBe(true);
+        expect(JSGenerate.convertedStacks).toEqual([]);
+    });
+
+    test("should map each action's identifier back to its name", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        ASTUtils.setActionNames.mockImplementationOnce(RealASTUtils.setActionNames);
+        ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+        JSGenerate.actionBlocks = [0, 5];
+        JSGenerate.actionTrees = [[], []];
+        JSGenerate.actionNames = ["chorus 2", "chorus_2"];
+
+        ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.actionIdentifiers).toEqual(
+            new Map([
+                ["chorus_2_2", "chorus 2"],
+                ["chorus_2", "chorus_2"]
+            ])
+        );
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+    });
+
+    test("should keep a stack that calls a left out action as blocks with it", () => {
+        const call = name => ({
+            type: "CallExpression",
+            callee: { type: "Identifier", name },
+            arguments: []
+        });
+        JSGenerate.actionBlocks = [0, 5, 9];
+        JSGenerate.actionTrees = [[], [], []];
+        JSGenerate.actionNames = ["chorus", "verse", "bridge"];
+        JSGenerate.startBlocks = [12, 20];
+        JSGenerate.startTrees = [[], []];
+
+        ASTUtils.getMethodAST.mockImplementation(name => {
+            if (name === "chorus") throw new Error('CANNOT PROCESS "show" BLOCK');
+            return { type: "Method", body: [call(name === "verse" ? "chorus" : "mouse")] };
+        });
+        ASTUtils.getMouseAST
+            .mockReturnValueOnce({ type: "Mouse", body: [{ argument: call("verse") }] })
+            .mockReturnValueOnce({ type: "Mouse", body: [call("bridge")] });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.convertedStacks).toEqual([9, 20]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 0, name: "chorus", error: 'CANNOT PROCESS "show" BLOCK' },
+            { blk: 5, name: "verse", error: 'CALLS "chorus" WHICH IS KEPT AS BLOCKS' },
+            { blk: 12, name: null, error: 'CALLS "verse" WHICH IS KEPT AS BLOCKS' }
+        ]);
+        expect(JSGenerate.AST.body).toHaveLength(2);
+        expect([...JSGenerate.stackASTs.keys()]).toEqual([9, 20]);
+        expect(JSGenerate.stackASTs.get(20)).toBe(
+            JSON.stringify({ type: "Mouse", body: [call("bridge")] })
+        );
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
+    });
+
+    test("should snapshot a stack the same when another action shifts its identifiers", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        ASTUtils.setActionNames.mockImplementation(RealASTUtils.setActionNames);
+        ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+        ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+        ASTUtils.getMouseAST.mockImplementation(() => ({
+            type: "CallExpression",
+            callee: { type: "Identifier", name: RealASTUtils._getActionIdentifier("chorus 2") },
+            arguments: []
+        }));
+        astring.generate.mockReturnValue("code");
+        JSGenerate.startBlocks = [12];
+        JSGenerate.startTrees = [[]];
+        const snapshot = actionNames => {
+            JSGenerate.actionBlocks = actionNames.map((name, i) => i);
+            JSGenerate.actionTrees = actionNames.map(() => []);
+            JSGenerate.actionNames = actionNames;
+            JSGenerate.generateCode();
+            return JSGenerate.stackASTs.get(12);
+        };
+
+        const before = snapshot(["chorus 2"]);
+        const after = snapshot(["chorus 2", "chorus_2"]);
+
+        expect(RealASTUtils._getActionIdentifier("chorus 2")).toBe("chorus_2_2");
+        expect(after).toBe(before);
+        ASTUtils.setActionNames.mockReset();
+        ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
+    });
+
+    test("should snapshot an action differently once it is renamed to the same identifier", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        ASTUtils.setActionNames.mockImplementation(RealASTUtils.setActionNames);
+        ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+        ASTUtils.getMethodAST.mockImplementation(name => ({
+            type: "VariableDeclaration",
+            declarations: [
+                {
+                    id: { type: "Identifier", name: RealASTUtils._getActionIdentifier(name) },
+                    init: { type: "ArrowFunctionExpression" }
+                }
+            ]
+        }));
+        astring.generate.mockReturnValue("code");
+        const snapshot = name => {
+            JSGenerate.actionBlocks = [0];
+            JSGenerate.actionTrees = [[]];
+            JSGenerate.actionNames = [name];
+            JSGenerate.generateCode();
+            return JSGenerate.stackASTs.get(0);
+        };
+
+        const before = snapshot("chorus 2");
+        const after = snapshot("chorus_2");
+
+        expect(RealASTUtils._getActionIdentifier("chorus_2")).toBe("chorus_2");
+        expect(after).not.toBe(before);
+        ASTUtils.setActionNames.mockReset();
+        ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+        ASTUtils.getMethodAST.mockReset();
+    });
+
+    describe("box reads named like an action", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        const snapshot = (actionNames, box) => {
+            ASTUtils.getMouseAST.mockReturnValueOnce({
+                type: "CallExpression",
+                callee: {
+                    type: "MemberExpression",
+                    property: { type: "Identifier", name: "print" }
+                },
+                arguments: [{ type: "Identifier", name: box }]
+            });
+            JSGenerate.actionBlocks = actionNames.map((name, i) => i);
+            JSGenerate.actionTrees = actionNames.map(() => []);
+            JSGenerate.actionNames = actionNames;
+            JSGenerate.generateCode();
+            return JSGenerate.stackASTs.get(12);
+        };
+
+        beforeEach(() => {
+            ASTUtils.setActionNames.mockImplementation(RealASTUtils.setActionNames);
+            ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+            ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+            astring.generate.mockReturnValue("code");
+            JSGenerate.startBlocks = [12];
+            JSGenerate.startTrees = [[]];
+        });
+
+        afterEach(() => {
+            ASTUtils.setActionNames.mockReset();
+            ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+            ASTUtils.getBoxNames.mockImplementation(() => []);
+            ASTUtils.getMethodAST.mockReset();
+            ASTUtils.getMouseAST.mockReset();
+        });
+
+        test("should snapshot a box read apart from the action that shares its name", () => {
+            ASTUtils.getBoxNames.mockImplementation(() => ["foo"]);
+
+            const shared = snapshot(["foo"], "foo_2");
+            const own = snapshot(["foo"], "foo");
+
+            expect(RealASTUtils._getActionIdentifier("foo")).toBe("foo_2");
+            expect(own).not.toBe(shared);
+        });
+
+        test("should snapshot a box read the same when an action takes its name", () => {
+            const before = snapshot([], "chorus_2");
+            const after = snapshot(["chorus 2"], "chorus_2");
+
+            expect(RealASTUtils._getActionIdentifier("chorus 2")).toBe("chorus_2");
+            expect(after).toBe(before);
+        });
+    });
+
+    test("should keep a stack that runs a left out action on each note as blocks", () => {
+        const onEveryNote = name => ({
+            type: "CallExpression",
+            callee: {
+                type: "MemberExpression",
+                object: { type: "Identifier", name: "mouse" },
+                property: { type: "Identifier", name: "onEveryNoteDo" }
+            },
+            arguments: [{ type: "Literal", value: name }]
+        });
+        JSGenerate.actionBlocks = [0];
+        JSGenerate.actionTrees = [[]];
+        JSGenerate.actionNames = ["chorus"];
+        JSGenerate.startBlocks = [12, 20];
+        JSGenerate.startTrees = [[], []];
+
+        ASTUtils.getMethodAST.mockImplementation(() => {
+            throw new Error('CANNOT PROCESS "duplicatenotes" BLOCK');
+        });
+        ASTUtils.getMouseAST
+            .mockReturnValueOnce({ type: "Mouse", body: [onEveryNote("chorus")] })
+            .mockReturnValueOnce({ type: "Mouse", body: [onEveryNote("verse")] });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.convertedStacks).toEqual([20]);
+        expect(JSGenerate.skippedStacks[1]).toEqual({
+            blk: 12,
+            name: null,
+            error: 'CALLS "chorus" WHICH IS KEPT AS BLOCKS'
+        });
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
     });
 
     test("should print stacks tree", () => {
@@ -119,6 +408,73 @@ describe("JSGenerate Class", () => {
         expect(console.log).toHaveBeenCalledWith(
             "\n   %c ACTION ",
             "background: green; color: white; font-weight: bold"
+        );
+    });
+
+    test("should print tagged bool and box args when run with printing on", () => {
+        window.BooleanBlock = class BooleanBlock {};
+        const booleanProtoblock = new window.BooleanBlock();
+        booleanProtoblock.style = "value";
+
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "print",
+                connections: [1, 3, 4, null],
+                protoblock: { style: "command", args: 2 }
+            },
+            3: {
+                name: "boolean",
+                value: "true",
+                connections: [2],
+                protoblock: booleanProtoblock
+            },
+            4: {
+                name: "namedbox",
+                privateData: "score",
+                connections: [2],
+                protoblock: { style: "value" }
+            }
+        };
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("code");
+
+        expect(() => JSGenerate.run(true, false)).not.toThrow();
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(bool(true), box(score))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+
+        // A box name saved as a number is still a name, so it is tagged as text.
+        globalActivity.blocks.blockList[4].privateData = 1;
+        JSGenerate.generateStacksTree();
+        expect(JSGenerate.startTrees[0][0][1]).toEqual([
+            ["bool", true],
+            ["box", "1"]
+        ]);
+    });
+
+    test("should print a nested box block arg as a nested arg list", () => {
+        // A real box block arrives as ["box", [args]], unlike the tagged
+        // named-box scalar ["box", name]; the printer must not flatten it.
+        JSGenerate.startTrees = [[["print", [["box", [["plus", [1, 2]]]]], null]]];
+        JSGenerate.actionTrees = [];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(box(plus(1, 2)))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
         );
     });
 
@@ -143,6 +499,25 @@ describe("JSGenerate Class", () => {
         JSGenerate.generateStacksTree();
 
         expect(JSGenerate.actionNames).toEqual([]);
+        expect(JSGenerate.actionBlocks).toEqual([]);
+    });
+
+    test("should keep action blocks in step with their names past an unnamed action", () => {
+        globalActivity.blocks.stackList = [1, 4];
+        globalActivity.blocks.blockList = {
+            1: { name: "action", trash: false, connections: [null, 2, 3] },
+            2: { name: "text", value: null, connections: [1] },
+            3: { name: "hidden", connections: [1, null] },
+            4: { name: "action", trash: false, connections: [null, 5, 6] },
+            5: { name: "text", value: "chorus", connections: [4] },
+            6: { name: "hidden", connections: [4, null] }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionBlocks).toEqual([4]);
+        expect(JSGenerate.actionNames).toEqual(["chorus"]);
+        expect(JSGenerate.actionTrees).toHaveLength(1);
     });
 
     test("should handle invalid block connections", () => {
@@ -581,9 +956,9 @@ describe("JSGenerate Class", () => {
         expect(tree[0][0]).toBe("storein2_myVar");
         expect(tree[0][1][0]).toBe(42);
         expect(tree[1][0]).toBe("if");
-        expect(tree[1][1][0]).toBe("bool_true");
+        expect(tree[1][1][0]).toEqual(["bool", true]);
         expect(tree[1][2][0][0]).toBe("nameddo_myProc");
-        expect(tree[1][3][0][1][0]).toBe("box_box1");
+        expect(tree[1][3][0][1][0]).toEqual(["box", "box1"]);
     });
 
     test("should export a do block with a text name as a call to that action", () => {
@@ -691,5 +1066,50 @@ describe("JSGenerate Class", () => {
             "CANNOT GENERATE CODE\nError: INVALID ABSTRACT SYNTAX TREE"
         );
         expect(JSGenerate.code).toBe("fallback code");
+    });
+
+    test("should preserve literal text blocks starting with box_ or bool_ distinctly from namedbox", () => {
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "incrementOne",
+                connections: [1, 3, 5],
+                protoblock: { style: "command", args: 1 }
+            },
+            3: {
+                name: "box",
+                connections: [2, 4],
+                protoblock: { style: "arg", args: 1 }
+            },
+            4: { name: "text", value: "box_x", connections: [3], protoblock: { style: "value" } },
+            5: {
+                name: "incrementOne",
+                connections: [2, 6, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            6: {
+                name: "box",
+                connections: [5, 7],
+                protoblock: { style: "arg", args: 1 }
+            },
+            7: {
+                name: "namedbox",
+                privateData: "target",
+                connections: [6],
+                protoblock: { style: "value" }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        const tree = JSGenerate.startTrees[0];
+        expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
+        expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
     });
 });

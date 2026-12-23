@@ -59,19 +59,27 @@ class TempoControls {
      * The slowest and fastest BPM of a row. The tempo must be 30 to 1000 quarter notes per
      * minute, like the BPM blocks check, so with a beat value of 1/8 the row allows 60 to 2000.
      * The limits are whole numbers inside that range (3/8 allows 20 to 666, not 666.67), so a
-     * clamped BPM shows as a whole number in the input, the block and the message.
+     * clamped BPM shows as a whole number in the input, the block and the message. A beat value
+     * above 250 leaves no whole BPM inside the range (300 would allow 1 to 0), so those limits
+     * stay exact fractions: 300 allows 0.025 to 250/300, which keeps the beat value itself,
+     * the metronome interval and Save consistent with the block.
      * @private
      * @param {number} i - The row.
      * @returns {number[]} The lowest and highest BPM.
      */
     _bpmLimits(i) {
         const beatValue = this._beatValue(i);
+        const minBPM = (30 * 0.25) / beatValue;
+        const maxBPM = (1000 * 0.25) / beatValue;
         // Rounded to 1e-9 first, so float error in a whole limit (2000 for 1/8) can't move it.
+        // Only the whole limits are rounded: for a huge beat value the fractional limits are
+        // far below 1e-9, and rounding them would move the tempo outside 30 to 1000 (or to 0).
         const exact = value => Math.round(value * 1e9) / 1e9;
-        return [
-            Math.ceil(exact((30 * 0.25) / beatValue)),
-            Math.floor(exact((1000 * 0.25) / beatValue))
-        ];
+        const wholeMin = Math.ceil(exact(minBPM));
+        const wholeMax = Math.floor(exact(maxBPM));
+        // wholeMax is 0 when no whole BPM fits, including beat values so large that both
+        // fractional limits round to 0 above; those rows keep the fractional limits.
+        return wholeMax >= 1 && wholeMin <= wholeMax ? [wholeMin, wholeMax] : [minBPM, maxBPM];
     }
 
     /**
@@ -89,13 +97,23 @@ class TempoControls {
             const [minBPM, maxBPM] = this._bpmLimits(i);
             const obj = rationalToFraction(beatValue);
             const beat = obj[0] + "/" + obj[1];
+            // Round a fractional limit to 2 places, as the BPM blocks do: the maximum
+            // for a beat value of 300 reads 0.83, not 0.8333333333333334. A limit too
+            // small for 2 places (0.0025 for a beat value of 100000) keeps 2 significant
+            // figures instead, so the message never names a maximum or minimum of 0.
+            const shown = limit => {
+                const rounded = Math.round(limit * 100) / 100;
+                return rounded === 0 && limit > 0 ? Number(limit.toPrecision(2)) : rounded;
+            };
             msg = tooFast
                 ? _("maximum") +
                   " " +
                   beat +
                   " " +
-                  _("beats per minute is %s").replace(/%s/g, maxBPM)
-                : beat + " " + _("beats per minute must be greater than %s").replace(/%s/g, minBPM);
+                  _("beats per minute is %s").replace(/%s/g, () => shown(maxBPM))
+                : beat +
+                  " " +
+                  _("beats per minute must be greater than %s").replace(/%s/g, () => shown(minBPM));
         }
         this.activity.errorMsg(msg, null, null, 3000);
     }
@@ -184,7 +202,9 @@ class TempoControls {
      * @returns {void}
      */
     speedUp(i, step) {
-        const delta = step !== undefined ? step : Math.round(0.1 * this.BPMs[i]);
+        // A fractional BPM below 5 would round the 10% step to 0 and stick the row.
+        const delta =
+            step !== undefined ? step : Math.round(0.1 * this.BPMs[i]) || 0.1 * this.BPMs[i];
         this.BPMs[i] = parseFloat(this.BPMs[i]) + delta;
 
         // Both limits: a row that starts below the lowest BPM is still below it after a step up.
@@ -208,7 +228,9 @@ class TempoControls {
      * @returns {void}
      */
     slowDown(i, step) {
-        const delta = step !== undefined ? step : Math.round(0.1 * this.BPMs[i]);
+        // A fractional BPM below 5 would round the 10% step to 0 and stick the row.
+        const delta =
+            step !== undefined ? step : Math.round(0.1 * this.BPMs[i]) || 0.1 * this.BPMs[i];
         this.BPMs[i] = parseFloat(this.BPMs[i]) - delta;
         const [minBPM, maxBPM] = this._bpmLimits(i);
         if (this.BPMs[i] < minBPM) {
