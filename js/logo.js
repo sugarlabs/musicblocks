@@ -1204,19 +1204,12 @@ class Logo {
         // signal per run at its end block, and each visit ends one run of it: the innermost.
         // blocks maps a signal to the block that set it (setDispatchBlock).
         const ended = new Set();
-        let finishedDuplicate = false;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string") {
-                if (signal.startsWith("_duplicate_")) {
-                    if (finishedDuplicate) break;
-                    finishedDuplicate = true;
-                }
-                if (signal in blocks) {
-                    if (ended.has(blocks[signal])) break;
-                    ended.add(blocks[signal]);
-                    delete blocks[signal];
-                }
+            if (typeof signal === "string" && signal in blocks) {
+                if (ended.has(blocks[signal])) break;
+                ended.add(blocks[signal]);
+                delete blocks[signal];
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
