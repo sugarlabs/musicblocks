@@ -423,8 +423,11 @@ jobs:
                     fi
                   fi
 
-                  if [ -n "$FROM" ] && git diff --quiet "$FROM" "$HEAD_SHA" -- package.json package-lock.json; then
-                    echo "::warning title=npm audit::High or critical advisories found. This change does not touch package.json or package-lock.json. The nightly canary tracks audit failures."
+                  # A shrinkwrap takes priority over the lockfile, and project
+                  # npm configuration can change how dependencies are resolved.
+                  if [ -n "$FROM" ] && git diff --quiet "$FROM" "$HEAD_SHA" -- \
+                    package.json package-lock.json npm-shrinkwrap.json .npmrc; then
+                    echo "::warning title=npm audit::High or critical advisories found. This change does not touch dependency manifests, lockfiles, or npm configuration. The nightly canary tracks audit failures."
                     exit 0
                   fi
 
