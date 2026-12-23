@@ -431,13 +431,15 @@ function setupPitchActions(activity) {
                         const p = tur.singer.notePitches[blockId][startLength];
                         const o = tur.singer.noteOctaves[blockId][startLength];
                         const c = tur.singer.noteCents[blockId][startLength];
-                        transformedHertz = pitchToFrequency(
-                            p,
-                            o,
-                            c,
-                            tur.singer.keySignature,
-                            activity.logo.synth.inTemperament
-                        );
+                        transformedHertz =
+                            tur.singer.noteHertz?.[blockId]?.[startLength] ||
+                            pitchToFrequency(
+                                p,
+                                o,
+                                c,
+                                tur.singer.keySignature,
+                                activity.logo.synth.inTemperament
+                            );
 
                         if (c !== 0) {
                             const formattedHertz = Number(transformedHertz.toFixed(2));

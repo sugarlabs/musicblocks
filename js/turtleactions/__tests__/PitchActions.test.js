@@ -1077,6 +1077,30 @@ describe("Tests for Singer.PitchActions setup", () => {
         spyMark.mockRestore();
     });
 
+    test("playHertz exports the frequency the note plays at", () => {
+        turtle.singer.notePitches = { 1: [] };
+        turtle.singer.noteOctaves = { 1: [] };
+        turtle.singer.noteCents = { 1: [] };
+        turtle.singer.noteHertz = { 1: [] };
+        turtle.singer.inNoteBlock = [1];
+        activity.logo.runningLilypond = true;
+        activity.logo.synth.inTemperament = "just intonation";
+
+        Singer.processPitch.mockImplementation(
+            (_activity, note, octave, cents, _turtle, _blk, hertz) => {
+                turtle.singer.notePitches[1].push(note);
+                turtle.singer.noteOctaves[1].push(octave);
+                turtle.singer.noteCents[1].push(cents);
+                turtle.singer.noteHertz[1].push(hertz);
+            }
+        );
+
+        const spyMark = jest.spyOn(activity.logo.notation, "notationMarkup");
+        Singer.PitchActions.playHertz(300, 0, blkId);
+
+        expect(spyMark).toHaveBeenCalledWith(0, 300);
+    });
+
     test("playHertz notationMarkup occurs only when both inNoteBlock AND runningLilypond AND microtonal", () => {
         const spyMark = jest.spyOn(activity.logo.notation, "notationMarkup");
         turtle.singer.inNoteBlock = [1];
