@@ -4260,6 +4260,30 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             nest(false);
             expect(recordNote({ pitches: ["rest"] })).toEqual([["R"], []]);
         });
+
+        // Set Drum plays the pitch as its drum and the rest plays nothing, so
+        // the chord sounds as one drum hit.
+        test("records a chord of a rest and a pitch as the drum alone", () => {
+            nest(false);
+            expect(recordNote({ pitches: ["rest", "C"] })).toEqual([["R"], ["snare drum"]]);
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["R"], 4, 0, -1, [
+                "snare drum"
+            ]);
+        });
+
+        test("writes the drum it plays, not the pitch, to the notation", () => {
+            nest(false);
+            recordNote({ pitches: ["C"] });
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["R"], 4, 0, -1, [
+                "snare drum"
+            ]);
+        });
+
+        test("writes the pitch that a Set Instrument inside it plays to the notation", () => {
+            nest(true);
+            recordNote({ pitches: ["C"] });
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
+        });
     });
 });
 
