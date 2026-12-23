@@ -108,6 +108,10 @@ const parseSclFile = content => {
             cents = 1200 * Math.log2(val);
         }
 
+        // Even finite cents can overflow or underflow when converted to a ratio.
+        if (!Number.isFinite(ratio) || ratio <= 0) {
+            throw new Error("Invalid .scl file: invalid ratio: " + cleaned);
+        }
         pitches.push({ ratio, cents });
     }
 
