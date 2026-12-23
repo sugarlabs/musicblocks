@@ -69,6 +69,16 @@ describe("SaveInterface", () => {
             expect(html).toContain("A cool project");
         });
 
+        it.each([
+            [true, "Music Blocks guide", "Docs/guide/index.html"],
+            [false, "Turtle Blocks guide", "TurtleDocs/guide/index.html"]
+        ])("should link to the guide (IsMusicBlocks %s)", (IsMusicBlocks, text, path) => {
+            const html = new SaveInterface({ IsMusicBlocks }).prepareHTML("My Project", "[]");
+            const saved = new DOMParser().parseFromString(html, "text/html");
+            const link = [...saved.querySelectorAll("a")].find(a => a.textContent === text);
+            expect(link.getAttribute("href")).toBe(`https://musicblocks.sugarlabs.org/${path}`);
+        });
+
         it("should escape HTML to prevent script injection", () => {
             const html = saveInterface.prepareHTML('<script>alert("xss")</script>', "", "", "", "");
             expect(html).not.toContain("<script>");

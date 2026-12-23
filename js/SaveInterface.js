@@ -276,6 +276,10 @@ class SaveInterface {
          */
         this.timeLastSaved = -100;
 
+        // A saved project is opened on its own, away from the app, so a relative guide path
+        // has to be written as a full address.
+        const guideURL = new URL(GUIDEURL, "https://musicblocks.sugarlabs.org/").href;
+
         /**
          * HTML template for saving projects.
          * @member {string}
@@ -298,7 +302,7 @@ class SaveInterface {
             " " +
             _("For more information, please consult the") +
             ' <a href="' +
-            GUIDEURL +
+            guideURL +
             '" target="_blank" rel="noopener noreferrer">' +
             _("Music Blocks Guide") +
             "</a>." +
