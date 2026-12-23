@@ -427,7 +427,7 @@ describe("RhythmBlocks", () => {
             );
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                expect.stringMatching(/^_swing_0_10_\d+$/),
+                logo.setDispatchBlock.mock.calls[0][2],
                 expect.any(Function)
             );
             expect(result).toEqual([true, 1]);
@@ -1343,7 +1343,7 @@ describe("RhythmBlocks", () => {
             );
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                expect.stringMatching(/^_swing_0_10_\d+$/),
+                logo.setDispatchBlock.mock.calls[0][2],
                 expect.any(Function)
             );
             expect(result).toEqual([true, 1]);
@@ -1377,7 +1377,7 @@ describe("RhythmBlocks", () => {
             ["newswing", 1 / 32, "newswing", 1 / 16],
             ["swing", 32, "newswing", 1 / 16]
         ])(
-            "cleans nested %s and %s swing activations independently",
+            "cleans nested %s (%s) and %s (%s) activations independently",
             (outerBlock, outerValue, innerBlock, innerValue) => {
                 turtle.listeners = {};
 
@@ -1407,9 +1407,52 @@ describe("RhythmBlocks", () => {
                 expect(turtle.singer.swing).toEqual([]);
                 expect(turtle.singer.swingTarget).toEqual([]);
                 expect(Object.keys(turtle.listeners)).toHaveLength(0);
-                expect(logo.stage.removeEventListener).toHaveBeenCalledTimes(2);
+                expect(logo.stage.removeEventListener.mock.calls).toEqual([
+                    [innerName, innerListener, false],
+                    [outerName, outerListener, false]
+                ]);
             }
         );
+    });
+
+    test("legacy dot listeners restore nested state exactly once", () => {
+        turtle.listeners = {};
+
+        logo.setTurtleListener.mockImplementation((_, name, callback) => {
+            turtle.listeners[name] = callback;
+        });
+
+        const block = getBlock("rhythmicdot");
+
+        block.flow([true], logo, 0, 10);
+        const outerBeatFactor = turtle.singer.beatFactor;
+
+        block.flow([true], logo, 0, 10);
+
+        const [, outerName, outerListener] = logo.setTurtleListener.mock.calls[0];
+        const [, innerName, innerListener] = logo.setTurtleListener.mock.calls[1];
+
+        expect(outerName).toMatch(/^_dot_0_10_\d+$/);
+        expect(innerName).toMatch(/^_dot_0_10_\d+$/);
+        expect(outerName).not.toBe(innerName);
+        expect(turtle.singer.dotCount).toBe(2);
+
+        innerListener();
+        innerListener();
+
+        expect(turtle.singer.dotCount).toBe(1);
+        expect(turtle.singer.beatFactor).toBeCloseTo(outerBeatFactor);
+        expect(turtle.listeners[innerName]).toBeUndefined();
+
+        outerListener();
+
+        expect(turtle.singer.dotCount).toBe(0);
+        expect(turtle.singer.beatFactor).toBeCloseTo(1);
+        expect(Object.keys(turtle.listeners)).toHaveLength(0);
+        expect(logo.stage.removeEventListener.mock.calls).toEqual([
+            [innerName, innerListener, false],
+            [outerName, outerListener, false]
+        ]);
     });
 
     describe("noteContainer capability", () => {

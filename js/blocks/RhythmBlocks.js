@@ -706,17 +706,20 @@ function setupRhythmBlocks(activity) {
             const newDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
             tur.singer.beatFactor /= newDotFactor;
 
-            const baseListenerName = "_dot_" + turtle + "_" + blk;
-            let listenerName = baseListenerName;
-            if (tur && tur.listeners) {
-                let suffix = 1;
-                while (listenerName in tur.listeners) {
-                    listenerName = baseListenerName + "_" + suffix++;
-                }
-            }
+            const listenerName = logo.constructListenerName("dot", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => {
+            let cleanedUp = false;
+            const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+
+                if (tur.listeners?.[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
+
                 const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
                 tur.singer.beatFactor *= currentDotFactor;
                 tur.singer.dotCount -= arg;
