@@ -986,7 +986,7 @@ describe("PitchStaircase Widget", () => {
             psc._playAllButton.replaceChildren.mockClear();
             mockSynth.stopSound.mockClear();
             psc._playAllButton.onclick();
-            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE, [220]);
             expect(mockSynth.stop).not.toHaveBeenCalled();
             expect(psc._isPlayingAll).toBe(false);
             let img2 = psc._playAllButton.replaceChildren.mock.calls[0][0];
@@ -1015,7 +1015,7 @@ describe("PitchStaircase Widget", () => {
             psc._playScaleButton.replaceChildren.mockClear();
             mockSynth.stopSound.mockClear();
             psc._playScaleButton.onclick();
-            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE, [220, 240]);
             expect(mockSynth.stop).not.toHaveBeenCalled();
             expect(psc._isPlayingScale).toBe(false);
             expect(psc._scaleStopped).toBe(true);
@@ -1047,7 +1047,7 @@ describe("PitchStaircase Widget", () => {
             // Stop playing all
             mockSynth.stopSound.mockClear();
             psc._playAllButton.onclick();
-            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE, [220]);
             expect(psc._isPlayingAll).toBe(false);
 
             // 2. Play Scale Button
@@ -1059,7 +1059,7 @@ describe("PitchStaircase Widget", () => {
             // Stop playing scale
             mockSynth.stopSound.mockClear();
             psc._playScaleButton.onclick();
-            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE);
+            expect(mockSynth.stopSound).toHaveBeenCalledWith(0, global.DEFAULTVOICE, [220]);
             expect(psc._isPlayingScale).toBe(false);
             expect(psc._scaleStopped).toBe(true);
         });

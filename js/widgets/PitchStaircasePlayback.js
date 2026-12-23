@@ -178,11 +178,11 @@ class PitchStaircasePlayback {
             }
         }
         this._setButtonIcon(this._playAllButton, "play-chord.svg", _("Play chord"));
-        if (frequencies.length > 0) {
-            this.activity.logo.synth.stopSound(0, DEFAULTVOICE, frequencies);
-        } else {
-            this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
-        }
+        this.activity.logo.synth.stopSound(
+            0,
+            DEFAULTVOICE,
+            frequencies.length > 0 ? frequencies : undefined
+        );
         this._isPlayingAll = false;
     }
 
@@ -326,11 +326,11 @@ class PitchStaircasePlayback {
             }
         }
         this._setButtonIcon(this._playScaleButton, "play-scale.svg", _("Play scale"));
-        if (frequencies.length > 0) {
-            this.activity.logo.synth.stopSound(0, DEFAULTVOICE, frequencies);
-        } else {
-            this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
-        }
+        this.activity.logo.synth.stopSound(
+            0,
+            DEFAULTVOICE,
+            frequencies.length > 0 ? frequencies : undefined
+        );
         this._isPlayingScale = false;
     }
 }
