@@ -1833,6 +1833,11 @@ describe("processABCNotes - fractional tuplets", () => {
         expect(body).toContain("G1/11");
     });
 
+    it("leaves ordinary tuplet notes alone", () => {
+        const quint = [["G4"], 5, 0, [5, 4], 8, 1, false, null];
+        expect(exportRaw([quint])).toContain("(5:4:1G2 ");
+    });
+
     it("does not crash on a tuplet with a non-finite length", () => {
         const note = [["G4"], 1, 0, [3, Infinity], 128, -1, false, null];
         expect(() => exportRaw([note, note, note])).not.toThrow();

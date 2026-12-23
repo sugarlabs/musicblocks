@@ -243,7 +243,7 @@ class AbcExporter {
                 !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
             if (!unwritable) {
                 const written = tuplet[1] * getTupletTime(tuplet[0]);
-                if (written <= row[NOTATIONROUNDDOWN]) return row;
+                if (written <= 128 || written <= row[NOTATIONROUNDDOWN]) return row;
                 const shorter = row.slice();
                 shorter[NOTATIONROUNDDOWN] = written;
                 return shorter;
