@@ -531,10 +531,17 @@ class BlockDragController {
             // Add sibling argument docks for keyboard navigation when appropriate
             // This enables arrow key movement between blocks within the same parent block
             const myDockType = myBlock.docks[0][2];
-            const blockHasInlineArgs =
-                (myDockType === "vspacein" || myDockType === "vspaceout") &&
-                targetBlock.docks[targetBlock.connections.length - 1] &&
-                targetBlock.docks[targetBlock.connections.length - 1][2] === "inline";
+            
+            // Check if we have inline blocks in both flow directions (top/bottom)
+            const hasInlineInFlowTop = 
+                myDockType === "vspacein" &&
+                targetBlock.docks.some(dock => ["out", "vspaceout", "caseout"].includes(dock[2]) && dock[2] === "inline");
+            
+            const hasInlineInFlowBottom = 
+                myDockType === "vspaceout" &&
+                targetBlock.docks.some(dock => ["in", "vspacein", "casein"].includes(dock[2]) && dock[2] === "inline");
+            
+            const blockHasInlineArgs = hasInlineInFlowTop || hasInlineInFlowBottom;
 
             if (blockHasInlineArgs) {
                 const myConnections = [];

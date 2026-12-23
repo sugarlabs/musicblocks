@@ -4089,6 +4089,10 @@ describe("Block Foundation", () => {
                 [0, 20, "in"]
             ];
 
+            block.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
             block.connections = [null, 1];
             testBlocks.blockList = [block, firstConnector, secondConnector];
             global.announceToScreenReader = jest.fn();
