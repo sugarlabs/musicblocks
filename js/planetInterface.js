@@ -254,6 +254,9 @@ class PlanetInterface {
             } catch (e) {
                 this.activity.errorMsg(e);
                 loaded = false;
+                // No load is coming to clear these.
+                pubsub.off("finishedLoading", __afterLoad);
+                this.activity.stopLoadAnimation();
             }
 
             this.activity.loading = false;

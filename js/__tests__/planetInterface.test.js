@@ -33,6 +33,7 @@ const mockActivity = {
     refreshCanvas: jest.fn(),
     justLoadStart: jest.fn(),
     doLoadAnimation: jest.fn(),
+    stopLoadAnimation: jest.fn(),
     textMsg: jest.fn(),
     errorMsg: jest.fn(),
     stage: { enableDOMEvents: jest.fn(), update: jest.fn() },
@@ -394,6 +395,19 @@ describe("PlanetInterface", () => {
         planetInterface.getCurrentProjectName = jest.fn(() => "foo");
 
         expect(planetInterface.loadProjectFromData("{broken")).toBe(false);
+    });
+
+    test("loadProjectFromData clears the loading screen when the data cannot be parsed", () => {
+        planetInterface.closePlanet = jest.fn();
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+        mockActivity.stopLoadAnimation.mockClear();
+        const offSpy = jest.spyOn(global.pubsub, "off");
+
+        planetInterface.loadProjectFromData("{broken");
+
+        expect(mockActivity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        offSpy.mockRestore();
     });
 
     test("loadProjectFromData defers project replacement while blocks are loading", () => {
