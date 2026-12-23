@@ -129,6 +129,14 @@ class DummyLeftBlock {
 global.FlowBlock = DummyFlowBlock;
 global.ValueBlock = DummyValueBlock;
 global.LeftBlock = DummyLeftBlock;
+// The rest of what ActionBlocks needs, for the action argument test.
+for (const Dummy of [DummyFlowBlock, DummyLeftBlock]) {
+    Dummy.prototype.setCapability = Dummy.prototype.changeName = function () {
+        return this;
+    };
+}
+global.FlowClampBlock = DummyFlowBlock;
+global.StackClampBlock = DummyFlowBlock;
 global._ = jest.fn(str => str);
 
 global.NOINPUTERRORMSG = "No input provided";
@@ -761,6 +769,21 @@ describe("setupNumberBlocks", () => {
                 expect(createdBlocks["plus"].arg(logo, 0, 200, null)).toBe("3♭");
                 expect(pop).toHaveBeenCalledTimes(1);
                 expect(heap).toEqual([6]);
+            });
+
+            it("reads the argument an action received", () => {
+                flatOf("two", "one");
+                const { setupActionBlocks } = require("../ActionBlocks");
+                setupActionBlocks(activity);
+                activity.blocks.blockList.c1 = {
+                    name: "namedarg",
+                    privateData: "1",
+                    protoblock: createdBlocks["namedarg"],
+                    connections: [200]
+                };
+
+                expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
+                expect(activity.errorMsg).not.toHaveBeenCalled();
             });
 
             it("reports an empty sum and uses 0", () => {
