@@ -714,6 +714,67 @@ describe("widgetWindows", () => {
                 delete window.ActivityContext;
             }
         });
+
+        test("canReleaseInputLock reconciles chained external editable blurs and restores shortcuts", () => {
+            const bpmInput = document.createElement("input");
+            bpmInput.type = "text";
+            const aiTextarea = document.createElement("textarea");
+            document.body.append(bpmInput, aiTextarea);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                // Moving focus from widget input -> BPM input keeps lock and tracks BPM blur
+                expect(
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, bpmInput, null)
+                ).toBe(false);
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Moving from BPM input -> AI textarea chains tracking and keeps lock
+                aiTextarea.focus();
+                bpmInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: aiTextarea }));
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Leaving AI textarea for canvas/body releases isInputON cleanly
+                document.body.focus();
+                aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                bpmInput.remove();
+                aiTextarea.remove();
+            }
+        });
+
+        test("destroy restoring focus to external input releases isInputON when that input later blurs", () => {
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.appendChild(externalInput);
+
+            const win = createTestWindow();
+            win._previouslyFocused = externalInput;
+            const innerInput = document.createElement("input");
+            win._frame.appendChild(innerInput);
+            innerInput.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = { getActivity: jest.fn(() => mockActivity) };
+
+            try {
+                win.destroy();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+
+                document.body.focus();
+                externalInput.dispatchEvent(
+                    new FocusEvent("blur", { relatedTarget: document.body })
+                );
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+                externalInput.remove();
+            }
+        });
     });
 
     describe("widget scroll handling", () => {

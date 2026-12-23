@@ -1341,28 +1341,46 @@ class PhraseMaker {
      * @param {Element|null} [excludedEl=null] - Lyrics input losing focus.
      * @returns {boolean}
      */
-    _canReleaseInputLock(nextFocused = null, excludedEl = null) {
+    _canReleaseInputLock(nextFocused = null, excludedEl = null, excludeWin = this.widgetWindow) {
         const ww = typeof window !== "undefined" ? window.widgetWindows : null;
-        if (
-            ww &&
-            typeof ww.hasActiveInputLock === "function" &&
-            ww.hasActiveInputLock(this.widgetWindow)
-        ) {
+        if (ww && typeof ww.canReleaseInputLock === "function") {
+            return ww.canReleaseInputLock(this.activity, excludeWin, nextFocused, excludedEl);
+        }
+        const lockedByOtherWindow = Boolean(
+            ww && typeof ww.hasActiveInputLock === "function" && ww.hasActiveInputLock(excludeWin)
+        );
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        const isEditable = Boolean(
+            candidate &&
+            (ww && typeof ww.isEditableElement === "function"
+                ? ww.isEditableElement(candidate)
+                : candidate.tagName === "INPUT" ||
+                  candidate.tagName === "TEXTAREA" ||
+                  candidate.isContentEditable)
+        );
+        if (candidate && candidate !== excludedEl && isEditable) {
+            if (typeof candidate.addEventListener === "function") {
+                this._trackedBlurListeners ??= new WeakMap();
+                const prev = this._trackedBlurListeners.get(candidate);
+                if (prev && typeof candidate.removeEventListener === "function") {
+                    candidate.removeEventListener("blur", prev);
+                }
+                const onBlur = e2 => {
+                    this._trackedBlurListeners.delete(candidate);
+                    if (
+                        this.activity &&
+                        this._canReleaseInputLock(e2?.relatedTarget || null, candidate, null)
+                    ) {
+                        this.activity.isInputON = false;
+                    }
+                };
+                this._trackedBlurListeners.set(candidate, onBlur);
+                candidate.addEventListener("blur", onBlur, { once: true });
+            }
             return false;
         }
-        const candidate =
-            nextFocused || (typeof document !== "undefined" ? document.activeElement : null);
-        if (!candidate || candidate === excludedEl) {
-            return true;
-        }
-        if (ww && typeof ww.isEditableElement === "function") {
-            return !ww.isEditableElement(candidate);
-        }
-        return !(
-            candidate.tagName === "INPUT" ||
-            candidate.tagName === "TEXTAREA" ||
-            candidate.isContentEditable
-        );
+        return !lockedByOtherWindow;
     }
 
     /**

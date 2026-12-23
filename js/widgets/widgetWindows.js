@@ -489,6 +489,63 @@ window.widgetWindows = {
                 win._visible !== false &&
                 (win._ownsInputLock || win._key === "Debugger" || win._key === "reflection")
         );
+    },
+
+    /**
+     * Attaches a single guarded blur listener on an external editable element so
+     * leaving it later reconciles activity.isInputON when no widget lock or
+     * subsequent editable focus remains.
+     *
+     * @private
+     * @param {Object|null} activity
+     * @param {Element|null} targetEl
+     * @returns {void}
+     */
+    _trackExternalEditableBlur(activity, targetEl) {
+        if (!activity || !targetEl || typeof targetEl.addEventListener !== "function") {
+            return;
+        }
+        this._trackedBlurListeners ??= new WeakMap();
+        const prev = this._trackedBlurListeners.get(targetEl);
+        if (prev && typeof targetEl.removeEventListener === "function") {
+            targetEl.removeEventListener("blur", prev);
+        }
+        const onBlur = event => {
+            this._trackedBlurListeners.delete(targetEl);
+            this.canReleaseInputLock(activity, null, event?.relatedTarget || null, targetEl);
+        };
+        this._trackedBlurListeners.set(targetEl, onBlur);
+        targetEl.addEventListener("blur", onBlur, { once: true });
+    },
+
+    /**
+     * Reconciles activity.isInputON when an editable control blurs or closes.
+     * Preserves isInputON if another lock-owning window is active or focus moves
+     * into another editable element (tracking that element's blur for later
+     * release); otherwise sets activity.isInputON = false.
+     *
+     * @param {Object|null} activity
+     * @param {WidgetWindow|null} [excludeWin=null]
+     * @param {Element|null} [nextFocused=null]
+     * @param {Element|null} [excludedEl=null]
+     * @returns {boolean} True when activity.isInputON was released.
+     */
+    canReleaseInputLock(activity, excludeWin = null, nextFocused = null, excludedEl = null) {
+        if (!activity) {
+            return false;
+        }
+        const lockedByOtherWindow = this.hasActiveInputLock(excludeWin);
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        if (candidate && candidate !== excludedEl && this.isEditableElement(candidate)) {
+            this._trackExternalEditableBlur(activity, candidate);
+            return false;
+        }
+        if (lockedByOtherWindow) {
+            return false;
+        }
+        activity.isInputON = false;
+        return true;
     }
 };
 
@@ -1253,6 +1310,9 @@ class WidgetWindow {
                         remainingWindows.length > 0;
                     if (activeIsEditable || remainingLocksInput) {
                         act.isInputON = true;
+                        if (activeIsEditable) {
+                            window.widgetWindows._trackExternalEditableBlur(act, active);
+                        }
                     } else if (
                         remainingWindows.length === 0 ||
                         wasEditableInside ||

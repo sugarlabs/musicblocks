@@ -4346,12 +4346,42 @@ describe("PhraseMaker Widget", () => {
                 );
                 expect(mockActivity.isInputON).toBe(true);
 
-                // Case 2: blur moves directly into another editable element
+                // Case 2: blur moves directly into another editable element (stays true), then to body (clears)
                 lockActive = false;
+                otherInput.focus();
                 lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: otherInput }));
                 expect(mockActivity.isInputON).toBe(true);
+                otherInput.blur();
+                otherInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
 
-                // Case 3: blur moves to non-editable element with no other lock
+                // Case 3: blur with null relatedTarget while lock is off and body focused clears lock,
+                // then focusing another widget input restores lock so shortcuts remain disabled while typing
+                const secondWidgetInput = document.createElement("input");
+                secondWidgetInput.addEventListener("focus", () => {
+                    mockActivity.isInputON = true;
+                });
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+                lyricsInput.blur();
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(false);
+                secondWidgetInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Case 4: blur with null relatedTarget while another editable already holds activeElement
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+                otherInput.focus();
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(true);
+                otherInput.blur();
+                otherInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(false);
+
+                // Case 5: blur moves to non-editable element with no other lock
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
                 lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
                 expect(mockActivity.isInputON).toBe(false);
             } finally {
