@@ -59,8 +59,8 @@ beforeAll(() => {
 
 const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
 
-// Stages a 4/4 tune: the pickup, then each note as [pitch, length].
-const stage = ({ pickup, notes }) => {
+// Stages a tune: the beats of its meter, the pickup, then each note as [pitch, length].
+const stage = ({ beats, pickup, notes }) => {
     const singer = { staccato: [], instrumentNames: [], voices: [] };
     const notation = new Notation({
         turtles: { ithTurtle: () => ({ singer }) },
@@ -69,7 +69,7 @@ const stage = ({ pickup, notes }) => {
     notation._notationStaging[0] = [];
     notation._notationDrumStaging[0] = [];
     notation._markup[0] = [];
-    notation.notationMeter(0, 4, 4);
+    notation.notationMeter(0, beats, 4);
     notation.notationPickup(0, pickup);
     notes.forEach(([pitch, length]) =>
         notation.doUpdateNotation([pitch], 1 / length, 0, false, [])
@@ -84,7 +84,7 @@ const toAbc = tune => {
 };
 const toMxml = tune => saveMxmlOutput({ notation: { notationStaging: stage(tune) } });
 
-// The pickup and notes of the blocks an importer loads, as stage() takes them.
+// The meter, pickup and notes of the blocks an importer loads, as stage() takes them.
 const importTune = async (setup, method, source) => {
     const loadNewBlocks = jest.fn();
     const activity = { errorMsg: jest.fn(), blocks: { loadNewBlocks } };
@@ -101,7 +101,9 @@ const importTune = async (setup, method, source) => {
     };
     const pickups = blocks.filter(block => nameOf(block) === "pickup");
     expect(pickups).toHaveLength(1);
+    const meter = blocks.find(block => nameOf(block) === "meter");
     return {
+        beats: valueOf(meter[4][1]),
         pickup: lengthOf(pickups[0]),
         notes: blocks
             .filter(block => nameOf(block) === "newnote")
@@ -114,15 +116,15 @@ const importTune = async (setup, method, source) => {
 };
 
 describe("a pickup before a full measure", () => {
-    const measure = ["C4", "D4", "E4", "F4"].map(pitch => [pitch, 1 / 4]);
-
     it.each([
-        ["thirty-second", 1 / 32, "G1/2 | C4 D4 E4 F4 ", ["1"]],
-        ["dotted sixteenth", 3 / 32, "G3/2 | C4 D4 E4 F4 ", ["3"]],
-        ["dotted eighth", 3 / 16, "G3 | C4 D4 E4 F4 ", ["6"]],
-        ["dotted quarter", 3 / 8, "G6 | C4 D4 E4 F4 ", ["12"]]
-    ])("keeps its first barline after a %s", async (_name, pickup, abc, durations) => {
-        const tune = { pickup, notes: [["G4", pickup], ...measure] };
+        ["thirty-second", 4, 1 / 32, "G1/2 | C4 D4 E4 F4 | ", ["1"]],
+        ["triplet eighth in 3/4", 3, 1 / 12, "(3:2:1G2 | C4 D4 E4 | ", ["8"]],
+        ["dotted sixteenth", 4, 3 / 32, "G3/2 | C4 D4 E4 F4 | ", ["3"]],
+        ["dotted eighth", 4, 3 / 16, "G3 | C4 D4 E4 F4 | ", ["6"]],
+        ["dotted quarter", 4, 3 / 8, "G6 | C4 D4 E4 F4 | ", ["12"]]
+    ])("keeps its first barline after a %s", async (_name, beats, pickup, abc, durations) => {
+        const measure = ["C4", "D4", "E4", "F4"].slice(0, beats).map(pitch => [pitch, 1 / 4]);
+        const tune = { beats, pickup, notes: [["G4", pickup], ...measure] };
         const mxml = toMxml(tune);
 
         expect(toAbc(tune)).toContain(abc);
