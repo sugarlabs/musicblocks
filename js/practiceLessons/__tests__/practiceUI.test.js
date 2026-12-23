@@ -102,6 +102,8 @@ beforeEach(() => {
     localStorage.clear();
     PracticeManager.progress = {};
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
+    PracticeManager._journalStorageRaw = null;
+    PracticeManager._journalSaveFailed = false;
     global.PracticeValidator = { validate: () => false, assessBadges: () => [] };
     PracticeUI.currentLevel = null;
     PracticeUI.starterBlockCount = null;
@@ -1044,6 +1046,60 @@ describe("ExplorerJournalUI new note form", () => {
         expect(notes).toHaveLength(1);
         expect(notes[0].title).toBe("Sea shanties");
         expect(container.textContent).toContain("They repeat");
+    });
+
+    test("two already-loaded journal forms save without replacing the other tab's note", () => {
+        let otherTab;
+        jest.isolateModules(() => {
+            otherTab = require("../practiceManager").PracticeManager;
+        });
+        const container = mountJournalContent();
+        const enter = (title, text) => {
+            ExplorerJournalUI.renderNewGeneralNoteForm();
+            container.querySelector("#journal-general-title").value = title;
+            container.querySelector("#journal-general-content").value = text;
+            container.querySelector("#journal-save-general-note").click();
+        };
+        try {
+            enter("A", "First");
+            global.PracticeManager = otherTab;
+            enter("B", "Second");
+            let reopened;
+            jest.isolateModules(() => {
+                reopened = require("../practiceManager").PracticeManager;
+            });
+            expect(
+                reopened
+                    .getGeneralNotes()
+                    .map(note => note.title)
+                    .sort()
+            ).toEqual(["A", "B"]);
+        } finally {
+            global.PracticeManager = PracticeManager;
+        }
+    });
+
+    test("shows a failed-save notice and keeps the form's text when storage is full", () => {
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderNewGeneralNoteForm();
+        container.querySelector("#journal-general-title").value = "My title";
+        container.querySelector("#journal-general-content").value = "My unsaved note";
+        const storage = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            container.querySelector("#journal-save-general-note").click();
+            expect(container.querySelector("#journal-general-content").value).toBe(
+                "My unsaved note"
+            );
+            expect(document.getElementById("practice-quest-notice").textContent).toContain(
+                "Journal change not saved"
+            );
+        } finally {
+            storage.mockRestore();
+        }
+        container.querySelector("#journal-save-general-note").click();
+        expect(PracticeManager.getGeneralNotes().map(note => note.title)).toEqual(["My title"]);
     });
 
     test("going back returns to the index", () => {
