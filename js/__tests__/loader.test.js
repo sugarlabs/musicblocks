@@ -407,4 +407,35 @@ describe("loader.js coverage", () => {
             expect(window.sessionStorage.getItem("mbBootRetries")).toBeNull();
         });
     });
+
+    describe("when startup takes too long", () => {
+        const findNotice = () => document.getElementById("slowBootNotice");
+        let loader;
+
+        beforeEach(() => {
+            document.body.innerHTML = '<div id="loading-image-container"></div>';
+            jest.useFakeTimers();
+            loader = require("../loader.js");
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test("shows no message before 60 seconds", () => {
+            jest.advanceTimersByTime(59999);
+            expect(findNotice()).toBeNull();
+        });
+
+        test("shows a message after 60 seconds", () => {
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).not.toBeNull();
+        });
+
+        test("shows no message when the timer is stopped", () => {
+            loader.stopSlowBootTimer();
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
+    });
 });

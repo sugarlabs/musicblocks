@@ -542,6 +542,7 @@ function handleBootFailure(reload = () => window.location.reload()) {
     failure.append(message, button);
     container.appendChild(failure);
 }
+
 const SLOW_BOOT_DELAY = 60000;
 let slowBootTimer = null;
 
@@ -577,6 +578,7 @@ function stopSlowBootTimer() {
     const notice = document.getElementById("slowBootNotice");
     if (notice) notice.remove();
 }
+
 const startMusicBlocks = function (i18next, i18nextHttpBackend) {
     const perfTracker = (() => {
         const canUsePerformance =
@@ -942,6 +944,7 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
 
     main().catch(err => console.error("Main execution failed:", err));
 };
+
 startSlowBootTimer();
 requirejs(["i18next", "i18nextHttpBackend"], startMusicBlocks, function () {
     handleBootFailure();
