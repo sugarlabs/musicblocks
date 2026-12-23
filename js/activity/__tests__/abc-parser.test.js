@@ -168,6 +168,16 @@ describe("ABC dynamics", () => {
         const blocks = await parse("!trill!C D |");
         expect(blocksOfType(blocks, "setsynthvolume")).toHaveLength(0);
     });
+
+    test("applies a dynamic attached to a spacer without adding a timed note or rest", async () => {
+        const blocks = await parse("!p!y C |");
+        const [volume] = blocksOfType(blocks, "setsynthvolume");
+        const [note] = blocksOfType(blocks, "newnote");
+        expect(blocks[volume[4][2]][1][1].value).toBe(35);
+        expect(blocks[volume[4][3]][4][1]).toBe(note[0]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
+        expect(blocksOfType(blocks, "rest2")).toHaveLength(0);
+    });
 });
 
 afterEach(() => {

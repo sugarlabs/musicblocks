@@ -758,8 +758,6 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 };
             }
 
-            if (_isSpacer(element)) return;
-
             for (const decoration of element.decoration || []) {
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
                     blockId += _createAbcVolumeBlocks(
@@ -770,6 +768,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     );
                 }
             }
+
+            if (_isSpacer(element)) return;
 
             // Every note of a chord ([CEG]) is played, each with its own
             // carried accidental; reading pitches[0] alone kept just the first.
