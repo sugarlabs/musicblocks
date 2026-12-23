@@ -148,7 +148,9 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
         test.each([
             ["milliseconds", "Expected 100ms", "Expected 200ms"],
             ["object values", 'Error: expected {"tempo":120}', 'Error: expected {"tempo":100}'],
-            ["ratios", 'Expected: "3:2"', 'Expected: "3:4"']
+            ["ratios", 'Expected: "3:2"', 'Expected: "3:4"'],
+            ["IPv6 values", 'Received: "::1:1234"', 'Received: "::1:5678"'],
+            ["URL ports", 'Received: "http://localhost:3000"', 'Received: "http://localhost:4000"']
         ])("tells errors apart when only their %s differ", (_name, a, b) => {
             expect(computeErrorFingerprint(a)).not.toBe(computeErrorFingerprint(b));
         });
@@ -665,8 +667,8 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
         });
 
         test.each([
-            ["master had more tests than can be checked", 20000, 1],
-            ["master and the PR both exceed the limit", 20000, 20000],
+            ["most copies were removed", 20000, 1],
+            ["most copies have no recorded pass", 20000, 20000],
             ["the PR claims an impossible count", 2, 1e12]
         ])("does not claim fixed when %s", (_name, masterCount, prCount) => {
             const hash = hashId(JSON.stringify(["assertion", "js/a.test.js", ["S"], "same name"]));

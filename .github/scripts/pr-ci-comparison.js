@@ -35,7 +35,6 @@ const MAX_DISPLAY_ITEMS = 15;
 const MAX_ERROR_PREVIEW_LENGTH = 160;
 // Bump whenever normalizeErrorMessage changes, so old and new hashes are never compared.
 const FINGERPRINT_VERSION = 2;
-const MAX_DUPLICATE_COUNT = 10000;
 const MAX_COMMENT_LENGTH = 60000;
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cypress/"];
@@ -43,7 +42,9 @@ const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
-const LOCAL_PORT_RE = /(\blocalhost|\b127\.0\.0\.1|\[::1\]|(?<![\w:])::1):\d+\b/g;
+// Ports are random only in connection errors; elsewhere they can be the value under test.
+const CONNECTION_ERROR_RE = /\b(?:connect|listen) E[A-Z]+\b/;
+const LOCAL_PORT_RE = /(localhost|127\.0\.0\.1|\[::1\]|::1):\d+\b/g;
 const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
 
 /**
@@ -165,7 +166,10 @@ function getStableErrorLines(failureMessages, workspaceRoot) {
         if (hasCodeFrame) {
             stable = stable.replace(/^(\s*(?:>\s*)?)\d+\s*\|/, "$1|");
         }
-        return stable.replace(SOURCE_LOCATION_RE, "$1").replace(LOCAL_PORT_RE, "$1");
+        if (CONNECTION_ERROR_RE.test(line)) {
+            stable = stable.replace(LOCAL_PORT_RE, "$1");
+        }
+        return stable.replace(SOURCE_LOCATION_RE, "$1");
     });
 }
 
@@ -641,6 +645,18 @@ function getDuplicateBaseKey(key) {
     }
 }
 
+// Stops at the first copy without a recorded pass, so a made-up count in a PR report costs nothing.
+function didEveryCopyPass(baseKey, count, passedHashes) {
+    const parts = JSON.parse(baseKey);
+    for (let copy = 1; copy <= count; copy++) {
+        const key = copy === 1 ? baseKey : JSON.stringify([...parts, copy]);
+        if (!passedHashes.has(hashId(key))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Classifies failures of tests that share one name. Jest gives them no stable identity, and
  * their "(#2)" position shifts when a test is added or removed, so they are matched by error
@@ -690,16 +706,11 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
         }
         if (group.pr.length === 0) {
             // A pass only proves a fix if no test with this name was removed or skipped.
-            // Counts come from untrusted reports, so never build a huge list from one.
-            const canVerify =
+            const allPassed =
                 prCount !== null &&
                 masterCount !== null &&
                 prCount >= masterCount &&
-                prCount <= MAX_DUPLICATE_COUNT;
-            const passKeys = Array.from({ length: canVerify ? prCount : 0 }, (_, i) =>
-                i === 0 ? baseKey : JSON.stringify([...JSON.parse(baseKey), i + 1])
-            );
-            const allPassed = canVerify && passKeys.every(key => prPassedHashes.has(hashId(key)));
+                didEveryCopyPass(baseKey, prCount, prPassedHashes);
             for (const key of group.master) {
                 if (!allPassed && prPassedHashes.has(hashId(key))) {
                     result.inconclusive.push(unclear(masterMap.get(key)));
