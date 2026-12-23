@@ -330,6 +330,37 @@ describe("Notation Class", () => {
             expect(notation._pickupPoint[turtle]).toBeNull();
         });
 
+        it("should move the meter before a staged pickup that a key follows", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 0.25);
+            notation.notationKey(turtle, "G", "major");
+            notation.notationMeter(turtle, 3, 4);
+
+            expect(notation._notationStaging[turtle]).toEqual([
+                "meter",
+                3,
+                4,
+                "pickup",
+                4,
+                "key",
+                "G",
+                "major"
+            ]);
+            expect(notation._pickupPoint[turtle]).toBeNull();
+        });
+
+        it("should leave a pickup in place once a note follows its key", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 0.25);
+            notation.notationKey(turtle, "G", "major");
+            notation.doUpdateNotation(["G4"], 4, turtle, -1, []);
+            notation.notationMeter(turtle, 3, 4);
+
+            const staged = notation._notationStaging[turtle];
+            expect(staged.slice(0, 5)).toEqual(["pickup", 4, "key", "G", "major"]);
+            expect(staged.slice(-3)).toEqual(["meter", 3, 4]);
+        });
+
         it("should handle notationSwing", () => {
             const turtle = "turtle1";
             notation.notationSwing(turtle);
@@ -568,7 +599,7 @@ describe("Notation Class", () => {
                 140,
                 4
             ]);
-            expect(notation.pickupPoint[turtle]).toBeNull();
+            expect(notation.pickupPoint[turtle]).toBe(before.length);
         });
 
         it("should leave a turtle that had nothing notated without entries", () => {
