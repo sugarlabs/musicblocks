@@ -1312,6 +1312,22 @@ describe("Planet", () => {
             expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
         });
 
+        it("should not use the old screenshot if a new project was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("old-project")
+            };
+
+            planet.open("old-image");
+            planet.ProjectStorage.getCurrentProjectID.mockReturnValue("new-project");
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
         it("should not draw the list if the Planet was not opened", () => {
             mockLocalPlanet.updateProjects = jest.fn();
 
