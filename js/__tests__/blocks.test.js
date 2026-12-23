@@ -7854,6 +7854,24 @@ describe("Blocks Foundation", () => {
             expect(blocks._extractBlock).not.toHaveBeenCalled();
         });
 
+        it("_deletePitchBlocks extracts sharp/flat wrappers containing a soundSpecifier block", () => {
+            blocks._extractBlock = jest.fn();
+            blocks.blockList = [
+                { name: "note", isNoteContainer: () => true, connections: [null, 1] },
+                { name: "sharp", connections: [0, 2, null], isNoteContainer: () => false },
+                {
+                    name: "pitch",
+                    isSoundSpecifier: () => true,
+                    connections: [1, null],
+                    isNoteContainer: () => false
+                }
+            ];
+
+            blocks._deletePitchBlocks(1);
+
+            expect(blocks._extractBlock).toHaveBeenCalledWith(1, false);
+        });
+
         it("deleteNextDefault relinks trailing block's connections[0] and clears trashed rest2 connections", () => {
             const hide = jest.fn();
             blocks.blockList = [
@@ -7936,13 +7954,25 @@ describe("Blocks Foundation", () => {
             expect(() => blocks.deleteNextDefault(4)).not.toThrow();
         });
 
-        it("deleteNextDefault handles single-connection block mid-chain without looping", () => {
+        it("deleteNextDefault handles single-connection block mid-chain and non-container vspace chains", () => {
+            const hide = jest.fn();
             blocks.blockList = [
                 { name: "forward", connections: [null, 1] },
                 { name: "number", connections: [0] }
             ];
 
             expect(() => blocks.deleteNextDefault(0)).not.toThrow();
+
+            blocks.blockList = [
+                { name: "start", connections: [null, 1], isNoteContainer: () => false },
+                { name: "vspace", connections: [0, 2], isNoteContainer: () => false },
+                { name: "rest2", connections: [1, null], hide, trash: false }
+            ];
+
+            blocks.deleteNextDefault(1);
+            expect(hide).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[2].trash).toBe(true);
+            expect(blocks.blockList[1].connections[1]).toBeNull();
         });
 
         it("deletePreviousDefault relinks ancestor and child symmetrically and handles detached rest2", () => {
