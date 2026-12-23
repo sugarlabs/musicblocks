@@ -748,6 +748,21 @@ describe("setupNumberBlocks", () => {
                 expect(activity.errorMsg).not.toHaveBeenCalled();
             });
 
+            it("evaluates a block with a side effect only once", () => {
+                flatOf("two", "one");
+                const heap = [6, 3];
+                const pop = jest.fn(() => heap.pop());
+                activity.blocks.blockList.c1 = {
+                    name: "pop",
+                    protoblock: { args: 0, dockTypes: ["anyout"], arg: pop },
+                    connections: [200]
+                };
+
+                expect(createdBlocks["plus"].arg(logo, 0, 200, null)).toBe("3♭");
+                expect(pop).toHaveBeenCalledTimes(1);
+                expect(heap).toEqual([6]);
+            });
+
             it("reports an empty sum and uses 0", () => {
                 expect(flatOf(null, null)).toBe("0♭");
                 expect(activity.errorMsg).toHaveBeenCalledTimes(1);
