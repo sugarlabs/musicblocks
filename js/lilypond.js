@@ -237,7 +237,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     };
 
     let noteCounter = 0;
-    let queueSlur = false;
+    // The ( and \( of the slurs that begin on the next note written.
+    let queuedSlurs = "";
     let queueCrescendo = false;
     let queueDecrescendo = false;
     // With nested forevers, only the innermost one ever repeats, and a
@@ -250,6 +251,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // out: both its begin and its end marker are skipped.
     const skippedSpanners = new Set();
     const openSpanners = { slur: [], crescendo: [], decrescendo: [] };
+    // Nor can it open a slur inside another one. It has a second kind, the phrasing slur
+    // \( \), to go around them, so a slur with others inside it is written as one. There is
+    // no third kind, so a slur inside both is left out.
+    const phrasingSlurs = new Set();
     let notesStaged = 0;
     for (let s = 0; s < staged.length; s++) {
         const entry = staged[s];
@@ -274,6 +279,17 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (notesStaged - begin.notesBefore < 2) {
                 skippedSpanners.add(begin.index);
                 skippedSpanners.add(s);
+            } else if (kind === "slur") {
+                const around = openSpanners.slur;
+                if (around.length > 1) {
+                    skippedSpanners.add(begin.index);
+                    skippedSpanners.add(s);
+                } else if (around.length === 1) {
+                    around[0].hasSlurInside = true;
+                } else if (begin.hasSlurInside) {
+                    phrasingSlurs.add(begin.index);
+                    phrasingSlurs.add(s);
+                }
             }
         }
     }
@@ -293,10 +309,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
 
     // A slur or hairpin begins on the first note written after it is staged.
     const __startQueuedSpanners = () => {
-        if (queueSlur) {
-            queueSlur = false;
-            logo.notationNotes[turtle] += "(  ";
-        }
+        logo.notationNotes[turtle] += queuedSlurs;
+        queuedSlurs = "";
         if (queueCrescendo) {
             queueCrescendo = false;
             logo.notationNotes[turtle] += "\\< ";
@@ -376,7 +390,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             if (skippedSpanners.has(i + j)) {
                 j += 1; // Its begin marker was skipped too.
             } else if (nextObj === "end slur") {
-                logo.notationNotes[turtle] += ")  ";
+                logo.notationNotes[turtle] += phrasingSlurs.has(i + j) ? "\\)  " : ")  ";
                 j += 1;
             } else if (nextObj === "end crescendo" || nextObj === "end decrescendo") {
                 logo.notationNotes[turtle] += "\\! ";
@@ -470,10 +484,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "begin slur":
                     // The ( is added after the first note.
-                    queueSlur = true;
+                    queuedSlurs += phrasingSlurs.has(i) ? "\\(  " : "(  ";
                     break;
                 case "end slur":
-                    logo.notationNotes[turtle] += ")  ";
+                    logo.notationNotes[turtle] += phrasingSlurs.has(i) ? "\\)  " : ")  ";
                     break;
                 case "begin repeat":
                     if (i === repeatStart) {
