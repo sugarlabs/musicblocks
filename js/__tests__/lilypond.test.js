@@ -389,6 +389,94 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("f'4 ");
     });
 
+    // Lilypond has one kind of slur, ( ), that can go inside one other kind, \( \).
+    describe("a slur inside another slur", () => {
+        const quarter = pitch => [[pitch], 4, 0, null, 0, -1, false];
+        const written = staged => {
+            logo.notation.notationStaging[turtle] = staged;
+            processLilypondNotes(lilypond, logo, turtle);
+            return logo.notationNotes[turtle].replace("\\meter\n", "").replace(/ +/g, " ").trim();
+        };
+
+        test("should write the outer slur as a phrasing slur", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    quarter("C4"),
+                    quarter("D4"),
+                    "end slur",
+                    quarter("E4"),
+                    "end slur",
+                    quarter("F4")
+                ])
+            ).toBe("c'4 \\( ( d'4 ) e'4 \\) f'4");
+        });
+
+        test("should keep every slur inside the outer one", () => {
+            expect(
+                written([
+                    "begin slur",
+                    quarter("C4"),
+                    "begin slur",
+                    quarter("D4"),
+                    quarter("E4"),
+                    "end slur",
+                    "begin slur",
+                    quarter("F4"),
+                    quarter("G4"),
+                    "end slur",
+                    "end slur"
+                ])
+            ).toBe("c'4 \\( d'4 ( e'4 ) f'4 ( g'4 ) \\)");
+        });
+
+        test("should leave out a slur inside two others", () => {
+            expect(
+                written([
+                    "begin slur",
+                    quarter("C4"),
+                    "begin slur",
+                    quarter("D4"),
+                    "begin slur",
+                    quarter("E4"),
+                    quarter("F4"),
+                    "end slur",
+                    "end slur",
+                    "end slur"
+                ])
+            ).toBe("c'4 \\( d'4 ( e'4 f'4 ) \\)");
+        });
+
+        test("should write an ordinary slur when the one inside it covers a single note", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    quarter("C4"),
+                    "end slur",
+                    quarter("D4"),
+                    "end slur"
+                ])
+            ).toBe("c'4 ( d'4 )");
+        });
+
+        test("should end both slurs inside the tuplet they end on", () => {
+            expect(
+                written([
+                    "begin slur",
+                    "begin slur",
+                    tripletNote("C4"),
+                    tripletNote("D4"),
+                    tripletNote("E4"),
+                    "end slur",
+                    "end slur",
+                    quarter("F4")
+                ])
+            ).toContain("{ c' 8\\( ( d' 8e' 8) \\) } f'4");
+        });
+    });
+
     test("should wrap a forever loop in repeat bars that run to the end of the voice", () => {
         logo.notation.notationStaging[turtle] = [
             [["C4"], 4, 0, null, 0, -1, false],
@@ -1884,5 +1972,22 @@ describe("processLilypondNotes - custom modes in any key", () => {
             delete MUSICALMODES["my mode"];
             delete MUSICALMODES["my_mode"];
         }
+    });
+
+    it.each([
+        ["B", "b"],
+        ["F#", "fis"],
+        ["Bb", "bes"],
+        ["Bbb", "beses"],
+        ["C##", "cisis"],
+        ["B♭", "bes"],
+        ["B♭♭", "beses"],
+        ["C♯♯", "cisis"],
+        ["G𝄪", "gisis"],
+        ["D𝄫", "deses"],
+        ["E♮", "e"]
+    ])("formats key %s as LilyPond pitch %s", (inputKey, expectedPitch) => {
+        const { notes } = exportKey(inputKey, "major");
+        expect(notes).toContain(`\\key ${expectedPitch} \\major`);
     });
 });
