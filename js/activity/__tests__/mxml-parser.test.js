@@ -1573,6 +1573,25 @@ describe("Test 12: Tempo", () => {
         }
     );
 
+    it.each([
+        ["0.3333333333333333", 19, 6],
+        ["0.06666666666666667", 31, 2]
+    ])("keeps cancellation at the second rest for duration %s", async (duration, count, amount) => {
+        for (const movement of [
+            `<sound tempo="90"><offset>-${amount}</offset></sound>`,
+            `<backup><duration>${amount}</duration></backup><sound tempo="90"/>`
+        ]) {
+            const rest = `<note><rest/><duration>${duration}</duration></note>`;
+            const xml = scorePartwise(rest.repeat(count) + movement, "<divisions>3</divisions>");
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempo[4][0]).toBe(notes[0][4][3]);
+            expect(notes[1][4][0]).toBe(tempo[0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
     const hugeDivisions = `1${"0".repeat(308)}`;
     it.each([
         ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],

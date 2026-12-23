@@ -844,14 +844,23 @@ function _subtractTempoDuration(offset, offsetError, duration, divisions) {
         // Compare against the compensated beat position. Rounding a recurring
         // fraction to a nearby decimal can move the tempo past a note boundary.
         const error = cursor / scale / divisions - offset + offsetError;
+        // Near integer precision limits, require the rounding error to fit the
+        // remaining beat position, where cancellation makes it significant.
         if (
             length / scale === duration &&
-            Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset)
+            Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset) &&
+            (Number.EPSILON * Math.abs(scaled) < 0.5 ||
+                Math.abs(error) <= Number.EPSILON * Math.abs(offset - duration / divisions))
         ) {
             return (cursor - length) / scale / divisions;
         }
     }
-    return offset - duration / divisions - offsetError;
+    const beats = duration / divisions;
+    const difference = offset - beats;
+    // Apply cursor compensation only when it exceeds the rounding uncertainty
+    // of converting the duration and subtracting it from the cursor.
+    const uncertainty = (Number.EPSILON * Math.abs(beats)) / 2;
+    return Math.abs(offsetError) <= uncertainty ? difference : difference - offsetError;
 }
 
 /**
