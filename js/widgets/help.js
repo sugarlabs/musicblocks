@@ -1212,7 +1212,8 @@ class HelpWidget {
      * @returns {void}
      */
     _highlightTourTarget(title, description) {
-        const target = this._resolveTourTarget(title, description);
+        const resolved = this._resolveTourTarget(title, description);
+        const target = resolved && this._isElementVisible(resolved) ? resolved : null;
         const auxToolbar = this._byId("aux-toolbar");
         const needsAuxToolbar = !!(target && auxToolbar && auxToolbar.contains(target));
 

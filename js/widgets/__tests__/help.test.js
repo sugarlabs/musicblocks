@@ -2153,6 +2153,27 @@ describe("Take a tour element highlighting", () => {
         expect(help._isElementVisible(hiddenSave)).toBe(false);
         expect(help._pickVisibleElement(hiddenSave)).toBeNull();
     });
+
+    test("skips hidden direct-ID targets without highlighting or expanding aux-toolbar", () => {
+        const { play, auxToolbar, runSlowly } = setupTourDOM();
+        play.style.display = "none";
+        runSlowly.style.display = "none";
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        global.announceToScreenReader.mockClear();
+
+        help._showPage(1); // Play (hidden)
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play", {
+            interrupt: true
+        });
+
+        help._showPage(3); // Run slowly (hidden inside collapsed aux-toolbar)
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("none");
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {
