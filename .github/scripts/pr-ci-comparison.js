@@ -558,6 +558,15 @@ function compareManifests(masterManifest, prManifest) {
     for (const [key, prItem] of prMap.entries()) {
         if (masterMap.has(key)) {
             const masterItem = masterMap.get(key);
+            // Job-level failures only share a job name and lack per-item/fingerprint details,
+            // so matching failures on both sides cannot prove the same root cause.
+            if (
+                prItem.kind === "job" &&
+                !(masterItem.errorFingerprint && prItem.errorFingerprint)
+            ) {
+                inconclusive.push({ ...prItem, reason: "job_not_comparable" });
+                continue;
+            }
             const errorChanged = Boolean(
                 masterItem.errorFingerprint &&
                 prItem.errorFingerprint &&
@@ -628,7 +637,8 @@ const REASON_LABELS = {
     file_not_run: "file not run",
     test_not_found: "not found / deleted",
     missing_execution_evidence: "missing execution evidence",
-    job_not_succeeded: "job did not succeed"
+    job_not_succeeded: "job did not succeed",
+    job_not_comparable: "not comparable (job-level only)"
 };
 
 /**

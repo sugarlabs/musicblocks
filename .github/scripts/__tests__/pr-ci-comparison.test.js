@@ -642,6 +642,45 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(omitted.passedJobs).toEqual([]);
             expect(compareManifests(master, omitted).inconclusive).toHaveLength(2);
         });
+
+        test("marks overlapping job-level failures inconclusive so different root causes are never claimed safe", () => {
+            const master = appendJobLevelFailures(
+                { failures: [] },
+                [{ name: "Cypress E2E", conclusion: "failure" }],
+                []
+            );
+            const pr = appendJobLevelFailures(
+                { failures: [] },
+                [{ name: "Cypress E2E", conclusion: "failure" }],
+                []
+            );
+
+            const diff = compareManifests(master, pr);
+            expect(diff.existing).toEqual([]);
+            expect(diff.newFailures).toEqual([]);
+            expect(diff.inconclusive).toEqual([
+                expect.objectContaining({
+                    id: "job :: Cypress E2E",
+                    reason: "job_not_comparable"
+                })
+            ]);
+
+            const body = formatFailureComment({
+                prRun: { id: 91, run_number: 14, head_sha: "abcdef1234567" },
+                pr: { base: { sha: "base1234" } },
+                masterBaseline: {
+                    run: { id: 62, head_sha: "base1234" },
+                    manifest: { failures: [] },
+                    matchType: "pr-base"
+                },
+                diff,
+                prManifest: pr,
+                failedJobs: [{ name: "Cypress E2E", conclusion: "failure", htmlUrl: "" }]
+            });
+            expect(body).toContain("Verdict (Inconclusive)");
+            expect(body).toContain("_(not comparable (job-level only))_");
+            expect(body).not.toContain("No new regressions introduced");
+        });
     });
 
     describe("formatFailureComment, formatSuccessComment & sanitizeText", () => {
