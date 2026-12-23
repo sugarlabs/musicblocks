@@ -2484,6 +2484,12 @@ describe("processNote regression behavior", () => {
 });
 
 describe("processNote — nestedNoteTime reset on zero-duration tied notes (#8176)", () => {
+    // nestedNoteTime holds seconds: a quarter note at the tempo processNote reads.
+    const quarterSeconds = () =>
+        TONEBPM /
+        (singer.bpm.length > 0 ? singer.bpm[singer.bpm.length - 1] : Singer.masterBPM) /
+        4;
+
     let turtleMock;
     let activityMock;
     let singer;
@@ -2561,8 +2567,8 @@ describe("processNote — nestedNoteTime reset on zero-duration tied notes (#817
 
         Singer.processNote(activityMock, 4, false, unrelatedNestedBlk, 0, jest.fn());
 
-        // Only its own quarter note is there, not the time from the tied group.
-        expect(singer.nestedNoteTime[1]).toBe(1 / 4);
+        // Only its own quarter note is there, in seconds, not the time from the tied group.
+        expect(singer.nestedNoteTime[1]).toBe(quarterSeconds());
     });
 
     test("still resets nestedNoteTime for a normal (non-tied) outermost note with positive duration", () => {
@@ -2582,12 +2588,12 @@ describe("processNote — nestedNoteTime reset on zero-duration tied notes (#817
         const outerBlk = "outerBlk";
         const nestedBlk = "nestedBlk";
         singer.inNoteBlock = [outerBlk, nestedBlk]; // nested: length === 2
-        singer.nestedNoteTime = [undefined, 1 / 4];
+        singer.nestedNoteTime = [undefined, quarterSeconds()];
 
         Singer.processNote(activityMock, 4, false, nestedBlk, 0, jest.fn());
 
         // It adds its own length for the next note at its depth.
-        expect(singer.nestedNoteTime[1]).toBe(1 / 2);
+        expect(singer.nestedNoteTime[1]).toBe(2 * quarterSeconds());
     });
 });
 
@@ -6509,6 +6515,14 @@ describe("processNote — drum mode parent block traversal null and cycle safety
 
             it("moves a repeated block on each time", () => {
                 expect([1, 2, 3].map(() => play(["same"], "C", 4))).toEqual([0, 250, 500]);
+            });
+
+            it("keeps the length the notes before a tempo change played at", () => {
+                expect(play(["first"], "C", 4)).toBe(0);
+                // Half the tempo: the quarter note before still lasted 250 ms.
+                singer.bpm = [30];
+                expect(play(["second"], "E", 4)).toBe(250);
+                expect(play(["third"], "G", 4)).toBe(750);
             });
 
             it("counts a Milliseconds note by its length", () => {

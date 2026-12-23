@@ -364,7 +364,7 @@ class Singer {
         this.noteHertz = {};
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
-        // Whole notes played so far inside each open note, by nesting depth.
+        // Seconds played so far inside each open note, by nesting depth.
         this.nestedNoteTime = [];
         this.noteGroupTiming = null;
         this.lastNotePlayed = null;
@@ -2921,14 +2921,16 @@ class Singer {
                 } else {
                     // Notes within Notes need to be played in the "future".
                     noteInNote = true;
-                    future += bpmFactor * nestedStart;
+                    future += nestedStart;
                 }
             }
             if (depth > 0) {
                 // The first note of a Tie adds nothing here: its time is in the second one.
+                // Seconds, at the tempo the note played at: a tempo change inside a Note
+                // doesn't change how long the notes before it lasted.
                 nestedNoteTime.length = depth + 1;
                 nestedNoteTime[depth] =
-                    (nestedNoteTime[depth] ?? 0) + (duration > 0 ? 1 / duration : 0);
+                    (nestedNoteTime[depth] ?? 0) + (duration > 0 ? bpmFactor / duration : 0);
             } else {
                 // The outermost note in this group has finished, whatever its own duration.
                 tur.singer.nestedNoteTime = [];
