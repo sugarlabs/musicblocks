@@ -479,6 +479,16 @@ function setupRhythmActions(activity) {
             // would be non-finite or leave no headroom for ordinary note
             // values (a 128th note is 128; 1024 leaves ample headroom).
             const newBeatFactor = tur.singer.beatFactor / factor;
+            // Once division rounds to zero, multiplying on exit cannot restore the outer beat.
+            if (newBeatFactor === 0) {
+                activity.errorMsg(
+                    _(
+                        "The number in the Multiply note value block is too large. Try a smaller number."
+                    ),
+                    blk
+                );
+                return;
+            }
             if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
                 activity.errorMsg(
                     _(

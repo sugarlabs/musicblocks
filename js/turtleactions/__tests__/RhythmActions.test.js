@@ -1274,6 +1274,39 @@ describe("setupRhythmActions", () => {
         });
     });
 
+    it("rejects a nested multiplier that would round beatFactor to zero", () => {
+        activity.errorMsg = jest.fn();
+        activity.blocks.blockList = { 1: {}, 2: {} };
+        Singer.RhythmActions.multiplyNoteValue(1e200, 0, 1);
+        const outerExit = activity.logo.setTurtleListener.mock.calls[0][2];
+
+        Singer.RhythmActions.multiplyNoteValue(1e200, 0, 2);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1e-200);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([1e200]);
+        expect(activity.logo.setDispatchBlock).toHaveBeenCalledTimes(1);
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too large. Try a smaller number.",
+            2
+        );
+
+        outerExit();
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        Singer.RhythmActions.playNote(4, "note", 0, 3);
+        expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
+    });
+
+    it("allows a multiplier that leaves the smallest positive beatFactor", () => {
+        targetTurtle.singer.beatFactor = 2 * Number.MIN_VALUE;
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MIN_VALUE);
+        const exit = activity.logo.setTurtleListener.mock.calls[0][2];
+        exit();
+        expect(targetTurtle.singer.beatFactor).toBe(2 * Number.MIN_VALUE);
+    });
+
     it("rejects a denormal factor that would make beatFactor Infinity", () => {
         activity.errorMsg = jest.fn();
 
