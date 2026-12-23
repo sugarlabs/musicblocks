@@ -790,6 +790,13 @@ describe("Utility Logic Functions", () => {
             expect(LCD(-0, 0)).toBe(0);
         });
 
+        it("keeps NaN when only one argument is zero and the other is not a number", () => {
+            expect(LCD(0, NaN)).toBeNaN();
+            expect(LCD(NaN, 0)).toBeNaN();
+            expect(LCD(0, undefined)).toBeNaN();
+            expect(LCD(undefined, 0)).toBeNaN();
+        });
+
         it("returns a value that is a multiple of both inputs", () => {
             for (const [a, b] of [
                 [4, 6],
