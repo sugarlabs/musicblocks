@@ -284,6 +284,21 @@ describe("GlobalCard", () => {
             expect(global.updateCheckboxes).toHaveBeenCalledWith("global-sharebox-test-id-1");
         });
 
+        it("builds the share URL from the current host", () => {
+            card.init("test-id-1");
+            card.render();
+
+            const shareInput = document.querySelector("#global-sharebox-test-id-1 .shareurlinput");
+            const copyButton = document.querySelector("#global-sharebox-test-id-1 .copyshareurl");
+            const expectedBase = `${window.location.origin}/index.html?repo=test-id-1`;
+
+            expect(shareInput.getAttribute("data-originalurl")).toBe(expectedBase);
+            expect(copyButton.getAttribute("data-clipboard-text")).toBe(`${expectedBase}&run=True`);
+            expect(shareInput.getAttribute("data-originalurl")).not.toContain(
+                "musicblocks.sugarlabs.org"
+            );
+        });
+
         it("should initialize ClipboardJS", () => {
             card.init("test-id-1");
             card.render();
