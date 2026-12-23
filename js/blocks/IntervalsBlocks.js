@@ -379,6 +379,247 @@ function setupIntervalsBlocks(activity) {
         }
     }
 
+    const SINGER_SCALAR_STATE_KEYS = [
+        "keySignature",
+        "movable",
+        "transposition",
+        "scalarTransposition",
+        "currentOctave",
+        "lastNoteTransposition",
+        "lastNoteScalarTransposition",
+        "register",
+        "tallyNotes",
+        "previousTurtleTime",
+        "turtleTime",
+        "noteDirection"
+    ];
+    const SINGER_ARRAY_STATE_KEYS = ["lastNotePlayed", "previousNotePlayed"];
+
+    /**
+     * Snapshots musical execution state on a turtle's Singer that may be
+     * mutated during an interval-measurement pass.
+     * @param {object} singer - The turtle's Singer instance.
+     * @returns {object} Snapshot to pass to restoreMeasurementMusicalState.
+     */
+    function saveMeasurementMusicalState(singer) {
+        const scalars = Object.create(null);
+        for (const key of SINGER_SCALAR_STATE_KEYS) {
+            scalars[key] = Object.prototype.hasOwnProperty.call(singer, key)
+                ? { exists: true, value: singer[key] }
+                : { exists: false };
+        }
+
+        const arrays = Object.create(null);
+        for (const key of SINGER_ARRAY_STATE_KEYS) {
+            if (Object.prototype.hasOwnProperty.call(singer, key)) {
+                const val = singer[key];
+                arrays[key] = {
+                    exists: true,
+                    value: Array.isArray(val) ? val.slice() : val
+                };
+            } else {
+                arrays[key] = { exists: false };
+            }
+        }
+
+        // Preserve Singer's internal temperament-aware _pitchNumberOffset object
+        // without invoking the getter/setter when present, while still supporting
+        // plain numeric pitchNumberOffset mocks.
+        const hasInternalPitchOffset = singer._pitchNumberOffset !== undefined;
+        const hasOwnPitchOffset = Object.prototype.hasOwnProperty.call(singer, "pitchNumberOffset");
+        const pitchOffset = hasInternalPitchOffset
+            ? { mode: "internal", value: deepClone(singer._pitchNumberOffset) }
+            : hasOwnPitchOffset
+              ? { mode: "own", value: singer.pitchNumberOffset }
+              : { mode: "none" };
+
+        return { scalars, arrays, pitchOffset };
+    }
+
+    /**
+     * Restores the musical execution state captured by saveMeasurementMusicalState.
+     * @param {object} singer - The turtle's Singer instance.
+     * @param {object} saved - Snapshot from saveMeasurementMusicalState.
+     */
+    function restoreMeasurementMusicalState(singer, saved) {
+        for (const key of SINGER_SCALAR_STATE_KEYS) {
+            const entry = saved.scalars[key];
+            if (entry.exists) {
+                singer[key] = entry.value;
+            } else if (Object.prototype.hasOwnProperty.call(singer, key)) {
+                delete singer[key];
+            }
+        }
+
+        for (const key of SINGER_ARRAY_STATE_KEYS) {
+            const entry = saved.arrays[key];
+            if (entry.exists) {
+                singer[key] = Array.isArray(entry.value) ? entry.value.slice() : entry.value;
+            } else if (Object.prototype.hasOwnProperty.call(singer, key)) {
+                delete singer[key];
+            }
+        }
+
+        if (saved.pitchOffset.mode === "internal") {
+            singer._pitchNumberOffset = deepClone(saved.pitchOffset.value);
+        } else if (saved.pitchOffset.mode === "own") {
+            singer.pitchNumberOffset = saved.pitchOffset.value;
+        } else {
+            if (Object.prototype.hasOwnProperty.call(singer, "_pitchNumberOffset")) {
+                delete singer._pitchNumberOffset;
+            }
+            if (Object.prototype.hasOwnProperty.call(singer, "pitchNumberOffset")) {
+                delete singer.pitchNumberOffset;
+            }
+        }
+    }
+
+    /**
+     * Runs an interval measurement stack in isolation and restores turtle,
+     * painter, and musical execution state afterward.
+     * @param {object} logo - The logo object.
+     * @param {number} turtle - The turtle number.
+     * @param {number} blk - The block number.
+     * @param {string|boolean} measureMode - Marker pushed onto singer.justMeasuring.
+     * @param {Function} computeDistance - Computes the measured distance before state restoration.
+     * @returns {number} - The measured distance.
+     */
+    function measureInterval(logo, turtle, blk, measureMode, computeDistance) {
+        const cblk = activity.blocks.blockList[blk].connections[1];
+
+        if (cblk === null) {
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return 0;
+        }
+
+        const tur = activity.turtles.ithTurtle(turtle);
+        const saveSuppressStatus = tur.singer.suppressOutput;
+        const saveRunning = tur.running;
+        const hasModeBlock = "modeBlock" in logo;
+        const saveModeBlock = logo.modeBlock;
+        // SetKey2Block updates Turtle 0's keySignature alongside logo.modeBlock
+        // when insideModeWidget is set, so restore them as a pair.
+        const turtle0 = turtle !== 0 ? activity.turtles.ithTurtle(0) : null;
+        const turtle0Singer = turtle0 && turtle0 !== tur ? turtle0.singer : null;
+        const saveTurtle0KeySignature = turtle0Singer
+            ? Object.prototype.hasOwnProperty.call(turtle0Singer, "keySignature")
+                ? { exists: true, value: turtle0Singer.keySignature }
+                : { exists: false }
+            : null;
+
+        // Save the state of the boxes, dicts, and heap
+        const saveBoxes = deepClone(logo.boxes);
+        const saveTurtleHeaps =
+            turtle in logo.turtleHeaps ? deepClone(logo.turtleHeaps[turtle]) : undefined;
+        const saveTurtleDicts =
+            turtle in logo.turtleDicts ? deepClone(logo.turtleDicts[turtle]) : undefined;
+
+        // Save the turtle and painter state
+        const saveX = tur.x;
+        const saveY = tur.y;
+        const saveColor = tur.painter.color;
+        const saveValue = tur.painter.value;
+        const saveChroma = tur.painter.chroma;
+        const hasCanvasColor = "canvasColor" in tur.painter;
+        const saveCanvasColor = hasCanvasColor ? tur.painter.canvasColor : undefined;
+        const saveStroke = tur.painter.stroke;
+        const saveCanvasAlpha = tur.painter.canvasAlpha;
+        const saveOrientation = tur.orientation;
+        const savePenState = tur.painter.penState;
+        const previousButNotThese = tur.butNotThese;
+        tur.butNotThese = deepClone(tur.butNotThese);
+
+        const initialFirstPitchLength = tur.singer.firstPitch.length;
+        const initialLastPitchLength = tur.singer.lastPitch.length;
+        const initialJustCountingLength = tur.singer.justCounting.length;
+        const initialJustMeasuringLength = tur.singer.justMeasuring.length;
+
+        const saveNoteCount = tur.singer.notesPlayed;
+        const saveMeter = saveMeterState(tur.singer);
+        const saveMusicalState = saveMeasurementMusicalState(tur.singer);
+
+        tur.singer.suppressOutput = true;
+        tur.singer.justCounting.push(true);
+        tur.singer.justMeasuring.push(measureMode);
+
+        // Save the state of endOfClampSignals
+        for (const b in tur.endOfClampSignals) {
+            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
+        }
+
+        const actionArgs = [];
+        let distance = 0;
+        tur.running = true;
+
+        try {
+            // Run the program from the specified block
+            logo.runWithoutNotation(turtle, () =>
+                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
+            );
+
+            if (
+                tur.singer.firstPitch.length > initialFirstPitchLength &&
+                tur.singer.lastPitch.length > initialLastPitchLength
+            ) {
+                distance = computeDistance(tur);
+            } else {
+                distance = 0;
+                activity.errorMsg(_("You must use two pitch blocks when measuring an interval."));
+            }
+        } finally {
+            while (tur.singer.firstPitch.length > initialFirstPitchLength) {
+                tur.singer.firstPitch.pop();
+            }
+            while (tur.singer.lastPitch.length > initialLastPitchLength) {
+                tur.singer.lastPitch.pop();
+            }
+            while (tur.singer.justMeasuring.length > initialJustMeasuringLength) {
+                tur.singer.justMeasuring.pop();
+            }
+            while (tur.singer.justCounting.length > initialJustCountingLength) {
+                tur.singer.justCounting.pop();
+            }
+
+            tur.singer.notesPlayed = saveNoteCount;
+            restoreMeterState(tur.singer, saveMeter);
+            restoreMeasurementMusicalState(tur.singer, saveMusicalState);
+
+            // Restore previous state
+            logo.boxes = saveBoxes;
+            logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
+            logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
+            if (hasModeBlock) {
+                logo.modeBlock = saveModeBlock;
+            }
+            if (turtle0Singer && saveTurtle0KeySignature) {
+                if (saveTurtle0KeySignature.exists) {
+                    turtle0Singer.keySignature = saveTurtle0KeySignature.value;
+                } else if (Object.prototype.hasOwnProperty.call(turtle0Singer, "keySignature")) {
+                    delete turtle0Singer.keySignature;
+                }
+            }
+
+            tur.running = saveRunning;
+            tur.singer.suppressOutput = saveSuppressStatus;
+            tur.butNotThese = previousButNotThese;
+
+            tur.painter.doPenUp();
+            tur.painter.doSetXY(saveX, saveY);
+            tur.painter.color = saveColor;
+            tur.painter.value = saveValue;
+            tur.painter.chroma = saveChroma;
+            if (hasCanvasColor) {
+                tur.painter.canvasColor = saveCanvasColor;
+            }
+            tur.painter.stroke = saveStroke;
+            tur.painter.canvasAlpha = saveCanvasAlpha;
+            tur.painter.doSetHeading(saveOrientation);
+            tur.painter.penState = savePenState;
+        }
+
+        return distance;
+    }
+
     /**
      * Represents a block for measuring the distance between two notes in semi-tones in Music Blocks.
      * @extends {LeftBlock}
@@ -415,114 +656,10 @@ function setupIntervalsBlocks(activity) {
          * @returns {number} - The distance between two notes in semi-tones.
          */
         arg(logo, turtle, blk) {
-            const cblk = activity.blocks.blockList[blk].connections[1];
-
-            if (cblk === null) {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                return 0;
-            }
-
-            const tur = activity.turtles.ithTurtle(turtle);
-            const saveSuppressStatus = tur.singer.suppressOutput;
-            const saveRunning = tur.running;
-
-            // Save the state of the boxes, dicts, and heap
-            const saveBoxes = deepClone(logo.boxes);
-            const saveTurtleHeaps =
-                turtle in logo.turtleHeaps ? deepClone(logo.turtleHeaps[turtle]) : undefined;
-            const saveTurtleDicts =
-                turtle in logo.turtleDicts ? deepClone(logo.turtleDicts[turtle]) : undefined;
-
-            // Save the turtle state
-            const saveX = tur.x;
-            const saveY = tur.y;
-            const saveColor = tur.painter.color;
-            const saveValue = tur.painter.value;
-            const saveChroma = tur.painter.chroma;
-            const saveStroke = tur.painter.stroke;
-            const saveCanvasAlpha = tur.painter.canvasAlpha;
-            const saveOrientation = tur.orientation;
-            const savePenState = tur.painter.penState;
-            const previousButNotThese = tur.butNotThese;
-            tur.butNotThese = deepClone(tur.butNotThese);
-
-            const initialFirstPitchLength = tur.singer.firstPitch.length;
-            const initialLastPitchLength = tur.singer.lastPitch.length;
-            const initialJustCountingLength = tur.singer.justCounting.length;
-            const initialJustMeasuringLength = tur.singer.justMeasuring.length;
-
-            tur.singer.suppressOutput = true;
-            tur.singer.justCounting.push(true);
             // Tells the singer to record semi-tones rather than steps of the temperament.
-            tur.singer.justMeasuring.push("semitones");
-
-            // Save the state of endOfClampSignals
-            for (const b in tur.endOfClampSignals) {
-                tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
-            }
-
-            const actionArgs = [];
-            const saveNoteCount = tur.singer.notesPlayed;
-            const saveMeter = saveMeterState(tur.singer);
-
-            let distance = 0;
-            tur.running = true;
-
-            try {
-                // Run the program from the specified block
-                logo.runWithoutNotation(turtle, () =>
-                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
-                );
-
-                if (
-                    tur.singer.firstPitch.length > initialFirstPitchLength &&
-                    tur.singer.lastPitch.length > initialLastPitchLength
-                ) {
-                    distance = Math.round(last(tur.singer.lastPitch) - last(tur.singer.firstPitch));
-                } else {
-                    distance = 0;
-                    activity.errorMsg(
-                        _("You must use two pitch blocks when measuring an interval.")
-                    );
-                }
-            } finally {
-                while (tur.singer.firstPitch.length > initialFirstPitchLength) {
-                    tur.singer.firstPitch.pop();
-                }
-                while (tur.singer.lastPitch.length > initialLastPitchLength) {
-                    tur.singer.lastPitch.pop();
-                }
-                while (tur.singer.justMeasuring.length > initialJustMeasuringLength) {
-                    tur.singer.justMeasuring.pop();
-                }
-                while (tur.singer.justCounting.length > initialJustCountingLength) {
-                    tur.singer.justCounting.pop();
-                }
-
-                tur.singer.notesPlayed = saveNoteCount;
-                restoreMeterState(tur.singer, saveMeter);
-
-                // Restore previous state
-                logo.boxes = saveBoxes;
-                logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
-                logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
-
-                tur.running = saveRunning;
-                tur.singer.suppressOutput = saveSuppressStatus;
-                tur.butNotThese = previousButNotThese;
-
-                tur.painter.doPenUp();
-                tur.painter.doSetXY(saveX, saveY);
-                tur.painter.color = saveColor;
-                tur.painter.value = saveValue;
-                tur.painter.chroma = saveChroma;
-                tur.painter.stroke = saveStroke;
-                tur.painter.canvasAlpha = saveCanvasAlpha;
-                tur.painter.doSetHeading(saveOrientation);
-                tur.painter.penState = savePenState;
-            }
-
-            return distance;
+            return measureInterval(logo, turtle, blk, "semitones", tur =>
+                Math.round(last(tur.singer.lastPitch) - last(tur.singer.firstPitch))
+            );
         }
     }
 
@@ -551,123 +688,21 @@ function setupIntervalsBlocks(activity) {
         }
 
         /**
-         * Retrieves the argument for the MeasureIntervalSemitones block.
+         * Retrieves the argument for the MeasureIntervalScalar block.
          * @param {object} logo - The logo object.
          * @param {number} turtle - The turtle number.
          * @param {number} blk - The block number.
          * @returns {number} - The distance between two notes in scalar steps.
          */
         arg(logo, turtle, blk) {
-            const cblk = activity.blocks.blockList[blk].connections[1];
-            if (cblk === null) {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                return 0;
-            }
-            const tur = activity.turtles.ithTurtle(turtle);
-
-            const saveSuppressStatus = tur.singer.suppressOutput;
-            const saveRunning = tur.running;
-
-            // We need to save the state of the boxes, dicts, and heap
-            // although there is a potential of a boxes
-            // collision with other turtles.
-            const saveBoxes = deepClone(logo.boxes);
-            const saveTurtleHeaps =
-                turtle in logo.turtleHeaps ? deepClone(logo.turtleHeaps[turtle]) : undefined;
-            const saveTurtleDicts =
-                turtle in logo.turtleDicts ? deepClone(logo.turtleDicts[turtle]) : undefined;
-            // And the turtle state
-            const saveX = tur.x;
-            const saveY = tur.y;
-            const saveColor = tur.painter.color;
-            const saveValue = tur.painter.value;
-            const saveChroma = tur.painter.chroma;
-            const saveStroke = tur.painter.stroke;
-            const saveCanvasAlpha = tur.painter.canvasAlpha;
-            const saveOrientation = tur.orientation;
-            const savePenState = tur.painter.penState;
-            const previousButNotThese = tur.butNotThese;
-            tur.butNotThese = deepClone(tur.butNotThese);
-
-            const initialFirstPitchLength = tur.singer.firstPitch.length;
-            const initialLastPitchLength = tur.singer.lastPitch.length;
-            const initialJustCountingLength = tur.singer.justCounting.length;
-            const initialJustMeasuringLength = tur.singer.justMeasuring.length;
-
-            tur.singer.suppressOutput = true;
-
-            tur.singer.justCounting.push(true);
-            tur.singer.justMeasuring.push(true);
-
-            for (const b in tur.endOfClampSignals) {
-                tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
-            }
-
-            const actionArgs = [];
-            const saveNoteCount = tur.singer.notesPlayed;
-            const saveMeter = saveMeterState(tur.singer);
-            tur.running = true;
-            let distance = 0;
-
-            try {
-                logo.runWithoutNotation(turtle, () =>
-                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
-                );
-
-                if (
-                    tur.singer.firstPitch.length > initialFirstPitchLength &&
-                    tur.singer.lastPitch.length > initialLastPitchLength
-                ) {
-                    distance = Singer.scalarDistance(
-                        logo,
-                        turtle,
-                        last(tur.singer.firstPitch),
-                        last(tur.singer.lastPitch)
-                    );
-                } else {
-                    distance = 0;
-                    activity.errorMsg(
-                        _("You must use two pitch blocks when measuring an interval.")
-                    );
-                }
-            } finally {
-                while (tur.singer.firstPitch.length > initialFirstPitchLength) {
-                    tur.singer.firstPitch.pop();
-                }
-                while (tur.singer.lastPitch.length > initialLastPitchLength) {
-                    tur.singer.lastPitch.pop();
-                }
-                while (tur.singer.justMeasuring.length > initialJustMeasuringLength) {
-                    tur.singer.justMeasuring.pop();
-                }
-                while (tur.singer.justCounting.length > initialJustCountingLength) {
-                    tur.singer.justCounting.pop();
-                }
-
-                tur.singer.notesPlayed = saveNoteCount;
-                restoreMeterState(tur.singer, saveMeter);
-
-                // Restore previous state
-                logo.boxes = saveBoxes;
-                logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
-                logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
-
-                tur.running = saveRunning;
-                tur.singer.suppressOutput = saveSuppressStatus;
-                tur.butNotThese = previousButNotThese;
-
-                tur.painter.doPenUp();
-                tur.painter.doSetXY(saveX, saveY);
-                tur.painter.color = saveColor;
-                tur.painter.value = saveValue;
-                tur.painter.chroma = saveChroma;
-                tur.painter.stroke = saveStroke;
-                tur.painter.canvasAlpha = saveCanvasAlpha;
-                tur.painter.doSetHeading(saveOrientation);
-                tur.painter.penState = savePenState;
-            }
-
-            return distance;
+            return measureInterval(logo, turtle, blk, true, tur =>
+                Singer.scalarDistance(
+                    logo,
+                    turtle,
+                    last(tur.singer.firstPitch),
+                    last(tur.singer.lastPitch)
+                )
+            );
         }
     }
 
