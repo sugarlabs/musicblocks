@@ -1353,7 +1353,7 @@ function setupPitchBlocks(activity) {
                     activity.errorMsg(NANERRORMSG, blk);
                     r = 1;
                 } else if (r <= 0) {
-                    activity.errorMsg(_("Ratio must be a number greater than 0."), blk);
+                    activity.errorMsg(_("Ratio must be greater than 0"), blk);
                     r = 1;
                 }
             }

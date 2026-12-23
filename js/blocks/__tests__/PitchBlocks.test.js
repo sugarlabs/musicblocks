@@ -487,8 +487,8 @@ describe("setupPitchBlocks", () => {
             activity.blocks.blockList[10].connections[1] = 20;
             activity.blocks.blockList[20] = { name: "number", value: 0 };
             for (const [badInput, expectedMsg] of [
-                [0, "Ratio must be a number greater than 0."],
-                [-1.5, "Ratio must be a number greater than 0."],
+                [0, "Ratio must be greater than 0"],
+                [-1.5, "Ratio must be greater than 0"],
                 [Infinity, NANERRORMSG],
                 [NaN, NANERRORMSG],
                 ["abc", NANERRORMSG],
