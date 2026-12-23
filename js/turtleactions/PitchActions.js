@@ -538,7 +538,7 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transposition += tur.singer.invertList.length > 0 ? -value : value;
 
-            const listenerName = "_accidental_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("accidental", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -546,7 +546,13 @@ function setupPitchActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                if (tur.listeners?.[listenerName] === __listener)
+                    delete tur.listeners[listenerName];
                 tur.singer.transposition += tur.singer.invertList.length > 0 ? value : -value;
             };
 

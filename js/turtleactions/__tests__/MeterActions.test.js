@@ -55,6 +55,8 @@ describe("setupMeterActions", () => {
             },
             logo: {
                 actions: { testAction: "testAction" },
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
                 initTurtle: jest.fn(),

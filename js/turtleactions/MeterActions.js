@@ -345,7 +345,7 @@ function setupMeterActions(activity) {
 
             tur.singer.drift++;
 
-            const listenerName = "_drift_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("drift", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -353,7 +353,13 @@ function setupMeterActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                if (tur.listeners?.[listenerName] === __listener)
+                    delete tur.listeners[listenerName];
                 if (tur.singer.drift > 0) tur.singer.drift--;
             };
 

@@ -88,6 +88,8 @@ describe("setupRhythmActions", () => {
             },
             logo: {
                 clearNoteParams: jest.fn(),
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
                 notation: {
@@ -1247,21 +1249,20 @@ describe("setupRhythmActions", () => {
         [2, 3],
         [2, 0.5]
     ])("restores beatFactor after nesting multiply %p around multiply %p", (outer, inner) => {
-        // Like the real logo, a nested clamp replaces the listener of the same name,
-        // so the inner listener is the one that fires at both clamp ends.
-        let listener;
-        activity.logo.setTurtleListener = jest.fn((_, __, fn) => {
-            listener = fn;
-        });
+        // Each clamp has its own listener; the inner clamp ends first.
+        const listeners = [];
+        activity.logo.setTurtleListener = jest.fn((_, __, fn) => listeners.push(fn));
 
         Singer.RhythmActions.multiplyNoteValue(outer, 0, 1);
         Singer.RhythmActions.multiplyNoteValue(inner, 0, 2);
         expect(targetTurtle.singer.beatFactor).toBeCloseTo(1 / (outer * inner));
 
-        listener();
+        const [outerEnd, innerEnd] = listeners;
+        innerEnd();
+        innerEnd();
         expect(targetTurtle.singer.beatFactor).toBeCloseTo(1 / outer);
 
-        listener();
+        outerEnd();
         expect(targetTurtle.singer.beatFactor).toBeCloseTo(1);
         expect(targetTurtle.singer.beatFactorValues).toEqual([]);
     });
@@ -1680,7 +1681,7 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.multiplyNoteValue(2, 0, 5);
 
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(5, 0, "_multiplybeat_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(5, 0, "_multiplybeat_0_5");
         });
         it("multiplyNoteValue does not dispatch or register a mouse listener when blk is absent from blockList and MusicBlocks is not running", () => {
             activity.blocks.blockList = {};
@@ -1698,7 +1699,7 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.multiplyNoteValue(2, 0, undefined);
 
-            expect(mockMouse.MB.listeners).toContain("_multiplybeat_0");
+            expect(mockMouse.MB.listeners).toContain("_multiplybeat_0_undefined");
         });
         it("multiplyNoteValue does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             global.MusicBlocks.isRun = true;
