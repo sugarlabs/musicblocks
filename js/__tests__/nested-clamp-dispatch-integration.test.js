@@ -272,4 +272,120 @@ describe("nested clamps of the same kind", () => {
         // Tie must remain true inside inner, after inner exits, after mid exits, and only become false after outer exits
         expect(tieSnapshots).toEqual([true, true, true, false]);
     });
+
+    test("recursive action clamp: inner exit does not drain outer invocation's endOfClampSignals (#11298)", () => {
+        const events = [];
+        let depth = 0;
+        const clampStack = [];
+
+        const recurse = flowBlock("recurse", [1, null], () => {
+            if (depth === 0) {
+                depth = 1;
+                return [1, 1];
+            }
+            events.push(`base:${clampStack.join(",")}`);
+            return null;
+        });
+
+        // Block 1 is the same clamp executed twice recursively (sharing hidden exit block 3).
+        const recursiveClamp = flowBlock(
+            "customclamp",
+            [0, 2, 3],
+            (args, l, t, blk) => {
+                const label = depth === 0 ? "outer" : "inner";
+                clampStack.push(label);
+                const sig = l.constructListenerName("custom", blk, t);
+                l.setDispatchBlock(blk, t, sig);
+                l.setTurtleListener(t, sig, () => {
+                    clampStack.pop();
+                    events.push(`exit-${label}:${clampStack.join(",")}`);
+                });
+                return [args[0], 1];
+            },
+            1
+        );
+
+        const afterProbe = flowBlock("probe", [3, null], () => {
+            events.push(`after:${clampStack.join(",")}`);
+            return null;
+        });
+
+        const blocks = [
+            flowBlock("start", [null, 1], () => null), // 0
+            recursiveClamp, // 1: child=2, next=3
+            recurse, // 2
+            flowBlock("hidden", [1, 4]), // 3: clamp exit -> 4
+            afterProbe // 4: runs after clamp exit signal
+        ];
+
+        logo.blockList = blocks;
+        logo.activity.blocks.blockList = blocks;
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(events).toEqual([
+            "base:outer,inner",
+            "exit-inner:outer",
+            "after:outer",
+            "exit-outer:",
+            "after:"
+        ]);
+        expect(turtle.endOfClampSignals[3]).toEqual([]);
+    });
+
+    test("recursive action clamp: early return only drains the returning invocation's signals (#11298)", () => {
+        const events = [];
+        let depth = 0;
+        const clampStack = [];
+
+        const recursiveClamp = flowBlock(
+            "customclamp",
+            [0, 2, 5],
+            (args, l, t, blk) => {
+                const label = depth === 0 ? "outer" : "inner";
+                clampStack.push(label);
+                const sig = l.constructListenerName("custom", blk, t);
+                l.setDispatchBlock(blk, t, sig);
+                l.setTurtleListener(t, sig, () => {
+                    clampStack.pop();
+                    events.push(`exit-${label}:${clampStack.join(",")}`);
+                });
+                return [args[0], 1];
+            },
+            1
+        );
+
+        // Inside clamp (1): if depth===0, call action (1) via "do" (pushes action boundary);
+        // if depth===1, hit early return (4) inside the inner action.
+        const innerStep = flowBlock("do", [1, null], () => {
+            if (depth === 0) {
+                depth = 1;
+                return [1, 1];
+            }
+            return [4, 1];
+        });
+
+        const earlyReturn = flowBlock("return", [2, null], () => [null, 0, true]);
+        const afterProbe = flowBlock("probe", [5, null], () => {
+            events.push(`after:${clampStack.join(",")}`);
+            return null;
+        });
+
+        // 0 ("do") -> 1 (outer clamp) -> 2 ("do" -> 1 inner clamp -> 2 -> 4 return) -> 5 (hidden) -> 6 (probe)
+        const blocks = [
+            flowBlock("do", [null, 1, null], () => [1, 1]), // 0: outer action boundary
+            recursiveClamp, // 1: child=2, next=5
+            innerStep, // 2: "do" -> inner action boundary or earlyReturn
+            flowBlock("unused", [null, null]), // 3
+            earlyReturn, // 4
+            flowBlock("hidden", [1, 6]), // 5: clamp exit -> 6
+            afterProbe // 6: runs after clamp exit signal
+        ];
+
+        logo.blockList = blocks;
+        logo.activity.blocks.blockList = blocks;
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(events).toEqual(["exit-inner:outer", "after:outer", "exit-outer:", "after:"]);
+        expect(turtle.endOfClampSignals[5]).toEqual([]);
+    });
 });
