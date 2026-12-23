@@ -1088,12 +1088,19 @@ class TimbrePanels {
      * lets you add addition filters to your custom timbre.
      */
     async _addFilter() {
-        const env = docById("timbreTable");
-        const topOfClamp = this.activity.blocks.blockList[this.blockNo].connections[2];
-        const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
+        if (this._creatingBlock) {
+            return;
+        }
+        const blocks = this.activity && this.activity.blocks;
+        const targetBlock = blocks && blocks.blockList && blocks.blockList[this.blockNo];
+        if (!targetBlock) {
+            return;
+        }
 
-        // The block we'll be adding will be at the end of the list.
-        this.fil.push(this.activity.blocks.blockList.length);
+        const wasFilterActive = Boolean(this.isActive && this.isActive["filter"]);
+        const initialEnv = docById("timbreTable");
+        const topOfClamp = targetBlock.connections[2];
+        const bottomOfClamp = blocks.findBottomBlock(topOfClamp);
 
         const selectedFilters = instrumentsFilters[0][this.instrumentName].slice();
         const filterType = FILTERTYPES.slice().filter(filter => {
@@ -1105,32 +1112,61 @@ class TimbrePanels {
             return true;
         });
 
-        if (filterType.length <= 0) {
-            this.filterParams.push(DEFAULTFILTERTYPE);
-        } else {
-            this.filterParams.push(filterType[0][1]);
-        }
-
-        this.filterParams.push(-12);
-        this.filterParams.push(392);
-
-        // Don't create the new blocks until we know what filter to use.
-        const len = this.filterParams.length;
-        this.activity.blocks.loadNewBlocks([
+        const chosenFilterType = filterType.length <= 0 ? DEFAULTFILTERTYPE : filterType[0][1];
+        const blockDef = [
             [0, ["filter", {}], 0, 0, [null, 3, 1, 2, null]],
-            [1, ["number", { value: this.filterParams[len - 2] }], 0, 0, [0]],
-            [2, ["number", { value: this.filterParams[len - 1] }], 0, 0, [0]],
-            [3, ["filtertype", { value: this.filterParams[len - 3] }], 0, 0, [0]]
-        ]);
+            [1, ["number", { value: -12 }], 0, 0, [0]],
+            [2, ["number", { value: 392 }], 0, 0, [0]],
+            [3, ["filtertype", { value: chosenFilterType }], 0, 0, [0]]
+        ];
 
-        await delayExecution(500);
-        this.blockConnection(4, bottomOfClamp);
+        let pushedIndex = -1;
+        await this._runGuardedBlockCreation({
+            tab: "addFilter",
+            blockDef,
+            connectionCount: 4,
+            bottomOfClamp,
+            initialDelay: 0,
+            commitState: startIndex => {
+                pushedIndex = startIndex;
+                this.fil.push(startIndex);
+                this.filterParams.push(chosenFilterType, -12, 392);
+            },
+            rollbackState: () => {
+                const idx = this.fil.lastIndexOf(pushedIndex);
+                if (idx !== -1) {
+                    this.fil.splice(idx, 1);
+                    this.filterParams.splice(idx * 3, 3);
+                    if (
+                        instrumentsFilters[0][this.instrumentName] &&
+                        instrumentsFilters[0][this.instrumentName].length > this.fil.length
+                    ) {
+                        instrumentsFilters[0][this.instrumentName].splice(idx, 1);
+                    }
+                }
+            },
+            onComplete: () => {
+                const anyTabActive = this.activeParams
+                    ? this.activeParams.some(tab => this.isActive && this.isActive[tab])
+                    : false;
+                const shouldUpdateUI = wasFilterActive
+                    ? Boolean(this.isActive && this.isActive["filter"])
+                    : !anyTabActive;
+                if (!shouldUpdateUI) {
+                    return;
+                }
 
-        this._createFilter(this.fil.length - 1, env);
-        this._playNote("G4", 1 / 8);
-
-        // No need addFilterListeners() using event delega
-        this._updateFilters();
+                const currentEnv = docById("timbreTable");
+                if (currentEnv && currentEnv === initialEnv) {
+                    this._createFilter(this.fil.length - 1, currentEnv);
+                    // No need addFilterListeners() using event delega
+                    this._updateFilters();
+                } else {
+                    this._filter();
+                }
+                this._playNote("G4", 1 / 8);
+            }
+        });
     }
 
     /**

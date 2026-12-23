@@ -1341,6 +1341,396 @@ describe("TimbreWidget", () => {
             }
         });
 
+        const setupAsyncCreationTest = ({ withRealBlocks = false } = {}) => {
+            const originalDelayExecution = global.delayExecution;
+            const origWidgetButton = global.platformColor.widgetButton;
+            const origWidgetButtonSelect = global.platformColor.widgetButtonSelect;
+            const origFilterTypes = global.FILTERTYPES;
+            global.platformColor.widgetButton = "#ffffff";
+            global.platformColor.widgetButtonSelect = "#ffcc00";
+            global.FILTERTYPES = [
+                ["", "lowpass"],
+                ["", "highpass"],
+                ["", "bandpass"]
+            ];
+
+            const pendingResolvers = [];
+            global.delayExecution = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        pendingResolvers.push(resolve);
+                    })
+            );
+
+            const flushNextDelay = async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+                const resolve = pendingResolvers.shift();
+                if (resolve) {
+                    resolve();
+                }
+                await Promise.resolve();
+                await Promise.resolve();
+            };
+
+            const flushAllDelays = async () => {
+                let guard = 0;
+                while (pendingResolvers.length > 0 || guard < 3) {
+                    if (pendingResolvers.length > 0) {
+                        await flushNextDelay();
+                        guard = 0;
+                    } else {
+                        await Promise.resolve();
+                        guard++;
+                    }
+                }
+            };
+
+            const loadNewBlocks = jest.fn(blockObjs => {
+                if (!withRealBlocks) {
+                    return;
+                }
+                const offset = mockActivity.blocks.blockList.length;
+                for (const blockObj of blockObjs) {
+                    const name = Array.isArray(blockObj[1]) ? blockObj[1][0] : blockObj[1];
+                    const value = Array.isArray(blockObj[1]) ? blockObj[1][1].value : undefined;
+                    const connections = blockObj[4].map(c => (c === null ? null : c + offset));
+                    mockActivity.blocks.blockList.push({
+                        name,
+                        value,
+                        connections,
+                        text: { text: value === undefined ? "" : String(value) },
+                        updateCache: jest.fn()
+                    });
+                }
+            });
+            const sendStackToTrash = jest.fn();
+
+            mockActivity.blocks = {
+                blockList: [{ connections: [null, null, 1] }, { connections: [0, null, null] }],
+                findBottomBlock: jest.fn(() => 1),
+                loadNewBlocks,
+                sendStackToTrash
+            };
+            mockActivity.refreshCanvas = jest.fn();
+            timbre.blockNo = 0;
+            global.instrumentsFilters[0][timbre.instrumentName] = [];
+
+            const oscSpy = jest.spyOn(timbre, "_oscillator").mockImplementation();
+            const envSpy = jest.spyOn(timbre, "_envelope").mockImplementation();
+            const filSpy = jest.spyOn(timbre, "_filter").mockImplementation();
+            const createFilterSpy = jest.spyOn(timbre, "_createFilter").mockImplementation();
+            const updateFiltersSpy = jest.spyOn(timbre, "_updateFilters").mockImplementation();
+            const playNoteSpy = jest.spyOn(timbre, "_playNote").mockImplementation();
+            const resetTableSpy = jest
+                .spyOn(timbre, "_resetTimbreTable")
+                .mockImplementation(() => jsdomDocument.createElement("div"));
+            const blockConnectionSpy = jest
+                .spyOn(timbre, "blockConnection")
+                .mockImplementation(() => Promise.resolve());
+
+            // Let real _addFilter execute when tests exercise Add filter
+            timbre._addFilter.mockRestore();
+
+            return {
+                pendingResolvers,
+                flushNextDelay,
+                flushAllDelays,
+                loadNewBlocks,
+                sendStackToTrash,
+                spies: {
+                    oscSpy,
+                    envSpy,
+                    filSpy,
+                    createFilterSpy,
+                    updateFiltersSpy,
+                    playNoteSpy,
+                    resetTableSpy,
+                    blockConnectionSpy
+                },
+                cleanup: () => {
+                    global.delayExecution = originalDelayExecution;
+                    global.platformColor.widgetButton = origWidgetButton;
+                    global.platformColor.widgetButtonSelect = origWidgetButtonSelect;
+                    global.FILTERTYPES = origFilterTypes;
+                    oscSpy.mockRestore();
+                    envSpy.mockRestore();
+                    filSpy.mockRestore();
+                    createFilterSpy.mockRestore();
+                    updateFiltersSpy.mockRestore();
+                    playNoteSpy.mockRestore();
+                    resetTableSpy.mockRestore();
+                    blockConnectionSpy.mockRestore();
+                }
+            };
+        };
+
+        test("switching tabs while creating a filter preserves Add filter state without duplicating filters", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+                const filBtn = getButton("filter.svg");
+                const synthBtn = getButton("synth.svg");
+                const addFilterBtn = getButton("filter+.svg");
+
+                // 1. Start creating the initial filter, then switch to Synth before delay(100) resolves
+                const firstFilterPromise = filBtn.onclick();
+                expect(timbre._creatingBlock).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                synthBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(false);
+                expect(addFilterBtn.style.backgroundColor).toBe("#808080");
+
+                // 2. Return to Filter while first creation is still in-flight
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                // Clicking Add filter while first creation is still pending must not duplicate
+                await addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                // Finish pending initial filter creation -> Add filter remains enabled
+                await harness.flushAllDelays();
+                await firstFilterPromise;
+                expect(timbre.fil).toHaveLength(1);
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+                expect(timbre._creatingBlock).toBe(false);
+
+                // Oscillator -> switch to Synth before delay(100) settles -> switch back to Oscillator
+                const oscPromise = getButton("oscillator.svg").onclick();
+                synthBtn.onclick();
+                expect(timbre.isActive["oscillator"]).toBe(false);
+                await getButton("oscillator.svg").onclick();
+                expect(timbre.isActive["oscillator"]).toBe(true);
+                expect(harness.spies.resetTableSpy).toHaveBeenCalled();
+                await harness.flushAllDelays();
+                await oscPromise;
+                expect(timbre.osc).toHaveLength(1);
+                expect(harness.spies.oscSpy).toHaveBeenCalledTimes(1);
+
+                // Return to Filter tab, then test Add filter switch-away-and-back
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // 3. Add a second filter via Add filter, switch to Synth mid-flight, then return
+                const callsBeforeSecondAdd = harness.loadNewBlocks.mock.calls.length;
+                const secondAddPromise = addFilterBtn.onclick();
+                const duplicateAddBlocked = addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 1);
+
+                synthBtn.onclick();
+                expect(addFilterBtn.style.backgroundColor).toBe("#808080");
+
+                await filBtn.onclick();
+                expect(timbre.isActive["filter"]).toBe(true);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // Still pending -> clicking Add filter again must not start a third block creation
+                await addFilterBtn.onclick();
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 1);
+
+                await harness.flushAllDelays();
+                await Promise.all([secondAddPromise, duplicateAddBlocked]);
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre._creatingBlock).toBe(false);
+                expect(addFilterBtn.style.backgroundColor).toBe("#ffffff");
+
+                // 4. After completion, clicking Add filter adds a third filter cleanly
+                const thirdAddPromise = addFilterBtn.onclick();
+                await harness.flushAllDelays();
+                await thirdAddPromise;
+                expect(timbre.fil).toHaveLength(3);
+                expect(harness.loadNewBlocks).toHaveBeenCalledTimes(callsBeforeSecondAdd + 2);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("staying on another tab during async creation skips stale panel renders", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+
+                // Oscillator -> switch to Synth and stay there
+                const oscPromise = getButton("oscillator.svg").onclick();
+                getButton("synth.svg").onclick();
+                await harness.flushAllDelays();
+                await oscPromise;
+                expect(timbre.osc).toHaveLength(1);
+                expect(timbre.isActive["synth"]).toBe(true);
+                expect(harness.spies.oscSpy).not.toHaveBeenCalled();
+
+                // Envelope -> switch to Effects and stay there
+                const envPromise = getButton("envelope.svg").onclick();
+                getButton("effects.svg").onclick();
+                await harness.flushAllDelays();
+                await envPromise;
+                expect(timbre.env).toHaveLength(1);
+                expect(timbre.isActive["effects"]).toBe(true);
+                expect(harness.spies.envSpy).not.toHaveBeenCalled();
+
+                // Filter -> switch to Synth and stay there (Add stays disabled)
+                const filPromise = getButton("filter.svg").onclick();
+                getButton("synth.svg").onclick();
+                await harness.flushAllDelays();
+                await filPromise;
+                expect(timbre.fil).toHaveLength(1);
+                expect(timbre.isActive["synth"]).toBe(true);
+                expect(harness.spies.filSpy).not.toHaveBeenCalled();
+                expect(getButton("filter+.svg").style.backgroundColor).toBe("#808080");
+
+                // Return to Filter, trigger Add filter, then switch back to Effects
+                await getButton("filter.svg").onclick();
+                harness.spies.filSpy.mockClear();
+                const addPromise = getButton("filter+.svg").onclick();
+                getButton("effects.svg").onclick();
+                await harness.flushAllDelays();
+                await addPromise;
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre.isActive["effects"]).toBe(true);
+                expect(harness.spies.createFilterSpy).not.toHaveBeenCalled();
+                expect(harness.spies.updateFiltersSpy).not.toHaveBeenCalled();
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("closing after block allocation rolls back widget arrays and trashes uncommitted blocks", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+
+                // Close Oscillator during the 500ms delay (after 100ms delay pushed osc/oscParams)
+                const oscPromise = getButton("oscillator.svg").onclick();
+                const allocatedOscRoot = mockActivity.blocks.blockList[2];
+                expect(allocatedOscRoot.name).toBe("oscillator");
+
+                await harness.flushNextDelay(); // resolves delay(100)
+                expect(timbre.osc).toHaveLength(1);
+                expect(timbre.oscParams).toHaveLength(2);
+
+                mockWidgetWindow.onclose();
+                await harness.flushAllDelays();
+                await oscPromise;
+
+                expect(timbre.osc).toHaveLength(0);
+                expect(timbre.oscParams).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedOscRoot, false);
+                expect(harness.spies.blockConnectionSpy).not.toHaveBeenCalled();
+                expect(harness.spies.oscSpy).not.toHaveBeenCalled();
+
+                // Close Envelope during the 500ms delay (after 100ms delay pushed env/ENVs)
+                timbre.init(mockActivity);
+                const envPromise = getButton("envelope.svg").onclick();
+                const allocatedEnvRoot =
+                    mockActivity.blocks.blockList[mockActivity.blocks.blockList.length - 5];
+                await harness.flushNextDelay(); // resolves delay(100)
+                expect(timbre.env).toHaveLength(1);
+                expect(timbre.ENVs).toHaveLength(4);
+
+                mockWidgetWindow.onclose();
+                await harness.flushAllDelays();
+                await envPromise;
+
+                expect(timbre.env).toHaveLength(0);
+                expect(timbre.ENVs).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedEnvRoot, false);
+
+                // Close _addFilter while blockConnection is in flight
+                timbre.init(mockActivity);
+                timbre.fil = [0];
+                timbre.filterParams = ["lowpass", -12, 392];
+                timbre._setActiveExclusive("filter");
+
+                let resolveConn;
+                harness.spies.blockConnectionSpy.mockImplementation(
+                    () =>
+                        new Promise(resolve => {
+                            resolveConn = resolve;
+                        })
+                );
+
+                const addPromise = timbre._addFilter();
+                const allocatedFilterRoot =
+                    mockActivity.blocks.blockList[mockActivity.blocks.blockList.length - 4];
+                await harness.flushNextDelay(); // resolves delay(500) -> awaits blockConnection
+                expect(timbre.fil).toHaveLength(2);
+                expect(timbre.filterParams).toHaveLength(6);
+
+                mockWidgetWindow.onclose();
+                resolveConn();
+                await addPromise;
+
+                expect(timbre.fil).toEqual([0]);
+                expect(timbre.filterParams).toEqual(["lowpass", -12, 392]);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedFilterRoot, false);
+                expect(harness.spies.createFilterSpy).not.toHaveBeenCalled();
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
+        test("releases _creatingBlock lock and rolls back state if creation throws or rejects", async () => {
+            const harness = setupAsyncCreationTest({ withRealBlocks: true });
+            const origDocById = global.docById;
+            const tableEl = { id: "timbreTable", tagName: "DIV" };
+            global.docById = jest.fn(id => (id === "timbreTable" ? tableEl : null));
+
+            try {
+                timbre.init(mockActivity);
+
+                // Synchronous failure in loadNewBlocks
+                harness.loadNewBlocks.mockImplementationOnce(() => {
+                    throw new Error("loadNewBlocks failed");
+                });
+                await expect(getButton("oscillator.svg").onclick()).rejects.toThrow(
+                    "loadNewBlocks failed"
+                );
+                expect(timbre._creatingBlock).toBe(false);
+                expect(timbre._creatingTab).toBeNull();
+                expect(timbre.osc).toHaveLength(0);
+
+                // Async rejection in blockConnection after filter state commit
+                harness.spies.blockConnectionSpy.mockRejectedValueOnce(
+                    new Error("connection rejected")
+                );
+                const filPromise = getButton("filter.svg").onclick();
+                const allocatedFilterRoot = mockActivity.blocks.blockList[2];
+                const expectations = expect(filPromise).rejects.toThrow("connection rejected");
+                await harness.flushAllDelays();
+                await expectations;
+
+                expect(timbre._creatingBlock).toBe(false);
+                expect(timbre._creatingTab).toBeNull();
+                expect(timbre.fil).toHaveLength(0);
+                expect(timbre.filterParams).toHaveLength(0);
+                expect(harness.sendStackToTrash).toHaveBeenCalledWith(allocatedFilterRoot, false);
+            } finally {
+                global.docById = origDocById;
+                harness.cleanup();
+            }
+        });
+
         test("clampConnection, oscillator, envelope, and filter handlers do not throw when timbre block is disposed", async () => {
             mockActivity.blocks = {
                 blockList: [],
