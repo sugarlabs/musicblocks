@@ -363,9 +363,10 @@ class EmbeddedGraphicsScheduler {
         let arg = null;
         const readArg = () => (arg ??= this._parseArg(turtle, b, 1) * sign);
         if (suppressOutput) {
+            const amount = readArg();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doRight(readArg());
+            tur.painter.doRight(amount);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
@@ -403,9 +404,10 @@ class EmbeddedGraphicsScheduler {
         let arg = null;
         const readArg = () => (arg ??= this._parseArg(turtle, b, 1) * sign);
         if (suppressOutput) {
+            const amount = readArg();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doForward(readArg());
+            tur.painter.doForward(amount);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
@@ -512,7 +514,8 @@ class EmbeddedGraphicsScheduler {
         logo._timerManager.setGuardedTimeout(
             () => {
                 const arg = this._parseArg(turtle, b, 1);
-                if (arg === undefined || arg === null) return;
+                // Reading the argument can stop the run, e.g. on an error in Calculate.
+                if (arg === undefined || arg === null || logo.stopTurtle) return;
                 logo.deps.textMsg(arg.toString());
             },
             timeout,
@@ -527,9 +530,10 @@ class EmbeddedGraphicsScheduler {
         const readArgs = () =>
             (args ??= [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)]);
         if (suppressOutput) {
+            const [angle, radius] = readArgs();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doArc(...readArgs());
+            tur.painter.doArc(angle, radius);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {

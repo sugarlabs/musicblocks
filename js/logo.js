@@ -240,9 +240,11 @@ const KEPT_VALUE_BLOCKS = new Set([
     "namedbox",
     "arg",
     "namedarg",
+    "heap",
     "pop",
     "indexHeap",
-    "heapLength"
+    "heapLength",
+    "heapEmpty"
 ]);
 
 /**

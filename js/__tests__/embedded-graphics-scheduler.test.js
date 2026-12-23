@@ -208,6 +208,37 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(mockLogo._keptValues).toBeNull();
     });
 
+    test.each(["forward", "right", "arc"])(
+        "%s keeps the pen state when its argument throws with output off",
+        async name => {
+            mockLogo.blockList = [null, { name, connections: [null, 7, 7] }];
+            mockLogo.parseArg = jest.fn(() => {
+                throw new Error("bad input");
+            });
+            turtle0.singer.suppressOutput = true;
+            turtle0.painter.penState = true;
+            turtle0.singer.embeddedGraphics = { 3: [1] };
+
+            await expect(scheduler.schedule(0, 0.5, 3, 0)).rejects.toThrow("bad input");
+
+            expect(turtle0.painter.penState).toBe(true);
+        }
+    );
+
+    test("print shows nothing when reading its argument stops the run", async () => {
+        mockLogo.blockList = [null, { name: "print", connections: [null, 7] }];
+        mockLogo.parseArg = jest.fn(() => {
+            mockLogo.stopTurtle = true;
+            return 5;
+        });
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+
+        expect(mockLogo.parseArg).toHaveBeenCalledTimes(1);
+        expect(mockLogo.deps.textMsg).not.toHaveBeenCalled();
+    });
+
     test("a muted mouse does not speak inside a note", () => {
         mockLogo.blockList = [null, { name: "speak", connections: [null, 7] }];
 

@@ -4033,6 +4033,15 @@ describe("Logo runFromBlockNow", () => {
             expect(forward([value("pop", () => heap.pop())])).toEqual([10, 20]);
             expect(heap).toEqual([30]);
 
+            // The heap and its empty check are the ones the block saw.
+            const later = [[1], [1, 2], [1, 2, 3]];
+            expect(forward([value("heap", () => JSON.stringify(later.shift()))])).toEqual([
+                "[1]",
+                "[1,2]"
+            ]);
+            const empty = [true, false, true];
+            expect(forward([value("heapEmpty", () => empty.shift())])).toEqual([true, false]);
+
             const calculate = {
                 name: "namedcalcArg",
                 protoblock: {
