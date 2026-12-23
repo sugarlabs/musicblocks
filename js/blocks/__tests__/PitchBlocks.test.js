@@ -374,7 +374,89 @@ describe("setupPitchBlocks", () => {
     });
 
     describe("Invert Blocks", () => {
-        const { Logo } = require("../../logo");
+        const { Logo, Queue } = require("../../logo");
+
+        function setupInversion(name, stage) {
+            const owner = turtles.ithTurtle(0);
+            owner.listeners = {};
+            owner.endOfClampSignals = {};
+            owner.singer.backward = [];
+            activity.blocks.blockList[10] = { name, connections: [null, 1, 2, 15, 20] };
+            Object.assign(logo, {
+                turtles,
+                blocks: activity.blocks,
+                blockList: activity.blocks.blockList,
+                deps: { utils: { last: array => array[array.length - 1] } },
+                stage,
+                constructListenerName: Logo.constructListenerName,
+                setDispatchBlock: Logo.prototype.setDispatchBlock
+            });
+            return owner;
+        }
+
+        function enterInversion(name) {
+            const owner = setupInversion(name, { dispatchEvent: jest.fn() });
+            createdBlocks[name].flow(["sol", 4, 15], logo, 0, 10);
+            owner.queue = [new Queue(20, 1, 10, null)];
+
+            // A second caller shares the singer but owns a separate exit queue.
+            const other = turtles.ithTurtle(1);
+            other.endOfClampSignals = {};
+            other.singer.backward = [];
+            turtles.companionTurtle.mockReturnValue(0);
+            logo.blockList[11] = { name: "invert2", connections: [null, 3, 4, 16, 30] };
+            createdBlocks.invert2.flow(["mi", 5, 16], logo, 1, 11);
+            expect(owner.singer.invertList).toHaveLength(2);
+            return owner;
+        }
+
+        function expectPrivateExit(owner) {
+            expect(owner.singer.invertList).toEqual([["mi", 5, "odd"]]);
+            expect(owner.queue).toEqual([]);
+            expect(turtles.ithTurtle(1).endOfClampSignals[30]).toHaveLength(1);
+            expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+        }
+
+        it("Break unwinds the Invert exit inside the discarded loop", () => {
+            const owner = enterInversion("invert");
+            logo.blockList[5] = { name: "repeat" };
+            owner.loopFrames = [{ blk: 5, floor: 0 }];
+            Logo.prototype.doBreak.call(logo, owner);
+            expectPrivateExit(owner);
+        });
+
+        it("Return unwinds the Invert2 exit at the action boundary", () => {
+            const owner = enterInversion("invert2");
+            owner.actionBoundaries = [0];
+            owner.singer.justCounting = [];
+            logo._lastNoteTimeout = null;
+            logo._iterationBudget = 10;
+            logo.evalFlowDict = {};
+            logo._finishTurtle = jest.fn();
+            logo.blockList[15] = {
+                name: "return",
+                connections: [10, null, null],
+                isArgBlock: () => false,
+                isValueBlock: () => false,
+                protoblock: { args: 0, flow: () => [null, null, true] }
+            };
+            Logo.prototype.runFromBlockNow.call(logo, logo, 0, 15, true, null);
+            expectPrivateExit(owner);
+        });
+
+        it("single-turtle Stop unwinds only the stopped turtle's Invert exit", () => {
+            const owner = enterInversion("invert");
+            owner.butNotThese = {};
+            owner.singer.dropPendingNotes = jest.fn();
+            owner.delayTimeout = null;
+            owner._transportEventId = null;
+            logo.stepQueue = {};
+            logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals;
+            logo._invalidateTurtleRun = Logo.prototype._invalidateTurtleRun;
+            Logo.prototype.stopTurtleRun.call(logo, 0);
+            expectPrivateExit(owner);
+            expect(owner.endOfClampSignals).toEqual({});
+        });
 
         it("unwinds distinct Invert blocks sharing an exit in one visit", () => {
             const outer = Logo.constructListenerName("pitchinvert", 10, 0);
@@ -406,21 +488,9 @@ describe("setupPitchBlocks", () => {
         ])(
             "isolates %s (%s) on companion %i when %s exits first",
             (name, mode, companion, first) => {
-                const owner = turtles.ithTurtle(0);
+                const owner = setupInversion(name, new EventTarget());
                 const singer = turtles.ithTurtle(companion).singer;
                 turtles.companionTurtle.mockReturnValue(companion);
-                owner.listeners = {};
-                owner.endOfClampSignals = {};
-                owner.singer.backward = [];
-                activity.blocks.blockList[10] = { name, connections: [null, 1, 2, 15, 20] };
-                Object.assign(logo, {
-                    turtles,
-                    blockList: activity.blocks.blockList,
-                    deps: { utils: { last: array => array[array.length - 1] } },
-                    stage: new EventTarget(),
-                    constructListenerName: Logo.constructListenerName,
-                    setDispatchBlock: Logo.prototype.setDispatchBlock
-                });
 
                 const block = createdBlocks[name];
                 if (companion === 1) {
