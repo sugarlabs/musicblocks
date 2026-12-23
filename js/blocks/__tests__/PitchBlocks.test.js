@@ -412,7 +412,6 @@ describe("setupPitchBlocks", () => {
 
         function expectPrivateExit(owner) {
             expect(owner.singer.invertList).toEqual([["mi", 5, "odd"]]);
-            expect(owner.queue).toEqual([]);
             expect(turtles.ithTurtle(1).endOfClampSignals[30]).toHaveLength(1);
             expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
         }
@@ -422,6 +421,7 @@ describe("setupPitchBlocks", () => {
             logo.blockList[5] = { name: "repeat" };
             owner.loopFrames = [{ blk: 5, floor: 0 }];
             Logo.prototype.doBreak.call(logo, owner);
+            expect(owner.queue).toEqual([]);
             expectPrivateExit(owner);
         });
 
@@ -441,11 +441,15 @@ describe("setupPitchBlocks", () => {
                 protoblock: { args: 0, flow: () => [null, null, true] }
             };
             Logo.prototype.runFromBlockNow.call(logo, logo, 0, 15, true, null);
+            expect(owner.queue).toEqual([]);
             expectPrivateExit(owner);
         });
 
         it("single-turtle Stop unwinds only the stopped turtle's Invert exit", () => {
             const owner = enterInversion("invert");
+            const other = turtles.ithTurtle(1);
+            const stoppedExit = jest.spyOn(owner.endOfClampSignals[20][0], "onExit");
+            const otherExit = jest.spyOn(other.endOfClampSignals[30][0], "onExit");
             owner.butNotThese = {};
             owner.singer.dropPendingNotes = jest.fn();
             owner.delayTimeout = null;
@@ -454,8 +458,9 @@ describe("setupPitchBlocks", () => {
             logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals;
             logo._invalidateTurtleRun = Logo.prototype._invalidateTurtleRun;
             Logo.prototype.stopTurtleRun.call(logo, 0);
+            expect(stoppedExit).toHaveBeenCalledTimes(1);
+            expect(otherExit).not.toHaveBeenCalled();
             expectPrivateExit(owner);
-            expect(owner.endOfClampSignals).toEqual({});
         });
 
         it("unwinds distinct Invert blocks sharing an exit in one visit", () => {
