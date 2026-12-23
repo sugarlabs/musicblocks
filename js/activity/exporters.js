@@ -23,9 +23,23 @@ const extractSVGInner = (svgString, label) => {
         el.removeAttribute("filter");
     });
 
-    if (label !== undefined) {
+    if (typeof label === "string") {
         const span = svgEl.querySelector("text tspan");
-        if (span) span.textContent = label;
+        if (span) {
+            // SVG collapses newlines inside a tspan. Keep the label's original
+            // anchor and advance one font size per line, as SVG.text() does.
+            const [first, ...rest] = label.split(/\r\n?|\n/);
+            const text = span.parentNode;
+            span.textContent = first;
+            text.replaceChildren(span);
+            for (const line of rest) {
+                const next = span.cloneNode(false);
+                next.removeAttribute("y");
+                next.setAttribute("dy", "1em");
+                next.textContent = line;
+                text.appendChild(next);
+            }
+        }
     }
 
     return svgEl.innerHTML;
