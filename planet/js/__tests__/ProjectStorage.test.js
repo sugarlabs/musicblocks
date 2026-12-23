@@ -109,6 +109,22 @@ describe("ProjectStorage", () => {
             );
         });
 
+        it("keeps the folder name and project membership after a failed rename and reload", async () => {
+            await storage.saveProjectFolder("Lessons");
+            await storage.moveProjectToFolder("first", "folder-a");
+
+            mockLocalforage.setItem.mockRejectedValueOnce(new Error("Storage unavailable"));
+            await expect(storage.saveProjectFolder("Rhythm lessons", "folder-a")).rejects.toThrow(
+                "Storage unavailable"
+            );
+
+            const reloaded = new ProjectStorage(mockPlanet);
+            reloaded.LocalStorage = mockLocalforage;
+            await expect(reloaded.getProjectFolders()).resolves.toEqual([
+                { id: "folder-a", name: "Lessons", projectIds: ["first"] }
+            ]);
+        });
+
         it("moves one project between folders and back to Unfiled", async () => {
             await storage.saveProjectFolder("Lessons");
             await storage.saveProjectFolder("Performances");
