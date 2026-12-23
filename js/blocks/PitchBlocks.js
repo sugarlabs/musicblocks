@@ -668,10 +668,9 @@ function setupPitchBlocks(activity) {
                         }
                     } else if (typeof arg1 === "number") {
                         // less than 55 hertz (A1)
-                        if (activity.blocks.blockList[cblk1].value < 55) {
+                        if (arg1 < 55) {
                             const obj = numberToPitch(
-                                activity.blocks.blockList[cblk1].value +
-                                    tur.singer.pitchNumberOffset,
+                                arg1 + tur.singer.pitchNumberOffset,
                                 logo.synth.inTemperament,
                                 logo.synth.startingPitch,
                                 tur.singer.pitchNumberOffset,
