@@ -169,6 +169,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "local port",
                 "connect ECONNREFUSED 127.0.0.1:41233",
                 "connect ECONNREFUSED 127.0.0.1:50999"
+            ],
+            [
+                "local IPv6 port",
+                "connect ECONNREFUSED [::1]:41233",
+                "connect ECONNREFUSED [::1]:50999"
             ]
         ])("ignores a changed %s", (_name, a, b) => {
             expect(computeErrorFingerprint(a, "/ws")).toBe(computeErrorFingerprint(b, "/ws"));
@@ -633,16 +638,34 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             ["every test passes", [FAIL, PASS], [PASS, PASS], [0, 0, 1, 0]],
             ["a different failure moves", [FAIL, PASS], [PASS, OTHER_FAIL], [0, 0, 0, 1]],
             ["a second failure is added", [FAIL, PASS], [FAIL, OTHER_FAIL], [1, 1, 0, 0]],
+            ["two failures swap places", [FAIL, OTHER_FAIL], [OTHER_FAIL, FAIL], [2, 0, 0, 0]],
             ["master had no failures", [PASS, PASS], [PASS, FAIL], [0, 1, 0, 0]]
         ])("handles duplicate names when %s", (_name, master, pr, expected) => {
             const viaJson = tests => parseManifest(JSON.stringify(build(tests)));
-            expect(count(compareManifests(viaJson(master), viaJson(pr)))).toEqual(expected);
+            const diff = compareManifests(viaJson(master), viaJson(pr));
+            expect(count(diff)).toEqual(expected);
+            expect(diff.existing.some(item => item.errorChanged)).toBe(false);
         });
 
         test("does not claim fixed for duplicates when an older manifest has no counts", () => {
             const master = build([PASS, FAIL]);
             delete master.duplicates;
             expect(count(compareManifests(master, build([PASS, PASS])))).toEqual([0, 0, 0, 1]);
+        });
+
+        test("reports a changed error when a duplicate stays in place", () => {
+            const diff = compareManifests(build([FAIL, PASS]), build([OTHER_FAIL, PASS]));
+            expect(diff.existing).toEqual([expect.objectContaining({ errorChanged: true })]);
+            expect(count(diff)).toEqual([1, 0, 0, 0]);
+        });
+
+        test("ignores duplicate counts attached to a job", () => {
+            const id = "job :: Cypress E2E";
+            const master = { failures: [{ id, job: "Cypress E2E", file: "", kind: "job" }] };
+            const pr = { failures: [], passedJobs: [], duplicates: { [hashId(id)]: 2 } };
+            expect(compareManifests(master, pr).inconclusive).toEqual([
+                expect.objectContaining({ id, reason: "job_not_succeeded" })
+            ]);
         });
 
         test("shows both errors when the error changed", () => {

@@ -43,8 +43,8 @@ const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
-const LOCAL_PORT_RE = /\b(localhost|127\.0\.0\.1):\d+\b/g;
-const CODE_FRAME_MARKER_RE = /^\s*>\s*\d+\s*\|/m;
+const LOCAL_PORT_RE = /(\blocalhost|\b127\.0\.0\.1|\[::1\]):\d+\b/g;
+const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
 
 /**
  * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
@@ -163,7 +163,7 @@ function getStableErrorLines(failureMessages, workspaceRoot) {
             stable = stable.replace(/\(\d+:\d+\)/g, "");
         }
         if (hasCodeFrame) {
-            stable = stable.replace(/^(\s*>?)\s*\d+\s*\|/, "$1 |");
+            stable = stable.replace(/^(\s*(?:>\s*)?)\d+\s*\|/, "$1|");
         }
         return stable.replace(SOURCE_LOCATION_RE, "$1").replace(LOCAL_PORT_RE, "$1");
     });
@@ -628,15 +628,16 @@ function haveComparableFingerprints(masterManifest, prManifest) {
     return versionOf(masterManifest) === versionOf(prManifest);
 }
 
-// Returns the identity shared by every test with the same file, suites, and title.
+// Returns the identity shared by every test with the same file, suites, and title, or null for
+// failures that are not single tests (jobs, suite errors).
 function getDuplicateBaseKey(key) {
     if (!key.startsWith('["assertion",')) {
-        return key;
+        return null;
     }
     try {
         return JSON.stringify(JSON.parse(key).slice(0, 4));
     } catch {
-        return key;
+        return null;
     }
 }
 
@@ -664,6 +665,9 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
     ]) {
         for (const key of map.keys()) {
             const baseKey = getDuplicateBaseKey(key);
+            if (!baseKey) {
+                continue;
+            }
             const group = groups.get(baseKey) || { master: [], pr: [], hasSuffix: false };
             group[side].push(key);
             group.hasSuffix = group.hasSuffix || key !== baseKey;
@@ -684,8 +688,6 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
         if (!isDuplicate || group.master.length === 0) {
             continue;
         }
-        const sameCount = masterCount !== null && masterCount === prCount;
-
         if (group.pr.length === 0) {
             // A pass only proves a fix if no test with this name was removed or skipped.
             const passKeys = Array.from({ length: prCount || 0 }, (_, i) =>
@@ -705,11 +707,6 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
             continue;
         }
 
-        // Same number of tests and same failing positions: nothing moved.
-        if (sameCount && group.master.join() === group.pr.join()) {
-            continue;
-        }
-
         const masterLeft = group.master.map(key => masterMap.get(key));
         const prLeft = [];
         for (const key of group.pr) {
@@ -723,10 +720,24 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
             if (match === -1) {
                 prLeft.push(prItem);
             } else {
+                masterMap.delete(getItemKey(masterLeft[match]));
                 masterLeft.splice(match, 1);
+                prMap.delete(key);
                 result.existing.push(prItem);
             }
         }
+
+        // Same number of tests, and the rest fail in the same positions: nothing moved, so the
+        // normal comparison can tell whether their errors changed.
+        const positions = items => items.map(getItemKey).join();
+        if (
+            masterCount !== null &&
+            masterCount === prCount &&
+            positions(masterLeft) === positions(prLeft)
+        ) {
+            continue;
+        }
+
         if (masterLeft.length === 0) {
             result.newFailures.push(...prLeft);
         } else {
