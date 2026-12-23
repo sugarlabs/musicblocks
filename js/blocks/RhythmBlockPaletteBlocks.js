@@ -674,10 +674,17 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 }
             }
 
-            const listenerName = "_tuplet_" + turtle;
+            const listenerName = logo.constructListenerName("tuplet", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let done = false;
             const __listener = event => {
+                if (done) return;
+                done = true;
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                const owner = activity.turtles.ithTurtle(turtle);
+                if (owner?.listeners?.[listenerName] === __listener)
+                    delete owner.listeners[listenerName];
                 if (logo.inMatrix) {
                     if (
                         typeof logo.tuplet === "object" &&
@@ -880,10 +887,17 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 logo.tupletParams.push(tupletParamItem);
             }
 
-            const listenerName = "_tuplet_" + turtle;
+            const listenerName = logo.constructListenerName("tuplet", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let done = false;
             const __listener = event => {
+                if (done) return;
+                done = true;
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                const owner = activity.turtles.ithTurtle(turtle);
+                if (owner?.listeners?.[listenerName] === __listener)
+                    delete owner.listeners[listenerName];
                 const tur = activity.turtles.ithTurtle(turtle);
 
                 if (
