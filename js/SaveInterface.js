@@ -710,9 +710,15 @@ class SaveInterface {
                 if (duration === null) return;
                 const depth = noteData.depth || 0;
                 played.length = depth + 1;
+                // Apply scheduler gaps to the outer timeline. Nested notes keep their
+                // own written progression, even when they share a scheduler onset.
+                if (Number.isFinite(noteData.onset)) {
+                    played[0] = Math.max(played[0] || 0, noteData.onset);
+                }
                 callback(
                     noteData,
-                    played.reduce((sum, seconds) => sum + seconds, 0)
+                    played.reduce((sum, seconds) => sum + seconds, 0),
+                    duration
                 );
                 played[depth] = (played[depth] || 0) + duration;
             });
@@ -743,8 +749,11 @@ class SaveInterface {
             timed.forEach(({ noteData, time }) => {
                 const bpm = noteBpm(noteData);
                 const tempos = header.tempos;
-                if (tempos.length === 0 || tempos[tempos.length - 1].bpm !== bpm) {
-                    add(tempos, header.secondsToTicks(time), { bpm });
+                const isFirstNote = tempos.length === 0;
+                // The opening tempo and meter apply before a delayed reference voice enters.
+                const ticks = isFirstNote ? 0 : header.secondsToTicks(time);
+                if (isFirstNote || tempos[tempos.length - 1].bpm !== bpm) {
+                    add(tempos, ticks, { bpm });
                 }
 
                 const meter = noteData.meter;
@@ -752,7 +761,7 @@ class SaveInterface {
                     isMidiMeter(meter) &&
                     (lastMeter === null || meter[0] !== lastMeter[0] || meter[1] !== lastMeter[1])
                 ) {
-                    add(header.timeSignatures, header.secondsToTicks(time), {
+                    add(header.timeSignatures, ticks, {
                         timeSignature: [meter[0], meter[1]]
                     });
                     lastMeter = meter;
@@ -825,8 +834,7 @@ class SaveInterface {
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
 
-                forEachWrittenNote(notes, (noteData, globalTime) => {
-                    const duration = noteSeconds(noteData);
+                forEachWrittenNote(notes, (noteData, globalTime, duration) => {
                     const instrument = noteData.instrument || "default";
 
                     const drums = Array.isArray(noteData.drum)

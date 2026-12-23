@@ -1,4 +1,6 @@
-/* global cy, beforeEach, describe, it, expect */
+/* global Cypress, cy, beforeEach, describe, it, expect */
+
+const downloadsFolder = Cypress.config("downloadsFolder");
 
 // Parses Note On events out of a Standard MIDI File's binary content (as
 // returned by cy.readFile(path, "binary")). This walks real SMF chunk/event
@@ -7,7 +9,7 @@
 // it can't be fooled by an incidental byte sequence elsewhere in the file.
 // Verified against @tonejs/midi's own decode of export-note-minimal.tb's
 // MIDI export (both agree the fixture's "sol"/octave-4 note is note 67).
-const extractMidiNoteOns = binary => {
+const extractMidiNoteOnTracks = binary => {
     const bytes = [];
     for (let i = 0; i < binary.length; i++) bytes.push(binary.charCodeAt(i) & 0xff);
 
@@ -22,7 +24,7 @@ const extractMidiNoteOns = binary => {
         throw new Error("Invalid MIDI variable-length value");
     };
 
-    const noteOns = [];
+    const tracks = [];
     // Skip the MThd header chunk using its own declared length (4-byte id +
     // 4-byte length + N bytes of data) rather than assuming N is always 6.
     const headerLength = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
@@ -45,10 +47,13 @@ const extractMidiNoteOns = binary => {
         let p = pos + 8;
         const trackEnd = p + trackLength;
         let runningStatus = null;
+        let tick = 0;
+        const noteOns = [];
 
         while (p < trackEnd) {
             let delta;
             [delta, p] = readVarLen(p);
+            tick += delta;
 
             let statusByte = bytes[p];
             if (statusByte & 0x80) {
@@ -72,7 +77,7 @@ const extractMidiNoteOns = binary => {
                 const note = bytes[p++];
                 const velocity = bytes[p++];
                 if (type === 0x90 && velocity > 0) {
-                    noteOns.push(note);
+                    noteOns.push({ note, tick });
                 }
             } else if (type === 0xa0 || type === 0xb0 || type === 0xe0) {
                 p += 2;
@@ -82,14 +87,15 @@ const extractMidiNoteOns = binary => {
                 break; // unrecognized status - stop parsing this track defensively
             }
         }
+        if (noteOns.length > 0) tracks.push(noteOns);
         pos = trackEnd;
     }
-    return noteOns;
+    return tracks;
 };
 
-const loadFixtureProject = fixtureName => {
+const loadProject = path => {
     cy.get("#load").click();
-    cy.get("#myOpenFile").selectFile(`cypress/fixtures/${fixtureName}`, { force: true });
+    cy.get("#myOpenFile").selectFile(path, { force: true });
 
     // Assert the visible state first so the later "not visible" isn't
     // trivially true because loading never started (see the identical
@@ -107,6 +113,26 @@ const switchToAdvancedModeAndOpenSaveMenu = () => {
     cy.get("#advancedMode").click();
     cy.get("#saveButtonAdvanced").should("be.visible").click();
     cy.get("#saveddropdown").should("be.visible");
+};
+
+const downloadMidi = callback => {
+    switchToAdvancedModeAndOpenSaveMenu();
+    cy.get("#save-midi").click();
+
+    // Confirm the app's filename dialog, then read the actual Blob download.
+    cy.get(".mb-system-dialog input[type='text']", { timeout: 30000 })
+        .should("be.visible")
+        .invoke("val")
+        .should("match", /\.midi$/)
+        .then(filename => {
+            cy.get(".mb-system-dialog button.confirm-button").click();
+            cy.readFile(`${downloadsFolder}/${filename}`, "binary", { timeout: 30000 }).then(
+                content => {
+                    expect(content.slice(0, 4)).to.equal("MThd");
+                    callback(extractMidiNoteOnTracks(content));
+                }
+            );
+        });
 };
 
 describe("Export workflows", () => {
@@ -129,53 +155,30 @@ describe("Export workflows", () => {
                 cy.wrap(closeButtons).click({ multiple: true, force: true });
             }
         });
-
-        loadFixtureProject("export-note-minimal.tb");
     });
 
     it("exports a MIDI file for a real note program through the Save menu", () => {
-        switchToAdvancedModeAndOpenSaveMenu();
+        loadProject("cypress/fixtures/export-note-minimal.tb");
+        downloadMidi(tracks => expect(tracks).to.deep.equal([[{ note: 67, tick: 0 }]]));
+    });
 
-        // js/toolbar-ui.js wires #save-midi to SaveInterface.saveMIDI, which
-        // runs the loaded program (populating Logo's MIDI track data) and
-        // then, via SaveInterface.download, opens the app's own MBDialog
-        // filename prompt (js/utils/mb-dialog.js) rather than a native
-        // window.prompt.
-        cy.get("#save-midi").click();
-
-        cy.get(".mb-system-dialog input[type='text']", { timeout: 30000 })
-            .should("be.visible")
-            .invoke("val")
-            .should("match", /\.midi$/)
-            .then(filename => {
-                cy.get(".mb-system-dialog button.confirm-button").click();
-
-                // SaveInterface.downloadURL (js/SaveInterface.js) writes the
-                // file via a Blob object URL and an <a download> click, which
-                // Cypress saves under its default downloadsFolder
-                // (cypress/downloads). A Standard MIDI File always starts
-                // with the 4-byte "MThd" header chunk id, so reading it back
-                // verifies real, well-formed MIDI content was generated -
-                // not just that a click occurred.
-                cy.readFile(`cypress/downloads/${filename}`, "binary", { timeout: 30000 }).then(
-                    content => {
-                        expect(content.slice(0, 4)).to.equal("MThd");
-
-                        // export-note-minimal.tb's only note is a "sol"
-                        // (G) pitch block at octave 4 - MIDI note 67 in
-                        // scientific pitch notation - so beyond a valid
-                        // header, the file must actually contain that
-                        // note's Note On event, proving the loaded note
-                        // was exported and not just a structurally valid
-                        // but musically empty MIDI file.
-                        const noteOns = extractMidiNoteOns(content);
-                        expect(noteOns).to.include(67);
-                    }
-                );
-            });
+    it("preserves the four event-triggered entrances in a MIDI round", () => {
+        loadProject("examples/Frere-Jacques-with-events.html");
+        downloadMidi(tracks => {
+            expect(tracks.map(track => track.length)).to.deep.equal([32, 32, 32, 32]);
+            // The voices enter on G4, G3, G5 and G2, two bars apart at 480 PPQ.
+            const entries = tracks.map(track => track[0]).sort((a, b) => a.tick - b.tick);
+            expect(entries).to.deep.equal([
+                { note: 67, tick: 0 },
+                { note: 55, tick: 3840 },
+                { note: 79, tick: 7680 },
+                { note: 43, tick: 11520 }
+            ]);
+        });
     });
 
     it("exports a LilyPond file for a real note program through the Save menu", () => {
+        loadProject("cypress/fixtures/export-note-minimal.tb");
         switchToAdvancedModeAndOpenSaveMenu();
 
         // js/toolbar-ui.js wires #save-ly to SaveInterface.saveLilypond,
@@ -199,7 +202,7 @@ describe("Export workflows", () => {
                 // unit test js/__tests__/lilypond.test.js), gives a stable,
                 // implementation-independent way to verify real LilyPond
                 // content was written to disk.
-                cy.readFile(`cypress/downloads/${filename}`, { timeout: 30000 }).then(content => {
+                cy.readFile(`${downloadsFolder}/${filename}`, { timeout: 30000 }).then(content => {
                     expect(content).to.contain('\\version "2.18.2"');
                     expect(content).to.contain("Made with LilyPond and Music Blocks");
 

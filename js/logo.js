@@ -1732,6 +1732,7 @@ class Logo {
         this._midiData[turtle].push({
             depth: Math.max(inNoteBlock.length - 1 - replayed, 0),
             note,
+            onset: this._exportTime, // Seconds on the shared export timeline.
             duration,
             bpm,
             instrument,

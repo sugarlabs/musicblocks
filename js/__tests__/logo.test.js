@@ -6463,6 +6463,7 @@ describe("Logo notationMIDI", () => {
         logo._midiData = {};
 
         logo.notationMIDI(["C4", "E4"], ["kick", "snare drum"], 0.5, 0, 90, "piano", [3, 4]);
+        logo._exportTime = 2 / 3;
         logo.notationMIDI(
             "D4",
             null,
@@ -6479,6 +6480,7 @@ describe("Logo notationMIDI", () => {
             {
                 depth: 0,
                 note: ["C4", "E4"],
+                onset: 0,
                 duration: 0.5,
                 bpm: 90,
                 instrument: "piano",
@@ -6490,6 +6492,7 @@ describe("Logo notationMIDI", () => {
             {
                 depth: 0,
                 note: "D4",
+                onset: 2 / 3,
                 duration: 0.25,
                 bpm: 120,
                 instrument: "flute",
