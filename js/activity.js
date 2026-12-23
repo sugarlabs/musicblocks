@@ -374,6 +374,9 @@ class Activity {
         this.keyboardEnableFlag;
         this.inTempoWidget = false;
         this.projectID = null;
+        // Goes up each time the workspace is cleared for another project,
+        // so a delayed block load can tell its project is gone.
+        this.workspaceClears = 0;
         try {
             this.storage = localStorage;
         } catch (e) {
@@ -2150,6 +2153,7 @@ class Activity {
          * @param {boolean} closeAllWidgets  {if true close all open widgets}
          */
         this.sendAllToTrash = (addStartBlock, doNotSave, closeAllWidgets = true) => {
+            this.workspaceClears += 1;
             // Return to home position after loading new blocks.
             this.blocksContainer.x = 0;
             this.blocksContainer.y = 0;
