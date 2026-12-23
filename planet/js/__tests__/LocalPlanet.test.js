@@ -466,6 +466,17 @@ describe("LocalPlanet", () => {
             ]);
         });
 
+        it("should not merge when the current project fails to load", async () => {
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+            mockPlanet.ProjectStorage.getCurrentProjectData.mockResolvedValueOnce("{broken");
+            mockPlanet.oldCurrentProjectID = "deleted";
+            mockPlanet.loadProjectFromData.mockReturnValueOnce(false);
+
+            await localPlanet.mergeProject("testProj2");
+
+            expect(mockPlanet.loadProjectFromData.mock.calls).toEqual([["{broken"]]);
+        });
+
         it("should only merge when the current project is still the one in the workspace", async () => {
             localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
             mockPlanet.oldCurrentProjectID = "testProj1";

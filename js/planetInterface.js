@@ -188,6 +188,7 @@ class PlanetInterface {
          * Loads a project from data.
          * @param {string} data - The project data to load.
          * @param {boolean} [merge=false] - Whether to merge with existing project data.
+         * @returns {boolean|undefined} false if the data is missing or cannot be read.
          */
         this.loadProjectFromData = (data, merge) => {
             if (merge === undefined) {
@@ -211,7 +212,7 @@ class PlanetInterface {
 
             if (data === undefined) {
                 this.activity.errorMsg(_("project undefined"));
-                return;
+                return false;
             }
             this.activity.textMsg(this.getCurrentProjectName());
             this.activity.loading = true;
@@ -228,6 +229,7 @@ class PlanetInterface {
 
             pubsub.on("finishedLoading", __afterLoad);
 
+            let loaded = true;
             try {
                 if (
                     data === null ||
@@ -251,10 +253,12 @@ class PlanetInterface {
                 }
             } catch (e) {
                 this.activity.errorMsg(e);
+                loaded = false;
             }
 
             this.activity.loading = false;
             document.body.style.cursor = "default";
+            return loaded;
         };
 
         /**

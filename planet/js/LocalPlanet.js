@@ -199,7 +199,8 @@ class LocalPlanet {
             // Deleting the open project changes the current one, but the hidden
             // workspace still holds the deleted blocks, so load it before merging.
             if (Planet.ProjectStorage.getCurrentProjectID() !== Planet.oldCurrentProjectID) {
-                Planet.loadProjectFromData(d);
+                // Merging into the cleared workspace would save over that project.
+                if (Planet.loadProjectFromData(d) === false) return;
             }
             Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
         }

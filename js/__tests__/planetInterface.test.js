@@ -389,6 +389,13 @@ describe("PlanetInterface", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("loadProjectFromData reports data it cannot parse", () => {
+        planetInterface.closePlanet = jest.fn();
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+
+        expect(planetInterface.loadProjectFromData("{broken")).toBe(false);
+    });
+
     test("loadProjectFromData defers project replacement while blocks are loading", () => {
         planetInterface.closePlanet = jest.fn();
 
