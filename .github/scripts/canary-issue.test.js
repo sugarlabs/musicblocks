@@ -17,6 +17,15 @@ function job(name, conclusion, extra = {}) {
     return { name, conclusion, html_url: `https://example.test/${name}`, ...extra };
 }
 
+function canaryIssue(number, name) {
+    return {
+        number,
+        title: issueTitle(name),
+        author: { is_bot: true, login: "app/github-actions" },
+        body: issueBody({ name, status: "fail", url: null }, RUN_URL)
+    };
+}
+
 describe("summarizeJobs", () => {
     test("maps success to pass and failure or timeout to fail", () => {
         const results = summarizeJobs({
@@ -127,18 +136,22 @@ describe("planActions", () => {
 });
 
 describe("GitHub calls", () => {
-    test("lists only issues whose title starts with the canary prefix", () => {
-        const gh = jest.fn(() =>
-            JSON.stringify([
-                { number: 1, title: "Nightly canary: Jest on Node 24 is failing" },
-                { number: 2, title: "Discussion about the Nightly canary: ideas" }
-            ])
-        );
-        expect(listOpenCanaryIssues(gh)).toEqual([
-            { number: 1, title: "Nightly canary: Jest on Node 24 is failing" }
-        ]);
+    test("lists only marked canary issues authored by GitHub Actions", () => {
+        const owned = canaryIssue(1, "Jest on Node 24");
+        const human = { ...owned, number: 2, author: { is_bot: false, login: "contributor" } };
+        const otherWorkflow = { ...owned, number: 3, body: "Another workflow's issue" };
+        const otherTitle = { ...owned, number: 4, title: "Discussion about the Nightly canary" };
+        const gh = jest.fn(() => JSON.stringify([owned, human, otherWorkflow, otherTitle]));
+        expect(listOpenCanaryIssues(gh)).toEqual([owned]);
         expect(gh.mock.calls[0][0]).toEqual(
-            expect.arrayContaining(["issue", "list", "--state", "open", "--json", "number,title"])
+            expect.arrayContaining([
+                "issue",
+                "list",
+                "--state",
+                "open",
+                "--json",
+                "number,title,author,body"
+            ])
         );
     });
 
@@ -185,7 +198,7 @@ describe("main", () => {
         );
         const gh = jest.fn(args => {
             if (args[1] === "list") {
-                return JSON.stringify([{ number: 9, title: issueTitle("Jest on Node 24") }]);
+                return JSON.stringify([canaryIssue(9, "Jest on Node 24")]);
             }
             return "";
         });

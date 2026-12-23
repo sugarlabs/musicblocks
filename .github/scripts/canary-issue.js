@@ -23,6 +23,7 @@ const fs = require("fs");
 const { execFileSync } = require("child_process");
 
 const TITLE_PREFIX = "Nightly canary: ";
+const ISSUE_MARKER = "<!-- nightly-canary:v1 -->";
 const REPORT_JOB = "Report results";
 
 // What each canary job warns about, shown in the issue body.
@@ -81,6 +82,7 @@ function issueTitle(jobName) {
 
 function issueBody(result, runUrl) {
     return [
+        ISSUE_MARKER,
         `The nightly canary job **${result.name}** failed.`,
         "",
         explain(result.name),
@@ -136,9 +138,15 @@ function listOpenCanaryIssues(gh) {
         "--limit",
         "100",
         "--json",
-        "number,title"
+        "number,title,author,body"
     ]);
-    return JSON.parse(out || "[]").filter(issue => issue.title.startsWith(TITLE_PREFIX));
+    return JSON.parse(out || "[]").filter(
+        issue =>
+            issue.title.startsWith(TITLE_PREFIX) &&
+            issue.author?.is_bot &&
+            issue.author.login === "app/github-actions" &&
+            issue.body?.startsWith(`${ISSUE_MARKER}\n`)
+    );
 }
 
 function applyActions(actions, gh) {
