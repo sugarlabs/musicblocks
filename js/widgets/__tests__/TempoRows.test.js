@@ -310,6 +310,16 @@ describe("TempoRows", () => {
             expect(tempo.BPMs[0]).toBe(120);
         });
 
+        test("rounds the tempo down when that is nearer", () => {
+            jest.setSystemTime(10000);
+            tempo._onCanvasClick(0);
+            // 961 ms is 62.43 a minute.
+            jest.setSystemTime(10961);
+            tempo._onCanvasClick(0);
+
+            expect(tempo.BPMs[0]).toBe(62);
+        });
+
         test("starts again from the second click when the clicks are too far apart", () => {
             jest.setSystemTime(10000);
             tempo._onCanvasClick(0);
