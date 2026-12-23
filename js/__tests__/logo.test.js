@@ -2412,22 +2412,48 @@ describe("Logo doStopTurtles", () => {
     });
 
     describe("dispatchClampSignals", () => {
-        test("ends one run of a block per visit, the innermost first", () => {
+        const record = () => {
             const fired = [];
-            const stage = { dispatchEvent: name => fired.push(name) };
+            return [fired, { dispatchEvent: name => fired.push(name) }];
+        };
+
+        test("ends one run of a block per visit, the innermost first", () => {
+            const [fired, stage] = record();
             // A Set Instrument (block 5) run twice by an action calling itself, and a note
-            // signal that also ends here.
+            // (block 7) that also ends here.
             const outer = Logo.constructListenerName("settimbre", 5, 0);
             const inner = Logo.constructListenerName("settimbre", 5, 0);
             const signals = [outer, "_playnote_0_7", inner];
+            const blocks = { [outer]: 5, _playnote_0_7: 7, [inner]: 5 };
 
-            Logo.dispatchClampSignals(signals, stage);
+            Logo.dispatchClampSignals(signals, stage, blocks);
             expect(fired).toEqual([inner, "_playnote_0_7"]);
             expect(signals).toEqual([outer]);
 
-            Logo.dispatchClampSignals(signals, stage);
+            Logo.dispatchClampSignals(signals, stage, blocks);
             expect(fired).toEqual([inner, "_playnote_0_7", outer]);
             expect(signals).toEqual([]);
+            expect(blocks).toEqual({});
+        });
+
+        test("ends the runs of two blocks that end at the same block together", () => {
+            const [fired, stage] = record();
+            // Fixed names end with their block number, so they must not be read as one block.
+            const signals = ["_vibrato_0_5", "_vibrato_0_6"];
+            Logo.dispatchClampSignals(signals, stage, { _vibrato_0_5: 5, _vibrato_0_6: 6 });
+            expect(fired).toEqual(["_vibrato_0_6", "_vibrato_0_5"]);
+            expect(signals).toEqual([]);
+        });
+
+        test("records the block that set each signal", () => {
+            const tur = logo.turtles.ithTurtle(0);
+            tur.endOfClampSignals = {};
+            tur.endOfClampBlocks = {};
+            logo.blockList = { 5: { name: "settimbre", connections: [null, null, null, 9] } };
+            const name = logo.constructListenerName("settimbre", 5, 0);
+            logo.setDispatchBlock(5, 0, name);
+            expect(tur.endOfClampSignals[9]).toEqual([name]);
+            expect(tur.endOfClampBlocks).toEqual({ [name]: 5 });
         });
     });
 

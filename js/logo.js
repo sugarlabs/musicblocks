@@ -1199,10 +1199,10 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
-    static dispatchClampSignals(signals, stage) {
+    static dispatchClampSignals(signals, stage, blocks = {}) {
         // A block that runs inside itself (an action calling itself, Duplicate) leaves one
-        // signal per run at its end block, and each visit ends one run: the innermost.
-        // constructListenerName ends a name with a counter, so without it a name is its block.
+        // signal per run at its end block, and each visit ends one run of it: the innermost.
+        // blocks maps a signal to the block that set it (setDispatchBlock).
         const ended = new Set();
         let finishedDuplicate = false;
         while (signals.length > 0) {
@@ -1212,9 +1212,11 @@ class Logo {
                     if (finishedDuplicate) break;
                     finishedDuplicate = true;
                 }
-                const block = signal.replace(/_\d+$/, "");
-                if (ended.has(block)) break;
-                ended.add(block);
+                if (signal in blocks) {
+                    if (ended.has(blocks[signal])) break;
+                    ended.add(blocks[signal]);
+                    delete blocks[signal];
+                }
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
@@ -1314,6 +1316,8 @@ class Logo {
             } else {
                 tur.endOfClampSignals[nextBlock] = [listenerName];
             }
+            if (!tur.endOfClampBlocks) tur.endOfClampBlocks = {};
+            tur.endOfClampBlocks[listenerName] = blk;
         }
     }
 
@@ -1907,7 +1911,11 @@ class Logo {
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
                 if (this.stage) {
-                    Logo.dispatchClampSignals(turtle.endOfClampSignals[popped.blk], this.stage);
+                    Logo.dispatchClampSignals(
+                        turtle.endOfClampSignals[popped.blk],
+                        this.stage,
+                        turtle.endOfClampBlocks
+                    );
                 }
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
@@ -1989,6 +1997,7 @@ class Logo {
         this.dispatchUnissuedSignals(tur);
         tur.singer.dropPendingNotes();
         tur.endOfClampSignals = {};
+        tur.endOfClampBlocks = {};
         tur.butNotThese = {};
 
         this._invalidateTurtleRun(tur);
@@ -2281,6 +2290,7 @@ class Logo {
                 turtle.singer.tieFirstDrums = [];
             }
             turtle.endOfClampSignals = {};
+            turtle.endOfClampBlocks = {};
             if (turtle.delayTimeout !== null) {
                 clearTimeout(turtle.delayTimeout);
                 turtle.delayTimeout = null;
@@ -3235,7 +3245,8 @@ class Logo {
                                 if (popped && popped.blk in tur.endOfClampSignals) {
                                     Logo.dispatchClampSignals(
                                         tur.endOfClampSignals[popped.blk],
-                                        logo.stage
+                                        logo.stage,
+                                        tur.endOfClampBlocks
                                     );
                                 }
                                 Queue.recycle(popped);
@@ -3317,7 +3328,11 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
+                    Logo.dispatchClampSignals(
+                        tur.endOfClampSignals[blk],
+                        logo.stage,
+                        tur.endOfClampBlocks
+                    );
                 }
             }
 
