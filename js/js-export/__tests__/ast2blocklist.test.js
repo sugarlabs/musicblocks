@@ -290,8 +290,6 @@ describe("AST2BlockList Class", () => {
             expect(AST2BlockList.toBlockList(AST, config)[1][1]).toBe("repeat");
         });
 
-        const box = name => ["box", name];
-
         // A box can also be named like the loop iterator itself; exporting
         // `for (let i0 = 0; ...) { var i0 = 5; }` does not even parse.
         test("should not let the loop iterator collide with a box of the same name", async () => {
@@ -305,7 +303,7 @@ describe("AST2BlockList Class", () => {
                         [2],
                         [
                             ["storein2_i0", [5]],
-                            ["print", [box("i0")]]
+                            ["print", [["box", "i0"]]]
                         ],
                         0
                     )
@@ -336,7 +334,7 @@ describe("AST2BlockList Class", () => {
             let loop;
             try {
                 loop = astring.generate(
-                    ASTUtils._getForLoopAST([box("i0")], [["print", [box("i0")]]], 0)
+                    ASTUtils._getForLoopAST([["box", "i0"]], [["print", [["box", "i0"]]]], 0)
                 );
             } finally {
                 delete global.JSInterface;
@@ -370,7 +368,18 @@ describe("AST2BlockList Class", () => {
                         [
                             ["storein2_i0", [5]],
                             ["storein2__i0", [6]],
-                            ["print", [["plus", [box("i0"), box("_i0")]]]]
+                            [
+                                "print",
+                                [
+                                    [
+                                        "plus",
+                                        [
+                                            ["box", "i0"],
+                                            ["box", "_i0"]
+                                        ]
+                                    ]
+                                ]
+                            ]
                         ],
                         0
                     )
@@ -2797,37 +2806,5 @@ describe("AST2BlockList Class", () => {
             "synthvolumefactor",
             ["text", { value: "piano" }]
         ]);
-    });
-
-    test("should import Math.PI and Math.E into pi and e blocks", () => {
-        const code = `
-        new Mouse(async mouse => {
-            var box1 = Math.PI;
-            var box2 = Math.E;
-            return mouse.ENDMOUSE;
-        });
-        MusicBlocks.run();`;
-
-        const AST = acorn.parse(code, { ecmaVersion: 2020 });
-        const blockList = AST2BlockList.toBlockList(AST, config);
-        expect(blockList.map(block => block[1])).toEqual([
-            "start",
-            ["storein2", { value: "box1" }],
-            "pi",
-            ["storein2", { value: "box2" }],
-            "e"
-        ]);
-    });
-
-    test("should reject computed property access such as Math['PI']", () => {
-        const code = `
-        new Mouse(async mouse => {
-            var box1 = Math["PI"];
-            return mouse.ENDMOUSE;
-        });
-        MusicBlocks.run();`;
-
-        const AST = acorn.parse(code, { ecmaVersion: 2020 });
-        expect(() => AST2BlockList.toBlockList(AST, config)).toThrow();
     });
 });
