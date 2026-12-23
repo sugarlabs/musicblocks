@@ -546,7 +546,7 @@ describe("AlertRenderer at device pixel ratio 2", () => {
         jest.advanceTimersByTime(1);
 
         const container = activity.stage.children[0];
-        expect(container.x).toBe(500);
+        expect(container.x).toBe(12);
         expect(container.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
     });
 
@@ -567,6 +567,40 @@ describe("AlertRenderer at device pixel ratio 2", () => {
 
         const line = activity.errorMsgArrow.children[0];
         expect(line.graphics.moveTo).toHaveBeenCalledWith(500, 128);
+    });
+
+    function createErrorBox() {
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+    }
+
+    test("showErrorMsg centres a full-width box in stage units and caches it at the ratio", () => {
+        activity.canvas.width = 2800;
+        createErrorBox();
+        const container = activity.errorMsgText.parent;
+        container.cache.mockClear();
+
+        renderer.showErrorMsg("Not a number.");
+
+        expect(container.x).toBe(200);
+        expect(container.cache).toHaveBeenCalledWith(0, 0, 100, 100, 2);
+    });
+
+    test("showErrorMsg limits the lines by the canvas height in stage units", () => {
+        activity.canvas.height = 500;
+        createErrorBox();
+
+        renderer.showErrorMsg("word ".repeat(400).trim());
+
+        expect(activity.errorMsgText.getMetrics().lines.length).toBeLessThanOrEqual(4);
+        expect(activity.errorMsgText.text.endsWith("...")).toBe(true);
     });
 });
 

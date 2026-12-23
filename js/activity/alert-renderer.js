@@ -91,7 +91,9 @@ class AlertRenderer {
      * @param {object} [text] - The createjs Text inside the container.
      */
     positionMsgContainer(container, text = container.msgText) {
-        const canvasWidth = this.activity.canvas.width;
+        // The stage is scaled by turtleBlocksScale, so lay out in stage units.
+        const stageScale = this.activity.turtleBlocksScale;
+        const canvasWidth = this.activity.canvas.width / stageScale;
         const margin = 12;
         const padding = 20;
         const baseHeight = 42;
@@ -102,7 +104,9 @@ class AlertRenderer {
         let lines = 1;
         const canvasHeight = this.activity.canvas.height;
         const availableHeight =
-            typeof canvasHeight === "number" ? Math.max(0, canvasHeight - container.y) : Infinity;
+            typeof canvasHeight === "number"
+                ? Math.max(0, canvasHeight / stageScale - container.y)
+                : Infinity;
         const maxLines = Number.isFinite(availableHeight)
             ? Math.max(1, Math.floor((availableHeight - baseHeight) / lineHeight) + 1)
             : Infinity;
@@ -363,7 +367,13 @@ class AlertRenderer {
         if (typeof container.cache === "function") {
             const bounds = container.getBounds();
             if (bounds) {
-                container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    activity.turtleBlocksScale
+                );
             }
         }
         if (typeof activity.errorMsgText.parent.updateCache === "function") {
