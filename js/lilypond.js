@@ -891,9 +891,18 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
-    // Meter, pickup, swing, tempo marks and text are written only on the pitched
-    // staff, so keep a staff that carries them even when all its notes are rests.
-    const __pitchedOnly = ["meter", "pickup", "swing", "tempo", "markup", "markdown"];
+    // Meter, pickup, swing, tempo marks, text and hairpins are written only on the
+    // pitched staff, so keep a staff that carries them even when all its notes are rests.
+    const __pitchedOnly = [
+        "meter",
+        "pickup",
+        "swing",
+        "tempo",
+        "markup",
+        "markdown",
+        "begin crescendo",
+        "begin decrescendo"
+    ];
     const __onlyRests = entries => {
         for (let i = 0; i < entries.length; i++) {
             const obj = entries[i];

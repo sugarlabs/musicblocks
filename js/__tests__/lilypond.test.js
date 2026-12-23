@@ -1688,6 +1688,21 @@ describe("saveLilypondOutput - turtle that only plays drums", () => {
         expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
     });
 
+    it.each(["crescendo", "decrescendo"])("keeps its staff of rests for a %s hairpin", kind => {
+        const result = saveLilypondOutput(
+            build([`begin ${kind}`, note("R"), note("R"), `end ${kind}`])
+        );
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new Staff", "\\new DrumStaff"]);
+        expect(result).toContain(kind === "crescendo" ? "\\<" : "\\>");
+    });
+
+    it("drops its staff of rests when it carries only a slur", () => {
+        const result = saveLilypondOutput(build(["begin slur", note("R"), note("R"), "end slur"]));
+
+        expect(staves(result)).toEqual(["\\new Staff", "\\new DrumStaff"]);
+    });
+
     it("drops its staff of rests when a note has no pitches", () => {
         const empty = [[], 4, 0, null, 0, -1, false];
         const result = saveLilypondOutput(build([empty, note("R")]));
