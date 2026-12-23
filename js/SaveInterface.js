@@ -747,6 +747,7 @@ class SaveInterface {
         // the first track that plays pitches, for addMidiKeySignatures() to write into the file.
         const keySignaturesOf = (header, notes) => {
             const keySignatures = [];
+            let isFirstNote = true;
             forEachWrittenNote(notes, (noteData, time) => {
                 const key = keySignatureForMidi(noteData.key);
                 const lastKey = keySignatures[keySignatures.length - 1];
@@ -756,8 +757,12 @@ class SaveInterface {
                         key.sharps !== lastKey.sharps ||
                         key.minor !== lastKey.minor)
                 ) {
-                    keySignatures.push({ ticks: header.secondsToTicks(time), ...key });
+                    keySignatures.push({
+                        ticks: isFirstNote ? 0 : header.secondsToTicks(time),
+                        ...key
+                    });
                 }
+                isFirstNote = false;
             });
             return keySignatures;
         };

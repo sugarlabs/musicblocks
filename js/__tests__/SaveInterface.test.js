@@ -1757,6 +1757,21 @@ describe("afterSaveMIDI key signatures", () => {
         ]);
     });
 
+    it("keeps the opening key at tick zero when the first pitched track enters late", () => {
+        const file = exportMidi({
+            0: [
+                { ...note("A4", "F major"), onset: 4 / 3 },
+                { ...note("D4", "D minor"), onset: 8 / 3 }
+            ],
+            1: [note("F4", "F major")]
+        });
+
+        expect(keyEvents(file)).toEqual([
+            [0, -1, false],
+            [1920, -1, true]
+        ]);
+    });
+
     it("writes a key change where it happens", () => {
         const file = exportMidi({
             0: [
