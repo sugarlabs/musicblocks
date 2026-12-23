@@ -697,13 +697,16 @@ class SaveInterface {
             meter[1] > 0 &&
             (meter[1] & (meter[1] - 1)) === 0;
 
-        // Calls back with each note that is written and the second it starts at.
+        // Use the scheduler's time to preserve gaps between notes. Nested and tied
+        // notes can be recorded in the same scheduler step, so keep advancing by
+        // their written durations within each voice.
         const forEachWrittenNote = (notes, callback) => {
             let time = 0;
             notes.forEach(noteData => {
                 const duration = noteSeconds(noteData);
                 if (duration === null) return;
-                callback(noteData, time);
+                if (Number.isFinite(noteData.onset)) time = Math.max(time, noteData.onset);
+                callback(noteData, time, duration);
                 time += duration;
             });
         };
@@ -717,8 +720,11 @@ class SaveInterface {
             forEachWrittenNote(notes, (noteData, time) => {
                 const bpm = noteBpm(noteData);
                 const tempos = header.tempos;
-                if (tempos.length === 0 || tempos[tempos.length - 1].bpm !== bpm) {
-                    tempos.push({ ticks: header.secondsToTicks(time), bpm });
+                const isFirstNote = tempos.length === 0;
+                // Set the initial tempo and meter at zero even if the reference
+                // voice first plays after a gap.
+                if (isFirstNote || tempos[tempos.length - 1].bpm !== bpm) {
+                    tempos.push({ ticks: isFirstNote ? 0 : header.secondsToTicks(time), bpm });
                     header.update();
                 }
 
@@ -728,7 +734,7 @@ class SaveInterface {
                     (lastMeter === null || meter[0] !== lastMeter[0] || meter[1] !== lastMeter[1])
                 ) {
                     header.timeSignatures.push({
-                        ticks: header.secondsToTicks(time),
+                        ticks: isFirstNote ? 0 : header.secondsToTicks(time),
                         timeSignature: [meter[0], meter[1]]
                     });
                     header.update();
@@ -801,11 +807,8 @@ class SaveInterface {
                 // Kept apart, so an instrument named like a drum gets its own track.
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
-                let globalTime = 0;
 
-                notes.forEach(noteData => {
-                    const duration = noteSeconds(noteData);
-                    if (duration === null) return;
+                forEachWrittenNote(notes, (noteData, time, duration) => {
                     const instrument = noteData.instrument || "default";
 
                     const drums = Array.isArray(noteData.drum)
@@ -827,7 +830,7 @@ class SaveInterface {
                                 : 36; // default to Bass Drum
                         drumTrack.addNote({
                             midi: midiNumber,
-                            time: globalTime,
+                            time,
                             duration: duration,
                             velocity: noteVelocity(noteData.volume?.drums?.[drum], 0.9)
                         });
@@ -859,7 +862,7 @@ class SaveInterface {
                             try {
                                 instrumentTrack.addNote({
                                     name: noteName,
-                                    time: globalTime,
+                                    time,
                                     duration: duration,
                                     velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
@@ -918,7 +921,7 @@ class SaveInterface {
                                                     (Math.floor(midiNumber / 12) - 1);
                                                 instrumentTrack.addNote({
                                                     name: fallbackName,
-                                                    time: globalTime,
+                                                    time,
                                                     duration: duration,
                                                     velocity: noteVelocity(
                                                         noteData.volume?.note,
@@ -934,9 +937,7 @@ class SaveInterface {
                             }
                         });
                     }
-                    globalTime += duration;
                 });
-                globalTime = 0;
 
                 // The empty track still writes a program change: give it the one its first
                 // instrument part writes, or the drum channel's, so it changes no instrument.
