@@ -7957,11 +7957,25 @@ describe("Blocks Foundation", () => {
         it("deleteNextDefault handles single-connection block mid-chain and non-container vspace chains", () => {
             const hide = jest.fn();
             blocks.blockList = [
-                { name: "forward", connections: [null, 1] },
-                { name: "number", connections: [0] }
+                { name: "forward", connections: [null, 1], trash: false },
+                { name: "number", connections: [0], trash: false }
             ];
 
             expect(() => blocks.deleteNextDefault(0)).not.toThrow();
+            expect(blocks.blockList[0].connections).toEqual([null, 1]);
+            expect(blocks.blockList[1].connections).toEqual([0]);
+            expect(blocks.blockList[0].trash).toBe(false);
+            expect(blocks.blockList[1].trash).toBe(false);
+
+            const hideOther = jest.fn();
+            blocks.blockList = [
+                { name: "forward", connections: [null, 1], trash: false },
+                { name: "rest2", connections: [0, 2], hide: hideOther, trash: false },
+                { name: "right", connections: [99, null], trash: false }
+            ];
+            blocks.deleteNextDefault(0);
+            expect(blocks.blockList[0].connections[1]).toBe(2);
+            expect(blocks.blockList[2].connections[0]).toBe(99);
 
             blocks.blockList = [
                 { name: "start", connections: [null, 1], isNoteContainer: () => false },

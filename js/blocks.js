@@ -2545,7 +2545,11 @@ class Blocks {
                         const { next: nextAfterSilence } = _trashSilenceBlock(nextBlock);
                         const parentIndex = _getBlockIndex(thisBlockobj, currentIndex);
                         thisBlockobj.connections[lastc] = nextAfterSilence;
-                        if (nextAfterSilence !== null && this.blockList[nextAfterSilence]) {
+                        if (
+                            nextAfterSilence !== null &&
+                            this.blockList[nextAfterSilence] &&
+                            this.blockList[nextAfterSilence].connections[0] === i
+                        ) {
                             this.blockList[nextAfterSilence].connections[0] = parentIndex;
                         }
                         break;
