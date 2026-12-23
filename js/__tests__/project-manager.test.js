@@ -585,7 +585,7 @@ describe("_loadStart", () => {
         // cleared before justLoadStart()/the fallback attempt runs, or the
         // new stack renders on top of the leftovers instead of replacing
         // them (reported against this fix).
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
@@ -626,7 +626,7 @@ describe("_loadStart", () => {
             { operation: "loadSessionData" }
         );
         expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
@@ -656,9 +656,45 @@ describe("_loadStart", () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(removeItem).not.toHaveBeenCalled();
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
+    it("keeps a Planet project that fails to load and starts a new one", async () => {
+        const order = [];
+        const planet = {
+            openCurrentProject: jest
+                .fn()
+                .mockResolvedValue(JSON.stringify([[0, "forward", 0, 0, [null, 99]]])),
+            initialiseNewProject: jest.fn(() => {
+                order.push("new project");
+                return Promise.resolve("p2");
+            })
+        };
+        const activity = makeActivity({ planet });
+        activity.justLoadStart = jest.fn(() => order.push("start block"));
+        activity.blocks.loadNewBlocks = jest.fn(() => {
+            const token = 78;
+            const err = new Error("Out-of-range connection 99 in block 0");
+            err.preserveSession = true;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", { token, error: err });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // Clearing the failed load must not save the empty workspace over it.
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalledWith(false, false);
+        // The new project gets its own slot before its start block loads.
+        expect(planet.initialiseNewProject).toHaveBeenCalledWith(undefined, false);
+        expect(order).toEqual(["new project", "start block"]);
+        expect(activity.errorMsg).toHaveBeenCalled();
     });
 
     it("deletes the session key when removeItem is not a function", async () => {
@@ -762,7 +798,7 @@ describe("_loadStart", () => {
             operation: "loadSessionData"
         });
         expect(removeItem).toHaveBeenCalledWith("SESSIONTest");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
