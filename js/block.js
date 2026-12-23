@@ -2799,9 +2799,15 @@ class Block {
                 reader.readAsText(fileChooser.files[0]);
             }
             fileChooser.removeEventListener("change", __readerAction);
+            fileChooser.removeEventListener("cancel", __cancelAction);
         };
 
+        // Dismissing the OS dialog fires "cancel", not "change". Without this the
+        // listener stays on the shared input and also runs for the next upload.
+        const __cancelAction = () => fileChooser.removeEventListener("change", __readerAction);
+
         fileChooser.addEventListener("change", __readerAction, false);
+        fileChooser.addEventListener("cancel", __cancelAction, { once: true });
         fileChooser.focus();
         fileChooser.click();
         window.scroll(0, 0);

@@ -34,7 +34,7 @@ class AlertRenderer {
         const activity = this.activity;
         const container = new createjs.Container();
         activity.stage.addChild(container);
-        container.x = activity.canvas.width / activity.turtleBlocksScale / 2;
+        this.positionMsgContainer(container);
         container.y = y;
         container.visible = false;
 
@@ -50,9 +50,16 @@ class AlertRenderer {
             const text = new createjs.Text("your message here", "20px Arial", "#000000");
             container.addChild(text);
             text.textAlign = "center";
-            text.textBaseline = "alphabetic";
-            text.x = 500;
-            text.y = 30;
+            text.textBaseline = "top";
+            container.msgBlock = msgBlock;
+            container.msgText = text;
+
+            const hitArea = new createjs.Shape();
+            hitArea.graphics.beginFill("#FFF").drawRect(0, 0, 1000, 42);
+            hitArea.x = 0;
+            hitArea.y = 0;
+            container.hitArea = hitArea;
+            this.positionMsgContainer(container, text);
 
             const bounds = container.getBounds();
             container.cache(
@@ -62,12 +69,6 @@ class AlertRenderer {
                 bounds.height,
                 activity.turtleBlocksScale
             );
-
-            const hitArea = new createjs.Shape();
-            hitArea.graphics.beginFill("#FFF").drawRect(0, 0, 1000, 42);
-            hitArea.x = 0;
-            hitArea.y = 0;
-            container.hitArea = hitArea;
 
             container.on("click", () => {
                 container.visible = false;
@@ -82,6 +83,129 @@ class AlertRenderer {
         };
 
         img.src = "data:image/svg+xml;base64," + window.btoa(base64Encode(svgData));
+    }
+
+    /**
+     * Centers and sizes a message container in the current canvas width.
+     * @param {object} container - The createjs Container to position.
+     * @param {object} [text] - The createjs Text inside the container.
+     */
+    positionMsgContainer(container, text = container.msgText) {
+        const canvasWidth = this.activity.canvas.width;
+        const margin = 12;
+        const padding = 20;
+        const baseHeight = 42;
+        const lineHeight = 26;
+        const minBoxWidth = padding * 2 + 40;
+        const availableWidth = Math.max(0, canvasWidth - margin * 2);
+        const boxWidth = Math.min(1000, Math.max(minBoxWidth, availableWidth));
+        let lines = 1;
+        const canvasHeight = this.activity.canvas.height;
+        const availableHeight =
+            typeof canvasHeight === "number" ? Math.max(0, canvasHeight - container.y) : Infinity;
+        const maxLines = Number.isFinite(availableHeight)
+            ? Math.max(1, Math.floor((availableHeight - baseHeight) / lineHeight) + 1)
+            : Infinity;
+
+        if (text) {
+            text.lineWidth = Math.max(0, boxWidth - padding * 2);
+            text.lineHeight = lineHeight;
+            text.x = boxWidth / 2;
+            text.y = (baseHeight - lineHeight) / 2;
+            text.text = this.wrapOversizedTokens(text, text.lineWidth);
+
+            if (typeof text.getMetrics === "function") {
+                const metrics = text.getMetrics();
+                const measuredLines = metrics && metrics.lines ? metrics.lines : [text.text];
+                if (measuredLines.length > maxLines) {
+                    const visibleLines = measuredLines.slice(0, maxLines);
+                    let lastLine = visibleLines[visibleLines.length - 1];
+                    const measure = value =>
+                        typeof text._getMeasuredWidth === "function"
+                            ? text._getMeasuredWidth(value)
+                            : value.length * 10;
+                    while (lastLine && measure(lastLine + "...") > text.lineWidth) {
+                        lastLine = lastLine.slice(0, -1);
+                    }
+                    visibleLines[visibleLines.length - 1] = lastLine + "...";
+                    text.text = visibleLines.join("\n");
+                    lines = visibleLines.length;
+                } else {
+                    lines = Math.max(1, measuredLines.length);
+                }
+            } else if (typeof text.getBounds === "function") {
+                const textBounds = text.getBounds();
+                if (textBounds) {
+                    lines = Math.max(1, Math.round(textBounds.height / lineHeight));
+                }
+            }
+        }
+
+        const boxHeight = Math.min(
+            baseHeight + (lines - 1) * lineHeight,
+            Math.max(baseHeight, availableHeight)
+        );
+        if (container.msgBlock) {
+            container.msgBlock.scaleX = boxWidth / 1000;
+            container.msgBlock.scaleY = boxHeight / baseHeight;
+        }
+
+        const scale = Math.max(
+            0,
+            Math.min(1, availableWidth / boxWidth, availableHeight / boxHeight)
+        );
+        container.scaleX = scale;
+        container.scaleY = scale;
+        container.x = (canvasWidth - boxWidth * scale) / 2;
+
+        if (container.hitArea && container.hitArea.graphics) {
+            container.hitArea.graphics
+                .clear()
+                .beginFill("#FFF")
+                .drawRect(0, 0, boxWidth, boxHeight);
+        }
+    }
+
+    wrapOversizedTokens(text, lineWidth) {
+        const message = String(text.text || "");
+        if (lineWidth <= 0) {
+            return message;
+        }
+
+        const measure = value =>
+            typeof text._getMeasuredWidth === "function"
+                ? text._getMeasuredWidth(value)
+                : value.length * 10;
+
+        return message
+            .split(/(\r\n|\r|\n)/)
+            .map(part => {
+                if (part === "\r\n" || part === "\r" || part === "\n") {
+                    return part;
+                }
+
+                return part
+                    .split(/(\s+)/)
+                    .map(token => {
+                        if (!token || /^\s+$/.test(token) || measure(token) <= lineWidth) {
+                            return token;
+                        }
+
+                        let chunk = "";
+                        let wrapped = "";
+                        for (const char of token) {
+                            if (chunk && measure(chunk + char) > lineWidth) {
+                                wrapped += chunk + "\n";
+                                chunk = char;
+                            } else {
+                                chunk += char;
+                            }
+                        }
+                        return wrapped + chunk;
+                    })
+                    .join("");
+            })
+            .join("");
     }
 
     /**
@@ -229,8 +353,19 @@ class AlertRenderer {
             return;
         }
 
-        activity.errorMsgText.parent.visible = true;
+        const container = activity.errorMsgText.parent;
+        container.visible = true;
         activity.errorMsgText.text = msg;
+        this.positionMsgContainer(container, activity.errorMsgText);
+        if (typeof container.uncache === "function") {
+            container.uncache();
+        }
+        if (typeof container.cache === "function") {
+            const bounds = container.getBounds();
+            if (bounds) {
+                container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+        }
         if (typeof activity.errorMsgText.parent.updateCache === "function") {
             activity.errorMsgText.parent.updateCache();
         }
@@ -279,8 +414,13 @@ class AlertRenderer {
             head.x = toX;
             head.y = toY;
             head.rotation = angle;
+            activity.stage.setChildIndex(
+                activity.errorMsgText.parent,
+                activity.stage.children.length - 1
+            );
         }
 
+        activity.errorText.style.display = "";
         activity.errorText.classList.add("show");
         activity.errorTextContent.textContent = msg;
 
@@ -364,7 +504,26 @@ class AlertRenderer {
      * Hides the error message visually from the screen.
      */
     hideErrorMsg() {
-        this.hideAlertUI();
+        const activity = this.activity;
+        if (!activity.errorMsgText || !activity.errorText) {
+            return;
+        }
+
+        this.hideErrorUI();
+        activity.refreshCanvas();
+    }
+
+    /**
+     * Hides error-specific UI elements.
+     */
+    hideErrorUI() {
+        const activity = this.activity;
+        activity.errorMsgText.parent.visible = false;
+        activity.errorText.classList.remove("show");
+        this.hideArrows();
+        for (const i in activity.errorArtwork) {
+            activity.errorArtwork[i].visible = false;
+        }
     }
 
     /**
@@ -381,15 +540,10 @@ class AlertRenderer {
             return;
         }
 
-        activity.errorMsgText.parent.visible = false;
-        activity.errorText.classList.remove("show");
-        this.hideArrows();
+        this.hideErrorUI();
 
         activity.msgText.parent.visible = false;
         activity.printText.classList.remove("show");
-        for (const i in activity.errorArtwork) {
-            activity.errorArtwork[i].visible = false;
-        }
 
         activity.refreshCanvas();
     }

@@ -201,57 +201,52 @@ const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four
 const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
-/**
- * Counts the slurs that end and begin between two notes. A slur that does both there covers
- * no notes, so it is left out.
- * @param {Array} notes - logo.notation.notationStaging[voice]
- * @param {number} start - index of the first entry after a note, or 0
- * @returns {{ended: number, begun: number}}
- */
-const _slursUntilNextNote = (notes, start) => {
-    let ended = 0,
-        begun = 0;
-    for (const marker of _markersUntilNextNote(notes, start)) {
-        if (marker === "begin slur") {
-            begun++;
-        } else if (marker === "end slur") {
-            if (begun > 0) begun--;
-            else ended++;
-        }
-    }
-    return { ended, begun };
-};
+// MusicXML 3.1 numbers overlapping slurs from 1 to 6.
+const MXML_MAX_SLURS = 6;
 
 /**
- * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
- * staging is in the order the blocks ran, so the blocks around a note are read here, before
- * nested notes are taken apart into voices and their markers are moved. A slur starts on the
- * first note staged after "begin slur" and ends on the last one before "end slur", the way
- * lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of their
- * voice marker.
+ * Whether each staged note is accented or played as a harmonic, and the slurs it starts and
+ * ends. The staging is in the order the blocks ran, so the blocks around a note are read here,
+ * before nested notes are taken apart into voices and their markers are moved. A slur starts
+ * on the first note staged after "begin slur" and ends on the last one before "end slur", the
+ * way lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of
+ * their voice marker. A slur with no notes is left out.
+ *
+ * Each slur is listed by its MusicXML number, which tells a slur from the ones it is inside:
+ * 1 for a slur that is in no other, 2 for one inside that, and so on. The numbers stop at 6, so
+ * a slur inside six others is left out.
  * @param {Array} notes - logo.notation.notationStaging[voice]
- * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStart: boolean,
- *   slurStop: boolean}>} keyed by staged note
+ * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStarts: number[],
+ *   slurStops: number[]}>} keyed by staged note
  */
 const _noteScopes = notes => {
     const scopes = new Map();
+    // Whether each open slur has had a note yet, the outermost slur first.
+    const openSlurs = [];
     let accents = 0,
         harmonics = 0,
-        previous = -1;
+        previous = null;
     for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
         const entry = notes[i];
         if (entry === "begin articulation") accents++;
         if (entry === "end articulation") accents = Math.max(0, accents - 1);
         if (entry === "begin harmonics") harmonics++;
         if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
+        if (entry === "begin slur") openSlurs.push(false);
+        if (entry === "end slur" && openSlurs.pop() && openSlurs.length < MXML_MAX_SLURS) {
+            previous.slurStops.push(openSlurs.length + 1);
+        }
         if (Array.isArray(entry)) {
-            scopes.set(entry, {
+            previous = {
                 accent: accents > 0,
                 harmonic: harmonics > 0,
-                slurStart: _slursUntilNextNote(notes, previous + 1).begun > 0,
-                slurStop: _slursUntilNextNote(notes, i + 1).ended > 0
-            });
-            previous = i;
+                slurStarts: openSlurs
+                    .slice(0, MXML_MAX_SLURS)
+                    .flatMap((hasNote, k) => (hasNote ? [] : [k + 1])),
+                slurStops: []
+            };
+            openSlurs.fill(true);
+            scopes.set(entry, previous);
         }
     }
     return scopes;
@@ -772,8 +767,8 @@ class MusicXMLExporter {
      * @param {Array} obj - the staged note
      * @param {number} dur - its <duration>
      * @param {?Object} timeModification - its tuplet ratio, if any
-     * @param {Object} marks - tieStart, tieStop, slurStart, slurStop, accent, harmonic, and
-     *   the voice number when the part has more than one voice
+     * @param {Object} marks - tieStart, tieStop, slurStarts, slurStops, accent, harmonic,
+     *   and the voice number when the part has more than one voice
      * @param {boolean} isChordNote - true for the second and later pitches of a chord
      * @returns {void}
      */
@@ -866,8 +861,8 @@ class MusicXMLExporter {
             marks.tieStart ||
             hasArticulations ||
             hasTechnical ||
-            marks.slurStart ||
-            marks.slurStop;
+            marks.slurStarts.length > 0 ||
+            marks.slurStops.length > 0;
 
         if (hasNotations) {
             this.add("<notations>");
@@ -890,8 +885,10 @@ class MusicXMLExporter {
                 this.indent--;
                 this.add("</technical>");
             }
-            if (marks.slurStart) this.add('<slur type="start"/>');
-            if (marks.slurStop) this.add('<slur type="stop"/>');
+            // A slur without a number is number 1.
+            const slurNumber = number => (number === 1 ? "" : ` number="${number}"`);
+            for (const n of marks.slurStarts) this.add(`<slur type="start"${slurNumber(n)}/>`);
+            for (const n of marks.slurStops) this.add(`<slur type="stop"${slurNumber(n)}/>`);
             this.indent--;
             this.add("</notations>");
         }
@@ -1140,8 +1137,8 @@ class MusicXMLExporter {
                                 marks: {
                                     tieStop: before.includes("tie"),
                                     tieStart: after.includes("tie"),
-                                    slurStart: scopes.get(entry).slurStart,
-                                    slurStop: scopes.get(entry).slurStop,
+                                    slurStarts: scopes.get(entry).slurStarts,
+                                    slurStops: scopes.get(entry).slurStops,
                                     accent: scopes.get(entry).accent,
                                     harmonic: scopes.get(entry).harmonic,
                                     voice: number
@@ -1236,8 +1233,8 @@ class MusicXMLExporter {
                                         ...note.marks,
                                         tieStop: first ? note.marks.tieStop : tie,
                                         tieStart: last && !crosses ? note.marks.tieStart : tie,
-                                        slurStart: first && note.marks.slurStart,
-                                        slurStop: last && !crosses && note.marks.slurStop,
+                                        slurStarts: first ? note.marks.slurStarts : [],
+                                        slurStops: last && !crosses ? note.marks.slurStops : [],
                                         accent: first && note.marks.accent
                                     }
                                 };
@@ -1256,7 +1253,7 @@ class MusicXMLExporter {
                                     marks: {
                                         ...note.marks,
                                         tieStop: tie,
-                                        slurStart: false,
+                                        slurStarts: [],
                                         accent: false
                                     }
                                 });
@@ -1588,8 +1585,8 @@ class MusicXMLExporter {
                             {
                                 tieStop,
                                 tieStart,
-                                slurStart: scopes.get(obj).slurStart,
-                                slurStop: scopes.get(obj).slurStop,
+                                slurStarts: scopes.get(obj).slurStarts,
+                                slurStops: scopes.get(obj).slurStops,
                                 accent: scopes.get(obj).accent,
                                 harmonic: scopes.get(obj).harmonic,
                                 voice: hasVoices ? 1 : undefined

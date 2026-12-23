@@ -131,18 +131,26 @@ const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
 const MAXPENDINGPERBLOCK = 2;
 
 const CLAMP_REPAIR_BLOCKS = new Set([
+    "accidental",
     "arpeggio",
     "articulation",
     "backward",
+    "chorus",
     "crescendo",
+    "decrescendo",
+    "definemode",
+    "dis",
     "drift",
     "duplicatenotes",
+    "harmonic2",
     "interval",
     "invert1",
     "fill",
     "flat",
     "hollowline",
+    "mapdrum",
     "multiplybeatfactor",
+    "neighbor2",
     "note",
     "newnote",
     "newslur",
@@ -150,15 +158,18 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "newswing",
     "newswing2",
     "osctime",
+    "phaser",
     "pluck",
     "ratiointerval",
     "rhythmicdot",
     "rhythmicdot2",
     "semitoneinterval",
     "setbpm",
+    "setdrum",
     "setnotevolume2",
     "setratio",
     "setscalartransposition",
+    "settimbre",
     "settransposition",
     "setvoice",
     "sharp",
@@ -168,6 +179,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "swing",
     "switch",
     "tie",
+    "tremolo",
     "tuplet2",
     "vibrato"
 ]);
@@ -7012,18 +7024,26 @@ class Blocks {
                     }
 
                     switch (name) {
+                        case "accidental":
                         case "arpeggio":
                         case "articulation":
                         case "backward":
+                        case "chorus":
                         case "crescendo":
+                        case "decrescendo":
+                        case "definemode":
+                        case "dis":
                         case "drift":
                         case "duplicatenotes":
                         case "interval":
                         case "invert1":
                         case "fill":
                         case "flat":
+                        case "harmonic2":
                         case "hollowline":
+                        case "mapdrum":
                         case "multiplybeatfactor":
+                        case "neighbor2":
                         case "note":
                         case "newnote":
                         case "newslur":
@@ -7031,15 +7051,18 @@ class Blocks {
                         case "newswing":
                         case "newswing2":
                         case "osctime":
+                        case "phaser":
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":
                         case "rhythmicdot2":
                         case "semitoneinterval":
                         case "setbpm":
+                        case "setdrum":
                         case "setnotevolume2":
                         case "setratio":
                         case "setscalartransposition":
+                        case "settimbre":
                         case "settransposition":
                         case "setvoice":
                         case "sharp":
@@ -7049,6 +7072,7 @@ class Blocks {
                         case "swing":
                         case "switch":
                         case "tie":
+                        case "tremolo":
                         case "tuplet2":
                         case "vibrato":
                             len = blockObjs[b][4].length;
@@ -7067,7 +7091,8 @@ class Blocks {
                                         name +
                                         ": punting loading of new blocks!",
                                     blockObjs[b],
-                                    _("Cannot load project: malformed block structure detected.")
+                                    _("Cannot load project: malformed block structure detected."),
+                                    { preserveSession: true }
                                 );
                                 return;
                             }
