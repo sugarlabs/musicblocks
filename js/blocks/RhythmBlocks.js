@@ -265,15 +265,22 @@ function setupRhythmBlocks(activity) {
 
             tur.singer.swingCarryOver = 0;
 
-            const listenerName = "_swing_" + turtle;
+            const listenerName = logo.constructListenerName("swing", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => {
-                if (!tur.singer.suppressOutput) {
-                    tur.singer.swingTarget.pop();
-                    tur.singer.swing.pop();
+            let cleanedUp = false;
+            const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+
+                if (tur.listeners?.[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
                 }
 
+                tur.singer.swingTarget.pop();
+                tur.singer.swing.pop();
                 tur.singer.swingCarryOver = 0;
             };
 
@@ -331,15 +338,22 @@ function setupRhythmBlocks(activity) {
 
             tur.singer.swingCarryOver = 0;
 
-            const listenerName = "_swing_" + turtle;
+            const listenerName = logo.constructListenerName("swing", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => {
-                if (!tur.singer.suppressOutput) {
-                    tur.singer.swingTarget.pop();
-                    tur.singer.swing.pop();
+            let cleanedUp = false;
+            const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+
+                if (tur.listeners?.[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
                 }
 
+                tur.singer.swingTarget.pop();
+                tur.singer.swing.pop();
                 tur.singer.swingCarryOver = 0;
             };
 

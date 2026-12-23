@@ -21,6 +21,7 @@
  */
 
 const { setupRhythmBlocks } = jest.requireActual("../RhythmBlocks");
+const { Logo } = jest.requireActual("../../logo");
 
 // Use the real BlockDragController so the Blocks constructor can attach
 // drag delegation methods (blocks.js calls setupBlockDragController(this)).
@@ -228,6 +229,10 @@ describe("RhythmBlocks", () => {
         };
 
         logo = {
+            constructListenerName: Logo.constructListenerName,
+            stage: {
+                removeEventListener: jest.fn()
+            },
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             inStatusMatrix: false,
@@ -415,10 +420,14 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swing).toContain(32);
             expect(turtle.singer.swingTarget).toContainEqual(null);
             expect(turtle.singer.swingCarryOver).toBe(0);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_swing_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                10,
+                0,
+                expect.stringMatching(/^_swing_0_10_\d+$/)
+            );
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_swing_0",
+                expect.stringMatching(/^_swing_0_10_\d+$/),
                 expect.any(Function)
             );
             expect(result).toEqual([true, 1]);
@@ -1248,7 +1257,7 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("NewSwingBlock listener does not pop when suppressed", () => {
+        test("NewSwingBlock cleans its state when output becomes suppressed", () => {
             let capturedListener;
             logo.setTurtleListener.mockImplementation((t, name, fn) => {
                 capturedListener = fn;
@@ -1256,10 +1265,9 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newswing");
             block.flow([24, 1], logo, 0, 5);
             turtle.singer.suppressOutput = true;
-            turtle.singer.swing.push(1);
-            turtle.singer.swingTarget.push(null);
             capturedListener({});
-            expect(turtle.singer.swing.length).toBeGreaterThan(0);
+            expect(turtle.singer.swing).toEqual([]);
+            expect(turtle.singer.swingTarget).toEqual([]);
         });
 
         test("SkipNotesBlock listener decrements skipFactor", () => {
@@ -1308,15 +1316,15 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("listener skips pop when suppressOutput is true", () => {
+        test("listener cleans its state when suppressOutput is true", () => {
             const block = getBlock("swing");
             block.flow([32, true], logo, 0, 10);
             turtle.singer.suppressOutput = true;
             const listenerCall = logo.setTurtleListener.mock.calls[0];
             const listener = listenerCall[2];
             listener({});
-            expect(turtle.singer.swing.length).toBe(1);
-            expect(turtle.singer.swingTarget.length).toBe(1);
+            expect(turtle.singer.swing.length).toBe(0);
+            expect(turtle.singer.swingTarget.length).toBe(0);
         });
     });
 
@@ -1328,10 +1336,14 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swing).toContain(1 / 24);
             expect(turtle.singer.swingTarget).toContainEqual(null);
             expect(turtle.singer.swingCarryOver).toBe(0);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_swing_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                10,
+                0,
+                expect.stringMatching(/^_swing_0_10_\d+$/)
+            );
             expect(logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_swing_0",
+                expect.stringMatching(/^_swing_0_10_\d+$/),
                 expect.any(Function)
             );
             expect(result).toEqual([true, 1]);
@@ -1348,15 +1360,56 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("newswing listener skips pop when suppressOutput is true", () => {
+        test("newswing listener cleans its state when suppressOutput is true", () => {
             const block = getBlock("newswing");
             block.flow([24, true], logo, 0, 10);
             turtle.singer.suppressOutput = true;
             const listener = logo.setTurtleListener.mock.calls[0][2];
             listener({});
-            expect(turtle.singer.swing.length).toBe(1);
-            expect(turtle.singer.swingTarget.length).toBe(1);
+            expect(turtle.singer.swing.length).toBe(0);
+            expect(turtle.singer.swingTarget.length).toBe(0);
         });
+    });
+
+    describe("legacy swing listener lifecycle", () => {
+        test.each([
+            ["swing", 32, "swing", 16],
+            ["newswing", 1 / 32, "newswing", 1 / 16],
+            ["swing", 32, "newswing", 1 / 16]
+        ])(
+            "cleans nested %s and %s swing activations independently",
+            (outerBlock, outerValue, innerBlock, innerValue) => {
+                turtle.listeners = {};
+
+                logo.setTurtleListener.mockImplementation((_, name, callback) => {
+                    turtle.listeners[name] = callback;
+                });
+
+                getBlock(outerBlock).flow([outerValue, true], logo, 0, 10);
+                getBlock(innerBlock).flow([innerValue, true], logo, 0, 10);
+
+                const [, outerName, outerListener] = logo.setTurtleListener.mock.calls[0];
+                const [, innerName, innerListener] = logo.setTurtleListener.mock.calls[1];
+
+                expect(outerName).not.toBe(innerName);
+                expect(turtle.singer.swing).toEqual([32, 16]);
+
+                innerListener();
+                innerListener();
+
+                expect(turtle.singer.swing).toEqual([32]);
+                expect(turtle.singer.swingTarget).toEqual([null]);
+                expect(turtle.listeners[innerName]).toBeUndefined();
+                expect(turtle.listeners[outerName]).toBe(outerListener);
+
+                outerListener();
+
+                expect(turtle.singer.swing).toEqual([]);
+                expect(turtle.singer.swingTarget).toEqual([]);
+                expect(Object.keys(turtle.listeners)).toHaveLength(0);
+                expect(logo.stage.removeEventListener).toHaveBeenCalledTimes(2);
+            }
+        );
     });
 
     describe("noteContainer capability", () => {

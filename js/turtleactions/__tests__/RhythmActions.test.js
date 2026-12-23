@@ -87,6 +87,10 @@ describe("setupRhythmActions", () => {
                 dispatchEvent: jest.fn()
             },
             logo: {
+                constructListenerName: Logo.constructListenerName,
+                stage: {
+                    removeEventListener: jest.fn()
+                },
                 clearNoteParams: jest.fn(),
                 setDispatchBlock: jest.fn(),
                 setTurtleListener: jest.fn(),
@@ -1472,6 +1476,73 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
     });
 
+    it("registers unique listeners for repeated swing activations", () => {
+        targetTurtle.singer.suppressOutput = false;
+        targetTurtle.singer.swing = [];
+        targetTurtle.singer.swingTarget = [];
+
+        Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+        Singer.RhythmActions.addSwing(1 / 16, 1 / 8, 0, 1);
+
+        const listeners = activity.logo.setTurtleListener.mock.calls;
+        expect(listeners).toHaveLength(2);
+        expect(listeners[0][1]).not.toBe(listeners[1][1]);
+    });
+
+    it("cleans nested swing listeners exactly once", () => {
+        targetTurtle.singer.suppressOutput = false;
+        targetTurtle.singer.swing = [];
+        targetTurtle.singer.swingTarget = [];
+        targetTurtle.listeners = {};
+
+        activity.logo.setTurtleListener.mockImplementation((_, name, callback) => {
+            targetTurtle.listeners[name] = callback;
+        });
+
+        Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+        Singer.RhythmActions.addSwing(1 / 16, 1 / 8, 0, 1);
+
+        const [, outerName, outerListener] = activity.logo.setTurtleListener.mock.calls[0];
+        const [, innerName, innerListener] = activity.logo.setTurtleListener.mock.calls[1];
+
+        expect(targetTurtle.singer.swing).toEqual([24, 16]);
+
+        innerListener();
+        innerListener();
+
+        expect(targetTurtle.singer.swing).toEqual([24]);
+        expect(targetTurtle.singer.swingTarget).toEqual([8]);
+        expect(targetTurtle.listeners[innerName]).toBeUndefined();
+        expect(targetTurtle.listeners[outerName]).toBe(outerListener);
+
+        outerListener();
+
+        expect(targetTurtle.singer.swing).toEqual([]);
+        expect(targetTurtle.singer.swingTarget).toEqual([]);
+        expect(Object.keys(targetTurtle.listeners)).toHaveLength(0);
+        expect(activity.logo.stage.removeEventListener).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([false, true])(
+        "restores swing state when suppressOutput changes from %s",
+        initiallySuppressed => {
+            targetTurtle.singer.suppressOutput = initiallySuppressed;
+            targetTurtle.singer.swing = [32];
+            targetTurtle.singer.swingTarget = [8];
+            activity.logo.notation.notationSwing = jest.fn();
+
+            Singer.RhythmActions.addSwing(1 / 24, 1 / 8, 0, 1);
+
+            targetTurtle.singer.suppressOutput = !initiallySuppressed;
+
+            const listener = activity.logo.setTurtleListener.mock.calls[0][2];
+            listener();
+
+            expect(targetTurtle.singer.swing).toEqual([32]);
+            expect(targetTurtle.singer.swingTarget).toEqual([8]);
+        }
+    );
+
     it("adds swing when not suppressed", () => {
         targetTurtle.singer.suppressOutput = false;
         targetTurtle.singer.swing = [];
@@ -1739,7 +1810,11 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.addSwing(2, 4, 0, 5);
 
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(5, 0, "_swing_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                5,
+                0,
+                expect.stringMatching(/^_swing_0_5_\d+$/)
+            );
         });
         it("addSwing does not dispatch or register a mouse listener when blk is absent from blockList and MusicBlocks is not running", () => {
             targetTurtle.singer.swing = [];
@@ -1761,7 +1836,9 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.addSwing(2, 4, 0, undefined);
 
-            expect(mockMouse.MB.listeners).toContain("_swing_0");
+            expect(mockMouse.MB.listeners).toContainEqual(
+                expect.stringMatching(/^_swing_0_none_\d+$/)
+            );
         });
         it("addSwing does not throw or dispatch when MusicBlocks.isRun and mouse is null", () => {
             targetTurtle.singer.swing = [];
