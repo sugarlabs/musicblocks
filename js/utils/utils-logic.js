@@ -133,9 +133,11 @@ var unescapeHTML = str => {
         "&lt;": "<",
         "&gt;": ">",
         "&quot;": '"',
-        "&#039;": "'"
+        "&#039;": "'",
+        // Project files downloaded from the Planet write ' as &#39;.
+        "&#39;": "'"
     };
-    return String(str).replace(/&amp;|&lt;|&gt;|&quot;|&#039;/g, match => unescapeMap[match]);
+    return String(str).replace(/&amp;|&lt;|&gt;|&quot;|&#039;|&#39;/g, match => unescapeMap[match]);
 };
 
 /**

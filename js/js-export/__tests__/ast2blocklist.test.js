@@ -303,7 +303,7 @@ describe("AST2BlockList Class", () => {
                         [2],
                         [
                             ["storein2_i0", [5]],
-                            ["print", ["box_i0"]]
+                            ["print", [["box", "i0"]]]
                         ],
                         0
                     )
@@ -334,7 +334,7 @@ describe("AST2BlockList Class", () => {
             let loop;
             try {
                 loop = astring.generate(
-                    ASTUtils._getForLoopAST(["box_i0"], [["print", ["box_i0"]]], 0)
+                    ASTUtils._getForLoopAST([["box", "i0"]], [["print", [["box", "i0"]]]], 0)
                 );
             } finally {
                 delete global.JSInterface;
@@ -368,7 +368,18 @@ describe("AST2BlockList Class", () => {
                         [
                             ["storein2_i0", [5]],
                             ["storein2__i0", [6]],
-                            ["print", [["plus", ["box_i0", "box__i0"]]]]
+                            [
+                                "print",
+                                [
+                                    [
+                                        "plus",
+                                        [
+                                            ["box", "i0"],
+                                            ["box", "_i0"]
+                                        ]
+                                    ]
+                                ]
+                            ]
                         ],
                         0
                     )
