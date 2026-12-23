@@ -653,9 +653,10 @@ class AbcExporter {
                 i += 2;
                 break;
             case "tempo": {
-                const bpm = this.staging[i + 1];
+                // abcjs truncates decimal Q: values during playback.
+                const bpm = Math.round(Number(this.staging[i + 1]));
                 const lengths = lilypondDurationToAbcLengths(this.staging[i + 2]);
-                if (lengths !== null && Number(bpm) > 0) {
+                if (lengths !== null && Number.isFinite(bpm) && bpm > 0) {
                     this.__pushField(`[Q:${lengths}=${bpm}]`);
                 }
                 i += 2;

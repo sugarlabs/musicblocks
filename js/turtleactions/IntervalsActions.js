@@ -22,7 +22,7 @@
 /*
    global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
    getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
-   pitchToNumber, isUnsafeObjectKey
+   pitchToNumber, isUnsafeObjectKey, buildScale
 */
 
 /*
@@ -333,7 +333,7 @@ function setupIntervalsActions(activity) {
         static setKey(key, mode, turtle) {
             const modename = Singer.IntervalsActions.GetModename(mode);
             const tur = activity.turtles.ithTurtle(turtle);
-            const noteObj = getNote(
+            const respelled = getNote(
                 key,
                 4,
                 tur.singer.transposition,
@@ -342,9 +342,21 @@ function setupIntervalsActions(activity) {
                 null,
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
-            );
-            tur.singer.keySignature = noteObj[0] + " " + modename;
-            activity.logo.notation.notationKey(turtle, noteObj[0], modename);
+            )[0];
+            // getNote turns solfege and pitch numbers into a letter and transposes it, but it
+            // also respells a letter: C♭ as B, F♭ as E, E♯ as F and B♯ as C, so C♭ major
+            // exported as B major. Keep the letter as written, except where no key signature
+            // holds it (a double sharp or flat tonic, or F♭ major, which needs one in its
+            // scale) and outside 12 steps, where the step names may have no C♭ to play from.
+            const written =
+                tur.singer.transposition === 0 &&
+                getCurrentEDO(activity.logo.synth.inTemperament) === 12 &&
+                /^[A-G][♯♭]?$/.test(key) &&
+                (key === respelled ||
+                    !/𝄪|𝄫/.test(buildScale(key + " " + modename, 12)[0].join("")));
+            const name = written ? key : respelled;
+            tur.singer.keySignature = name + " " + modename;
+            activity.logo.notation.notationKey(turtle, name, modename);
         }
 
         /**

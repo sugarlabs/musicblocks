@@ -2942,17 +2942,21 @@ class Singer {
 
                 // If there are multiple notes, remove the rests.
                 if (tur.singer.notePitches[thisBlk].length > 1) {
-                    while (tur.singer.notePitches[thisBlk].includes("rest")) {
-                        tur.singer.notePitches[thisBlk].splice(
-                            tur.singer.notePitches[thisBlk].indexOf("rest"),
-                            1
-                        );
+                    let restIdx;
+                    while ((restIdx = tur.singer.notePitches[thisBlk].indexOf("rest")) !== -1) {
+                        tur.singer.notePitches[thisBlk].splice(restIdx, 1);
+                        tur.singer.noteOctaves[thisBlk]?.splice(restIdx, 1);
+                        tur.singer.noteCents[thisBlk]?.splice(restIdx, 1);
+                        tur.singer.noteHertz[thisBlk]?.splice(restIdx, 1);
                     }
                 }
 
                 // If there is no note, add a rest.
                 if (tur.singer.notePitches[thisBlk].length === 0) {
-                    tur.singer.notePitches[last(tur.singer.inNoteBlock)].push("rest");
+                    tur.singer.notePitches[thisBlk].push("rest");
+                    tur.singer.noteOctaves[thisBlk]?.push(4);
+                    tur.singer.noteCents[thisBlk]?.push(0);
+                    tur.singer.noteHertz[thisBlk]?.push(0);
                 }
 
                 // Stop playing notes if the stop button is pressed.

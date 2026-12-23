@@ -957,6 +957,58 @@ describe("setupIntervalsActions", () => {
         expect(logo.notation.notationKey).toHaveBeenCalledWith(0, "C", "major");
     });
 
+    describe("setKey keeps the key as written", () => {
+        const music = require("../../utils/musicutils");
+
+        beforeEach(() => {
+            global.getNote = jest.fn(music.getNote);
+            global.buildScale = music.buildScale;
+            global.MUSICALMODES = require("../../utils/musicutils-modecore").MUSICALMODES;
+            turtle.singer.keySignature = "C major";
+            turtle.singer.transposition = 0;
+        });
+
+        afterEach(() => {
+            delete global.buildScale;
+        });
+
+        it.each([
+            // getNote respells each of these tonics; key signatures exist for all four.
+            ["C♭", "major", "C♭"],
+            ["C♭", "lydian", "C♭"],
+            ["F♭", "lydian", "F♭"],
+            ["E♯", "locrian", "E♯"],
+            // No key signature has a double flat or sharp: F♭ major needs B𝄫, B♯ minor C𝄪.
+            ["F♭", "major", "E"],
+            ["B♯", "minor", "C"],
+            // Nor does any key signature hold a double sharp or flat tonic.
+            ["C𝄪", "major", "D"],
+            ["D𝄫", "major", "C"]
+        ])("%s %s is %s", (key, mode, name) => {
+            Singer.IntervalsActions.setKey(key, mode, 0);
+            expect(turtle.singer.keySignature).toBe(`${name} ${mode}`);
+            expect(logo.notation.notationKey).toHaveBeenLastCalledWith(0, name, mode);
+        });
+
+        it("leaves the key to getNote outside 12 steps", () => {
+            global.getCurrentEDO.mockReturnValue(21);
+            logo.synth.inTemperament = "1/4 comma meantone";
+            Singer.IntervalsActions.setKey("C♭", "major", 0);
+            expect(turtle.singer.keySignature).toBe("B major");
+        });
+
+        it("still names a solfege key by its letter", () => {
+            Singer.IntervalsActions.setKey("sol", "major", 0);
+            expect(turtle.singer.keySignature).toBe("G major");
+        });
+
+        it("still transposes the key inside a transposition", () => {
+            turtle.singer.transposition = 2;
+            Singer.IntervalsActions.setKey("C♭", "major", 0);
+            expect(turtle.singer.keySignature).toBe("C♯ major");
+        });
+    });
+
     test("getCurrentKey / Mode / Length", () => {
         turtle.singer.keySignature = "Db dorian";
         expect(Singer.IntervalsActions.getCurrentKey(0)).toBe("Db");
