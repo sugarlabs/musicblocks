@@ -135,6 +135,24 @@ describe("analyze-dependencies.py", () => {
         expect(report.duplicate_symbols_total).toBe(0);
     });
 
+    it("scans the current directory when --js-dir is an empty string", () => {
+        fs.writeFileSync(path.join(jsDir, "a.js"), "/* exported sharedFn */\n");
+        fs.writeFileSync(path.join(jsDir, "b.js"), "/* global sharedFn */\n");
+
+        execFileSync("python3", [SCRIPT_PATH, "--js-dir", "", "--output-dir", outDir, "--no-svg"], {
+            cwd: jsDir,
+            encoding: "utf8"
+        });
+        const report = JSON.parse(
+            fs.readFileSync(path.join(outDir, "dependency-analysis-report.json"), "utf8")
+        );
+        const dot = fs.readFileSync(path.join(outDir, "dependency-graph.dot"), "utf8");
+
+        expect(report.modules_total).toBe(2);
+        expect(report.dependencies_total).toBe(1);
+        expect(dot).toContain('"b.js" -> "a.js" [label="sharedFn"];');
+    });
+
     it("escapes backslashes and double quotes in DOT identifiers and labels", () => {
         if (process.platform === "win32") {
             return;

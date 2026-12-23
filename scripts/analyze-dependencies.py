@@ -98,7 +98,7 @@ def main(argv=None):
     report_output = output_dir / "dependency-analysis-report.json"
 
     # 1. Collect modules and map symbols to all owning modules deterministically
-    module_data, symbol_to_modules, duplicate_symbols = collect_modules(args.js_dir)
+    module_data, symbol_to_modules, duplicate_symbols = collect_modules(js_dir)
 
     # 2. Build dependency graph
     dependencies, symbol_usage = build_dependency_graph(module_data, symbol_to_modules)
