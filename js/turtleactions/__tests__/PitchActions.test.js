@@ -1921,6 +1921,14 @@ describe("Tests for Singer.PitchActions setup", () => {
             }
         });
 
+        test("counts from the starting pitch of the temperament", () => {
+            setTemperament("just intonation");
+            activity.logo.synth.startingPitch = "C5";
+            expect(convert(0)).toEqual(["C", 5]);
+            expect(convert(7)).toEqual(["G", 5]);
+            expect(convert(7)).toEqual(played(7));
+        });
+
         test("names the steps of an unevenly spaced custom temperament", () => {
             TEMPERAMENT["uneven"] = {
                 0: [1, "C", 4],
