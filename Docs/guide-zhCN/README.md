@@ -85,8 +85,7 @@
 
 《音符长度拼块》可以使用任何数学运算。
 
-![alt tag](../charts/NotationRestChart.svg
-"一个音符长度图和他们的《音符长度拼块》。
+![alt tag](../charts/NotationRestChart.svg "一个音符长度图和他们的《音符长度拼块》。")
 
 请使用上面的图片作为表示值。
 
