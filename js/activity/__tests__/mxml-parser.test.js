@@ -4631,9 +4631,12 @@ describe("MusicXML accents", () => {
     // The notes in playing order, each with the clamps around it, outermost first.
     const clampedNotes = blocks => {
         const byId = new Map(blocks.map(block => [block[0], block]));
+        const visited = new Set();
         const walk = (id, clamps) => {
             const notes = [];
             for (let block = byId.get(id); block; block = byId.get(block[4].at(-1))) {
+                if (visited.has(block)) throw new Error("Cycle in imported flow");
+                visited.add(block);
                 const name = blockName(block);
                 if (name === "newnote") {
                     const pitch = blocks.find(
