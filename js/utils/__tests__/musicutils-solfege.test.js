@@ -80,6 +80,11 @@ describe("musicutils-solfege", () => {
 
     it("splits a scale degree into its number and accidental", () => {
         expect(solfege.splitScaleDegree("3")).toEqual(["3", ""]);
+        expect(solfege.splitScaleDegree(0)).toEqual(["0", ""]);
+        expect(solfege.splitScaleDegree(3)).toEqual(["3", ""]);
+        expect(solfege.splitScaleDegree("")).toEqual([5, "\u266E"]);
+        expect(solfege.splitScaleDegree(null)).toEqual([5, "\u266E"]);
+        expect(solfege.splitScaleDegree(undefined)).toEqual([5, "\u266E"]);
     });
 
     it("converts a fixed-solfege name to its letter class", () => {

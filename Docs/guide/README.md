@@ -2642,6 +2642,10 @@ the given notes, with other elements used to place added value on
 these – sharp, flat, the length of the note, key, ornamentation (See
 https://en.wikipedia.org/wiki/ABC_notation).
 
+When you save as ABC, the tune title comes from the project name.
+Changing the download filename leaves that title intact. If the project
+has no name, the title defaults to “Music Blocks composition”.
+
 **MusicXML** is an XML-based file format for representing Western
 musical notation. The format is open, fully documented, and can be
 freely used under the W3C Community Final Specification Agreement

@@ -1877,8 +1877,9 @@ describe("setupRhythmActions", () => {
 
             listener();
 
+            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2
             expect(Singer.processNote).toHaveBeenCalledWith(activity, 2, false, 5, 0, undefined, 2);
-            // Timing and lag-compensated waiting are owned by Singer.processNote, not duplicated here.
+            // processNote waits and advances turtleTime; doing it here too made the rest late.
             expect(targetTurtle.doWait).not.toHaveBeenCalled();
             expect(targetTurtle.singer.turtleTime).toBe(5);
             expect(targetTurtle.singer.tie).toBe(false);

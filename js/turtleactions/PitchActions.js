@@ -854,8 +854,10 @@ function setupPitchActions(activity) {
         static deltaPitch(outType, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // eslint-disable-next-line eqeqeq
-            if (tur.singer.previousNotePlayed == null) {
+            if (
+                tur.singer.previousNotePlayed === null ||
+                tur.singer.previousNotePlayed === undefined
+            ) {
                 return 0;
             } else {
                 const prevObj = _noteNameOctave(tur.singer.previousNotePlayed[0]);

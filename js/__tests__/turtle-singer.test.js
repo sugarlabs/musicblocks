@@ -2699,6 +2699,35 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     });
 
+    test("counts a Milliseconds note as the note value it lasts at the current tempo", () => {
+        const previousPosition = global.getMeasurePosition;
+        const previousSum = global.rationalSum;
+        global.getMeasurePosition = require("../utils/musicutils-rhythm").getMeasurePosition;
+        global.rationalSum = require("../utils/utils-logic").rationalSum;
+        global.TONEBPM = 240;
+        const play = (blk, milliseconds) => {
+            Singer.RhythmActions.playNote(milliseconds, "osctime", 0, blk);
+            seedNoteBlock(singer, blk);
+            const listener = activityMock.logo.setTurtleListener.mock.calls.at(-1)[2];
+            listener();
+        };
+        const wholeNotesPlayed = () => singer.notesPlayed[0] / singer.notesPlayed[1];
+
+        try {
+            // 500 ms is a quarter note at 120 bpm.
+            play("note1", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(1 / 4);
+
+            // and an eighth note at 60 bpm.
+            singer.bpm = [60];
+            play("note2", 500);
+            expect(wholeNotesPlayed()).toBeCloseTo(3 / 8);
+        } finally {
+            global.getMeasurePosition = previousPosition;
+            global.rationalSum = previousSum;
+        }
+    });
+
     test("a muted mouse keeps time and its Status but sends nothing to the synth", () => {
         const play = (blk, mute, drums = []) => {
             turtleMock.muted = mute;
@@ -2848,6 +2877,125 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     );
 
+    test.each([
+        [2, "meter"],
+        [3, "meter"],
+        [4, "meter"],
+        [3, "setbpm3"]
+    ])("a MIDI tie with %i fragments across %s has one attack", (count, change) => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (let i = 0; i < count; i++) {
+            const blk = "midiNote" + i;
+            seedNoteBlock(singer, blk, "C", 4, count);
+            activityMock.blocks.blockList[blk] = {
+                name: "newnote",
+                midiMeterContinuation: i > 0 && i + 1 < count,
+                connections: [null, null, null, "hidden" + i]
+            };
+            activityMock.blocks.blockList["hidden" + i] = {
+                name: "hidden",
+                connections: [blk, i + 1 < count ? "meter" + i : null]
+            };
+            activityMock.blocks.blockList["meter" + i] = {
+                name: change,
+                connections: ["hidden" + i, null, null, "key" + i]
+            };
+            activityMock.blocks.blockList["key" + i] = {
+                name: "setkey2",
+                connections: ["meter" + i, null, null, "space" + i]
+            };
+            activityMock.blocks.blockList["space" + i] = {
+                name: "vspace",
+                connections: ["key" + i, "midiNote" + (i + 1)]
+            };
+            if (i + 1 < count)
+                activityMock.blocks.blockList["midiNote" + (i + 1)] = { name: "newnote" };
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, count, false, blk, 0, jest.fn());
+        }
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(1);
+        expect(singer.turtleTime).toBeCloseTo(1);
+    });
+
+    test("ordinary tied notes remain pairwise when a meter follows", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (let i = 0; i < 3; i++) {
+            const blk = "plain" + i;
+            seedNoteBlock(singer, blk, "C", 4, 4);
+            activityMock.blocks.blockList[blk] = {
+                name: "newnote",
+                connections: [null, null, null, "hiddenPlain" + i]
+            };
+            activityMock.blocks.blockList["hiddenPlain" + i] = {
+                name: "hidden",
+                connections: [blk, i === 1 ? "plainMeter" : null]
+            };
+            activityMock.blocks.blockList.plainMeter = {
+                name: "meter",
+                connections: [null, null, null, "plain2"]
+            };
+            if (i === 1) activityMock.blocks.blockList.plain2 = { name: "newnote" };
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(singer.tieCarryOver).toBe(4);
+    });
+
+    test.each(["non-note boundary", "oscillator", "pitch mismatch"])(
+        "handles MIDI meter continuation with %s",
+        scenario => {
+            Singer.RhythmActions.doTie(0, "outerTie");
+            const pitches = scenario === "pitch mismatch" ? ["C", "C", "D", "D"] : ["C", "C"];
+            pitches.forEach((pitch, i) => {
+                const blk = `edge${i}`;
+                seedNoteBlock(singer, blk, pitch, 4, 4);
+                activityMock.blocks.blockList[blk] = {
+                    name: "newnote",
+                    midiMeterContinuation: i === 1,
+                    connections: [null, null, null, `edgeMeter${i}`]
+                };
+                activityMock.blocks.blockList[`edgeMeter${i}`] = {
+                    name: "meter",
+                    connections: [
+                        blk,
+                        null,
+                        null,
+                        i === 1 && scenario === "non-note boundary" ? "edgePrint" : `edge${i + 1}`
+                    ]
+                };
+                activityMock.blocks.blockList.edgePrint = { name: "print", connections: [] };
+                if (i === 1 && scenario !== "non-note boundary") {
+                    activityMock.blocks.blockList.edge2 = { name: "newnote" };
+                }
+                singer.inNoteBlock = [blk];
+                Singer.processNote(
+                    activityMock,
+                    4,
+                    i === 1 && scenario === "oscillator",
+                    blk,
+                    0,
+                    jest.fn()
+                );
+            });
+            const events = getScheduledEvents();
+            if (scenario === "pitch mismatch") {
+                expect(events.map(event => event.note)).toEqual(["C4", "D4"]);
+                expect(events.map(event => event.beatValue)).toEqual([0.5, 0.5]);
+                expect(activityMock.errorMsg).toHaveBeenCalledWith(
+                    "You can only tie notes of the same pitch. Did you mean to use slur?",
+                    "edge2"
+                );
+            } else {
+                expect(events).toHaveLength(1);
+                expect(events[0].note).toBe("C4");
+                expect(events[0].beatValue).toBeCloseTo(scenario === "oscillator" ? 0.254 : 0.5);
+            }
+            expect(singer.tieCarryOver).toBe(0);
+        }
+    );
+
     test("ordinary ties separated by tempo blocks retain pairwise playback", () => {
         Singer.RhythmActions.doTie(0, "outerTie");
         for (const blk of ["note1", "note2", "note3", "note4"]) {
@@ -2882,11 +3030,56 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
 
         singer.inNoteBlock = [];
         singer.bpm.push(60);
+        singer.inNoteBlock = []; // the note has ended by the time its Tie does
         cleanup();
 
         expect(getScheduledEvents()).toHaveLength(1);
         expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.25);
         expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
+        expect(singer.turtleTime).toBeCloseTo(0.25);
+    });
+
+    test("a Tie of different pitches inside a Note leaves the clock to that Note", () => {
+        let endOfTie;
+        activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
+            endOfTie = cb;
+        });
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const [blk, pitch] of [
+            ["note1", "C"],
+            ["note2", "D"]
+        ]) {
+            seedNoteBlock(singer, blk, pitch, 4, 4);
+            singer.inNoteBlock = ["outerNote", blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        // The Tie ends while the outer note is still open, and plays the second note.
+        singer.inNoteBlock = ["outerNote"];
+        endOfTie();
+
+        expect(getScheduledEvents().map(event => [event.note, event.beatValue])).toEqual([
+            ["C4", 0.25],
+            ["D4", 0.25]
+        ]);
+        expect(singer.turtleTime).toBe(0);
+        expect(turtleMock.doWait).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["shorter than", 1 / 16, 3 / 16],
+        ["as long as", 1 / 8, 1 / 4],
+        ["longer than", 1 / 4, 1 / 4]
+    ])("a swing %s the note keeps the length of the pair", (_name, swing, firstNote) => {
+        Singer.RhythmActions.addSwing(swing, 1 / 8, 0, "swing");
+        const play = blk => {
+            seedNoteBlock(singer, blk, "C", 4, 8);
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 8, false, blk, 0, jest.fn());
+        };
+        play("note1");
+        expect(singer.turtleTime).toBeCloseTo(firstNote);
+        play("note2");
+        expect(singer.turtleTime).toBeCloseTo(1 / 4);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
@@ -3078,7 +3271,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(4);
 
         // Outer clamp exits -> listener flushes Note 3 at its original quarter-note duration (0.25s)
-        singer.inNoteBlock = [];
+        singer.inNoteBlock = []; // Note 3 has ended by the time its Tie does
         outerCleanupListener();
 
         expect(getScheduledEvents()).toHaveLength(2);
@@ -3094,6 +3287,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         // Total duration: 0.5s + 0.25s = 0.75s (three quarter notes exactly; 0 dropped duration)
         const totalDuration = getScheduledEvents().reduce((sum, e) => sum + e.beatValue, 0);
         expect(totalDuration).toBe(0.75);
+        expect(singer.turtleTime).toBe(0.75);
         expect(singer.tie).toBe(false);
         expect(singer.tieCarryOver).toBe(0);
     });
@@ -6806,5 +7000,181 @@ describe("processNote neighbor effect when the neighbor note value was rejected"
         jest.runAllTimers();
 
         expect(effectsSentToSynth().doNeighbor).toBe(false);
+    });
+});
+
+describe("processNote rest stripping keeps parallel note arrays aligned", () => {
+    const blk = "restChordBlk";
+    let turtleMock;
+    let activityMock;
+    let savedGlobals;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        savedGlobals = {
+            rationalToFraction: global.rationalToFraction,
+            getOctaveRatio: global.getOctaveRatio,
+            getNote: global.getNote,
+            frequencyToPitch: global.frequencyToPitch
+        };
+        global.rationalToFraction = jest.fn(() => [1, 1]);
+        global.getOctaveRatio = jest.fn(() => 2);
+        global.getNote = jest.fn((pitch, octave) => [pitch, octave]);
+        global.frequencyToPitch = realFrequencyToPitch;
+
+        turtleMock = createTurtleMock();
+        turtleMock.singer = new Singer(turtleMock);
+        turtleMock.blink = jest.fn();
+        turtleMock.doWait = jest.fn();
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.keySignature = "C major";
+        turtleMock.singer.suppressOutput = false;
+        turtleMock.singer.justCounting = [];
+        turtleMock.singer.oscList = { [blk]: [] };
+
+        activityMock = createActivityMock(turtleMock);
+        activityMock.errorMsg = jest.fn();
+        Object.assign(activityMock.logo, {
+            runningLilypond: false,
+            runningMxml: false,
+            runningAbc: false,
+            runningMIDI: false,
+            specialArgs: [],
+            dispatchTurtleSignals: jest.fn()
+        });
+        Object.assign(activityMock.logo.synth, {
+            start: jest.fn(),
+            inTemperament: "equal",
+            changeInTemperament: false,
+            startingPitch: "A0",
+            getFrequency: jest.fn(() => [523.25]),
+            getCustomFrequency: jest.fn(() => [523.25])
+        });
+        activityMock.stage = { update: jest.fn() };
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.getNote = savedGlobals.getNote;
+        global.frequencyToPitch = savedGlobals.frequencyToPitch;
+        global.rationalToFraction = savedGlobals.rationalToFraction;
+        global.getOctaveRatio = savedGlobals.getOctaveRatio;
+    });
+
+    test("preserves octave, cents, hertz, and per-block beatValue when a rest precedes a pitch", () => {
+        turtleMock.singer.notePitches = { [blk]: ["rest", "C"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4, 5] };
+        turtleMock.singer.noteCents = { [blk]: [0, 12] };
+        turtleMock.singer.noteHertz = { [blk]: [0, 523.25] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["C"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([5]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([12]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([523.25]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+        expect(activityMock.logo.synth.trigger).toHaveBeenCalledWith(
+            0,
+            523.25,
+            expect.any(Number),
+            "DEFAULTVOICE",
+            expect.any(Object),
+            null,
+            false,
+            0,
+            null
+        );
+    });
+
+    test("keeps parallel arrays aligned when removing multiple rests among pitches", () => {
+        turtleMock.singer.notePitches = { [blk]: ["rest", "D", "rest", "G"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4, 3, 4, 6] };
+        turtleMock.singer.noteCents = { [blk]: [0, 0, 0, 0] };
+        turtleMock.singer.noteHertz = { [blk]: [0, 0, 0, 0] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["D", "G"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([3, 6]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0, 0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0, 0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+        expect(global.getNote).toHaveBeenCalledWith(
+            "D",
+            3,
+            0,
+            expect.anything(),
+            expect.anything(),
+            null,
+            expect.anything(),
+            expect.anything()
+        );
+        expect(global.getNote).toHaveBeenCalledWith(
+            "G",
+            6,
+            0,
+            expect.anything(),
+            expect.anything(),
+            null,
+            expect.anything(),
+            expect.anything()
+        );
+    });
+
+    test("keeps parallel arrays length 1 when all entries in a note block are rests", () => {
+        turtleMock.singer.notePitches = { [blk]: ["rest", "rest"] };
+        turtleMock.singer.noteOctaves = { [blk]: [3, 5] };
+        turtleMock.singer.noteCents = { [blk]: [10, 20] };
+        turtleMock.singer.noteHertz = { [blk]: [110, 220] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["rest"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([4]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+    });
+
+    test("populates matching rest defaults when all parallel arrays start empty", () => {
+        turtleMock.singer.notePitches = { [blk]: [] };
+        turtleMock.singer.noteOctaves = { [blk]: [] };
+        turtleMock.singer.noteCents = { [blk]: [] };
+        turtleMock.singer.noteHertz = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["rest"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([4]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+    });
+
+    test("preserves a single rest entry unchanged", () => {
+        turtleMock.singer.notePitches = { [blk]: ["rest"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [0] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["rest"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([4]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
     });
 });

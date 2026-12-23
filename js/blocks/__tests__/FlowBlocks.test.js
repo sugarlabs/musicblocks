@@ -534,7 +534,11 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [7];
         logo.switchCases[0] = { 7: [[["existing", 3]]] };
         block.flow([42], logo, 0, blk);
-        expect(logo.switchCases[0][7][0]).toContainEqual(["__default__", 42]);
+        const entry = logo.switchCases[0][7][0][1];
+        // The Default marker is a Symbol so no selector value (such as
+        // the text "__default__") can be mistaken for it.
+        expect(typeof entry[0]).toBe("symbol");
+        expect(entry[1]).toBe(42);
     });
 
     test("CaseBlock validates switch context", () => {
@@ -562,29 +566,80 @@ describe("FlowBlocks integration", () => {
         block.flow([null, 9], logo, 0, blk);
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
+        const addDefault = flow => {
+            logo.switchBlocks[0] = [blk];
+            getBlock("defaultcase").flow([flow], logo, 0, 99);
+        };
+
         // Provide cases and run listener with matching case
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["match", 12],
-                ["__default__", 14]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["match", 12]]];
+        addDefault(14);
         logo.parseArg.mockReturnValue("match");
         listener();
         expect(activity.turtles.ithTurtle(0).queue[0].blk).toBe(12);
 
         // Default path when no case matches
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["other", 99],
-                ["__default__", 77]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["other", 99]]];
+        addDefault(77);
         logo.parseArg.mockReturnValue("unknown");
         listener();
         expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(77);
+    });
+
+    test("SwitchBlock does not treat the text __default__ as a Default", () => {
+        const block = getBlock("switch");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [null, 20] };
+        logo.switchBlocks[0] = [];
+        logo.switchCases[0] = {};
+
+        block.flow([null, 9], logo, 0, blk);
+        const listener = logo.setTurtleListener.mock.calls.pop()[2];
+        const queue = activity.turtles.ithTurtle(0).queue;
+
+        const runWith = (selector, entries) => {
+            logo.switchBlocks[0] = [blk];
+            logo.switchCases[0][blk] = [[]];
+            for (const entry of entries) {
+                if (entry[0] === null) {
+                    getBlock("defaultcase").flow([entry[1]], logo, 0, 99);
+                } else {
+                    logo.switchCases[0][blk][0].push(entry);
+                }
+            }
+            logo.parseArg.mockReturnValue(selector);
+            listener();
+            return queue.pop().blk;
+        };
+
+        // No Case holds that text, so the last Default runs, matching
+        // the JavaScript export, which keeps only the last Default.
+        expect(
+            runWith("__default__", [
+                [null, 14],
+                [null, 77]
+            ])
+        ).toBe(77);
+
+        // A Case that really holds that text still matches it.
+        expect(
+            runWith("__default__", [
+                [null, 14],
+                ["__default__", 55],
+                [null, 77]
+            ])
+        ).toBe(55);
+
+        // An unconnected selector also runs the last Default.
+        activity.blocks.blockList[blk] = { connections: [null, null] };
+        expect(
+            runWith("unused", [
+                [null, 14],
+                [null, 77]
+            ])
+        ).toBe(77);
     });
 
     test("SwitchBlock resolves an arg-block selector using the receivedArg it was called with (#8690)", () => {
@@ -602,12 +657,8 @@ describe("FlowBlocks integration", () => {
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["fromAction", 30],
-                ["__default__", 31]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["fromAction", 30]]];
+        getBlock("defaultcase").flow([31], logo, 0, 99);
         // The mock parseArg only resolves to the 5th (receivedArg) argument,
         // so this only matches if flow()'s receivedArg reached the listener
         // and was passed to parseArg in the correct position.

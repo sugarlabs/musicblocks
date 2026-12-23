@@ -200,6 +200,22 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             jest.useRealTimers();
         });
 
+        it("stages its notes before the next block runs in a notation export", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = true;
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            rhythmBlock.flow([3, 0.25], logo, turtleIndex, "blkRhythm");
+
+            // An export runs on its own clock, so a timer would fire after the next block.
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(activity.turtles.ithTurtle(turtleIndex).singer.inNoteBlock).not.toContain(
+                "blkRhythm"
+            );
+        });
+
         it("rejects non-finite note counts", () => {
             const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
             activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
@@ -867,6 +883,21 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             );
             expect(logo._timerManager.activeTimeoutCount).toBe(128);
             logo._timerManager.clearAll();
+        });
+
+        it("stages its notes before the next block runs in a notation export", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = true;
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(activity.turtles.ithTurtle(turtleIndex).singer.inNoteBlock).not.toContain(
+                "blkSTuplet"
+            );
         });
 
         it("shows a clear message for a note count below 1", () => {

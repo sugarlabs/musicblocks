@@ -411,6 +411,73 @@ describe("JSGenerate Class", () => {
         );
     });
 
+    test("should print tagged bool and box args when run with printing on", () => {
+        window.BooleanBlock = class BooleanBlock {};
+        const booleanProtoblock = new window.BooleanBlock();
+        booleanProtoblock.style = "value";
+
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "print",
+                connections: [1, 3, 4, null],
+                protoblock: { style: "command", args: 2 }
+            },
+            3: {
+                name: "boolean",
+                value: "true",
+                connections: [2],
+                protoblock: booleanProtoblock
+            },
+            4: {
+                name: "namedbox",
+                privateData: "score",
+                connections: [2],
+                protoblock: { style: "value" }
+            }
+        };
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("code");
+
+        expect(() => JSGenerate.run(true, false)).not.toThrow();
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(bool(true), box(score))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+
+        // A box name saved as a number is still a name, so it is tagged as text.
+        globalActivity.blocks.blockList[4].privateData = 1;
+        JSGenerate.generateStacksTree();
+        expect(JSGenerate.startTrees[0][0][1]).toEqual([
+            ["bool", true],
+            ["box", "1"]
+        ]);
+    });
+
+    test("should print a nested box block arg as a nested arg list", () => {
+        // A real box block arrives as ["box", [args]], unlike the tagged
+        // named-box scalar ["box", name]; the printer must not flatten it.
+        JSGenerate.startTrees = [[["print", [["box", [["plus", [1, 2]]]]], null]]];
+        JSGenerate.actionTrees = [];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(box(plus(1, 2)))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+    });
+
     test("should handle empty start and action trees", () => {
         JSGenerate.startTrees = [];
         JSGenerate.actionTrees = [];
@@ -889,9 +956,9 @@ describe("JSGenerate Class", () => {
         expect(tree[0][0]).toBe("storein2_myVar");
         expect(tree[0][1][0]).toBe(42);
         expect(tree[1][0]).toBe("if");
-        expect(tree[1][1][0]).toBe("bool_true");
+        expect(tree[1][1][0]).toEqual(["bool", true]);
         expect(tree[1][2][0][0]).toBe("nameddo_myProc");
-        expect(tree[1][3][0][1][0]).toBe("box_box1");
+        expect(tree[1][3][0][1][0]).toEqual(["box", "box1"]);
     });
 
     test("should export a do block with a text name as a call to that action", () => {
@@ -1042,7 +1109,7 @@ describe("JSGenerate Class", () => {
         JSGenerate.generateStacksTree();
 
         const tree = JSGenerate.startTrees[0];
-        expect(tree[0]).toEqual(["incrementOne", [["box", [["text", ["box_x"]]]]], null]);
-        expect(tree[1]).toEqual(["incrementOne", [["box", ["box_target"]]], null]);
+        expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
+        expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
     });
 });
