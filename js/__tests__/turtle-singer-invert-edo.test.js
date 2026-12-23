@@ -219,9 +219,9 @@ describe("Singer.moveByEdoSteps", () => {
     });
 
     test("stays inside the octaves getNote allows", () => {
-        // getNote clamps octaves to 1-10, so a move past either end stays at the limit.
+        // getNote clamps octaves to 0-10, so a move past either end stays at the limit.
         expect(Singer.moveByEdoSteps(activity, tur, "C", 10, 0, 40, 19)[1]).toBe(10);
-        expect(Singer.moveByEdoSteps(activity, tur, "C", 1, 0, -40, 19)[1]).toBe(1);
+        expect(Singer.moveByEdoSteps(activity, tur, "C", 1, 0, -40, 19)[1]).toBe(0);
     });
 
     test("reports a note it can't read and returns a rest", () => {

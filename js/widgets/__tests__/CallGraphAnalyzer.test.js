@@ -375,7 +375,113 @@ describe("CallGraphAnalyzer", () => {
         expect(result.summary.duplicateActionsCount).toBe(1);
         const node = result.nodes.find(n => n.id === "action:chorus");
         expect(node.isDuplicate).toBe(true);
+        // The runtime runs the last definition, so the graph follows block 20.
+        expect(node.blockId).toBe(20);
+        expect(node.duplicateBlockIds).toContain(10);
+    });
+
+    // 17b. Duplicate Action names, last definition with a body wins
+    test("17b. analyzes the active definition when an earlier duplicate also has a body", () => {
+        const blocks = [
+            // First "chorus": calls "oldbody"
+            { id: 10, name: "action", connections: [null, 11, 12], trash: false },
+            { id: 11, name: "text", value: "chorus", connections: [10], trash: false },
+            { id: 12, name: "do", connections: [10, 13], trash: false },
+            { id: 13, name: "text", value: "oldbody", connections: [12], trash: false },
+
+            // Second "chorus": calls "newbody". This is the one the runtime runs.
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "chorus", connections: [20], trash: false },
+            { id: 22, name: "do", connections: [20, 23], trash: false },
+            { id: 23, name: "text", value: "newbody", connections: [22], trash: false },
+
+            { id: 40, name: "action", connections: [null, 41, 42], trash: false },
+            { id: 41, name: "text", value: "oldbody", connections: [40], trash: false },
+            { id: 42, name: "forward", connections: [40], trash: false },
+
+            { id: 50, name: "action", connections: [null, 51, 52], trash: false },
+            { id: 51, name: "text", value: "newbody", connections: [50], trash: false },
+            { id: 52, name: "forward", connections: [50], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(20);
+        expect(node.duplicateBlockIds).toContain(10);
+
+        const targets = result.edges
+            .filter(edge => edge.source === "action:chorus")
+            .map(edge => edge.target);
+        expect(targets).toContain("action:newbody");
+        expect(targets).not.toContain("action:oldbody");
+    });
+
+    // 17c. A trailing duplicate with an empty body does not shadow the real one
+    test("17c. ignores a duplicate definition whose body is empty", () => {
+        const blocks = [
+            { id: 10, name: "action", connections: [null, 11, 12], trash: false },
+            { id: 11, name: "text", value: "chorus", connections: [10], trash: false },
+            { id: 12, name: "forward", connections: [10], trash: false },
+
+            { id: 20, name: "action", connections: [null, 21, null], trash: false },
+            { id: 21, name: "text", value: "chorus", connections: [20], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(10);
+        expect(node.isDuplicate).toBe(true);
         expect(node.duplicateBlockIds).toContain(20);
+    });
+
+    // 17d. An empty first definition does not make the active one incomplete
+    test("17d. selects the later definition when the first duplicate has an empty body", () => {
+        const blocks = [
+            // First "chorus" has no body at all.
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "chorus", connections: [10], trash: false },
+
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "chorus", connections: [20], trash: false },
+            { id: 22, name: "forward", connections: [20], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(20);
+        expect(node.isIncomplete).toBe(false);
+        expect(node.duplicateBlockIds).toContain(10);
+    });
+
+    // 17e. Every duplicate is empty, so none of them registers a runnable Action
+    test("17e. keeps the last duplicate incomplete when every definition is empty", () => {
+        const blocks = [
+            // Three "chorus" definitions, none with a body. Logo.runLogoCommands
+            // skips empty bodies, so no runnable Action is registered for the name.
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "chorus", connections: [10], trash: false },
+
+            { id: 20, name: "action", connections: [null, 21, null], trash: false },
+            { id: 21, name: "text", value: "chorus", connections: [20], trash: false },
+
+            { id: 30, name: "action", connections: [null, 31, null], trash: false },
+            { id: 31, name: "text", value: "chorus", connections: [30], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        expect(result.summary.totalActions).toBe(1);
+        expect(result.summary.duplicateActionsCount).toBe(1);
+
+        // The fallback keeps the last definition, which is what the runtime
+        // would have reached last, but it still has no body.
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(30);
+        expect(node.isIncomplete).toBe(true);
+        expect(node.duplicateBlockIds).toEqual(expect.arrayContaining([10, 20]));
+
+        // No body means no outgoing calls, and nothing is reported as missing.
+        expect(result.edges.filter(edge => edge.source === "action:chorus")).toHaveLength(0);
+        expect(result.summary.missingTargetsCount).toBe(0);
     });
 
     // 18. Large workspace behavior
@@ -1151,5 +1257,61 @@ describe("CallGraphAnalyzer", () => {
                 isDynamic: false
             })
         ]);
+    });
+    test("records actions run by On event and On beat blocks as calls", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            // on "ping" do onPing
+            { id: 1, name: "listen", connections: [0, 2, 3, 4], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "text", value: "onPing", connections: [1], trash: false },
+            // on every beat do onBeat
+            { id: 4, name: "everybeatdonew", connections: [1, 5, 6], trash: false },
+            { id: 5, name: "text", value: "onBeat", connections: [4], trash: false },
+            // on strong beat 1 do onStrong
+            { id: 6, name: "onbeatdo", connections: [4, 7, 8, 9], trash: false },
+            { id: 7, name: "number", value: 1, connections: [6], trash: false },
+            { id: 8, name: "text", value: "onStrong", connections: [6], trash: false },
+            // on weak beat do onWeak
+            { id: 9, name: "offbeatdo", connections: [6, 10, 11], trash: false },
+            { id: 10, name: "text", value: "onWeak", connections: [9], trash: false },
+            // on every note do notDefined
+            { id: 11, name: "everybeatdo", connections: [9, 12, null], trash: false },
+            { id: 12, name: "text", value: "notDefined", connections: [11], trash: false },
+            ...["onPing", "onBeat", "onStrong", "onWeak"].flatMap((name, i) => [
+                { id: 20 + 2 * i, name: "action", connections: [null, 21 + 2 * i, null] },
+                { id: 21 + 2 * i, name: "text", value: name, connections: [20 + 2 * i] }
+            ])
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        const edges = result.edges.map(edge => [edge.callType, edge.target]);
+        expect(edges).toEqual([
+            ["listen", "action:onPing"],
+            ["everybeatdonew", "action:onBeat"],
+            ["onbeatdo", "action:onStrong"],
+            ["offbeatdo", "action:onWeak"],
+            ["everybeatdo", "missing:notDefined"]
+        ]);
+        for (const name of ["onPing", "onBeat", "onStrong", "onWeak"]) {
+            expect(result.nodes.find(node => node.id === `action:${name}`).calledByCount).toBe(1);
+        }
+        // The event name of a Listen block is not an action.
+        expect(result.nodes.some(node => node.label === "ping (missing)")).toBe(false);
+    });
+
+    test("treats an event call to a computed action name as dynamic", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "listen", connections: [0, 2, 3, null], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "namedbox", value: "which", connections: [1], trash: false },
+            { id: 4, name: "listen", connections: [null, 5, null, null], trash: false },
+            { id: 5, name: "text", value: "ping", connections: [4], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        expect(result.edges).toHaveLength(1);
+        expect(result.edges[0]).toMatchObject({ callType: "listen", isDynamic: true });
     });
 });

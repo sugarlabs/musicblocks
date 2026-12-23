@@ -658,28 +658,67 @@ describe("TemperamentWidget basic tests", () => {
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });
 
-    test("_save keeps an edited octave space with that temperament only", () => {
+    test("_save preserves all 57 playable ratios in Define Frequency blocks", () => {
+        setupSaveMocks();
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        global.rationalToFraction = require("../../utils/utils-logic").rationalToFraction;
+        widget.typeOfEdit = "nonequal";
+        widget.powerBase = 2;
+        widget.pitchNumber = 57;
+        widget.ratios = Array.from({ length: 56 }, (_, i) => 1 + i / 56);
+        widget.ratios[1] = 1.0000005;
+        widget.ratios.push(1.9999995, widget.powerBase);
+        widget.frequencies = widget.ratios.map(ratio => (440 * ratio).toFixed(2));
+        jest.useFakeTimers();
+        try {
+            widget._save();
+            jest.advanceTimersByTime(500);
+        } finally {
+            jest.useRealTimers();
+        }
+
+        const entry = global.addTemperamentToDictionary.mock.calls[0][1];
+        const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+        const fractions = stack
+            .filter(block => block[1] === "definefrequency")
+            .map(block => {
+                const multiply = stack[block[4][1]];
+                const divide = stack[multiply[4][2]];
+                return divide[4].slice(1).map(id => stack[id][1][1].value);
+            });
+        expect(fractions).toHaveLength(57);
+        expect(fractions[28]).toEqual([3, 2]);
+        expect(fractions.map(([n, d]) => n / d)).toEqual(widget.ratios.slice(0, 57));
+        expect(entry[56][0]).toBe(1.9999995);
+    });
+
+    test.each([3, 1.9999995])("_save keeps octave space %f with that temperament only", period => {
         jest.useFakeTimers();
         global.Singer.clearPitchToFrequencyCache = jest.fn();
         setupSaveMocks();
-        global.rationalToFraction = jest.fn(r => [r, 1]);
+        global.rationalToFraction = require("../../utils/utils-logic").rationalToFraction;
 
-        widget.ratios = [1, Math.sqrt(3)];
+        widget.ratios = [1, Math.sqrt(period)];
         widget.pitchNumber = 2;
-        widget.powerBase = 3;
+        widget.powerBase = period;
 
-        widget._save();
-        jest.advanceTimersByTime(500);
-        jest.useRealTimers();
+        try {
+            widget._save();
+            jest.advanceTimersByTime(500);
+        } finally {
+            jest.useRealTimers();
+        }
 
         expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
             "custom1",
-            expect.objectContaining({ octaveRatio: 3 })
+            expect.objectContaining({ octaveRatio: period })
         );
         expect(global.setOctaveRatio).not.toHaveBeenCalled();
         const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
-        expect(stack[7][1]).toEqual(["number", { value: 3 }]);
-        expect(stack[8][1]).toEqual(["number", { value: 1 }]);
+        const octave = stack.find(block => block[1][0] === "octavespace");
+        const divide = stack[octave[4][1]];
+        const [numerator, denominator] = divide[4].slice(1).map(id => stack[id][1][1].value);
+        expect(numerator / denominator).toBe(period);
     });
 
     test("_save invalidates a frequency already cached under the redefined temperament's name", () => {
@@ -716,6 +755,44 @@ describe("TemperamentWidget basic tests", () => {
             inTemperament: "custom1"
         });
         expect(afterEdit).toBe(466.16);
+    });
+
+    test("_save writes 1/3-comma meantone as ratios, not as 19 EDO", () => {
+        jest.useFakeTimers();
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        setupSaveMocks();
+        global.isCustomTemperament = jest.fn(() => false);
+        global.rationalToFraction = jest.fn(r => [r, 1]);
+        widget.activity.blocks.findUniqueTemperamentName = jest.fn(name => name);
+        widget.inTemperament = "1/3 comma meantone";
+        widget.typeOfEdit = "nonequal";
+
+        // Two of its 19 pitches: C, and the pure minor third E♭ (6/5), which
+        // 19 EDO would write as 2^(5/19) instead.
+        widget.ratios = [1, 1.2];
+        widget.frequencies = ["261.63", "313.96"];
+        widget.cents = [0, 315.64];
+        widget.pitchNumber = 2;
+        widget.powerBase = 2;
+        widget.ratiosNotesPair = [
+            [1, ["C", 4]],
+            [1.2, ["E♭", 4]]
+        ];
+
+        widget._save();
+        jest.advanceTimersByTime(500);
+        jest.useRealTimers();
+
+        const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+        const defines = stack.filter(block => block[1] === "definefrequency");
+        expect(defines).toHaveLength(2);
+        // Each pitch is startingPitch / (numerator/denominator): a divide of the
+        // ratio, never the power block of the equal-temperament branch.
+        expect(stack.some(block => Array.isArray(block[1]) && block[1][0] === "power")).toBe(false);
+        const divisors = stack
+            .filter(block => Array.isArray(block[1]) && block[1][0] === "divide")
+            .map(block => stack[block[4][1]][1][1].value);
+        expect(divisors).toContain(1.2);
     });
 
     test("init sets up widget correctly", () => {
@@ -1776,8 +1853,91 @@ describe("TemperamentWidget basic tests", () => {
                 3000
             );
         });
-    });
+        const seedPartialTwelveEdo = (from, to, divisions) => {
+            global.docById = id => document.getElementById(id);
+            widget.powerBase = 2;
+            widget.pitchNumber = 12;
+            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+            widget.frequencies = widget.ratios.map(ratio => (440 * ratio).toFixed(2));
+            widget.ratiosNotesPair = [];
+            widget.activity = { errorMsg: jest.fn() };
+            widget.checkTemperament = jest.fn();
+            widget._visualizerView = jest.fn();
+            global.frequencyToPitch = jest.fn(() => ["C", 4]);
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveIn").value = String(from);
+            document.getElementById("octaveOut").value = String(to);
+            document.getElementById("divisions").value = String(divisions);
+        };
 
+        test.each([
+            ["0", "1", "preview"],
+            ["0", "1", "done"],
+            ["1", "0", "preview"],
+            ["1", "0", "done"]
+        ])(
+            "rejects partial edit %s to %s with 47 divisions (58 pitches) on %s",
+            (from, to, action) => {
+                seedPartialTwelveEdo(from, to, 47);
+                const originalRatios = widget.ratios.slice();
+
+                widget.performEqualEdit({ target: { textContent: action } });
+
+                expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                    expect.stringContaining("57"),
+                    3000
+                );
+                expect(widget.tempRatios).toEqual([]);
+                expect(widget.pitchNumber).toBe(12);
+                expect(widget.ratios).toEqual(originalRatios);
+                expect(widget.checkTemperament).not.toHaveBeenCalled();
+                expect(widget._visualizerView).not.toHaveBeenCalled();
+            }
+        );
+
+        test("allows partial edit reaching exactly 57 pitches (0 to 1, 46 divisions)", () => {
+            seedPartialTwelveEdo("0", "1", 46);
+            widget.performEqualEdit({ target: { textContent: "done" } });
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+            expect(widget.frequencies).toHaveLength(57);
+            expect(widget.ratios).toHaveLength(58);
+        });
+
+        test.each([
+            ["0", "1"],
+            ["1", "0"]
+        ])(
+            "previews partial edit %s to %s with 46 divisions (57 pitches) and commits on Done",
+            (from, to) => {
+                const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
+                seedPartialTwelveEdo(from, to, 46);
+
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+
+                expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+                expect(spyMainWheel).toHaveBeenCalledWith(widget, expect.any(Array), 57);
+                expect(widget.eqTempPitchNumber).toBe(57);
+                expect(widget.eqTempHzs).toHaveLength(57);
+
+                document.getElementById("done_").onclick();
+
+                expect(widget.pitchNumber).toBe(57);
+                expect(widget.frequencies).toHaveLength(57);
+                expect(widget.ratios).toHaveLength(58);
+                spyMainWheel.mockRestore();
+            }
+        );
+
+        test("allows full-span range edit (0 to 12) with 57 divisions", () => {
+            seedPartialTwelveEdo("0", "12", 57);
+            widget.performEqualEdit({ target: { textContent: "done" } });
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+        });
+    });
     describe("timer fallback without ManagedTimer", () => {
         beforeEach(() => {
             jest.useFakeTimers();
@@ -1955,6 +2115,109 @@ describe("TemperamentWidget export tests", () => {
             "ratios",
             "referencePitch"
         ]);
+    });
+
+    test.each([
+        [[1, 1.5, 2], 2, "A"],
+        [[1, 1.5], 3, "E"]
+    ])("_exportJson labels edited ratios %j and the closing period %i", (ratios, period, end) => {
+        seedExportState();
+        widget._logo.synth.startingPitch = "A4";
+        widget.pitchNumber = 2;
+        widget.powerBase = period;
+        widget.ratios = ratios;
+        widget.frequencies = ["440.00", "660.00"];
+        widget.intervals = ["", ""];
+        widget.notes = [
+            ["A", 4],
+            ["E", 5]
+        ];
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+        const original = global.frequencyToPitch;
+        global.frequencyToPitch = jest.fn(hz => (hz === 880 ? ["A", 5] : ["E", 6]));
+        widget.trustedKey = jest.fn(() => undefined);
+        try {
+            widget._exportJson();
+            const data = JSON.parse(download.mock.calls[0][0]);
+            expect(data.interval).toEqual(["A", "E", end]);
+            expect(data.ratios).toEqual([1, 1.5, period]);
+            expect(global.frequencyToPitch).toHaveBeenCalledWith(440 * period, undefined);
+            expect(widget.intervals).toEqual(["", ""]);
+            expect(widget.notes).toHaveLength(2);
+        } finally {
+            global.frequencyToPitch = original;
+        }
+    });
+
+    test("export preserves named intervals and falls back for whitespace labels", () => {
+        seedExportState();
+        widget.intervals[1] = "  ";
+        widget.notes[1] = ["C♯", 4];
+        expect(widget._temperamentExportData().interval.slice(0, 3)).toEqual([
+            "perfect 1",
+            "C♯",
+            "perfect 3"
+        ]);
+    });
+
+    test("export uses the closing ratio when no note or base frequency is available", () => {
+        seedExportState();
+        widget.notes.pop();
+        widget.intervals.pop();
+        widget.frequencies = [];
+
+        expect(widget._temperamentExportData().interval[12]).toBe("2");
+    });
+
+    test("_exportScl keeps a 57th pitch distinct from the closing octave on import", () => {
+        const { parseSclFile } = require("../../utils/tuningformats");
+        widget.inTemperament = "custom";
+        widget.pitchNumber = 57;
+        widget.ratios = Array.from({ length: 56 }, (_, i) => Math.pow(2, i / 56));
+        widget.ratios.push(1.9999995, 2);
+        widget._logo = { synth: { startingPitch: "C4" } };
+        widget.activity = { errorMsg: jest.fn() };
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        const { pitches } = parseSclFile(download.mock.calls[0][0]);
+        expect(pitches).toHaveLength(57);
+        expect(pitches[55].ratio).toBeLessThan(pitches[56].ratio);
+        expect(pitches[55].ratio).toBeCloseTo(1.9999995, 9);
+    });
+
+    test("_exportScl preserves a near-unison pitch across signed zero", () => {
+        const { parseTemperamentJson, parseSclFile } = require("../../utils/tuningformats");
+        const tuning = parseTemperamentJson(
+            JSON.stringify({ pitchNumber: 2, ratios: [0.9999999, 1.0000001, 2] })
+        );
+        seedExportState();
+        widget.ratios = tuning.ratios;
+        widget.pitchNumber = tuning.pitchNumber;
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        expect(download).toHaveBeenCalledTimes(1);
+        const { pitches } = parseSclFile(download.mock.calls[0][0]);
+        expect(pitches).toHaveLength(2);
+        expect(pitches[0].ratio).toBeCloseTo(1.0000001, 10);
+        expect(pitches[1].ratio).toBe(2);
+    });
+
+    test("_exportScl refuses pitches that remain identical at higher precision", () => {
+        seedExportState();
+        widget.ratios[11] = widget.ratios[12];
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        expect(download).not.toHaveBeenCalled();
+        expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("strictly ascending")
+        );
     });
 
     test("_exportScl writes absolute cents independent of the tuning period", () => {

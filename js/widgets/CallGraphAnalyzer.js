@@ -14,6 +14,23 @@
 const ROOT_BLOCK_NAMES = new Set(["start", "drum", "status", "oscilloscope"]);
 const NAMED_CALL_TYPES = new Set(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg"]);
 const ORDINARY_CALL_TYPES = new Set(["do", "calc", "doArg", "calcArg"]);
+// Blocks that run an action named in one of their arguments when an event or a beat
+// comes: block name -> connection index of the action name.
+const EVENT_CALL_TYPES = new Map([
+    ["listen", 2],
+    ["everybeatdonew", 1],
+    ["everybeatdo", 1],
+    ["onbeatdo", 2],
+    ["offbeatdo", 1]
+]);
+
+/**
+ * The connection that holds the action name of an ordinary or event call block.
+ *
+ * @param {string} name - block name
+ * @returns {number}
+ */
+const callTargetSlot = name => EVENT_CALL_TYPES.get(name) ?? 1;
 
 /**
  * Pure call-graph analyzer for MusicBlocks workspaces.
@@ -244,17 +261,20 @@ class CallGraphAnalyzer {
                 }
 
                 if (Array.isArray(block.connections)) {
-                    const isOrdinaryCall = ORDINARY_CALL_TYPES.has(block.name);
+                    const isOrdinaryCall =
+                        ORDINARY_CALL_TYPES.has(block.name) || EVENT_CALL_TYPES.has(block.name);
+                    const targetSlot = callTargetSlot(block.name);
                     for (let i = 1; i < block.connections.length; i++) {
                         const childId = block.connections[i];
                         if (childId === null || childId === undefined) {
                             continue;
                         }
 
-                        // For ordinary calls, connections[1] is the target name input block.
+                        // For ordinary and event calls, connections[targetSlot] is the target
+                        // name input block.
                         // If it is a literal text block, skip queuing it as executable code.
                         // If it is an expression, queue it so nested calls (e.g. calc) are discovered.
-                        if (isOrdinaryCall && i === 1) {
+                        if (isOrdinaryCall && i === targetSlot) {
                             const childBlock = blocks.get(childId);
                             if (
                                 childBlock &&
@@ -418,7 +438,7 @@ class CallGraphAnalyzer {
      * @returns {Map<string, Object>} Map of declared actionName -> action definition info.
      */
     _findActionDefinitions(blocks, unnamedDefs = null) {
-        const actionDefs = new Map();
+        const byName = new Map();
 
         for (const [id, block] of blocks.entries()) {
             if (block.trash || block.name !== "action") {
@@ -427,11 +447,11 @@ class CallGraphAnalyzer {
 
             const nameInfo = this._resolveActionDefinitionName(block, blocks, id);
             const actionName = nameInfo.name;
-            const isIncomplete =
-                nameInfo.isIncomplete ||
-                !Array.isArray(block.connections) ||
-                block.connections[2] === null ||
-                block.connections[2] === undefined;
+            const hasBody =
+                Array.isArray(block.connections) &&
+                block.connections[2] !== null &&
+                block.connections[2] !== undefined;
+            const isIncomplete = nameInfo.isIncomplete || !hasBody;
 
             if (nameInfo.isUnnamed) {
                 if (Array.isArray(unnamedDefs)) {
@@ -446,19 +466,34 @@ class CallGraphAnalyzer {
                 continue;
             }
 
-            if (actionDefs.has(actionName)) {
-                const existing = actionDefs.get(actionName);
-                existing.isDuplicate = true;
-                existing.duplicateBlockIds.push(id);
-            } else {
-                actionDefs.set(actionName, {
-                    blockId: id,
-                    name: actionName,
-                    isIncomplete,
-                    isDuplicate: false,
-                    duplicateBlockIds: []
-                });
+            if (!byName.has(actionName)) {
+                byName.set(actionName, []);
             }
+            byName.get(actionName).push({ blockId: id, name: actionName, isIncomplete, hasBody });
+        }
+
+        const actionDefs = new Map();
+        for (const [actionName, defs] of byName.entries()) {
+            // The runtime runs the last definition with a body (Logo.runLogoCommands
+            // assigns this.actions[name] in ascending block-ID order and skips empty
+            // bodies), so the call graph has to follow that one, not the first.
+            let active = defs[defs.length - 1];
+            for (let i = defs.length - 1; i >= 0; i--) {
+                if (defs[i].hasBody) {
+                    active = defs[i];
+                    break;
+                }
+            }
+
+            actionDefs.set(actionName, {
+                blockId: active.blockId,
+                name: actionName,
+                isIncomplete: active.isIncomplete,
+                isDuplicate: defs.length > 1,
+                duplicateBlockIds: defs
+                    .filter(def => def.blockId !== active.blockId)
+                    .map(def => def.blockId)
+            });
         }
 
         return actionDefs;
@@ -553,7 +588,11 @@ class CallGraphAnalyzer {
         if (!block || block.trash) {
             return false;
         }
-        return NAMED_CALL_TYPES.has(block.name) || ORDINARY_CALL_TYPES.has(block.name);
+        return (
+            NAMED_CALL_TYPES.has(block.name) ||
+            ORDINARY_CALL_TYPES.has(block.name) ||
+            EVENT_CALL_TYPES.has(block.name)
+        );
     }
 
     /**
@@ -585,16 +624,17 @@ class CallGraphAnalyzer {
             };
         }
 
-        // Ordinary calls: do, calc, doArg, calcArg
+        // Ordinary calls (do, calc, doArg, calcArg) and event calls (listen, on beat do...)
+        const targetSlot = callTargetSlot(callBlock.name);
         if (
             !Array.isArray(callBlock.connections) ||
-            callBlock.connections[1] === null ||
-            callBlock.connections[1] === undefined
+            callBlock.connections[targetSlot] === null ||
+            callBlock.connections[targetSlot] === undefined
         ) {
             return { targetName: "", isMissing: true, isDynamic: false };
         }
 
-        const targetChildId = callBlock.connections[1];
+        const targetChildId = callBlock.connections[targetSlot];
         const targetChildBlock = blocks.get(targetChildId);
 
         if (!targetChildBlock || targetChildBlock.trash) {
