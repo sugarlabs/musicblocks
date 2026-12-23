@@ -45,7 +45,7 @@
         "@stryker-mutator/util": "9.6.1",
         "autoprefixer": "10.5.2",
         "cross-env": "^7.0.3",
-        "cssnano": "^7.1.9",
+        "cssnano": "^10.2.0",
         "cypress": "^15.21.2",
         "electron": "42.11.18",
         "electron-builder": "26.15.3",
