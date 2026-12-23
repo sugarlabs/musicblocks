@@ -404,8 +404,8 @@ describe("Oscilloscope", () => {
         test("removes all existing oscilloscopeCanvas elements, not just half", () => {
             const osc = createOscilloscope();
             const widgetBody = osc.widgetWindow.getWidgetBody();
-            // document.getElementsByClassName (used inside _scale) only searches
-            // elements attached to the live document tree.
+            // document.getElementsByClassName only searches elements attached
+            // to the live document tree.
             document.body.appendChild(widgetBody);
 
             for (let i = 0; i < 4; i++) {
@@ -420,6 +420,25 @@ describe("Oscilloscope", () => {
             expect(document.getElementsByClassName("oscilloscopeCanvas").length).toBe(0);
 
             document.body.removeChild(widgetBody);
+        });
+
+        test("only removes oscilloscopeCanvas elements inside the widget body", () => {
+            const osc = createOscilloscope();
+            const widgetBody = osc.widgetWindow.getWidgetBody();
+
+            const innerCanvas = document.createElement("canvas");
+            innerCanvas.className = "oscilloscopeCanvas";
+            widgetBody.appendChild(innerCanvas);
+
+            const externalCanvas = document.createElement("canvas");
+            externalCanvas.className = "oscilloscopeCanvas";
+            document.body.appendChild(externalCanvas);
+
+            expect(() => osc._scale()).not.toThrow();
+            expect(widgetBody.contains(innerCanvas)).toBe(false);
+            expect(document.body.contains(externalCanvas)).toBe(true);
+
+            document.body.removeChild(externalCanvas);
         });
     });
 
@@ -773,6 +792,37 @@ describe("Oscilloscope", () => {
 
             osc.draw();
 
+            expect(osc._timeoutId).not.toBeNull();
+            jest.useRealTimers();
+        });
+
+        test("clears stale _timeoutId when an idle timeout tick transitions to RAF", () => {
+            const osc = createOscilloscope();
+            osc._running = true;
+            osc._isIdle = false;
+            osc._canvasState = {};
+            osc._timeoutId = 555;
+            osc._rafId = null;
+            requestAnimationFrame.mockReturnValueOnce(777);
+
+            osc.draw();
+
+            expect(osc._timeoutId).toBeNull();
+            expect(osc._rafId).toBe(777);
+        });
+
+        test("clears stale _rafId when a RAF tick transitions to idle timeout mode", () => {
+            jest.useFakeTimers();
+            const osc = createOscilloscope();
+            osc._running = true;
+            osc._isIdle = true;
+            osc._canvasState = {};
+            osc._rafId = 888;
+            osc._timeoutId = null;
+
+            osc.draw();
+
+            expect(osc._rafId).toBeNull();
             expect(osc._timeoutId).not.toBeNull();
             jest.useRealTimers();
         });
@@ -1592,6 +1642,85 @@ describe("Oscilloscope", () => {
             freezeBtn.onclick();
 
             expect(osc.isFrozen).toBe(true);
+        });
+    });
+
+    describe("idle/active scheduler transitions and scoped _scale cleanup", () => {
+        test("clears _timeoutId when idle timer fires into active RAF so later _throttle schedules again", () => {
+            jest.useFakeTimers();
+            try {
+                const osc = createOscilloscope();
+                osc._running = true;
+                osc._isIdle = false;
+                osc.activity.isAppIdle = true;
+                osc._canvasState = {};
+
+                osc.draw();
+                expect(osc._timeoutId).not.toBeNull();
+                expect(osc._rafId).toBeNull();
+
+                // App becomes active and the idle timer fires, returning to RAF.
+                osc.activity.isAppIdle = false;
+                jest.advanceTimersByTime(Oscilloscope.DRAW_TIMEOUT);
+
+                expect(osc._rafId).not.toBeNull();
+                expect(osc._timeoutId).toBeNull();
+
+                // Switching tabs later must schedule a fresh idle timeout.
+                osc._throttle();
+                expect(osc._rafId).toBeNull();
+                expect(osc._timeoutId).not.toBeNull();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("clears _rafId when active RAF tick transitions to idle timeout so _wakeUp resumes RAF", () => {
+            jest.useFakeTimers();
+            try {
+                const osc = createOscilloscope();
+                osc._running = true;
+                osc._isIdle = false;
+                osc._canvasState = {};
+                osc._rafId = 77;
+                osc.activity.isAppIdle = true;
+
+                // Simulate the pending RAF callback firing after app goes idle.
+                osc.draw();
+                expect(osc._timeoutId).not.toBeNull();
+                expect(osc._rafId).toBeNull();
+
+                osc.activity.isAppIdle = false;
+                const drawSpy = jest.spyOn(osc, "draw");
+                osc._wakeUp();
+                expect(drawSpy).toHaveBeenCalledTimes(1);
+                drawSpy.mockRestore();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("_scale only removes canvases inside its own widget body", () => {
+            const osc = createOscilloscope();
+            const widgetBody = osc.widgetWindow.getWidgetBody();
+            const internalCanvas = document.createElement("canvas");
+            internalCanvas.className = "oscilloscopeCanvas";
+            widgetBody.appendChild(internalCanvas);
+
+            const externalCanvas = document.createElement("canvas");
+            externalCanvas.className = "oscilloscopeCanvas";
+
+            document.body.appendChild(widgetBody);
+            document.body.appendChild(externalCanvas);
+
+            try {
+                expect(() => osc._scale()).not.toThrow();
+                expect(widgetBody.contains(internalCanvas)).toBe(false);
+                expect(document.body.contains(externalCanvas)).toBe(true);
+            } finally {
+                document.body.removeChild(widgetBody);
+                document.body.removeChild(externalCanvas);
+            }
         });
     });
 });

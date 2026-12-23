@@ -123,7 +123,9 @@ const setupActivityRecorder = activityInstance => {
             }
 
             const toolbar = document.getElementById("toolbars");
-            const toolbarHeight = toolbar ? toolbar.offsetHeight : 0;
+            // The canvas has devicePixelRatio pixels per CSS pixel; crop in canvas pixels.
+            const pixelRatio = canvas.width / (canvas.clientWidth || canvas.width);
+            const toolbarHeight = (toolbar ? toolbar.offsetHeight : 0) * pixelRatio;
             const canvasWidth = canvas.width;
             const canvasHeight = canvas.height;
             const visibleHeight = canvasHeight - toolbarHeight;
@@ -137,13 +139,17 @@ const setupActivityRecorder = activityInstance => {
             let animationFrameId;
 
             const copyFrame = () => {
+                // Re-read the crop each frame: the canvas is resized when the window
+                // or its pixel density changes; scale it into the fixed recording size.
+                const ratio = canvas.width / (canvas.clientWidth || canvas.width);
+                const top = (toolbar ? toolbar.offsetHeight : 0) * ratio;
                 recordCtx.fillRect(0, 0, canvasWidth, canvasHeight);
                 recordCtx.drawImage(
                     canvas,
                     0,
-                    toolbarHeight,
-                    canvasWidth,
-                    visibleHeight,
+                    top,
+                    canvas.width,
+                    canvas.height - top,
                     0,
                     0,
                     canvasWidth,

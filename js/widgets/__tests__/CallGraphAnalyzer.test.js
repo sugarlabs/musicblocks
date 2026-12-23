@@ -1258,4 +1258,60 @@ describe("CallGraphAnalyzer", () => {
             })
         ]);
     });
+    test("records actions run by On event and On beat blocks as calls", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            // on "ping" do onPing
+            { id: 1, name: "listen", connections: [0, 2, 3, 4], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "text", value: "onPing", connections: [1], trash: false },
+            // on every beat do onBeat
+            { id: 4, name: "everybeatdonew", connections: [1, 5, 6], trash: false },
+            { id: 5, name: "text", value: "onBeat", connections: [4], trash: false },
+            // on strong beat 1 do onStrong
+            { id: 6, name: "onbeatdo", connections: [4, 7, 8, 9], trash: false },
+            { id: 7, name: "number", value: 1, connections: [6], trash: false },
+            { id: 8, name: "text", value: "onStrong", connections: [6], trash: false },
+            // on weak beat do onWeak
+            { id: 9, name: "offbeatdo", connections: [6, 10, 11], trash: false },
+            { id: 10, name: "text", value: "onWeak", connections: [9], trash: false },
+            // on every note do notDefined
+            { id: 11, name: "everybeatdo", connections: [9, 12, null], trash: false },
+            { id: 12, name: "text", value: "notDefined", connections: [11], trash: false },
+            ...["onPing", "onBeat", "onStrong", "onWeak"].flatMap((name, i) => [
+                { id: 20 + 2 * i, name: "action", connections: [null, 21 + 2 * i, null] },
+                { id: 21 + 2 * i, name: "text", value: name, connections: [20 + 2 * i] }
+            ])
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        const edges = result.edges.map(edge => [edge.callType, edge.target]);
+        expect(edges).toEqual([
+            ["listen", "action:onPing"],
+            ["everybeatdonew", "action:onBeat"],
+            ["onbeatdo", "action:onStrong"],
+            ["offbeatdo", "action:onWeak"],
+            ["everybeatdo", "missing:notDefined"]
+        ]);
+        for (const name of ["onPing", "onBeat", "onStrong", "onWeak"]) {
+            expect(result.nodes.find(node => node.id === `action:${name}`).calledByCount).toBe(1);
+        }
+        // The event name of a Listen block is not an action.
+        expect(result.nodes.some(node => node.label === "ping (missing)")).toBe(false);
+    });
+
+    test("treats an event call to a computed action name as dynamic", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "listen", connections: [0, 2, 3, null], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "namedbox", value: "which", connections: [1], trash: false },
+            { id: 4, name: "listen", connections: [null, 5, null, null], trash: false },
+            { id: 5, name: "text", value: "ping", connections: [4], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        expect(result.edges).toHaveLength(1);
+        expect(result.edges[0]).toMatchObject({ callType: "listen", isDynamic: true });
+    });
 });

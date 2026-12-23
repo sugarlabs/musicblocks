@@ -121,6 +121,12 @@ describe("Publisher", () => {
 
     afterEach(() => {
         document.body.innerHTML = "";
+
+        global.jQuery.mockImplementation(() => ({
+            modal: jest.fn(),
+            material_chip: jest.fn().mockReturnValue([]),
+            on: jest.fn()
+        }));
     });
 
     describe("constructor", () => {
@@ -312,6 +318,57 @@ describe("Publisher", () => {
             mockPlanet.TagsManifest = null;
             expect(() => publisher.addTags()).not.toThrow();
             expect(publisher.ChipTags).toEqual({});
+        });
+    });
+
+    describe("offline recovery", () => {
+        it("removes the banner and restores tag suggestions without rebinding events", () => {
+            const manifest = mockPlanet.TagsManifest;
+
+            mockPlanet.ConnectedToServer = false;
+            mockPlanet.TagsManifest = null;
+
+            const on = jest.fn();
+            const selected = [{ tag: "Music", id: "1" }];
+            const material_chip = jest.fn().mockReturnValue(selected);
+
+            global.jQuery.mockReturnValue({ on, material_chip });
+
+            document.body.insertAdjacentHTML("beforeend", '<div id="tagsadd"><input /></div>');
+
+            publisher.init();
+
+            expect(document.getElementById("publisher-offline-banner")).not.toBeNull();
+
+            expect(publisher.ChipTags).toEqual({});
+            expect(on).toHaveBeenCalledTimes(2);
+
+            mockPlanet.ConnectedToServer = true;
+            mockPlanet.TagsManifest = manifest;
+
+            publisher.recoverFromOffline();
+            publisher.recoverFromOffline();
+
+            expect(document.getElementById("publisher-offline-banner")).toBeNull();
+
+            expect(publisher.ChipTags).toEqual({
+                Music: null,
+                Art: null
+            });
+
+            expect(on).toHaveBeenCalledTimes(2);
+
+            expect(material_chip).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    data: selected,
+                    autocompleteOptions: expect.objectContaining({
+                        data: {
+                            Music: null,
+                            Art: null
+                        }
+                    })
+                })
+            );
         });
     });
 

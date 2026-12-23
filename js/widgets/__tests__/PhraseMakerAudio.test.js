@@ -149,6 +149,24 @@ describe("PhraseMakerAudio", () => {
             ]);
         });
 
+        test("keeps the octave of a double sharp or double flat row", () => {
+            // 31 EDO and meantone label these rows D♯♯ and mi♭♭.
+            mockPM._colBlocks = [{}, {}];
+            mockPM.rowLabels = ["D♯♯", "mi♭♭"];
+            mockPM.rowArgs = [4, 5];
+
+            const on = { style: { backgroundColor: "black" }, getAttribute: () => "4" };
+            const off = { style: { backgroundColor: "white" }, getAttribute: () => "4" };
+            mockPM._rows = [{ cells: [on, off] }, { cells: [off, on] }];
+
+            PhraseMakerAudio.collectNotesToPlay(mockPM);
+
+            expect(mockPM._notesToPlay).toEqual([
+                [["D♯♯4"], 0.25],
+                [["E♭♭5"], 0.25]
+            ]);
+        });
+
         test("collects chords correctly", () => {
             mockPM._colBlocks = [{}];
             mockPM.rowLabels = ["C", "E", "G"];

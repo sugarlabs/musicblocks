@@ -137,6 +137,9 @@ var calcNoteValueToDisplay = (a, b) => {
  */
 var durationToNoteValue = duration => {
     // returns [note value, no. of dots, tuplet factor]
+    if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0) {
+        return [4, 0, null];
+    }
 
     // Floating-point noise should not turn a triplet into a fractional tuplet.
     const nearestHalf = Math.round(duration * 2) / 2;

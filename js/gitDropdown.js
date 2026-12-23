@@ -74,6 +74,24 @@ class GitDropdownUI {
         this._BASE_URL = "";
         this._prefetchPromise = null;
         this._prefetchRepo = null;
+        // sha -> Promise of the parsed project at that saved moment
+        this._commitDataCache = new Map();
+        this._changeSummaryPromise = null;
+        // Only the newest moments get a "what changed" line, to keep fetches low
+        this._MAX_CHANGE_SUMMARIES = 10;
+        this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
+        // Saved with start and drum blocks, but they only track where the mouse
+        // ended up, so running the project doesn't count as an edit.
+        this._TURTLE_STATE = new Set([
+            "id",
+            "xcor",
+            "ycor",
+            "heading",
+            "color",
+            "shade",
+            "pensize",
+            "grey"
+        ]);
     }
 
     init(activity) {
@@ -1114,6 +1132,9 @@ class GitDropdownUI {
         // Capture the SHA/commit of the "Add metaData.json" commit to use as the project origin.
         // If not found (e.g. offline-created repo), fallback to the oldest commit in the list.
         const metaCommit = commits.find(c => /add metaData\.json/i.test(c.message));
+        // The commit that first stored the project, used as the "before" of the oldest moment.
+        const firstDataCommit = commits.find(c => /add projectData\.json/i.test(c.message)) || null;
+        const changeTargets = [];
         // Visible commits: strip the two infra entries
         const visibleCommits = commits.filter(c => !INFRA_PATTERN.test(c.message));
 
@@ -1205,6 +1226,18 @@ class GitDropdownUI {
             msgEl.className = "git-tt-msg";
             msgEl.textContent = commit.message;
 
+            // "+4 blocks, new action: chorus", filled in once both versions are loaded
+            const changesEl = document.createElement("div");
+            changesEl.className = "git-tt-changes";
+            changesEl.hidden = true;
+            if (idx < this._MAX_CHANGE_SUMMARIES) {
+                changeTargets.push({
+                    el: changesEl,
+                    commit,
+                    previous: visibleCommits[idx + 1] || firstDataCommit
+                });
+            }
+
             const dateSpan = document.createElement("span");
             dateSpan.className = "git-tt-date-text";
             dateSpan.textContent = commit.date ? this._relativeTime(commit.date) : "";
@@ -1272,11 +1305,17 @@ class GitDropdownUI {
             btnRow.appendChild(dateSpan);
 
             text.appendChild(msgEl);
+            text.appendChild(changesEl);
             text.appendChild(btnRow);
 
             stop.appendChild(node);
             stop.appendChild(text);
             wrap.appendChild(stop);
+        });
+
+        this._changeSummaryPromise = this._fillChangeSummaries(changeTargets).then(() => {
+            // A summary line makes its stop taller, so the path has to follow
+            if (wrap.isConnected) requestAnimationFrame(() => this._drawTimeTravelPath(wrap));
         });
 
         // last stop — start flag (always shown; "Go back to this version" restores to origin)
@@ -1590,6 +1629,8 @@ class GitDropdownUI {
         path.setAttribute("stroke-dasharray", "4 22");
         svg.appendChild(path);
 
+        svg.classList.add("git-tt-path");
+        wrap.querySelectorAll(":scope > .git-tt-path").forEach(old => old.remove());
         wrap.insertBefore(svg, wrap.firstChild);
     }
 
@@ -1701,6 +1742,135 @@ class GitDropdownUI {
         widget.appendChild(actions);
     }
 
+    /**
+     * Resolves the Blocks constructor so Git preflight reuses the loader's
+     * shared record-classification, index-range, and cycle checks.
+     *
+     * @returns {Function|null} The Blocks class, or null if unavailable.
+     */
+    _getBlocksClass() {
+        if (
+            this.activity &&
+            this.activity.blocks &&
+            this.activity.blocks.constructor &&
+            typeof this.activity.blocks.constructor.hasCycle === "function"
+        ) {
+            return this.activity.blocks.constructor;
+        }
+        return typeof Blocks !== "undefined"
+            ? Blocks
+            : typeof window !== "undefined" && window.Blocks
+              ? window.Blocks
+              : typeof module !== "undefined" && module.exports && typeof require === "function"
+                ? require("./blocks")
+                : null;
+    }
+
+    /**
+     * Delegates circular-connection detection to the block loader's Blocks.hasCycle().
+     *
+     * @param {Array} blockObjs - Validated loadable block tuples.
+     * @param {Object} [options] - Optional cycle-check flags.
+     * @returns {boolean} True when circular connections are detected.
+     */
+    _hasBlockCycle(blockObjs, options) {
+        if (
+            this.activity &&
+            this.activity.blocks &&
+            typeof this.activity.blocks.hasCycle === "function"
+        ) {
+            return this.activity.blocks.hasCycle(blockObjs, options);
+        }
+        const BlocksClass = this._getBlocksClass();
+        if (BlocksClass && typeof BlocksClass.hasCycle === "function") {
+            return BlocksClass.hasCycle(blockObjs, options);
+        }
+        return false;
+    }
+
+    /**
+     * Validates that a parsed project payload matches the block-list array
+     * shape expected by blocks.loadNewBlocks(), has valid dock-target indices,
+     * and contains no circular connections before tearing down the workspace.
+     * Uses the loader's shared legacy metadata / playbackQueue classification
+     * so malformed records after a valid block are rejected instead of stripped.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True when data is valid for blocks.loadNewBlocks().
+     */
+    _isValidProjectData(data) {
+        if (!Array.isArray(data)) {
+            return false;
+        }
+        for (let i = 0; i < data.length; i++) {
+            if (!Array.isArray(data[i]) || data[i].length < 2) {
+                return false;
+            }
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        const BlocksClass = this._getBlocksClass();
+        const isPlaybackQueue = entry =>
+            BlocksClass && typeof BlocksClass.isPlaybackQueueEntry === "function"
+                ? BlocksClass.isPlaybackQueueEntry(entry)
+                : Array.isArray(entry) &&
+                  entry.length >= 3 &&
+                  typeof entry[1] === "number" &&
+                  Array.isArray(entry[2]);
+        const isLegacyMetadata = entry =>
+            BlocksClass && typeof BlocksClass.isLegacyMetadataEntry === "function"
+                ? BlocksClass.isLegacyMetadataEntry(entry)
+                : Array.isArray(entry) &&
+                  entry.length >= 5 &&
+                  (Array.isArray(entry[1]) ? entry[1][0] : entry[1]) === "_saved_font_scale" &&
+                  (typeof entry[4] !== "object" || entry[4] === null);
+
+        let end = data.length;
+        for (let i = 0; i < end; i++) {
+            if (isPlaybackQueue(data[i])) {
+                for (let j = i; j < end; j++) {
+                    if (!isPlaybackQueue(data[j]) && !isLegacyMetadata(data[j])) {
+                        return false;
+                    }
+                }
+                end = i;
+                break;
+            }
+        }
+        while (end > 0 && isLegacyMetadata(data[end - 1])) {
+            end--;
+        }
+        if (end === 0) {
+            return false;
+        }
+        for (let i = 0; i < end; i++) {
+            if (!Array.isArray(data[i][4])) {
+                return false;
+            }
+        }
+        const retained = data.slice(0, end);
+        if (
+            BlocksClass &&
+            typeof BlocksClass.findIncompleteLegacyRecord === "function" &&
+            BlocksClass.findIncompleteLegacyRecord(retained) !== null
+        ) {
+            return false;
+        }
+        if (
+            BlocksClass &&
+            typeof BlocksClass.findOutOfRangeConnection === "function" &&
+            BlocksClass.findOutOfRangeConnection(retained, { ignoreRepairedParents: true }) !== null
+        ) {
+            return false;
+        }
+        if (this._hasBlockCycle(retained, { ignoreRepairedParents: true })) {
+            return false;
+        }
+        return true;
+    }
+
     async _restoreCommit(commitTarget, commitMessage) {
         const repoName = this._getRepoName();
         let sha = null;
@@ -1717,6 +1887,10 @@ class GitDropdownUI {
 
         try {
             this._showToast(_("Travelling back in time…"), "info");
+            const draftId =
+                typeof commitTarget === "object" && commitTarget !== null
+                    ? commitTarget.draftId || null
+                    : null;
 
             // If projectData is not already present, attempt to fetch it
             if (!projectData) {
@@ -1738,9 +1912,11 @@ class GitDropdownUI {
                             "*"
                         );
                         const result = await this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
-                        const match = (result.data || []).find(
-                            c => (sha && c.sha === sha) || c.message === message
-                        );
+                        const match = (result.data || []).find(c => {
+                            if (sha) return c.sha === sha;
+                            if (draftId) return c.draftId === draftId;
+                            return false;
+                        });
                         if (match && match.projectData) {
                             projectData = match.projectData;
                         }
@@ -1752,7 +1928,7 @@ class GitDropdownUI {
 
             const parsedProjectData =
                 typeof projectData === "string" ? JSON.parse(projectData) : projectData;
-            if (!Array.isArray(parsedProjectData)) {
+            if (!this._isValidProjectData(parsedProjectData)) {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
@@ -1760,10 +1936,6 @@ class GitDropdownUI {
             this.activity.blocks.loadNewBlocks(parsedProjectData);
 
             this.onSaveLocally();
-            const draftId =
-                typeof commitTarget === "object" && commitTarget !== null
-                    ? commitTarget.draftId || null
-                    : null;
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
@@ -1835,6 +2007,214 @@ class GitDropdownUI {
         actions.appendChild(btnCancel);
         widget.appendChild(msg);
         widget.appendChild(actions);
+    }
+
+    /**
+     * Fills in the "what changed" line of each saved moment. Runs after the
+     * panel is shown, so a slow or failed fetch never holds the panel up;
+     * a moment whose versions can't be loaded just shows no line.
+     *
+     * @param {Array<{el: HTMLElement, commit: object, previous: object}>} targets
+     * @returns {Promise<void>}
+     */
+    async _fillChangeSummaries(targets) {
+        await Promise.all(
+            targets.map(async ({ el, commit, previous }) => {
+                if (!previous) return;
+                const [after, before] = await Promise.all([
+                    this._loadCommitData(commit),
+                    this._loadCommitData(previous)
+                ]);
+                if (!after || !before || !el.isConnected) return;
+                const summary = this._changeSummaryText(this._diffProjects(before, after));
+                el.textContent = summary;
+                el.hidden = !summary;
+            })
+        );
+    }
+
+    /**
+     * Returns the project blocks saved at a moment, or null when they can't
+     * be loaded. Drafts and cached moments carry their data; synced moments
+     * are fetched once per sha and kept for the session.
+     *
+     * @param {object} commit
+     * @returns {Promise<Array|null>}
+     */
+    async _loadCommitData(commit) {
+        if (!commit) return null;
+        if (commit.projectData) return this._parseProjectData(commit.projectData);
+
+        const sha = commit.sha;
+        if (!sha) return null;
+        // Versions loaded earlier still work offline
+        if (this._commitDataCache.has(sha)) return this._commitDataCache.get(sha);
+        if (this._isOffline() || typeof fetch !== "function") return null;
+
+        const repoName = this._getRepoName();
+        const request = fetch(
+            `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(sha)}`
+        )
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => this._parseProjectData(data))
+            .catch(() => null)
+            .then(blocks => {
+                // Don't keep a failure, so the next open can try again
+                if (!blocks) this._commitDataCache.delete(sha);
+                return blocks;
+            });
+        this._commitDataCache.set(sha, request);
+        return request;
+    }
+
+    _parseProjectData(data) {
+        let blocks = data;
+        if (typeof blocks === "string") {
+            try {
+                blocks = JSON.parse(blocks);
+            } catch (e) {
+                return null;
+            }
+        }
+        if (!Array.isArray(blocks)) return null;
+        // Something like [null] or [[0, null]] isn't a project, and comparing it
+        // would show a false change
+        const hasName = block => {
+            if (!Array.isArray(block) || block.length < 2) return false;
+            const name = Array.isArray(block[1]) ? block[1][0] : block[1];
+            return typeof name === "string" && name !== "";
+        };
+        return blocks.some(hasName) ? blocks : null;
+    }
+
+    /**
+     * Counts the blocks in a saved project by name and lists its action names.
+     * Also builds a signature of each stack, with every block's saved values
+     * and what's plugged into it in order, so edits that keep the same blocks
+     * (like a new pitch, or 1/4 turned into 4/1) still show up. Positions
+     * aren't part of it, since moving blocks around changes nothing.
+     *
+     * @param {Array} blocks  saved project, one [id, name, x, y, connections] per block
+     * @returns {{counts: Map<string, number>, actions: Set<string>, signature: string}}
+     */
+    _summarizeProject(blocks) {
+        const counts = new Map();
+        const actions = new Set();
+        const byId = new Map();
+        for (const block of blocks) {
+            if (Array.isArray(block)) byId.set(block[0], block);
+        }
+
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const valueOf = block => {
+            const value = Array.isArray(block[1]) ? block[1][1] : null;
+            return value && typeof value === "object" ? value.value : value;
+        };
+        const argsOf = block => {
+            const args = Array.isArray(block[1]) ? block[1][1] : null;
+            if (!args || typeof args !== "object") return args ?? null;
+            const name = nameOf(block);
+            const turtle = name === "start" || name === "drum";
+            const kept = {};
+            for (const key of Object.keys(args).sort()) {
+                if (key === "collapsed" || (turtle && this._TURTLE_STATE.has(key))) continue;
+                kept[key] = args[key];
+            }
+            return kept;
+        };
+
+        // Each block with what's connected below it, in slot order. Hidden
+        // blocks are skipped but what hangs off them is kept.
+        const seen = new Set();
+        const describe = id => {
+            const block = byId.get(id);
+            if (!block || seen.has(id)) return null;
+            seen.add(id);
+            const kids = Array.isArray(block[4]) ? block[4].slice(1).map(describe) : [];
+            const name = nameOf(block);
+            if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) {
+                // Stands in for whatever hangs off it, so a hidden block the
+                // loader adds at the end of a stack looks the same as none
+                const real = kids.filter(kid => kid !== null);
+                if (real.length === 0) return null;
+                return real.length === 1 ? real[0] : real;
+            }
+            return [name, argsOf(block), ...kids];
+        };
+        const isTop = block => !Array.isArray(block[4]) || !byId.has(block[4][0]);
+        const stacks = [];
+        const addStack = block => {
+            const stack = describe(block[0]);
+            // A hidden block on its own adds nothing
+            if (stack !== null) stacks.push(JSON.stringify(stack));
+        };
+        for (const block of byId.values()) {
+            if (isTop(block)) addStack(block);
+        }
+        // Anything left over (a broken link) is still compared
+        for (const block of byId.values()) {
+            if (!seen.has(block[0])) addStack(block);
+        }
+
+        for (const block of byId.values()) {
+            const name = nameOf(block);
+            if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) continue;
+            counts.set(name, (counts.get(name) || 0) + 1);
+
+            if (name === "action" && Array.isArray(block[4])) {
+                const label = byId.get(block[4][1]);
+                const actionName = label ? valueOf(label) : null;
+                if (actionName !== null && actionName !== undefined && actionName !== "") {
+                    actions.add(String(actionName));
+                }
+            }
+        }
+        return { counts, actions, signature: stacks.sort().join("\n") };
+    }
+
+    /**
+     * Compares two saved projects. edited is true when anything differs,
+     * even if the block counts and actions stay the same.
+     * @returns {{added: number, removed: number, newActions: string[], removedActions: string[], edited: boolean}}
+     */
+    _diffProjects(beforeBlocks, afterBlocks) {
+        const before = this._summarizeProject(beforeBlocks);
+        const after = this._summarizeProject(afterBlocks);
+
+        let added = 0;
+        let removed = 0;
+        const names = new Set([...before.counts.keys(), ...after.counts.keys()]);
+        for (const name of names) {
+            const diff = (after.counts.get(name) || 0) - (before.counts.get(name) || 0);
+            if (diff > 0) added += diff;
+            else removed -= diff;
+        }
+
+        return {
+            added,
+            removed,
+            newActions: [...after.actions].filter(a => !before.actions.has(a)),
+            removedActions: [...before.actions].filter(a => !after.actions.has(a)),
+            edited: before.signature !== after.signature
+        };
+    }
+
+    /**
+     * Turns a project diff into a short line, like "+4 blocks, -1 block,
+     * new action: chorus", or "changed some blocks" when only values or
+     * connections changed. Returns "" when nothing changed.
+     */
+    _changeSummaryText({ added, removed, newActions, removedActions, edited }) {
+        const fill = (text, value) => text.replace(/%s/g, () => value);
+        const parts = [];
+        if (added === 1) parts.push(_("+1 block"));
+        else if (added > 1) parts.push(fill(_("+%s blocks"), added));
+        if (removed === 1) parts.push(_("-1 block"));
+        else if (removed > 1) parts.push(fill(_("-%s blocks"), removed));
+        newActions.forEach(name => parts.push(fill(_("new action: %s"), name)));
+        removedActions.forEach(name => parts.push(fill(_("removed action: %s"), name)));
+        if (parts.length === 0 && edited) parts.push(_("changed some blocks"));
+        return parts.join(", ");
     }
 
     _hasUnsavedChanges() {
@@ -1930,7 +2310,8 @@ class GitDropdownUI {
             month: "short",
             year: "numeric"
         });
-        return `Saved at ${time} on ${date}`;
+        //.TRANS: default name for a saved moment, e.g. "Saved at 03:11 PM on Dec 20, 2026". %1 is the time, %2 is the date; they can be reordered.
+        return _("Saved at %1 on %2").replace(/%[12]/g, match => (match === "%1" ? time : date));
     }
 
     _relativeTime(isoDate) {
