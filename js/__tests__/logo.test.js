@@ -6775,5 +6775,35 @@ describe("Logo.processSpeak", () => {
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
         });
+
+        test("cleans up _alreadyRunning and stops turtle when a block throws during runFromBlockNow", () => {
+            const failingArgBlock = {
+                name: "number2pitch",
+                connections: [0, null, null],
+                protoblock: {
+                    isArgBlock: true,
+                    isValueBlock: true,
+                    args: 1,
+                    defaults: [55],
+                    arg: jest.fn(() => {
+                        throw new Error("conversion failure");
+                    })
+                }
+            };
+            const flowBlock = {
+                ...makeFlowBlock("note"),
+                connections: [null, 0, null]
+            };
+            flowBlock.protoblock.args = 1;
+            flowBlock.protoblock.defaults = ["A"];
+            logo.blockList = [failingArgBlock, flowBlock];
+
+            expect(() => logo.runFromBlockNow(logo, 0, 1, 1, null, 0)).toThrow(
+                "conversion failure"
+            );
+            expect(logo._alreadyRunning).toBe(false);
+            expect(logo.stopTurtle).toBe(true);
+            expect(logo.turtles.getTurtle(0).running).toBe(false);
+        });
     });
 });

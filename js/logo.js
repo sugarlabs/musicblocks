@@ -3018,6 +3018,21 @@ class Logo {
             logo._lastNoteTimeout = null;
         }
 
+        try {
+            this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
+        } catch (err) {
+            logo.stopTurtle = true;
+            logo._finishTurtle(logo, turtle, queueStart);
+            throw err;
+        }
+    }
+
+    /**
+     * Executes the synchronous block loop for runFromBlockNow().
+     *
+     * @private
+     */
+    _runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart) {
         while (blk !== null && blk !== undefined && !logo.stopTurtle) {
             const tracker = getPerformanceTracker();
             const profilingEnabled =
