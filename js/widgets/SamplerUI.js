@@ -233,11 +233,15 @@ const SamplerUI = {
                 }
                 this.pitchAnalysers = {};
 
-                // Remove any dangling file chooser listener
+                // Remove any dangling file chooser listeners
                 const fileChooser = docById("myOpenAll");
                 if (fileChooser && this._fileChangeHandler) {
                     fileChooser.removeEventListener("change", this._fileChangeHandler);
                     this._fileChangeHandler = null;
+                }
+                if (fileChooser && this._fileCancelHandler) {
+                    fileChooser.removeEventListener("cancel", this._fileCancelHandler);
+                    this._fileCancelHandler = null;
                 }
 
                 if (this._dropZone) {
@@ -285,20 +289,34 @@ const SamplerUI = {
                     stopTuner();
                     const fileChooser = docById("myOpenAll");
 
-                    // Remove any previously attached listener to prevent duplicates
+                    // Remove any previously attached listeners to prevent duplicates
                     if (that._fileChangeHandler) {
                         fileChooser.removeEventListener("change", that._fileChangeHandler);
                     }
+                    if (that._fileCancelHandler) {
+                        fileChooser.removeEventListener("cancel", that._fileCancelHandler);
+                    }
+
+                    const detachFileListeners = () => {
+                        fileChooser.removeEventListener("change", that._fileChangeHandler);
+                        fileChooser.removeEventListener("cancel", that._fileCancelHandler);
+                        that._fileChangeHandler = null;
+                        that._fileCancelHandler = null;
+                    };
 
                     that._fileChangeHandler = function (event) {
                         window.scroll(0, 0);
                         const sampleFile = fileChooser.files[0];
                         that.handleFiles(sampleFile);
-                        fileChooser.removeEventListener("change", that._fileChangeHandler);
-                        that._fileChangeHandler = null;
+                        detachFileListeners();
                     };
 
+                    // Dismissing the OS dialog fires "cancel", not "change". Without this the
+                    // listener stays on the shared input and also runs for the next upload.
+                    that._fileCancelHandler = detachFileListeners;
+
                     fileChooser.addEventListener("change", that._fileChangeHandler, false);
+                    fileChooser.addEventListener("cancel", that._fileCancelHandler, false);
                     fileChooser.focus();
                     fileChooser.click();
                     window.scroll(0, 0);
