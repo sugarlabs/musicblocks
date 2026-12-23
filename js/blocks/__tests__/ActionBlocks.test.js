@@ -1009,11 +1009,13 @@ describe("ActionBlocks", () => {
                 singer: { justCounting: [] }
             };
             activity.turtles.ithTurtle = jest.fn(() => tur);
-            block.flow(["event1", "testAction"], logo, 0, 10);
+            block.flow(["event1", "testAction"], logo, 0, 10, [7]);
             const listenerCall = logo.setTurtleListener.mock.calls[0];
             const listenerFn = listenerCall[2];
             listenerFn({});
             expect(tur.queue.length).toBe(1);
+            expect(tur.queue[0].receivedArg).toEqual([7]);
+            expect(tur.queue[0].fromEvent).toBe(true);
             expect(tur.parentFlowQueue).toContain(10);
         });
 
@@ -1033,6 +1035,7 @@ describe("ActionBlocks", () => {
             const listenerFn = listenerCall[2];
             listenerFn({});
             expect(tur.singer.runningFromEvent).toBe(true);
+            expect(tur.running).toBe(true);
             expect(logo.runFromBlockNow).toHaveBeenCalled();
         });
 

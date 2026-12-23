@@ -1061,7 +1061,10 @@ function setupActionBlocks(activity) {
                     }
 
                     if (tur.running) {
-                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk);
+                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk, receivedArg);
+                        // Tells this run apart from the block after Listen, which
+                        // is queued with the same parent.
+                        queueBlock.fromEvent = true;
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);
                     } else {
@@ -1080,6 +1083,9 @@ function setupActionBlocks(activity) {
                                     : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
                         }
 
+                        // The turtle is running again until the action ends, so the
+                        // run isn't cleaned up under it and the next event queues.
+                        tur.running = true;
                         logo.runFromBlockNow(
                             logo,
                             turtle,
