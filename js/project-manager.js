@@ -543,6 +543,9 @@ class ProjectManager {
                 clearInterval(window.intervalId);
                 window.intervalId = undefined;
             }
+            if (typeof window.stopSlowBootTimer === "function") {
+                window.stopSlowBootTimer();
+            }
         }
         const loadingText = document.getElementById("loadingText");
         if (loadingText) {

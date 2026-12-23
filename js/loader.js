@@ -482,6 +482,12 @@ function clearBootRetries() {
         // Storage is blocked, so nothing was counted.
     }
 }
+// _() may not have loaded, and t_ was set before it could.
+function translateBootText(text) {
+    if (typeof _ === "function") return _(text);
+    const translated = window.i18next?.isInitialized ? window.i18next.t(text) : text;
+    return typeof translated === "string" ? translated : text;
+}
 
 /**
  * Recovers when a script needed to start Music Blocks fails to load. Reloads the
@@ -508,13 +514,6 @@ function handleBootFailure(reload = () => window.location.reload()) {
         return;
     }
 
-    // _() may not have loaded, and t_ was set before it could.
-    const translate = text => {
-        if (typeof _ === "function") return _(text);
-        const translated = window.i18next?.isInitialized ? window.i18next.t(text) : text;
-        return typeof translated === "string" ? translated : text;
-    };
-
     const container = document.getElementById("loading-image-container");
     if (!container || document.getElementById("bootFailure")) return;
 
@@ -531,10 +530,12 @@ function handleBootFailure(reload = () => window.location.reload()) {
     failure.style.cssText =
         "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
     const message = document.createElement("p");
-    message.textContent = translate("Failed to load Music Blocks. Please refresh the page.");
+    message.textContent = translateBootText(
+        "Failed to load Music Blocks. Please refresh the page."
+    );
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = translate("Refresh");
+    button.textContent = translateBootText("Refresh");
     button.addEventListener("click", () => {
         clearBootRetries();
         reload();
@@ -561,13 +562,13 @@ function showSlowBootNotice() {
     notice.style.cssText = "margin-top: 2rem; text-align: center; color: var(--color-text-primary)";
 
     const message = document.createElement("p");
-    message.textContent = t_(
+    message.textContent = translateBootText(
         "Still loading. This can take a few minutes on a slow connection. If nothing changes, try refreshing."
     );
 
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = t_("Refresh");
+    button.textContent = translateBootText("Refresh");
     button.addEventListener("click", () => window.location.reload());
 
     notice.append(message, button);
