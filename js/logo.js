@@ -3021,7 +3021,7 @@ class Logo {
         try {
             this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
-            logo.stopTurtle = true;
+            logo.doStopTurtles();
             logo._finishTurtle(logo, turtle, queueStart);
             throw err;
         }

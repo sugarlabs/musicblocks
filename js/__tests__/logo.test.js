@@ -6797,6 +6797,7 @@ describe("Logo.processSpeak", () => {
             flowBlock.protoblock.args = 1;
             flowBlock.protoblock.defaults = ["A"];
             logo.blockList = [failingArgBlock, flowBlock];
+            logo.turtles.getTurtle(0).running = true;
 
             expect(() => logo.runFromBlockNow(logo, 0, 1, 1, null, 0)).toThrow(
                 "conversion failure"
