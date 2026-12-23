@@ -868,10 +868,17 @@ describe("Tests for Singer.PitchActions setup", () => {
             return played;
         };
 
-        test("31 EDO keeps its own octave for C♭: a full custom scale on C ends B♯4 C♭4 C5", () => {
-            // 31 EDO puts C♭4 just below C5, so it belongs between B♯4 and C5.
-            const played = play("C custom", "equal31", [29, 30, 31]);
-            expect(played.map(([note, octave]) => note + octave).join(" ")).toBe("B♯4 C♭4 C5");
+        test("31 EDO places C♭5 one step below C5 in the full custom scale on C", () => {
+            const degrees = [29, 30, 31];
+            const played = play("C custom", "equal31", degrees);
+            expect(played.map(([note, octave]) => note + octave).join(" ")).toBe("B♯4 C♭5 C5");
+
+            const c4 = musicUtils.pitchToNumber("C", 4, "C custom", "equal31");
+            const steps = played.map(
+                ([note, octave]) =>
+                    musicUtils.pitchToNumber(note, octave, "C custom", "equal31") - c4
+            );
+            expect(steps).toEqual(degrees);
         });
 
         const degrees = Array.from({ length: 33 }, (_, i) => i - 16);
