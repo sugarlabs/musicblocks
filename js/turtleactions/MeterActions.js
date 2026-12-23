@@ -80,6 +80,8 @@ function setupMeterActions(activity) {
         }
     }
 
+    // 2^31 - 1: the largest delay setTimeout/setInterval accept without overflowing
+    // the signed 32-bit timer value, which would fire immediately in the browser.
     const MAX_TIMER_DELAY_MS = 2147483647;
 
     function _getBeatDurationMs(turOrg) {
