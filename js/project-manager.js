@@ -419,6 +419,17 @@ const _readZipEntry = async (bytes, view, entry, maxSize) => {
     return output;
 };
 
+const _decodeMxlXml = bytes => {
+    const [first, second] = bytes;
+    let encoding = "utf-8";
+    if (first === 0xff && second === 0xfe) {
+        encoding = "utf-16le";
+    } else if (first === 0xfe && second === 0xff) {
+        encoding = "utf-16be";
+    }
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+};
+
 const extractMXMLFromMXL = async archive => {
     const bytes = _isArrayBuffer(archive)
         ? new Uint8Array(archive)
@@ -441,7 +452,7 @@ const extractMXMLFromMXL = async archive => {
         containerEntry,
         _MAX_MXL_CONTAINER_SIZE
     );
-    const containerXML = new TextDecoder("utf-8", { fatal: true }).decode(containerBytes);
+    const containerXML = _decodeMxlXml(containerBytes);
     const containerDocument = new DOMParser().parseFromString(containerXML, "application/xml");
     if (containerDocument.getElementsByTagName("parsererror").length > 0) {
         throw new Error("Invalid MusicXML archive container.");
@@ -461,7 +472,7 @@ const extractMXMLFromMXL = async archive => {
         throw new Error("MusicXML score file is missing from the archive.");
     }
     const scoreBytes = await _readZipEntry(bytes, view, scoreEntry, _MAX_MXL_SCORE_SIZE);
-    return new TextDecoder("utf-8", { fatal: true }).decode(scoreBytes);
+    return _decodeMxlXml(scoreBytes);
 };
 
 class ProjectManager {

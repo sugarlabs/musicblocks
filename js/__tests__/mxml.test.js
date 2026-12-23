@@ -1641,6 +1641,63 @@ describe("saveMxmlOutput notation markers", () => {
             expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
         });
 
+        const slursOf = n =>
+            Array.from(n.getElementsByTagName("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
+        it("numbers a slur inside another one, so each start has its own stop", () => {
+            const doc = parseScore(
+                exportVoice([
+                    "begin slur",
+                    "begin slur",
+                    note("C4"),
+                    note("D4"),
+                    "end slur",
+                    note("E4"),
+                    "begin slur",
+                    note("F4"),
+                    "begin slur",
+                    note("G4"),
+                    note("A4"),
+                    "end slur",
+                    "end slur",
+                    "end slur",
+                    "begin slur",
+                    note("B4"),
+                    note("C5"),
+                    "end slur"
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                ["start 1", "start 2"],
+                ["stop 2"],
+                [],
+                ["start 2"],
+                ["start 3"],
+                ["stop 3", "stop 2", "stop 1"],
+                ["start 1"],
+                ["stop 1"]
+            ]);
+        });
+
+        it("leaves out a slur inside six others, as the numbers stop at 6", () => {
+            const doc = parseScore(
+                exportVoice([
+                    ...Array(7).fill("begin slur"),
+                    note("C4"),
+                    note("D4"),
+                    ...Array(7).fill("end slur")
+                ])
+            );
+
+            expect(notesOf(doc).map(slursOf)).toEqual([
+                [1, 2, 3, 4, 5, 6].map(n => `start ${n}`),
+                [6, 5, 4, 3, 2, 1].map(n => `stop ${n}`)
+            ]);
+        });
+
         it("does not mistake a marker's argument for a tie or slur", () => {
             const doc = parseScore(
                 exportVoice([note("C4"), "markdown", "tie", note("D4"), "markdown", "end slur"])
@@ -2529,6 +2586,32 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(measures.map(measure => voiceLengths(measure)[2])).toEqual([8, 16, 8]);
         expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
         expect(measures[2].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+    });
+
+    it("starts the slurs of a cut nested note on its first part and ends them on its last", () => {
+        // In 2/4, a whole note held under a quarter note on beat 2 runs through two barlines.
+        const measures = measuresOf([
+            "meter",
+            2,
+            4,
+            note("C4"),
+            "voice two",
+            "begin slur",
+            "begin slur",
+            note("E4", 1),
+            "end slur",
+            "end slur",
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+        const slursIn = measure =>
+            Array.from(measure.querySelectorAll("slur")).map(
+                el => `${el.getAttribute("type")} ${el.getAttribute("number") ?? 1}`
+            );
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@1", "E4 2@1~"]);
+        expect(measures.map(slursIn)).toEqual([["start 1", "start 2"], [], ["stop 2", "stop 1"]]);
     });
 
     it("keeps the marks of a cut nested note on the right part of it", () => {
