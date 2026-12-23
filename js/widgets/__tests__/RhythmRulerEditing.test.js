@@ -813,5 +813,59 @@ describe("RhythmRulerEditing", () => {
             const total = values.reduce((acc, v) => acc + 1 / v, 0);
             expect(total).toBeCloseTo(expectedDuration, 10);
         });
+
+        test("clamps the final tap timestamp to _tapEndTime when Date.getTime() exceeds it", () => {
+            const { widget, cell } = makeTapWidget(4, [0, 400, 1500], 1000, 4000, 2);
+            widget._rulerSelected = 0;
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(1500);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(widget.__divideFromList).toHaveBeenCalledWith(cell, [8, 8], true);
+        });
+
+        test("replaces the tapped cell and records undo history via real __divideFromList", () => {
+            global.platformColor = { selectorBackground: "#aaa" };
+            global.calcNoteValueToDisplay =
+                require("../../utils/musicutils-rhythm.js").calcNoteValueToDisplay;
+
+            const table = document.createElement("table");
+            const row = table.insertRow();
+            row.setAttribute("data-row", "0");
+            const cell = row.insertCell();
+
+            const widget = {
+                activity: { errorMsg: jest.fn() },
+                _rulers: [row],
+                _rulerSelected: 0,
+                Rulers: [[[4], []]],
+                _undoList: [],
+                _tapTimes: [0, 400, 800],
+                _tapCell: cell,
+                _tapEndTime: 1000,
+                _bpmFactor: 4000,
+                _tapButton: {},
+                _tapMode: true,
+                _progressBar: null,
+                _getDissectNumber: () => 2,
+                _noteWidth: value => 200 / Math.abs(value),
+                __addCellEventHandlers: jest.fn(),
+                _calculateZebraStripes: jest.fn(),
+                _refreshCircularView: jest.fn(),
+                saveDissectHistory: jest.fn(),
+                _setButtonIcon: jest.fn(),
+                __divideFromList: RhythmRulerEditing.prototype.__divideFromList
+            };
+            jest.spyOn(Date.prototype, "getTime").mockReturnValue(1000);
+
+            RhythmRulerEditing.prototype.__endTapping.call(widget, { currentTarget: cell });
+
+            expect(row.cells).toHaveLength(2);
+            expect(widget.Rulers[0][0]).toEqual([8, 8]);
+            expect(row.cells[0].style.width).toBe("25px");
+            expect(row.cells[1].style.width).toBe("25px");
+            expect(widget._undoList).toEqual([["tap", "0"]]);
+            expect(widget.Rulers[0][1]).toEqual([[0, [8, 8]]]);
+        });
     });
 });
