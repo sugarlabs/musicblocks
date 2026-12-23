@@ -906,4 +906,118 @@ describe("GlobalCard", () => {
             expect(button.getAttribute("data-tooltip")).toBe("Like project");
         });
     });
+
+    describe("unpublish", () => {
+        beforeEach(() => {
+            document.body.innerHTML = `
+                <div id="global-projects"></div>
+                <div id="unpublisher">
+                    <span id="unpublisher-title"></span>
+                    <button id="unpublisher-button"></button>
+                </div>
+            `;
+            mockPlanet.ServerInterface.onWebApp = jest.fn().mockReturnValue(true);
+            mockPlanet.ServerInterface.ownsRepo = jest.fn().mockReturnValue(true);
+            mockPlanet.ServerInterface.toggleProjectVisibility = jest.fn();
+            mockPlanet.ServerInterface.cacheManager = {
+                cacheMetadata: jest.fn().mockResolvedValue(true)
+            };
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn().mockResolvedValue(true);
+            mockPlanet.ProjectStorage.addPublishedData = jest.fn().mockResolvedValue(true);
+            mockPlanet.LocalPlanet = {
+                ProjectTable: {
+                    "local-1": {
+                        PublishedData: {
+                            repoName: "test-id-1",
+                            ProjectDescription: "Desc",
+                            ProjectTags: ["1"]
+                        },
+                        GitRepoData: null
+                    }
+                },
+                updateProjects: jest.fn()
+            };
+            mockPlanet.GlobalPlanet.refreshProjects = jest.fn();
+        });
+
+        it("hides the unpublish button outside USER_PROJECTS mode", () => {
+            mockPlanet.GlobalPlanet.searchMode = "ALL_PROJECTS";
+            card.init("test-id-1");
+            card.render();
+
+            const btn = document.getElementById("global-project-unpublish-test-id-1");
+            expect(btn.style.display).toBe("none");
+        });
+
+        it("shows the unpublish button in USER_PROJECTS mode when owned on web app", () => {
+            mockPlanet.GlobalPlanet.searchMode = "USER_PROJECTS";
+            card.init("test-id-1");
+            card.render();
+
+            const btn = document.getElementById("global-project-unpublish-test-id-1");
+            expect(btn.style.display).toBe("");
+        });
+
+        it("shows permission error toast when repo is not owned by this browser", () => {
+            mockPlanet.ServerInterface.ownsRepo.mockReturnValue(false);
+            card.init("test-id-1");
+            card.unpublish();
+
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "You do not have permission to unpublish this project from this browser.",
+                true
+            );
+        });
+
+        it("unpublishes project, updates cache and local state, and refreshes views on confirm", async () => {
+            const modalMock = jest.fn();
+            const prevJQuery = global.jQuery;
+            global.jQuery = jest.fn(() => ({
+                tooltip: jest.fn(),
+                modal: modalMock
+            }));
+
+            try {
+                mockPlanet.GlobalPlanet.searchMode = "USER_PROJECTS";
+                card.init("test-id-1");
+                card.render();
+
+                document.getElementById("global-project-unpublish-test-id-1").click();
+                expect(document.getElementById("unpublisher-title").textContent).toBe(
+                    "Test Project"
+                );
+                expect(modalMock).toHaveBeenCalledWith("open");
+
+            let completionPromise;
+                mockPlanet.ServerInterface.toggleProjectVisibility.mockImplementation(
+                    (_repo, _visible, cb) => {
+                        completionPromise = cb({ success: true });
+                        return completionPromise;
+                    }
+                );
+
+                document.getElementById("unpublisher-button").onclick();
+                await completionPromise;
+
+
+
+                expect(mockPlanet.GlobalPlanet.cache["test-id-1"].visible).toBe(0);
+                expect(mockPlanet.ProjectStorage.addGitRepoData).toHaveBeenCalledWith(
+                    "local-1",
+                    "test-id-1",
+                    "Desc",
+                    ["1"],
+                    undefined
+                );
+                expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledWith(
+                    "local-1",
+                    null
+                );
+                expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalled();
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalled();
+            } finally {
+                global.jQuery = prevJQuery;
+            }
+        });
+    });
 });
