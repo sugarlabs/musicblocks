@@ -470,6 +470,9 @@ function LegoBricksPlayback() {
             // Check if we've reached the container boundary
             if (line.currentX > maxX) {
                 line.completed = true;
+                if (typeof this._setRowScanHighlight === "function") {
+                    this._setRowScanHighlight(line.rowIndex, null);
+                }
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
@@ -488,6 +491,9 @@ function LegoBricksPlayback() {
             // Check if we've reached the right edge of the actual image
             if (this._isLineBeyondImageHorizontally(line)) {
                 line.completed = true;
+                if (typeof this._setRowScanHighlight === "function") {
+                    this._setRowScanHighlight(line.rowIndex, null);
+                }
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
@@ -578,6 +584,9 @@ function LegoBricksPlayback() {
             });
             this._playingNotes.clear();
         }
+        if (typeof this._clearRowScanHighlights === "function") {
+            this._clearRowScanHighlights();
+        }
     };
 
     /**
@@ -587,6 +596,9 @@ function LegoBricksPlayback() {
     this._stopPlayback = function () {
         this.isPlaying = false;
         this._stopPolyphonicPlayback();
+        if (typeof this._clearRowScanHighlights === "function") {
+            this._clearRowScanHighlights();
+        }
 
         this.activity.hideMsgs();
 
@@ -672,6 +684,7 @@ function LegoBricksPlayback() {
                 if (rowData && rowData.colorSegments && rowData.note) {
                     let currentTime = 0;
                     let hasNonBackgroundColor = false;
+                    let activeColorName = null;
 
                     // Check if this time column overlaps with any non-background segments
                     for (const segment of rowData.colorSegments) {
@@ -692,6 +705,7 @@ function LegoBricksPlayback() {
                                 segment.color !== this.selectedBackgroundColor.name
                             ) {
                                 hasNonBackgroundColor = true;
+                                activeColorName = segment.color;
                                 break;
                             } else if (
                                 overlapDuration <= 350 &&
@@ -709,13 +723,15 @@ function LegoBricksPlayback() {
                             time: startTime,
                             type: "on",
                             note: rowData.note,
-                            rowIdx: rowIndex
+                            rowIdx: rowIndex,
+                            color: activeColorName
                         });
                         events.push({
                             time: endTime,
                             type: "off",
                             note: rowData.note,
-                            rowIdx: rowIndex
+                            rowIdx: rowIndex,
+                            color: activeColorName
                         });
                     }
                 }
@@ -765,10 +781,16 @@ function LegoBricksPlayback() {
                     ); // Long duration, will stop manually
                     this._playingNotes.add(evt.note);
                 }
+                if (typeof this._setRowScanHighlight === "function") {
+                    this._setRowScanHighlight(evt.rowIdx, evt.color);
+                }
             } else if (evt.type === "off") {
                 // Stop note
                 this.synth.stopSound(0, this.selectedInstrument, evt.note);
                 this._playingNotes.delete(evt.note);
+                if (typeof this._setRowScanHighlight === "function") {
+                    this._setRowScanHighlight(evt.rowIdx, null);
+                }
             }
             lastTime = evt.time;
         }
@@ -783,6 +805,9 @@ function LegoBricksPlayback() {
                 this.synth.stopSound(0, this.selectedInstrument, note);
             });
             this._playingNotes.clear();
+        }
+        if (typeof this._clearRowScanHighlights === "function") {
+            this._clearRowScanHighlights();
         }
     };
 }
