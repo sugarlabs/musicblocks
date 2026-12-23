@@ -3790,6 +3790,33 @@ describe("Blocks Foundation", () => {
             expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
         });
 
+        it("accepts stale parent cycles that the Note and Action repairs remove", () => {
+            // In each project 2 and 3 are each other's parent until the repair
+            // puts 2 below block 1 (Note) or block 0 (Action).
+            const noteArgument = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 4 }], 0, 0, [3]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const noteClamp = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, null, 2, null]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const actionFirstBlock = [
+                [0, "action", 0, 0, [null, 1, 2, null]],
+                [1, ["text", { value: "action" }], 0, 0, [0]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            for (const repairable of [noteArgument, noteClamp, actionFirstBlock]) {
+                expect(Blocks.hasCycle(repairable)).toBe(true);
+                expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            }
+        });
+
         it("follows repaired parents by array position, not by the stored block id", () => {
             const renumbered = [
                 [10, "backward", 0, 0, [null, 1]],
