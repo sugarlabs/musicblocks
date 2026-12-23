@@ -60,6 +60,12 @@ describe("musicutils-solfege", () => {
         }
     });
 
+    it("does not take a bare lowercase letter for solfege", () => {
+        for (const note of ["a", "b", "c", "d", "e", "f", "g"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+    });
+
     it("does not take a lowercase letter with accidentals for solfege", () => {
         for (const note of ["c#", "eb", "d𝄪", "b♭", "f♯♯", "gx"]) {
             expect(solfege.noteIsSolfege(note)).toBe(false);

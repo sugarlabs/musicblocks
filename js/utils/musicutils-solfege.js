@@ -58,8 +58,9 @@ var noteIsSolfege = note => {
     // E♭♭ (31 EDO) and D♯♯ (21 EDO), and 12-EDO scales use B𝄫 and C𝄪. A letter followed only
     // by accidentals is a note name, not a syllable: getSolfege used to hand these back
     // unchanged, so movable Do showed "B𝄫" where it should say fa.
-    // The letter may be lowercase too ("c#", "eb"); no solfege syllable has this shape.
-    if (/^[A-Ga-g](?:♯|♭|𝄪|𝄫|#|b|x)+$/u.test(note)) {
+    // The letter may be lowercase too, with or without accidentals ("c", "c#", "eb"); no solfege
+    // syllable has this shape.
+    if (/^[A-Ga-g](?:♯|♭|𝄪|𝄫|#|b|x)*$/u.test(note)) {
         return false;
     }
     return true;
