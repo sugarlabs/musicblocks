@@ -485,9 +485,16 @@ var nearestBeat = (d, b) => {
     // A beat count around 1e12 makes this loop run for minutes. The same
     // count is how many steps fit after the opening half-beat.
     if (!(step > 0) || dd / step > 1e6) {
-        const steps = dd * b - 0.5;
-        const count = steps > 0 ? Math.ceil(steps) : 0;
-        return [Number.isFinite(count) ? count : 0, b];
+        // Compare the fractional part with 1/2 instead of subtracting 0.5,
+        // which rounds an odd integer down once it is past 2^52.
+        const product = dd * b;
+        if (!Number.isFinite(product) || product <= 0.5) {
+            return [0, b];
+        }
+        const whole = Math.floor(product);
+        const fraction = product - whole;
+        const count = fraction > 0.5 ? whole + 1 : whole;
+        return [count, b];
     }
     let sum = step / 2;
     let count = 0;

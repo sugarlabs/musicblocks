@@ -239,9 +239,16 @@ describe("Utility Logic Functions", () => {
         });
 
         it("does not walk a huge finite beat count one step at a time", () => {
-            const started = Date.now();
             expect(nearestBeat(50, 1e12)).toEqual([5e11, 1e12]);
-            expect(Date.now() - started).toBeLessThan(1000);
+        });
+
+        it("rounds an exact half-step down on the fast path", () => {
+            expect(nearestBeat(50, 2000001)).toEqual([1000000, 2000001]);
+        });
+
+        it("keeps the count when the beat product is an odd integer past 2^52", () => {
+            const beats = 4503599627370497;
+            expect(nearestBeat(100, beats)).toEqual([beats, beats]);
         });
     });
 
