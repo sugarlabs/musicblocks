@@ -1515,7 +1515,9 @@ class GitDropdownUI {
 
         const overlay = document.createElement("div");
         overlay.className = "mb-dialog-overlay mb-system-dialog";
-        overlay.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,0.45);z-index:${zBase};`;
+        overlay.style.cssText =
+            `position:fixed;left:0;top:0;width:100vw;height:100vh;` +
+            `background-color:var(--color-overlay-backdrop);z-index:${zBase};`;
 
         const frame = document.createElement("div");
         frame.className = "windowFrame mb-system-dialog git-system-dialog";
@@ -1524,7 +1526,8 @@ class GitDropdownUI {
         frame.setAttribute("aria-label", title);
         frame.style.cssText =
             `position:fixed;min-width:320px;max-width:480px;z-index:${zBase + 1};` +
-            "background:var(--bg);border-color:var(--border);";
+            "background-color:var(--color-widget-frame-bg);" +
+            "border-color:var(--color-widget-frame-border);";
 
         const topBar = document.createElement("div");
         topBar.className = "wfTopBar";
@@ -1544,7 +1547,9 @@ class GitDropdownUI {
         body.className = "wfWinBody";
         const widget = document.createElement("div");
         widget.className = "wfbWidget git-system-widget";
-        widget.style.cssText = "padding:20px;display:flex;flex-direction:column;gap:16px;";
+        widget.style.cssText =
+            "padding:20px;display:flex;flex-direction:column;gap:16px;" +
+            "background-color:var(--color-panel-bg);color:var(--color-text-primary);";
         body.appendChild(widget);
 
         frame.appendChild(topBar);

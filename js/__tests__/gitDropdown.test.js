@@ -2733,6 +2733,20 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             ]);
         });
 
+        test("uses MBDialog design tokens for system dialog surfaces", () => {
+            const { overlay, frame, widget, cleanup } = gitDropdown._buildSystemDialog(
+                "You Have Unsaved Changes"
+            );
+
+            expect(overlay.style.backgroundColor).toBe("var(--color-overlay-backdrop)");
+            expect(frame.style.backgroundColor).toBe("var(--color-widget-frame-bg)");
+            expect(frame.style.borderColor).toBe("var(--color-widget-frame-border)");
+            expect(widget.style.backgroundColor).toBe("var(--color-panel-bg)");
+            expect(widget.style.color).toBe("var(--color-text-primary)");
+
+            cleanup();
+        });
+
         test("going back shows the translated start point name", async () => {
             await gitDropdown._restoreCommit({
                 sha: null,
