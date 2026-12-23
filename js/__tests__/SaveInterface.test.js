@@ -2864,6 +2864,10 @@ describe("saveLilypond Methods", () => {
         const preservedOutput = "% preserved before handler error\n";
         instance.activity.logo.notationOutput = preservedOutput;
         instance.activity.logo.recordingBuffer.hasData = true;
+        mockSaveLilypondOutput.mockImplementationOnce(act => {
+            act.logo.notationOutput += "% appended lilypond score\n";
+            return act.logo.notationOutput;
+        });
         instance.afterSaveLilypondLY = jest.fn(() => {
             throw new Error("Download failed");
         });
@@ -2889,6 +2893,10 @@ describe("saveLilypond Methods", () => {
         instance.activity.logo.notationOutput = preservedOutput;
         instance.activity.logo.recordingBuffer.hasData = true;
         instance.notationConvert = "pdf";
+        mockSaveLilypondOutput.mockImplementationOnce(act => {
+            act.logo.notationOutput += "% appended pdf score\n";
+            return act.logo.notationOutput;
+        });
         instance.afterSaveLilypondPDF = jest.fn(() => {
             throw new Error("PDF converter unavailable");
         });
