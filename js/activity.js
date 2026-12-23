@@ -404,20 +404,6 @@ class Activity {
 
         this.themes = ["light", "dark", "highcontrast"];
 
-        if (navigator.userAgent.includes("Firefox")) {
-            let lastPixelRatio = window.devicePixelRatio;
-
-            setInterval(() => {
-                if (window.devicePixelRatio !== lastPixelRatio) {
-                    lastPixelRatio = window.devicePixelRatio;
-
-                    if (typeof this._onResize === "function") {
-                        this._onResize(false);
-                    }
-                }
-            }, 1000);
-        }
-
         // Moving the window to a screen with another pixel density changes
         // devicePixelRatio without a resize event; redraw at the new resolution.
         const watchPixelRatio = () => {
