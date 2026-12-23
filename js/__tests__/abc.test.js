@@ -885,6 +885,19 @@ describe("processABCNotes - notation markers", () => {
             expect(parseNotes(body)).toHaveLength(2);
         });
 
+        it.each([
+            [90.49, 90],
+            [90.5, 91],
+            [119.99, 120]
+        ])("rounds %s BPM to the nearest integer for ABC playback", (bpm, expected) => {
+            const body = exportBody([note("C4"), "tempo", bpm, "4.", note("D4")]);
+            const [tune] = abcjs.parseOnly(`${getABCHeader()}K:C\n${body}\n`);
+            const tempo = tune.lines[0].staff[0].voices[0].find(el => el.el_type === "tempo");
+            expect(tempo.bpm).toBe(expected);
+            expect(tempo.duration).toEqual([3 / 8]);
+            expect(parseNotes(body)).toHaveLength(2);
+        });
+
         it("skips a tempo whose beat isn't a duration", () => {
             const body = exportBody(["tempo", 90, "not a beat", note("C4")]);
 
