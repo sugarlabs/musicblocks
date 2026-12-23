@@ -549,7 +549,12 @@ let slowBootTimer = null;
 function showSlowBootNotice() {
     const container = document.getElementById("loading-image-container");
     if (!container || document.getElementById("slowBootNotice")) return;
+    // Music Blocks has opened, so there is nothing to wait for.
+    if (container.style.display === "none") return;
 
+    // The splash picture can fill a short window and push the message out of view.
+    const loadingMedia = document.getElementById("loading-media");
+    if (loadingMedia) loadingMedia.style.display = "none";
     const notice = document.createElement("div");
     notice.id = "slowBootNotice";
     notice.setAttribute("role", "status");
@@ -906,7 +911,6 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
                         function () {
                             perfTracker.mark("loader.activity_module.ready");
                             clearBootRetries();
-                            stopSlowBootTimer();
 
                             // Pie-menu drawing libraries. They cannot be needed
                             // until a block is interacted with, so they are

@@ -437,5 +437,10 @@ describe("loader.js coverage", () => {
             jest.advanceTimersByTime(60000);
             expect(findNotice()).toBeNull();
         });
+        test("shows no message once Music Blocks has opened", () => {
+            document.getElementById("loading-image-container").style.display = "none";
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
     });
 });
