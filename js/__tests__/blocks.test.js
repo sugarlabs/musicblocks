@@ -3747,6 +3747,47 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        // The repair moves the block after a clamp under a new hidden block, so
+        // the check has to follow that new parent, not skip the parent pointer.
+        it("rejects a parent cycle that the clamp repair would close", () => {
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [1, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(closedByRepair);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+        });
+
+        it("rejects a longer parent cycle that the clamp repair would close", () => {
+            // The clamp hangs below the block after the block after it.
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [2, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, 2]],
+                [2, "forward", 0, 0, [1, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+        });
+
+        it("accepts a stale parent pointer the clamp repair replaces without a cycle", () => {
+            const repairable = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "vibrato", 0, 0, [0, null, null, null, 2]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [null, null]]
+            ];
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+        });
+
         it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
             const repairable = [
                 [0, "backward", 0, 0, [null, 1]],
