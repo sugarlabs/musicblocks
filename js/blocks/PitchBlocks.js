@@ -296,9 +296,9 @@ function setupPitchBlocks(activity) {
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             const obj = numberToPitch(
                 Math.floor(value) + tur.singer.pitchNumberOffset,
-                undefined,
-                undefined,
-                undefined,
+                logo.synth.inTemperament,
+                logo.synth.startingPitch,
+                tur.singer.pitchNumberOffset,
                 activity
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
@@ -326,8 +326,11 @@ function setupPitchBlocks(activity) {
                     if (typeof tur.singer.lastNotePlayed[0] === "string") {
                         obj = noteToObj(tur.singer.lastNotePlayed[0]);
                     } else {
-                        // Hertz?
-                        obj = frequencyToPitch(tur.singer.lastNotePlayed[0]);
+                        // Hertz: name it in the temperament it is counted in below.
+                        obj = frequencyToPitch(
+                            tur.singer.lastNotePlayed[0],
+                            logo.synth.inTemperament
+                        );
                     }
                 } else if (
                     tur.singer.inNoteBlock.length > 0 &&
@@ -352,8 +355,12 @@ function setupPitchBlocks(activity) {
                 }
 
                 value =
-                    pitchToNumber(obj[0], obj[1], tur.singer.keySignature) -
-                    tur.singer.pitchNumberOffset;
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        tur.singer.keySignature,
+                        logo.synth.inTemperament
+                    ) - tur.singer.pitchNumberOffset;
                 return value;
             }
         }
@@ -561,9 +568,9 @@ function setupPitchBlocks(activity) {
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
                             activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
-                            undefined,
-                            undefined,
-                            undefined,
+                            logo.synth.inTemperament,
+                            logo.synth.startingPitch,
+                            tur.singer.pitchNumberOffset,
                             activity
                         );
                         notePlayed = obj[0] + obj[1];
@@ -640,16 +647,18 @@ function setupPitchBlocks(activity) {
                                     notePlayed = arg1 + foundOctave;
                                 }
                             } else {
-                                notePlayed = arg1;
+                                // A name not listed above, such as D♯♯ in 31 EDO, keeps its
+                                // octave too; without it the note was read in octave 4.
+                                notePlayed = arg1 + foundOctave;
                             }
                         } else {
                             // less than 55 hertz (A1)
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
                                     foundNumber + tur.singer.pitchNumberOffset,
-                                    undefined,
-                                    undefined,
-                                    undefined,
+                                    logo.synth.inTemperament,
+                                    logo.synth.startingPitch,
+                                    tur.singer.pitchNumberOffset,
                                     activity
                                 );
                                 notePlayed = obj[0] + obj[1];
@@ -663,9 +672,9 @@ function setupPitchBlocks(activity) {
                             const obj = numberToPitch(
                                 activity.blocks.blockList[cblk1].value +
                                     tur.singer.pitchNumberOffset,
-                                undefined,
-                                undefined,
-                                undefined,
+                                logo.synth.inTemperament,
+                                logo.synth.startingPitch,
+                                tur.singer.pitchNumberOffset,
                                 activity
                             );
                             notePlayed = obj[0] + obj[1];
@@ -773,8 +782,7 @@ function setupPitchBlocks(activity) {
             const cblk = activity.blocks.blockList[blk].connections[1];
             const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
 
-            // eslint-disable-next-line eqeqeq
-            if (cblk == null && receivedArg === undefined) {
+            if ((cblk === null || cblk === undefined) && receivedArg === undefined) {
                 logo.stopTurtle = true;
                 return;
             }
@@ -880,25 +888,45 @@ function setupPitchBlocks(activity) {
                 // Now that we have the note, look for its pitch number.
                 const temperament = logo?.synth?.inTemperament || "equal";
                 const currentEDO = getCurrentEDO(temperament);
+                // Semitones above C, from the letter and its accidentals, for spellings
+                // the note lists leave out (E♯, B♯, F𝄪 in C♯ or E♯ major). B♯ comes out
+                // as 12 and C♭ as -1, so the octave is right across C.
+                const semitonesOf = name => {
+                    const match = /^([A-G])((?:♯|♭|𝄪|𝄫|#|b|x)*)$/u.exec(name);
+                    if (match === null) {
+                        return null;
+                    }
+                    const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
+                    return Array.from(match[2]).reduce(
+                        (sum, accidental) => sum + steps[accidental],
+                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                    );
+                };
                 if (currentEDO === 12) {
                     lc = NOTESSHARP.indexOf(thisNote);
                     if (lc === -1) {
                         lc = NOTESFLAT.indexOf(thisNote);
+                    }
+                    if (lc === -1 && semitonesOf(thisNote) !== null) {
+                        lc = semitonesOf(thisNote);
                     }
                     return lc + 12 * o;
                 } else {
                     const edoNames = generateNoteNames(currentEDO);
                     lc = edoNames.indexOf(thisNote);
                     if (lc === -1) {
-                        lc = NOTESSHARP.indexOf(thisNote);
-                        if (lc === -1) {
-                            lc = NOTESFLAT.indexOf(thisNote);
+                        let semitones = NOTESSHARP.indexOf(thisNote);
+                        if (semitones === -1) {
+                            semitones = NOTESFLAT.indexOf(thisNote);
                         }
-                        if (lc !== -1) {
-                            lc = Math.round((lc / 12) * currentEDO);
+                        if (semitones === -1) {
+                            // null when the spelling can't be read. C♭ is -1 here, a
+                            // real position just below C, not "not found".
+                            semitones = semitonesOf(thisNote);
                         }
+                        lc = semitones === null ? 0 : Math.round((semitones / 12) * currentEDO);
                     }
-                    return (lc !== -1 ? lc : 0) + currentEDO * o;
+                    return lc + currentEDO * o;
                 }
             } else if (activity.blocks.blockList[cblk0].name === "nthmodalpitch") {
                 if (cblk1 === null) {
@@ -1043,12 +1071,10 @@ function setupPitchBlocks(activity) {
         static _parseCents(value) {
             if (typeof value !== "string") return [value, 0];
             const match = value.match(
-                new RegExp(
-                    `^([v^]{0,2}[A-Ga-g](?:[#b♯♭]{1,2}|𝄪|𝄫)?)(\\(([+-]?\\d+)(?:${CENTSSYMBOL}|c)?\\))?$`
-                )
+                new RegExp(`\\(([+-]?\\d+(?:\\.\\d+)?)\\s*(?:${CENTSSYMBOL}|c)?\\)$`)
             );
-            if (match) {
-                return [match[1], match[3] !== undefined ? parseInt(match[3], 10) : 0];
+            if (match && match.index > 0) {
+                return [value.slice(0, match.index), parseFloat(match[1])];
             }
             return [value, 0];
         }
@@ -2125,12 +2151,6 @@ function setupPitchBlocks(activity) {
                     }
                     scaledegree = Math.abs(scaledegree);
 
-                    let ref = NOTESTEP[obj[0].slice(0, 1)] - 1;
-                    if (obj[0].slice(1) === FLAT) {
-                        ref--;
-                    } else if (obj[0].slice(1) === SHARP) {
-                        ref++;
-                    }
                     note = scaleDegreeToPitchMapping(
                         tur.singer.keySignature,
                         sd,
@@ -2142,6 +2162,8 @@ function setupPitchBlocks(activity) {
                         logo.stopTurtle = true;
                         return;
                     }
+                    // The scale's own spelling, before the Pitch block's accidental.
+                    const scaleNote = note;
                     if (attr !== NATURAL) {
                         // A sharp on a flat note of the key, or a flat on a sharp
                         // one, cancels it (7♭ in G major is F, not F♯♭).
@@ -2156,25 +2178,44 @@ function setupPitchBlocks(activity) {
                         }
                     }
 
-                    let semitones = ref;
-
-                    semitones += NOTESFLAT.includes(note)
-                        ? NOTESFLAT.indexOf(note) - ref
-                        : NOTESSHARP.indexOf(note) - ref;
-
                     /** calculates changes in reference octave which occur a semitone before the reference key */
                     const deltaOctave = isNegativeArg
                         ? Math.floor((scaledegree + 1) / 7)
                         : Math.floor((scaledegree - 1) / 7);
 
+                    // The octave number changes between B and C, so it follows the
+                    // letter of the note as written, not the pitch it sounds at:
+                    // 1♭ in A major is A♭4 (below A4) and 7♯ in C major is B♯4 (the
+                    // pitch of C5). Comparing semitones instead moved A♭ up an octave,
+                    // and E♯, B♯, C♭, F♭ and double accidentals, which are not in
+                    // NOTESSHARP or NOTESFLAT, were all counted as crossing B.
+                    //
+                    // A degree other than 1 can share the tonic's letter (degree 7 is D♭
+                    // in D chinese and C in C♯ algerian). Then the accidentals decide:
+                    // D♭ is below D, so it is the D♭ just under the next D. Degree 1
+                    // itself, even when altered (1♭), stays with the tonic's octave.
+                    // The scale's spelling is compared, not the altered note, so an
+                    // accidental on the degree never moves it to another octave
+                    // (0𝄪 in C♯ algerian is C𝄪4, like 0 is C4).
+                    const accidentals = name => {
+                        let offset = 0;
+                        for (const ch of String(name).slice(1)) {
+                            if (ch === SHARP || ch === "#") offset += 1;
+                            else if (ch === FLAT || ch === "b") offset -= 1;
+                            else if (ch === DOUBLESHARP) offset += 2;
+                            else if (ch === DOUBLEFLAT) offset -= 2;
+                        }
+                        return offset;
+                    };
+                    const refLetter = NOTENAMES.indexOf(obj[0].charAt(0).toUpperCase());
+                    const noteLetter = NOTENAMES.indexOf(note.charAt(0).toUpperCase());
+                    let order = noteLetter - refLetter;
+                    if (order === 0 && sd !== 1) {
+                        order = accidentals(scaleNote) - accidentals(obj[0]);
+                    }
+
                     /** calculates changes in octave when crossing B */
-                    const deltaSemi = isNegativeArg
-                        ? semitones > ref
-                            ? 1
-                            : 0
-                        : semitones < ref
-                          ? 1
-                          : 0;
+                    const deltaSemi = isNegativeArg ? (order > 0 ? 1 : 0) : order < 0 ? 1 : 0;
 
                     octave =
                         (isNegativeArg ? -1 : 1) * (deltaOctave + deltaSemi) +
@@ -2227,6 +2268,18 @@ function setupPitchBlocks(activity) {
                         currentEDO
                     );
                     note = noteName;
+                    // The octave numbers the pitch the note sounds as. C♭ sounds as the B
+                    // of the octave below its letter and B♯ as the C above it, so move
+                    // those spellings to keep the sound (degree 5 of D♭ minor pentatonic
+                    // in octave 4 is C♭5, which is B4).
+                    let spelling = 0;
+                    if (currentEDO === 12) {
+                        if (/^C(♭|𝄫)$/u.test(note)) {
+                            spelling = 1;
+                        } else if (/^B(♯|𝄪)$/u.test(note)) {
+                            spelling = -1;
+                        }
+                    }
                     octave =
                         Math.floor(
                             calcOctave(
@@ -2235,7 +2288,9 @@ function setupPitchBlocks(activity) {
                                 tur.singer.lastNotePlayed,
                                 note
                             )
-                        ) + offset;
+                        ) +
+                        offset +
+                        spelling;
                     cents = 0;
                 } else {
                     if (arg0 < A0 || arg0 > C8) {
@@ -2274,15 +2329,20 @@ function setupPitchBlocks(activity) {
                     );
                     cents = 0;
                 } else {
+                    const [parsedNote, parsedCents] = CustomNoteBlock._parseCents(arg0);
                     octave = calcOctave(
                         tur.singer.currentOctave,
                         arg1,
                         tur.singer.lastNotePlayed,
-                        arg0
+                        parsedNote
                     );
 
                     // Octave must be an integer in [0, 9]
-                    [note, octave, cents] = [arg0, Math.floor(Math.min(9, Math.max(0, octave))), 0];
+                    [note, octave, cents] = [
+                        parsedNote,
+                        Math.floor(Math.min(9, Math.max(0, octave))),
+                        parsedCents
+                    ];
                 }
             }
 

@@ -580,14 +580,15 @@ jobs:
                                 existing &&
                                 existing.pendingVerifySha &&
                                 existing.pendingVerifySha === prHeadSha &&
-                                originalSha === prHeadSha
+                                (originalSha === prHeadSha ||
+                                  (originalSha === null && originalBotSha === prHeadSha))
                               ) {
                                 const pendingAt = existing.pendingVerifyAt || pushedAt;
                                 const verifyRes = await verifySameShaPush(
                                   getIssueEvents,
                                   prHeadSha,
                                   parseTime(existing.pushedAt),
-                                  Number.isFinite(existing.workflowRunId),
+                                  originalSha === null || Number.isFinite(existing.workflowRunId),
                                   pendingAt
                                 );
                                 if (!verifyRes.ok) {
@@ -930,6 +931,13 @@ jobs:
                             const prSha = eventSha;
                             let targetRunAt = pushedAt;
                             if (context.eventName === "workflow_run" && state[key]) {
+                              const isBotOnlyRecord =
+                                Boolean(prSha) &&
+                                state[key].sha === null &&
+                                state[key].observedBotSha === prSha;
+                              const matchesTrackedHead =
+                                Boolean(prSha) &&
+                                (state[key].sha === prSha || isBotOnlyRecord);
                               const isPendingVerifyRetry =
                                 Boolean(prSha) &&
                                 state[key].pendingVerifySha === prSha &&
@@ -939,14 +947,13 @@ jobs:
                                 !isPendingVerifyRetry &&
                                 ((workflowRunId !== null &&
                                   state[key].workflowRunId === workflowRunId) ||
-                                  (prSha &&
-                                    state[key].sha === prSha &&
+                                  (matchesTrackedHead &&
                                     workflowRunAttempt !== null &&
                                     workflowRunAttempt > 1))
                               ) {
                                 continue;
                               }
-                              if (prSha && state[key].sha === prSha) {
+                              if (matchesTrackedHead) {
                                 targetRunAt =
                                   isPendingVerifyRetry &&
                                   typeof state[key].pendingVerifyAt === "string"
@@ -956,7 +963,7 @@ jobs:
                                   () => loadIssueEvents(owner, repo, pr.number),
                                   prSha,
                                   parseTime(state[key].pushedAt),
-                                  Number.isFinite(state[key].workflowRunId),
+                                  isBotOnlyRecord || Number.isFinite(state[key].workflowRunId),
                                   targetRunAt
                                 );
                                 if (!verifyRes.ok) {

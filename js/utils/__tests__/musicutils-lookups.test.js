@@ -74,6 +74,29 @@ describe("musicutils-lookups", () => {
         }
     });
 
+    it("resolves legacy 'floor tom tom' alias across all drum lookup helpers", () => {
+        const originalDrums = global.DRUMNAMES;
+        global.DRUMNAMES = [
+            ["snare drum", "snare drum", "images/snaredrum.svg", "sn", "drum"],
+            ["kick drum", "kick drum", "images/kick.svg", "bd", "drum"],
+            ["floor tom", "floor tom", "images/floortom.svg", "tomfl", "drum"]
+        ];
+
+        try {
+            for (const alias of ["floor tom tom", "  Floor Tom Tom  ", "floortomtom"]) {
+                expect(lookups.getDrumName(alias)).toBe("floor tom");
+                expect(lookups.getDrumSynthName(alias)).toBe("floor tom");
+                expect(lookups.getDrumIndex(alias)).toBe(2);
+                expect(lookups.getDrumSymbol(alias)).toBe("tomfl");
+                expect(lookups.getDrumIcon(alias)).toBe("images/floortom.svg");
+            }
+            expect(lookups.getDrumName("unknown drum")).toBeNull();
+            expect(lookups.getDrumSynthName("unknown drum")).toBe("kick drum");
+        } finally {
+            global.DRUMNAMES = originalDrums;
+        }
+    });
+
     it("looks up voice names by identifier when display names differ or are empty", () => {
         const originalVoices = global.VOICENAMES;
         global.VOICENAMES = [
@@ -226,7 +249,9 @@ describe("musicutils-lookups", () => {
     it("maps MIDI instrument, drum and reverse-drum tables", () => {
         expect(lookups.getMidiInstrument().piano).toBe(0);
         expect(lookups.getMidiDrum()["kick drum"]).toBe(36);
+        expect(lookups.getMidiDrum()["floor tom"]).toBe(43);
         expect(lookups.getReverseDrumMidi()[36]).toEqual(["kick drum"]);
+        expect(lookups.getReverseDrumMidi()[43]).toEqual(["floor tom"]);
     });
 
     it("is still reachable through musicutils.js for callers that require it", () => {

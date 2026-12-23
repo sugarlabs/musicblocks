@@ -143,6 +143,7 @@ describe("setupIntervalsBlocks", () => {
                 beatList: [1, 3],
                 defaultStrongBeats: true,
                 duplicateFactor: 1,
+                arpeggioIndex: 0,
                 arpeggio: [],
                 inDuplicate: false
             },
@@ -185,7 +186,12 @@ describe("setupIntervalsBlocks", () => {
             connectionStore: { 0: {} },
             connectionStoreLock: false,
             runFromBlockNow: jest.fn(),
+            runWithoutNotation: jest.fn((_turtle, run) => run()),
             parseArg: jest.fn((l, t, c, b, r) => r),
+            constructListenerName: jest.fn(
+                (prefix, blk, turtle) =>
+                    `_${prefix}_${turtle}_${blk}_${logo.constructListenerName.mock.calls.length}`
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             notation: {
@@ -734,6 +740,27 @@ describe("setupIntervalsBlocks", () => {
                 [],
                 0
             );
+            expect(logo.runWithoutNotation).toHaveBeenCalledWith(turtleIndex, expect.any(Function));
+        });
+
+        it("asks the singer for semi-tones and rounds what it measures", () => {
+            activity.blocks.blockList.blkMeasure = { connections: [null, "child"] };
+            let marker;
+            logo.runFromBlockNow = jest.fn(() => {
+                marker = last(turtleState.singer.justMeasuring);
+                // C4 and E4 in 19 EDO, in semi-tones from A4.
+                turtleState.singer.firstPitch.push(-9.0);
+                turtleState.singer.lastPitch.push(-5.21);
+            });
+
+            const result = createdBlocks.measureintervalsemitones.arg(
+                logo,
+                turtleIndex,
+                "blkMeasure"
+            );
+
+            expect(marker).toBe("semitones");
+            expect(result).toBe(4);
         });
 
         it("shows error when two pitches are missing", () => {
@@ -854,6 +881,7 @@ describe("setupIntervalsBlocks", () => {
 
             expect(result).toBe(3);
             expect(Singer.scalarDistance).toHaveBeenCalledWith(logo, turtleIndex, 60, 67);
+            expect(logo.runWithoutNotation).toHaveBeenCalledWith(turtleIndex, expect.any(Function));
         });
 
         it("shows error when two pitches are missing", () => {
@@ -983,7 +1011,7 @@ describe("setupIntervalsBlocks", () => {
             expect(logo.setDispatchBlock).toHaveBeenCalledWith(
                 "blkArp",
                 turtleIndex,
-                "_duplicate_0_blkArp"
+                "_duplicate_0_blkArp_1"
             );
             expect(logo.setTurtleListener).toHaveBeenCalled();
             expect(global.Queue).toHaveBeenCalled();
@@ -1068,6 +1096,96 @@ describe("setupIntervalsBlocks", () => {
             expect(turtleState.singer.inDuplicate).toBe(false);
             expect(logo.connectionStoreLock).toBe(false);
         });
+
+        it.each(["sequential", "first exits first", "second exits first"])(
+            "queues the shared arpeggio body for both turtles (%s)",
+            order => {
+                activity.blocks.blockList = {
+                    blkArp: { name: "arpeggio", connections: [null] },
+                    child1: { name: "note", connections: ["blkArp", null, "child2"] },
+                    child2: { name: "note", connections: ["child1", null, null] }
+                };
+                activity.blocks.findBottomBlock.mockReturnValue("child2");
+                logo.connectionStore[1] = {};
+                const secondTurtle = {
+                    ...turtleState,
+                    singer: { ...turtleState.singer },
+                    queue: [],
+                    parentFlowQueue: []
+                };
+                activity.turtles.ithTurtle = id => (id === 0 ? turtleState : secondTurtle);
+
+                const enter = turtle => {
+                    global.Queue.mockClear();
+                    createdBlocks.arpeggio.flow(["major", "child1"], logo, turtle, "blkArp", "arg");
+                    expect(global.Queue.mock.calls).toEqual([
+                        ["child2", 2, "blkArp", "arg"],
+                        ["child1", 2, "blkArp", "arg"]
+                    ]);
+                    return logo.setTurtleListener.mock.lastCall[2];
+                };
+
+                const finishFirst = enter(0);
+                if (order === "sequential") {
+                    finishFirst();
+                    enter(1)();
+                } else {
+                    const finishSecond = enter(1);
+                    const secondExitsFirst = order === "second exits first";
+                    (secondExitsFirst ? finishSecond : finishFirst)();
+                    expect(activity.blocks.blockList.child1.connections[2]).toBeNull();
+                    const remaining = secondExitsFirst ? 0 : 1;
+                    expect(logo.connectionStore[remaining].blkArp).toHaveLength(2);
+                    (secondExitsFirst ? finishFirst : finishSecond)();
+                }
+
+                expect(activity.blocks.blockList.child1.connections[2]).toBe("child2");
+                expect(activity.blocks.blockList.child2.connections[0]).toBe("child1");
+                expect(logo.connectionStore).toEqual({ 0: {}, 1: {} });
+            }
+        );
+
+        test.each([2, 3])(
+            "Arpeggio handles recursive completion with outer factor %i",
+            outerFactor => {
+                jest.replaceProperty(global, "CHORDNAMES", ["major", "outer"]);
+                jest.replaceProperty(global, "CHORDVALUES", [
+                    global.CHORDVALUES[0],
+                    Array.from({ length: outerFactor }, () => [0, 0])
+                ]);
+                activity.blocks.blockList = {
+                    0: { name: "arpeggio", connections: [null, null, 1, 2] },
+                    1: { name: "if", connections: [0, null, null, null] },
+                    2: { name: "hidden", connections: [0, null] }
+                };
+                activity.blocks.findBottomBlock.mockReturnValue(1);
+
+                // A recursive Action re-enters the same clamp on the same turtle.
+                createdBlocks.arpeggio.flow(["outer", 1], logo, 0, 0, "arg");
+                turtleState.singer.arpeggioIndex = 1;
+                createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+                expect(turtleState.singer.duplicateFactor).toBe(outerFactor * 2);
+
+                const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
+                expect(outerSignal).not.toBe(innerSignal);
+                const listeners = new Map(
+                    logo.setTurtleListener.mock.calls.map(([, name, listener]) => [name, listener])
+                );
+                listeners.get(innerSignal)();
+                expect(logo.connectionStore[0][0]).toEqual([[1, 3, null]]);
+                expect(turtleState.singer.duplicateFactor).toBe(outerFactor);
+                expect(turtleState.singer.inDuplicate).toBe(true);
+                expect(turtleState.singer.arpeggio).toEqual(global.CHORDVALUES[1]);
+                expect(turtleState.singer.arpeggioIndex).toBe(1);
+                listeners.get(outerSignal)();
+                expect(logo.connectionStore[0]).toEqual({});
+                expect(turtleState.singer.duplicateFactor).toBe(1);
+                expect(turtleState.singer.arpeggio).toEqual([]);
+                expect(turtleState.singer.arpeggioIndex).toBe(0);
+                expect(turtleState.singer.inDuplicate).toBe(false);
+                expect(logo.connectionStoreLock).toBe(false);
+            }
+        );
 
         it("listener releases lock when restoration throws", () => {
             activity.blocks.blockList.blkArp = { name: "arpeggio", connections: [null] };

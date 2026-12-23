@@ -109,10 +109,6 @@ class RhythmRulerHistory {
                                     false
                                 );
                                 undoType = "dissect";
-                            } else {
-                                // console.warn(
-                                //     "Could not find cell to divide. Did the order of the rhythm blocks change?"
-                                // );
                             }
                         } else {
                             // divide is [cell, [values]]

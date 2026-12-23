@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const WORKFLOWS_DIR = path.resolve(__dirname, "../../.github/workflows");
+const WORKFLOWS_DIR = path.resolve(__dirname, "../../workflows");
 
 function readWorkflow(filename) {
     return fs.readFileSync(path.join(WORKFLOWS_DIR, filename), "utf8");
@@ -109,11 +109,12 @@ function encodeJsonContent(obj) {
 }
 
 describe("PR and stale workflow migration", () => {
-    it("removes pull_request_target from all five migrated workflows", () => {
+    it("removes pull_request_target from all six migrated workflows", () => {
         for (const file of [
             "conflict-check.yml",
             "pr-category-check.yml",
             "pr-category-labels.yml",
+            "pr-materials-check.yml",
             "stale.yml",
             "track-pr-push.yml"
         ]) {
@@ -126,6 +127,7 @@ describe("PR and stale workflow migration", () => {
             "conflict-check.yml",
             "pr-category-check.yml",
             "pr-category-labels.yml",
+            "pr-materials-check.yml",
             "stale.yml",
             "track-pr-push.yml"
         ]) {
@@ -2590,7 +2592,9 @@ describe("track-pr-push.yml reconciliation regressions", () => {
     it("handles fast-forward H->B->H returns, ignores later reopens on earlier runs, and retries failed timeline verification", async () => {
         const now = Date.now();
         const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const earlierForcePushAt = new Date(now - 15 * 60 * 1000).toISOString();
         const pushAt = new Date(now - 10 * 60 * 1000).toISOString();
+        const midForcePushAt = new Date(now - 5 * 60 * 1000).toISOString();
         const laterReopenAt = new Date(now - 2 * 60 * 1000).toISOString();
         const pr = {
             number: 619,
@@ -2688,13 +2692,14 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(ffState["619"].pushedAt).toBe(pushAt);
         expect(ffState["619"].workflowRunId).toBe(208);
 
-        // 2) Later reopen-only run at laterReopenAt is still excluded after pushAt was recorded.
+        // 2) Later reopen-only run at laterReopenAt is still excluded even with a force-push
+        //    newer than ffState.pushedAt but earlier than the reopen.
         const reopenMock = makeMock(ffState, [
             {
                 event: "head_ref_force_pushed",
                 actor: { login: "alice", type: "User" },
                 commit_id: "sha-b",
-                created_at: pushAt
+                created_at: midForcePushAt
             },
             {
                 event: "reopened",
@@ -2752,6 +2757,12 @@ describe("track-pr-push.yml reconciliation regressions", () => {
 
         const retryReopenMock = makeMock(pendingState, [
             {
+                event: "head_ref_force_pushed",
+                actor: { login: "alice", type: "User" },
+                commit_id: "sha-b",
+                created_at: earlierForcePushAt
+            },
+            {
                 event: "reopened",
                 actor: { login: "alice", type: "User" },
                 created_at: pushAt
@@ -2768,6 +2779,8 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         const clearedState = decodeWrittenState(retryReopenMock.createOrUpdateFileContents);
         expect(clearedState["619"].pushedAt).toBe(oldPush);
         expect(clearedState["619"].pendingVerifySha).toBeUndefined();
+        expect(clearedState["619"].pendingVerifyAt).toBeUndefined();
+        expect(clearedState["619"].pendingVerifyRunId).toBeUndefined();
 
         const retryPushMock = makeMock(pendingState, [
             {
@@ -2789,6 +2802,8 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(resolvedState["619"].pushedAt).toBe(pushAt);
         expect(resolvedState["619"].workflowRunId).toBe(211);
         expect(resolvedState["619"].pendingVerifySha).toBeUndefined();
+        expect(resolvedState["619"].pendingVerifyAt).toBeUndefined();
+        expect(resolvedState["619"].pendingVerifyRunId).toBeUndefined();
     });
 
     it("ignores historical bot force-push events older than existing pushedAt when recovering a head SHA", async () => {
@@ -2855,5 +2870,145 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(writtenJson["620"].actor).toBe("alice");
         expect(writtenJson["620"].observedBotSha).toBeUndefined();
         expect(Date.parse(writtenJson["620"].pushedAt)).toBeGreaterThan(Date.parse(laterHumanAt));
+    });
+
+    it("ignores reopen and re-run workflow_run events on a bot-only observedBotSha record", async () => {
+        const now = Date.now();
+        const oldHumanAt = new Date(now - 20 * DAY_MS).toISOString();
+        const withinFiveMinAt = new Date(now - 20 * DAY_MS + 2 * 60 * 1000).toISOString();
+        const reopenAt = new Date(now - 60 * 1000).toISOString();
+        const pr = {
+            number: 621,
+            state: "open",
+            draft: false,
+            created_at: oldHumanAt,
+            updated_at: reopenAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "sha-bot-1",
+                ref: "fix/bot-head",
+                repo: { full_name: "fork/musicblocks" }
+            },
+            labels: []
+        };
+        const botState = {
+            621: {
+                pushedAt: oldHumanAt,
+                sha: null,
+                observedBotSha: "sha-bot-1",
+                actor: "alice",
+                branch: "fix/bot-head",
+                headRepo: "fork/musicblocks",
+                workflowRunId: null
+            }
+        };
+
+        const makeMock = events => {
+            const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+            const listEvents = jest.fn().mockResolvedValue(events);
+            return {
+                createOrUpdateFileContents,
+                listEvents,
+                github: {
+                    paginate: jest
+                        .fn()
+                        .mockImplementation(async (method, params) => method(params)),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({ data: pr }),
+                            list: jest.fn().mockResolvedValue([pr])
+                        },
+                        git: {
+                            getRef: jest
+                                .fn()
+                                .mockResolvedValue({ data: { object: { sha: "ref" } } })
+                        },
+                        repos: {
+                            getContent: jest.fn().mockResolvedValue({
+                                data: { content: encodeJsonContent(botState), sha: "state-sha" }
+                            }),
+                            createOrUpdateFileContents
+                        },
+                        issues: { listEvents }
+                    }
+                }
+            };
+        };
+
+        // 1) Reopen without a new push must not promote observedBotSha to a fresh human push.
+        const reopenMock = makeMock([
+            {
+                event: "reopened",
+                actor: { login: "alice", type: "User" },
+                created_at: reopenAt
+            }
+        ]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: reopenMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 301,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-bot-1",
+                        created_at: reopenAt,
+                        pull_requests: [{ number: 621 }]
+                    }
+                }
+            }
+        });
+        expect(reopenMock.createOrUpdateFileContents).not.toHaveBeenCalled();
+
+        // 2) CI completion within 5 minutes of pushedAt on a bot-only record must not promote it.
+        const quickRunMock = makeMock([]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: quickRunMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 302,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-bot-1",
+                        created_at: withinFiveMinAt,
+                        pull_requests: [{ number: 621 }]
+                    }
+                }
+            }
+        });
+        expect(quickRunMock.createOrUpdateFileContents).not.toHaveBeenCalled();
+
+        // 3) Re-run (run_attempt > 1) on a bot-only record is skipped without even checking events.
+        const rerunMock = makeMock([]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: rerunMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 303,
+                        run_attempt: 2,
+                        event: "pull_request",
+                        head_sha: "sha-bot-1",
+                        created_at: reopenAt,
+                        pull_requests: [{ number: 621 }]
+                    }
+                }
+            }
+        });
+        expect(rerunMock.listEvents).not.toHaveBeenCalled();
+        expect(rerunMock.createOrUpdateFileContents).not.toHaveBeenCalled();
     });
 });

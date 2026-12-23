@@ -55,8 +55,14 @@ class JSEditor {
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** trashsignal listener registered while converting code to blocks */
-        this._trashSignalListener = null;
+        /** stacks the code stands for, with what they exported as then */
+        this._codeStacks = new Map();
+        /** stacks the code leaves out, which stay as blocks */
+        this._skippedStacks = [];
+        /** action names by the JavaScript identifiers the code calls them by */
+        this._actionNames = new Map();
+        /** conversion in flight, so a second press waits on it instead of loading twice */
+        this._conversion = null;
 
         // setup editor window styles
         this._currentStyle = 0;
@@ -364,7 +370,7 @@ class JSEditor {
         this._editor.style.flexDirection = "column";
 
         const menubar = document.createElement("div");
-        menubar.style.width = "100%";
+        menubar.classList.add("mb-w-full");
         menubar.style.height = "3rem";
         menubar.style.display = "flex";
         menubar.style.flexDirection = "row";
@@ -448,7 +454,7 @@ class JSEditor {
         generateBtn.style.background = "#2196f3";
         generateBtn.style.cursor = "pointer";
         generateBtn.textContent = "autorenew";
-        generateBtn.onclick = this._generateCode.bind(this);
+        generateBtn.onclick = this._resetCode.bind(this);
         menuLeft.appendChild(generateBtn);
         generateTooltip(generateBtn, _("Reset Code"));
 
@@ -504,7 +510,7 @@ class JSEditor {
 
         const editorContainer = document.createElement("div");
         editorContainer.id = "editor_container";
-        editorContainer.style.width = "100%";
+        editorContainer.classList.add("mb-w-full");
         editorContainer.style.flex = "2 1 auto";
         editorContainer.style.position = "relative";
         editorContainer.style.background = "#1e88e5";
@@ -549,14 +555,14 @@ class JSEditor {
         debugButtons.style.lineHeight = "20px";
         debugButtons.style.background = "rgba(255, 255, 255, 0.05)";
         debugButtons.style.color = "rgba(255, 255, 255, 0.5)";
-        debugButtons.style.textAlign = "center";
+        debugButtons.classList.add("mb-text-center");
         debugButtons.style.pointerEvents = "none";
         editorContainer.appendChild(debugButtons);
 
         const codebox = document.createElement("div");
         codebox.classList.add("editor");
         codebox.classList.add("language-javascript");
-        codebox.style.width = "100%";
+        codebox.classList.add("mb-w-full");
         codebox.style.height = "100%";
         codebox.style.position = "absolute";
         codebox.style.top = "0";
@@ -575,7 +581,7 @@ class JSEditor {
 
         const divider = document.createElement("div");
         divider.id = "editor_divider";
-        divider.style.width = "100%";
+        divider.classList.add("mb-w-full");
         divider.style.height = "5px";
         divider.style.cursor = "row-resize";
         divider.style.background = "gray";
@@ -584,7 +590,7 @@ class JSEditor {
 
         const consolelabel = document.createElement("div");
         consolelabel.id = "console_label";
-        consolelabel.style.width = "100%";
+        consolelabel.classList.add("mb-w-full");
         consolelabel.style.flex = "0 0 auto";
         consolelabel.style.boxSizing = "border-box";
         consolelabel.style.borderTop = "1px solid gray";
@@ -616,7 +622,7 @@ class JSEditor {
 
         const editorconsole = document.createElement("div");
         editorconsole.id = "editorConsole";
-        editorconsole.style.width = "100%";
+        editorconsole.classList.add("mb-w-full");
         editorconsole.style.flex = "1 1 auto";
         editorconsole.style.overflow = "auto";
         editorconsole.style.boxSizing = "border-box";
@@ -660,6 +666,7 @@ class JSEditor {
 
         this._jar = new CodeJar(codebox, highlight);
 
+        this.widgetWindow.getWidgetBody().append(this._editor);
         this._generateCode();
 
         this._jar.updateCode(this._code);
@@ -673,8 +680,6 @@ class JSEditor {
             if (!this._showingHelp) this._code = code;
             this._setLinesCount(this._code);
         });
-
-        this.widgetWindow.getWidgetBody().append(this._editor);
 
         this.widgetWindow.takeFocus();
 
@@ -1024,10 +1029,23 @@ class JSEditor {
     /**
      * Update the blocks on canvas based on the JS code in editor.
      *
-     * @returns {Void}
+     * @returns {Promise<void>}
      */
-    async _codeToBlocks() {
+    _codeToBlocks() {
+        this._conversion ??= this._convertCode().finally(() => {
+            this._conversion = null;
+        });
+        return this._conversion;
+    }
+
+    /**
+     * Converts the code in the editor and puts its stacks in place of the ones it was made from.
+     *
+     * @returns {Promise<void>}
+     */
+    async _convertCode() {
         JSEditor.clearConsole();
+        this._logSkippedStacks();
 
         try {
             if (!window.ast2blocklist_config && window.ast2blocklist_config_ready) {
@@ -1073,35 +1091,69 @@ class JSEditor {
             if (!blockList || blockList.length === 0) {
                 throw new Error(_("No valid blocks could be generated from the code."));
             }
-            const activity = this.activity;
-            // Wait for blocks to be trashed, loaded, and fully processed
-            // before returning. loadNewBlocks processes blocks in async
-            // chunks, so we must wait for the "finishedLoading" pubsub
-            // event which fires after all blocks are ready.
-            await new Promise(resolve => {
-                const __afterLoad = () => {
-                    pubsub.off("finishedLoading", __afterLoad);
-                    resolve();
-                };
-                pubsub.on("finishedLoading", __afterLoad);
+            this._restoreActionNames(blockList);
 
-                const __listener = () => {
-                    activity.blocks.loadNewBlocks(blockList);
-                    activity.stage.removeEventListener("trashsignal", __listener, false);
-                    this._trashSignalListener = null;
+            const { blocks } = this.activity;
+            await this._whenIdle();
+            const replaced = [...this._codeStacks.keys()].filter(blk => this._isLiveRoot(blk));
+            JSGenerate.run();
+            if (replaced.some(blk => this._snapshot(blk) !== this._codeStacks.get(blk))) {
+                throw new Error(
+                    _(
+                        "The blocks changed after this code was made. Press Reset Code to make it again."
+                    )
+                );
+            }
+            await this._trashStacks(replaced);
+
+            // Wait for blocks to be loaded and fully processed before
+            // returning. loadNewBlocks processes blocks in async chunks, so
+            // we must wait for the "finishedLoading" or "loadFailed" pubsub
+            // event of this load.
+            const {
+                firstBlock,
+                endBlock = firstBlock + blockList.length,
+                error
+            } = await new Promise(resolve => {
+                let loadToken = null;
+                const settle = payload => {
+                    if (loadToken !== null && payload.token !== loadToken) return;
+                    pubsub.off("finishedLoading", settle);
+                    pubsub.off("loadFailed", settle);
+                    resolve(payload);
                 };
-                if (this._trashSignalListener) {
-                    activity.stage.removeEventListener(
-                        "trashsignal",
-                        this._trashSignalListener,
-                        false
-                    );
+                pubsub.on("finishedLoading", settle);
+                pubsub.on("loadFailed", settle);
+                const next = blocks.blockList.length;
+                try {
+                    loadToken = blocks.loadNewBlocks(blockList);
+                } catch (e) {
+                    settle({ firstBlock: next, endBlock: blocks.blockList.length, error: e });
                 }
-                this._trashSignalListener = __listener;
-                activity.stage.addEventListener("trashsignal", __listener, false);
-                // Clear the canvas but leave the JS editor open
-                activity.sendAllToTrash(false, false, false);
             });
+            const loaded = [...blockList.keys()]
+                .map(i => firstBlock + i)
+                .filter(blk => blk < endBlock && this._isLiveRoot(blk));
+
+            blocks.trashStacks.push(...replaced);
+            if (error) {
+                // Put the stacks back as they were, so trying again finds them.
+                await this._trashStacks(loaded);
+                for (const blk of replaced) {
+                    this.activity._restoreTrashById(blk);
+                }
+                throw error;
+            }
+            // A stack edited while other loads finish no longer matches the code.
+            const fresh = loaded.map(blk => this._blocksOf(blk));
+            await this._whenIdle();
+            JSGenerate.run();
+            this._codeStacks = new Map(
+                loaded.map((blk, i) => [
+                    blk,
+                    this._blocksOf(blk) === fresh[i] ? this._snapshot(blk) : null
+                ])
+            );
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1120,6 +1172,9 @@ class JSEditor {
     _generateCode() {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
+        this._codeStacks = JSGenerate.stackASTs;
+        this._skippedStacks = JSGenerate.skippedStacks;
+        this._actionNames = JSGenerate.actionIdentifiers;
         this._jar.updateCode(this._code);
         this._setLinesCount(this._code);
         const helpBtn = docById("js_editor_help_btn");
@@ -1127,6 +1182,147 @@ class JSEditor {
             helpBtn.style.color = "white";
         }
         this._showingHelp = false;
+
+        JSEditor.clearConsole();
+        this._logSkippedStacks();
+    }
+
+    /**
+     * Triggered when the "Reset Code" button is pressed. Waits for a conversion in flight, so
+     * the code is made from the blocks it leaves.
+     *
+     * @returns {Promise<void>}
+     */
+    async _resetCode() {
+        await this._conversion?.catch(() => {});
+        this._generateCode();
+    }
+
+    /**
+     * Lists the stacks the code leaves out, which stay as blocks.
+     *
+     * @returns {void}
+     */
+    _logSkippedStacks() {
+        for (const { name, error } of this._skippedStacks) {
+            JSEditor.logConsole(
+                `${_("Kept as blocks, not in the code:")} ${name ?? _("start")} (${error})`,
+                "darkorange"
+            );
+        }
+    }
+
+    /**
+     * Trashes stacks, but not the loose calls that trashing an action takes along. The stacks
+     * are kept out of Undo and out of the user's trash, which drops its oldest stacks past a
+     * limit.
+     *
+     * @param {Number[]} stacks - top blocks of the stacks
+     * @returns {Promise<void>} resolves once their actions have left the palette
+     */
+    _trashStacks(stacks) {
+        const { blocks } = this.activity;
+        const actions = stacks.filter(blk => blocks.blockList[blk].name === "action").length;
+        const inStacks = new Set(
+            stacks.flatMap(blk => {
+                blocks.findDragGroup(blk);
+                return blocks.dragGroup;
+            })
+        );
+        const others = blocks.blockList.filter(
+            block => block && !block.trash && !inStacks.has(block.blockIndex)
+        );
+        const userTrash = blocks.trashStacks.splice(0);
+        for (const blk of stacks) {
+            blocks.sendStackToTrash(blocks.blockList[blk], false);
+            blocks.trashStacks.length = 0;
+        }
+        blocks.trashStacks.push(...userTrash);
+        for (const block of others.filter(block => block.trash)) {
+            block.trash = false;
+            block.show();
+        }
+        // A trashed action leaves the palette late, so a namesake loads after that.
+        return new Promise(resolve => setTimeout(resolve, 100 * actions));
+    }
+
+    /**
+     * Gives actions and their calls back the names the code was made with, which may not be
+     * JavaScript identifiers, so stacks left as blocks still find them.
+     *
+     * @param {Array} blockList - blocks converted from the code
+     * @returns {void}
+     */
+    _restoreActionNames(blockList) {
+        for (const [, block, , , connections] of blockList) {
+            const named =
+                block === "action"
+                    ? blockList[connections[1]]?.[1][1]
+                    : ["nameddo", "nameddoArg"].includes(block[0]) && block[1];
+            if (named && this._actionNames.has(named.value)) {
+                named.value = this._actionNames.get(named.value);
+            }
+        }
+    }
+
+    /**
+     * Whether blk is the top of a live stack, including a block a failed load left without
+     * connections.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {Boolean}
+     */
+    _isLiveRoot(blk) {
+        const block = this.activity.blocks.blockList[blk];
+        return Boolean(block) && !block.trash && (block.connections[0] ?? null) === null;
+    }
+
+    /**
+     * What a stack stands for in the code: what it exports as, or its blocks if it is a loose
+     * stack, which does not export alone.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _snapshot(blk) {
+        return JSGenerate.stackASTs.get(blk) ?? this._blocksOf(blk);
+    }
+
+    /**
+     * The blocks of a stack with their values and connections.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _blocksOf(blk) {
+        const { blocks } = this.activity;
+        blocks.findDragGroup(blk);
+        return JSON.stringify(
+            blocks.dragGroup.map(i => {
+                const { name, value, connections } = blocks.blockList[i];
+                return [name, value, connections];
+            })
+        );
+    }
+
+    /**
+     * Waits for every load in the queue to end, so the blocks read next are whole.
+     *
+     * @returns {Promise<void>}
+     */
+    async _whenIdle() {
+        const { blocks } = this.activity;
+        while (blocks.isLoading()) {
+            await new Promise(resolve => {
+                const done = () => {
+                    pubsub.off("finishedLoading", done);
+                    pubsub.off("loadFailed", done);
+                    resolve();
+                };
+                pubsub.on("finishedLoading", done);
+                pubsub.on("loadFailed", done);
+            });
+        }
     }
 
     /**

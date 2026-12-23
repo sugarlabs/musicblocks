@@ -103,6 +103,16 @@ or execute fork code.
 
 ## Main CI details
 
+### Branch protection check
+
+`CI passed` reports on pull requests, merge-queue runs, and pushes to
+`master`. It requires the lint, build, Jest, and Cypress jobs to pass.
+Commitlint must also pass whenever it runs. Mutation testing and the
+dependency audit retain their own results.
+
+A repository maintainer can require `CI passed` and the separate
+`Check DCO sign-off` check in the branch protection settings for `master`.
+
 ### Commit and source checks
 
 The `ci` workflow runs on Node.js 22 for most checks:
@@ -192,3 +202,7 @@ When adding, removing, or changing a workflow:
 The source of truth is always the workflow file itself. This document is a
 contributor-friendly summary and should not replace reading a workflow before
 modifying it.
+
+## Runner image
+
+CI jobs run on `ubuntu-26.04` instead of `ubuntu-latest`, so that a runner image change arrives as a reviewed pull request. When GitHub releases the next Ubuntu LTS runner (around 2028), update the `runs-on` labels in `.github/workflows/ci.yml` and test the change in a pull request.
