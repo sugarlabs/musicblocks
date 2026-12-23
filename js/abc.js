@@ -233,17 +233,22 @@ class AbcExporter {
             const tuplet = Array.isArray(row) ? row[NOTATIONTUPLETVALUE] : null;
             if (!Array.isArray(tuplet)) return row;
             // durationToNoteValue caps the rounded-down value at 128, so a note
-            // shorter than a 128th would sound too long under its tuplet header,
-            // and plainUnwritableTuplets would cap an unwritable tuplet the same
-            // way. Write such notes as plain notes with their exact length.
+            // shorter than a 128th would sound too long under its tuplet header.
+            // Keep the header and write the shorter value it needs. A tuplet
+            // ABC cannot write goes plain at its exact length instead, since
+            // plainUnwritableTuplets would cap it at a 128th the same way.
             const exactDuration = tuplet[0] * tuplet[1];
             if (!Number.isFinite(exactDuration) || exactDuration <= 0) return row;
             const unwritable =
                 !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
-            if (unwritable && exactDuration <= 128) return row;
-            if (!unwritable && tuplet[1] * getTupletTime(tuplet[0]) <= row[NOTATIONROUNDDOWN]) {
-                return row;
+            if (!unwritable) {
+                const written = tuplet[1] * getTupletTime(tuplet[0]);
+                if (written <= row[NOTATIONROUNDDOWN]) return row;
+                const shorter = row.slice();
+                shorter[NOTATIONROUNDDOWN] = written;
+                return shorter;
             }
+            if (exactDuration <= 128) return row;
             const plainNote = row.slice();
             plainNote[NOTATIONDURATION] = exactDuration;
             plainNote[NOTATIONDOTCOUNT] = 0;

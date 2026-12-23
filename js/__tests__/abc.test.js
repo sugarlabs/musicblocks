@@ -1810,18 +1810,15 @@ describe("processABCNotes - fractional tuplets", () => {
         return logo.notationNotes["0"];
     };
 
-    it("writes a 256th note at its true length", () => {
+    it("writes a 256th note at its true length, keeping the tuplet", () => {
         const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
-        const body = exportRaw([note256, note256]);
-        expect(body).not.toContain("(");
-        expect(body).toContain("G1/16 G1/16");
+        expect(exportRaw([note256, note256])).toContain("(2:2G1/16G1/16");
     });
 
-    it("writes triplet 256th notes at their true length", () => {
+    it("writes triplet 256th notes at their true length, keeping the tuplet", () => {
         const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
         const body = exportRaw([triplet256, triplet256, triplet256]);
-        expect(body).not.toContain("(");
-        expect(body).toContain("G1/24 G1/24 G1/24");
+        expect(body).toContain("(3:2G1/16G1/16G1/16");
     });
 
     it("leaves triplet 128th notes as a tuplet", () => {
