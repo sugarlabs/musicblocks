@@ -43,7 +43,7 @@ const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
-const LOCAL_PORT_RE = /(\blocalhost|\b127\.0\.0\.1|\[::1\]):\d+\b/g;
+const LOCAL_PORT_RE = /(\blocalhost|\b127\.0\.0\.1|\[::1\]|(?<![\w:])::1):\d+\b/g;
 const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
 
 /**
@@ -465,7 +465,7 @@ function parseManifest(rawJson) {
     if (parsed.duplicates && typeof parsed.duplicates === "object") {
         result.duplicates = Object.fromEntries(
             Object.entries(parsed.duplicates).filter(
-                ([, count]) => Number.isInteger(count) && count > 1 && count <= MAX_DUPLICATE_COUNT
+                ([, count]) => Number.isSafeInteger(count) && count > 1
             )
         );
     }
@@ -690,14 +690,16 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
         }
         if (group.pr.length === 0) {
             // A pass only proves a fix if no test with this name was removed or skipped.
-            const passKeys = Array.from({ length: prCount || 0 }, (_, i) =>
-                i === 0 ? baseKey : JSON.stringify([...JSON.parse(baseKey), i + 1])
-            );
-            const allPassed =
+            // Counts come from untrusted reports, so never build a huge list from one.
+            const canVerify =
                 prCount !== null &&
                 masterCount !== null &&
                 prCount >= masterCount &&
-                passKeys.every(key => prPassedHashes.has(hashId(key)));
+                prCount <= MAX_DUPLICATE_COUNT;
+            const passKeys = Array.from({ length: canVerify ? prCount : 0 }, (_, i) =>
+                i === 0 ? baseKey : JSON.stringify([...JSON.parse(baseKey), i + 1])
+            );
+            const allPassed = canVerify && passKeys.every(key => prPassedHashes.has(hashId(key)));
             for (const key of group.master) {
                 if (!allPassed && prPassedHashes.has(hashId(key))) {
                     result.inconclusive.push(unclear(masterMap.get(key)));

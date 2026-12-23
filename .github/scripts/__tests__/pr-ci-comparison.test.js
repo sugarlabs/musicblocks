@@ -174,6 +174,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "local IPv6 port",
                 "connect ECONNREFUSED [::1]:41233",
                 "connect ECONNREFUSED [::1]:50999"
+            ],
+            [
+                "local IPv6 port without brackets",
+                "connect ECONNREFUSED ::1:41233",
+                "connect ECONNREFUSED ::1:50999"
             ]
         ])("ignores a changed %s", (_name, a, b) => {
             expect(computeErrorFingerprint(a, "/ws")).toBe(computeErrorFingerprint(b, "/ws"));
@@ -659,6 +664,21 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(count(diff)).toEqual([1, 0, 0, 0]);
         });
 
+        test.each([
+            ["master had more tests than can be checked", 20000, 1],
+            ["master and the PR both exceed the limit", 20000, 20000],
+            ["the PR claims an impossible count", 2, 1e12]
+        ])("does not claim fixed when %s", (_name, masterCount, prCount) => {
+            const hash = hashId(JSON.stringify(["assertion", "js/a.test.js", ["S"], "same name"]));
+            const withCount = (tests, total) =>
+                parseManifest(JSON.stringify({ ...build(tests), duplicates: { [hash]: total } }));
+            const diff = compareManifests(
+                withCount([FAIL], masterCount),
+                withCount([PASS], prCount)
+            );
+            expect(count(diff)).toEqual([0, 0, 0, 1]);
+        });
+
         test("ignores duplicate counts attached to a job", () => {
             const id = "job :: Cypress E2E";
             const master = { failures: [{ id, job: "Cypress E2E", file: "", kind: "job" }] };
@@ -713,7 +733,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 })
             );
             expect(parsed.failures[0].errorPreview.length).toBe(160);
-            expect(parsed.duplicates).toEqual({ ok: 2 });
+            expect(parsed.duplicates).toEqual({ ok: 2, huge: 1e12 });
 
             const comment = formatFailureComment({ prRun: { id: 1 }, prManifest: parsed });
             expect(comment).toContain("  - `'&lt;!-- a --> < 5 bbb");
