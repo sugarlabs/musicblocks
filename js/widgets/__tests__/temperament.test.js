@@ -753,6 +753,44 @@ describe("TemperamentWidget basic tests", () => {
         expect(afterEdit).toBe(466.16);
     });
 
+    test.each([
+        ["custom", true, "custom1"],
+        ["equal", false, "equal"]
+    ])("_save again points Set temperament at a registered name (%s)", (name, custom, expected) => {
+        jest.useFakeTimers();
+        setupSaveMocks();
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        global.isCustomTemperament = jest.fn(() => custom);
+        // A Define temperament block already uses the name, so this save is renamed.
+        widget.activity.blocks.findUniqueTemperamentName = jest.fn(n => n + "1");
+        widget.inTemperament = name;
+        widget.ratios = [1, 1.5];
+        widget.frequencies = ["261.63", "392.45"];
+        widget.pitchNumber = 2;
+        widget.powerBase = 2;
+        widget.ratiosNotesPair = [
+            [1, ["C", 4]],
+            [1.5, ["G", 4]]
+        ];
+
+        try {
+            widget._save();
+            jest.advanceTimersByTime(500);
+        } finally {
+            jest.useRealTimers();
+        }
+
+        const [[setStack], [defineStack]] = widget.activity.blocks.loadNewBlocks.mock.calls;
+        expect(setStack[1][1]).toEqual(["temperamentname", { value: expected }]);
+        expect(defineStack[1][1]).toEqual(["text", { value: name + "1" }]);
+        if (custom) {
+            expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                expected,
+                expect.anything()
+            );
+        }
+    });
+
     test("_save writes 1/3-comma meantone as ratios, not as 19 EDO", () => {
         jest.useFakeTimers();
         global.Singer.clearPitchToFrequencyCache = jest.fn();
