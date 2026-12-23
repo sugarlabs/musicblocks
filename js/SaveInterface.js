@@ -1428,6 +1428,7 @@ class SaveInterface {
 
         _lazyRequire(["activity/lilypond"], () => {
             filename = filename || docById("fileName").value;
+            let succeeded = false;
             try {
                 const ly = saveLilypondOutput(this.activity);
                 switch (this.notationConvert) {
@@ -1438,12 +1439,13 @@ class SaveInterface {
                         this.afterSaveLilypondLY(ly, filename);
                         break;
                 }
+                succeeded = true;
             } catch (e) {
                 console.error("Error in Lilypond output generation: ", e);
                 this.activity.errorMsg(`${_("Error generating Lilypond output.")} ${e.message}`);
             } finally {
                 this.notationConvert = "";
-                if (this.activity && this.activity.logo) {
+                if (succeeded && this.activity && this.activity.logo) {
                     this.activity.logo.notationOutput = "";
                     if (this.activity.logo.recordingBuffer) {
                         this.activity.logo.recordingBuffer.hasData = false;

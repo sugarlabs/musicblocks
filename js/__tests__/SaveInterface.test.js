@@ -2754,6 +2754,177 @@ describe("saveLilypond Methods", () => {
         expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
     });
 
+    it("preserves buffered recording and notationOutput when saveLilypondOutput throws, allowing retry", () => {
+        const preservedOutput = "% preserved lilypond header\n";
+        const bufferedStaging = {
+            0: [[["C4"], 4, 0, null, 0, -1, false, null]]
+        };
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer = {
+            hasData: true,
+            notationOutput: preservedOutput,
+            notationNotes: { 0: "c4" },
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.activity.turtles = {
+            getTurtleCount: jest.fn(() => 1)
+        };
+        instance.activity.logo.notation = {
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.notationConvert = "pdf";
+        instance.afterSaveLilypondPDF = jest.fn();
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            mockSaveLilypondOutput.mockImplementationOnce(() => {
+                throw new Error("Invalid tuplet duration in LilyPond export.");
+            });
+
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.afterSaveLilypondPDF).not.toHaveBeenCalled();
+            expect(instance.afterSaveLilypondLY).not.toHaveBeenCalled();
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. Invalid tuplet duration in LilyPond export."
+            );
+            expect(instance.notationConvert).toBe("");
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.activity.logo.recordingBuffer.notationStaging).toBe(bufferedStaging);
+            expect(document.body.style.cursor).toBe("default");
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+
+            // Retry with the same recording without rerunning the project.
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.afterSaveLilypondLY).toHaveBeenCalledWith("Lilypond Data", "song.ly");
+            expect(instance.activity.logo.notationOutput).toBe("");
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording for consecutive failed LilyPond exports and lets saveAbc reuse it", done => {
+        const preservedOutput = "% original interactive recording\n";
+        const bufferedStaging = {
+            0: [[["C4"], 4, 0, null, 0, -1, false, null]]
+        };
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.notationNotes = {};
+        instance.activity.logo.notation = {
+            notationStaging: {},
+            notationDrumStaging: {}
+        };
+        instance.activity.logo.recordingBuffer = {
+            hasData: true,
+            notationOutput: preservedOutput,
+            notationNotes: { 0: "c4" },
+            notationStaging: bufferedStaging,
+            notationDrumStaging: {}
+        };
+        instance.activity.turtles = {
+            getTurtleCount: jest.fn(() => 1)
+        };
+        instance.activity.save.afterSaveAbc = jest.fn();
+        mockSaveLilypondOutput.mockImplementation(() => {
+            throw new Error("Invalid tuplet duration in LilyPond export.");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("first.ly");
+            instance.afterSaveLilypond("second.ly");
+
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.activity.errorMsg).toHaveBeenCalledTimes(2);
+
+            instance.saveAbc(instance.activity);
+
+            expect(instance.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.notation.notationStaging[0]).toBe(bufferedStaging[0]);
+
+            setTimeout(() => {
+                expect(instance.activity.save.afterSaveAbc).toHaveBeenCalledTimes(1);
+                done();
+            }, 150);
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording when afterSaveLilypondLY throws synchronously", () => {
+        const preservedOutput = "% preserved before handler error\n";
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer.hasData = true;
+        instance.afterSaveLilypondLY = jest.fn(() => {
+            throw new Error("Download failed");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. Download failed"
+            );
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.notationConvert).toBe("");
+            expect(document.body.style.cursor).toBe("default");
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("preserves buffered recording when afterSaveLilypondPDF throws synchronously", () => {
+        const preservedOutput = "% preserved before pdf handler error\n";
+        instance.activity.logo.notationOutput = preservedOutput;
+        instance.activity.logo.recordingBuffer.hasData = true;
+        instance.notationConvert = "pdf";
+        instance.afterSaveLilypondPDF = jest.fn(() => {
+            throw new Error("PDF converter unavailable");
+        });
+
+        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            instance.afterSaveLilypond("song.ly");
+
+            expect(instance.activity.errorMsg).toHaveBeenCalledWith(
+                "Error generating Lilypond output. PDF converter unavailable"
+            );
+            expect(instance.activity.logo.notationOutput).toBe(preservedOutput);
+            expect(instance.activity.logo.recordingBuffer.hasData).toBe(true);
+            expect(instance.notationConvert).toBe("");
+            expect(document.body.style.cursor).toBe("default");
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it("clears buffered recording when PDF export handler succeeds", () => {
+        instance.activity.logo.notationOutput = "% pending pdf export\n";
+        instance.activity.logo.recordingBuffer.hasData = true;
+        instance.notationConvert = "pdf";
+        instance.afterSaveLilypondPDF = jest.fn();
+
+        instance.afterSaveLilypond("song.ly");
+
+        expect(instance.afterSaveLilypondPDF).toHaveBeenCalledWith("Lilypond Data", "song.ly");
+        expect(instance.afterSaveLilypondLY).not.toHaveBeenCalled();
+        expect(instance.activity.logo.notationOutput).toBe("");
+        expect(instance.activity.logo.recordingBuffer.hasData).toBe(false);
+        expect(instance.notationConvert).toBe("");
+        expect(document.body.style.cursor).toBe("default");
+    });
+
     it("should save Lilypond under the file name it is given", () => {
         instance.afterSaveLilypond("mysong.ly");
         expect(instance.afterSaveLilypondLY).toHaveBeenCalledWith("Lilypond Data", "mysong.ly");

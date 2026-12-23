@@ -2182,6 +2182,7 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
 
     test("saveLilypondOutput rejects malformed tuplets cleanly without corrupting output or breaking subsequent exports", () => {
         const turtleList = [{ name: "start" }, { name: "flute" }];
+        const initialPrefix = "% preserved header\n";
         const invalidActivity = {
             logo: {
                 notation: {
@@ -2196,7 +2197,7 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
                     notationDrumStaging: {}
                 },
                 notationNotes: {},
-                notationOutput: "",
+                notationOutput: initialPrefix,
                 guitarOutputHead: "",
                 guitarOutputEnd: "",
                 MIDIOutput: "",
@@ -2209,29 +2210,34 @@ describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () 
         expect(() => saveLilypondOutput(invalidActivity)).toThrow(
             /Invalid tuplet duration in LilyPond export\./
         );
-        expect(invalidActivity.logo.notationOutput).toBe("");
+        expect(invalidActivity.logo.notationOutput).toBe(initialPrefix);
         expect(invalidActivity.logo.notationOutput).not.toContain("\\tuplet 0/1");
 
-        const validActivity = {
-            logo: {
-                notation: {
-                    notationStaging: {
-                        0: stageDurations([3, 12, 12])
-                    },
-                    notationDrumStaging: {}
-                },
-                notationNotes: {},
-                notationOutput: "",
-                guitarOutputHead: "",
-                guitarOutputEnd: "",
-                MIDIOutput: "",
-                synth: { inTemperament: "equal" }
-            },
-            turtles: { turtleList, getTurtle: t => turtleList[t] },
-            prepareExport: jest.fn(() => "{}")
+        invalidActivity.logo.notation.notationStaging = {
+            0: stageDurations([3, 12, 12])
         };
 
-        const validResult = saveLilypondOutput(validActivity);
-        expect(validResult).toContain("\\tuplet 3/2 { c' 2d' 8e' 8}");
+        const recoveredResult = saveLilypondOutput(invalidActivity);
+        expect(recoveredResult.startsWith(initialPrefix)).toBe(true);
+        expect(recoveredResult).toContain("\\tuplet 3/2 { c' 2d' 8e' 8}");
+    });
+
+    test.each([
+        ["[1/12, 1/12, 1/3]", [12, 12, 3], "\\tuplet 3/2 { c' 8d' 8e' 2} "],
+        ["[1/12, 1/3, 1/12]", [12, 3, 12], "\\tuplet 3/2 { c' 8d' 2e' 8} "],
+        ["[1/6, 1/6, 1/3]", [6, 6, 3], "\\tuplet 3/2 { c' 4d' 4e' 2} "],
+        [
+            "[1/10, 1/5, 1/10, 1/5, 1/10]",
+            [10, 5, 10, 5, 10],
+            "\\tuplet 5/4 { c' 8d' 4e' 8f' 4g' 8} "
+        ]
+    ])("writes reordered mixed-duration tuplet %s accurately", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test("handles empty staging array without throwing or emitting tuplets", () => {
+        const output = exportStaged([]);
+        expect(output).toBe("\\meter\n");
     });
 });
