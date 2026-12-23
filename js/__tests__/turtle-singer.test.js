@@ -3028,6 +3028,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         singer.inNoteBlock = ["note1"];
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
+        singer.inNoteBlock = [];
         singer.bpm.push(60);
         singer.inNoteBlock = []; // the note has ended by the time its Tie does
         cleanup();
