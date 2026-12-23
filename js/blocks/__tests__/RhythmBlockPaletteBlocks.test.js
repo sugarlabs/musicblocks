@@ -1048,7 +1048,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
 
             expect(logo.addingNotesToTuplet[turtleIndex]).toBe(true);
-            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0]]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(3);
         });
 
@@ -1067,6 +1067,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             Singer.processNote.mockClear();
             stupletBlock.flow([2, 0.5], logo, turtleIndex, "blkSTuplet");
 
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 4, 4]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
         });
 
@@ -1086,7 +1087,7 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             stupletBlock.flow([2, 0.5], logo, turtleIndex, "blkSTuplet");
 
             expect(logo.addingNotesToTuplet).toBe(true);
-            expect(logo.tupletRhythms).toEqual([["notes", 0]]);
+            expect(logo.tupletRhythms).toEqual([["notes", 0, 4, 4]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
         });
 
@@ -1175,8 +1176,116 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             Singer.processNote.mockClear();
             stupletBlock.flow([2, 0.25], logo, turtleIndex, "blkSTuplet");
 
-            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1]]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1, 8, 8]]);
             expect(Singer.processNote).toHaveBeenCalledTimes(2);
+        });
+
+        it("works inside tuplet4 outside PhraseMaker and records finite beat values", () => {
+            jest.useFakeTimers();
+            try {
+                const turtle = activity.turtles.ithTurtle(turtleIndex);
+                turtle.singer.beatFactor = 1;
+                turtle.singer.noteDrums = {};
+                const recordedBeats = [];
+                Singer.processNote = jest.fn((act, beat, flag, blk, tur, callback) => {
+                    recordedBeats.push(beat);
+                    if (callback) callback();
+                });
+
+                logo.inLegoWidget = false;
+                logo.inMatrix = false;
+                logo.phraseMaker = null;
+                logo.tuplet = {};
+                logo.tupletParams = {};
+                logo.tupletRhythms = {};
+                logo.addingNotesToTuplet = {};
+                logo.setTurtleListener.mockClear();
+
+                activity.blocks.blockList["blkTuplet4"] = { name: "tuplet4", connections: [] };
+                activity.blocks.blockList["blkSTuplet"] = { name: "stuplet", connections: [] };
+                activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+
+                DummyFlowBlock.createdBlocks["tuplet4"].flow(
+                    [0.5, 88],
+                    logo,
+                    turtleIndex,
+                    "blkTuplet4"
+                );
+                DummyFlowBlock.createdBlocks["stuplet"].flow(
+                    [3, 0.5],
+                    logo,
+                    turtleIndex,
+                    "blkSTuplet"
+                );
+                expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+
+                DummyFlowBlock.createdBlocks["rhythm2"].flow(
+                    [1, 0.5],
+                    logo,
+                    turtleIndex,
+                    "blkRhythm2"
+                );
+                expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6, 2]]);
+
+                recordedBeats.length = 0;
+                const listener = logo.setTurtleListener.mock.calls.find(
+                    c => c[0] === turtleIndex
+                )[2];
+                listener();
+                jest.runAllTimers();
+
+                // triplet(1/2) and single 1/2 note share tuplet4(1/2) -> 3x 1/12 + 1x 1/4 = 1/2
+                expect(recordedBeats).toEqual([12, 12, 12, 4]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        it("records each nested STupletBlock beat once across Phrase Maker, LEGO, and standalone modes", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet", connections: [] };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            const addColBlock = jest.fn();
+
+            const resetTuplet = () => {
+                logo.tuplet = { [turtleIndex]: true };
+                logo.tupletParams = { [turtleIndex]: [[1, 0.5]] };
+                logo.tupletRhythms = { [turtleIndex]: [] };
+                logo.addingNotesToTuplet = { [turtleIndex]: false };
+                Singer.processNote.mockClear();
+                addColBlock.mockClear();
+            };
+
+            // 1. Phrase Maker mode
+            logo.inMatrix = true;
+            logo.inLegoWidget = false;
+            logo.phraseMaker = { addColBlock };
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).toHaveBeenCalledWith("blkSTuplet", 3);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+
+            // 2. Switch to LEGO widget mode (Singer.processNote owns appending beats)
+            logo.inMatrix = false;
+            logo.inLegoWidget = true;
+            logo.phraseMaker = null;
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).not.toHaveBeenCalled();
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+
+            // 3. Switch back outside both widgets with no phraseMaker
+            logo.inMatrix = false;
+            logo.inLegoWidget = false;
+            logo.phraseMaker = null;
+            resetTuplet();
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            expect(addColBlock).not.toHaveBeenCalled();
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 0, 6, 6, 6]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
         });
 
         it("should process a simple tuplet outside matrix and outside tuplet clamp", () => {

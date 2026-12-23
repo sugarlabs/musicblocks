@@ -2517,7 +2517,7 @@ class Singer {
                 ? Boolean(activity.logo.tuplet[turtle])
                 : Boolean(activity.logo.tuplet))
         ) {
-            if (tur.singer.inNoteBlock.length > 0) {
+            if (activity.logo.inMatrix && tur.singer.inNoteBlock.length > 0) {
                 activity.logo.phraseMaker.addColBlock(blk, 1);
 
                 // block ID of parent "matrix" block

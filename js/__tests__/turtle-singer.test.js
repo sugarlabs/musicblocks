@@ -5602,7 +5602,7 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
     });
 
     it("should handle tuplet in phraseMaker when tuplet is active per turtle", () => {
-        activityMock.logo.inMatrix = false;
+        activityMock.logo.inMatrix = true;
         activityMock.logo.inLegoWidget = false;
         activityMock.logo.tuplet = { 0: true };
         activityMock.logo.pitchBlocks = ["pb1"];
@@ -5642,7 +5642,7 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
     });
 
     it("should handle tuplet in phraseMaker when tuplet is legacy boolean", () => {
-        activityMock.logo.inMatrix = false;
+        activityMock.logo.inMatrix = true;
         activityMock.logo.inLegoWidget = false;
         activityMock.logo.tuplet = true;
         activityMock.logo.pitchBlocks = [];
@@ -5657,6 +5657,31 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
         Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
 
         expect(activityMock.logo.phraseMaker.addColBlock).toHaveBeenCalledWith("mockBlk", 1);
+    });
+
+    it("should not invoke phraseMaker when tuplet is active outside matrix mode", () => {
+        activityMock.logo.inMatrix = false;
+        activityMock.logo.inLegoWidget = false;
+        activityMock.logo.tuplet = { 0: true };
+        activityMock.logo.pitchBlocks = ["pb1"];
+        activityMock.logo.drumBlocks = ["db1"];
+        activityMock.logo.phraseMaker = {
+            addColBlock: jest.fn(),
+            addNode: jest.fn(),
+            blockNo: 5
+        };
+        turtleMock.singer.inNoteBlock = ["mockBlk"];
+
+        expect(() =>
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn())
+        ).not.toThrow();
+        expect(activityMock.logo.phraseMaker.addColBlock).not.toHaveBeenCalled();
+        expect(activityMock.logo.phraseMaker.addNode).not.toHaveBeenCalled();
+
+        activityMock.logo.phraseMaker = null;
+        expect(() =>
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn())
+        ).not.toThrow();
     });
 
     it("should store note cells under the phrase maker block when it is block 0", () => {
