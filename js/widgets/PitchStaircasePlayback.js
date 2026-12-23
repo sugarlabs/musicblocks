@@ -32,6 +32,24 @@
 
 /* exported PitchStaircasePlayback */
 
+const getStepCell = (widget, index) =>
+    widget._stepTables[index] &&
+    widget._stepTables[index].rows &&
+    widget._stepTables[index].rows[0] &&
+    widget._stepTables[index].rows[0].cells[1];
+
+const stopActivePlayback = widget => {
+    if (widget._playingRowIndex !== null) {
+        widget._stopRow();
+    }
+    if (widget._isPlayingAll) {
+        widget._stopChord();
+    }
+    if (widget._isPlayingScale) {
+        widget._stopScale();
+    }
+};
+
 /**
  * @file PitchStaircasePlayback.js
  * @description Pitch Staircase playback: playing one stair, all the stairs as a chord, and the
@@ -52,11 +70,9 @@ class PitchStaircasePlayback {
      * @returns {void}
      */
     _playOne(stepCell, playCell) {
-        // Only one stair plays at a time; otherwise the earlier one's timeout would reset the
-        // playing row while this one is still sounding.
-        if (this._playingRowIndex !== null) {
-            this._stopRow();
-        }
+        // Only one playback mode/stair runs at a time; otherwise an earlier timeout
+        // would reset highlights or stop sound while this one is still sounding.
+        stopActivePlayback(this);
 
         // The frequency is stored in the stepCell.
         stepCell.classList.add("active");
@@ -106,30 +122,37 @@ class PitchStaircasePlayback {
      * @returns {void}
      */
     _playAll() {
+        stopActivePlayback(this);
+        if (this.Stairs.length === 0) {
+            return;
+        }
+
         const frequencies = [];
         this._isPlayingAll = true;
         if (this._playAllButton) {
-            this._setButtonIcon(
-                this._isPlayingAll ? this._playAllButton : null,
-                "stop-button.svg",
-                _("Stop")
-            );
+            this._setButtonIcon(this._playAllButton, "stop-button.svg", _("Stop"));
         }
 
         for (let i = 0; i < this.Stairs.length; i++) {
             frequencies.push(this.Stairs[i][2]);
-            const stepCell = this._stepTables[i].rows[0].cells[1];
-            stepCell.classList.add("active");
+            const stepCell = getStepCell(this, i);
+            if (stepCell) {
+                stepCell.classList.add("active");
+            }
         }
 
-        if (frequencies.length > 0) {
-            this.activity.logo.synth.trigger(0, frequencies, 1, DEFAULTVOICE, null, null);
-        }
+        this.activity.logo.synth.trigger(0, frequencies, 1, DEFAULTVOICE, null, null);
 
         this._playAllTimeout = this._setWidgetTimeout(() => {
+            this._playAllTimeout = null;
+            if (this.closed) {
+                return;
+            }
             for (let i = 0; i < this.Stairs.length; i++) {
-                const stepCell = this._stepTables[i].rows[0].cells[1];
-                stepCell.classList.remove("active");
+                const stepCell = getStepCell(this, i);
+                if (stepCell) {
+                    stepCell.classList.remove("active");
+                }
             }
             if (this._playAllButton) {
                 this._setButtonIcon(this._playAllButton, "play-chord.svg", _("Play chord"));
@@ -146,12 +169,20 @@ class PitchStaircasePlayback {
     _stopChord() {
         this._clearWidgetTimeout(this._playAllTimeout);
         this._playAllTimeout = null;
+        const frequencies = [];
         for (let i = 0; i < this.Stairs.length; i++) {
-            const stepCell = this._stepTables[i].rows[0].cells[1];
-            stepCell.classList.remove("active");
+            frequencies.push(this.Stairs[i][2]);
+            const stepCell = getStepCell(this, i);
+            if (stepCell) {
+                stepCell.classList.remove("active");
+            }
         }
         this._setButtonIcon(this._playAllButton, "play-chord.svg", _("Play chord"));
-        this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+        if (frequencies.length > 0) {
+            this.activity.logo.synth.stopSound(0, DEFAULTVOICE, frequencies);
+        } else {
+            this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+        }
         this._isPlayingAll = false;
     }
 
@@ -160,6 +191,7 @@ class PitchStaircasePlayback {
      * @returns {void}
      */
     playUpAndDown() {
+        stopActivePlayback(this);
         if (this.Stairs.length === 0) {
             return;
         }
@@ -205,9 +237,7 @@ class PitchStaircasePlayback {
                 }
                 this._isPlayingScale = false;
             }, 1000);
-            if (this._playScaleButton) {
-                this._scaleStepTimeout = completionTimeout;
-            }
+            this._scaleStepTimeout = completionTimeout;
             return;
         }
 
@@ -226,17 +256,13 @@ class PitchStaircasePlayback {
                     }
                 }
             }, 1000);
-            if (this._playScaleButton) {
-                this._scaleHighlightTimeout = highlightCleanupTimeout;
-            }
+            this._scaleHighlightTimeout = highlightCleanupTimeout;
 
             const initialStepTimeout = this._setWidgetTimeout(() => {
                 if (this.closed || this._scaleStopped) return;
                 this._playNext(0, 1);
             }, 200);
-            if (this._playScaleButton) {
-                this._scaleStepTimeout = initialStepTimeout;
-            }
+            this._scaleStepTimeout = initialStepTimeout;
 
             return;
         }
@@ -277,9 +303,7 @@ class PitchStaircasePlayback {
                 this._playNext(index + next, next);
             }
         }, 1000);
-        if (this._playScaleButton) {
-            this._scaleStepTimeout = stepTimeout;
-        }
+        this._scaleStepTimeout = stepTimeout;
     }
 
     /**
@@ -293,19 +317,20 @@ class PitchStaircasePlayback {
         this._clearWidgetTimeout(this._scaleHighlightTimeout);
         this._scaleStepTimeout = null;
         this._scaleHighlightTimeout = null;
+        const frequencies = [];
         for (let i = 0; i < this.Stairs.length; i++) {
-            if (
-                this._stepTables[i] &&
-                this._stepTables[i].rows &&
-                this._stepTables[i].rows[0] &&
-                this._stepTables[i].rows[0].cells[1]
-            ) {
-                const stepCell = this._stepTables[i].rows[0].cells[1];
+            frequencies.push(this.Stairs[i][2]);
+            const stepCell = getStepCell(this, i);
+            if (stepCell) {
                 stepCell.classList.remove("active");
             }
         }
         this._setButtonIcon(this._playScaleButton, "play-scale.svg", _("Play scale"));
-        this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+        if (frequencies.length > 0) {
+            this.activity.logo.synth.stopSound(0, DEFAULTVOICE, frequencies);
+        } else {
+            this.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+        }
         this._isPlayingScale = false;
     }
 }
