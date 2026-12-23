@@ -152,9 +152,6 @@ class LocalCard {
                     return;
                 }
 
-                const cached = Planet.GlobalPlanet.cache[repoName];
-                if (cached) cached.visible = 0;
-
                 try {
                     if (isCurrentProject()) {
                         const gitRepo = this.ProjectData.GitRepoData;
@@ -171,11 +168,8 @@ class LocalCard {
                             await Planet.ProjectStorage.addPublishedData(this.id, null);
                         }
                     }
-                    if (
-                        cached &&
-                        !(await Planet.ServerInterface.cacheManager.cacheMetadata(repoName, cached))
-                    ) {
-                        throw new Error("Could not cache project visibility.");
+                    if (result.cacheCleared === false) {
+                        throw new Error("Could not clear the saved project metadata.");
                     }
                     Planet.SaveInterface.showToast(_("Project unpublished."));
                 } catch (error) {
@@ -300,6 +294,15 @@ class LocalCard {
                 const publishedId = this.ProjectData.PublishedData.repoName || this.id;
                 document.getElementById("global-tab").click();
                 Planet.GlobalPlanet.forceAddToCache(publishedId, () => {
+                    if (!Planet.GlobalPlanet.cache[publishedId]) {
+                        Planet.SaveInterface.showToast(
+                            _(
+                                "Could not load project. Please check your connection and try again."
+                            ),
+                            true
+                        );
+                        return;
+                    }
                     Planet.GlobalPlanet.ProjectViewer.open(publishedId);
                 });
             });
