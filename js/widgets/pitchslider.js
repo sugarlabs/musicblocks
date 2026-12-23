@@ -114,6 +114,7 @@ class PitchSlider {
         }
         this._stopReferenceMode();
         this.sliders = {};
+        this._refButtons = {};
         this.activeSlider = null;
         if (!this.frequencies || !this.frequencies.length) {
             if (this.frequency !== undefined && this.frequency !== null) {
@@ -297,6 +298,8 @@ class PitchSlider {
                     (this.activeSlider === null || this.activeSlider === id)
                 ) {
                     this._updateBeatDisplay(id);
+                } else {
+                    this._updateReferenceButtons();
                 }
             };
 
@@ -324,6 +327,7 @@ class PitchSlider {
                 _("Move up"),
                 toolBarDiv
             ).onclick = () => {
+                this.activeSlider = id;
                 slider.value = this._stepFrequency(slider.value, 1, semitone, min, max);
                 changeFreq();
                 if (!this.isReferencePlaying) {
@@ -337,6 +341,7 @@ class PitchSlider {
                 _("Move down"),
                 toolBarDiv
             ).onclick = () => {
+                this.activeSlider = id;
                 slider.value = this._stepFrequency(slider.value, -1, semitone, min, max);
                 changeFreq();
                 if (!this.isReferencePlaying) {
@@ -359,6 +364,7 @@ class PitchSlider {
                 _("Reset"),
                 toolBarDiv
             ).onclick = () => {
+                this.activeSlider = id;
                 const initialFreq =
                     this.initialFrequencies && this.initialFrequencies[id] !== undefined
                         ? this.initialFrequencies[id]
@@ -369,6 +375,25 @@ class PitchSlider {
                     oscillators[id].triggerAttackRelease(this.frequencies[id], "4n");
                 }
             };
+
+            const refBtn = this.widgetWindow.addButton(
+                "play-button.svg",
+                PitchSlider.ICONSIZE,
+                this._getReferenceButtonTitle(id),
+                toolBarDiv
+            );
+            if (refBtn) {
+                if (typeof refBtn.setAttribute === "function") {
+                    refBtn.setAttribute("aria-pressed", "false");
+                }
+                refBtn.onclick = () => {
+                    if (!this.isReferencePlaying) {
+                        this.activeSlider = id;
+                    }
+                    this._toggleReferenceMode();
+                };
+                this._refButtons[id] = refBtn;
+            }
         };
 
         for (let i = 0; i < this.frequencies.length; i++) {
@@ -380,22 +405,9 @@ class PitchSlider {
         beatBar.style.clear = "both";
         beatBar.style.display = "flex";
         beatBar.style.alignItems = "center";
-        beatBar.style.flexWrap = "wrap";
-        beatBar.style.gap = "8px";
         beatBar.style.padding = "8px";
         beatBar.style.width = "100%";
         beatBar.style.boxSizing = "border-box";
-        const beatToggleBtn = document.createElement("button");
-        beatToggleBtn.type = "button";
-        beatToggleBtn.className = "pitchSliderBeatBtn";
-        beatToggleBtn.style.padding = "6px 10px";
-        beatToggleBtn.style.borderRadius = "4px";
-        beatToggleBtn.style.border = "none";
-        beatToggleBtn.style.cursor = "pointer";
-        beatToggleBtn.style.whiteSpace = "nowrap";
-        beatToggleBtn.textContent = _("Reference Tone");
-        beatToggleBtn.title = _("Hold a fixed reference tone to hear acoustic beats");
-        beatToggleBtn.onclick = () => this._toggleReferenceMode();
         const beatStatusLabel = document.createElement("span");
         beatStatusLabel.className = "pitchSliderBeatLabel";
         beatStatusLabel.style.color = "#ffffff";
@@ -405,10 +417,8 @@ class PitchSlider {
             beatStatusLabel.setAttribute("aria-live", "polite");
         }
         beatStatusLabel.textContent = "";
-        beatBar.appendChild(beatToggleBtn);
         beatBar.appendChild(beatStatusLabel);
         this.widgetWindow._toolbar.appendChild(beatBar);
-        this._beatToggleBtn = beatToggleBtn;
         this._beatStatusLabel = beatStatusLabel;
 
         activity.textMsg(
@@ -482,6 +492,62 @@ class PitchSlider {
     }
 
     /**
+     * Returns the hover help title for a slider's reference-tone toggle button.
+     *
+     * @private
+     * @param {string} id - Slider index key.
+     * @returns {string} Localized tooltip string.
+     */
+    _getReferenceButtonTitle(id) {
+        if (this.isReferencePlaying) {
+            return _("pause reference tone");
+        }
+        const freq = Number(this.frequencies[id]);
+        const formatted = Number.isFinite(freq) ? parseFloat(freq.toFixed(2)) : "";
+        return _("reference tone %s").replace("%s", () => `${formatted} Hz`);
+    }
+
+    /**
+     * Updates all reference-tone toolbar buttons to reflect play/pause state and current Hz.
+     *
+     * @private
+     * @returns {void}
+     */
+    _updateReferenceButtons() {
+        if (!this._refButtons) {
+            return;
+        }
+        const iconSrc = this.isReferencePlaying
+            ? "header-icons/pause-button.svg"
+            : "header-icons/play-button.svg";
+        const pressed = this.isReferencePlaying ? "true" : "false";
+
+        for (const id of Object.keys(this._refButtons)) {
+            const btn = this._refButtons[id];
+            if (!btn) {
+                continue;
+            }
+            const title = this._getReferenceButtonTitle(id);
+            btn.tip = title;
+            btn.title = title;
+            if (typeof btn.setAttribute === "function") {
+                btn.setAttribute("aria-label", title);
+                btn.setAttribute("aria-pressed", pressed);
+            }
+            if (typeof btn.replaceChildren === "function") {
+                const img = document.createElement("img");
+                img.src = iconSrc;
+                img.title = title;
+                img.alt = title;
+                img.height = PitchSlider.ICONSIZE;
+                img.width = PitchSlider.ICONSIZE;
+                img.style.verticalAlign = "middle";
+                btn.replaceChildren(document.createTextNode("\u00a0\u00a0"), img);
+            }
+        }
+    }
+
+    /**
      * Toggles reference-tone beat mode on or off.
      *
      * @private
@@ -522,12 +588,7 @@ class PitchSlider {
         }
         this.isReferencePlaying = true;
 
-        if (this._beatToggleBtn) {
-            this._beatToggleBtn.textContent = _("Stop Reference");
-            if (typeof this._beatToggleBtn.setAttribute === "function") {
-                this._beatToggleBtn.setAttribute("aria-pressed", "true");
-            }
-        }
+        this._updateReferenceButtons();
         this._updateBeatDisplay(id);
     }
 
@@ -597,12 +658,7 @@ class PitchSlider {
         this.isReferencePlaying = false;
         this.referenceFrequency = null;
 
-        if (this._beatToggleBtn) {
-            this._beatToggleBtn.textContent = _("Reference Tone");
-            if (typeof this._beatToggleBtn.setAttribute === "function") {
-                this._beatToggleBtn.setAttribute("aria-pressed", "false");
-            }
-        }
+        this._updateReferenceButtons();
         if (this._beatStatusLabel) {
             this._beatStatusLabel.textContent = "";
         }

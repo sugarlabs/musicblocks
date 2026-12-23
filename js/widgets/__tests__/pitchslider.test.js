@@ -428,12 +428,12 @@ describe("PitchSlider Widget", () => {
             expect(slider.widgetWindow.addRangeSlider).toHaveBeenCalledTimes(2);
         });
 
-        test("creates up/down/save/reset buttons for each frequency", () => {
+        test("creates up/down/save/reset/reference buttons for each frequency", () => {
             slider.frequencies = [440, 880];
             slider.init(activityMock);
 
-            // 4 buttons per frequency = 8 buttons total
-            expect(slider.widgetWindow.addButton).toHaveBeenCalledTimes(8);
+            // 5 buttons per frequency = 10 buttons total
+            expect(slider.widgetWindow.addButton).toHaveBeenCalledTimes(10);
         });
 
         test("each slider has correct min/max range", () => {
@@ -1220,12 +1220,16 @@ describe("PitchSlider Widget", () => {
             expect(PitchSlider.computeBeatRate(null, undefined)).toBe(0);
         });
 
-        test("toggling reference mode starts two sine synths and updates beat rate live via slider input", () => {
+        test("toggling reference mode starts two sine synths, updates button tooltip, and updates beat rate live", () => {
             const amSynth = global.Tone.AMSynth.mock.results[0].value;
-            slider._toggleReferenceMode();
+            const refBtn = slider._refButtons["0"];
+            expect(refBtn.tip).toBe("reference tone 440 Hz");
+
+            refBtn.onclick();
             expect(amSynth.triggerRelease).toHaveBeenCalledTimes(1);
             expect(slider.isReferencePlaying).toBe(true);
             expect(slider.referenceFrequency).toBe(440);
+            expect(refBtn.tip).toBe("pause reference tone");
             expect(createdSynths.length).toBe(2);
             expect(createdSynths[0].triggerAttack).toHaveBeenCalledWith(440);
             expect(createdSynths[1].triggerAttack).toHaveBeenCalledWith(440);
@@ -1255,9 +1259,10 @@ describe("PitchSlider Widget", () => {
             buttons.find(b => b.tip === "Reset").onclick();
             expect(amSynth.triggerAttackRelease).not.toHaveBeenCalled();
 
-            // Toggling off disposes both sine oscillators and restores normal AMSynth preview
-            slider._toggleReferenceMode();
+            // Toggling off disposes both sine oscillators, restores tooltip, and restores normal AMSynth preview
+            refBtn.onclick();
             expect(slider.isReferencePlaying).toBe(false);
+            expect(refBtn.tip).toBe("reference tone 440 Hz");
             expect(createdSynths[0].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[0].dispose).toHaveBeenCalled();
             expect(createdSynths[1].triggerRelease).toHaveBeenCalled();
@@ -1289,6 +1294,28 @@ describe("PitchSlider Widget", () => {
             twoSlider.widgetWindow.onclose();
         });
 
+        test("clicking Move up on a second slider selects it and updates live tone and beat display", () => {
+            const twoSlider = new PitchSlider();
+            twoSlider.frequencies = [440, 442];
+            twoSlider.init(activityMock);
+
+            twoSlider._refButtons["0"].onclick();
+            expect(twoSlider.activeSlider).toBe("0");
+
+            const buttons = twoSlider.widgetWindow.getButtons();
+            const moveUpButtons = buttons.filter(b => b.tip === "Move up");
+            moveUpButtons[1].onclick();
+
+            expect(twoSlider.activeSlider).toBe("1");
+            expect(createdSynths[1].frequency.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+                twoSlider.frequencies[1],
+                expect.any(Number)
+            );
+            expect(twoSlider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat:");
+
+            twoSlider.widgetWindow.onclose();
+        });
+
         test("ignores invalid or non-positive reference frequencies", () => {
             slider.frequencies[0] = 0;
             slider._toggleReferenceMode();
@@ -1301,12 +1328,48 @@ describe("PitchSlider Widget", () => {
             expect(createdSynths.length).toBe(0);
         });
 
-        test("falls back to Tone.AMSynth when Tone.Synth is unavailable", () => {
+        test("falls back to distinct Tone.AMSynth voices when Tone.Synth is unavailable", () => {
+            const origAMSynth = global.Tone.AMSynth;
+            const fallbackSynths = [];
             global.Tone.Synth = undefined;
-            slider._toggleReferenceMode();
-            expect(slider.isReferencePlaying).toBe(true);
-            expect(slider._refSineOsc).not.toBeNull();
-            expect(slider._liveSineOsc).not.toBeNull();
+            global.Tone.AMSynth = jest.fn(() => {
+                const synth = {
+                    toDestination: jest.fn(() => synth),
+                    triggerAttack: jest.fn(),
+                    triggerRelease: jest.fn(),
+                    dispose: jest.fn(),
+                    frequency: {
+                        linearRampToValueAtTime: jest.fn(),
+                        setValueAtTime: jest.fn(),
+                        value: 440
+                    }
+                };
+                fallbackSynths.push(synth);
+                return synth;
+            });
+
+            try {
+                slider._toggleReferenceMode();
+                expect(slider.isReferencePlaying).toBe(true);
+                expect(fallbackSynths).toHaveLength(2);
+                expect(slider._refSineOsc).toBe(fallbackSynths[0]);
+                expect(slider._liveSineOsc).toBe(fallbackSynths[1]);
+                expect(slider._refSineOsc).not.toBe(slider._liveSineOsc);
+
+                slider.sliders[0].value = 442;
+                slider.sliders[0].oninput();
+                expect(fallbackSynths[1].frequency.linearRampToValueAtTime).toHaveBeenCalledWith(
+                    442,
+                    expect.any(Number)
+                );
+                expect(fallbackSynths[0].frequency.linearRampToValueAtTime).not.toHaveBeenCalled();
+
+                slider._toggleReferenceMode();
+                expect(fallbackSynths[0].dispose).toHaveBeenCalled();
+                expect(fallbackSynths[1].dispose).toHaveBeenCalled();
+            } finally {
+                global.Tone.AMSynth = origAMSynth;
+            }
         });
 
         test("onclose and re-init dispose active reference sine oscillators", () => {
