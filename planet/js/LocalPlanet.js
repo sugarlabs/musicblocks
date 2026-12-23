@@ -61,7 +61,12 @@ class LocalPlanet {
                 this.Planet.ProjectStorage &&
                 typeof this.Planet.ProjectStorage.renameProject === "function"
             ) {
-                this.Planet.ProjectStorage.renameProject(projectId, input.value);
+                Promise.resolve(
+                    this.Planet.ProjectStorage.renameProject(projectId, input.value)
+                ).catch(err => {
+                    console.error("[LocalPlanet] Failed to save renamed project:", err);
+                    this._notify(_("Failed to save project name."), true);
+                });
             }
         }
     }

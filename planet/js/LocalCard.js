@@ -51,7 +51,7 @@ class LocalCard {
                         </div>
                         
                         <div class="card-image"> 
-                            <img class="project-image project-card-image" alt="${_(
+                            <img class="project-image project-card-image" draggable="false" alt="${_(
                                 "Project thumbnail"
                             )}" id="local-project-image-{ID}"> 
                             <a class="btn-floating halfway-fab waves-effect waves-light orange tooltipped" data-position="top" data-delay="50" data-tooltip="${_(

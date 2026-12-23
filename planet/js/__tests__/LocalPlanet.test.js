@@ -1182,5 +1182,35 @@ describe("LocalPlanet", () => {
                 jest.useRealTimers();
             }
         });
+
+        it("notifies the user when a flushed rename fails to save", async () => {
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            const renameError = new Error("storage write failed");
+            mockPlanet.ProjectStorage.renameProject = jest.fn().mockRejectedValueOnce(renameError);
+            const notifySpy = jest.spyOn(localPlanet, "_notify");
+
+            const pendingInput = document.createElement("input");
+            pendingInput.id = "local-project-input-p1";
+            pendingInput.value = "Renamed";
+            document.body.appendChild(pendingInput);
+
+            const timerId = setTimeout(() => {}, 1000);
+            localPlanet.projects = [["p1", { _renameTimers: { p1: timerId } }]];
+
+            try {
+                localPlanet._flushPendingRenames();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(consoleSpy).toHaveBeenCalledWith(
+                    "[LocalPlanet] Failed to save renamed project:",
+                    renameError
+                );
+                expect(notifySpy).toHaveBeenCalledWith("Failed to save project name.", true);
+            } finally {
+                clearTimeout(timerId);
+                consoleSpy.mockRestore();
+            }
+        });
     });
 });
