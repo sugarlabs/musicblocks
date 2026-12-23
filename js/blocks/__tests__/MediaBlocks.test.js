@@ -158,6 +158,7 @@ const createDummyTurtle = () => ({
 });
 
 const dummyActivity = {
+    turtleBlocksScale: 1,
     errorMsg: jest.fn(),
     textMsg: jest.fn(),
     blocks: { blockList: {} }
@@ -306,6 +307,34 @@ describe("setupMediaBlocks", () => {
             expect(heightBlock.updateParameter()).toEqual(0);
             expect(heightBlock.arg()).toEqual(0);
             activity.turtles._canvas = saved;
+        });
+    });
+
+    describe("dimension blocks at device pixel ratio 2", () => {
+        let savedCanvas;
+
+        beforeEach(() => {
+            // Same 800x600 CSS canvas, drawn with 2 canvas pixels per CSS pixel.
+            savedCanvas = activity.turtles._canvas;
+            activity.turtles._canvas = { width: 1600, height: 1200 };
+            activity.turtleBlocksScale = 2;
+        });
+
+        afterEach(() => {
+            activity.turtles._canvas = savedCanvas;
+            activity.turtleBlocksScale = 1;
+        });
+
+        it.each([
+            ["rightpos", 400],
+            ["leftpos", -400],
+            ["toppos", 300],
+            ["bottompos", -300],
+            ["width", 800],
+            ["height", 600]
+        ])("%s returns CSS units (%d)", (name, expected) => {
+            expect(createdBlocks[name].arg()).toEqual(expected);
+            expect(createdBlocks[name].updateParameter()).toEqual(toFixed2(expected));
         });
     });
 

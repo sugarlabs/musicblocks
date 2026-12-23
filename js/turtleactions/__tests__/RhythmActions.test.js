@@ -1877,10 +1877,11 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(Singer.processNote).toHaveBeenCalled();
-            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2; waitSeconds = bpmFactor / rawDuration = 2 / 2 = 1
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(1);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(6);
+            // bpmFactor = TONEBPM / masterBPM = 120 / 60 = 2
+            expect(Singer.processNote).toHaveBeenCalledWith(activity, 2, false, 5, 0, undefined, 2);
+            // processNote waits and advances turtleTime; doing it here too made the rest late.
+            expect(targetTurtle.doWait).not.toHaveBeenCalled();
+            expect(targetTurtle.singer.turtleTime).toBe(5);
             expect(targetTurtle.singer.tie).toBe(false);
             expect(targetTurtle.singer.tieNotePitches).toEqual([]);
             expect(targetTurtle.singer.tieNoteExtras).toEqual([]);
@@ -1938,12 +1939,19 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            // bpmFactor = 120 / 80 = 1.5; waitSeconds = 1.5 / 2 = 0.75
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.75);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.75);
+            // bpmFactor = 120 / 80 = 1.5
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                2,
+                false,
+                5,
+                0,
+                undefined,
+                1.5
+            );
         });
 
-        it("uses rawDuration/1000 (not the bpm factor) as the wait when the tied note was osctime", () => {
+        it("replays a tied osctime note with its milliseconds", () => {
             let listener;
             activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
                 listener = cb;
@@ -1963,33 +1971,15 @@ describe("setupRhythmActions", () => {
 
             listener();
 
-            expect(targetTurtle.doWait).toHaveBeenCalledWith(0.5);
-            expect(targetTurtle.singer.turtleTime).toBeCloseTo(0.5);
-        });
-
-        it("does not wait or advance turtleTime when output is suppressed", () => {
-            let listener;
-            activity.logo.setTurtleListener = jest.fn((_, __, cb) => {
-                listener = cb;
-            });
-            targetTurtle.doWait = jest.fn();
-            activity.blocks.blockList[5] = { name: "note" };
-
-            Singer.RhythmActions.doTie(0, 1);
-
-            targetTurtle.singer.inNoteBlock = [];
-            targetTurtle.singer.justCounting = [];
-            targetTurtle.singer.tieCarryOver = 2;
-            targetTurtle.singer.tieNotePitches = [["C", 4, 0, 261.63]];
-            targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 2];
-            targetTurtle.singer.bpm = [];
-            targetTurtle.singer.turtleTime = 5;
-            targetTurtle.singer.suppressOutput = true;
-
-            listener();
-
-            expect(targetTurtle.doWait).not.toHaveBeenCalled();
-            expect(targetTurtle.singer.turtleTime).toBe(5);
+            expect(Singer.processNote).toHaveBeenCalledWith(
+                activity,
+                500,
+                true,
+                5,
+                0,
+                undefined,
+                expect.any(Number)
+            );
         });
 
         it("does not remove tie notation when lastNote is null, even if notePitches has a stray matching key", () => {

@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global frequencyToPitch,getMidiDrum,saveMxmlOutput:writable */
+/* global frequencyToPitch,getMidiDrum,MIDI_INSTRUMENTS,saveMxmlOutput:writable */
 /* exported saveMxmlOutput */
 
 // Indices into a notationStaging entry that this file cares about beyond the note-value
@@ -19,6 +19,7 @@
 const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
+const MXML_VOICE = 8;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -200,36 +201,52 @@ const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four
 const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
+// MusicXML 3.1 numbers overlapping slurs from 1 to 6.
+const MXML_MAX_SLURS = 6;
+
 /**
- * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
- * staging is in the order the blocks ran, so the blocks around a note are read here, before
- * nested notes are taken apart into voices and their markers are moved. A slur starts on the
- * first note staged after "begin slur" and ends on the last one before "end slur", the way
- * lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of their
- * voice marker.
+ * Whether each staged note is accented or played as a harmonic, and the slurs it starts and
+ * ends. The staging is in the order the blocks ran, so the blocks around a note are read here,
+ * before nested notes are taken apart into voices and their markers are moved. A slur starts
+ * on the first note staged after "begin slur" and ends on the last one before "end slur", the
+ * way lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of
+ * their voice marker. A slur with no notes is left out.
+ *
+ * Each slur is listed by its MusicXML number, which tells a slur from the ones it is inside:
+ * 1 for a slur that is in no other, 2 for one inside that, and so on. The numbers stop at 6, so
+ * a slur inside six others is left out.
  * @param {Array} notes - logo.notation.notationStaging[voice]
- * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStart: boolean,
- *   slurStop: boolean}>} keyed by staged note
+ * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStarts: number[],
+ *   slurStops: number[]}>} keyed by staged note
  */
 const _noteScopes = notes => {
     const scopes = new Map();
+    // Whether each open slur has had a note yet, the outermost slur first.
+    const openSlurs = [];
     let accents = 0,
         harmonics = 0,
-        previous = -1;
+        previous = null;
     for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
         const entry = notes[i];
         if (entry === "begin articulation") accents++;
         if (entry === "end articulation") accents = Math.max(0, accents - 1);
         if (entry === "begin harmonics") harmonics++;
         if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
+        if (entry === "begin slur") openSlurs.push(false);
+        if (entry === "end slur" && openSlurs.pop() && openSlurs.length < MXML_MAX_SLURS) {
+            previous.slurStops.push(openSlurs.length + 1);
+        }
         if (Array.isArray(entry)) {
-            scopes.set(entry, {
+            previous = {
                 accent: accents > 0,
                 harmonic: harmonics > 0,
-                slurStart: _markersUntilNextNote(notes, previous + 1).includes("begin slur"),
-                slurStop: _markersUntilNextNote(notes, i + 1).includes("end slur")
-            });
-            previous = i;
+                slurStarts: openSlurs
+                    .slice(0, MXML_MAX_SLURS)
+                    .flatMap((hasNote, k) => (hasNote ? [] : [k + 1])),
+                slurStops: []
+            };
+            openSlurs.fill(true);
+            scopes.set(entry, previous);
         }
     }
     return scopes;
@@ -292,12 +309,17 @@ const _splitVoices = notes => {
 };
 
 /**
- * Escapes free text for a <words> element.
+ * Escapes free text for a <words> element. Characters that XML 1.0 doesn't allow, such as
+ * control characters, are left out, since one of them makes the whole file unreadable.
  * @param {string|number} text
  * @returns {string}
  */
 const _escapeWords = text =>
-    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    String(text)
+        .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
 /**
  * Reduces a tuplet note's staging fields to a MusicXML actual-notes/normal-notes pair.
@@ -745,8 +767,8 @@ class MusicXMLExporter {
      * @param {Array} obj - the staged note
      * @param {number} dur - its <duration>
      * @param {?Object} timeModification - its tuplet ratio, if any
-     * @param {Object} marks - tieStart, tieStop, slurStart, slurStop, accent, harmonic, and
-     *   the voice number when the part has more than one voice
+     * @param {Object} marks - tieStart, tieStop, slurStarts, slurStops, accent, harmonic,
+     *   and the voice number when the part has more than one voice
      * @param {boolean} isChordNote - true for the second and later pitches of a chord
      * @returns {void}
      */
@@ -798,6 +820,12 @@ class MusicXMLExporter {
         if (marks.tieStart) this.add('<tie type="start"/>');
         if (part.isPercussion && obj[MXML_DRUM]) {
             this.add(`<instrument id="${part.instruments.get(p)}"/>`);
+        } else if (!part.isPercussion && !isRest) {
+            const instrumentId = part.instruments.get(obj[MXML_VOICE]);
+
+            if (instrumentId) {
+                this.add(`<instrument id="${instrumentId}"/>`);
+            }
         }
         if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
         // A tuplet note's duration is scaled by its ratio, so the written
@@ -833,8 +861,8 @@ class MusicXMLExporter {
             marks.tieStart ||
             hasArticulations ||
             hasTechnical ||
-            marks.slurStart ||
-            marks.slurStop;
+            marks.slurStarts.length > 0 ||
+            marks.slurStops.length > 0;
 
         if (hasNotations) {
             this.add("<notations>");
@@ -857,8 +885,10 @@ class MusicXMLExporter {
                 this.indent--;
                 this.add("</technical>");
             }
-            if (marks.slurStart) this.add('<slur type="start"/>');
-            if (marks.slurStop) this.add('<slur type="stop"/>');
+            // A slur without a number is number 1.
+            const slurNumber = number => (number === 1 ? "" : ` number="${number}"`);
+            for (const n of marks.slurStarts) this.add(`<slur type="start"${slurNumber(n)}/>`);
+            for (const n of marks.slurStops) this.add(`<slur type="stop"${slurNumber(n)}/>`);
             this.indent--;
             this.add("</notations>");
         }
@@ -902,24 +932,46 @@ class MusicXMLExporter {
             const drums = [
                 ...new Set(notes.filter(Array.isArray).flatMap(entry => entry[MXML_DRUM] || []))
             ];
-            if (
-                drums.length === 0 ||
-                notes.some(
-                    entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
-                )
-            ) {
-                parts.push({ id: `P${partNum}`, notes, isPercussion: false });
+            const hasPitches = notes.some(
+                entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
+            );
+            if (drums.length === 0 || hasPitches) {
+                const voices = [
+                    ...new Set(
+                        notes
+                            .filter(Array.isArray)
+                            .map(entry => entry[MXML_VOICE])
+                            .filter(name => typeof name === "string" && name.trim() !== "")
+                    )
+                ];
+
+                const instruments = new Map(
+                    voices.map((name, index) => [name, `P${partNum}-I${index + 1}`])
+                );
+
+                parts.push({
+                    id: `P${partNum}`,
+                    notes,
+                    isPercussion: false,
+                    instruments
+                });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
-            const drumNotes = notes.map(entry => {
-                if (!Array.isArray(entry)) return entry;
-                const drumEntry = entry.slice();
-                drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                return drumEntry;
-            });
+            const drumNotes = [];
+            for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                const entry = notes[i];
+                if (Array.isArray(entry)) {
+                    const drumEntry = entry.slice();
+                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                    drumNotes.push(drumEntry);
+                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                    // The pitched part already has the text, so it isn't written twice.
+                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                }
+            }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
 
@@ -965,6 +1017,29 @@ class MusicXMLExporter {
                             this.indent++;
                             this.add("<midi-channel>10</midi-channel>");
                             this.add(`<midi-unpitched>${midiNote + 1}</midi-unpitched>`);
+                            this.indent--;
+                            this.add("</midi-instrument>");
+                        }
+                    });
+                } else {
+                    part.instruments.forEach((id, name) => {
+                        this.add(`<score-instrument id="${id}">`);
+                        this.indent++;
+                        this.add(`<instrument-name>${_escapeWords(name)}</instrument-name>`);
+                        this.indent--;
+                        this.add("</score-instrument>");
+                    });
+
+                    part.instruments.forEach((id, name) => {
+                        const program =
+                            typeof MIDI_INSTRUMENTS !== "undefined"
+                                ? MIDI_INSTRUMENTS[name]
+                                : undefined;
+
+                        if (Number.isInteger(program) && program >= 0 && program <= 127) {
+                            this.add(`<midi-instrument id="${id}">`);
+                            this.indent++;
+                            this.add(`<midi-program>${program + 1}</midi-program>`);
                             this.indent--;
                             this.add("</midi-instrument>");
                         }
@@ -1062,8 +1137,8 @@ class MusicXMLExporter {
                                 marks: {
                                     tieStop: before.includes("tie"),
                                     tieStart: after.includes("tie"),
-                                    slurStart: scopes.get(entry).slurStart,
-                                    slurStop: scopes.get(entry).slurStop,
+                                    slurStarts: scopes.get(entry).slurStarts,
+                                    slurStops: scopes.get(entry).slurStops,
                                     accent: scopes.get(entry).accent,
                                     harmonic: scopes.get(entry).harmonic,
                                     voice: number
@@ -1158,8 +1233,8 @@ class MusicXMLExporter {
                                         ...note.marks,
                                         tieStop: first ? note.marks.tieStop : tie,
                                         tieStart: last && !crosses ? note.marks.tieStart : tie,
-                                        slurStart: first && note.marks.slurStart,
-                                        slurStop: last && !crosses && note.marks.slurStop,
+                                        slurStarts: first ? note.marks.slurStarts : [],
+                                        slurStops: last && !crosses ? note.marks.slurStops : [],
                                         accent: first && note.marks.accent
                                     }
                                 };
@@ -1178,7 +1253,7 @@ class MusicXMLExporter {
                                     marks: {
                                         ...note.marks,
                                         tieStop: tie,
-                                        slurStart: false,
+                                        slurStarts: [],
                                         accent: false
                                     }
                                 });
@@ -1244,7 +1319,10 @@ class MusicXMLExporter {
                     pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
-                const repeatStart = notes.lastIndexOf("begin repeat");
+                let repeatStart = -1;
+                for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                    if (notes[i] === "begin repeat") repeatStart = i;
+                }
                 // A forward repeat waiting for the next measure to open.
                 let repeatPending = false;
                 // A repeat that starts mid-measure splits it. The second half is implicit and
@@ -1507,8 +1585,8 @@ class MusicXMLExporter {
                             {
                                 tieStop,
                                 tieStart,
-                                slurStart: scopes.get(obj).slurStart,
-                                slurStop: scopes.get(obj).slurStop,
+                                slurStarts: scopes.get(obj).slurStarts,
+                                slurStops: scopes.get(obj).slurStops,
                                 accent: scopes.get(obj).accent,
                                 harmonic: scopes.get(obj).harmonic,
                                 voice: hasVoices ? 1 : undefined

@@ -117,12 +117,68 @@ describe("GlobalPlanet", () => {
             expect(gp.searching).toBe(false);
             expect(gp.searchString).toBe("");
             expect(gp.oldSearchString).toBe("");
+            expect(gp._offline).toBe(false);
         });
 
         it("should set remixPrefix from translation", () => {
             expect(gp.remixPrefix).toBe("Remix of");
         });
     });
+
+    describe("init startup recovery", () => {
+        it("preserves Global Planet controls when startup is offline and restores them later", () => {
+            const globalContents = document.getElementById("globalcontents");
+            globalContents.innerHTML = '<div id="preserved-control"></div>';
+
+            mockPlanet.ConnectedToServer = false;
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("none");
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("global-startup-offline")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            mockPlanet.ConnectedToServer = true;
+
+            jest.spyOn(gp, "initTagList").mockImplementation(() => {});
+
+            gp.init();
+
+            expect(globalContents.style.display).toBe("");
+            expect(document.getElementById("global-startup-offline")).toBeNull();
+            expect(document.getElementById("preserved-control")).not.toBeNull();
+            expect(document.getElementById("globaltitle").textContent).toBe("Explore Projects");
+        });
+    });
+
+    describe("recoverFromOffline", () => {
+        it("refreshes projects when recovering from the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            gp.throwOfflineError();
+
+            expect(gp._offline).toBe(true);
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(true);
+            expect(gp._offline).toBe(false);
+            expect(refreshSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not refresh projects when not in the offline state", () => {
+            const refreshSpy = jest.spyOn(gp, "refreshProjects").mockImplementation(() => {});
+
+            const recovered = gp.recoverFromOffline();
+
+            expect(recovered).toBe(false);
+            expect(refreshSpy).not.toHaveBeenCalled();
+        });
+    });
+
     describe("initTagList", () => {
         it("should read the selected sort option", () => {
             const sortSelect = document.getElementById("sort-select");
@@ -269,6 +325,60 @@ describe("GlobalPlanet", () => {
                 25,
                 expect.any(Function)
             );
+        });
+
+        it("ignores a delayed search failure after a reconnect refresh", () => {
+            const callbacks = [];
+
+            mockPlanet.ServerInterface.searchProjects.mockImplementation(
+                (_query, _sort, _start, _end, callback) => {
+                    callbacks.push(callback);
+                }
+            );
+
+            gp.oldSearchString = "hello";
+            gp.searchString = "hello";
+            gp.sortBy = "RECENT";
+
+            // Original request starts before reconnect.
+            gp.refreshProjects();
+            const firstRequestId = gp._requestId;
+
+            // Reconnect triggers a fresh request.
+            gp.refreshProjects();
+
+            expect(gp._requestId).toBe(firstRequestId + 1);
+            expect(callbacks).toHaveLength(2);
+
+            // Original request reports failure after reconnect.
+            callbacks[0]({ success: false });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).not.toContain(
+                "Feature unavailable"
+            );
+
+            // The new request completes successfully.
+            callbacks[1]({ success: true, data: [] });
+
+            expect(gp._offline).toBe(false);
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "No results found."
+            );
+        });
+
+        it("requests another recovery attempt when the project list fails", () => {
+            const scheduleRetry = jest.fn();
+            mockPlanet._scheduleReconnectRetry = scheduleRetry;
+
+            gp.refreshProjects();
+
+            const callback = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+
+            callback({ success: false });
+
+            expect(gp._offline).toBe(true);
+            expect(scheduleRetry).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -805,6 +915,88 @@ describe("GlobalPlanet", () => {
             gp.throwNoProjectsError();
             const el = document.getElementById("global-projects");
             expect(el.innerHTML).toContain("No results found.");
+        });
+    });
+
+    describe("status messages", () => {
+        it("renders the offline message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwOfflineError();
+
+            expect(el.children).toHaveLength(1);
+            const message = el.firstElementChild;
+            expect(message.tagName).toBe("DIV");
+            expect(message.classList.contains("container")).toBe(true);
+            expect(message.classList.contains("center-align")).toBe(true);
+            expect(message.textContent).toBe(
+                "Feature unavailable - cannot connect to server. Reload Music Blocks to try again."
+            );
+        });
+
+        it("renders the no-projects message as a single container element", () => {
+            const el = document.getElementById("global-projects");
+            el.appendChild(document.createElement("span"));
+
+            gp.throwNoProjectsError();
+
+            expect(el.children).toHaveLength(1);
+            expect(el.firstElementChild.className).toBe("container center-align");
+            expect(el.firstElementChild.textContent).toBe("No results found.");
+        });
+
+        it("names Turtle Blocks in the offline message when not in Music Blocks", () => {
+            mockPlanet.IsMusicBlocks = false;
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwOfflineError();
+
+            expect(document.getElementById("global-projects").textContent).toContain(
+                "Reload Turtle Blocks"
+            );
+        });
+
+        it("inserts translated text as text, not markup", () => {
+            global._.mockImplementation(str =>
+                str === "No results found." ? "<b>No results</b>" : str
+            );
+            gp = new GlobalPlanet(mockPlanet);
+
+            gp.throwNoProjectsError();
+
+            const message = document.getElementById("global-projects").firstElementChild;
+            expect(message.querySelector("b")).toBeNull();
+            expect(message.textContent).toBe("<b>No results</b>");
+            global._.mockImplementation(str => str);
+        });
+
+        it("is removed by cleanContainer before cards render", () => {
+            gp.throwNoProjectsError();
+
+            gp.cleanContainer();
+
+            expect(document.getElementById("global-projects").children).toHaveLength(0);
+        });
+
+        it("shows the offline message without destroying globalcontents when init runs offline", () => {
+            mockPlanet.ConnectedToServer = false;
+            const contents = document.getElementById("globalcontents");
+            contents.appendChild(document.createElement("span"));
+
+            gp.init();
+
+            expect(document.getElementById("globaltitle").textContent).toBe(
+                "Cannot connect to server"
+            );
+
+            expect(contents.children).toHaveLength(1);
+            expect(contents.firstElementChild.tagName).toBe("SPAN");
+            expect(contents.style.display).toBe("none");
+
+            const offline = document.getElementById("global-startup-offline");
+            expect(offline.firstElementChild.className).toBe("container center-align");
+            expect(offline.textContent).toContain("Feature unavailable");
         });
     });
 

@@ -366,8 +366,11 @@ function setupRhythmActions(activity) {
                 if (tur.singer.tieCarryOver > 0) {
                     if (tur.singer.justCounting.length === 0) {
                         const lastNote = last(tur.singer.inNoteBlock);
-                        // eslint-disable-next-line eqeqeq
-                        if (lastNote != null && lastNote in tur.singer.notePitches) {
+                        if (
+                            lastNote !== null &&
+                            lastNote !== undefined &&
+                            lastNote in tur.singer.notePitches
+                        ) {
                             // Remove the note from the Lilypond list
                             for (
                                 let i = 0;
@@ -424,16 +427,6 @@ function setupRhythmActions(activity) {
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
-
-                    if (!tur.singer.suppressOutput) {
-                        const rawDuration = tur.singer.tieNoteExtras[7];
-                        const wasOsc = tur.singer.tieNoteExtras[6];
-
-                        const waitSeconds = wasOsc ? rawDuration / 1000 : bpmFactor / rawDuration;
-
-                        tur.singer.turtleTime += waitSeconds;
-                        tur.doWait(waitSeconds);
-                    }
 
                     tur.singer.inNoteBlock.pop();
 

@@ -411,12 +411,13 @@ function setupPitchActions(activity) {
 
             Singer.processPitch(activity, note, octave, cents, turtle, blk);
             if (tur.singer.inNoteBlock.length > 0) {
-                if (activity.logo.runningLilypond) {
+                const { runningLilypond, runningAbc, runningMxml } = activity.logo;
+                if (runningLilypond || runningAbc || runningMxml) {
                     let transformedHertz = hertz;
                     // processPitch applies all pitch transformations (transpose, scalar, invert, etc.)
                     // and stores the resulting pitch in the note block buffers.
                     // The original hertz input may not match the rendered pitch, so
-                    // Lilypond export must use the transformed pitch instead of raw input.
+                    // the exports must use the transformed pitch instead of raw input.
                     if (
                         blockId !== null &&
                         tur.singer.notePitches &&
@@ -853,8 +854,10 @@ function setupPitchActions(activity) {
         static deltaPitch(outType, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // eslint-disable-next-line eqeqeq
-            if (tur.singer.previousNotePlayed == null) {
+            if (
+                tur.singer.previousNotePlayed === null ||
+                tur.singer.previousNotePlayed === undefined
+            ) {
                 return 0;
             } else {
                 const prevObj = _noteNameOctave(tur.singer.previousNotePlayed[0]);
@@ -876,8 +879,18 @@ function setupPitchActions(activity) {
                         activity.logo.synth.inTemperament
                     ) - previousValue;
                 if (outType === "deltapitch") {
-                    // half-step difference
-                    return delta;
+                    const temperament = activity.logo.synth.inTemperament;
+                    if (getCurrentEDO(temperament) === 12) return delta;
+                    // Outside twelve steps delta counts steps of the temperament, not half steps.
+                    const semitones = ([note, oct]) =>
+                        Singer.semitonesFromA4(
+                            activity.logo.synth,
+                            note,
+                            oct,
+                            0,
+                            tur.singer.keySignature
+                        );
+                    return Math.round(semitones(lastObj) - semitones(prevObj));
                 } else {
                     // convert to scalar steps
                     let scalarDelta = 0;

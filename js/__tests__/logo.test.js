@@ -3103,6 +3103,44 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        const prepSynths = jest.spyOn(logo, "prepSynths");
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["skips audio setup when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
@@ -4649,6 +4687,20 @@ describe("Logo runFromBlockNow", () => {
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
     });
+
+    test("updates parameter displays after the last block of the program", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 33);
+        // A flow block with nothing below it, like the last print in a start stack.
+        logo.blockList = [makeFlowBlock("print")];
+        turtle0.parameterQueue = [10];
+        logo.turtleDelay = 10;
+        mockActivity.blocks.updateParameterBlock.mockReturnValue(true);
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runCalculation ──────────────────────────────────────────────────────
@@ -4868,6 +4920,42 @@ describe("Logo runCalculation", () => {
         expect(turtle0.calculating).toBe(0);
         expect(turtle0.actionBoundaries).toBe(actionBoundaries);
         expect(turtle0.butNotThese).toBe(butNotThese);
+    });
+});
+
+describe("Logo counted runs", () => {
+    let logo;
+    let turtle0;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        activity.logo = logo;
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = makeFlowBlock("print");
+        last.connections = [0, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["runs the whole stack while counting", [true], 1, 0],
+        ["still yields otherwise", [], 0, 1]
+    ])("%s when the engine is due to yield", (_label, justCounting, ran, yields) => {
+        turtle0.singer.justCounting = justCounting;
+        const yieldSpy = jest
+            .spyOn(logo._timerManager, "setGuardedTimeout")
+            .mockImplementation(() => {});
+
+        logo.runFromBlockNow(logo, 0, 0, true, [], 0);
+
+        expect(logo.blockList[1].protoblock.flow).toHaveBeenCalledTimes(ran);
+        expect(yieldSpy).toHaveBeenCalledTimes(yields);
     });
 });
 
@@ -5778,6 +5866,41 @@ describe("Logo updateNotation", () => {
             });
         });
 
+        test.each([
+            ["7/12 after two triplet eighths", 5 / 12, 7 / 12, [1 / 12, 1 / 2]],
+            ["7/12 from the barline", 0, 7 / 12, [1 / 2, 1 / 12]],
+            ["7/12 after a triplet quarter", 1 / 6, 7 / 12, [1 / 3, 1 / 4]],
+            ["5/12 from the barline", 0, 5 / 12, [1 / 4, 1 / 6]],
+            ["11/12 after a triplet eighth", 1 / 12, 11 / 12, [1 / 6, 3 / 4]],
+            ["13/24 after a triplet sixteenth", 1 / 24, 13 / 24, [1 / 12, 3 / 8, 1 / 12]]
+        ])("ties triplet and plain notes to write %s", (_name, start, length, expected) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(expected.length);
+            pieces.forEach((piece, i) => expect(piece).toBeCloseTo(expected[i], 10));
+            expect(ties).toBe(expected.length - 1);
+        });
+
+        test("ties the triplet part of a note cut at a barline", () => {
+            // 4/4, a whole note after a triplet quarter: 5/6 before the barline and 1/6 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 1 / 6, 1);
+            expect(pieces).toHaveLength(3);
+            [1 / 3, 1 / 2, 1 / 6].forEach((piece, i) => expect(pieces[i]).toBeCloseTo(piece, 10));
+            expect(ties).toBe(2);
+        });
+
+        test.each([
+            ["the last triplet eighth of a group", 5 / 12, 1 / 12],
+            ["7/12 after a quintuplet note", 1 / 5, 7 / 12]
+        ])("keeps %s whole", (_name, start, length) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], start, length);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(length, 10);
+            expect(ties).toBe(0);
+        });
+
         test("strikes a drum once when its note is written as several rests", () => {
             Object.assign(singer, {
                 beatsPerMeasure: 4,
@@ -5825,6 +5948,38 @@ describe("Logo updateNotation", () => {
             );
             expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
         });
+
+        test.each([
+            ["halfway through the bar", 1 / 2, [1 / 2, 1 / 12]],
+            ["after two triplet eighths", 5 / 12, [1 / 12, 1 / 2]]
+        ])(
+            "writes a 7/12 drum note starting %s as two tied parts that end with the last",
+            (_name, start, pieces) => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                singer.notesPlayed = [start + 7 / 12, 1];
+                logo.updateNotation(["C4"], 12 / 7, 0, false, ["snare drum"], true);
+
+                const calls = logo.notation.doUpdateNotation.mock.calls;
+                expect(calls.map(call => 1 / call[1])).toEqual(
+                    pieces.map(p => expect.closeTo(p, 10))
+                );
+                expect(calls.reduce((sum, call) => sum + 1 / call[1], 0)).toBeCloseTo(7 / 12, 10);
+                // The drum is on both parts and tied, so it is struck once. The first part is
+                // marked as continuing: Notation puts a staccato only on the part that isn't.
+                expect(calls.map(call => call[4])).toEqual([["snare drum"], ["snare drum"]]);
+                expect(calls.map(call => call[5])).toEqual([true, false]);
+                // Each tie joins the two parts, so it has to be staged between them.
+                const [first, last] = logo.notation.doUpdateNotation.mock.invocationCallOrder;
+                for (const tie of [
+                    logo.notation.notationInsertTie,
+                    logo.notation.notationInsertDrumTie
+                ]) {
+                    expect(tie.mock.calls).toEqual([[0]]);
+                    expect(tie.mock.invocationCallOrder[0]).toBeGreaterThan(first);
+                    expect(tie.mock.invocationCallOrder[0]).toBeLessThan(last);
+                }
+            }
+        );
 
         test("does not hang on a very small meter", () => {
             // Each measure is too short to change the remaining time when subtracted.
@@ -5882,6 +6037,77 @@ describe("Logo notationMIDI", () => {
                 key: "B♭ minor"
             }
         ]);
+    });
+});
+
+describe("Logo runWithoutNotation", () => {
+    let logo;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        logo = new Logo(activity);
+        const Notation = jest.requireActual("../notation");
+        logo._notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: ["tie"] };
+        logo.notation.notationDrumStaging = { 0: [] };
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const note = name => logo.notationMIDI([name], null, 4, 0, 90, "piano");
+
+    test("drops what the stack notates and keeps what came before", () => {
+        note("C4");
+
+        logo.runWithoutNotation(0, () => {
+            note("G4");
+            logo.notation.notationSwing(0);
+        });
+
+        expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("keeps a key the stack sets, since it still plays after it", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationKey(0, "D", "major");
+            note("F4");
+        });
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie", "key", "D", "major"]);
+    });
+
+    test("leaves the notation empty when the stack restarts the turtle", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationSwing(0);
+            logo.notation.notationMarkup(0, "counted");
+            logo.initTurtle(0);
+        });
+
+        expect(logo.notation.notationStaging[0]).toEqual([]);
+        expect(logo.notation._markup[0]).toEqual([]);
+    });
+
+    test("keeps the notation when the turtle is stopped during the stack", () => {
+        logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
+
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("puts the notation back for nested runs and for a stack that throws", () => {
+        expect(() =>
+            logo.runWithoutNotation(0, () => {
+                note("G4");
+                logo.runWithoutNotation(0, () => note("A4"));
+                expect(logo._midiData[0]).toHaveLength(1);
+                throw new Error("stack failed");
+            })
+        ).toThrow("stack failed");
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 });
 
@@ -6045,7 +6271,10 @@ describe("Logo processShow", () => {
         expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "data:image/png;base64,AAAA");
 
         logo.processShow(0, null, 100, "https://example.com/a.png");
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(100, "https://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "https://example.com/a.png");
+
+        logo.processShow(0, null, 100, "http://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "http://example.com/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 55, ["file", "hello-world"]);
@@ -6053,6 +6282,17 @@ describe("Logo processShow", () => {
 
         logo.processShow(0, null, 20, 999);
         expect(turtle0.doShowText).toHaveBeenCalledWith(20, 999);
+    });
+
+    test("treats bare image URL prefixes as text", () => {
+        const values = ["data:image", "https://", "http://", "file://"];
+
+        for (const value of values) {
+            logo.processShow(0, null, 100, value);
+            expect(turtle0.doShowText).toHaveBeenCalledWith(100, value);
+        }
+
+        expect(turtle0.doShowImage).not.toHaveBeenCalled();
     });
 
     test("covers camera/video/file-url and missing file object branches", () => {
@@ -6066,7 +6306,7 @@ describe("Logo processShow", () => {
         logo.processShow(0, null, 3, "file://tmp/a.png");
         expect(doUseCamera.mock.calls.some(call => call[3] === false)).toBe(true);
         expect(doUseCamera.mock.calls.some(call => call[3] === true)).toBe(true);
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(3, "file://tmp/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(3, "file://tmp/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 12, null);

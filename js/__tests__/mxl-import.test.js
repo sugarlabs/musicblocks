@@ -50,6 +50,32 @@ describe("extractMXMLFromMXL", () => {
         await expect(extractMXMLFromMXL(makeMXL(score, { method: 0 }))).resolves.toBe(score);
     });
 
+    it.each(["little-endian", "big-endian"])(
+        "extracts a UTF-16 %s score with a byte order mark",
+        async byteOrder => {
+            const score =
+                '<?xml version="1.0" encoding="UTF-16"?>' +
+                "<score-partwise><movement-title>Café</movement-title></score-partwise>";
+            const scoreBytes = Buffer.from("\uFEFF" + score, "utf16le");
+            if (byteOrder === "big-endian") scoreBytes.swap16();
+
+            await expect(extractMXMLFromMXL(makeMXL(scoreBytes))).resolves.toBe(score);
+        }
+    );
+
+    it("reads a UTF-16 container and a UTF-8 score", async () => {
+        const container =
+            '\uFEFF<?xml version="1.0" encoding="UTF-16"?>' +
+            '<container><rootfiles><rootfile full-path="score.musicxml"/></rootfiles></container>';
+        const score = "<score-partwise/>";
+        const archive = makeZip([
+            { name: "META-INF/container.xml", contents: Buffer.from(container, "utf16le") },
+            { name: "score.musicxml", contents: score }
+        ]);
+
+        await expect(extractMXMLFromMXL(archive)).resolves.toBe(score);
+    });
+
     it.each([
         ["truncated archive", Buffer.from("PK\u0005\u0006")],
         ["missing container", makeZip([{ name: "score.xml", contents: "<score-partwise/>" }])],

@@ -372,6 +372,34 @@ describe("MusicKeyboardInput", () => {
             expect(keyboard._notesPlayed[0].startTime).toBe(Date.now());
         });
 
+        test("requests standard MIDI access without SysEx", async () => {
+            const keyboard = makeKeyboard();
+            navigator.requestMIDIAccess = jest.fn().mockResolvedValue({ inputs: new Map() });
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(navigator.requestMIDIAccess).toHaveBeenCalledTimes(1);
+            expect(navigator.requestMIDIAccess).toHaveBeenCalledWith();
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("No MIDI device found.", 3000);
+        });
+
+        test("reports failure when MIDI permission is denied", async () => {
+            const keyboard = makeKeyboard();
+            navigator.requestMIDIAccess = jest.fn().mockRejectedValue(new Error("denied"));
+
+            keyboard.doMIDI();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(keyboard.activity.errorMsg).toHaveBeenCalledWith(
+                "Failed to get MIDI access in browser.",
+                3000
+            );
+            expect(keyboard.midiON).toBe(false);
+        });
+
         test("says MIDI is unavailable when the browser has no Web MIDI", () => {
             const keyboard = makeKeyboard();
             navigator.requestMIDIAccess = undefined;

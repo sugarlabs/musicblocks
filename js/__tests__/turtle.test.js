@@ -373,10 +373,12 @@ describe("Turtle", () => {
                 cache: jest.fn()
             };
 
+            turtle.activity = { turtleBlocksScale: 2 };
+
             await turtle._createCache();
 
             expect(turtle.bounds).toEqual(mockBounds);
-            expect(turtle.container.cache).toHaveBeenCalledWith(5, 15, 80, 80);
+            expect(turtle.container.cache).toHaveBeenCalledWith(5, 15, 80, 80, 2);
         });
 
         it("updateCache should update container cache and refresh canvas", async () => {
@@ -1188,13 +1190,14 @@ describe("Turtle.TurtleView", () => {
 
         it("marks the skin as changed and recaches against the new bounds", () => {
             const view = makeView();
+            view.activity.turtleBlocksScale = 2;
 
             view.doTurtleShell(55, "shell.png");
             images[0].onload();
 
             expect(view._skinChanged).toBe(true);
             expect(view.container.uncache).toHaveBeenCalled();
-            expect(view.container.cache).toHaveBeenCalledWith(-30, -30, 60, 60);
+            expect(view.container.cache).toHaveBeenCalledWith(-30, -30, 60, 60, 2);
         });
 
         it("rebuilds the hit area to match the new bounds", () => {
@@ -1350,6 +1353,68 @@ describe("Turtle.TurtleView", () => {
             expect(view.painter.svgOutput).toContain('x="60"');
             expect(view.painter.svgOutput).toContain('font-size = "40"');
             expect(view.painter.svgOutput).toContain(">hi</text>");
+        });
+
+        it.each([45, 90, 180, -90])(
+            "exports text heading %s around its scaled canvas position",
+            heading => {
+                const view = makeView();
+                view.orientation = heading;
+                view.container.x = 30;
+                view.container.y = 10;
+                view.turtles.scale = 2;
+
+                view.doShowText(24, "Hello");
+
+                const svg = new DOMParser().parseFromString(
+                    '<svg xmlns="http://www.w3.org/2000/svg">' + view.painter.svgOutput + "</svg>",
+                    "image/svg+xml"
+                );
+                expect(svg.querySelector("parsererror")).toBeNull();
+                expect(view._media[0].rotation).toBe(heading);
+                expect(svg.querySelector("text").getAttribute("transform")).toBe(
+                    `rotate(${heading}, 60, 20)`
+                );
+            }
+        );
+
+        it("leaves unrotated text without an additional transform", () => {
+            const view = makeView();
+            view.orientation = 0;
+
+            view.doShowText(24, "Hello");
+
+            expect(view.painter.svgOutput).not.toContain("transform=");
+        });
+
+        it("preserves each label's heading and pivot when headings change", () => {
+            const view = makeView();
+            view.orientation = 90;
+            view.container.x = 30;
+            view.container.y = 10;
+            view.doShowText(24, "first");
+            view.orientation = -45;
+            view.container.x = 90;
+            view.container.y = 40;
+            view.doShowText(24, "second");
+
+            expect(view.painter.svgOutput).toContain('transform="rotate(90, 30, 10)"');
+            expect(view.painter.svgOutput).toContain('transform="rotate(-45, 90, 40)"');
+        });
+
+        it("rotates each line around the same position used on the canvas", () => {
+            const view = makeView();
+            view.orientation = 90;
+            view.turtles.scale = 2;
+
+            view.doShowText(24, "one\\ntwo");
+
+            expect(view._media).toHaveLength(2);
+            for (const text of view._media) {
+                expect(view.painter.svgOutput).toContain(
+                    `transform="rotate(90, ${text.x * 2}, ${text.y * 2})"`
+                );
+            }
         });
 
         it("escapes the text and font so the svg stays well formed", () => {
@@ -1751,6 +1816,21 @@ describe("Turtle.TurtleView", () => {
             expect(view._media[0].source).toBe(secondImage);
         });
 
+        it("ignores a pending static image after its request is invalidated", async () => {
+            const view = withImageMembers(makeView());
+            view.activity.gifAnimator = null;
+
+            await view.doShowImage(55, "pending.png");
+            const pendingImage = images[0];
+
+            view._imageRequestId++;
+
+            pendingImage.onload();
+
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+        });
+
         it("does not fall back to static image when stopAll() cancels an in-flight GIF load", async () => {
             const view = withImageMembers(makeView());
             let resolveCreate;
@@ -1800,6 +1880,186 @@ describe("Turtle.TurtleView", () => {
             expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
             expect(view._media).toHaveLength(1);
             expect(view._media[0].source).toBe(images[1]);
+        });
+    });
+
+    describe("doShowVideoFrame", () => {
+        let createElementSpy;
+        let frameCtx;
+        let frameCanvas;
+        let bitmapsMade;
+
+        beforeEach(() => {
+            frameCtx = { drawImage: jest.fn() };
+            frameCanvas = { width: 0, height: 0, getContext: jest.fn(() => frameCtx) };
+            createElementSpy = jest
+                .spyOn(document, "createElement")
+                .mockImplementation(() => frameCanvas);
+
+            bitmapsMade = 0;
+            const Bitmap = global.createjs.Bitmap;
+            global.createjs.Bitmap = function CountedBitmap(source) {
+                bitmapsMade += 1;
+                Bitmap.call(this, source);
+            };
+        });
+
+        afterEach(() => {
+            createElementSpy.mockRestore();
+        });
+
+        /**
+         * Extends a view with an image layer that keeps its children, the way
+         * a createjs.Container does.
+         * @param {Object} view - view returned by makeView
+         * @returns {Object} The same view, ready to show video frames.
+         */
+        function withImageLayer(view) {
+            const children = [];
+            view.imageContainer = {
+                children,
+                addChild: jest.fn(child => {
+                    const at = children.indexOf(child);
+                    if (at !== -1) {
+                        children.splice(at, 1);
+                    }
+                    children.push(child);
+                })
+            };
+            return view;
+        }
+
+        it("reuses one bitmap for every frame instead of stacking a new one", () => {
+            const view = withImageLayer(makeView());
+            const video = { name: "camVideo" };
+
+            for (let i = 0; i < 50; i++) {
+                view.doShowVideoFrame(160, video, 320, 240);
+            }
+
+            expect(bitmapsMade).toBe(1);
+            expect(view._media).toHaveLength(1);
+            expect(view.imageContainer.children).toHaveLength(1);
+            expect(view._media[0].source).toBe(frameCanvas);
+            expect(frameCtx.drawImage).toHaveBeenCalledTimes(50);
+            expect(frameCtx.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 320, 240);
+            expect(view.activity.refreshCanvas).toHaveBeenCalledTimes(50);
+        });
+
+        it("draws the frame on its own canvas, not on the shared camera canvas", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(createElementSpy).toHaveBeenCalledWith("canvas");
+            expect(frameCanvas.width).toBe(320);
+            expect(frameCanvas.height).toBe(240);
+        });
+
+        it("follows the turtle's position and heading on every frame", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            view.container.x = 300;
+            view.container.y = -40;
+            view.orientation = 90;
+            view.doShowVideoFrame(640, {}, 320, 240);
+
+            const bitmap = view._media[0];
+            expect(bitmap.x).toBe(300);
+            expect(bitmap.y).toBe(-40);
+            expect(bitmap.rotation).toBe(90);
+            expect(bitmap.scaleX).toBe(2);
+            expect(bitmap.scaleY).toBe(2);
+            expect(bitmap.regX).toBe(160);
+            expect(bitmap.regY).toBe(120);
+        });
+
+        it("keeps the video above an image shown after it started", () => {
+            const view = withImageLayer(makeView());
+            const photo = { name: "photo" };
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            view.imageContainer.addChild(photo);
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(view.imageContainer.children).toEqual([photo, view._videoBitmap]);
+        });
+
+        it("starts a new bitmap after Clear empties the media list", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            const before = view._media[0];
+            view._media = [];
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(bitmapsMade).toBe(2);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0]).not.toBe(before);
+        });
+
+        it("stops an animated gif on the turtle when video takes over", () => {
+            const view = withImageLayer(makeView());
+            view._ctx = {
+                save: jest.fn(),
+                restore: jest.fn(),
+                translate: jest.fn(),
+                rotate: jest.fn(),
+                clearRect: jest.fn()
+            };
+            view.activity.gifAnimator = { stopAnimation: jest.fn() };
+            view._activeGifId = "gif-dance";
+            view._media = [{ type: "gif", id: "gif-dance", stop: jest.fn() }];
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-dance");
+            expect(view._ctx.clearRect).toHaveBeenCalledWith(-500, -500, 1000, 1000);
+            expect(view._activeGifId).toBeNull();
+            expect(view._media).toEqual([view._videoBitmap]);
+        });
+
+        it("drops an image that finishes loading after video started, but not a later one", async () => {
+            const view = withImageLayer(makeView());
+
+            await view.doShowImage(55, "slow.png");
+            view.doShowVideoFrame(160, {}, 320, 240);
+            images[0].onload();
+
+            expect(view.imageContainer.children).toEqual([view._videoBitmap]);
+            expect(view._media).toEqual([view._videoBitmap]);
+
+            await view.doShowImage(55, "later.png");
+            images[1].onload();
+
+            expect(view.imageContainer.children).toHaveLength(2);
+            expect(view._media[1].source).toBe(images[1]);
+        });
+
+        it("stops a gif that finishes loading after video started", async () => {
+            const view = withImageLayer(makeView());
+            let resolveCreate;
+            view.activity.gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+
+            const pending = view.doShowImage(64, "dance.gif");
+            view.doShowVideoFrame(160, {}, 320, 240);
+            resolveCreate("gif-late");
+            await pending;
+
+            expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-late");
+            expect(view._activeGifId).toBeFalsy();
+            expect(view._media).toEqual([view._videoBitmap]);
         });
     });
 
