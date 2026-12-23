@@ -139,6 +139,9 @@ class ThemeBox {
             const mq = window.matchMedia("(prefers-color-scheme: dark)");
 
             const handler = e => {
+                if (this._theme === "highcontrast") {
+                    return;
+                }
                 this._theme = e.matches ? "dark" : "light";
                 this.applyThemeInstantly();
             };
