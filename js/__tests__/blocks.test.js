@@ -10477,3 +10477,159 @@ describe("adjustDocks - customNote preservation", () => {
         expect(blocks.updateBlockText).toHaveBeenCalledWith(0);
     });
 });
+
+describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
+    const makeArg = (value, extra = {}) => ({
+        name: "number",
+        value,
+        trash: false,
+        inCollapsed: false,
+        collapsed: false,
+        container: { x: 0, y: 0 },
+        docks: [[0, 0, "numberout"]],
+        connections: [null],
+        text: { text: "" },
+        isArgBlock: () => true,
+        isArgumentLikeBlock: () => false,
+        isArgFlowClampBlock: () => false,
+        isInlineCollapsible: () => false,
+        isCollapsible: () => false,
+        isNoHitBlock: () => false,
+        isArgClamp: () => false,
+        highlight: jest.fn(),
+        unhighlight: jest.fn(),
+        ...extra
+    });
+
+    // Slots are listed by the block each holds: foo(1, 2) is blocks 2 and 3.
+    const setup = name => {
+        const isMakeBlock = name === "makeblock";
+        const activity = {
+            storage: {},
+            trashcan: {},
+            boundary: {},
+            macroDict: {},
+            palettes: {
+                dict: { action: { hideMenu: jest.fn() } },
+                show: jest.fn(),
+                hide: jest.fn(),
+                updatePalettes: jest.fn(),
+                removeActionPrototype: jest.fn()
+            },
+            logo: { synth: { loadSynth: jest.fn() }, doStopTurtles: jest.fn() },
+            blocksContainer: {
+                x: 0,
+                y: 0,
+                addChild: jest.fn(),
+                removeChild: jest.fn(),
+                setChildIndex: jest.fn(),
+                children: []
+            },
+            canvas: { width: 800, height: 600 },
+            turtles: { running: jest.fn(() => false) },
+            refreshCanvas: jest.fn(),
+            errorMsg: jest.fn(),
+            textMsg: jest.fn(),
+            setSelectionMode: jest.fn(),
+            stopLoadAnimation: jest.fn(),
+            setHomeContainers: jest.fn(),
+            __tick: jest.fn()
+        };
+        const blocks = new Blocks(activity);
+        const target = makeArg(null, {
+            name,
+            docks: isMakeBlock
+                ? [
+                      [0, -40, "anyout"],
+                      [0, 0, "textin"],
+                      [0, 40, "numberin"],
+                      [0, 80, "numberin"]
+                  ]
+                : [
+                      [0, -40, "out"],
+                      [0, 0, "textin"],
+                      [0, 40, "numberin"],
+                      [0, 80, "numberin"],
+                      [0, 120, "in"]
+                  ],
+            connections: isMakeBlock ? [null, 1, 2, 3] : [null, 1, 2, 3, null],
+            argClampSlots: [1, 1],
+            isArgBlock: () => isMakeBlock,
+            isArgClamp: () => true,
+            isArgumentLikeBlock: () => true,
+            isArgFlowClampBlock: () => !isMakeBlock,
+            updateArgSlots: jest.fn(function (slots) {
+                this.argClampSlots = slots;
+            })
+        });
+        blocks.blockList = [
+            target,
+            makeArg("foo", { connections: [0] }),
+            makeArg(1, { connections: [0], container: { x: 500, y: 500 } }),
+            makeArg(2, { connections: [0], container: { x: 600, y: 600 } }),
+            makeArg(9, { container: { x: 0, y: 40 } })
+        ];
+        blocks.blockList.forEach((blk, i) => {
+            blk.blockIndex = i;
+        });
+        Object.assign(blocks, {
+            _getNearbyBlocks: () => [0, 1, 2, 3, 4],
+            _updateSpatialGrid: jest.fn(),
+            _beginDeferCheckBounds: jest.fn(),
+            _endDeferCheckBounds: jest.fn(),
+            scheduleCheckBounds: jest.fn(),
+            adjustDocks: jest.fn(),
+            raiseStackToTop: jest.fn(),
+            findTopBlock: jest.fn(blk => blk),
+            findBottomBlock: jest.fn(blk => blk),
+            insideExpandableBlock: jest.fn(() => null),
+            _insideNoteBlock: jest.fn(() => null),
+            addDefaultBlock: jest.fn(),
+            adjustExpandableClampBlock: jest.fn(),
+            _countBlocksInStack: jest.fn(() => 1),
+            _addRemoveVspaceBlock: jest.fn(),
+            _adjustExpandableTwoArgBlock: jest.fn(),
+            _getBlockSize: jest.fn(() => 1),
+            _newLocalArgBlock: jest.fn(),
+            hideSnapIndicator: jest.fn(),
+            showSnapIndicator: jest.fn(),
+            reInitWidget: jest.fn(),
+            moveBlock: jest.fn((blk, x, y) => {
+                blocks.blockList[blk].container.x = x;
+                blocks.blockList[blk].container.y = y;
+            })
+        });
+        blocks.dragStartX = 700;
+        blocks.dragStartY = 700;
+        return { blocks, target };
+    };
+
+    const state = target => ({
+        connections: target.connections.slice(),
+        slots: target.argClampSlots.slice()
+    });
+
+    it.each(["doArg", "makeblock"])("restores %s on undo and reapplies it on redo", async name => {
+        const { blocks, target } = setup(name);
+        const before = state(target);
+
+        await blocks.blockMoved(4);
+        const after = state(target);
+        expect(after.connections.slice(2, 5)).toEqual([2, 4, 3]);
+        expect(after.slots).toHaveLength(3);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+    });
+});

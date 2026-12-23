@@ -9063,7 +9063,7 @@ class Blocks {
          * @private
          * @returns {Promise}
          */
-        this._moveStack = async (action, dock, x, y, filler = null) => {
+        this._moveStack = async (action, dock, x, y, filler = null, argClamp = null) => {
             const { blockId: blk, bottom = null } = action;
             const parent = this.blockList[blk].connections[0];
             const parentBlock = this.blockList[parent];
@@ -9093,11 +9093,22 @@ class Blocks {
                 this.adjustDocks(this.findTopBlock(parent), true);
             }
 
+            if (argClamp) {
+                /** Put back the slots an insert into an occupied arg-clamp slot shifted. */
+                const clamp = this.blockList[argClamp.blk];
+                clamp.connections = argClamp.connections.slice();
+                clamp.updateArgSlots(argClamp.slots.slice());
+            }
+
             if (!(await this._dockStack(blk, dock))) {
                 this.moveBlock(blk, x, y);
             }
 
             if (!parentBlock) {
+                if (argClamp) {
+                    this._adjustArgClampBlock([argClamp.blk]);
+                    this.adjustDocks(this.findTopBlock(argClamp.blk), true);
+                }
                 return;
             }
 
@@ -9230,7 +9241,8 @@ class Blocks {
                     action.from,
                     action.oldX,
                     action.oldY,
-                    action.displaced
+                    action.displaced,
+                    action.argClampBefore
                 );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
@@ -9271,7 +9283,14 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                await this._moveStack(action, action.to, action.newX, action.newY);
+                await this._moveStack(
+                    action,
+                    action.to,
+                    action.newX,
+                    action.newY,
+                    null,
+                    action.argClampAfter
+                );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
