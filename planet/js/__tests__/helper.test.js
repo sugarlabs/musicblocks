@@ -371,6 +371,24 @@ describe("helper.js", () => {
             const urlInput = document.querySelector("#sharebox input[type=text]");
             expect(urlInput.value).toBe("https://example.com&a=True&b=True&c=True");
         });
+
+        it("should make the copy button copy the same link as the one shown", () => {
+            document.body.innerHTML = `
+                <div id="sharebox">
+                    <input type="text" data-originalurl="https://example.com?repo=123" />
+                    <a class="copyshareurl" data-clipboard-text="https://example.com?repo=123&run=True"></a>
+                    <input type="checkbox" name="run" />
+                    <input type="checkbox" name="show" checked />
+                </div>
+            `;
+
+            updateCheckboxes("sharebox");
+
+            const copyButton = document.querySelector("#sharebox .copyshareurl");
+            expect(copyButton.getAttribute("data-clipboard-text")).toBe(
+                "https://example.com?repo=123&show=True"
+            );
+        });
     });
     describe("responsive Planet search", () => {
         let originalRequestAnimationFrame;
