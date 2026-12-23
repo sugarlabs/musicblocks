@@ -800,10 +800,9 @@ function setupPitchBlocks(activity) {
                 if (e.message === "NoArgError" || e === "NoArgError") {
                     activity.errorMsg(NOINPUTERRORMSG, blk);
                     logo.stopTurtle = true;
-                } else {
-                    console.error(e);
+                    return fallback;
                 }
-                return fallback;
+                throw e;
             }
         }
     }

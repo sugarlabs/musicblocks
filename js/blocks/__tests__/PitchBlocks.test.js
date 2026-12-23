@@ -960,25 +960,18 @@ describe("setupPitchBlocks", () => {
 
             block.arg(logo, 0, 10, null);
 
-            const spy = jest.spyOn(console, "error").mockImplementation(() => {});
             global.Singer.PitchActions.numToPitch.mockImplementation(() => {
                 throw new Error("Generic");
             });
 
-            const resPitch = block.arg(logo, 0, 10, 55);
-            expect(spy).toHaveBeenCalled();
-            expect(resPitch).toBe("A");
+            expect(() => block.arg(logo, 0, 10, 55)).toThrow("Generic");
 
             const blockOct = createdBlocks["number2octave"];
             activity.blocks.blockList[20] = {
                 name: "number2octave",
                 connections: [null, null, null, null, null]
             };
-            const resOct = blockOct.arg(logo, 0, 20, 55);
-            expect(spy).toHaveBeenCalledTimes(2);
-            expect(resOct).toBe(4);
-
-            spy.mockRestore();
+            expect(() => blockOct.arg(logo, 0, 20, 55)).toThrow("Generic");
         });
 
         it("handles disconnected input by stopping turtle and returning fallback without calling parseArg", () => {
@@ -1051,21 +1044,18 @@ describe("setupPitchBlocks", () => {
             expect(logo.stopTurtle).toBe(true);
         });
 
-        it("returns fallback when parseArg throws", () => {
+        it("rethrows unexpected errors when parseArg throws", () => {
             const block = createdBlocks["number2pitch"];
             activity.blocks.blockList[10].name = "number2pitch";
             activity.blocks.blockList[10].connections[1] = 15;
             const origParseArg = logo.parseArg;
-            const spy = jest.spyOn(console, "error").mockImplementation(() => {});
             logo.parseArg = jest.fn(() => {
                 throw new Error("parse boom");
             });
             try {
-                expect(block.arg(logo, 0, 10)).toBe("A");
-                expect(spy).toHaveBeenCalled();
+                expect(() => block.arg(logo, 0, 10)).toThrow("parse boom");
             } finally {
                 logo.parseArg = origParseArg;
-                spy.mockRestore();
             }
         });
 
