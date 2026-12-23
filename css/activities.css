@@ -1453,6 +1453,23 @@ body.highcontrast #themedropdown li > a:hover {
 }
 
 @media (max-width: 480px) {
+    /* Keep playback and utilities visible when the file controls need to scroll. */
+    .compact-screen .toolbar-section.right-section {
+        flex: 1;
+        min-width: 0;
+    }
+    .compact-screen .toolbar-pill-group.file-group {
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .compact-screen .toolbar-pill-group.file-group > li,
+    .compact-screen .toolbar-pill-group.utility-group {
+        flex-shrink: 0;
+    }
+    .compact-screen .toolbar-pill-group.file-group::-webkit-scrollbar {
+        display: none;
+    }
     #toolbars .main-nav-container {
         padding: 0 4px !important;
         gap: 4px !important;
