@@ -61,6 +61,11 @@ class StringHelper {
                 _("Import a Music Blocks backup (.zip or .json)"),
                 "aria-label"
             ],
+            ["local-option-recent", _("Most recent")],
+            ["local-option-oldest", _("Oldest")],
+            ["local-option-alphabetical", _("A-Z")],
+            ["local-option-alphabetical-desc", _("Z-A")],
+            ["local-option-sort-by", _("Sort by")],
             ["publisher-ptitle", _("Publish project")],
             ["publish-title-label", _("Project title")],
             ["publish-tags-label", _("Tags (max 5)")],
