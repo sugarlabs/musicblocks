@@ -160,8 +160,8 @@ let doUseCamera = (args, turtles, turtle, isVideo, cameraID, setCameraID, errorM
     }
 
     /**
-     * Draws the current video frame onto the canvas, converts it to a data URL,
-     * and sends it to the turtle.
+     * Takes a still photo: draws the current video frame onto the canvas,
+     * converts it to a data URL, and sends it to the turtle.
      */
     function draw() {
         context.drawImage(video, 0, 0, w, h);
@@ -170,11 +170,19 @@ let doUseCamera = (args, turtles, turtle, isVideo, cameraID, setCameraID, errorM
     }
 
     /**
+     * Shows one live video frame. The turtle redraws it in place on a single
+     * reused Bitmap, so no image is encoded or added per frame (#7868).
+     */
+    function drawVideoFrame() {
+        turtles.getTurtle(turtle).doShowVideoFrame(args[0], video, w, h);
+    }
+
+    /**
      * Starts the continuous video capture interval or draws a single still image.
      */
     function startCaptureOrDraw() {
         if (isVideo) {
-            cameraID = CameraManager.startCapture(draw, 100);
+            cameraID = CameraManager.startCapture(drawVideoFrame, 100);
             setCameraID(cameraID);
         } else {
             draw();

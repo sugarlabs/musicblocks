@@ -126,14 +126,33 @@ class Publisher {
         return null;
     }
 
-    addTags() {
+    rebuildChipTags() {
         const tags = this.Planet.TagsManifest || {};
         this.ChipTags = {};
         const keys = Object.keys(tags);
 
-        for (let i = 0; i < keys.length; i++)
-            if (tags[keys[i]].IsTagUserAddable === "1") this.ChipTags[tags[keys[i]].TagName] = null;
+        for (let i = 0; i < keys.length; i++) {
+            if (tags[keys[i]].IsTagUserAddable === "1") {
+                this.ChipTags[tags[keys[i]].TagName] = null;
+            }
+        }
+    }
 
+    recoverFromOffline() {
+        document.getElementById("publisher-offline-banner")?.remove();
+        this.rebuildChipTags();
+
+        // Update an open publish dialog without rebinding chip handlers.
+        if (document.querySelector("#tagsadd input")) {
+            const selected = jQuery(".chips-initial").material_chip("data");
+            if (Array.isArray(selected)) {
+                this.setTagInput(selected);
+            }
+        }
+    }
+
+    addTags() {
+        this.rebuildChipTags();
         const maxLength = 5;
 
         jQuery(".chips").on("chip.add", (e, chip) => {

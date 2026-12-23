@@ -293,6 +293,10 @@ describe("recorder", () => {
         it.each([
             ["video/mp4;codecs=avc1", "video/webm", "mp4"],
             ["video/webm;codecs=vp9", "", "webm"],
+            ["video/ogg;codecs=theora", "video/webm", "ogv"],
+            ["video/x-matroska;codecs=avc1", "video/webm", "mkv"],
+            ["Video/MP4;codecs=avc1", "video/webm", "mp4"],
+            ["", "Video/MP4;codecs=avc1", "mp4"],
             ["", "video/mp4", "mp4"],
             ["video/unknown", "video/webm", ""],
             ["", "", "webm"]
@@ -912,6 +916,51 @@ describe("recorder", () => {
 
             expect(Tone.Destination.disconnect).toHaveBeenCalledWith(dest);
             expect(audioTrack.stop).toHaveBeenCalled();
+        });
+
+        it("re-reads the crop each frame when the canvas is resized", async () => {
+            // An 800 CSS px wide canvas at ratio 2 under a 50 CSS px toolbar.
+            const canvas = { width: 1600, height: 1200, clientWidth: 800 };
+            const drawImage = jest.fn();
+            document.getElementById.mockImplementation(id => {
+                if (id === "record") return mockStart;
+                if (id === "myCanvas") return canvas;
+                if (id === "toolbars") return { offsetHeight: 50 };
+                return null;
+            });
+            document.createElement.mockImplementation(() => ({
+                getContext: () => ({ fillRect: jest.fn(), drawImage }),
+                captureStream: () => canvasStream
+            }));
+
+            await startCanvasRecording();
+            expect(drawImage).toHaveBeenLastCalledWith(
+                canvas,
+                0,
+                100,
+                1600,
+                1100,
+                0,
+                0,
+                1600,
+                1100
+            );
+
+            // The window moves to a ratio 3 screen; the next frame crops the new size.
+            canvas.width = 2400;
+            canvas.height = 1800;
+            global.requestAnimationFrame.mock.calls.pop()[0]();
+            expect(drawImage).toHaveBeenLastCalledWith(
+                canvas,
+                0,
+                150,
+                2400,
+                1650,
+                0,
+                0,
+                1600,
+                1100
+            );
         });
 
         it("still stops the audio track if the node was already disconnected", async () => {

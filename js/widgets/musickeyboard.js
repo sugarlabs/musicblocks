@@ -176,6 +176,7 @@ function MusicKeyboard(activity) {
             if (stack.length === 0) {
                 MusicKeyboard._baseKeyDown = document.onkeydown;
                 MusicKeyboard._baseKeyUp = document.onkeyup;
+                window.addEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
             } else {
                 // Opening a new keyboard takes input from the previous owner;
                 // finish any note it is still holding.
@@ -205,6 +206,9 @@ function MusicKeyboard(activity) {
         const wasActive =
             document.onkeydown === this._boundKeyDown && document.onkeyup === this._boundKeyUp;
         stack.splice(existing, 1);
+        if (stack.length === 0) {
+            window.removeEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
+        }
         if (!wasActive) return;
         const owner = stack[stack.length - 1];
         document.onkeydown = owner ? owner._boundKeyDown : MusicKeyboard._baseKeyDown;
@@ -699,6 +703,9 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+            // Finish any computer-key notes still held before the key handlers
+            // and DOM nodes are torn down.
+            if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
             this._releaseDocumentKeyHandlers();
 
             const keyboardHolder = this._mkbEl("keyboardHolder2");
@@ -874,16 +881,33 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
-                            this.activity.logo.synth.loadSynth(0, "cow bell");
-                            this.loopTick = this.activity.logo.synth.loop(
-                                0,
-                                "cow bell",
-                                "C5",
-                                1 / 64,
-                                0,
-                                this.bpm || 90,
-                                0.07
-                            );
+                            const synth = this.activity.logo.synth;
+                            const stopEpoch = synth._stopEpoch;
+                            const metronomeStart = (this._metronomeStart = {});
+                            synth.loadSynth(0, "cow bell").then(() => {
+                                // Stopped, or stopped and started again, while the cow bell loaded.
+                                if (!this.metronomeON || this._metronomeStart !== metronomeStart) {
+                                    return;
+                                }
+                                // Project Stop disposed the instruments while the cow bell loaded.
+                                if (synth._stopEpoch !== stopEpoch) {
+                                    this.stopMetronome();
+                                    return;
+                                }
+                                this.loopTick = synth.loop(
+                                    0,
+                                    "cow bell",
+                                    "C5",
+                                    1 / 64,
+                                    0,
+                                    this.bpm || 90,
+                                    0.07
+                                );
+                                // The cow bell did not load, so there is nothing to tick.
+                                if (!this.loopTick) {
+                                    this.stopMetronome();
+                                }
+                            });
                         }
                     } else {
                         countdownDisplay.textContent = count;
@@ -1626,6 +1650,9 @@ function MusicKeyboard(activity) {
 MusicKeyboard._keyHandlerStack = [];
 MusicKeyboard._baseKeyDown = undefined;
 MusicKeyboard._baseKeyUp = undefined;
+MusicKeyboard._releaseNotesOnWindowBlur = () => {
+    MusicKeyboard._keyHandlerStack.at(-1)?._releaseActiveNotes?.();
+};
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = MusicKeyboard;

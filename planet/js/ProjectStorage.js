@@ -476,8 +476,9 @@ class ProjectStorage {
 
         //  prevent unnecessary crashing
 
-        // == null covers both null and undefined
-        if (savedjsonobj == null) throw new Error("Failed to save project data"); // eslint-disable-line eqeqeq
+        if (savedjsonobj === null || savedjsonobj === undefined) {
+            throw new Error("Failed to save project data");
+        }
     }
 
     async get(key) {
@@ -498,9 +499,15 @@ class ProjectStorage {
             this._saveInProgress = true;
             try {
                 // Write backup of current persisted data before overwriting primary.
+                // Best-effort: if the backup slot hits quota, do not block saving
+                // the primary library or locking out startup recovery.
                 const existing = await this.get(this.LocalStorageKey);
                 if (existing !== null) {
-                    await this.set(this.BackupStorageKey, existing);
+                    try {
+                        await this.set(this.BackupStorageKey, existing);
+                    } catch (backupErr) {
+                        console.warn("[ProjectStorage] Failed to update backup:", backupErr);
+                    }
                 }
 
                 await this.set(this.LocalStorageKey, this.data);
@@ -618,6 +625,152 @@ class ProjectStorage {
             clearInterval(this._autoSaveInterval);
             this._autoSaveInterval = null;
         }
+    }
+
+    async exportBackup() {
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        const projectsTable = (this.data && this.data.Projects) || {};
+        const projects = [];
+        for (const id of Object.keys(projectsTable)) {
+            const entry = projectsTable[id];
+            if (!entry || typeof entry !== "object") continue;
+            projects.push({
+                ProjectName: entry.ProjectName ?? this.defaultProjectName,
+                ProjectData: entry.ProjectData ?? null,
+                ProjectImage: entry.ProjectImage ?? null,
+                DateLastModified:
+                    typeof entry.DateLastModified === "number" &&
+                    Number.isFinite(entry.DateLastModified)
+                        ? entry.DateLastModified
+                        : Date.now()
+            });
+        }
+        return {
+            format: "musicblocks-planet-backup",
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            projects
+        };
+    }
+
+    _normalizeBackupProjectData(data) {
+        if (data === null) {
+            return null;
+        }
+        if (Array.isArray(data)) {
+            return data.every(Array.isArray) ? JSON.stringify(data) : undefined;
+        }
+        if (typeof data !== "string") {
+            return undefined;
+        }
+        if (data === "undefined" || data === "null" || data.trim() === "") {
+            return data;
+        }
+        try {
+            const parsed = JSON.parse(data);
+            if (parsed === null) {
+                return data;
+            }
+            return Array.isArray(parsed) && parsed.every(Array.isArray) ? data : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    _sanitizeBackupImage(image) {
+        if (typeof image !== "string") {
+            return null;
+        }
+        const trimmed = image.trim();
+        return /^data:image\/[a-z0-9.+-]+(?:;|,)/i.test(trimmed) ? trimmed : null;
+    }
+
+    async importBackup(backup) {
+        if (
+            !backup ||
+            typeof backup !== "object" ||
+            backup.format !== "musicblocks-planet-backup" ||
+            backup.version !== 1 ||
+            !Array.isArray(backup.projects)
+        ) {
+            throw new Error("Invalid Music Blocks backup file");
+        }
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        // Drain any already-queued save before mutating this.data.Projects so an
+        // earlier save cannot persist uncommitted entries if this import's save fails.
+        if (this._saveQueue) {
+            await this._saveQueue;
+        }
+        if (!this.data || typeof this.data !== "object") {
+            this.data = {};
+        }
+        if (!this.data.Projects || typeof this.data.Projects !== "object") {
+            this.data.Projects = {};
+        }
+
+        let imported = 0;
+        let skipped = 0;
+        const insertedIds = [];
+        for (const entry of backup.projects) {
+            if (!entry || typeof entry !== "object" || typeof entry.ProjectName !== "string") {
+                skipped++;
+                continue;
+            }
+            const normalizedData = this._normalizeBackupProjectData(entry.ProjectData);
+            if (normalizedData === undefined) {
+                skipped++;
+                continue;
+            }
+            let newId = this.generateID();
+            let attempts = 0;
+            while (
+                Object.prototype.hasOwnProperty.call(this.data.Projects, newId) &&
+                attempts < 1000
+            ) {
+                newId = this.generateID();
+                attempts++;
+            }
+            if (Object.prototype.hasOwnProperty.call(this.data.Projects, newId)) {
+                newId = `${newId}_${Date.now()}_${imported}`;
+            }
+            const modified =
+                typeof entry.DateLastModified === "number" &&
+                Number.isFinite(entry.DateLastModified)
+                    ? entry.DateLastModified
+                    : Date.now();
+            const image = this._sanitizeBackupImage(entry.ProjectImage);
+            const projectName =
+                entry.ProjectName.trim().length > 0 ? entry.ProjectName : this.defaultProjectName;
+            this.data.Projects[newId] = {
+                ProjectName: projectName,
+                ProjectData: normalizedData,
+                ProjectImage: image,
+                PublishedData: null,
+                GitRepoData: null,
+                commitDrafts: [],
+                cachedCommits: [],
+                pendingRepoCreation: null,
+                DateLastModified: modified
+            };
+            insertedIds.push(newId);
+            imported++;
+        }
+
+        if (imported > 0) {
+            try {
+                await this.save();
+            } catch (err) {
+                for (const id of insertedIds) {
+                    delete this.data.Projects[id];
+                }
+                throw err;
+            }
+        }
+        return { imported, skipped };
     }
 
     async init() {
