@@ -5531,6 +5531,32 @@ describe("Blocks Foundation", () => {
             expect(mockActivity.refreshCanvas).toHaveBeenCalled();
         });
 
+        it("re-runs adjustDocks after collapse before runAfterLoad", async () => {
+            const blocks = new Blocks(mockActivity);
+            const order = [];
+            blocks._loadCounter = 1;
+            blocks._loadInProgress = true;
+            blocks._adjustTheseDocks = [0, 3];
+            blocks.blockList = [{ collapseToggle: jest.fn(() => order.push("collapse")) }];
+            blocks.blocksToCollapse = [0];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn(() => order.push("cleanupStacks"));
+            blocks.adjustDocks = jest.fn((blk, reset) => order.push(["adjustDocks", blk, reset]));
+            blocks.runAfterLoad(() => order.push("runAfterLoad"));
+
+            await blocks.cleanupAfterLoad();
+
+            expect(order).toEqual([
+                "cleanupStacks",
+                "collapse",
+                ["adjustDocks", 0, true],
+                ["adjustDocks", 3, true],
+                "runAfterLoad"
+            ]);
+        });
+
         it("resets _suppressRefresh even if cleanupAfterLoad body throws", async () => {
             const blocks = new Blocks(mockActivity);
             blocks._loadCounter = 1;
@@ -5662,6 +5688,7 @@ describe("Blocks Foundation", () => {
             b.updateBlockPositions = jest.fn();
             b._rebuildSpatialGrid = jest.fn();
             b._cleanupStacks = jest.fn();
+            b.adjustDocks = jest.fn();
             b.newNameddoBlock = jest.fn(() => false);
             b.newStorein2Block = jest.fn();
             b.newNamedboxBlock = jest.fn();
@@ -5812,6 +5839,7 @@ describe("Blocks Foundation", () => {
             b.updateBlockPositions = jest.fn();
             b._rebuildSpatialGrid = jest.fn();
             b._cleanupStacks = jest.fn();
+            b.adjustDocks = jest.fn();
             b.newNameddoBlock = jest.fn(() => false);
             b.newStorein2Block = jest.fn();
             b.newNamedboxBlock = jest.fn();

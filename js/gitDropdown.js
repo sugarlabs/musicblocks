@@ -175,10 +175,11 @@ class GitDropdownUI {
 
     onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
         if (!this._isOpenProject(projectId)) return;
+        if (this.activity?.blocks?.isLoading?.()) return;
         try {
             const data = this.activity.prepareExport();
             if (data) {
-                this._setLastSavedHash(this._simpleHash(data));
+                this._setLastSavedHash(this._dirtyCheckHash(data));
             }
         } catch (e) {
             // Dirty checking is best-effort.
@@ -1935,7 +1936,13 @@ class GitDropdownUI {
             this.activity.sendAllToTrash(false, true);
             this.activity.blocks.loadNewBlocks(parsedProjectData);
 
-            this.onSaveLocally();
+            // Wait for async block loading before recording the baseline hash.
+            const projectId = this._getProjectGitData()?.projectId;
+            if (typeof this.activity.blocks.runAfterLoad === "function") {
+                this.activity.blocks.runAfterLoad(() => this.onSaveLocally(projectId));
+            } else {
+                this.onSaveLocally(projectId);
+            }
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
@@ -2218,15 +2225,50 @@ class GitDropdownUI {
     }
 
     _hasUnsavedChanges() {
+        if (this.activity?.blocks?.isLoading?.()) return false;
         try {
             const currentData = this.activity.prepareExport();
             if (!currentData) return false;
-            const currentHash = this._simpleHash(currentData);
+            const currentHash = this._dirtyCheckHash(currentData);
             const lastSavedHash = this._getLastSavedHash();
             return lastSavedHash !== "" && currentHash !== lastSavedHash;
         } catch (e) {
             return false;
         }
+    }
+
+    // Strips runtime mouse state from start/drum blocks (matching _summarizeProject)
+    // so deferred addTurtleGraphicProps() updates and running the project do not
+    // look like unsaved edits.
+    _dirtyCheckHash(data) {
+        try {
+            const parsed = JSON.parse(data);
+            if (Array.isArray(parsed)) {
+                const normalized = parsed.map(block => {
+                    if (
+                        !Array.isArray(block) ||
+                        !Array.isArray(block[1]) ||
+                        (block[1][0] !== "start" && block[1][0] !== "drum") ||
+                        !block[1][1] ||
+                        typeof block[1][1] !== "object" ||
+                        Array.isArray(block[1][1])
+                    ) {
+                        return block;
+                    }
+                    const kept = {};
+                    for (const key of Object.keys(block[1][1]).sort()) {
+                        if (!this._TURTLE_STATE.has(key)) {
+                            kept[key] = block[1][1][key];
+                        }
+                    }
+                    return [block[0], [block[1][0], kept], ...block.slice(2)];
+                });
+                return this._simpleHash(JSON.stringify(normalized));
+            }
+        } catch (e) {
+            // Fall back to hashing the raw string (e.g. non-JSON test fixtures).
+        }
+        return this._simpleHash(data);
     }
 
     // Lightweight djb2 hash for change detection only, not security.

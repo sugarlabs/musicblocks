@@ -761,6 +761,125 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-json");
         });
 
+        test("_restoreCommit waits for runAfterLoad before recording saved hash", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+            let onLoadComplete;
+            mockActivity.blocks.runAfterLoad = jest.fn(cb => {
+                onLoadComplete = cb;
+            });
+            mockActivity.prepareExport.mockReturnValue("partial-workspace");
+
+            await gitDropdown._restoreCommit({
+                sha: "target-sha-async",
+                message: "Moment Async",
+                projectData
+            });
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+            expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+            expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+
+            mockActivity.prepareExport.mockReturnValue("complete-workspace");
+            onLoadComplete();
+
+            expect(mockActivity.prepareExport).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                gitDropdown._simpleHash("complete-workspace")
+            );
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+        });
+
+        test("skips dirty checks and hash writes while blocks are still loading", () => {
+            localStorage.setItem("mbGitLastSavedHash", "saved-hash");
+            mockActivity.blocks.isLoading = jest.fn(() => true);
+            mockActivity.prepareExport.mockReturnValue("partial-workspace");
+
+            gitDropdown.onSaveLocally();
+
+            expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("saved-hash");
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+        });
+
+        test("ignores deferred turtle state changes on start/drum blocks", () => {
+            const before = JSON.stringify([
+                [
+                    0,
+                    [
+                        "start",
+                        {
+                            id: 1,
+                            collapsed: false,
+                            xcor: 0,
+                            ycor: 0,
+                            heading: 0,
+                            color: 0,
+                            shade: 50,
+                            pensize: 5,
+                            grey: 100
+                        }
+                    ],
+                    358,
+                    182,
+                    [null, null, null]
+                ]
+            ]);
+            const after = JSON.stringify([
+                [
+                    0,
+                    [
+                        "start",
+                        {
+                            id: 99,
+                            collapsed: false,
+                            xcor: 42,
+                            ycor: -18,
+                            heading: 90,
+                            color: 40,
+                            shade: 60,
+                            pensize: 8,
+                            grey: 80
+                        }
+                    ],
+                    358,
+                    182,
+                    [null, null, null]
+                ]
+            ]);
+            const collapsed = JSON.stringify([
+                [
+                    0,
+                    [
+                        "start",
+                        {
+                            id: 99,
+                            collapsed: true,
+                            xcor: 42,
+                            ycor: -18,
+                            heading: 90,
+                            color: 40,
+                            shade: 60,
+                            pensize: 8,
+                            grey: 80
+                        }
+                    ],
+                    358,
+                    182,
+                    [null, null, null]
+                ]
+            ]);
+
+            mockActivity.prepareExport.mockReturnValue(before);
+            gitDropdown.onSaveLocally();
+
+            mockActivity.prepareExport.mockReturnValue(after);
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+
+            mockActivity.prepareExport.mockReturnValue(collapsed);
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+        });
+
         test("_restoreCommit keeps current blocks when projectData is malformed JSON", async () => {
             await gitDropdown._restoreCommit({
                 sha: "bad-sha-1",
