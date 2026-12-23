@@ -7816,6 +7816,214 @@ describe("Blocks Foundation", () => {
         });
     });
 
+    describe("Silence block deletion & connection integrity", () => {
+        let blocks;
+
+        beforeEach(() => {
+            blocks = new Blocks({});
+        });
+
+        it("_deletePitchBlocks returns cleanly without throwing when connections[0] is null or outside a note container", () => {
+            blocks._extractBlock = jest.fn();
+            blocks.blockList = [
+                { name: "rest2", connections: [null, null], isNoteContainer: () => false },
+                { name: "start", connections: [null, 2], isNoteContainer: () => false },
+                {
+                    name: "pitch",
+                    isSoundSpecifier: () => true,
+                    connections: [1, null],
+                    isNoteContainer: () => false
+                }
+            ];
+
+            expect(() => blocks._deletePitchBlocks(null)).not.toThrow();
+            expect(() => blocks._deletePitchBlocks(99)).not.toThrow();
+            expect(() => blocks._deletePitchBlocks(0)).not.toThrow();
+            expect(() => blocks._deletePitchBlocks(2)).not.toThrow();
+            expect(blocks._extractBlock).not.toHaveBeenCalled();
+        });
+
+        it("_deletePitchBlocks exits cleanly on a parent cycle without calling _extractBlock", () => {
+            blocks._extractBlock = jest.fn();
+            blocks.blockList = [
+                { name: "forward", connections: [1, 1], isNoteContainer: () => false },
+                { name: "forward", connections: [0, 0], isNoteContainer: () => false }
+            ];
+
+            expect(() => blocks._deletePitchBlocks(0)).not.toThrow();
+            expect(blocks._extractBlock).not.toHaveBeenCalled();
+        });
+
+        it("deleteNextDefault relinks trailing block's connections[0] and clears trashed rest2 connections", () => {
+            const hide = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "newnote",
+                    connections: [null, null, 1, null],
+                    isNoteContainer: () => true
+                },
+                { name: "vspace", connections: [0, 2], isNoteContainer: () => false },
+                {
+                    name: "pitch",
+                    blockIndex: 2,
+                    connections: [1, 3, 4],
+                    isNoteContainer: () => false
+                },
+                { name: "number", connections: [2] },
+                { name: "rest2", connections: [2, 5], hide, trash: false },
+                { name: "forward", connections: [4, 6, null] },
+                { name: "number", connections: [5] }
+            ];
+
+            blocks.deleteNextDefault(2);
+
+            expect(hide).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[4].trash).toBe(true);
+            expect(blocks.blockList[4].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections[2]).toBe(5);
+            expect(blocks.blockList[5].connections[0]).toBe(2);
+        });
+
+        it("deleteNextDefault walks multiple blocks and resolves parent index when blockIndex is unset (-1)", () => {
+            const hide = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "newnote",
+                    connections: [null, null, 1, null],
+                    isNoteContainer: () => true
+                },
+                { name: "forward", blockIndex: -1, connections: [0, null, 2] },
+                { name: "right", blockIndex: -1, connections: [1, null, 3] },
+                { name: "rest2", connections: [2, 4], hide, trash: false },
+                { name: "vspace", connections: [3, null] }
+            ];
+
+            blocks.deleteNextDefault(1);
+
+            expect(blocks.blockList[3].trash).toBe(true);
+            expect(blocks.blockList[3].connections).toEqual([null, null]);
+            expect(blocks.blockList[2].connections[2]).toBe(4);
+            expect(blocks.blockList[4].connections[0]).toBe(2);
+        });
+
+        it("deleteNextDefault preserves rest2 under osctime or chained vspace and guards invalid inputs", () => {
+            const hide = jest.fn();
+            blocks._extractBlock = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "osctime",
+                    connections: [null, null, 1, null],
+                    isNoteContainer: () => true
+                },
+                { name: "vspace", connections: [0, 5], isNoteContainer: () => false },
+                { name: "rest2", connections: [5, null], hide, trash: false },
+                { name: "forward", connections: [0, 99] },
+                { name: "soloArg", connections: [0] },
+                { name: "vspace", connections: [1, 2], isNoteContainer: () => false }
+            ];
+
+            blocks.deleteNextDefault(1);
+            blocks.deleteNextDefault(5);
+            expect(blocks.blockList[2].trash).toBe(false);
+            expect(hide).not.toHaveBeenCalled();
+
+            blocks.deleteNextDefault(2);
+            expect(blocks._extractBlock).not.toHaveBeenCalled();
+
+            expect(() => blocks.deleteNextDefault(null)).not.toThrow();
+            expect(() => blocks.deleteNextDefault(99)).not.toThrow();
+            expect(() => blocks.deleteNextDefault(3)).not.toThrow();
+            expect(() => blocks.deleteNextDefault(4)).not.toThrow();
+        });
+
+        it("deleteNextDefault handles single-connection block mid-chain without looping", () => {
+            blocks.blockList = [
+                { name: "forward", connections: [null, 1] },
+                { name: "number", connections: [0] }
+            ];
+
+            expect(() => blocks.deleteNextDefault(0)).not.toThrow();
+        });
+
+        it("deletePreviousDefault relinks ancestor and child symmetrically and handles detached rest2", () => {
+            const hide1 = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "newnote",
+                    connections: [null, null, 1, null],
+                    isNoteContainer: () => true
+                },
+                { name: "vspace", connections: [0, 2], isNoteContainer: () => false },
+                {
+                    name: "rest2",
+                    connections: [1, 3],
+                    hide: hide1,
+                    trash: false,
+                    isNoteContainer: () => false
+                },
+                { name: "pitch", blockIndex: -1, connections: [2, null, null] }
+            ];
+
+            const parent = blocks.deletePreviousDefault(3);
+
+            expect(parent).toBe(1);
+            expect(hide1).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[2].trash).toBe(true);
+            expect(blocks.blockList[2].connections).toEqual([null, null]);
+            expect(blocks.blockList[1].connections[1]).toBe(3);
+            expect(blocks.blockList[3].connections[0]).toBe(1);
+
+            const hide2 = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "rest2",
+                    connections: [null, 1],
+                    hide: hide2,
+                    trash: false,
+                    isNoteContainer: () => false
+                },
+                { name: "pitch", connections: [0, null, null] }
+            ];
+
+            expect(() => blocks.deletePreviousDefault(1)).not.toThrow();
+            expect(hide2).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[0].trash).toBe(true);
+            expect(blocks.blockList[0].connections).toEqual([null, null]);
+            expect(blocks.blockList[1].connections[0]).toBeNull();
+            expect(blocks.deletePreviousDefault(null)).toBeNull();
+            expect(blocks.deletePreviousDefault(99)).toBeNull();
+
+            const hide3 = jest.fn();
+            blocks.blockList = [
+                {
+                    name: "newnote",
+                    connections: [null, null, 1, null],
+                    isNoteContainer: () => true
+                },
+                {
+                    name: "rest2",
+                    connections: [0, 2],
+                    hide: hide3,
+                    trash: false,
+                    isNoteContainer: () => false
+                },
+                {
+                    name: "forward",
+                    blockIndex: -1,
+                    connections: [1, null, 3],
+                    isNoteContainer: () => false
+                },
+                { name: "pitch", blockIndex: -1, connections: [2, null, null] },
+                { name: "right", connections: [99, null, null] }
+            ];
+            expect(blocks.deletePreviousDefault(3)).toBe(0);
+            expect(hide3).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[0].connections[2]).toBe(2);
+            expect(blocks.blockList[2].connections[0]).toBe(0);
+            expect(blocks.deletePreviousDefault(4)).toBe(99);
+        });
+    });
+
     describe("_extractBlock with a block that has a single connection", () => {
         let blocks;
 
