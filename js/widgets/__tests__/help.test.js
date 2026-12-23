@@ -2148,6 +2148,59 @@ describe("Take a tour element highlighting", () => {
         help._showPage(7); // About (8/8, no target)
         expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About");
     });
+
+    test("selects computed-visible alternative and rejects collapsed visibility", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        saveBeg.style.display = "";
+        saveAdv.style.display = "";
+
+        const computedSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(el => {
+            if (el === saveBeg) return { display: "none", visibility: "visible" };
+            if (el === saveAdv) return { display: "block", visibility: "visible" };
+            return { display: "block", visibility: "visible" };
+        });
+
+        try {
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(2); // Save project -> saveBeg hidden by CSS, saveAdv visible
+            expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
+
+            computedSpy.mockImplementation(el => {
+                if (el === saveAdv) return { display: "block", visibility: "collapse" };
+                return { display: "none", visibility: "visible" };
+            });
+            expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
+        } finally {
+            computedSpy.mockRestore();
+        }
+    });
+
+    test("rejects hidden ancestor and hidden target before expanding aux-toolbar", () => {
+        const { auxToolbar, runSlowly } = setupTourDOM();
+        runSlowly.style.display = "none";
+
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "none";
+        const hiddenSave = document.createElement("a");
+        hiddenSave.id = "saveButton";
+        wrapper.appendChild(hiddenSave);
+        document.body.appendChild(wrapper);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(help._isElementVisible(hiddenSave)).toBe(false);
+        expect(help._pickVisibleElement(hiddenSave)).toBeNull();
+
+        help._showPage(3); // Run slowly (hidden inside collapsed aux-toolbar)
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("none");
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {

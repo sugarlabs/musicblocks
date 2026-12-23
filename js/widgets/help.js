@@ -960,19 +960,31 @@ class HelpWidget {
      */
     _isElementVisible(el) {
         if (!el) return false;
-        if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) {
-            return false;
-        }
-        if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-            const computed = window.getComputedStyle(el);
+        let current = el;
+        while (current) {
+            if (current.id === "aux-toolbar") {
+                // Controls inside #aux-toolbar are revealed automatically by _highlightTourTarget.
+                break;
+            }
             if (
-                computed &&
-                (computed.display === "none" ||
-                    computed.visibility === "hidden" ||
-                    computed.visibility === "collapse")
+                current.style &&
+                (current.style.display === "none" || current.style.visibility === "hidden")
             ) {
                 return false;
             }
+            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                const computed = window.getComputedStyle(current);
+                if (
+                    computed &&
+                    (computed.display === "none" ||
+                        computed.visibility === "hidden" ||
+                        computed.visibility === "collapse")
+                ) {
+                    return false;
+                }
+            }
+            if (current === document.body) break;
+            current = current.parentElement;
         }
         return true;
     }
@@ -1191,7 +1203,8 @@ class HelpWidget {
      * @returns {void}
      */
     _highlightTourTarget(title, description) {
-        const target = this._resolveTourTarget(title, description);
+        const resolved = this._resolveTourTarget(title, description);
+        const target = resolved && this._isElementVisible(resolved) ? resolved : null;
         const auxToolbar = this._byId("aux-toolbar");
         const needsAuxToolbar = !!(target && auxToolbar && auxToolbar.contains(target));
 
