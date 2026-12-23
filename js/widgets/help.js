@@ -45,6 +45,7 @@ class HelpWidget {
         this.isOpen = true;
         this._keydownHandler = null;
         this._usesCustomCard = !!customCard || !!blockHelpName;
+        this._useActiveBlock = !!useActiveBlock;
         this._standaloneBlockHelp = false;
         this._highlightedElement = null;
         this._tourOpenedAux = false;
@@ -68,6 +69,7 @@ class HelpWidget {
         announceToScreenReader(_("Help opened"));
         widgetWindow.onclose = () => {
             this.isOpen = false;
+            this._markWelcomeTourSeen();
             this._clearTourHighlight();
             if (widgetWindow._helpOwner === this) {
                 widgetWindow._helpOwner = null;
@@ -82,6 +84,7 @@ class HelpWidget {
             // Trigger the hint only if they were on the first page of the tour
             if (
                 !this._usesCustomCard &&
+                !this._useActiveBlock &&
                 this.index === 0 &&
                 typeof this.activity.textMsg === "function"
             ) {
@@ -117,6 +120,33 @@ class HelpWidget {
             this.widgetWindow.sendToCenter();
             this._syncMobileFrameBounds();
         }, 50);
+    }
+
+    /**
+     * Remembers that the welcome tour was closed so it does not reopen on
+     * every page load. Custom/block help cards are not the tour, so closing
+     * one does not set the flag.
+     * @private
+     * @returns {void}
+     */
+    _markWelcomeTourSeen() {
+        if (this._usesCustomCard || this._useActiveBlock) {
+            return;
+        }
+        try {
+            const storage = (this.activity && this.activity.storage) || localStorage;
+            if (storage && typeof storage.setItem === "function") {
+                storage.setItem("welcomeTourSeen", "true");
+            } else if (storage) {
+                storage.welcomeTourSeen = "true";
+            }
+            if (this.activity) {
+                this.activity.firstTimeUser = false;
+            }
+        } catch (e) {
+            // Storage may be unavailable (e.g. private browsing); closing
+            // the tour must still work, it may just show again next visit.
+        }
     }
 
     /**
