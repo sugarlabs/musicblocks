@@ -99,6 +99,7 @@ describe("weak beat dispatch across meter changes", () => {
                 })
             },
             logo: {
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 actions: {
                     testAction: "testAction"
                 },

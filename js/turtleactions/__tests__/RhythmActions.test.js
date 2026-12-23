@@ -1800,10 +1800,10 @@ describe("setupRhythmActions", () => {
         it("sets dispatch block when blk is in blockList", () => {
             expect(Singer.RhythmActions.doTie(0, 1)).toBe(true);
 
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0_1");
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                "_tie_0",
+                "_tie_0_1",
                 expect.any(Function)
             );
         });
@@ -1815,7 +1815,7 @@ describe("setupRhythmActions", () => {
 
             Singer.RhythmActions.doTie(0, undefined);
 
-            expect(mockMouse.MB.listeners).toContain("_tie_0");
+            expect(mockMouse.MB.listeners).toContain("_tie_0_undefined");
         });
 
         it("cleans up tie state on listener when tieCarryOver is 0", () => {
@@ -2129,7 +2129,7 @@ describe("setupRhythmActions", () => {
             // Assert exact arguments passed to setTurtleListener
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0, // turtle index
-                "_tie_0", // listener name
+                "_tie_0_undefined", // listener name
                 expect.any(Function) // callback
             );
         });
@@ -2155,7 +2155,7 @@ describe("setupRhythmActions", () => {
             Singer.RhythmActions.doTie(0, 10);
 
             expect(targetTurtle.singer.tie).toBe(true);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_tie_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_tie_0_10");
             expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
 
             // Seed representative pending note state in outer tie (e.g., C4 duration 4)
@@ -2222,7 +2222,7 @@ describe("setupRhythmActions", () => {
             // Tie 1 starts
             Singer.RhythmActions.doTie(0, 1);
             expect(targetTurtle.singer.tie).toBe(true);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0_1");
 
             // Tie 1 finishes
             listeners[0]();
@@ -2231,7 +2231,7 @@ describe("setupRhythmActions", () => {
             // Tie 2 starts
             Singer.RhythmActions.doTie(0, 2);
             expect(targetTurtle.singer.tie).toBe(true);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 0, "_tie_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 0, "_tie_0_2");
 
             // Tie 2 finishes
             listeners[1]();
@@ -2266,8 +2266,8 @@ describe("setupRhythmActions", () => {
             // Turtle 1 enters tie
             Singer.RhythmActions.doTie(1, 2);
             expect(turtle1.singer.tie).toBe(true);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0");
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 1, "_tie_1");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0_1");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 1, "_tie_1_2");
 
             // Turtle 0 exits tie, Turtle 1 remains in tie
             const turtle0Listener = activity.logo.setTurtleListener.mock.calls.find(
@@ -2285,12 +2285,12 @@ describe("setupRhythmActions", () => {
 
             // Outer tie
             Singer.RhythmActions.doTie(0, undefined);
-            expect(mockMouse.MB.listeners).toEqual(["_tie_0"]);
+            expect(mockMouse.MB.listeners).toEqual(["_tie_0_undefined"]);
 
             // Inner tie
             Singer.RhythmActions.doTie(0, undefined);
             // Should not add a second listener
-            expect(mockMouse.MB.listeners).toEqual(["_tie_0"]);
+            expect(mockMouse.MB.listeners).toEqual(["_tie_0_undefined"]);
         });
 
         describe("real Logo.doStopTurtles lifecycle and restart", () => {
@@ -2392,10 +2392,10 @@ describe("setupRhythmActions", () => {
                 // 1. Start outer Tie via actual Singer.RhythmActions.doTie()
                 Singer.RhythmActions.doTie(0, 10);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.listeners["_tie_0"]).toBeDefined();
-                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0"]);
+                expect(targetTurtle.listeners["_tie_0_10"]).toBeDefined();
+                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0_10"]);
                 expect(activity.stage.addEventListener).toHaveBeenCalledWith(
-                    "_tie_0",
+                    "_tie_0_10",
                     expect.any(Function),
                     false
                 );
@@ -2424,7 +2424,7 @@ describe("setupRhythmActions", () => {
                 expect(targetTurtle.endOfClampSignals).toEqual({});
                 expect(targetTurtle.listeners).toEqual({});
                 expect(activity.stage.removeEventListener).toHaveBeenCalledWith(
-                    "_tie_0",
+                    "_tie_0_10",
                     expect.any(Function),
                     false
                 );
@@ -2434,13 +2434,13 @@ describe("setupRhythmActions", () => {
 
                 // Subsequent Tie must NOT be ignored and must register its own cleanup
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.listeners["_tie_0"]).toBeDefined();
-                expect(targetTurtle.endOfClampSignals[30]).toEqual(["_tie_0"]);
+                expect(targetTurtle.listeners["_tie_0_30"]).toBeDefined();
+                expect(targetTurtle.endOfClampSignals[30]).toEqual(["_tie_0_30"]);
                 expect(targetTurtle.singer.tieNotePitches).toEqual([]);
                 expect(targetTurtle.singer.tieCarryOver).toBe(0);
 
                 // 7. Complete the new Tie normally
-                targetTurtle.listeners["_tie_0"]();
+                targetTurtle.listeners["_tie_0_30"]();
                 expect(targetTurtle.singer.tie).toBe(false);
                 expect(targetTurtle.singer.tieCarryOver).toBe(0);
             });
@@ -2471,7 +2471,7 @@ describe("setupRhythmActions", () => {
                 activity.logo.doStopTurtles();
 
                 expect(targetTurtle.singer.tie).toBe(false);
-                expect(targetTurtle.listeners["_tie_0"]).toBeUndefined();
+                expect(targetTurtle.listeners["_tie_0_10"]).toBeUndefined();
             });
 
             it("repeated calls to real doStopTurtles() execute safely without errors", () => {
@@ -2502,13 +2502,13 @@ describe("setupRhythmActions", () => {
                 targetTurtle.singer.runningFromEvent = true;
                 Singer.RhythmActions.doTie(0, 10);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0"]);
+                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0_10"]);
 
                 // 2. Program reaches end of block stack while runningFromEvent is still true
                 activity.logo.dispatchUnissuedSignals(targetTurtle);
                 // Dispatch is deferred because runningFromEvent is true
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0"]);
+                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0_10"]);
 
                 // 3. Natural completion timeout fires: clears runningFromEvent, then dispatches unissued signals
                 targetTurtle.singer.runningFromEvent = false;
@@ -2522,7 +2522,7 @@ describe("setupRhythmActions", () => {
                 // 4. Subsequent Tie runs cleanly without being blocked by the guard
                 Singer.RhythmActions.doTie(0, 20);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.endOfClampSignals[20]).toEqual(["_tie_0"]);
+                expect(targetTurtle.endOfClampSignals[20]).toEqual(["_tie_0_20"]);
             });
 
             it("three-level nested Tie clamps preserve outermost state and listener through mid and inner exits", () => {
@@ -2535,9 +2535,9 @@ describe("setupRhythmActions", () => {
                 // 1. Level 1: Outer Tie
                 Singer.RhythmActions.doTie(0, 10);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.listeners["_tie_0"]).toBeDefined();
-                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0"]);
-                const outerListener = targetTurtle.listeners["_tie_0"];
+                expect(targetTurtle.listeners["_tie_0_10"]).toBeDefined();
+                expect(targetTurtle.endOfClampSignals[10]).toEqual(["_tie_0_10"]);
+                const outerListener = targetTurtle.listeners["_tie_0_10"];
 
                 // Pending note accumulated in outer tie
                 targetTurtle.singer.tieCarryOver = 4;
@@ -2547,14 +2547,14 @@ describe("setupRhythmActions", () => {
                 // 2. Level 2: Mid Tie
                 Singer.RhythmActions.doTie(0, 20);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.listeners["_tie_0"]).toBe(outerListener);
+                expect(targetTurtle.listeners["_tie_0_10"]).toBe(outerListener);
                 expect(targetTurtle.endOfClampSignals[20]).toBeUndefined();
                 expect(targetTurtle.singer.tieCarryOver).toBe(4);
 
                 // 3. Level 3: Inner Tie
                 Singer.RhythmActions.doTie(0, 30);
                 expect(targetTurtle.singer.tie).toBe(true);
-                expect(targetTurtle.listeners["_tie_0"]).toBe(outerListener);
+                expect(targetTurtle.listeners["_tie_0_10"]).toBe(outerListener);
                 expect(targetTurtle.endOfClampSignals[30]).toBeUndefined();
                 expect(targetTurtle.singer.tieCarryOver).toBe(4);
 
@@ -2635,7 +2635,7 @@ describe("setupRhythmActions", () => {
             // Run 2 (repeated execution)
             Singer.RhythmActions.doTie(0, 2);
             expect(targetTurtle.singer.tie).toBe(true);
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 0, "_tie_0");
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(2, 0, "_tie_0_2");
             capturedListener();
             expect(targetTurtle.singer.tie).toBe(false);
         });

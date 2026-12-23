@@ -161,7 +161,7 @@ function setupRhythmActions(activity) {
             // Adjust the note value based on the beatFactor
             tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
-            const listenerName = "_playnote_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("playnote", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -169,7 +169,13 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                if (tur.listeners?.[listenerName] === __listener)
+                    delete tur.listeners[listenerName];
                 if (tur.singer.multipleVoices) {
                     activity.logo.notation.notationVoices(turtle, tur.singer.inNoteBlock.length);
                 }
@@ -351,7 +357,7 @@ function setupRhythmActions(activity) {
             tur.singer.tieCarryOver = 0;
             tur.singer.tieFirstDrums = [];
 
-            const listenerName = "_tie_" + turtle;
+            const listenerName = activity.logo.constructListenerName("tie", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -359,7 +365,13 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                activity.logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                if (tur.listeners?.[listenerName] === __listener)
+                    delete tur.listeners[listenerName];
                 tur.singer.tie = false;
 
                 // If tieCarryOver > 0, we have one more note to play
