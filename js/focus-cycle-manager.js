@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global ActivityContext */
+/* global _, ActivityContext */
 
 /* exported FocusCycleManager */
 
@@ -446,7 +446,9 @@ class FocusCycleManager {
                     cv.dispatchEvent(new PointerEvent("pointerdown", opts));
                     cv.dispatchEvent(new PointerEvent("pointerup", opts));
                 }
-                this._announce("Workspace active");
+                this._announce(
+                    typeof _ === "function" ? _("Workspace active") : "Workspace active"
+                );
             }
             return;
         }
@@ -464,7 +466,7 @@ class FocusCycleManager {
             }
             if (container) container.classList.add("focus-zone-active");
             target.focus({ preventScroll: true });
-            this._announce("Toolbar active");
+            this._announce(typeof _ === "function" ? _("Toolbar active") : "Toolbar active");
             return;
         }
 
@@ -507,7 +509,7 @@ class FocusCycleManager {
             } catch {
                 // Palette keyboard state sync is best-effort.
             }
-            this._announce("Palette active");
+            this._announce(typeof _ === "function" ? _("Palette active") : "Palette active");
         }
 
         if (zone === "controls") {
@@ -516,7 +518,9 @@ class FocusCycleManager {
 
             const target = reverse ? controls[controls.length - 1] : controls[0];
             target.focus({ preventScroll: true });
-            this._announce("Canvas controls active");
+            this._announce(
+                typeof _ === "function" ? _("Canvas controls active") : "Canvas controls active"
+            );
         }
     }
 

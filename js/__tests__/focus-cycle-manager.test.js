@@ -25,7 +25,12 @@ const pressTab = shiftKey => {
 };
 
 describe("FocusCycleManager module", () => {
+    beforeEach(() => {
+        global._ = jest.fn(s => s);
+    });
+
     afterEach(() => {
+        delete global._;
         const region = document.getElementById("fcm-announcer");
         if (region) {
             region.remove();
@@ -740,6 +745,91 @@ describe("FocusCycleManager module", () => {
 
             pressTab(true); // Shift+Tab skips leadingDisabled -> leaves controls to palette
             expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+    });
+
+    describe("screen-reader announcements use i18n", () => {
+        let realPointerEvent;
+        let paletteModel;
+
+        beforeAll(() => {
+            realPointerEvent = global.PointerEvent;
+            global.PointerEvent = class PointerEvent extends Event {
+                constructor(type, init = {}) {
+                    super(type, init);
+                }
+            };
+        });
+        afterAll(() => {
+            global.PointerEvent = realPointerEvent;
+        });
+
+        const mountChrome = () => {
+            document.body.insertAdjacentHTML(
+                "beforeend",
+                `<div id="toolbars"><button id="tb1" tabindex="0">A</button></div>
+                 <div id="palette" tabindex="-1">
+                   <div><div></div><div><div></div><div id="paletteListBody"></div></div></div>
+                 </div>
+                 <div id="canvasHolder"></div>
+                 <canvas id="canvas"></canvas>
+                 <div id="buttoncontainerBOTTOM">
+                   <div class="tooltipped" tabindex="0" style="visibility:visible"></div>
+                 </div>`
+            );
+            const ctrl = document.querySelector("#buttoncontainerBOTTOM .tooltipped");
+            Object.defineProperty(ctrl, "offsetWidth", { value: 48, configurable: true });
+            paletteModel = { resetKeyboardNavigation: jest.fn() };
+            globalThis.ActivityContext = {
+                getActivity: () => ({ palettes: paletteModel, blocks: {} })
+            };
+        };
+
+        afterEach(() => {
+            delete globalThis.ActivityContext;
+            paletteModel = undefined;
+        });
+
+        test("_() is called with each zone announcement string", () => {
+            mountChrome();
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // toolbar
+            expect(global._).toHaveBeenCalledWith("Toolbar active");
+
+            pressTab(false); // palette
+            expect(global._).toHaveBeenCalledWith("Palette active");
+
+            pressTab(false); // controls
+            expect(global._).toHaveBeenCalledWith("Canvas controls active");
+
+            pressTab(false); // workspace
+            expect(global._).toHaveBeenCalledWith("Workspace active");
+
+            manager.dispose();
+        });
+
+        test("announcements fall back to English when _ is not loaded", () => {
+            delete global._;
+            mountChrome();
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // toolbar
+            const region = document.getElementById("fcm-announcer");
+            expect(region.textContent).toBe("Toolbar active");
+
+            pressTab(false); // palette
+            expect(region.textContent).toBe("Palette active");
+
+            pressTab(false); // controls
+            expect(region.textContent).toBe("Canvas controls active");
+
+            pressTab(false); // workspace
+            expect(region.textContent).toBe("Workspace active");
 
             manager.dispose();
         });
