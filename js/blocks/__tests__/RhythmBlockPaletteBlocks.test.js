@@ -94,6 +94,7 @@ function createDummyTurtle() {
             bpm: [100],
             drumStyle: [],
             inNoteBlock: [],
+            justCounting: [],
             notePitches: {},
             noteOctaves: {},
             noteCents: {}
@@ -216,6 +217,26 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(activity.turtles.ithTurtle(turtleIndex).singer.inNoteBlock).not.toContain(
                 "blkRhythm"
             );
+        });
+
+        it("plays its notes now and does not wait in a counting run", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = false;
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            // Note counter, Sum note values and Glide count the notes in a silent run
+            tur.singer.justCounting = [true];
+            tur.singer.suppressOutput = true;
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            rhythmBlock.flow([3, 0.25], logo, turtleIndex, "blkRhythm");
+
+            // The counter reads its result as soon as the run returns, so a timer would fire
+            // too late to be counted and would then play the note out loud.
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).not.toContain("blkRhythm");
+            expect(tur.doWait).not.toHaveBeenCalled();
         });
 
         it("rejects non-finite note counts", () => {
@@ -931,6 +952,23 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             const ret = stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
             expect(logo.tupletRhythms.length).toBeGreaterThan(0);
             expect(ret).toBeUndefined();
+        });
+
+        it("plays its notes now and does not wait in a counting run", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            logo._timerManager = new ManagedTimer();
+            logo._exportingNotation = false;
+            const tur = activity.turtles.ithTurtle(turtleIndex);
+            tur.singer.justCounting = [true];
+            tur.singer.suppressOutput = true;
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo._timerManager.activeTimeoutCount).toBe(0);
+            expect(Singer.processNote).toHaveBeenCalledTimes(3);
+            expect(tur.singer.inNoteBlock).not.toContain("blkSTuplet");
+            expect(tur.doWait).not.toHaveBeenCalled();
         });
 
         it("caps oversized note counts before scheduling notes", () => {
