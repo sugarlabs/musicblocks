@@ -117,7 +117,13 @@ class Turtle {
                 return that.bounds;
             },
             onSuccess: bounds => {
-                that.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+                that.container.cache(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    that.activity.turtleBlocksScale
+                );
             },
             maxRetries: MAX_RETRIES,
             initialDelay: INITIAL_DELAY,
@@ -160,8 +166,10 @@ class Turtle {
      * (if they have not been already changed).
      */
     stopBlink() {
-        // eslint-disable-next-line eqeqeq
-        if (this._blinkTimeout != null || !this._blinkFinished) {
+        if (
+            (this._blinkTimeout !== null && this._blinkTimeout !== undefined) ||
+            !this._blinkFinished
+        ) {
             const timerManager =
                 this.activity && this.activity.logo ? this.activity.logo._timerManager : null;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -634,11 +642,9 @@ Turtle.TurtleModel = class {
 
         const startBlock = this._startBlock;
         // Use the name on the label of the start block
-        // eslint-disable-next-line eqeqeq
-        if (startBlock != null) {
+        if (startBlock !== null && startBlock !== undefined) {
             startBlock.overrideName = this._name;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock.collapseText != null) {
+            if (startBlock.collapseText !== null && startBlock.collapseText !== undefined) {
                 startBlock.collapseText.text = this._name;
             }
             startBlock.regenerateArtwork(false);
@@ -672,6 +678,7 @@ Turtle.TurtleView = class {
         this._penstrokes = null;
 
         this._skinChanged = false; // should we reskin the turtle on clear?
+        this._shellRequestId = 0;
         this._orientation = 0; // orientation of the turtle sprite
 
         this._canvas = document.getElementById("overlayCanvas");
@@ -920,10 +927,15 @@ Turtle.TurtleView = class {
         }
 
         const shellSize = Number(size);
+        const requestId = ++this._shellRequestId;
         const image = new Image();
         image.src = myImage;
 
         image.onload = () => {
+            if (requestId !== this._shellRequestId) {
+                return;
+            }
+
             this.container.removeChild(this._bitmap);
             this._bitmap = new createjs.Bitmap(image);
             this.container.addChild(this._bitmap);
@@ -939,7 +951,13 @@ Turtle.TurtleView = class {
 
             this.container.uncache();
             const bounds = this.container.getBounds();
-            this.container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            this.container.cache(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                this.activity.turtleBlocksScale
+            );
 
             // Recalculate the hit area as well
             const hitArea = new createjs.Shape();
@@ -949,10 +967,8 @@ Turtle.TurtleView = class {
             this.container.hitArea = hitArea;
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 this._decorationBitmap = new createjs.Bitmap(myImage);
@@ -1110,7 +1126,11 @@ Turtle.TurtleView = class {
                     escapeHTML(this.painter.font) +
                     '" font-size = "' +
                     sizeScaled +
-                    '">' +
+                    '"' +
+                    (isRotated
+                        ? ` transform="rotate(${text.rotation}, ${xScaled}, ${yScaled})"`
+                        : "") +
+                    ">" +
                     escapeHTML(lineContent) +
                     "</text>";
             }
@@ -1145,10 +1165,8 @@ Turtle.TurtleView = class {
             this._createCache();
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (useTurtleArtwork && startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (useTurtleArtwork && startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 startBlock.updateCache();

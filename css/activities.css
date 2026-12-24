@@ -2659,6 +2659,54 @@ input.timbreName {
     text-align: center;
 }
 
+#editOctave .editMenus {
+    height: 30px;
+    font-weight: bold;
+}
+
+.temperament-actions {
+    margin-top: 40px;
+    overflow: auto;
+    cursor: pointer;
+}
+
+.temperament-action-pair {
+    height: 32px;
+}
+
+.temperament-preview {
+    float: left;
+    width: 215px;
+    height: 30px;
+    margin-left: 3px;
+}
+
+.temperament-confirm {
+    float: right;
+    width: 205px;
+    height: 30px;
+    margin-right: 3px;
+}
+
+.temperament-done {
+    height: 25px;
+    padding-top: 5px;
+}
+
+#userEdit input.temperament-octave-input {
+    width: 50px;
+}
+
+#userEdit input.temperament-slider {
+    width: 170px;
+    background: var(--color-bg-primary, white);
+    border: 0;
+}
+
+.temperament-slider-done {
+    background: var(--color-bg-tertiary, #c4c4c4);
+}
+
 /* ==========================================================================
    Shared Token-Backed Utility Classes
    Replace static inline .style assignments in widget/UI scripts.
@@ -2754,6 +2802,15 @@ input.timbreName {
     height: 68px;
     width: 160px;
     border: 1px solid black;
+}
+
+.popup.temperament-popup {
+    width: 180px;
+    height: 135px;
+    top: 100px;
+    left: 90px;
+    color: var(--color-text-primary, black);
+    background: var(--color-bg-primary, white);
 }
 
 .popup .popuptext {
@@ -2871,6 +2928,17 @@ input.timbreName {
 
 #sliderInnerDiv {
     overflow-x: auto;
+}
+
+/* Wide enough for the longest frequency label, "16744.04". */
+.pitchSliderColumn > .wfbtItem {
+    width: 72px;
+}
+
+/* The slider is rotated, so the Materialize value bubble lands on top of it.
+   The label below the slider already shows the frequency. */
+.pitchSlider + .thumb {
+    display: none;
 }
 
 .pitchSlider::-webkit-slider-thumb {
@@ -3258,6 +3326,8 @@ input.timbreName {
     text-overflow: ellipsis;
     cursor: pointer;
     visibility: hidden;
+    /* Above a focused widget window (10000, see widgetWindows.js). */
+    z-index: 10001;
 }
 
 .popupMsg a {
@@ -3281,14 +3351,58 @@ table {
 
 #printText {
     border: 2px solid rgb(150, 150, 150);
-    z-index: 100;
     width: auto;
     word-wrap: break-word;
     overflow: auto;
     max-height: 60vh;
 }
 
+#notificationStack {
+    position: fixed;
+    top: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    pointer-events: none;
+}
+
+#notificationStack .popupMsg {
+    position: static;
+    top: auto;
+    left: auto;
+    transform: none;
+    z-index: auto;
+    margin: 0;
+    flex: 0 0 auto;
+    max-width: 100%;
+    pointer-events: auto;
+}
+
+#notificationStack .popupMsg:not(.show) {
+    display: none;
+}
+
 #errorText {
+    position: fixed;
+    z-index: 100;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: fit-content;
+    min-width: 0;
+    max-width: calc(100vw - 34px);
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    margin-left: 0;
+    margin-right: 0;
+    box-sizing: border-box;
     border: 2px solid red;
     background-color: pink;
     color: var(--color-text-primary);
@@ -3310,6 +3424,11 @@ table {
 #errorTextContent {
     flex-grow: 1;
     white-space: pre-wrap;
+}
+
+#errorTextContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .msgCloseIcon {

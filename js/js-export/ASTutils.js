@@ -428,12 +428,27 @@ class ASTUtils {
     static _getForLoopAST(args, flow, iteratorNum) {
         if (iteratorNum === undefined) iteratorNum = 0;
 
+        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
+        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
+        // Only a non-negative integer literal can stay as it is (a negative
+        // one prints as a unary minus, which doesn't convert back to Repeat).
+        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
+        let limit = ASTUtils._getArgsAST(args)[0];
+
+        // A box or action can have any valid name, including the one the
+        // iterator would take; `for (let i0 = 0; ...) { var i0 = 5; }`
+        // doesn't parse, and a count read from box i0 would be shadowed.
+        // Pick an iterator name the count and the body don't use.
+        const used = ASTUtils._getIdentifierNames(limit, body);
+        let iteratorName = "i" + iteratorNum;
+        while (used.has(iteratorName)) iteratorName = "_" + iteratorName;
+
         const declarations = [
             {
                 type: "VariableDeclarator",
                 id: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 init: {
                     type: "Literal",
@@ -442,18 +457,13 @@ class ASTUtils {
             }
         ];
 
-        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
-        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
-        // Only a non-negative integer literal can stay as it is (a negative
-        // one prints as a unary minus, which doesn't convert back to Repeat).
-        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
-        let limit = ASTUtils._getArgsAST(args)[0];
         if (!(limit.type === "Literal" && Number.isInteger(limit.value) && limit.value >= 0)) {
-            // A box can have any valid name, so pick one the count and the
-            // body don't use; otherwise the limit would shadow that box.
-            const used = ASTUtils._getIdentifierNames(limit, body);
+            // Same for the limit: pick a name the count and the body don't
+            // use, so it doesn't shadow that box either.
             let limitName = "limit" + iteratorNum;
-            while (used.has(limitName)) limitName = "_" + limitName;
+            while (used.has(limitName) || limitName === iteratorName) {
+                limitName = "_" + limitName;
+            }
 
             declarations.push({
                 type: "VariableDeclarator",
@@ -487,7 +497,7 @@ class ASTUtils {
                 type: "BinaryExpression",
                 left: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 right: limit,
                 operator: "<"
@@ -496,7 +506,7 @@ class ASTUtils {
                 type: "UpdateExpression",
                 argument: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 operator: "++",
                 prefix: false
@@ -585,6 +595,15 @@ class ASTUtils {
 
         if (Array.isArray(target)) {
             if (target[0] === "box") {
+                if (typeof target[1] === "string" || typeof target[1] === "number") {
+                    // A named box, tagged by JSGenerate as ["box", name]. The
+                    // "box" block itself arrives as ["box", [args]] below.
+                    const name = String(target[1]);
+                    if (ASTUtils._isValidIdentifier(name)) {
+                        return { identifier: name, nameAst: null };
+                    }
+                    return { identifier: null, nameAst: { type: "Literal", value: name } };
+                }
                 const boxArg =
                     Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
                 if (boxArg !== undefined && boxArg !== null) {
@@ -598,8 +617,9 @@ class ASTUtils {
             return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
         }
 
-        const identifier =
-            typeof target === "string" && target.startsWith("box_") ? target.slice(4) : target;
+        // A plain string is literal text naming the box; named boxes arrive
+        // tagged as ["box", name], so no prefix is stripped here.
+        const identifier = target;
         if (ASTUtils._isValidIdentifier(identifier)) {
             return { identifier, nameAst: null };
         }
@@ -980,6 +1000,29 @@ class ASTUtils {
                     type: "Literal",
                     value: null
                 });
+            } else if (Array.isArray(arg) && arg[0] === "bool" && typeof arg[1] === "boolean") {
+                ASTs.push({
+                    type: "Literal",
+                    value: arg[1]
+                });
+            } else if (Array.isArray(arg) && arg[0] === "box" && typeof arg[1] === "string") {
+                // A named box, tagged by JSGenerate. The "box" block itself
+                // arrives as ["box", [args]], so a string name can't be one.
+                if (ASTUtils._isValidIdentifier(arg[1])) {
+                    ASTs.push({
+                        type: "Identifier",
+                        name: arg[1]
+                    });
+                } else {
+                    ASTs.push(
+                        ASTUtils._getMouseCallExpression("getBox", [
+                            {
+                                type: "Literal",
+                                value: arg[1]
+                            }
+                        ])
+                    );
+                }
             } else if (typeof arg === "object") {
                 if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
@@ -991,43 +1034,10 @@ class ASTUtils {
                     );
                 }
             } else {
-                if (typeof arg === "string" && arg.includes("_")) {
-                    const sepIndex = arg.indexOf("_");
-                    const type = arg.slice(0, sepIndex);
-                    const argVal = arg.slice(sepIndex + 1);
-                    if (type === "bool") {
-                        ASTs.push({
-                            type: "Literal",
-                            value: argVal === "true"
-                        });
-                    } else if (type === "box") {
-                        if (ASTUtils._isValidIdentifier(argVal)) {
-                            ASTs.push({
-                                type: "Identifier",
-                                name: argVal
-                            });
-                        } else {
-                            ASTs.push(
-                                ASTUtils._getMouseCallExpression("getBox", [
-                                    {
-                                        type: "Literal",
-                                        value: argVal
-                                    }
-                                ])
-                            );
-                        }
-                    } else {
-                        ASTs.push({
-                            type: "Literal",
-                            value: arg
-                        });
-                    }
-                } else {
-                    ASTs.push({
-                        type: "Literal",
-                        value: arg
-                    });
-                }
+                ASTs.push({
+                    type: "Literal",
+                    value: arg
+                });
             }
         }
 
@@ -1445,10 +1455,25 @@ class ASTUtils {
                     stopBlock: true
                 });
             } else if (flow[0] === "switch") {
+                // A Switch can hold more than one Default block. Music
+                // Blocks runs the last one when no Case matches, and
+                // JavaScript allows only one default clause, so keep
+                // only the last Default and drop the earlier ones.
+                const flows = Array.isArray(flow[2]) ? flow[2] : [];
+                let lastDefault = -1;
+                flows.forEach((entry, index) => {
+                    if (Array.isArray(entry) && entry[0] === "defaultcase") {
+                        lastDefault = index;
+                    }
+                });
+                const cases = flows.filter(
+                    (entry, index) =>
+                        !Array.isArray(entry) || entry[0] !== "defaultcase" || index === lastDefault
+                );
                 ASTs.push({
                     type: "SwitchStatement",
                     discriminant: ASTUtils._getArgsAST(flow[1])[0],
-                    cases: ASTUtils._getBlockAST(flow[2], iterMax)
+                    cases: ASTUtils._getBlockAST(cases, iterMax)
                 });
             } else if (flow[0] === "case") {
                 const AST = {

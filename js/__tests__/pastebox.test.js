@@ -169,6 +169,46 @@ describe("PasteBox", () => {
             expect(mockContainer.visible).toBe(true);
             expect(mockActivity.refreshCanvas).toHaveBeenCalled();
         });
+
+        it("refreshes the scale when called again for an existing box", () => {
+            let clickHandler;
+            const mockContainer = {
+                addChild: jest.fn(),
+                x: 0,
+                y: 0,
+                visible: false,
+                getBounds: jest.fn(() => ({ x: 0, y: 0, width: 300, height: 55 })),
+                on: jest.fn((evt, cb) => {
+                    clickHandler = cb;
+                }),
+                hitArea: null
+            };
+            global.createjs = {
+                Container: jest.fn(() => mockContainer),
+                Bitmap: jest.fn(() => ({})),
+                Shape: jest.fn(() => ({
+                    graphics: {
+                        beginFill: jest.fn().mockReturnThis(),
+                        drawRect: jest.fn().mockReturnThis()
+                    }
+                }))
+            };
+            const img = { onload: null, src: "" };
+            global.Image = jest.fn(() => img);
+            global.docById = jest.fn(() => ({ value: "", style: {} }));
+
+            pasteBox.createBox(1, 10, 20);
+            img.onload();
+            // The window moved to a devicePixelRatio 2 screen.
+            pasteBox.createBox(2, 10, 20);
+
+            expect(pasteBox._scale).toBe(2);
+            expect(global.createjs.Container).toHaveBeenCalledTimes(1);
+
+            // Canvas (460, 60) is CSS (230, 30): 220 px into the box, on the paste button.
+            clickHandler({ stageX: 460, stageY: 60 });
+            expect(mockActivity.pasted).toHaveBeenCalled();
+        });
     });
 
     describe("_loadClearContainerHandler click‐handler", () => {

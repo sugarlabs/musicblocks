@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
+/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES */
 
 /* exported setupActivityMxmlParser */
 
@@ -1164,16 +1164,17 @@ function _createTempoBlocks(blockId, tempoBpm, timeSignature, prevId, nextFlowId
 }
 
 /**
- * Builds a set-synth-volume block for the imported voice's guitar timbre.
+ * Builds a set-synth-volume block for the imported voice's instrument.
  * @param {number} blockId - this volume block's starting id
  * @param {number} volume - volume in Music Blocks' 0..100 range
  * @param {number} prevId - the previous flow block's id
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {Array} the block literals
  */
-function _createVolumeBlocks(blockId, volume, prevId) {
+function _createVolumeBlocks(blockId, volume, prevId, instrumentName) {
     return [
         [blockId, "setsynthvolume", 0, 0, [prevId, blockId + 1, blockId + 2, null]],
-        [blockId + 1, ["voicename", { value: "guitar" }], 0, 0, [blockId]],
+        [blockId + 1, ["voicename", { value: instrumentName }], 0, 0, [blockId]],
         [blockId + 2, ["number", { value: volume }], 0, 0, [blockId]]
     ];
 }
@@ -1223,7 +1224,148 @@ function _initialTimeSignature(partEl) {
 }
 
 /**
- * Builds the start/turtlename/meter/setkey2/[tempo]/settimbre preamble for one
+ * The length of the pickup a part starts with: a first measure shorter than the
+ * time signature, with more measures after it. Save as MusicXML writes a pickup
+ * block this way, as an implicit first measure. A short first measure counts even
+ * without implicit="yes", which some scores leave out. The measure is read the way
+ * _processPart reads it: notes that aren't chord tones or grace notes, and
+ * <forward> gaps, up to the first <backup>.
+ *
+ * Only lengths that convertFactor() names come back: Save as MusicXML, ABC and
+ * Lilypond write a Pickup block of any other length as rests at the start, which
+ * would add rests the file doesn't have.
+ * @param {Element} partEl - a MusicXML <part> element
+ * @param {{beats: number, beatType: number}} timeSignature
+ * @returns {[number, number]|null} its length in whole notes, or null when the
+ *     part has no pickup or one of another length
+ */
+function _pickupLength(partEl, timeSignature) {
+    const measures = partEl.querySelectorAll(":scope > measure");
+    if (measures.length < 2) return null;
+
+    let divisions = 1;
+    let length = null;
+    for (const child of measures[0].children) {
+        if (child.tagName === "backup") break;
+        let duration = null;
+        if (child.tagName === "attributes") {
+            const divisionsText = _text(child, "divisions");
+            if (divisionsText !== null) divisions = Number(divisionsText);
+        } else if (child.tagName === "forward") {
+            const durationText = _text(child, "duration");
+            const forwardLength = durationText?.trim() ? Number(durationText) : NaN;
+            if (Number.isFinite(forwardLength) && forwardLength > 0 && divisions > 0) {
+                duration = [forwardLength, divisions * 4];
+            }
+        } else if (
+            child.tagName === "note" &&
+            child.querySelector(":scope > chord, :scope > grace") === null
+        ) {
+            duration = _noteDuration(child, divisions);
+        }
+        if (duration !== null) {
+            length = length === null ? duration : _addFractions(length, duration);
+        }
+    }
+
+    if (length === null) return null;
+    const [numerator, denominator] = length;
+    if (numerator * timeSignature.beatType >= timeSignature.beats * denominator) return null;
+    if (convertFactor(numerator / denominator) === null) return null;
+    const divisor = GCD(numerator, denominator);
+    return [numerator / divisor, denominator / divisor];
+}
+
+/**
+ * Resolves the instrument of the first playable pitch in the imported stream.
+ * @param {Document} doc - MusicXML document
+ * @param {Element} partEl - MusicXML part
+ * @returns {string} resolved Music Blocks instrument name
+ */
+function _pitchedInstrumentName(doc, partEl) {
+    const partId = partEl.getAttribute("id");
+
+    const scorePart = Array.from(doc.querySelectorAll("part-list > score-part")).find(
+        part => part.getAttribute("id") === partId
+    );
+
+    if (!scorePart) return "electronic synth";
+
+    // Follow the same first-voice boundary as _processPart.
+    let firstPitchedNote = null;
+    outer: for (const measure of partEl.querySelectorAll(":scope > measure")) {
+        for (const note of measure.children) {
+            if (note.tagName === "backup") break;
+            if (note.tagName !== "note") continue;
+            if (
+                note.querySelector(":scope > pitch") !== null &&
+                note.querySelector(":scope > cue, :scope > grace, :scope > chord") === null
+            ) {
+                firstPitchedNote = note;
+                break outer;
+            }
+        }
+    }
+
+    if (!firstPitchedNote) return "electronic synth";
+
+    const referencedId = firstPitchedNote.querySelector(":scope > instrument")?.getAttribute("id");
+
+    const scoreInstruments = Array.from(scorePart.querySelectorAll(":scope > score-instrument"));
+
+    const scoreInstrument = referencedId
+        ? scoreInstruments.find(instrument => instrument.getAttribute("id") === referencedId)
+        : scoreInstruments[0];
+
+    const name = scoreInstrument
+        ?.querySelector(":scope > instrument-name")
+        ?.textContent?.trim()
+        .toLowerCase();
+
+    // Prefer a recognized Music Blocks instrument name.
+    if (name) {
+        const knownVoice =
+            typeof VOICENAMES !== "undefined" && VOICENAMES.some(voice => voice[1] === name);
+
+        const knownMidiVoice =
+            typeof MIDI_INSTRUMENTS !== "undefined" &&
+            name !== "default" &&
+            Object.hasOwn(MIDI_INSTRUMENTS, name);
+
+        if (knownVoice || knownMidiVoice) return name;
+    }
+
+    // If the name is unknown, try the corresponding MIDI program.
+    const instrumentId = referencedId ?? scoreInstrument?.getAttribute("id");
+
+    const midiInstruments = Array.from(scorePart.querySelectorAll(":scope > midi-instrument"));
+
+    const midiInstrument = instrumentId
+        ? midiInstruments.find(instrument => instrument.getAttribute("id") === instrumentId)
+        : midiInstruments[0];
+
+    const programText = midiInstrument?.querySelector(":scope > midi-program")?.textContent?.trim();
+
+    const program = programText ? Number(programText) : NaN;
+
+    if (
+        typeof MIDI_INSTRUMENTS !== "undefined" &&
+        Number.isInteger(program) &&
+        program >= 1 &&
+        program <= 128
+    ) {
+        const matchedVoice = Object.entries(MIDI_INSTRUMENTS).find(
+            ([voice, number]) => voice !== "default" && number === program - 1
+        );
+
+        if (matchedVoice) return matchedVoice[0];
+    }
+
+    return "electronic synth";
+}
+
+/**
+ * Builds the start/turtlename/meter/setkey2/[pickup]/[tempo]/settimbre preamble for one
  * part, in the same spirit js/activity/abc-parser.js's _buildStartBlock uses --
  * but computed from named segment-start ids rather than literal numbers or
  * array-position arithmetic (preamble.length - N once silently pointed at the
@@ -1237,17 +1379,32 @@ function _initialTimeSignature(partEl) {
  * @param {{root: string, mode: string}} keySignature
  * @param {number|null} tempoBpm - quarter notes per minute, or null to omit
  *     the tempo block entirely (MusicXML tempo is optional)
+ * @param {string} instrumentName - resolved instrument for the part
+ * @param {[number, number]|null} [pickup] - the pickup's length in whole notes,
+ *     or null to omit the pickup block
  * @returns {{preamble: Array, settimbreId: number, nextBlockId: number}}
  */
-function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature, tempoBpm) {
+function _buildPreamble(
+    startId,
+    title,
+    voiceLabel,
+    timeSignature,
+    keySignature,
+    tempoBpm,
+    instrumentName,
+    pickup = null
+) {
     const startSeg = startId; // start, print, text, setturtlename2, text -- 5 blocks
     const meterSeg = startSeg + 5; // meter, number, divide, number, number, vspace -- 6 blocks
     const keySeg = meterSeg + 6; // setkey2, notename, modename -- 3 blocks
-    const tempoSeg = keySeg + 3; // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
+    const pickupSeg = keySeg + 3; // pickup, divide, number, number, vspace -- 5 blocks, optional
+    const tempoSeg = pickupSeg + (pickup !== null ? 5 : 0); // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
     const timbreSeg = tempoSeg + (tempoBpm !== null ? 6 : 0); // settimbre, voicename, hidden -- 3 blocks
     const nextBlockId = timbreSeg + 3;
-    const afterKeySeg = tempoBpm !== null ? tempoSeg : timbreSeg;
-    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : keySeg;
+    const afterPickupSeg = tempoBpm !== null ? tempoSeg : timbreSeg;
+    const afterKeySeg = pickup !== null ? pickupSeg : afterPickupSeg;
+    const beforeTempoSeg = pickup !== null ? pickupSeg + 4 : keySeg;
+    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : beforeTempoSeg;
 
     const preamble = [
         [startSeg, ["start", { collapsed: false }], 100, 100, [null, startSeg + 1, null]],
@@ -1270,7 +1427,7 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
         // Connection to the first note/rest is resolved by the caller, once it
         // knows whether the part produced any note blocks at all.
         [timbreSeg, "settimbre", 0, 0, [beforeTimbreSeg, timbreSeg + 1, null, timbreSeg + 2]],
-        [timbreSeg + 1, ["voicename", { value: "guitar" }], 0, 0, [timbreSeg]],
+        [timbreSeg + 1, ["voicename", { value: instrumentName }], 0, 0, [timbreSeg]],
         [timbreSeg + 2, "hidden", 0, 0, [timbreSeg, null]]
     ];
 
@@ -1280,12 +1437,28 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
         // same conversion js/midi.js's finalizeTracks() uses for its setbpm3 block.
         const bpmValue = (tempoBpm * timeSignature.beatType) / 4;
         preamble.push(
-            [tempoSeg, ["setbpm3"], 0, 0, [keySeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]],
+            [
+                tempoSeg,
+                ["setbpm3"],
+                0,
+                0,
+                [beforeTempoSeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]
+            ],
             [tempoSeg + 1, ["number", { value: bpmValue }], 0, 0, [tempoSeg]],
             [tempoSeg + 2, "divide", 0, 0, [tempoSeg, tempoSeg + 3, tempoSeg + 4]],
             [tempoSeg + 3, ["number", { value: 1 }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 4, ["number", { value: timeSignature.beatType }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 5, "vspace", 0, 0, [tempoSeg, timbreSeg]]
+        );
+    }
+
+    if (pickup !== null) {
+        preamble.push(
+            [pickupSeg, "pickup", 0, 0, [keySeg, pickupSeg + 1, pickupSeg + 4]],
+            [pickupSeg + 1, "divide", 0, 0, [pickupSeg, pickupSeg + 2, pickupSeg + 3]],
+            [pickupSeg + 2, ["number", { value: pickup[0] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 3, ["number", { value: pickup[1] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 4, "vspace", 0, 0, [pickupSeg, afterPickupSeg]]
         );
     }
 
@@ -1830,6 +2003,7 @@ function _splitPartVoices(partEl) {
  * @param {number|null} initialTempoBpm
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{noteBlocks: Array, lastBlockId: number, producedNotes: boolean,
  *     firstBlockId: number}}
  */
@@ -1840,7 +2014,8 @@ function _processPart(
     timeSignature,
     initialTempoBpm,
     tempoChanges,
-    instrumentMap
+    instrumentMap,
+    instrumentName
 ) {
     const startingBlockId = blockId;
     const noteBlocks = [];
@@ -1899,7 +2074,7 @@ function _processPart(
             pendingKey = null;
         }
         pendingVolumes.forEach(volume => {
-            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
+            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId, instrumentName);
             noteBlocks.push(...volumeBlocks);
             if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
             previousVolumeBlock = volumeBlocks[0];
@@ -2289,6 +2464,7 @@ function _processPart(
  * @param {number|null} tempoBpm - initial score-wide tempo, if present
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{blocks: Array, nextBlockId: number}}
  */
 function _buildPartBlocks(
@@ -2298,7 +2474,8 @@ function _buildPartBlocks(
     voiceLabel,
     tempoBpm,
     tempoChanges,
-    instrumentMap
+    instrumentMap,
+    instrumentName
 ) {
     const timeSignature = _initialTimeSignature(partEl);
     const keySignature = _keySignature(partEl);
@@ -2308,7 +2485,9 @@ function _buildPartBlocks(
         voiceLabel,
         timeSignature,
         keySignature,
-        tempoBpm
+        tempoBpm,
+        instrumentName,
+        _pickupLength(partEl, timeSignature)
     );
     const { noteBlocks, producedNotes, lastBlockId, firstBlockId } = _processPart(
         partEl,
@@ -2317,7 +2496,8 @@ function _buildPartBlocks(
         timeSignature,
         tempoBpm,
         tempoChanges,
-        instrumentMap
+        instrumentMap,
+        instrumentName
     );
 
     if (producedNotes) {
@@ -2434,6 +2614,7 @@ const setupActivityMxmlParser = activityInstance => {
         try {
             for (const partEl of partEls) {
                 for (const voicePart of _splitPartVoices(partEl)) {
+                    const instrumentName = _pitchedInstrumentName(doc, voicePart);
                     const { blocks, nextBlockId } = _buildPartBlocks(
                         voicePart,
                         blockId,
@@ -2441,7 +2622,8 @@ const setupActivityMxmlParser = activityInstance => {
                         `Voice ${++voiceIndex}`,
                         tempoBpm,
                         tempoChanges,
-                        instrumentMap
+                        instrumentMap,
+                        instrumentName
                     );
                     allBlocks.push(...blocks);
                     blockId = nextBlockId;

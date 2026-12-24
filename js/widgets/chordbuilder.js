@@ -91,29 +91,43 @@ class ChordBuilderWidget {
     static ROMAN_NUMERALS_UPPER = ["I", "II", "III", "IV", "V", "VI", "VII"];
     static ROMAN_NUMERALS_LOWER = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
 
+    // Preset names are translated when the list is drawn, so they follow the
+    // chosen language. The Roman numerals stay as they are.
     static PRESETS = {
         pop: {
-            label: "Pop (I - V - vi - IV)",
+            get label() {
+                return `${_("Pop")} (I - V - vi - IV)`;
+            },
             degrees: [0, 4, 5, 3]
         },
         jazz: {
-            label: "Jazz (ii - V - I)",
+            get label() {
+                return `${_("Jazz")} (ii - V - I)`;
+            },
             degrees: [1, 4, 0]
         },
         fifties: {
-            label: "50s Progression (I - vi - IV - V)",
+            get label() {
+                return `${_("50s Progression")} (I - vi - IV - V)`;
+            },
             degrees: [0, 5, 3, 4]
         },
         blues: {
-            label: "Blues Cadence (I - IV - I - V)",
+            get label() {
+                return `${_("Blues Cadence")} (I - IV - I - V)`;
+            },
             degrees: [0, 3, 0, 4]
         },
         canon: {
-            label: "Canon (I - V - vi - iii - IV - I - IV - V)",
+            get label() {
+                return `${_("Canon")} (I - V - vi - iii - IV - I - IV - V)`;
+            },
             degrees: [0, 4, 5, 2, 3, 0, 3, 4]
         },
         modal: {
-            label: "Modal Cadence (i - IV - i)",
+            get label() {
+                return `${_("Modal Cadence")} (i - IV - i)`;
+            },
             degrees: [0, 3, 0]
         }
     };
@@ -405,6 +419,20 @@ class ChordBuilderWidget {
     }
 
     /**
+     * Returns the scale name to show in the header, in the chosen language,
+     * with a capital first letter (for example "Major", or "Mayor" in Spanish).
+     * @private
+     * @returns {string}
+     */
+    _modeDisplayName() {
+        if (!this.mode) {
+            return "";
+        }
+        const name = _(this.mode);
+        return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+
+    /**
      * Updates the Key & Mode UI display text.
      * @private
      */
@@ -413,8 +441,7 @@ class ChordBuilderWidget {
             this.keyDisplay.textContent = this.rootKey;
         }
         if (this.modeDisplay) {
-            const modeCap = this.mode ? this.mode.charAt(0).toUpperCase() + this.mode.slice(1) : "";
-            this.modeDisplay.textContent = modeCap;
+            this.modeDisplay.textContent = this._modeDisplayName();
         }
     }
 
@@ -722,8 +749,7 @@ class ChordBuilderWidget {
         modeLabel.textContent = `${_("Scale")}:`;
         this.modeDisplay = document.createElement("strong");
         this.modeDisplay.id = "chordModeDisplay";
-        const modeCap = this.mode ? this.mode.charAt(0).toUpperCase() + this.mode.slice(1) : "";
-        this.modeDisplay.textContent = modeCap;
+        this.modeDisplay.textContent = this._modeDisplayName();
         modeBadge.append(modeLabel, this.modeDisplay);
 
         keyModeGroup.append(keyBadge, modeBadge);

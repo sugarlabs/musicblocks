@@ -113,6 +113,7 @@ let MYDEFINES = [
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
+    "utils/jsEditorLoader",
     "activity/artwork",
     "widgets/HarmonyUtils",
     "widgets/status",
@@ -373,6 +374,9 @@ class Activity {
         this.keyboardEnableFlag;
         this.inTempoWidget = false;
         this.projectID = null;
+        // Goes up each time the workspace is cleared for another project,
+        // so a delayed block load can tell its project is gone.
+        this.workspaceClears = 0;
         try {
             this.storage = localStorage;
         } catch (e) {
@@ -417,6 +421,25 @@ class Activity {
                 }
             }, 1000);
         }
+
+        // Moving the window to a screen with another pixel density changes
+        // devicePixelRatio without a resize event; redraw at the new resolution.
+        const watchPixelRatio = () => {
+            if (typeof window.matchMedia !== "function") {
+                return;
+            }
+            window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+                "change",
+                () => {
+                    if (typeof this._onResize === "function") {
+                        this._onResize(false);
+                    }
+                    watchPixelRatio();
+                },
+                { once: true }
+            );
+        };
+        watchPixelRatio();
         try {
             // Detect system theme preference (using same logic as ThemeBox)
             const getSystemTheme = () => {
@@ -445,8 +468,13 @@ class Activity {
 
         this.beginnerMode = true;
         try {
+            const welcomeTourSeen =
+                this.storage.welcomeTourSeen === "true" || this.storage.welcomeTourSeen === true;
             if (this.storage.beginnerMode === undefined) {
-                this.firstTimeUser = true;
+                // Closing the welcome tour saves welcomeTourSeen (see
+                // HelpWidget), so returning users are not shown it again
+                // even if they never toggled Beginner/Advanced mode.
+                this.firstTimeUser = !welcomeTourSeen;
             } else if (this.storage.beginnerMode !== null) {
                 this.beginnerMode = this.storage.beginnerMode;
                 if (typeof this.beginnerMode === "string") {
@@ -1442,12 +1470,14 @@ class Activity {
             // Remove previous touchend event listener if it exists
             if (this._touchEndHandler) {
                 this.removeEventListener(myCanvas, "touchend", this._touchEndHandler);
+                this.removeEventListener(myCanvas, "touchcancel", this._touchEndHandler);
             }
 
             // Store the handler reference for future cleanup
             this._touchEndHandler = __touchEndHandler;
 
             this.addEventListener(myCanvas, "touchend", __touchEndHandler);
+            this.addEventListener(myCanvas, "touchcancel", __touchEndHandler);
 
             /**
              * Handles wheel event on the canvas.
@@ -1555,15 +1585,19 @@ class Activity {
                     // Deselect active block if moving the block container
                     that.blocks.activeBlock = null;
 
+                    // stageX is in canvas pixels; blocksContainer is in stage units.
                     const delta =
-                        Math.abs(event.stageX - lastCoords.x) +
-                        Math.abs(event.stageY - lastCoords.y);
+                        (Math.abs(event.stageX - lastCoords.x) +
+                            Math.abs(event.stageY - lastCoords.y)) /
+                        that.turtleBlocksScale;
 
                     if (that.scrollBlockContainer) {
-                        that.blocksContainer.x += event.stageX - lastCoords.x;
+                        that.blocksContainer.x +=
+                            (event.stageX - lastCoords.x) / that.turtleBlocksScale;
                     }
 
-                    that.blocksContainer.y += event.stageY - lastCoords.y;
+                    that.blocksContainer.y +=
+                        (event.stageY - lastCoords.y) / that.turtleBlocksScale;
                     lastCoords = {
                         x: event.stageX,
                         y: event.stageY,
@@ -1579,12 +1613,13 @@ class Activity {
         };
 
         /**
-         * Sets up scrolling functionality in palette and across canvas
-         * Retrieves the scale of the stage.
+         * CSS pixels per stage unit, for placing DOM elements over the canvas.
+         * Stage units are CSS pixels, so this is 1; canvas pixels per stage unit
+         * (devicePixelRatio) is turtleBlocksScale.
          * @returns {number} - The scale of the stage.
          */
         this.getStageScale = () => {
-            return this.turtleBlocksScale;
+            return 1;
         };
 
         /**
@@ -1600,8 +1635,9 @@ class Activity {
          * @returns {number} - The Y coordinate of the stage.
          */
         this.getStageY = () => {
+            // stageY is in canvas pixels, toolbarHeight in CSS pixels.
             return this.turtles.screenY2turtleY(
-                (this.stageY - this.toolbarHeight) / this.turtleBlocksScale
+                this.stageY / this.turtleBlocksScale - this.toolbarHeight
             );
         };
 
@@ -1775,13 +1811,35 @@ class Activity {
                    */
             }
 
-            this.turtleBlocksScale = 1.0;
+            // Draw at the screen's real resolution: the canvas keeps its CSS size,
+            // gets devicePixelRatio pixels per CSS pixel, and the stage scales by
+            // the same ratio, so stage units stay CSS pixels.
+            this.turtleBlocksScale = window.devicePixelRatio || 1;
+
+            if (this.stage.scaleX !== this.turtleBlocksScale) {
+                // Caches drawn at the old ratio would be stretched; redraw them.
+                const recache = container => {
+                    for (const child of container.children || []) {
+                        if (
+                            child.bitmapCache &&
+                            child.bitmapCache.scale !== this.turtleBlocksScale
+                        ) {
+                            child.bitmapCache.scale = this.turtleBlocksScale;
+                            child.updateCache();
+                        }
+                        recache(child);
+                    }
+                };
+                recache(this.stage);
+            }
 
             this.stage.scaleX = this.turtleBlocksScale;
             this.stage.scaleY = this.turtleBlocksScale;
 
-            this.stage.canvas.width = w;
-            this.stage.canvas.height = h;
+            this.stage.canvas.style.width = w + "px";
+            this.stage.canvas.style.height = h + "px";
+            this.stage.canvas.width = Math.round(w * this.turtleBlocksScale);
+            this.stage.canvas.height = Math.round(h * this.turtleBlocksScale);
 
             // Viewport size changed — recompute culling on next render frame.
             this._lastCullContainerX = undefined;
@@ -1814,10 +1872,11 @@ class Activity {
                 }
             }
 
-            this.turtles.doScale(w, h, this.turtleBlocksScale);
+            // Turtle art (overlayCanvas) stays at CSS resolution: one pixel per stage unit.
+            this.turtles.doScale(w, h, 1);
 
-            this.boundary.setScale(w, h, this.turtleBlocksScale);
-            this.trashcan.resizeEvent(this.turtleBlocksScale);
+            this.boundary.setScale(w, h, 1);
+            this.trashcan.resizeEvent(1);
 
             // We need to reposition the palette buttons
             this.setupPaletteMenu();
@@ -1975,12 +2034,14 @@ class Activity {
 
             container.style.width = windowWidth + "px";
             container.style.height = windowHeight + "px";
-            canvas.width = windowWidth;
-            canvas.height = windowHeight;
-            overCanvas.width = canvas.width;
-            overCanvas.height = canvas.height;
-            canvasHolder.width = canvas.width;
-            canvasHolder.height = canvas.height;
+            // Same backing size as _onResize: devicePixelRatio pixels per CSS pixel.
+            const pixelRatio = window.devicePixelRatio || 1;
+            canvas.width = Math.round(windowWidth * pixelRatio);
+            canvas.height = Math.round(windowHeight * pixelRatio);
+            overCanvas.width = windowWidth;
+            overCanvas.height = windowHeight;
+            canvasHolder.width = windowWidth;
+            canvasHolder.height = windowHeight;
 
             const hideContents = document.getElementById("hideContents");
             if (hideContents) {
@@ -2097,6 +2158,7 @@ class Activity {
          * @param {boolean} closeAllWidgets  {if true close all open widgets}
          */
         this.sendAllToTrash = (addStartBlock, doNotSave, closeAllWidgets = true) => {
+            this.workspaceClears += 1;
             // Return to home position after loading new blocks.
             this.blocksContainer.x = 0;
             this.blocksContainer.y = 0;
@@ -2199,6 +2261,13 @@ class Activity {
             // the blocks were hidden when the old project was cleared.
             if (this.blocks.visible === false) {
                 this._changeBlockVisibility();
+            }
+
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+                if (typeof this.hideSearchWidget === "function") {
+                    this.hideSearchWidget();
+                }
             }
 
             if (addStartBlock) {
