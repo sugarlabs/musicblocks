@@ -457,5 +457,11 @@ describe("loader.js coverage", () => {
             button.click();
             expect(reload).toHaveBeenCalledTimes(1);
         });
+        test("leaves no old timer running when started twice", () => {
+            loader.startSlowBootTimer();
+            loader.stopSlowBootTimer();
+            jest.advanceTimersByTime(60000);
+            expect(findNotice()).toBeNull();
+        });
     });
 });

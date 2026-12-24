@@ -490,6 +490,34 @@ function translateBootText(text) {
 }
 
 /**
+ * Replaces the splash picture with a message and a Refresh button.
+ * @param {string} id - The id of the notice.
+ * @param {string} role - The ARIA role of the notice.
+ * @param {string} text - The translated message.
+ * @param {Function} onRefresh - Runs when Refresh is clicked.
+ * @returns {void}
+ */
+function showBootNotice(id, role, text, onRefresh) {
+    // The splash picture can fill a short window and push the message out of view.
+    const loadingMedia = document.getElementById("loading-media");
+    if (loadingMedia) loadingMedia.style.display = "none";
+
+    const notice = document.createElement("div");
+    notice.id = id;
+    notice.setAttribute("role", role);
+    notice.style.cssText =
+        "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
+    const message = document.createElement("p");
+    message.textContent = text;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = translateBootText("Refresh");
+    button.addEventListener("click", onRefresh);
+    notice.append(message, button);
+    document.getElementById("loading-image-container").appendChild(notice);
+}
+
+/**
  * Recovers when a script needed to start Music Blocks fails to load. Reloads the
  * page up to MAX_BOOT_RETRIES times, then replaces the loading text with a message
  * and a button. The page is reloaded rather than the module requested again, because
@@ -520,28 +548,15 @@ function handleBootFailure(reload = () => window.location.reload()) {
     // The splash screen keeps writing to the loading text, so hide it.
     const loadingText = document.getElementById("loadingText");
     if (loadingText) loadingText.style.display = "none";
-    // The splash picture can fill a short window and push the message out of view.
-    const loadingMedia = document.getElementById("loading-media");
-    if (loadingMedia) loadingMedia.style.display = "none";
-
-    const failure = document.createElement("div");
-    failure.id = "bootFailure";
-    failure.setAttribute("role", "alert");
-    failure.style.cssText =
-        "margin-top: 2rem; text-align: center; font-size: 1.2rem; color: var(--color-text-primary)";
-    const message = document.createElement("p");
-    message.textContent = translateBootText(
-        "Failed to load Music Blocks. Please refresh the page."
+    showBootNotice(
+        "bootFailure",
+        "alert",
+        translateBootText("Failed to load Music Blocks. Please refresh the page."),
+        () => {
+            clearBootRetries();
+            reload();
+        }
     );
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = translateBootText("Refresh");
-    button.addEventListener("click", () => {
-        clearBootRetries();
-        reload();
-    });
-    failure.append(message, button);
-    container.appendChild(failure);
 }
 
 const SLOW_BOOT_DELAY = 60000;
@@ -553,33 +568,24 @@ function showSlowBootNotice(reload = () => window.location.reload()) {
     // Music Blocks has opened, so there is nothing to wait for.
     if (container.style.display === "none") return;
 
-    // The splash picture can fill a short window and push the message out of view.
-    const loadingMedia = document.getElementById("loading-media");
-    if (loadingMedia) loadingMedia.style.display = "none";
-    const notice = document.createElement("div");
-    notice.id = "slowBootNotice";
-    notice.setAttribute("role", "status");
-    notice.style.cssText = "margin-top: 2rem; text-align: center; color: var(--color-text-primary)";
-
-    const message = document.createElement("p");
-    message.textContent = translateBootText(
-        "Still loading. This can take a few minutes on a slow connection. If nothing changes, try refreshing."
+    showBootNotice(
+        "slowBootNotice",
+        "status",
+        translateBootText(
+            "Still loading. This can take a few minutes on a slow connection. If nothing changes, try refreshing."
+        ),
+        () => reload()
     );
-
-    const button = document.createElement("button");
-    button.type = "button";
-    button.addEventListener("click", () => reload());
-    button.textContent = translateBootText("Refresh");
-    notice.append(message, button);
-    container.appendChild(notice);
 }
 
 function startSlowBootTimer() {
+    clearTimeout(slowBootTimer);
     slowBootTimer = setTimeout(showSlowBootNotice, SLOW_BOOT_DELAY);
 }
 
 function stopSlowBootTimer() {
     clearTimeout(slowBootTimer);
+    slowBootTimer = null;
     const notice = document.getElementById("slowBootNotice");
     if (notice) notice.remove();
 }
