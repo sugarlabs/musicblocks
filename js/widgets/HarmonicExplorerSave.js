@@ -33,7 +33,7 @@ const HarmonicExplorerSave = (() => {
         if (typeof window !== "undefined" && window.HarmonicExplorerMath) {
             return window.HarmonicExplorerMath;
         }
-        if (typeof require === "function") {
+        if (typeof module !== "undefined" && module.exports && typeof require === "function") {
             return require("./HarmonicExplorerMath");
         }
         throw new Error("HarmonicExplorerMath is required for HarmonicExplorerSave");

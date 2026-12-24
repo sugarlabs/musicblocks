@@ -139,6 +139,61 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
             "Stretch factor out of range"
         );
 
+        // Fixed ratio presets disable the partial count input
+        const presetSelect = container.querySelector(".harmonic-explorer__select");
+        presetSelect.value = "bell";
+        presetSelect.dispatchEvent(new Event("change"));
+        expect(inputs[0].disabled).toBe(true);
+
+        presetSelect.value = "harmonic";
+        presetSelect.dispatchEvent(new Event("change"));
+        expect(inputs[0].disabled).toBe(false);
+
         widget.destroy();
+    });
+
+    test("does not invoke onSaveStack when no audible partials exist and cleans up window wrapper", () => {
+        const container = document.createElement("div");
+        const onSaveStack = jest.fn();
+        const widget = HarmonicExplorerWidget.createWidget(container, {
+            f0: 30000,
+            audioController: createMockAudioController(),
+            onSaveStack
+        });
+
+        const saveBtn = container.querySelectorAll(".harmonic-explorer__toolbar button")[3];
+        saveBtn.click();
+        expect(onSaveStack).not.toHaveBeenCalled();
+        expect(container.querySelector(".harmonic-explorer__status").textContent).toBe(
+            "No audible partials to export"
+        );
+        widget.destroy();
+
+        const winObj = {
+            content: document.createElement("div"),
+            clear: jest.fn(),
+            show: jest.fn(),
+            destroy: jest.fn(),
+            onclose: null
+        };
+        const origWidgetWindows = window.widgetWindows;
+        window.widgetWindows = { windowFor: jest.fn(() => winObj) };
+        try {
+            const mockActivity = {
+                logo: { synth: { inTemperament: "equal" }, insideHarmonicExplorer: true },
+                blocks: { loadNewBlocks: jest.fn() }
+            };
+            const win = new HarmonicExplorerWidget.HarmonicExplorerWindow(mockActivity, {
+                turtle: 0
+            });
+            mockActivity.logo.harmonicExplorerWidget = win;
+            expect(winObj.show).toHaveBeenCalledTimes(1);
+            winObj.onclose();
+            expect(winObj.destroy).toHaveBeenCalledTimes(1);
+            expect(mockActivity.logo.harmonicExplorerWidget).toBeNull();
+            expect(mockActivity.logo.insideHarmonicExplorer).toBe(false);
+        } finally {
+            window.widgetWindows = origWidgetWindows;
+        }
     });
 });
