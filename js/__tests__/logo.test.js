@@ -6798,6 +6798,7 @@ describe("Logo.processSpeak", () => {
             flowBlock.protoblock.defaults = ["A"];
             logo.blockList = [failingArgBlock, flowBlock];
             logo.turtles.getTurtle(0).running = true;
+            const onStopSpy = jest.spyOn(logo, "onStopTurtle");
 
             expect(() => logo.runFromBlockNow(logo, 0, 1, 1, null, 0)).toThrow(
                 "conversion failure"
@@ -6805,6 +6806,7 @@ describe("Logo.processSpeak", () => {
             expect(logo._alreadyRunning).toBe(false);
             expect(logo.stopTurtle).toBe(true);
             expect(logo.turtles.getTurtle(0).running).toBe(false);
+            expect(onStopSpy).toHaveBeenCalledTimes(1);
         });
 
         test("calls doStopTurtles only once when a nested runFromBlockNow throws", () => {
@@ -6819,9 +6821,11 @@ describe("Logo.processSpeak", () => {
             logo.blockList = [outerBlock, innerFailingBlock];
 
             const stopSpy = jest.spyOn(logo, "doStopTurtles");
+            const onStopSpy = jest.spyOn(logo, "onStopTurtle");
 
             expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow("nested failure");
             expect(stopSpy).toHaveBeenCalledTimes(1);
+            expect(onStopSpy).toHaveBeenCalledTimes(1);
             expect(logo._runFromBlockDepth).toBe(0);
         });
     });
