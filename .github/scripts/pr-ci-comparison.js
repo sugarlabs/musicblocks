@@ -42,15 +42,16 @@ const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
 // Babel reports syntax errors as `SyntaxError: <file>.js: <message> (12:3)`.
-const SYNTAX_ERROR_POSITION_RE = /(SyntaxError: \S+\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
+const SYNTAX_ERROR_POSITION_RE =
+    /^(\s*SyntaxError: (?:[A-Za-z]:)?[^:]+\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
 // Tests that start a local server get a random port on 127.0.0.1, which shows up in connection
 // errors. Ports anywhere else can be the value under test, so they are kept.
 const CONNECTION_ERROR_RE = /\b(?:connect|listen) E[A-Z]+\b/;
 const LOCAL_PORT_RE = /\b(127\.0\.0\.1):\d+\b/g;
-// In a code frame, only the line marked with `>` is the error; the lines around it are context.
-const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
-const CODE_FRAME_CONTEXT_RE = /^\s*(?:\d+\s*)?\|/;
+const CODE_FRAME_MARKER_RE = /^\s*>\s*(\d+)\s*\|/;
+const CODE_FRAME_NUMBERED_RE = /^\s*(\d+)\s*\|/;
+const CODE_FRAME_CARET_RE = /^\s*\|[\s^]*$/;
 
 /**
  * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
@@ -135,6 +136,39 @@ function normalizeTestFilePath(filePath, workspaceRoot) {
 }
 
 /**
+ * Removes the source lines Jest prints around an error, keeping the failing line marked with
+ * `>`. Only carets and lines numbered in sequence from the marker belong to a code frame, so
+ * other text containing `|` is kept.
+ *
+ * @param {Array<string>} lines - Non-empty lines of a failure message.
+ * @returns {Array<string>} Lines without code-frame context or marker line numbers.
+ */
+function stripCodeFrameContext(lines) {
+    const context = new Set();
+    lines.forEach((line, index) => {
+        const marker = CODE_FRAME_MARKER_RE.exec(line);
+        if (!marker) {
+            return;
+        }
+        for (const step of [-1, 1]) {
+            let expected = Number(marker[1]) + step;
+            for (let i = index + step; i >= 0 && i < lines.length; i += step) {
+                const numbered = CODE_FRAME_NUMBERED_RE.exec(lines[i]);
+                if (numbered && Number(numbered[1]) === expected) {
+                    expected += step;
+                } else if (!CODE_FRAME_CARET_RE.test(lines[i])) {
+                    break;
+                }
+                context.add(i);
+            }
+        }
+    });
+    return lines
+        .filter((_line, index) => !context.has(index))
+        .map(line => line.replace(CODE_FRAME_MARKER_RE, "> |"));
+}
+
+/**
  * Splits a Jest failure message into lines without the parts that move between runs:
  * ANSI codes, workspace paths, stack frames, and source locations. Numbers that belong to
  * the error itself (expected/received values, ratios, timeouts) are kept.
@@ -158,17 +192,11 @@ function getStableErrorLines(failureMessages, workspaceRoot) {
         }
     }
 
-    const hasCodeFrame = CODE_FRAME_MARKER_RE.test(text);
-    const lines = text
-        .split(/\r?\n/)
-        .filter(line => line.trim() && !(hasCodeFrame && CODE_FRAME_CONTEXT_RE.test(line)));
+    const lines = stripCodeFrameContext(text.split(/\r?\n/).filter(line => line.trim()));
     const withoutStack = lines.filter(line => !/^\s*at\s+/.test(line));
 
     return (withoutStack.length > 0 ? withoutStack : lines).map(line => {
         let stable = line.replace(SYNTAX_ERROR_POSITION_RE, "$1");
-        if (hasCodeFrame) {
-            stable = stable.replace(/^(\s*>\s*)\d+\s*\|/, "$1|");
-        }
         if (CONNECTION_ERROR_RE.test(line)) {
             stable = stable.replace(LOCAL_PORT_RE, "$1");
         }
@@ -743,17 +771,6 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
             }
         }
 
-        // Same number of tests, and the rest fail in the same positions: nothing moved, so the
-        // normal comparison can tell whether their errors changed.
-        const positions = items => items.map(getItemKey).join();
-        if (
-            masterCount !== null &&
-            masterCount === prCount &&
-            positions(masterLeft) === positions(prLeft)
-        ) {
-            continue;
-        }
-
         // Every leftover master failure stays unverified. If more copies fail in the PR than on
         // master, the extra ones must be new, even though their names cannot tell which.
         masterLeft.forEach((masterItem, index) => {
@@ -918,6 +935,22 @@ function formatErrorPreviewLines(item) {
 }
 
 /**
+ * Shortens a comment between lines, so a cut never leaves an open code span or section.
+ *
+ * @param {string} body - Assembled Markdown comment.
+ * @returns {string} Comment that fits within MAX_COMMENT_LENGTH.
+ */
+function truncateComment(body) {
+    if (body.length <= MAX_COMMENT_LENGTH) {
+        return body;
+    }
+    const kept = body.slice(0, body.lastIndexOf("\n", MAX_COMMENT_LENGTH - 100));
+    const isSectionOpen = kept.lastIndexOf("\n<details") > kept.lastIndexOf("\n</details>");
+    const closing = isSectionOpen ? "\n\n</details>" : "";
+    return `${kept}${closing}\n\n_...output truncated due to length._`;
+}
+
+/**
  * Formats a collapsible list section for one failure category.
  *
  * @param {string} summaryLabel - Collapsible section summary label.
@@ -1033,9 +1066,9 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
         } else if (errorChangedCount > 0) {
             verdict = `> **Verdict (Needs review):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error.`;
         } else if (diff.inconclusive.length > 0 && diff.existing.length > 0) {
-            verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+            verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, not run, or sharing a test name).`;
         } else if (diff.inconclusive.length > 0) {
-            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, not run, or sharing a test name).`;
         } else if (errorNotComparedCount > 0) {
             verdict = `> **Verdict (Inconclusive):** No brand-new failing tests, but the errors of **${errorNotComparedCount}** existing failure(s) could not be compared with \`master\`.`;
         } else if (diff.existing.length > 0) {
@@ -1093,7 +1126,10 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
                     diff.newFailures.length <= MAX_DISPLAY_ITEMS
             }),
             formatFailureSection(existingLabel, diff.existing),
-            formatFailureSection("Inconclusive (skipped, deleted, or not run)", diff.inconclusive),
+            formatFailureSection(
+                "Inconclusive (skipped, deleted, not run, or sharing a test name)",
+                diff.inconclusive
+            ),
             formatFailureSection(fixedLabel, diff.fixed)
         ].filter(Boolean);
 
@@ -1109,11 +1145,7 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
         }
     }
 
-    let body = lines.join("\n");
-    if (body.length > MAX_COMMENT_LENGTH) {
-        body = `${body.slice(0, MAX_COMMENT_LENGTH - 40)}\n\n_...output truncated due to length._`;
-    }
-    return body;
+    return truncateComment(lines.join("\n"));
 }
 
 /**

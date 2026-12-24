@@ -159,6 +159,16 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "SyntaxError: bad\n  > 12 | x();\n       | ^",
                 "SyntaxError: bad\n  > 12 | y();\n       | ^"
             ],
+            [
+                "values next to a code frame",
+                "Error: bad\n| received: 120\n  > 12 | x();\n       | ^",
+                "Error: bad\n| received: 100\n  > 12 | x();\n       | ^"
+            ],
+            [
+                "numbered text outside a code frame",
+                "Error: bad\n  120 | row\n  > 12 | x();\n       | ^",
+                "Error: bad\n  100 | row\n  > 12 | x();\n       | ^"
+            ],
             ["IPv6 values", 'Received: "::1:1234"', 'Received: "::1:5678"'],
             [
                 "remote addresses",
@@ -175,6 +185,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "syntax error position",
                 "SyntaxError: /ws/js/a.js: Unexpected token (12:3)",
                 "SyntaxError: /ws/js/a.js: Unexpected token (15:7)"
+            ],
+            [
+                "syntax error position in a path with spaces",
+                "SyntaxError: /ws/js/a b.js: Unexpected token (12:3)",
+                "SyntaxError: /ws/js/a b.js: Unexpected token (15:7)"
             ],
             ["source location", "Error in /ws/js/a.js:12:3", "Error in /ws/js/a.js:90:1"],
             [
@@ -686,10 +701,38 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(comment).toContain("  - In this PR: `Error: two`");
         });
 
-        test("reports a changed error when a duplicate stays in place", () => {
+        test("does not guess that duplicates in the same position are the same test", () => {
             const diff = compareManifests(build([FAIL, PASS]), build([OTHER_FAIL, PASS]));
-            expect(diff.existing).toEqual([expect.objectContaining({ errorChanged: true })]);
-            expect(count(diff)).toEqual([1, 0, 0, 0]);
+            expect(count(diff)).toEqual([0, 0, 0, 1]);
+            expect(diff.inconclusive[0].reason).toBe("duplicate_name");
+        });
+
+        test("cuts long comments between lines and closes the open section", () => {
+            const items = Array.from({ length: 15 }, (_, i) => ({
+                id: `t${i}`,
+                job: "Jest",
+                file: "a.test.js",
+                title: "t".repeat(4100),
+                kind: "assertion",
+                errorPreview: `Expected: <img src=x> ${"z".repeat(100)}`
+            }));
+            for (let extra = 0; extra < 300; extra += 10) {
+                items[0].title = "t".repeat(4100 + extra);
+                const comment = formatFailureComment({
+                    prRun: { id: 1 },
+                    masterBaseline: { matchType: "pr-base", run: {}, manifest: {} },
+                    diff: { existing: [], newFailures: items, fixed: [], inconclusive: [] },
+                    prManifest: { failures: items }
+                });
+                expect(comment.length).toBeLessThanOrEqual(60000);
+                expect(comment).toContain("output truncated");
+                for (const line of comment.split("\n")) {
+                    expect(line.split("`").length % 2).toBe(1);
+                }
+                expect(comment.match(/^<details/gm)).toHaveLength(
+                    comment.match(/^<\/details>/gm).length
+                );
+            }
         });
 
         test.each([
