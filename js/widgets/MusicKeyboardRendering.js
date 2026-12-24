@@ -165,7 +165,9 @@ const MusicKeyboardRendering = {
             const ele = this._mkbEl(j + ":" + colIndex);
             this._notesPlayed.push({
                 startTime: parseInt(start, 10),
-                noteOctave: temp2,
+                // Record a drum the way pressing its key does, as "drumnull", so Save
+                // writes a Play Drum block. "c2" is only what the synth plays it as.
+                noteOctave: temp1 === "drum" ? "drumnull" : temp2,
                 blockNumber: this.layout[n - j - 1].blockNumber,
                 duration: parseFloat(ele.getAttribute("alt")),
                 objId: this.displayLayout[n - j - 1].objId,
