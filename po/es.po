@@ -2949,7 +2949,7 @@ msgstr "Escribe una nota rápida de lo que hiciste. Te servirá para recordar lo
 
 #: js/gitTutorial.js:183
 msgid "Type a short note like \"added drums\" so you remember what you changed!"
-msgstr "¡Escribe una nota corta como "añadí batería" para acordarte de lo que cambiaste!"
+msgstr "¡Escribe una nota corta como «añadí batería» para acordarte de lo que cambiaste!"
 
 #: js/gitTutorial.js:189
 msgid "Travel back to any saved moment of your project!"
@@ -12378,4 +12378,3 @@ msgstr "agua"
 
 #~msgid "Record canvas only"
 #~msgstr "Grabar solo el lienzo"
-
