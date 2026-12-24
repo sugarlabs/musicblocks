@@ -4722,3 +4722,723 @@ describe("MusicXML instrument selection and dynamics", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 });
+
+describe("Test 21: Slurs", () => {
+    const slurMark = (type, number = null) =>
+        `<slur type="${type}"${number === null ? "" : ` number="${number}"`}/>`;
+    const note = (step, marks = "", lead = "") =>
+        `<note>${lead}<pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>` +
+        `<type>quarter</type>${marks === "" ? "" : `<notations>${marks}</notations>`}</note>`;
+    const REST = "<note><rest/><duration>1</duration><type>quarter</type></note>";
+    const FORWARD = '<barline location="left"><repeat direction="forward"/></barline>';
+    const BACKWARD = '<barline location="right"><repeat direction="backward"/></barline>';
+    const quarters = measures => scorePartwise(measures, "<divisions>1</divisions>");
+
+    /** The pitches of the note block at the head of a slur's clamp, joined for chords. */
+    const noteLabel = (byId, noteBlock) => {
+        const labels = [];
+        let content = byId.get(byId.get(noteBlock[4][2])[4][1]);
+        while (content) {
+            if (blockName(content) === "pitch") {
+                labels.push(
+                    byId.get(content[4][1])[1][1].value + byId.get(content[4][2])[1][1].value
+                );
+            } else if (blockName(content) === "rest2") {
+                labels.push("rest");
+            }
+            const next = content[4][content[4].length - 1];
+            content = next === null ? undefined : byId.get(next);
+        }
+        return labels.join("+");
+    };
+
+    /** For each slur block, the notes inside its clamp, in order. */
+    const slurSpans = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => blockName(block) === "newslur")
+            .map(slur => {
+                const labels = [];
+                let current = byId.get(slur[4][2]);
+                while (current) {
+                    if (blockName(current) === "newnote") labels.push(noteLabel(byId, current));
+                    const next = current[4][current[4].length - 1];
+                    current = next === null ? undefined : byId.get(next);
+                }
+                return labels;
+            });
+    };
+
+    const expectSoundGraph = blocks => {
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    };
+
+    describe("tied notes that cannot carry a slur", () => {
+        const TIE_START = '<tie type="start"/>';
+        const TIE_STOP = '<tie type="stop"/>';
+        const VOICE_1 = "<voice>1</voice>";
+        const VOICE_2 = "<voice>2</voice>";
+
+        it.each([
+            [
+                "a tie across a backward repeat",
+                FORWARD +
+                    note("C") +
+                    note("D", slurMark("start"), TIE_START) +
+                    BACKWARD +
+                    note("D", "", TIE_STOP) +
+                    note("E", slurMark("stop"))
+            ],
+            [
+                "a tie across a forward repeat",
+                note("C", slurMark("start"), TIE_START) +
+                    FORWARD +
+                    note("C", "", TIE_STOP) +
+                    note("D", slurMark("stop")) +
+                    BACKWARD
+            ],
+            [
+                "a tie that mixes voices",
+                note("C", "", VOICE_1 + TIE_START) +
+                    note("C", slurMark("start"), VOICE_2 + TIE_STOP) +
+                    note("G", slurMark("stop"), VOICE_2)
+            ]
+        ])("leaves out a slur on %s", async (_, measures) => {
+            const { blocks } = await parseAndCapture(quarters(measures));
+
+            expect(slurSpans(blocks)).toEqual([]);
+            expectSoundGraph(blocks);
+        });
+
+        it("still imports a later slur after a tie across a repeat", async () => {
+            const { blocks } = await parseAndCapture(
+                quarters(
+                    FORWARD +
+                        note("C", "", TIE_START) +
+                        BACKWARD +
+                        note("C", "", TIE_STOP) +
+                        note("D", slurMark("start")) +
+                        note("E", slurMark("stop"))
+                )
+            );
+
+            expect(slurSpans(blocks)).toEqual([["D4", "E4"]]);
+            expectSoundGraph(blocks);
+        });
+    });
+
+    describe("a first-ending tie and voices", () => {
+        const ENDING_1 = '<barline location="left"><ending number="1" type="start"/></barline>';
+        const tiedPhrase = stopVoice =>
+            quarters(
+                note("C", slurMark("start"), '<voice>1</voice><tie type="start"/>') +
+                    ENDING_1 +
+                    note("C", "", `<voice>${stopVoice}</voice><tie type="stop"/>`) +
+                    note("D", slurMark("stop"), "<voice>1</voice>")
+            );
+
+        it("leaves out a slur when the tie mixes voices", async () => {
+            const { blocks } = await parseAndCapture(tiedPhrase(2));
+
+            expect(slurSpans(blocks)).toEqual([]);
+            expectSoundGraph(blocks);
+        });
+
+        it("keeps the slur when the tie stays in one voice", async () => {
+            const { blocks } = await parseAndCapture(tiedPhrase(1));
+
+            expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+            expectSoundGraph(blocks);
+        });
+    });
+
+    it("wraps the notes a slur covers in one slur block", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start")) + note("D") + note("E", slurMark("stop")) + note("F")
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4", "E4"]]);
+        expect(noteValues(blocks)).toHaveLength(4);
+        expectSoundGraph(blocks);
+    });
+
+    it("gives the slur the palette default of 1/16, as a divide block", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start")) + note("D", slurMark("stop")))
+        );
+        const slur = blocks.find(block => blockName(block) === "newslur");
+        const divide = blocks[slur[4][1]];
+
+        expect(blockName(divide)).toBe("divide");
+        expect(divide[4].slice(1).map(id => blocks[id][1])).toEqual([
+            ["number", { value: 1 }],
+            ["number", { value: 16 }]
+        ]);
+    });
+
+    it("hangs the slur's notes from a vspace, like the palette block", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start")) + note("D", slurMark("stop")))
+        );
+        const slur = blocks.find(block => blockName(block) === "newslur");
+        const vspace = blocks[slur[4][2]];
+
+        expect(blockName(vspace)).toBe("vspace");
+        expect(blockName(blocks[vspace[4][1]])).toBe("newnote");
+        expect(blocks[vspace[4][1]][4][0]).toBe(vspace[0]);
+        expectSoundGraph(blocks);
+    });
+
+    it("continues the flow after the slur with the note that follows it", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start")) + note("D", slurMark("stop")) + note("F"))
+        );
+        const slur = blocks.find(block => blockName(block) === "newslur");
+        const hidden = blocks[slur[4][3]];
+        const following = blocks[hidden[4][1]];
+
+        expect(blockName(hidden)).toBe("hidden");
+        expect(blockName(following)).toBe("newnote");
+        expect(noteLabel(new Map(blocks.map(b => [b[0], b])), following)).toBe("F4");
+        expect(following[4][0]).toBe(hidden[0]);
+        expectSoundGraph(blocks);
+    });
+
+    it("links a slur that starts on the first note into the part's flow", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start", 1)) + note("D", slurMark("stop", 1)))
+        );
+        const slur = blocks.find(block => blockName(block) === "newslur");
+        const settimbre = blocks.find(block => blockName(block) === "settimbre");
+
+        expect(settimbre[4][2]).toBe(slur[0]);
+        expect(slur[4][0]).toBe(settimbre[0]);
+        expectSoundGraph(blocks);
+    });
+
+    it("keeps a slur that crosses a measure line", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions></attributes>' +
+            note("C") +
+            note("D", slurMark("start")) +
+            "</measure>" +
+            '<measure number="2">' +
+            note("E") +
+            note("F", slurMark("stop")) +
+            note("G") +
+            "</measure></part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(slurSpans(blocks)).toEqual([["D4", "E4", "F4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("counts a tied pair as the single note it is imported as", async () => {
+        const tied = (type, marks = "") =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>` +
+            `<tie type="${type}"/><type>quarter</type>${marks === "" ? "" : `<notations>${marks}</notations>`}</note>`;
+        const { blocks } = await parseAndCapture(
+            quarters(tied("start", slurMark("start")) + tied("stop") + note("D", slurMark("stop")))
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4]
+        ]);
+        expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("leaves out a slur that covers only one note", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start") + slurMark("stop")) + note("D"))
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expect(noteValues(blocks)).toHaveLength(2);
+        expectSoundGraph(blocks);
+    });
+
+    it("starts the next slur after the note that ends the previous one", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start")) +
+                    note("D") +
+                    note("E", slurMark("stop") + slurMark("start")) +
+                    note("F") +
+                    note("G", slurMark("stop"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([
+            ["C4", "D4", "E4"],
+            ["F4", "G4"]
+        ]);
+        expectSoundGraph(blocks);
+    });
+
+    it("covers a slur nested inside another with the outer one", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start", 1)) +
+                    note("D", slurMark("start", 2)) +
+                    note("E", slurMark("stop", 2)) +
+                    note("F") +
+                    note("G", slurMark("stop", 1))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4", "E4", "F4", "G4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("keeps two slurs that use different numbers apart", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start", 1)) +
+                    note("D", slurMark("stop", 1)) +
+                    note("E", slurMark("start", 2)) +
+                    note("F", slurMark("stop", 2))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([
+            ["C4", "D4"],
+            ["E4", "F4"]
+        ]);
+        expectSoundGraph(blocks);
+    });
+
+    it("ignores a start with no stop and a stop with no start", async () => {
+        const { blocks, activity } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("stop")) + note("D", slurMark("start")) + note("E") + note("F")
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expect(noteValues(blocks)).toHaveLength(4);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expectSoundGraph(blocks);
+    });
+
+    it("reads a slur marked on a chord member as covering the whole chord", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C") + note("E", slurMark("start"), "<chord/>") + note("D", slurMark("stop"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4+E4", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("includes a rest inside the slur", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start")) + REST + note("D", slurMark("stop")))
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "rest", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("keeps a slur that lies inside a repeat, within the repeat", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                FORWARD +
+                    note("C", slurMark("start")) +
+                    note("D", slurMark("stop")) +
+                    note("E") +
+                    BACKWARD
+            )
+        );
+        const repeat = blocks.find(block => blockName(block) === "repeat");
+        const slur = blocks.find(block => blockName(block) === "newslur");
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+        expect(repeat[4][2]).toBe(slur[0]);
+        expect(slur[4][0]).toBe(repeat[0]);
+        expectSoundGraph(blocks);
+    });
+
+    it("leaves out a slur that crosses into a repeat, and still imports every note", async () => {
+        const { blocks, activity } = await parseAndCapture(
+            quarters(
+                note("A") +
+                    note("B", slurMark("start")) +
+                    FORWARD +
+                    note("C", slurMark("stop")) +
+                    note("D") +
+                    BACKWARD
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expect(blocks.some(block => blockName(block) === "repeat")).toBe(true);
+        expect(pitches(blocks).map(p => p.name)).toEqual(["A", "B", "C", "D"]);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expectSoundGraph(blocks);
+    });
+
+    it("leaves out a slur inside a repeat that has a first and second ending", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                FORWARD +
+                    note("C", slurMark("start")) +
+                    note("D", slurMark("stop")) +
+                    '<barline location="left"><ending number="1" type="start"/></barline>' +
+                    note("E") +
+                    '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                    note("F")
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expectSoundGraph(blocks);
+    });
+
+    it("imports a slur in each voice of a part with <backup>", async () => {
+        const voice = (id, ...notes) =>
+            notes.map(xml => xml.replace("<note>", `<note><voice>${id}</voice>`)).join("");
+        const xml = quarters(
+            voice(1, note("C", slurMark("start")), note("D", slurMark("stop"))) +
+                "<backup><duration>2</duration></backup>" +
+                voice(2, note("E", slurMark("start")), note("F", slurMark("stop")))
+        );
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(2);
+        expect(slurSpans(blocks)).toEqual([
+            ["C4", "D4"],
+            ["E4", "F4"]
+        ]);
+        expectSoundGraph(blocks);
+    });
+
+    it("keeps a slur across a <forward> gap, which is imported as a rest", async () => {
+        const forward = "<forward><duration>1</duration></forward>";
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", slurMark("start")) + forward + note("D", slurMark("stop")))
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "rest", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("drops a note's own start and stop pair instead of leaving the start open", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start", 1) + slurMark("stop", 1)) +
+                    note("D", slurMark("stop", 1)) +
+                    note("E") +
+                    note("F")
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expect(noteValues(blocks)).toHaveLength(4);
+        expectSoundGraph(blocks);
+    });
+
+    it("still closes an earlier slur on a note that also starts the next one, which is left with one note", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start", 1)) +
+                    note("D", slurMark("stop", 1) + slurMark("start", 1)) +
+                    note("E", slurMark("stop", 1))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    describe("in a part with several voices and no <backup>", () => {
+        const inVoice = (id, xml) => xml.replace("<note>", `<note><voice>${id}</voice>`);
+
+        it("does not let one voice close another voice's slur", async () => {
+            const { blocks } = await parseAndCapture(
+                quarters(
+                    inVoice(1, note("C", slurMark("start", 1))) +
+                        inVoice(2, note("D", slurMark("start", 1))) +
+                        inVoice(1, note("E", slurMark("stop", 1))) +
+                        inVoice(2, note("F", slurMark("stop", 1)))
+                )
+            );
+
+            expect(slurSpans(blocks)).toEqual([]);
+            expect(noteValues(blocks)).toHaveLength(4);
+            expectSoundGraph(blocks);
+        });
+
+        it("keeps a slur that sits entirely inside one voice's run of notes", async () => {
+            const { blocks } = await parseAndCapture(
+                quarters(
+                    inVoice(1, note("C", slurMark("start"))) +
+                        inVoice(1, note("D", slurMark("stop"))) +
+                        inVoice(2, note("E", slurMark("start"))) +
+                        inVoice(2, note("F", slurMark("stop")))
+                )
+            );
+
+            expect(slurSpans(blocks)).toEqual([
+                ["C4", "D4"],
+                ["E4", "F4"]
+            ]);
+            expectSoundGraph(blocks);
+        });
+    });
+
+    it("still imports a slur after a repeat with endings that held a skipped slur", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                FORWARD +
+                    note("C", slurMark("start")) +
+                    note("D", slurMark("stop")) +
+                    '<barline location="left"><ending number="1" type="start"/></barline>' +
+                    note("E") +
+                    '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                    note("F") +
+                    note("G", slurMark("start")) +
+                    note("A", slurMark("stop"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["G4", "A4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("handles a note with many distinct unmatched stops and one start/stop pair of its own", async () => {
+        const stops = Array.from({ length: 300 }, (_, i) => slurMark("stop", `s${i}`)).join("");
+        const { blocks } = await parseAndCapture(
+            quarters(note("C", stops + slurMark("start", "x") + slurMark("stop", "x")) + note("D"))
+        );
+
+        expect(slurSpans(blocks)).toEqual([]);
+        expect(noteValues(blocks)).toHaveLength(2);
+        expectSoundGraph(blocks);
+    });
+
+    it("leaves out slurs that enclose a whole repeat, and still imports a later one", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("A", slurMark("start")) +
+                    FORWARD +
+                    note("B") +
+                    note("C") +
+                    BACKWARD +
+                    note("D", slurMark("stop")) +
+                    note("E", slurMark("start")) +
+                    note("F", slurMark("stop"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["E4", "F4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("leaves out overlapping slurs that start inside a repeat and end outside it", async () => {
+        const starts = [1, 2, 3, 4].map(n => note("C", slurMark("start", n))).join("");
+        const stops = [1, 2, 3, 4].map(n => note("D", slurMark("stop", n))).join("");
+        const { blocks } = await parseAndCapture(
+            quarters(
+                FORWARD +
+                    starts +
+                    BACKWARD +
+                    stops +
+                    note("E", slurMark("start", 9)) +
+                    note("F", slurMark("stop", 9))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["E4", "F4"]]);
+        expect(noteValues(blocks)).toHaveLength(10);
+        expectSoundGraph(blocks);
+    });
+
+    it("pairs equivalent spellings of a slur number", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                note("C", slurMark("start", "01")) +
+                    note("D", slurMark("stop", "1")) +
+                    note("E", slurMark("start", " 2 ")) +
+                    note("F", slurMark("stop", "2")) +
+                    note("G", slurMark("start", "+3")) +
+                    note("A", slurMark("stop", "3"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([
+            ["C4", "D4"],
+            ["E4", "F4"],
+            ["G4", "A4"]
+        ]);
+        expectSoundGraph(blocks);
+    });
+
+    it.each([
+        ["a whitespace-only", "<voice>  </voice>"],
+        ["an empty", "<voice/>"]
+    ])(
+        "matches a slur across a note with %s <voice> after a <backup>",
+        async (_label, blankVoice) => {
+            const voiced = (id, xml) => xml.replace("<note>", `<note><voice>${id}</voice>`);
+            const { blocks } = await parseAndCapture(
+                quarters(
+                    voiced(1, note("E")) +
+                        voiced(1, note("F")) +
+                        "<backup><duration>2</duration></backup>" +
+                        note("C", slurMark("start"), blankVoice) +
+                        voiced(2, note("D", slurMark("stop")))
+                )
+            );
+
+            expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+            expectSoundGraph(blocks);
+        }
+    );
+
+    it("matches a slur across a note with no <voice> after a <backup>", async () => {
+        const voiced = (id, xml) => xml.replace("<note>", `<note><voice>${id}</voice>`);
+        const { blocks } = await parseAndCapture(
+            quarters(
+                voiced(1, note("E")) +
+                    voiced(1, note("F")) +
+                    "<backup><duration>2</duration></backup>" +
+                    voiced(2, note("C", slurMark("start"))) +
+                    note("D", slurMark("stop"))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4"]]);
+        expectSoundGraph(blocks);
+    });
+
+    it("judges a slur's repeat boundaries on its own range, not the part left after trimming", async () => {
+        const { blocks } = await parseAndCapture(
+            quarters(
+                FORWARD +
+                    note("C", slurMark("start", 1)) +
+                    note("D", slurMark("start", 2)) +
+                    note("E", slurMark("stop", 1)) +
+                    BACKWARD +
+                    note("F") +
+                    note("G", slurMark("stop", 2))
+            )
+        );
+
+        expect(slurSpans(blocks)).toEqual([["C4", "D4", "E4"]]);
+        expect(noteValues(blocks)).toHaveLength(5);
+        expectSoundGraph(blocks);
+    });
+
+    describe("with endings expanded by cloning, the 20000-block budget", () => {
+        // 1107 body notes leave room for one slur's six blocks; 1108 do not.
+        const scoreWithEndings = bodyNotes =>
+            quarters(
+                FORWARD +
+                    Array.from({ length: bodyNotes }, () => note("C")).join("") +
+                    '<barline location="left"><ending number="1" type="start"/></barline>' +
+                    note("D") +
+                    '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                    '<barline location="left"><ending number="2" type="start"/></barline>' +
+                    note("E") +
+                    '<barline location="right"><ending number="2" type="stop"/></barline>' +
+                    note("F", slurMark("start")) +
+                    note("G", slurMark("stop"))
+            );
+
+        it("includes a slur that fits", async () => {
+            const { blocks, activity } = await parseAndCapture(scoreWithEndings(1107));
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(slurSpans(blocks)).toEqual([["F4", "G4"]]);
+            expect(blocks.length).toBeLessThanOrEqual(20000);
+        });
+
+        it("leaves out a slur that would pass the budget, and still imports the score", async () => {
+            const { blocks, activity } = await parseAndCapture(scoreWithEndings(1108));
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(slurSpans(blocks)).toEqual([]);
+            expect(blocks.length).toBeLessThanOrEqual(20000);
+        });
+    });
+
+    describe("across parts, with the 20000-block cap on endings expanded by cloning", () => {
+        const part = (id, body) =>
+            `<part id="${id}"><measure number="1"><attributes><divisions>1</divisions></attributes>${body}</measure></part>`;
+        const slurredPairs = [1, 2, 3, 4]
+            .map(n => note("C", slurMark("start", n)) + note("D", slurMark("stop", n)))
+            .join("");
+        const endings = bodyNotes =>
+            FORWARD +
+            Array.from({ length: bodyNotes }, () => note("C")).join("") +
+            '<barline location="left"><ending number="1" type="start"/></barline>' +
+            note("D") +
+            '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+            '<barline location="left"><ending number="2" type="start"/></barline>' +
+            note("E") +
+            '<barline location="right"><ending number="2" type="stop"/></barline>';
+        const twoParts = bodyNotes =>
+            `<score-partwise>${part("P1", slurredPairs)}${part("P2", endings(bodyNotes))}</score-partwise>`;
+
+        it("does not refuse a score because an earlier part's slurs moved its endings toward the cap", async () => {
+            // 1104 body notes pass the cap on their own (19996 blocks with plain
+            // notes in part 1); four slurs in part 1 add 24 blocks to part 2's ids.
+            const { blocks, activity } = await parseAndCapture(twoParts(1104));
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(slurSpans(blocks)).toEqual([
+                ["C4", "D4"],
+                ["C4", "D4"],
+                ["C4", "D4"],
+                ["C4", "D4"]
+            ]);
+        });
+
+        it("charges a part's own slurs to its budget without counting earlier parts' slurs", async () => {
+            // Part 2's own blocks (with its slur) stay under the cap once part 1's
+            // 24 slur blocks are set aside, so its slur is kept. The whole score
+            // can then total a little over 20000, by part 1's slur blocks.
+            const tail = note("F", slurMark("start")) + note("G", slurMark("stop"));
+            const { blocks, activity } = await parseAndCapture(
+                `<score-partwise>${part("P1", slurredPairs)}${part("P2", endings(1102) + tail)}</score-partwise>`
+            );
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(slurSpans(blocks)).toHaveLength(5);
+            // 4 slurs in part 1 and 1 in part 2, six blocks each.
+            expect(blocks.length - 6 * 5).toBeLessThanOrEqual(20000);
+        });
+
+        it("still refuses a score whose endings expand past the cap on their own", async () => {
+            const activity = makeActivity();
+            await activity.parseMXML(twoParts(1105));
+
+            expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("numbers the blocks of a second part after the first part's slurs", async () => {
+        const part = (id, first, second) =>
+            `<part id="${id}"><measure number="1"><attributes><divisions>1</divisions></attributes>` +
+            note(first, slurMark("start")) +
+            note(second, slurMark("stop")) +
+            "</measure></part>";
+        const { blocks } = await parseAndCapture(
+            `<score-partwise>${part("P1", "C", "D")}${part("P2", "E", "F")}</score-partwise>`
+        );
+
+        expect(slurSpans(blocks)).toEqual([
+            ["C4", "D4"],
+            ["E4", "F4"]
+        ]);
+        expectSoundGraph(blocks);
+    });
+});
