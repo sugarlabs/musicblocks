@@ -931,6 +931,9 @@ const ExplorerJournalUI = {
 
         const pages = PracticeManager.syncCompletedJournalPages(PracticeProblems);
         const generalNotes = PracticeManager.getGeneralNotes();
+        const hasNotes =
+            pages.some(page => page.artifacts.notes.length) ||
+            generalNotes.some(page => page.artifacts.notes.length);
 
         container.innerHTML = `
       <section class="journal-cover">
@@ -961,9 +964,18 @@ const ExplorerJournalUI = {
         }
       </section>
 
-      <button id="journal-add-general-note" class="journal-fab-add" aria-label="${_("Add new note")}">
-        ${_("+ New Note")}
-      </button>
+      <div class="journal-index-actions">
+        ${
+            hasNotes
+                ? `<button id="journal-export-all" class="journal-export-all">
+                    ${_("Export All Notes")}
+                  </button>`
+                : ""
+        }
+        <button id="journal-add-general-note" class="journal-fab-add" aria-label="${_("Add new note")}">
+          ${_("+ New Note")}
+        </button>
+      </div>
     `;
 
         container.querySelectorAll(".journal-open-page").forEach(button => {
@@ -973,6 +985,11 @@ const ExplorerJournalUI = {
         container.querySelectorAll(".journal-open-general").forEach(button => {
             button.onclick = () => this.renderGeneralNotePage(button.dataset.noteId);
         });
+
+        const exportAllButton = document.getElementById("journal-export-all");
+        if (exportAllButton) {
+            exportAllButton.onclick = () => this.exportAllNotesAsTxt();
+        }
 
         document.getElementById("journal-add-general-note").onclick = () =>
             this.renderNewGeneralNoteForm();
@@ -1261,18 +1278,6 @@ const ExplorerJournalUI = {
             };
         });
 
-        container.querySelectorAll(".journal-export-note").forEach(button => {
-            button.onclick = () => {
-                const noteId = button.dataset.noteId;
-                const note = page.artifacts.notes.find(item => item.id === noteId);
-                if (!note) return;
-
-                const titleInput = container.querySelector("#journal-general-page-title");
-                const title = titleInput ? titleInput.value : page.title;
-                this.exportNoteAsTxt(title, note.text || "");
-            };
-        });
-
         const addButton = container.querySelector(".journal-add-note");
         if (addButton) {
             addButton.onclick = () => {
@@ -1326,9 +1331,6 @@ const ExplorerJournalUI = {
             </button>
             <button class="journal-delete-note" data-note-id="${this.escapeHTML(note.id)}">
               ${_("Delete")}
-            </button>
-            <button class="journal-export-note" data-note-id="${this.escapeHTML(note.id)}">
-              ${_("Export")}
             </button>
           </div>
         </section>
@@ -1409,25 +1411,47 @@ const ExplorerJournalUI = {
         if (prompt) prompt.remove();
     },
 
-    exportNoteAsTxt(title, noteText) {
+    sanitizeFilename(title) {
         const fallbackTitle = _("Untitled Note");
         const safeTitle = String(title || "")
             .trim()
             .replace(/[\\/:*?"<>|]+/g, " ")
             .replace(/\s+/g, " ")
             .trim();
-        const fileTitle = safeTitle || fallbackTitle;
-        const content = `${fileTitle}\n\n${String(noteText || "")}`;
-        const blob = new Blob([content], { type: "text/plain" });
+        return safeTitle || fallbackTitle;
+    },
+
+    downloadTextFile(filename, content) {
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
 
         a.href = url;
-        a.download = `${fileTitle}.txt`;
+        a.download = `${this.sanitizeFilename(filename)}.txt`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+    },
+
+    exportAllNotesAsTxt() {
+        const pages = [
+            ...PracticeManager.syncCompletedJournalPages(PracticeProblems),
+            ...PracticeManager.getGeneralNotes()
+        ];
+        const sections = [];
+
+        pages.forEach(page => {
+            const title = String(page.title || "").trim() || _("Untitled Note");
+            const entries = page.artifacts.notes
+                .map(note => String(note.text || "").trim())
+                .filter(Boolean);
+            if (entries.length) {
+                sections.push([title, ...entries].join("\n\n"));
+            }
+        });
+
+        this.downloadTextFile(_("Explorer Journal"), sections.join("\n\n---\n\n"));
     },
 
     protectTextFields(root) {
