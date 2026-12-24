@@ -562,6 +562,19 @@ describe("ProgramBlocks", () => {
             );
         });
 
+        test("allows an empty heap to be saved after invalid input on a new turtle", () => {
+            const blk = 10;
+            activity.blocks.blockList[blk] = { connections: [null, 20] };
+            delete logo.turtleHeaps[0];
+            getBlock("setHeap").flow(["invalid"], logo, 0, blk);
+            getBlock("saveHeap").flow(["heap.json"], logo, 0);
+            expect(activity.save.download).toHaveBeenCalledWith(
+                "json",
+                "data:text/json;charset-utf-8," + encodeURIComponent("[]"),
+                "heap.json"
+            );
+        });
+
         test("requires connection", () => {
             const blk = 10;
             activity.blocks.blockList[blk] = {

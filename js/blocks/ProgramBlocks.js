@@ -355,6 +355,7 @@ function setupProgramBlocks(activity) {
                     }
                     logo.turtleHeaps[turtle] = heap;
                 } catch (e) {
+                    if (!(turtle in logo.turtleHeaps)) logo.turtleHeaps[turtle] = [];
                     activity.errorMsg(
                         _("The block you selected does not contain a valid heap."),
                         blk
