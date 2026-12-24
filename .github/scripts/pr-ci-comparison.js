@@ -41,9 +41,10 @@ const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cyp
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
-// Babel reports syntax errors as `SyntaxError: <file>.js: <message> (12:3)`.
+// Babel reports syntax errors as `SyntaxError: <path>.js: <message> (12:3)`. Only a full path may
+// contain spaces, so a message that merely mentions a file keeps its values.
 const SYNTAX_ERROR_POSITION_RE =
-    /^(\s*SyntaxError: (?:[A-Za-z]:)?[^:]+\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
+    /^(\s*SyntaxError: (?:(?:<workspace>|[A-Za-z]:)?\/[^:]+|[^:\s]+)\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
 // Tests that start a local server get a random port on 127.0.0.1, which shows up in connection
 // errors. Ports anywhere else can be the value under test, so they are kept.
@@ -145,6 +146,7 @@ function normalizeTestFilePath(filePath, workspaceRoot) {
  */
 function stripCodeFrameContext(lines) {
     const context = new Set();
+    const markers = new Set();
     lines.forEach((line, index) => {
         const marker = CODE_FRAME_MARKER_RE.exec(line);
         if (!marker) {
@@ -160,12 +162,15 @@ function stripCodeFrameContext(lines) {
                     break;
                 }
                 context.add(i);
+                markers.add(index);
             }
         }
     });
     return lines
-        .filter((_line, index) => !context.has(index))
-        .map(line => line.replace(CODE_FRAME_MARKER_RE, "> |"));
+        .map((line, index) =>
+            markers.has(index) ? line.replace(CODE_FRAME_MARKER_RE, "> |") : line
+        )
+        .filter((_line, index) => !context.has(index));
 }
 
 /**
@@ -1070,12 +1075,15 @@ function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, fai
         } else if (diff.inconclusive.length > 0) {
             verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, not run, or sharing a test name).`;
         } else if (errorNotComparedCount > 0) {
-            verdict = `> **Verdict (Inconclusive):** No brand-new failing tests, but the errors of **${errorNotComparedCount}** existing failure(s) could not be compared with \`master\`.`;
+            verdict = "> **Verdict (Inconclusive):** No brand-new failing tests.";
         } else if (diff.existing.length > 0) {
             verdict =
                 "> **Verdict:** No new regressions introduced — all failures below already exist on `master`.";
         } else {
             verdict = "> **Verdict:** No CI failures detected in compared checks.";
+        }
+        if (errorNotComparedCount > 0) {
+            verdict += ` The errors of **${errorNotComparedCount}** existing failure(s) could not be compared with \`master\`.`;
         }
 
         const existingCol = hasExactBaseline ? "Existing on `master`" : "In PR & latest `master`";

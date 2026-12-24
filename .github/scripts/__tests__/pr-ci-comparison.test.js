@@ -169,6 +169,16 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "Error: bad\n  120 | row\n  > 12 | x();\n       | ^",
                 "Error: bad\n  100 | row\n  > 12 | x();\n       | ^"
             ],
+            [
+                "syntax error values after a file name",
+                "SyntaxError: bad ratio in song.js: got (12:3)",
+                "SyntaxError: bad ratio in song.js: got (15:7)"
+            ],
+            [
+                "numbers in rows that look like a code frame",
+                "Error: bad\n> 3 | 5",
+                "Error: bad\n> 4 | 5"
+            ],
             ["IPv6 values", 'Received: "::1:1234"', 'Received: "::1:5678"'],
             [
                 "remote addresses",
@@ -794,6 +804,26 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             });
             expect(comment).toContain("could not be compared");
             expect(comment).not.toContain("No new regressions");
+        });
+
+        test.each([
+            ["a skipped test", "pending", undefined, "could not be verified"],
+            ["a new failure", "failed", "Error: new", "**1 new failure(s)**"]
+        ])("mentions uncompared errors together with %s", (_name, status, error, verdict) => {
+            const master = build([
+                FAIL,
+                ["other", status === "failed" ? "passed" : "failed", error || "Error: old"]
+            ]);
+            delete master.fingerprintVersion;
+            const prManifest = build([FAIL, ["other", status, error]]);
+            const comment = formatFailureComment({
+                prRun: { id: 1 },
+                masterBaseline: { matchType: "pr-base", run: {}, manifest: master },
+                diff: compareManifests(master, prManifest),
+                prManifest
+            });
+            expect(comment).toContain(verdict);
+            expect(comment).toContain("could not be compared");
         });
 
         test("limits and escapes untrusted manifest values", () => {
