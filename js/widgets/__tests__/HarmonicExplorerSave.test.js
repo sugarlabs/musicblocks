@@ -27,6 +27,12 @@ describe("HarmonicExplorerSave", () => {
         const graph = HarmonicExplorerSave.validateBlockGraph(blocks);
         expect(graph).toEqual({ ok: true, errors: [] });
 
+        // Explicitly assert real Music Blocks start (3 slots), vspace, and hidden wrappers
+        expect(blocks[0][1]).toBe("start");
+        expect(blocks[0][4]).toHaveLength(3);
+        expect(blocks.some(b => b[1] === "vspace")).toBe(true);
+        expect(blocks.some(b => b[1] === "hidden")).toBe(true);
+
         const check = HarmonicExplorerSave.verifySavedStackRoundTrip(series, blocks);
         expect(check.ok).toBe(true);
         expect(check.checkedCount).toBe(8);

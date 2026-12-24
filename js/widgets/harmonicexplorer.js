@@ -1,0 +1,456 @@
+// Copyright (c) 2026 Music Blocks contributors
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the The GNU Affero General Public
+// License as published by the Free Software Foundation; either
+// version 3 of the License, or (at your option) any later version.
+//
+// You should have received a copy of the GNU Affero General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
+
+/* exported HarmonicExplorerWidget */
+
+/**
+ * @file harmonicexplorer.js
+ * @description Calm, Starter-first UI controller for RFC #11265 Phase 1.4
+ * (Harmonic Series & Sensory Dissonance Explorer). Connects
+ * HarmonicExplorerMath, HarmonicExplorerAudio, and HarmonicExplorerSave using
+ * safe DOM APIs (zero innerHTML), accessible ARIA controls, deterministic
+ * listener/audio teardown in destroy(), and a clean getDissonancePartials()
+ * hook for Phase 2 collaboration.
+ */
+
+const HarmonicExplorerWidget = (() => {
+    const STARTER_COUNT = 8;
+    const DEFAULT_F0 = 261.63;
+
+    function _resolveDep(provided, globalName, modulePath) {
+        if (provided) {
+            return provided;
+        }
+        if (typeof window !== "undefined" && window[globalName]) {
+            return window[globalName];
+        }
+        if (typeof require === "function") {
+            return require(modulePath);
+        }
+        throw new Error(`${globalName} is required for HarmonicExplorerWidget`);
+    }
+
+    function _formatCents(cents) {
+        if (typeof cents !== "number" || !Number.isFinite(cents)) {
+            return "—";
+        }
+        const rounded = Math.abs(cents) < 0.05 ? 0 : cents;
+        const text = rounded.toFixed(1);
+        return rounded > 0 ? `+${text}¢` : `${text}¢`;
+    }
+
+    function _formatRatio(partial) {
+        if (partial.reducedFraction) {
+            return `${partial.reducedFraction[0]}:${partial.reducedFraction[1]}`;
+        }
+        return `${partial.ratio.toFixed(3)}×`;
+    }
+
+    function _makeEl(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) {
+            el.className = className;
+        }
+        if (text !== undefined) {
+            el.textContent = text;
+        }
+        return el;
+    }
+
+    /**
+     * Mounts a calm, Starter-first Harmonic Series Explorer inside `container`.
+     * @param {HTMLElement} container
+     * @param {Object} [options]
+     * @returns {Object}
+     */
+    function createWidget(container, options = {}) {
+        if (!container || typeof container.appendChild !== "function") {
+            throw new TypeError("container must be a valid DOM element");
+        }
+
+        const math = _resolveDep(options.math, "HarmonicExplorerMath", "./HarmonicExplorerMath");
+        const audio = _resolveDep(
+            options.audio,
+            "HarmonicExplorerAudio",
+            "./HarmonicExplorerAudio"
+        );
+        const save = _resolveDep(options.save, "HarmonicExplorerSave", "./HarmonicExplorerSave");
+        const translate =
+            typeof options.translate === "function" ? options.translate : text => text;
+        const onSaveStack = typeof options.onSaveStack === "function" ? options.onSaveStack : null;
+
+        const audioCtrl =
+            typeof options.audioController === "object" && options.audioController
+                ? options.audioController
+                : audio.createController({
+                      getAudioContext: options.getAudioContext
+                  });
+
+        const state = {
+            f0: typeof options.f0 === "number" && options.f0 > 0 ? options.f0 : DEFAULT_F0,
+            preset: options.preset || "harmonic",
+            count: options.count || STARTER_COUNT,
+            beta: options.beta !== undefined ? options.beta : 1,
+            temperament: options.temperament !== undefined ? options.temperament : 12,
+            layout: options.layout === "chord" ? "chord" : "sequence",
+            showAdvanced: Boolean(options.showAdvanced),
+            soloIndex: null,
+            mutedIndices: new Set(),
+            series: null,
+            destroyed: false
+        };
+
+        const listeners = [];
+        const rowListeners = [];
+        function bind(el, event, handler, bucket = listeners) {
+            el.addEventListener(event, handler);
+            bucket.push({ el, event, handler });
+        }
+        function clearBucket(bucket) {
+            for (const { el, event, handler } of bucket) {
+                el.removeEventListener(event, handler);
+            }
+            bucket.length = 0;
+        }
+
+        const root = _makeEl("div", "harmonic-explorer");
+        root.setAttribute("role", "region");
+        root.setAttribute("aria-label", translate("Harmonic Series Explorer"));
+
+        const statusEl = _makeEl("div", "harmonic-explorer__status", "");
+        statusEl.setAttribute("role", "status");
+        statusEl.setAttribute("aria-live", "polite");
+
+        const toolbar = _makeEl("div", "harmonic-explorer__toolbar");
+        const playBtn = _makeEl("button", "harmonic-explorer__btn", translate("Play"));
+        playBtn.type = "button";
+        const sweepBtn = _makeEl("button", "harmonic-explorer__btn", translate("Sweep"));
+        sweepBtn.type = "button";
+        const stopBtn = _makeEl("button", "harmonic-explorer__btn", translate("Stop"));
+        stopBtn.type = "button";
+        const saveBtn = _makeEl("button", "harmonic-explorer__btn", translate("Save as Stack"));
+        saveBtn.type = "button";
+        const advBtn = _makeEl("button", "harmonic-explorer__btn", translate("Advanced"));
+        advBtn.type = "button";
+        advBtn.setAttribute("aria-pressed", String(state.showAdvanced));
+
+        toolbar.appendChild(playBtn);
+        toolbar.appendChild(sweepBtn);
+        toolbar.appendChild(stopBtn);
+        toolbar.appendChild(saveBtn);
+        toolbar.appendChild(advBtn);
+
+        const advPanel = _makeEl("div", "harmonic-explorer__advanced");
+        const presetSelect = _makeEl("select", "harmonic-explorer__select");
+        presetSelect.setAttribute("aria-label", translate("Preset"));
+        for (const preset of Object.values(math.PRESETS)) {
+            const opt = _makeEl("option", "", translate(preset.label));
+            opt.value = preset.id;
+            presetSelect.appendChild(opt);
+        }
+        presetSelect.value = state.preset;
+
+        const countInput = _makeEl("input", "harmonic-explorer__input");
+        countInput.type = "number";
+        countInput.min = "1";
+        countInput.max = String(math.MAX_PARTIALS);
+        countInput.value = String(state.count);
+        countInput.setAttribute("aria-label", translate("Partials"));
+
+        const betaInput = _makeEl("input", "harmonic-explorer__input");
+        betaInput.type = "number";
+        betaInput.step = "0.005";
+        betaInput.min = "0.5";
+        betaInput.max = "2.0";
+        betaInput.value = String(state.beta);
+        betaInput.setAttribute("aria-label", translate("Stretch factor"));
+
+        const layoutSelect = _makeEl("select", "harmonic-explorer__select");
+        layoutSelect.setAttribute("aria-label", translate("Stack layout"));
+        for (const mode of ["sequence", "chord"]) {
+            const opt = _makeEl("option", "", translate(mode));
+            opt.value = mode;
+            layoutSelect.appendChild(opt);
+        }
+        layoutSelect.value = state.layout;
+
+        advPanel.appendChild(presetSelect);
+        advPanel.appendChild(countInput);
+        advPanel.appendChild(betaInput);
+        advPanel.appendChild(layoutSelect);
+
+        const ladderEl = _makeEl("div", "harmonic-explorer__ladder");
+        ladderEl.setAttribute("role", "list");
+
+        root.appendChild(toolbar);
+        root.appendChild(advPanel);
+        root.appendChild(statusEl);
+        root.appendChild(ladderEl);
+
+        function setStatus(message) {
+            statusEl.textContent = message;
+        }
+
+        function recomputeSeries() {
+            state.series = math.buildSeries({
+                f0: state.f0,
+                preset: state.preset,
+                count: state.count,
+                beta: state.beta,
+                temperament: state.temperament
+            });
+        }
+
+        function renderLadder() {
+            clearBucket(rowListeners);
+            while (ladderEl.firstChild) {
+                ladderEl.removeChild(ladderEl.firstChild);
+            }
+            const partials = state.series ? state.series.partials : [];
+            for (const partial of partials) {
+                const row = _makeEl("div", "harmonic-explorer__row");
+                row.setAttribute("role", "listitem");
+
+                const labelBtn = _makeEl(
+                    "button",
+                    "harmonic-explorer__partial",
+                    `#${partial.index}  ${partial.frequency.toFixed(1)} Hz  (${_formatRatio(partial)})  ${_formatCents(partial.temperamentOffset ? partial.temperamentOffset.cents : null)}`
+                );
+                labelBtn.type = "button";
+                labelBtn.disabled = !partial.audible;
+                if (!partial.audible) {
+                    labelBtn.title = translate("Outside audible range");
+                }
+                bind(
+                    labelBtn,
+                    "click",
+                    () => {
+                        if (state.destroyed || !partial.audible) {
+                            return;
+                        }
+                        audioCtrl.playPartial(partial.frequency, {
+                            amplitude: partial.amplitudeNormalized
+                        });
+                        setStatus(
+                            `${translate("Playing partial")} #${partial.index} (${partial.frequency.toFixed(1)} Hz)`
+                        );
+                    },
+                    rowListeners
+                );
+
+                const muteBtn = _makeEl("button", "harmonic-explorer__toggle", translate("Mute"));
+                muteBtn.type = "button";
+                const isMuted = state.mutedIndices.has(partial.index);
+                muteBtn.setAttribute("aria-pressed", String(isMuted));
+                bind(
+                    muteBtn,
+                    "click",
+                    () => {
+                        if (state.mutedIndices.has(partial.index)) {
+                            state.mutedIndices.delete(partial.index);
+                        } else {
+                            state.mutedIndices.add(partial.index);
+                        }
+                        render();
+                    },
+                    rowListeners
+                );
+
+                const soloBtn = _makeEl("button", "harmonic-explorer__toggle", translate("Solo"));
+                soloBtn.type = "button";
+                const isSolo = state.soloIndex === partial.index;
+                soloBtn.setAttribute("aria-pressed", String(isSolo));
+                bind(
+                    soloBtn,
+                    "click",
+                    () => {
+                        state.soloIndex = isSolo ? null : partial.index;
+                        render();
+                    },
+                    rowListeners
+                );
+
+                row.appendChild(labelBtn);
+                row.appendChild(muteBtn);
+                row.appendChild(soloBtn);
+                ladderEl.appendChild(row);
+            }
+        }
+
+        function render() {
+            if (state.destroyed) {
+                return;
+            }
+            advPanel.hidden = !state.showAdvanced;
+            advBtn.setAttribute("aria-pressed", String(state.showAdvanced));
+            recomputeSeries();
+            renderLadder();
+        }
+
+        bind(playBtn, "click", () => {
+            if (state.destroyed || !state.series) {
+                return;
+            }
+            audioCtrl.playSeries(state.series, {
+                soloIndex: state.soloIndex,
+                mutedIndices: state.mutedIndices
+            });
+            setStatus(translate("Playing harmonic series"));
+        });
+
+        bind(sweepBtn, "click", () => {
+            if (state.destroyed || !state.series) {
+                return;
+            }
+            audioCtrl.playArpeggio(state.series, {
+                soloIndex: state.soloIndex,
+                mutedIndices: state.mutedIndices
+            });
+            setStatus(translate("Sweeping partials"));
+        });
+
+        bind(stopBtn, "click", () => {
+            audioCtrl.stop();
+            setStatus(translate("Stopped"));
+        });
+
+        bind(saveBtn, "click", () => {
+            if (state.destroyed || !state.series) {
+                return;
+            }
+            const result = save.buildStackBlocks(state.series, { layout: state.layout });
+            const roundTrip = save.verifySavedStackRoundTrip(state.series, result.blocks);
+            if (!roundTrip.ok) {
+                setStatus(translate("Export verification failed"));
+                return;
+            }
+            if (onSaveStack) {
+                onSaveStack(result.blocks, {
+                    layout: result.layout,
+                    exportSpec: result.exportSpec,
+                    roundTrip
+                });
+            }
+            setStatus(
+                result.exportSpec.mode === "frequencies"
+                    ? translate("Saved exact frequencies stack")
+                    : translate("Saved harmonic stack")
+            );
+        });
+
+        bind(advBtn, "click", () => {
+            state.showAdvanced = !state.showAdvanced;
+            render();
+        });
+
+        bind(presetSelect, "change", () => {
+            state.preset = presetSelect.value;
+            const preset = math.PRESETS[state.preset];
+            if (preset) {
+                state.beta = preset.defaultBeta;
+                betaInput.value = String(state.beta);
+            }
+            state.soloIndex = null;
+            state.mutedIndices.clear();
+            render();
+        });
+
+        bind(countInput, "change", () => {
+            const parsed = parseInt(countInput.value, 10);
+            if (Number.isInteger(parsed) && parsed >= 1 && parsed <= math.MAX_PARTIALS) {
+                state.count = parsed;
+                render();
+            } else {
+                countInput.value = String(state.count);
+                setStatus(translate("Partial count out of range"));
+            }
+        });
+
+        bind(betaInput, "change", () => {
+            const parsed = parseFloat(betaInput.value);
+            if (Number.isFinite(parsed) && parsed >= 0.5 && parsed <= 2.0) {
+                state.beta = parsed;
+                render();
+            } else {
+                betaInput.value = String(state.beta);
+                setStatus(translate("Stretch factor out of range"));
+            }
+        });
+
+        bind(layoutSelect, "change", () => {
+            state.layout = layoutSelect.value === "chord" ? "chord" : "sequence";
+        });
+
+        function destroy() {
+            if (state.destroyed) {
+                return;
+            }
+            state.destroyed = true;
+            clearBucket(rowListeners);
+            clearBucket(listeners);
+            audioCtrl.dispose();
+            if (root.parentNode) {
+                root.parentNode.removeChild(root);
+            }
+        }
+
+        function getDissonancePartials(handoffOptions) {
+            return state.series
+                ? math.toDissonancePartials(state.series, handoffOptions)
+                : { freqs: [], amps: [] };
+        }
+
+        function getState() {
+            return {
+                f0: state.f0,
+                preset: state.preset,
+                count: state.count,
+                beta: state.beta,
+                layout: state.layout,
+                showAdvanced: state.showAdvanced,
+                soloIndex: state.soloIndex,
+                mutedIndices: Array.from(state.mutedIndices),
+                destroyed: state.destroyed
+            };
+        }
+
+        container.appendChild(root);
+        render();
+
+        return Object.freeze({
+            element: root,
+            render,
+            destroy,
+            getState,
+            getDissonancePartials
+        });
+    }
+
+    return Object.freeze({
+        STARTER_COUNT,
+        DEFAULT_F0,
+        createWidget
+    });
+})();
+
+if (typeof window !== "undefined") {
+    window.HarmonicExplorerWidget = HarmonicExplorerWidget;
+}
+
+if (typeof define === "function" && define.amd) {
+    define([], function () {
+        return HarmonicExplorerWidget;
+    });
+}
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = HarmonicExplorerWidget;
+}
