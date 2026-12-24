@@ -3050,6 +3050,14 @@ class Logo {
             }
             const entryGeneration =
                 tur && typeof tur.runGeneration === "number" ? tur.runGeneration : null;
+            const exitEarly = () => {
+                if (profilingEnabled) {
+                    Logo._recordBlockTiming(logo, blk, profilingStart);
+                    tracker.exitBlock();
+                }
+            };
+            const wasTurtleStopped = () =>
+                tur && entryGeneration !== null && tur.runGeneration !== entryGeneration;
 
             const remainingBudget = tur ? --tur._iterationBudget : --logo._iterationBudget;
             if (remainingBudget <= 0) {
@@ -3067,10 +3075,7 @@ class Logo {
                     logo._syncCounter = 0;
                     logo._iterationBudget = logo._MAX_ITERATIONS + 1;
                 }
-                if (profilingEnabled) {
-                    Logo._recordBlockTiming(logo, blk, profilingStart);
-                    tracker.exitBlock();
-                }
+                exitEarly();
                 return;
             }
 
@@ -3090,9 +3095,7 @@ class Logo {
             if (proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
                     if (proto.dockTypes[i] === "in") {
-                        if (connections[i] !== null) {
-                            args.push(connections[i]);
-                        }
+                        if (connections[i] !== null) args.push(connections[i]);
                     } else {
                         args.push(logo.parseArg(logo, turtle, connections[i], blk, receivedArg));
                     }
@@ -3111,14 +3114,8 @@ class Logo {
                 }
             }
 
-            if (
-                logo.stopTurtle ||
-                (tur && entryGeneration !== null && tur.runGeneration !== entryGeneration)
-            ) {
-                if (profilingEnabled) {
-                    Logo._recordBlockTiming(logo, blk, profilingStart);
-                    tracker.exitBlock();
-                }
+            if (logo.stopTurtle || wasTurtleStopped()) {
+                exitEarly();
                 return;
             }
 
@@ -3336,11 +3333,8 @@ class Logo {
                 logo.stopTurtle = true;
             }
 
-            if (tur && entryGeneration !== null && tur.runGeneration !== entryGeneration) {
-                if (profilingEnabled) {
-                    Logo._recordBlockTiming(logo, blk, profilingStart);
-                    tracker.exitBlock();
-                }
+            if (wasTurtleStopped()) {
+                exitEarly();
                 return;
             }
 

@@ -492,6 +492,63 @@ describe("_iterationBudget init order", () => {
         expect(logo.stopTurtle).toBe(false);
         expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Infinite loop"), 2);
     });
+
+    test("stops cleanly without queuing childFlow when block flow itself stops the active turtle", () => {
+        const turtle0 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const childFlowBlock = jest.fn(() => null);
+        logo.blockList = [
+            {
+                name: "stopself",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: jest.fn(() => {
+                        logo.stopTurtleRun(0);
+                        return [1, 1];
+                    })
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: childFlowBlock
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(childFlowBlock).not.toHaveBeenCalled();
+        expect(turtle0.queue).toEqual([]);
+        expect(turtle0.running).toBe(false);
+        expect(turtle1.running).toBe(true);
+    });
 });
 
 // ─── resetTemperament ────────────────────────────────────────────────────────
