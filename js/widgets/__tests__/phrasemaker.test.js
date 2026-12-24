@@ -4684,7 +4684,7 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
 
             expect(result).toBe(false);
             expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
-            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot);
+            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot, false);
         });
 
         test("handleClose cancels pending _addRhythmBlock connection timer (non-vspace branch)", async () => {
@@ -4714,7 +4714,7 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
 
             expect(result).toBe(false);
             expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
-            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot);
+            expect(sendStackToTrash).toHaveBeenCalledWith(loadedRoot, false);
         });
 
         test("_addRhythmBlock resolves true and removes cleanup when attached before close", async () => {
@@ -4813,8 +4813,133 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
 
             phraseMaker.handleClose();
 
-            expect(sendStackToTrash).toHaveBeenCalledWith(detachedBlock);
+            expect(sendStackToTrash).toHaveBeenCalledWith(detachedBlock, false);
             expect(phraseMaker._pendingBlockCleanups.size).toBe(0);
+        });
+
+        test("Play -> Stop -> Edit completes rhythm edit when widget stays open", async () => {
+            phraseMaker._stopOrCloseClicked = true;
+            phraseMaker._isClosed = false;
+            phraseMaker.activity = {
+                logo: {
+                    tupletRhythms: [
+                        ["simple", 0, 4],
+                        ["simple", 1, 4]
+                    ]
+                }
+            };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker.recalculateBlocks = jest.fn(() => [[[1, 4], 1]]);
+            phraseMaker._update = jest.fn();
+            phraseMaker._addRhythmBlock = jest.fn().mockResolvedValue(true);
+            phraseMaker._deleteRhythmBlock = jest.fn();
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const result = await phraseMaker._deleteNotes(0);
+
+            expect(result).toBe(true);
+            expect(phraseMaker._addRhythmBlock).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._syncMarkedBlocks).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._restartGrid).toHaveBeenCalledTimes(1);
+        });
+
+        test("_trackLoadedBlock discards only the matching loadToken root and ignores unrelated occupants", () => {
+            const listeners = {};
+            const mockBus = {
+                on: jest.fn((event, cb) => {
+                    listeners[event] = listeners[event] || [];
+                    listeners[event].push(cb);
+                }),
+                off: jest.fn((event, cb) => {
+                    if (listeners[event]) {
+                        listeners[event] = listeners[event].filter(fn => fn !== cb);
+                    }
+                })
+            };
+            const unrelatedBlock = { name: "unrelated" };
+            const ownBlock = { name: "rhythm2" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker._getPubsub = jest.fn(() => mockBus);
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ name: "existing" }, unrelatedBlock],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            const tracker = phraseMaker._trackLoadedBlock(42, 1);
+            tracker.cancel();
+
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 41, firstBlock: 1 }));
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+
+            phraseMaker.activity.blocks.blockList.push(ownBlock);
+            listeners.finishedLoading.slice().forEach(cb => cb({ token: 42, firstBlock: 2 }));
+            expect(sendStackToTrash).toHaveBeenCalledTimes(1);
+            expect(sendStackToTrash).toHaveBeenCalledWith(ownBlock, false);
+        });
+
+        test("handleClose cancels fallback setTimeout note-row cleanup without calling _addNotesBlockBetween", () => {
+            phraseMaker._timerManager = null;
+            const originalManagedTimer = global.ManagedTimer;
+            global.ManagedTimer = undefined;
+            phraseMaker._getTimerManager = jest.fn(() => null);
+            phraseMaker._addNotesBlockBetween = jest.fn();
+            const pendingRow = { name: "pitch" };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [pendingRow],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            const tracker = phraseMaker._trackLoadedBlock(undefined, 0);
+            let rowSettled = false;
+            let rowTimerId = null;
+            const cleanupNoteRow = () => {
+                if (rowSettled) {
+                    return;
+                }
+                rowSettled = true;
+                if (rowTimerId !== null) {
+                    phraseMaker._clearManagedTimeout(rowTimerId);
+                    rowTimerId = null;
+                }
+                tracker.cancel();
+            };
+            phraseMaker._pendingBlockCleanups.add(cleanupNoteRow);
+            rowTimerId = phraseMaker._setManagedTimeout(() => {
+                rowTimerId = null;
+                phraseMaker._pendingBlockCleanups.delete(cleanupNoteRow);
+                if (rowSettled) {
+                    return;
+                }
+                rowSettled = true;
+                tracker.settle();
+                phraseMaker._addNotesBlockBetween(0, 0, true);
+            }, 500);
+
+            try {
+                phraseMaker.handleClose();
+                jest.runAllTimers();
+            } finally {
+                global.ManagedTimer = originalManagedTimer;
+            }
+
+            expect(sendStackToTrash).toHaveBeenCalledWith(pendingRow, false);
+            expect(phraseMaker._addNotesBlockBetween).not.toHaveBeenCalled();
         });
     });
 
