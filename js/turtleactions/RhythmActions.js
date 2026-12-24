@@ -39,6 +39,13 @@
  * @returns {void}
  */
 function setupRhythmActions(activity) {
+    const rescaleForDots = (beatFactor, fromCount, toCount) => {
+        if (fromCount === toCount) return beatFactor;
+        const fromFactor = 2 - 1 / Math.pow(2, fromCount);
+        const toFactor = 2 - 1 / Math.pow(2, toCount);
+        return (beatFactor * fromFactor) / toFactor;
+    };
+
     Singer.RhythmActions = class {
         /**
          * "note" block, "milliseconds" block.
@@ -288,9 +295,11 @@ function setupRhythmActions(activity) {
                 return;
             }
 
-            const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-            const newDotFactor = 2 - 1 / Math.pow(2, newDotCount);
-            const newBeatFactor = (tur.singer.beatFactor * currentDotFactor) / newDotFactor;
+            const newBeatFactor = rescaleForDots(
+                tur.singer.beatFactor,
+                tur.singer.dotCount,
+                newDotCount
+            );
 
             if (!Number.isFinite(newBeatFactor) || newBeatFactor <= 0) {
                 activity.errorMsg(_("Dot value must be a finite number."), blk);
@@ -316,11 +325,9 @@ function setupRhythmActions(activity) {
             }
 
             const __listener = () => {
-                const currentDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor *= currentDotFactor;
+                const { beatFactor, dotCount } = tur.singer;
                 tur.singer.dotCount -= dotIncrement;
-                const newDotFactor = 2 - 1 / Math.pow(2, tur.singer.dotCount);
-                tur.singer.beatFactor /= newDotFactor;
+                tur.singer.beatFactor = rescaleForDots(beatFactor, dotCount, tur.singer.dotCount);
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
@@ -502,6 +509,7 @@ function setupRhythmActions(activity) {
             tur.singer.beatFactorValues.push({
                 previous: tur.singer.beatFactor,
                 scaled: newBeatFactor,
+                dotCount: tur.singer.dotCount,
                 factor
             });
             tur.singer.beatFactor = newBeatFactor;
@@ -517,10 +525,13 @@ function setupRhythmActions(activity) {
             const __listener = () => {
                 const saved = tur.singer.beatFactorValues.pop();
                 if (!saved) return;
-                // Restore exactly unless another block changed timing, e.g. a still-active Dot.
-                const current = tur.singer.beatFactor;
+                // Stop can close Dot first even when rounding hides the change in beatFactor.
+                const { beatFactor, dotCount } = tur.singer;
+                const expected = rescaleForDots(saved.scaled, saved.dotCount, dotCount);
                 tur.singer.beatFactor =
-                    current === saved.scaled ? saved.previous : current * saved.factor;
+                    beatFactor === expected
+                        ? rescaleForDots(saved.previous, saved.dotCount, dotCount)
+                        : beatFactor * saved.factor;
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);

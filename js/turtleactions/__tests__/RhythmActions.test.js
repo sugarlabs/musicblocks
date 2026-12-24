@@ -1310,6 +1310,67 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
     });
 
+    it("preserves a Beat Factor edit when a Dot exits before Multiply", () => {
+        Singer.RhythmActions.doRhythmicDot(1, 0, 1);
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 2);
+        const [dot, multiply] = activity.logo.setTurtleListener.mock.calls.map(call => call[2]);
+        targetTurtle.singer.beatFactor = 0.25;
+        dot();
+        multiply();
+        expect(targetTurtle.singer.beatFactor).toBe(0.75);
+    });
+
+    it.each([
+        [10, 1],
+        [10, 1.25],
+        [30, 1],
+        [50, 1]
+    ])(
+        "Stop Mouse restores timing with a half-dot exit at %i and initial beat factor %p",
+        (dotExit, initial) => {
+            const { singer } = targetTurtle;
+            singer.beatFactor = initial;
+            singer.backward = [];
+            singer.dropPendingNotes = jest.fn();
+            targetTurtle.endOfClampSignals = {};
+            targetTurtle.butNotThese = {};
+            targetTurtle.listeners = {};
+            activity.blocks.blockList = {
+                1: { connections: [null, dotExit] },
+                2: { connections: [1, 40] },
+                3: { connections: [2, 20] }
+            };
+            Object.assign(activity.logo, {
+                turtles: activity.turtles,
+                blockList: activity.blocks.blockList,
+                deps: { utils: { last: global.last } },
+                stage: {
+                    addEventListener: jest.fn(),
+                    removeEventListener: jest.fn(),
+                    dispatchEvent: name => targetTurtle.listeners[name]()
+                },
+                stepQueue: {},
+                _invalidateTurtleRun: jest.fn(),
+                setDispatchBlock: Logo.prototype.setDispatchBlock,
+                setTurtleListener: Logo.prototype.setTurtleListener,
+                dispatchUnissuedSignals: Logo.prototype.dispatchUnissuedSignals
+            });
+
+            Singer.RhythmActions.doRhythmicDot(0.5, 0, 1);
+            Singer.RhythmActions.multiplyNoteValue(2 ** 600, 0, 2);
+            Singer.RhythmActions.multiplyNoteValue(2 ** 474, 0, 3);
+            expect(singer.beatFactor).toBe(Number.MIN_VALUE);
+
+            Logo.prototype.stopTurtleRun.call(activity.logo, 0);
+
+            expect(singer.dotCount).toBe(0);
+            expect(singer.beatFactorValues).toEqual([]);
+            expect(singer.beatFactor).toBe(initial);
+            Singer.RhythmActions.playNote(4, "note", 0, 4);
+            expect(singer.noteValue[4]).toBe(1 / (4 * initial));
+        }
+    );
+
     it("ignores a repeated multiply exit after the saved beat factors are exhausted", () => {
         Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
         const exit = activity.logo.setTurtleListener.mock.calls[0][2];
