@@ -583,7 +583,9 @@ class ToolbarUI {
         };
 
         const wireButton = (button, methodName) => {
-            button.setAttribute("role", "button");
+            // Toolbar navigation skips disabled buttons, so without this the
+            // first Space press after a button is enabled would do nothing.
+            makeKeyboardAccessible(button);
             button.addEventListener("click", event => {
                 event.preventDefault();
                 if (button.getAttribute("aria-disabled") === "true") return;

@@ -341,6 +341,23 @@ describe("ToolbarUI undo and redo buttons", () => {
             expect(redoAction).not.toHaveBeenCalled();
         });
 
+        it("activates Undo and Redo on the first Space press", async () => {
+            const undo = document.getElementById("undoButton");
+            const redo = document.getElementById("redoButton");
+
+            undo.focus();
+            press(" ");
+            await settle();
+            expect(activity.blocks.actionHistory).toHaveLength(0);
+            expect(activity.blocks.redoActionHistory).toHaveLength(1);
+
+            redo.focus();
+            press(" ");
+            await settle();
+            expect(activity.blocks.actionHistory).toHaveLength(1);
+            expect(activity.blocks.redoActionHistory).toHaveLength(0);
+        });
+
         it("moves on from a button that was disabled while focused", async () => {
             document.getElementById("undoButton").focus();
             press("Enter");
