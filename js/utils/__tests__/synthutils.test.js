@@ -616,54 +616,22 @@ describe("Utility Functions (logic-only)", () => {
                 createDefaultSynth(turtle);
 
                 await loadSynth(turtle, "snare drum");
-                const masterVolume = Singer.masterVolume[Singer.masterVolume.length - 1];
-                expect(masterVolume).not.toBe(25);
                 expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
-                    Synth.calculateInstrumentVolumeDb("snare drum", masterVolume)
+                    Synth.calculateInstrumentVolumeDb("snare drum", 50)
                 );
             }));
 
-        test("takes the master volume after it replaces a volume asked for the drum", () =>
+        test("loads an instrument at the default level after set master volume", () =>
             withRealDb(async () => {
                 if (!instruments[turtle]) {
                     instruments[turtle] = {};
                 }
 
-                Synth.disposeAllInstruments();
-                createDefaultSynth(turtle);
-                const savedLength = Singer.masterVolume.length;
-                try {
-                    // A relative volume clamp ends and puts the drum back to 25.
-                    Synth.setVolume(turtle, "snare drum", 25);
-                    // Then the project sets the master volume to 50, which every instrument takes.
-                    Singer.masterVolume.push(50);
-                    Synth.clearRequestedVolumes();
-                    await loadSynth(turtle, "snare drum");
-
-                    expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
-                        Synth.calculateInstrumentVolumeDb("snare drum", 50)
-                    );
-                } finally {
-                    Singer.masterVolume.length = savedLength;
-                }
-            }));
-
-        test("follows a new master volume when the drum loads again with no volume asked for it", () =>
-            withRealDb(async () => {
-                if (!instruments[turtle]) {
-                    instruments[turtle] = {};
-                }
-
-                // Start from a fresh run with nothing remembered for the drum.
                 Synth.disposeAllInstruments();
                 createDefaultSynth(turtle);
                 const savedLength = Singer.masterVolume.length;
                 Singer.masterVolume.push(25);
                 try {
-                    // The first load takes the master volume as its default.
-                    await loadSynth(turtle, "snare drum");
-                    // The master volume changes and the drum is selected again in the same run.
-                    Singer.masterVolume.push(50);
                     await loadSynth(turtle, "snare drum");
 
                     expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(

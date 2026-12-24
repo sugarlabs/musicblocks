@@ -19,7 +19,7 @@
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
    DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
-   EQUIVALENTFLATS, EQUIVALENTSHARPS
+   EQUIVALENTFLATS, EQUIVALENTSHARPS, DEFAULTVOLUME
 */
 
 /*
@@ -32,6 +32,8 @@
         getArticulation, stripMicrotonalPrefix, getOctaveRatio, getTemperament, DEFAULTVOICE, parseNoteString
     - js/turtle-singer.js
         Singer
+    - js/logoconstants.js
+        DEFAULTVOLUME
     - js/utils/platformstyle.js
         platform
 */
@@ -2286,13 +2288,13 @@ function Synth() {
         await this.createSynth(turtle, sourceName, sourceName, null);
         // Use the last volume asked for this instrument in this run, if there is one. It is
         // kept, not used up, so two loads of the same instrument at once both get it.
-        // The master volume fallback is only applied, not remembered, so a later load still
-        // follows the master volume when nothing was asked for this instrument.
+        // Otherwise use the default level, without remembering it: the master volume is
+        // applied at the output, not to each instrument.
         const requested = this._requestedVolumes[turtle];
         if (requested && sourceName in requested) {
             this._applyVolume(turtle, sourceName, requested[sourceName]);
         } else {
-            this._applyVolume(turtle, sourceName, last(Singer.masterVolume));
+            this._applyVolume(turtle, sourceName, DEFAULTVOLUME);
         }
 
         if (sourceName in instruments[turtle]) {
@@ -3209,8 +3211,7 @@ function Synth() {
     };
 
     /**
-     * Forgets every volume asked for an instrument. The master volume sets all instruments to
-     * one level, so a later load should take that level, not a volume asked for before it.
+     * Forgets every volume asked for an instrument.
      * @function
      * @memberof Synth
      */
