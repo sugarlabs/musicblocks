@@ -16,6 +16,16 @@ describe("GIFAnimator", () => {
     let mockCanvas;
     let mockCtx;
     let mockSuperGifInstance;
+    let mockCacheCtx;
+    let animationFrames;
+
+    function runNextAnimationFrame(timestamp) {
+        const next = animationFrames.entries().next().value;
+        if (!next) throw new Error("No animation frame is queued");
+        const [id, callback] = next;
+        animationFrames.delete(id);
+        callback(timestamp);
+    }
 
     beforeEach(() => {
         mockCtx = {
@@ -24,8 +34,30 @@ describe("GIFAnimator", () => {
             translate: jest.fn(),
             rotate: jest.fn(),
             clearRect: jest.fn(),
-            drawImage: jest.fn()
+            reset: jest.fn(),
+            drawImage: jest.fn(),
+            setTransform: jest.fn(),
+            fillRect: jest.fn(),
+            beginPath: jest.fn(),
+            moveTo: jest.fn(),
+            lineTo: jest.fn(),
+            stroke: jest.fn()
         };
+        mockCacheCtx = {
+            save: jest.fn(),
+            restore: jest.fn(),
+            setTransform: jest.fn(),
+            clearRect: jest.fn(),
+            drawImage: jest.fn(),
+            getImageData: jest.fn(() => ({ width: 300, height: 150, data: [] })),
+            putImageData: jest.fn(),
+            fillRect: jest.fn(),
+            beginPath: jest.fn(),
+            moveTo: jest.fn(),
+            lineTo: jest.fn(),
+            stroke: jest.fn()
+        };
+        jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(mockCacheCtx);
 
         mockCanvas = document.createElement("canvas");
         mockCanvas.getContext = jest.fn(type => {
@@ -42,12 +74,25 @@ describe("GIFAnimator", () => {
 
         window.SuperGif = jest.fn(() => mockSuperGifInstance);
         jest.useFakeTimers();
+        animationFrames = new Map();
+        let nextAnimationFrameId = 1;
+        jest.spyOn(global, "requestAnimationFrame").mockImplementation(callback => {
+            const id = nextAnimationFrameId++;
+            animationFrames.set(id, callback);
+            return id;
+        });
+        jest.spyOn(global, "cancelAnimationFrame").mockImplementation(id =>
+            animationFrames.delete(id)
+        );
 
         animator = new GIFAnimator();
     });
 
     afterEach(() => {
+        animator.stopAll();
+        jest.clearAllTimers();
         jest.clearAllMocks();
+        jest.restoreAllMocks();
         jest.useRealTimers();
         document.body.innerHTML = "";
     });
@@ -101,6 +146,7 @@ describe("GIFAnimator", () => {
 
             expect(id).toBeNull();
             expect(animator.getActiveCount()).toBe(0);
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
             expect(document.body.querySelectorAll("img").length).toBe(0);
         });
 
@@ -115,6 +161,21 @@ describe("GIFAnimator", () => {
                 "Failed to create GIF animation:",
                 expect.any(Error)
             );
+            consoleSpy.mockRestore();
+        });
+
+        test("releases the decoder if registering a compositor fails", async () => {
+            jest.spyOn(animator, "attachCanvas").mockReturnValue({
+                add: () => {
+                    throw new Error("compositor failed");
+                }
+            });
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            const id = await animator.createAnimation(validGifData, mockCanvas, 0, 0, 100, 100, 0);
+            expect(id).toBeNull();
+            expect(animator.getActiveCount()).toBe(0);
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
+            expect(document.body.querySelectorAll("img")).toHaveLength(0);
             consoleSpy.mockRestore();
         });
 
@@ -148,130 +209,243 @@ describe("GIFAnimator", () => {
         });
     });
 
-    describe("renderFrame", () => {
-        test("performs correct canvas transformations and drawing", async () => {
+    describe("ordered compositing and lifecycle", () => {
+        test("scroll keeps pen layers on their original sides of the GIF", async () => {
             const id = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
-                50,
-                60,
-                100,
-                100,
-                45
+                20,
+                20,
+                30,
+                30,
+                0
             );
             const animation = animator.animations.get(id);
-            mockCtx.save.mockClear();
-            mockCtx.translate.mockClear();
-
+            runNextAnimationFrame(20);
+            mockCtx.fillRect(1, 2, 3, 4);
+            const compositor = animation.compositor;
+            const buffer = document.createElement("canvas");
+            buffer.width = 900;
+            buffer.height = 450;
+            const image = { width: 300, height: 150, data: [] };
+            compositor.prepareScroll(buffer, 20, 20);
+            compositor.finishScroll(image, 25, 15, 5, -5);
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif", "pen"]);
+            expect(mockCacheCtx.putImageData).toHaveBeenCalledWith(image, 0, 0);
             animator.renderFrame(animation);
-            expect(mockCtx.translate).toHaveBeenCalledWith(50, 60);
-            expect(mockCtx.rotate).toHaveBeenCalledWith((45 * Math.PI) / 180);
-            expect(mockCtx.clearRect).toHaveBeenCalled();
-            expect(mockSuperGifInstance.move_to).toHaveBeenCalledWith(animation.currentFrame);
-            expect(mockCtx.drawImage).toHaveBeenCalled();
-            expect(mockCtx.restore).toHaveBeenCalledTimes(2);
-        });
-    });
-
-    describe("Animation Loop (animate)", () => {
-        test("advances frames based on time delay", async () => {
-            await animator.createAnimation("data:image/gif;", mockCanvas, 0, 0, 100, 100, 0);
-            const id = Array.from(animator.animations.keys())[0];
-            const animation = animator.animations.get(id);
-            const renderSpy = jest.spyOn(animator, "renderFrame");
-            jest.advanceTimersByTime(50);
-            expect(animation.currentFrame).toBe(0);
-            jest.advanceTimersByTime(100);
-            expect(animation.currentFrame).toBeGreaterThan(0);
-            expect(renderSpy).toHaveBeenCalled();
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
         });
 
-        test("cleans up disposed animations during loop", async () => {
-            const id = await animator.createAnimation(
+        test.each(["property", "attribute", "context"])(
+            "same-size %s reset discards retained artwork before later frames and removal",
+            async method => {
+                const id = await animator.createAnimation(
+                    "data:image/gif;",
+                    mockCanvas,
+                    0,
+                    0,
+                    30,
+                    30,
+                    0
+                );
+                const animation = animator.animations.get(id);
+                runNextAnimationFrame(20);
+                mockCtx.fillRect(1, 2, 3, 4);
+                const oldPen = animation.compositor.penCanvas;
+                const width = mockCanvas.width;
+                if (method === "property") mockCanvas.width = width;
+                else if (method === "attribute") mockCanvas.setAttribute("width", String(width));
+                else mockCtx.reset();
+                expect(animation.compositor.penCanvas).not.toBe(oldPen);
+                expect(animation.compositor.entries.map(entry => entry.kind)).toEqual(["gif"]);
+                mockCtx.drawImage.mockClear();
+                animator.renderFrame(animation);
+                animator.updatePosition(id, 40, 40, 0);
+                animator.stopAnimation(id);
+                expect(mockCtx.drawImage.mock.calls.some(call => call[0] === oldPen)).toBe(false);
+            }
+        );
+
+        test("composites due frames once per canvas, preserving frame order", async () => {
+            const first = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
                 0,
                 0,
-                100,
-                100,
+                30,
+                30,
+                0
+            );
+            const second = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                10,
+                10,
+                30,
+                30,
+                0
+            );
+            const a = animator.animations.get(first);
+            const b = animator.animations.get(second);
+            const composite = jest.spyOn(a.compositor, "_composite");
+            runNextAnimationFrame(20);
+            expect(composite).toHaveBeenCalledTimes(1);
+            expect(
+                a.compositor.entries
+                    .filter(entry => entry.kind === "gif")
+                    .map(entry => entry.animation)
+            ).toEqual([a, b]);
+            mockCtx.fillRect(1, 2, 3, 4);
+            runNextAnimationFrame(150);
+            expect(composite).toHaveBeenCalledTimes(2);
+            expect(a.compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif", "gif"]);
+            animator.updatePosition(first, 40, 40, 0);
+            expect(composite).toHaveBeenCalledTimes(3);
+        });
+
+        test("batches independently for each canvas", async () => {
+            const otherCanvas = document.createElement("canvas");
+            const otherCtx = Object.fromEntries(
+                Object.keys(mockCacheCtx).map(name => [name, jest.fn()])
+            );
+            otherCanvas.getContext = jest.fn(() => otherCtx);
+            const first = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                0,
+                0,
+                30,
+                30,
+                0
+            );
+            const second = await animator.createAnimation(
+                "data:image/gif;",
+                otherCanvas,
+                0,
+                0,
+                30,
+                30,
+                0
+            );
+            const a = animator.animations.get(first).compositor;
+            const b = animator.animations.get(second).compositor;
+            const drawA = jest.spyOn(a, "_composite");
+            const drawB = jest.spyOn(b, "_composite");
+            runNextAnimationFrame(20);
+            expect(drawA).toHaveBeenCalledTimes(1);
+            expect(drawB).toHaveBeenCalledTimes(1);
+        });
+
+        test("composites the cached frame instead of the decoder canvas after movement", async () => {
+            const decoderCanvas = document.createElement("canvas");
+            mockSuperGifInstance.get_canvas.mockReturnValue(decoderCanvas);
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
                 0
             );
             const animation = animator.animations.get(id);
-
-            animation.disposed = true;
-            animator.animate(performance.now());
-
-            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
-            expect(animator.animations.has(id)).toBe(false);
-            expect(document.body.querySelectorAll("img").length).toBe(0);
+            runNextAnimationFrame(20);
+            expect(animation.cachedFrame).not.toBe(decoderCanvas);
+            expect(mockCacheCtx.drawImage).toHaveBeenCalledWith(decoderCanvas, 0, 0);
+            expect(mockCtx.drawImage).toHaveBeenCalledWith(animation.cachedFrame, -15, -15, 30, 30);
+            mockCtx.drawImage.mockClear();
+            mockCacheCtx.drawImage.mockClear();
+            animator.updatePosition(id, 200, 210, 90);
+            expect(mockCtx.drawImage).toHaveBeenCalledWith(animation.cachedFrame, -15, -15, 30, 30);
+            expect(mockCacheCtx.drawImage).not.toHaveBeenCalled();
         });
 
-        test("handles disposed animation when containerElement is already detached", async () => {
+        test("frame updates and pen draws create chronological layers", async () => {
             const id = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
-                0,
-                0,
-                100,
-                100,
+                20,
+                20,
+                30,
+                30,
                 0
             );
             const animation = animator.animations.get(id);
-            animation.containerElement.parentNode.removeChild(animation.containerElement);
-            animation.disposed = true;
-
-            expect(() => animator.animate(performance.now())).not.toThrow();
-            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
-            expect(animator.animations.has(id)).toBe(false);
+            runNextAnimationFrame(20);
+            const compositor = animation.compositor;
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
+            mockCtx.fillRect(1, 2, 3, 4);
+            expect(mockCacheCtx.fillRect).toHaveBeenCalledWith(1, 2, 3, 4);
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif", "pen"]);
+            animator.renderFrame(animation);
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
+            expect(compositor.entries[1].animation).toBe(animation);
         });
-    });
 
-    describe("Control Methods", () => {
-        test("updatePosition updates animation coordinates", async () => {
-            const id = await animator.createAnimation(
+        test("moving one animation preserves the other and updates its position", async () => {
+            const first = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
-                0,
-                0,
-                100,
-                100,
+                20,
+                20,
+                30,
+                30,
                 0
             );
-
-            animator.updatePosition(id, 200, 300, 90);
-            const anim = animator.animations.get(id);
-
-            expect(anim.x).toBe(200);
-            expect(anim.y).toBe(300);
-            expect(anim.rotation).toBe(90);
-        });
-
-        test("stopAnimation marks animation as disposed", async () => {
-            const id = await animator.createAnimation(
+            const second = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
-                0,
-                0,
-                100,
-                100,
+                25,
+                25,
+                30,
+                30,
                 0
             );
-            const anim = animator.animations.get(id);
-
-            animator.stopAnimation(id);
-            expect(animator.animations.has(id)).toBe(false);
-            expect(anim.disposed).toBe(true);
+            runNextAnimationFrame(20);
+            const a = animator.animations.get(first),
+                b = animator.animations.get(second);
+            animator.updatePosition(first, 200, 210, 90);
+            expect(a).toMatchObject({ x: 200, y: 210, rotation: 90 });
+            expect(
+                a.compositor.entries
+                    .filter(entry => entry.kind === "gif")
+                    .map(entry => entry.animation)
+            ).toEqual([b, a]);
         });
-        test("stopAll clears all animations and stops loop", async () => {
+
+        test.each(["stop", "dispose"])(
+            "removing the final animation via %s restores pen and stops scheduling",
+            async method => {
+                const id = await animator.createAnimation(
+                    "data:image/gif;",
+                    mockCanvas,
+                    0,
+                    0,
+                    100,
+                    100,
+                    0
+                );
+                const animation = animator.animations.get(id);
+                runNextAnimationFrame(20);
+                mockCtx.fillRect(1, 2, 3, 4);
+                if (method === "stop") animator.stopAnimation(id);
+                else animation.disposed = true;
+                runNextAnimationFrame(40);
+                expect(animation.compositor.active).toBe(false);
+                expect(animation.compositor.entries).toEqual([]);
+                expect(animator.getActiveCount()).toBe(0);
+                expect(animator.isRunning).toBe(false);
+            }
+        );
+
+        test("stopAll removes animations, decoder nodes and scheduled work", async () => {
             await animator.createAnimation("data:image/gif;", mockCanvas, 0, 0, 100, 100, 0);
             await animator.createAnimation("data:image/gif;", mockCanvas, 10, 10, 100, 100, 0);
-
-            expect(animator.getActiveCount()).toBe(2);
-
             animator.stopAll();
-
+            expect(document.body.querySelectorAll("img")).toHaveLength(0);
             expect(animator.getActiveCount()).toBe(0);
             expect(animator.isRunning).toBe(false);
+            expect(animationFrames.size).toBe(0);
         });
     });
 });

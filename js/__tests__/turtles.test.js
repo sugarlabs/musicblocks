@@ -1533,6 +1533,20 @@ describe("TurtlesModel.removeTurtle", () => {
         expect(model._turtleList).toEqual([b]);
     });
 
+    it("invalidates pending images and stops its active GIF before detaching", () => {
+        const turtle = makeTurtle({ _imageRequestId: 7, _stopActiveGif: jest.fn() });
+        turtle._stopActiveGif.mockImplementation(() => {
+            expect(turtle._imageRequestId).toBe(8);
+            expect(stage.removeChild).not.toHaveBeenCalled();
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(turtle._stopActiveGif).toHaveBeenCalledTimes(1);
+        expect(stage.removeChild).toHaveBeenCalledWith(turtle.imageContainer);
+    });
+
     it("keeps a companion reference valid when an earlier turtle is removed", () => {
         const a = makeTurtle();
         const b = makeTurtle();

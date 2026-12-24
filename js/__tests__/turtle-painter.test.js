@@ -1774,6 +1774,13 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.turtle.y).toBe(15);
     });
 
+    test("doClearMedia invalidates pending image loads even when no media is registered", () => {
+        mockTurtle._imageRequestId = 4;
+        mockTurtle.media = [];
+        painter.doClearMedia();
+        expect(mockTurtle._imageRequestId).toBe(5);
+    });
+
     test("doClearMedia should return early if no media", () => {
         painter.turtle.media = [];
         painter.turtle._imageRequestId = 0;
@@ -1787,6 +1794,7 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
     test("doClearMedia should clear image and gif media", () => {
         const mockGif = { type: "gif", stop: jest.fn() };
         const mockImg = { type: "image" };
+        painter.turtle._activeGifId = "gif-1";
         painter.turtle.media = [mockGif, mockImg];
         painter.turtle.imageContainer = { removeChild: jest.fn() };
         painter.turtles.stage = { removeChild: jest.fn() };
@@ -1794,6 +1802,7 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         painter.doClearMedia();
 
         expect(mockGif.stop).toHaveBeenCalled();
+        expect(painter.turtle._activeGifId).toBeNull();
         expect(painter.turtle.imageContainer.removeChild).toHaveBeenCalledWith(mockGif);
         expect(painter.turtle.imageContainer.removeChild).toHaveBeenCalledWith(mockImg);
         expect(painter.turtles.stage.removeChild).toHaveBeenCalledWith(mockGif);
@@ -1951,6 +1960,24 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith("2d", {
             willReadFrequently: true
         });
+    });
+
+    test("scrolls retained pen pixels without baking transient GIF frames into artwork", () => {
+        const image = { width: 800, height: 600, data: [] };
+        const compositor = {
+            active: true,
+            getPenImageData: jest.fn(() => image),
+            prepareScroll: jest.fn(),
+            finishScroll: jest.fn()
+        };
+        mockTurtle.activity.gifAnimator = { getCompositor: jest.fn(() => compositor) };
+
+        painter.doScrollXY(10, 20);
+
+        expect(compositor.getPenImageData).toHaveBeenCalledWith(0, 0, 800, 600);
+        expect(compositor.prepareScroll).toHaveBeenCalledWith(painter.turtles.canvas1, 400, 300);
+        expect(compositor.finishScroll).toHaveBeenCalledWith(expect.anything(), 390, 280, 0, 0);
+        expect(mockTurtle.ctx.getImageData).not.toHaveBeenCalledWith(0, 0, 800, 600);
     });
 
     test.each([
