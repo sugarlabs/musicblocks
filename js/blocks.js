@@ -2530,6 +2530,7 @@ class Blocks {
                 }
 
                 let guard = 0;
+                let removedSilence = false;
                 while (
                     thisBlockobj.connections.length > 1 &&
                     last(thisBlockobj.connections) !== null &&
@@ -2552,6 +2553,11 @@ class Blocks {
                         ) {
                             this.blockList[nextAfterSilence].connections[0] = parentIndex;
                         }
+                        removedSilence = true;
+                        guard += 1;
+                        continue;
+                    }
+                    if (removedSilence) {
                         break;
                     }
                     currentIndex = i;
@@ -2589,6 +2595,7 @@ class Blocks {
                 return this.blockList[thisBlock].connections[0];
             } else {
                 let guard = 0;
+                let removedSilence = false;
                 while (thisBlockobj.connections[0] !== null && guard < this.blockList.length) {
                     const i = thisBlockobj.connections[0];
                     const prevBlock = this.blockList[i];
@@ -2613,8 +2620,13 @@ class Blocks {
                         }
 
                         thisBlockobj.connections[0] = prevBeforeSilence;
-                        break;
+                        removedSilence = true;
+                        guard += 1;
+                        continue;
                     } else {
+                        if (removedSilence) {
+                            break;
+                        }
                         currentIndex = i;
                         thisBlockobj = prevBlock;
                     }

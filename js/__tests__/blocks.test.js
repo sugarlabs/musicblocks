@@ -8066,6 +8066,128 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[2].connections[0]).toBe(0);
             expect(blocks.deletePreviousDefault(4)).toBe(99);
         });
+
+        it("removes consecutive rest2 blocks before a trailing pitch across undo, redo, and serialization", async () => {
+            const makeNode = (name, connections, extra = {}) => ({
+                name,
+                connections,
+                value: null,
+                docks: connections.map((_, idx) => [0, idx * 20, idx === 0 ? "out" : "in"]),
+                container: { x: 0, y: 0 },
+                hide: jest.fn(),
+                trash: false,
+                isNoteContainer: () => name === "newnote",
+                isValueBlock: () => false,
+                isArgClamp: () => false,
+                isTwoArgBlock: () => false,
+                isArgBlock: () => false,
+                isExpandableBlock: () => name === "newnote",
+                isSoundSpecifier: () => name === "pitch",
+                isCollapsed: () => false,
+                collapse: jest.fn(),
+                expand: jest.fn(),
+                ...extra
+            });
+
+            // Note 0 has two consecutive placeholder rests (1, 2) before pitch (3), followed by note 4 -> pitch 5.
+            blocks.blockList = [
+                makeNode("newnote", [null, null, 1, 4]),
+                makeNode("rest2", [0, 2]),
+                makeNode("rest2", [1, 3]),
+                makeNode("pitch", [2, null, null, null]),
+                makeNode("newnote", [0, null, 5, null]),
+                makeNode("pitch", [4, null, null, null]),
+                makeNode("forward", [null, null, null], { container: { x: 120, y: 80 } })
+            ];
+            blocks.blockList.forEach((b, idx) => {
+                b.blockIndex = idx;
+            });
+
+            blocks.moveBlock = jest.fn((blk, x, y) => {
+                blocks.blockList[blk].container = { x, y };
+            });
+            blocks.adjustDocks = jest.fn();
+            blocks._adjustExpandableTwoArgBlock = jest.fn();
+            blocks.adjustExpandableClampBlock = jest.fn();
+            blocks.insideExpandableBlock = jest.fn(blk => (blk === 6 ? 0 : null));
+            blocks.clampBlocksToCheck = [];
+            blocks.activity = {
+                refreshCanvas: jest.fn(),
+                blocksContainer: { x: 0, y: 0 }
+            };
+            blocks.blockMoved = jest.fn(async (blk, _adj, dock) => {
+                const moved = blocks.blockList[blk];
+                const parent = blocks.blockList[dock.targetBlock];
+                const displaced = parent.connections[dock.connectionIndex];
+                moved.connections[0] = dock.targetBlock;
+                moved.connections[moved.connections.length - 1] = displaced;
+                if (displaced !== null) {
+                    blocks.blockList[displaced].connections[0] = blk;
+                }
+                parent.connections[dock.connectionIndex] = blk;
+                blocks.deleteNextDefault(blk);
+            });
+
+            // Insert forward (6) before rest2 (1) -> rest2 (2) -> pitch (3).
+            await blocks.blockMoved(6, false, { targetBlock: 0, connectionIndex: 2 });
+            blocks.actionHistory.push({
+                type: "move",
+                blockId: 6,
+                bottom: 6,
+                oldX: 120,
+                oldY: 80,
+                newX: 0,
+                newY: 40,
+                from: { parent: null, slot: null },
+                to: { parent: 0, slot: 2 }
+            });
+
+            expect(blocks.blockList[1].trash).toBe(true);
+            expect(blocks.blockList[2].trash).toBe(true);
+            expect(blocks.blockList[0].connections[2]).toBe(6);
+            expect(blocks.blockList[6].connections[2]).toBe(3);
+            expect(blocks.blockList[3].connections[0]).toBe(6);
+
+            // Undo, then redo the insertion.
+            await blocks.undoAction();
+            expect(blocks.blockList[0].connections[2]).toBe(3);
+            expect(blocks.blockList[3].connections[0]).toBe(0);
+
+            await blocks.redoAction();
+            expect(blocks.blockList[0].connections[2]).toBe(6);
+            expect(blocks.blockList[6].connections[2]).toBe(3);
+            expect(blocks.blockList[3].connections[0]).toBe(6);
+
+            // Serialize for save/reopen and verify pitch 3 appears once and note 4 still plays pitch 5.
+            blocks.selectedStack = 0;
+            const serialized = blocks._copyBlocksToObj();
+            const serializedPitchCount = serialized.filter(
+                entry => entry[1][0] === "pitch" || entry[1] === "pitch"
+            ).length;
+            expect(serializedPitchCount).toBe(2);
+            expect(blocks.findFirstPitchBlock(blocks.blockList[0].connections[2])).toBe(3);
+            expect(blocks.findFirstPitchBlock(blocks.blockList[4].connections[2])).toBe(5);
+            expect(blocks.blockList[0].connections[3]).toBe(4);
+
+            // Also verify deletePreviousDefault clears both consecutive rests when triggered from pitch.
+            const hideA = jest.fn();
+            const hideB = jest.fn();
+            blocks.blockList = [
+                makeNode("newnote", [null, null, 1, 4]),
+                makeNode("rest2", [0, 2], { hide: hideA }),
+                makeNode("rest2", [1, 3], { hide: hideB }),
+                makeNode("pitch", [2, null, null, null]),
+                makeNode("newnote", [0, null, 5, null]),
+                makeNode("pitch", [4, null, null, null])
+            ];
+            expect(blocks.deletePreviousDefault(3)).toBe(0);
+            expect(hideA).toHaveBeenCalledTimes(1);
+            expect(hideB).toHaveBeenCalledTimes(1);
+            expect(blocks.blockList[0].connections[2]).toBe(3);
+            expect(blocks.blockList[3].connections[0]).toBe(0);
+            expect(blocks.findFirstPitchBlock(blocks.blockList[0].connections[2])).toBe(3);
+            expect(blocks.findFirstPitchBlock(blocks.blockList[4].connections[2])).toBe(5);
+        });
     });
 
     describe("_extractBlock with a block that has a single connection", () => {
