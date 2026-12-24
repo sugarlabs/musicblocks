@@ -49,23 +49,23 @@
 # Area: Tests & CI
 # Tests and CI infrastructure. These rules come after source rules so shared
 # test paths do not fall back to Walter or Devin.
-/.github/workflows/ @omsuneri @Ashutoshx7 @vanshika2720
-/.husky/ @omsuneri @Ashutoshx7 @vanshika2720
-/cypress/ @omsuneri @Ashutoshx7 @vanshika2720
-/test/ @omsuneri @Ashutoshx7 @vanshika2720
-/cypress.config.js @omsuneri @Ashutoshx7 @vanshika2720
-/jest.config.js @omsuneri @Ashutoshx7 @vanshika2720
-/eslint.config.mjs @omsuneri @Ashutoshx7 @vanshika2720
-/commitlint.config.js @omsuneri @Ashutoshx7 @vanshika2720
-/lighthouserc.js @omsuneri @Ashutoshx7 @vanshika2720
-/.prettierignore @omsuneri @Ashutoshx7 @vanshika2720
-/.prettierrc @omsuneri @Ashutoshx7 @vanshika2720
-/js/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
-/js/activity/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
-/js/palette/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
-/js/utils/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
-/js/widgets/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
-/js/turtleactions/__tests__/ @omsuneri @Ashutoshx7 @vanshika2720
+/.github/workflows/ @omsuneri @Ashutoshx11 @vanshika2720
+/.husky/ @omsuneri @Ashutoshx11 @vanshika2720
+/cypress/ @omsuneri @Ashutoshx11 @vanshika2720
+/test/ @omsuneri @Ashutoshx11 @vanshika2720
+/cypress.config.js @omsuneri @Ashutoshx11 @vanshika2720
+/jest.config.js @omsuneri @Ashutoshx11 @vanshika2720
+/eslint.config.mjs @omsuneri @Ashutoshx11 @vanshika2720
+/commitlint.config.js @omsuneri @Ashutoshx11 @vanshika2720
+/lighthouserc.js @omsuneri @Ashutoshx11 @vanshika2720
+/.prettierignore @omsuneri @Ashutoshx11 @vanshika2720
+/.prettierrc @omsuneri @Ashutoshx11 @vanshika2720
+/js/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
+/js/activity/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
+/js/palette/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
+/js/utils/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
+/js/widgets/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
+/js/turtleactions/__tests__/ @omsuneri @Ashutoshx11 @vanshika2720
 
 # Area: Planet
 # Planet feature tests that live outside the Planet directory.
@@ -73,16 +73,16 @@
 /js/__tests__/SaveInterface.test.js @zealot-zew
 
 # Area: Tests & CI
-/js/blocks/__tests__/DrumBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/EnsembleBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/IntervalsBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/MeterBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/OrnamentBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/PitchBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/RhythmBlockPaletteBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/RhythmBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/ToneBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
-/js/blocks/__tests__/VolumeBlocks*.test.js @omsuneri @Ashutoshx7 @vanshika2720
+/js/blocks/__tests__/DrumBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/EnsembleBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/IntervalsBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/MeterBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/OrnamentBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/PitchBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/RhythmBlockPaletteBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/RhythmBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/ToneBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
+/js/blocks/__tests__/VolumeBlocks*.test.js @omsuneri @Ashutoshx11 @vanshika2720
 
 # Area: Release, Security & Infrastructure
 # Releases, deployment config, the server and the service worker. After the
