@@ -211,4 +211,20 @@ describe("analyze-dependencies.py", () => {
         expect(dot).toContain(`"${consumer}" -> "${owner}" [label="readOnlyHelper"];`);
         expect(dot).not.toContain('label="disabledGlobal"');
     });
+
+    it("counts unique (source, symbol) pairs for top_exported_symbols while keeping all edges", () => {
+        // dupSym has 3 exporting modules but only 1 consumer (3 graph edges, usage count 1).
+        // singleOwner has 1 exporting module and 2 consumers (2 graph edges, usage count 2).
+        fs.writeFileSync(path.join(jsDir, "owner1.js"), "/* exported dupSym, singleOwner */\n");
+        fs.writeFileSync(path.join(jsDir, "owner2.js"), "/* exported dupSym */\n");
+        fs.writeFileSync(path.join(jsDir, "owner3.js"), "/* exported dupSym */\n");
+        fs.writeFileSync(path.join(jsDir, "consumer1.js"), "/* global dupSym, singleOwner */\n");
+        fs.writeFileSync(path.join(jsDir, "consumer2.js"), "/* global singleOwner */\n");
+
+        const { report, dot } = runAnalyzer(jsDir, outDir);
+        expect(report.dependencies_total).toBe(5);
+        expect(report.top_exported_symbols).toEqual(["singleOwner", "dupSym"]);
+        expect(dot.match(/\[label="dupSym"\];/g)).toHaveLength(3);
+        expect(dot.match(/\[label="singleOwner"\];/g)).toHaveLength(2);
+    });
 });

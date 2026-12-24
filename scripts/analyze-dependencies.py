@@ -86,7 +86,8 @@ def build_dependency_graph(module_data, symbol_to_modules):
                     edge_set.add((path, target, symbol))
 
     dependencies = sorted(edge_set)
-    symbol_usage = Counter(symbol for _, _, symbol in dependencies)
+    unique_usages = sorted({(source, symbol) for source, _, symbol in dependencies})
+    symbol_usage = Counter(symbol for _, symbol in unique_usages)
     return dependencies, symbol_usage
 
 
@@ -169,7 +170,9 @@ def main(argv=None):
             "symbol_mapping_total": len(symbol_to_modules),
             "duplicate_symbols_total": len(duplicate_symbols),
             "duplicate_symbols": duplicate_symbols,
-            "top_exported_symbols": [sym for sym, _ in symbol_usage.most_common(20)],
+            "top_exported_symbols": [
+                sym for sym, _ in sorted(symbol_usage.items(), key=lambda item: (-item[1], item[0]))[:20]
+            ],
         }
         json.dump(summary, f, indent=2)
         f.write("\n")
