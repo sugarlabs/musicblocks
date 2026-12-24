@@ -21,6 +21,9 @@
  * @description Tests for js/utils/service-worker-register.js
  */
 
+const fs = require("fs");
+const vm = require("vm");
+
 describe("service-worker-register", () => {
     let domContentLoadedCallback;
     let addEventListenerSpy;
@@ -82,6 +85,33 @@ describe("service-worker-register", () => {
         expect(debugSpy).not.toHaveBeenCalled();
         expect(logSpy).not.toHaveBeenCalled();
         expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    test("does not register a file URL when local PWA is enabled in dev mode", () => {
+        const source = fs.readFileSync(require.resolve("../service-worker-register"), "utf8");
+        const register = jest.fn();
+        const getItem = jest.fn().mockReturnValue("true");
+        let callback;
+        const sandbox = {
+            document: {
+                addEventListener: jest.fn((event, listener) => {
+                    if (event === "DOMContentLoaded") {
+                        callback = listener;
+                    }
+                })
+            },
+            navigator: { serviceWorker: { controller: null, register } },
+            window: { MB_ENV: "development", location: { protocol: "file:" } },
+            localStorage: { getItem },
+            console: { debug: jest.fn(), log: jest.fn(), error: jest.fn() }
+        };
+
+        vm.runInNewContext(source, sandbox);
+        callback();
+
+        expect(sandbox.window.location.protocol).toBe("file:");
+        expect(getItem).not.toHaveBeenCalled();
+        expect(register).not.toHaveBeenCalled();
     });
 
     test("skips registration in dev mode without allowLocalPwa", () => {
