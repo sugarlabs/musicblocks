@@ -196,6 +196,24 @@ describe("ScoreWidget playback", () => {
         expect(widget._scheduleRender).toHaveBeenCalledTimes(2);
     });
 
+    it("lights the note that sounds, not the ones staged after it", () => {
+        const staging = { 0: [note("C4")] };
+        const widget = makeWidget(staging, 3);
+        // C4 was staged and scheduled; D4 and E4 were staged before C4 sounded.
+        staging[0].push(note("D4"), note("E4"));
+        widget.notePlayed(0, staging[0], 1);
+        expect(litAfterDraw(widget)).toEqual([0]);
+    });
+
+    it("ignores a note that sounds after its run was restarted", () => {
+        const old = [note("C4")];
+        const staging = { 0: [note("G4")] };
+        const widget = makeWidget(staging, 1);
+        widget.notePlayed(0, old, 1);
+        expect(widget._current).toEqual({});
+        expect(widget._scheduleRender).not.toHaveBeenCalled();
+    });
+
     it("shows every piece of a note split at a barline", () => {
         const staging = { 0: [note("C4")] };
         const widget = makeWidget(staging, 3);
