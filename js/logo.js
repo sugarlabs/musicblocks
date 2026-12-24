@@ -1982,7 +1982,9 @@ class Logo {
             );
         }
         this.dispatchUnissuedSignals(tur);
-        tur.singer.dropPendingNotes();
+        if (tur.singer && typeof tur.singer.dropPendingNotes === "function") {
+            tur.singer.dropPendingNotes();
+        }
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
 
@@ -2055,6 +2057,7 @@ class Logo {
         if (tur) {
             this._invalidateTurtleRun(tur);
             tur.initTurtle(this._exportingNotation);
+            tur._iterationBudget = this._MAX_ITERATIONS + 1;
         }
     }
 
@@ -3038,18 +3041,35 @@ class Logo {
 
             this.receivedArg = receivedArg;
 
-            if (--logo._iterationBudget <= 0) {
+            const tur = logo.turtles.ithTurtle(turtle);
+            if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
+            if (tur && !Number.isFinite(tur._iterationBudget)) {
+                tur._iterationBudget = Number.isFinite(logo._iterationBudget)
+                    ? logo._iterationBudget
+                    : logo._MAX_ITERATIONS + 1;
+            }
+            const entryGeneration =
+                tur && typeof tur.runGeneration === "number" ? tur.runGeneration : null;
+
+            const remainingBudget = tur ? --tur._iterationBudget : --logo._iterationBudget;
+            if (remainingBudget <= 0) {
                 logo.deps.errorHandler(
                     _("Infinite loop detected. Execution stopped to prevent browser freeze."),
                     blk
                 );
-                logo.stopTurtle = true;
-                logo._alreadyRunning = false;
-                logo._syncCounter = 0;
-                logo._iterationBudget = logo._MAX_ITERATIONS + 1;
+                if (tur) {
+                    tur._iterationBudget = logo._MAX_ITERATIONS + 1;
+                    logo.stopTurtleRun(turtle);
+                }
+                if (!tur || !logo.turtles.running()) {
+                    logo.stopTurtle = true;
+                    logo._alreadyRunning = false;
+                    logo._syncCounter = 0;
+                    logo._iterationBudget = logo._MAX_ITERATIONS + 1;
+                }
                 if (profilingEnabled) {
                     Logo._recordBlockTiming(logo, blk, profilingStart);
-                    performanceTracker.exitBlock();
+                    tracker.exitBlock();
                 }
                 return;
             }
@@ -3065,8 +3085,6 @@ class Logo {
 (1) Evaluate any arguments (beginning with connection[1]).
 ===========================================================================
 */
-            const tur = logo.turtles.ithTurtle(turtle);
-            if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
 
             if (proto.args > 0) {
@@ -3080,6 +3098,7 @@ class Logo {
                     }
 
                     if (
+                        tur &&
                         tur.singer.inNoteBlock.length > 0 &&
                         connections[i] !== undefined &&
                         logo.blockList[connections[i]] !== undefined &&
@@ -3090,6 +3109,17 @@ class Logo {
                         logo.specialArgs.push([args, logo, turtle, blk, receivedArg, null, isflow]);
                     }
                 }
+            }
+
+            if (
+                logo.stopTurtle ||
+                (tur && entryGeneration !== null && tur.runGeneration !== entryGeneration)
+            ) {
+                if (profilingEnabled) {
+                    Logo._recordBlockTiming(logo, blk, profilingStart);
+                    tracker.exitBlock();
+                }
+                return;
             }
 
             /*
@@ -3304,6 +3334,14 @@ class Logo {
                 }
 
                 logo.stopTurtle = true;
+            }
+
+            if (tur && entryGeneration !== null && tur.runGeneration !== entryGeneration) {
+                if (profilingEnabled) {
+                    Logo._recordBlockTiming(logo, blk, profilingStart);
+                    tracker.exitBlock();
+                }
+                return;
             }
 
             /*
