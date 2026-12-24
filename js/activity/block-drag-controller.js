@@ -1267,20 +1267,22 @@ class BlockDragController {
                         /** Get the current slot list. */
                         const slotList = blocks.blockList[newBlock].argClampSlots;
                         /** Which slot is this block in? */
-                        const ci = blocks.blockList[newBlock].connections.indexOf(connection);
+                        const ci = newConnection;
                         let si = ci - 1;
                         if (blocks.blockList[newBlock].isArgumentLikeBlock()) {
                             si = ci - 2;
                         }
 
-                        const emptySlot = null;
+                        let emptySlot = null;
                         let emptyConnection = null;
                         /** Is there an empty slot below? */
-                        for (let emptySlot = si; emptySlot < slotList.length; emptySlot++) {
+                        for (let slot = si + 1; slot < slotList.length; slot++) {
+                            const candidateConnection = ci + slot - si;
                             if (
-                                blocks.blockList[newBlock].connections[ci + emptySlot - si] === null
+                                blocks.blockList[newBlock].connections[candidateConnection] === null
                             ) {
-                                emptyConnection = ci + emptySlot - si;
+                                emptySlot = slot;
+                                emptyConnection = candidateConnection;
                                 break;
                             }
                         }
@@ -1291,22 +1293,19 @@ class BlockDragController {
                                 blocks._newLocalArgBlock(slotList.length);
                             }
 
-                            emptyConnection = ci + emptySlot - si;
+                            emptySlot = slotList.length - 1;
                             blocks.blockList[newBlock].connections.push(null);
+                            emptyConnection = blocks.blockList[newBlock].connections.length - 1;
+                        }
 
-                            /** Slide everything down one slot. */
-                            for (let i = slotList.length - 1; i > si + 1; i--) {
-                                slotList[i] = slotList[i - 1];
-                            }
+                        /** Slide everything down one slot. */
+                        for (let i = emptySlot; i > si + 1; i--) {
+                            slotList[i] = slotList[i - 1];
+                        }
 
-                            for (
-                                let i = blocks.blockList[newBlock].connections.length - 1;
-                                i > ci + 1;
-                                i--
-                            ) {
-                                blocks.blockList[newBlock].connections[i] =
-                                    blocks.blockList[newBlock].connections[i - 1];
-                            }
+                        for (let i = emptyConnection; i > ci + 1; i--) {
+                            blocks.blockList[newBlock].connections[i] =
+                                blocks.blockList[newBlock].connections[i - 1];
                         }
                         /** The new block is added below the current connection... */
                         newConnection += 1;

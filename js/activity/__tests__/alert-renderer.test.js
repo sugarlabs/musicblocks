@@ -112,6 +112,35 @@ global.createjs = {
             this.parent = null;
             this.x = 0;
             this.y = 0;
+            this.lineWidth = null;
+            this.lineHeight = 0;
+        }
+        _getMeasuredWidth(value) {
+            return String(value).length * 10;
+        }
+        getMetrics() {
+            const maxChars = Math.max(1, Math.floor((this.lineWidth || 1000) / 10));
+            const lines = [];
+            String(this.text || "")
+                .split(/\r\n|\r|\n/)
+                .forEach(paragraph => {
+                    const words = paragraph.split(/\s+/).filter(Boolean);
+                    if (words.length === 0) {
+                        lines.push("");
+                        return;
+                    }
+                    let line = words[0];
+                    for (let i = 1; i < words.length; i++) {
+                        if ((line + " " + words[i]).length <= maxChars) {
+                            line += " " + words[i];
+                        } else {
+                            lines.push(line);
+                            line = words[i];
+                        }
+                    }
+                    lines.push(line);
+                });
+            return { lines, lineHeight: this.lineHeight || 20 };
         }
     },
     Shape: class {
@@ -120,9 +149,14 @@ global.createjs = {
             this.x = 0;
             this.y = 0;
             this.rotation = 0;
+            this.bounds = null;
             this.graphics = {
+                clear: () => this.graphics,
                 beginFill: () => this.graphics,
-                drawRect: () => this.graphics,
+                drawRect: (x, y, width, height) => {
+                    this.bounds = { x, y, width, height };
+                    return this.graphics;
+                },
                 setStrokeStyle: () => this.graphics,
                 beginStroke: () => this.graphics,
                 moveTo: jest.fn(() => this.graphics),
@@ -135,7 +169,7 @@ global.createjs = {
 function makeMockActivity() {
     return {
         stage: new global.createjs.Container(),
-        canvas: { width: 1000 },
+        canvas: { width: 1000, height: 1000 },
         turtleBlocksScale: 1,
         msgText: null,
         errorMsgText: null,
@@ -160,7 +194,7 @@ function makeMockActivity() {
             appendChild: jest.fn(),
             textContent: ""
         },
-        errorText: { classList: { add: jest.fn(), remove: jest.fn() } },
+        errorText: { classList: { add: jest.fn(), remove: jest.fn() }, style: { display: "" } },
         errorTextContent: { textContent: "" },
         refreshCanvas: jest.fn()
     };
@@ -206,8 +240,250 @@ describe("AlertRenderer creation and caching", () => {
         expect(activity.stage.children.length).toBe(1);
 
         const container = activity.stage.children[0];
-        expect(container.x).toBe(500);
+        expect(container.x).toBe(12);
         expect(container.y).toBe(130);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.976);
+        expect(container.msgBlock.scaleY).toBe(1);
+        expect(activity.msgText.lineWidth).toBe(936);
+    });
+
+    test("createMsgContainer centers the 1000px box in the canvas", () => {
+        activity.canvas.width = 1280;
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+        jest.advanceTimersByTime(1);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(140);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBe(1);
+        expect(container.msgBlock.scaleY).toBe(1);
+    });
+
+    test("createMsgContainer resizes the box to fit a narrow canvas", () => {
+        activity.canvas.width = 800;
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+        jest.advanceTimersByTime(1);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(12);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.776);
+        expect(container.msgBlock.scaleY).toBe(1);
+        expect(container.x + 1000 * container.msgBlock.scaleX).toBeCloseTo(788);
+    });
+
+    test.each([
+        [320, 0.296, 256],
+        [375, 0.351, 311]
+    ])(
+        "createMsgContainer keeps 20px text and centers the box on a %ipx canvas",
+        (width, boxScale, lineWidth) => {
+            activity.canvas.width = width;
+            renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+            jest.advanceTimersByTime(1);
+
+            const container = activity.stage.children[0];
+            const boxWidth = 1000 * container.msgBlock.scaleX;
+
+            expect(container.scaleX).toBe(1);
+            expect(container.scaleY).toBe(1);
+            expect(activity.msgText.font).toBe("20px Arial");
+            expect(container.msgBlock.scaleX).toBeCloseTo(boxScale);
+            expect(container.msgBlock.scaleY).toBe(1);
+            expect(activity.msgText.lineWidth).toBeCloseTo(lineWidth);
+            expect(activity.msgText.x).toBeCloseTo(boxWidth / 2);
+            expect(container.x + boxWidth / 2).toBeCloseTo(width / 2);
+        }
+    );
+
+    test("showErrorMsg keeps 20px text and grows or shrinks the box when text wraps", () => {
+        activity.canvas.width = 320;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        const longMessage =
+            "Missing argument (NOINPUTERRORMSG): a required input is empty (e.g. many math/boolean/action/box blocks with an unplugged slot).";
+        renderer.showErrorMsg(longMessage);
+
+        const container = activity.errorMsgText.parent;
+        const lines = activity.errorMsgText.getMetrics().lines.length;
+        const expectedHeight = 42 + (lines - 1) * 26;
+
+        expect(lines).toBeGreaterThan(1);
+        expect(activity.errorMsgText.font).toBe("20px Arial");
+        expect(activity.errorMsgText.lineWidth).toBe(256);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
+        expect(container.msgBlock.scaleY).toBeCloseTo(expectedHeight / 42);
+        expect(container.x + (1000 * container.msgBlock.scaleX) / 2).toBeCloseTo(160);
+
+        renderer.showErrorMsg("Short message.");
+        expect(container.msgBlock.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
+    });
+
+    test("showErrorMsg splits an oversized unbroken name before measuring lines", () => {
+        activity.canvas.width = 320;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Cannot find mouse " + "W".repeat(40));
+
+        const text = activity.errorMsgText;
+        const container = text.parent;
+        const lines = text.getMetrics().lines;
+        const expectedHeight = 42 + (lines.length - 1) * 26;
+
+        expect(text.font).toBe("20px Arial");
+        expect(text.lineWidth).toBe(256);
+        expect(text.text).toContain("\n");
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.every(line => text._getMeasuredWidth(line) <= text.lineWidth)).toBe(true);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+        expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
+        expect(container.msgBlock.scaleY).toBeCloseTo(expectedHeight / 42);
+        expect(container.x + (1000 * container.msgBlock.scaleX) / 2).toBeCloseTo(160);
+    });
+
+    test("showErrorMsg keeps wrapped text inside the box when canvas height is limited", () => {
+        activity.canvas.width = 320;
+        activity.canvas.height = 250;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        const message = "word ".repeat(200).trim();
+        renderer.showErrorMsg(message);
+
+        const container = activity.errorMsgText.parent;
+        const visibleLines = activity.errorMsgText.getMetrics().lines;
+        const availableHeight = 250 - 130;
+        const textBottom =
+            activity.errorMsgText.y + visibleLines.length * activity.errorMsgText.lineHeight;
+
+        expect(visibleLines.length).toBeLessThanOrEqual(4);
+        expect(activity.errorMsgText.text.endsWith("...")).toBe(true);
+        expect(textBottom).toBeLessThanOrEqual(container.hitArea.bounds.height);
+        expect(container.y + textBottom * container.scaleY).toBeLessThanOrEqual(
+            activity.canvas.height
+        );
+        expect(activity.errorTextContent.textContent).toBe(message);
+        expect(container.msgBlock.scaleY).toBeCloseTo(availableHeight / 42);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+    });
+
+    test("showErrorMsg scales the box when remaining height is below the minimum", () => {
+        activity.canvas.width = 1000;
+        activity.canvas.height = 150;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Missing argument.");
+
+        const container = activity.errorMsgText.parent;
+        const expectedScale = (150 - 130) / 42;
+        const renderedWidth = 1000 * container.msgBlock.scaleX * container.scaleX;
+
+        expect(container.hitArea.bounds.height).toBe(42);
+        expect(container.scaleX).toBeCloseTo(expectedScale);
+        expect(container.scaleY).toBeCloseTo(expectedScale);
+        expect(container.x + renderedWidth / 2).toBeCloseTo(activity.canvas.width / 2);
+        expect(container.y + container.hitArea.bounds.height * container.scaleY).toBeCloseTo(150);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
+    });
+
+    test("showErrorMsg collapses the box when no height remains", () => {
+        activity.canvas.width = 1000;
+        activity.canvas.height = 130;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("Missing argument.");
+
+        const container = activity.errorMsgText.parent;
+
+        expect(container.hitArea.bounds.height).toBe(42);
+        expect(container.scaleX).toBe(0);
+        expect(container.scaleY).toBe(0);
+        expect(container.x).toBeCloseTo(activity.canvas.width / 2);
+        expect(container.y + container.hitArea.bounds.height * container.scaleY).toBe(130);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
+    });
+
+    test("showErrorMsg wraps an oversized token on a very narrow canvas", () => {
+        activity.canvas.width = 50;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("W".repeat(20));
+
+        const text = activity.errorMsgText;
+        const container = text.parent;
+        const lines = text.getMetrics().lines;
+        const boxWidth = 1000 * container.msgBlock.scaleX;
+        const renderedWidth = boxWidth * container.scaleX;
+
+        expect(text.lineWidth).toBe(40);
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.every(line => text._getMeasuredWidth(line) <= text.lineWidth)).toBe(true);
+        expect(container.x).toBeCloseTo((activity.canvas.width - renderedWidth) / 2);
+        expect(container.x).toBeGreaterThanOrEqual(0);
+        expect(container.x + renderedWidth).toBeLessThanOrEqual(activity.canvas.width);
+        expect(
+            container.y + container.hitArea.bounds.height * container.scaleY
+        ).toBeLessThanOrEqual(activity.canvas.height);
     });
 
     test("clicking container hides it and clears error arrow", () => {
@@ -373,6 +649,19 @@ describe("AlertRenderer error message display logic", () => {
         expect(activity.errorMsgArrow).toBeNull();
     });
 
+    test("showErrorMsg draws the arrow behind the error box", () => {
+        const container = new global.createjs.Container();
+        activity.stage.addChild(container);
+        activity.errorMsgText = { parent: container, text: "" };
+
+        renderer.showErrorMsg("nomic", "block-1");
+
+        const boxIndex = activity.stage.children.indexOf(container);
+        const arrowIndex = activity.stage.children.indexOf(activity.errorMsgArrow);
+        expect(boxIndex).toBeGreaterThan(arrowIndex);
+        expect(boxIndex).toBe(activity.stage.children.length - 1);
+    });
+
     test("showErrorMsg displays specific artwork for NOMICERRORMSG", () => {
         renderer.showErrorMsg("nomic");
         expect(activity.errorArtwork.nomicrophone.visible).toBe(true);
@@ -388,6 +677,22 @@ describe("AlertRenderer error message display logic", () => {
         renderer.showErrorMsg("An unknown error occurred");
         expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
         expect(activity.errorTextContent.textContent).toBe("An unknown error occurred");
+    });
+
+    test("showErrorMsg restores a previously hidden DOM error banner", () => {
+        activity.errorText.style.display = "none";
+        renderer.showErrorMsg("Missing argument.");
+        expect(activity.errorText.style.display).toBe("");
+        expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
+    });
+
+    test("showErrorMsg re-centers the box for the current canvas width", () => {
+        activity.errorMsgText = { parent: new global.createjs.Container(), text: "" };
+        activity.canvas.width = 1280;
+        renderer.showErrorMsg("Random bounds must produce a finite range.");
+
+        expect(activity.errorMsgText.parent.x).toBe(140);
+        expect(activity.errorMsgText.parent.scaleX).toBe(1);
     });
 });
 
@@ -418,6 +723,19 @@ describe("AlertRenderer hide methods", () => {
         expect(activity.errorArtwork.nomicrophone.visible).toBe(false);
         expect(activity.errorArtwork.notastring.visible).toBe(false);
         expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.refreshCanvas).toHaveBeenCalled();
+    });
+
+    test("hideErrorMsg leaves the text notification visible", () => {
+        renderer.hideErrorMsg();
+
+        expect(activity.errorMsgText.parent.visible).toBe(false);
+        expect(activity.errorText.classList.remove).toHaveBeenCalledWith("show");
+        expect(activity.errorArtwork.nomicrophone.visible).toBe(false);
+        expect(activity.errorArtwork.notastring.visible).toBe(false);
+        expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.msgText.parent.visible).toBe(true);
+        expect(activity.printText.classList.remove).not.toHaveBeenCalled();
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
 });

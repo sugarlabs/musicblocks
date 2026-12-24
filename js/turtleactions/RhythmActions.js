@@ -69,7 +69,7 @@ function setupRhythmActions(activity) {
 
             // The multiplyNoteValue guard caps beatFactor at
             // Number.MAX_VALUE / 1024, but scaling a note value by a
-            // beatFactor under that cap can still overflow: a 2000 ms
+            // beatFactor under that cap can still overflow: a 1/2000
             // note at a beatFactor above ~8.99e304 makes the product
             // Infinity, so the stored note value would be
             // 1 / Infinity === 0 and the listener would hand processNote
@@ -83,17 +83,26 @@ function setupRhythmActions(activity) {
             // (1 / Infinity is 0). Validate before the beat actions
             // dispatch or any singer state changes, so a rejected note
             // leaves no trace.
-            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+            // beatFactor scales a reciprocal (a 1/8 note is 8), but milliseconds are a length.
+            const scaledNoteBeatValue =
+                blkName === "osctime"
+                    ? noteBeatValue / tur.singer.beatFactor
+                    : noteBeatValue * tur.singer.beatFactor;
             const storedNoteValue = 1 / scaledNoteBeatValue;
             if (
                 !Number.isFinite(scaledNoteBeatValue) ||
                 !Number.isFinite(storedNoteValue) ||
                 !Number.isFinite(1 / storedNoteValue)
             ) {
+                // Multiply note value makes a Milliseconds note longer, so it only overflows long.
                 activity.errorMsg(
-                    _(
-                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-                    ),
+                    blkName === "osctime"
+                        ? _(
+                              "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+                          )
+                        : _(
+                              "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                          ),
                     blk
                 );
                 return false;

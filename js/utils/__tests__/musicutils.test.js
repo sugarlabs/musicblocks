@@ -1275,6 +1275,123 @@ describe("frequencyToPitch", () => {
         global.PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     });
 
+    it("respects the octave ratio in a non-EDO temperament", () => {
+        const temperament = {
+            ...getTemperament("just intonation"),
+            octaveRatio: 2.02
+        };
+
+        const hz = 27.5 * Math.pow(2.02, 4);
+
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it.each([2, 2.01, 3])("respects the configured octave ratio %s", octaveRatio => {
+        const temperament = {
+            isEDO: true,
+            pitchNumber: 12,
+            octaveRatio
+        };
+
+        const hz = 27.5 * Math.pow(octaveRatio, 4);
+
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it.each([12, 13, 19, 31])(
+        "preserves cents and upper boundaries in stretched %s-EDO",
+        pitchNumber => {
+            const temperament = {
+                isEDO: true,
+                pitchNumber,
+                octaveRatio: 2.01
+            };
+
+            const hz = pitchToFrequency("A", 4, 10, "C", temperament);
+            const result = frequencyToPitch(hz, temperament);
+
+            expect(result.slice(0, 2)).toEqual(["A", 4]);
+            expect(result[2]).toBeCloseTo(10);
+
+            const c10 = pitchToFrequency("C", 10, 0, "C", temperament);
+
+            expect(frequencyToPitch(c10, temperament)).toEqual(["C", 10, 0]);
+            expect(frequencyToPitch(c10 * 1.1, temperament)).toEqual(["C", 10, 0]);
+        }
+    );
+
+    it.each([19, 31])("preserves cents below C10 in standard %s-EDO", pitchNumber => {
+        const temperament = { isEDO: true, pitchNumber, octaveRatio: 2 };
+        const hz = pitchToFrequency("C", 10, -10, "C", temperament);
+        const result = frequencyToPitch(hz, temperament);
+        expect(result.slice(0, 2)).toEqual(["C", 10]);
+        expect(result[2]).toBeCloseTo(-10);
+    });
+
+    it("preserves cents below C10 for imported 19-EDO without isEDO", () => {
+        const imported = { pitchNumber: 19, octaveRatio: 2 };
+        const result = frequencyToPitch(16760, imported);
+        expect(result).toEqual(frequencyToPitch(16760, { ...imported, isEDO: true }));
+        expect(result[2]).toBeCloseTo(-14.14);
+    });
+
+    it.each([1.9, 2.01])("uses the non-EDO ratio table for C10 at ratio %s", octaveRatio => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio };
+        const c10 = pitchToFrequency("C", 10, 0, "C", temperament);
+        const hz = pitchToFrequency("C", 10, -10, "C", temperament);
+        expect(frequencyToPitch(c10 * 1.02, temperament)).toEqual(["C", 10, 0]);
+        expect(frequencyToPitch(hz, temperament)).toEqual(["C", 10, -10]);
+    });
+
+    it("finds the correct octave for compressed non-EDO ratios", () => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio: 1.1 };
+        const hz = pitchToFrequency("A", 4, 0, "C", temperament);
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it.each([
+        [1.1, "A", 5],
+        [1.8, "B", 9]
+    ])(
+        "preserves notes above C10 in overlapping octaves at ratio %s",
+        (octaveRatio, note, octave) => {
+            const temperament = { ...getTemperament("just intonation"), octaveRatio };
+            const hz = pitchToFrequency(note, octave, 0, "C", temperament);
+            expect(hz).toBeGreaterThan(pitchToFrequency("C", 10, 0, "C", temperament));
+            expect(frequencyToPitch(hz, temperament)).toEqual([note, octave, 0]);
+        }
+    );
+
+    it("still clamps above the highest note of an overlapping table", () => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio: 1.1 };
+        const b10 = pitchToFrequency("B", 10, 0, "C", temperament);
+        expect(frequencyToPitch(b10, temperament)).toEqual(["B", 10, 0]);
+        expect(frequencyToPitch(b10 * 1.01, temperament)).toEqual(["C", 10, 0]);
+    });
+
+    it("preserves the standard meantone cutoff and cents", () => {
+        expect(frequencyToPitch(16700, "1/4 comma meantone")).toEqual(["C", 10, -14.8]);
+    });
+
+    it.each([1.02, 1.05, 1.06])("round-trips compressed A notes at ratio %s", octaveRatio => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio };
+        for (const octave of [4, 10]) {
+            const hz = pitchToFrequency("A", octave, 0, "C", temperament);
+            expect(frequencyToPitch(hz, temperament)).toEqual(["A", octave, 0]);
+        }
+    });
+
+    it("terminates for a non-EDO octave ratio close to one", () => {
+        const temperament = {
+            ...getTemperament("just intonation"),
+            octaveRatio: 1 + Number.EPSILON
+        };
+        const result = frequencyToPitch(27.5 * 1.01, temperament);
+        expect(result).toHaveLength(3);
+        expect(Number.isFinite(result[1])).toBe(true);
+        expect(Number.isFinite(result[2])).toBe(true);
+    });
+
     it("should handle frequencies below A0", () => {
         expect(frequencyToPitch(20)).toEqual(["A", 0, 0]);
         expect(frequencyToPitch(27.4)).toEqual(["A", 0, 0]);
@@ -1906,6 +2023,62 @@ describe("pitchToNumber", () => {
         expect(result).toBe(62);
     });
 
+    it("should map 19-EDO enharmonic flats to their EDO pitch positions", () => {
+        expect(pitchToNumber("F♭", 4, "C major", "equal19")).toBe(69);
+        expect(pitchToNumber("C♭", 4, "C major", "equal19")).toBe(61);
+        expect(pitchToNumber("C♭", 4, "C major", "equal19")).toBe(
+            pitchToNumber("B♯", 3, "C major", "equal19")
+        );
+    });
+
+    it("should place C-flat below C in 31-EDO", () => {
+        const cFlat = pitchToNumber("C♭", 4, "C major", "equal31");
+        expect(cFlat).toBe(pitchToNumber("C", 4, "C major", "equal31") - 1);
+        expect(numberToPitch(cFlat, "equal31")).toEqual(["C♭", 4]);
+    });
+
+    it("uses the generated 31-EDO table positions for single accidentals", () => {
+        const names = generateNoteNames(31);
+        const c4 = pitchToNumber("C", 4, "C major", "equal31");
+        const b4 = pitchToNumber("B", 4, "C major", "equal31");
+        const e4 = pitchToNumber("E", 4, "C major", "equal31");
+        const f4 = pitchToNumber("F", 4, "C major", "equal31");
+
+        expect(c4).toBe(101);
+        expect(b4).toBe(129);
+        expect(e4).toBe(111);
+        expect(f4).toBe(114);
+        expect(names[(names.indexOf("C") + 30) % 31]).toBe("C" + FLAT);
+        expect(names.indexOf("B" + SHARP)).toBe(names.indexOf("B") + 1);
+        expect(names.indexOf("E" + SHARP) + 1).toBe(names.indexOf("F" + FLAT));
+        expect(pitchToNumber("C" + FLAT, 4, "C major", "equal31")).toBe(100);
+        expect(pitchToNumber("B" + SHARP, 4, "C major", "equal31")).toBe(130);
+        expect(pitchToNumber("E" + SHARP, 4, "C major", "equal31")).toBe(112);
+        expect(pitchToNumber("F" + FLAT, 4, "C major", "equal31")).toBe(113);
+    });
+
+    it("uses the proportional A reference when an EDO name table has no A", () => {
+        const previous = TEMPERAMENT.equal3;
+        TEMPERAMENT.equal3 = { pitchNumber: 3 };
+        try {
+            expect(pitchToNumber("C", 4, "C major", "equal3")).toBe(10);
+            expect(pitchToNumber("e", 4, "C major", "equal3")).toBe(
+                pitchToNumber("E", 4, "C major", "equal3")
+            );
+        } finally {
+            if (previous === undefined) {
+                delete TEMPERAMENT.equal3;
+            } else {
+                TEMPERAMENT.equal3 = previous;
+            }
+        }
+    });
+
+    it("should map quarter-comma meantone notes using temperament labels", () => {
+        expect(pitchToNumber("F♭", 4, "C major", "1/4 comma meantone")).toBe(76);
+        expect(pitchToNumber("E♯", 4, "C major", "1/4 comma meantone")).toBe(77);
+    });
+
     it("should handle lowercase pitches in alternate tunings (equal19)", () => {
         // Verifies that lowercase 'c' and uppercase 'C' resolve identically in equal19
         const upperCaseResult = pitchToNumber("C", 4, "C major", "equal19");
@@ -1920,6 +2093,60 @@ describe("pitchToNumber", () => {
     it("should fallback to 12-EDO for unknown temperament", () => {
         const result = pitchToNumber("C", 4, "C major", "unknown");
         expect(result).toBe(39);
+    });
+
+    it("uses the first label as reference when a ratio temperament has no A", () => {
+        const temperament = {
+            pitchNumber: 3,
+            noteLabels: ["C", "D", "E"],
+            ratios: [1, 1.25, 1.5]
+        };
+
+        expect(pitchToNumber("c", 4, "C major", temperament)).toBe(12);
+        expect(numberToPitchSharp(0, temperament)).toEqual(["C", 0]);
+    });
+});
+
+describe("custom equal temperaments without note labels", () => {
+    it("uses the EDO pitch table for a 24-step custom temperament", () => {
+        const previous = TEMPERAMENT.custom24;
+        TEMPERAMENT.custom24 = {
+            isEDO: true,
+            pitchNumber: 24,
+            ratios: Array.from({ length: 24 }, (_, i) => Math.pow(2, i / 24))
+        };
+        try {
+            expect(pitchToFrequency("C", 4, 0, "C major", "custom24")).toBeCloseTo(261.63, 1);
+            expect(pitchToFrequency("D", 4, 0, "C major", "custom24")).toBeCloseTo(293.66, 1);
+        } finally {
+            if (previous === undefined) {
+                delete TEMPERAMENT.custom24;
+            } else {
+                TEMPERAMENT.custom24 = previous;
+            }
+        }
+    });
+
+    it("matches equal7 pitch numbers for a 7-step custom temperament", () => {
+        const previous = TEMPERAMENT.custom7;
+        TEMPERAMENT.custom7 = {
+            isEDO: true,
+            pitchNumber: 7,
+            ratios: Array.from({ length: 7 }, (_, i) => Math.pow(2, i / 7))
+        };
+        try {
+            for (const pitch of ["C", "D", "E", "F", "G", "A", "B", "C♭", "D♯"]) {
+                expect(pitchToNumber(pitch, 4, "C major", "custom7")).toBe(
+                    pitchToNumber(pitch, 4, "C major", "equal7")
+                );
+            }
+        } finally {
+            if (previous === undefined) {
+                delete TEMPERAMENT.custom7;
+            } else {
+                TEMPERAMENT.custom7 = previous;
+            }
+        }
     });
 });
 
@@ -1964,6 +2191,76 @@ describe("numberToPitchSharp", () => {
                 4
             ]);
         }
+    });
+    it("keeps C-flat in the correct octave in 31-EDO numeric conversions", () => {
+        const cFlat = pitchToNumber("C" + FLAT, 4, "C major", "equal31");
+        expect(numberToPitchSharp(cFlat, "equal31")).toEqual(["C" + FLAT, 4]);
+        expect(getNote(-1, 4, 0, "C major", false, undefined, undefined, "equal31")).toEqual([
+            "C" + FLAT,
+            4,
+            0
+        ]);
+        expect(getNote(30, 4, 0, "C major", false, undefined, undefined, "equal31")).toEqual([
+            "C" + FLAT,
+            5,
+            0
+        ]);
+        expect(getNote(61, 4, 0, "C major", false, undefined, undefined, "equal31")).toEqual([
+            "C" + FLAT,
+            6,
+            0
+        ]);
+        expect(getNote(29, 4, 1, "C major", false, undefined, undefined, "equal31", true)).toEqual([
+            "C" + FLAT,
+            5,
+            0
+        ]);
+        expect(getNote(-1, 4, 1, "C major", false, undefined, undefined, "equal31", true)).toEqual([
+            "C",
+            4,
+            0
+        ]);
+    });
+    it("keeps C-flat in the correct octave when named notes and solfege are transposed in 31-EDO", () => {
+        const pentatonicSteps = getModePattern("minor pentatonic", 31);
+        const namedSequence = [["D" + FLAT, 4]];
+        for (const step of pentatonicSteps) {
+            const [note, octave] = namedSequence[namedSequence.length - 1];
+            namedSequence.push(
+                getNote(
+                    note,
+                    octave,
+                    step,
+                    "D" + FLAT + " minor pentatonic",
+                    false,
+                    undefined,
+                    undefined,
+                    "equal31",
+                    true
+                )
+            );
+        }
+        expect(namedSequence).toEqual([
+            ["D" + FLAT, 4],
+            ["F" + FLAT, 4, 0],
+            ["G" + FLAT, 4, 0],
+            ["A" + FLAT, 4, 0],
+            ["C" + FLAT, 5, 0],
+            ["D" + FLAT, 5, 0]
+        ]);
+        expect(
+            getNote("C" + FLAT, 4, 0, "C major", false, undefined, undefined, "equal31")
+        ).toEqual(["C" + FLAT, 4, 0]);
+        expect(
+            getNote("C", 4, -1, "C major", false, undefined, undefined, "equal31", true).slice(0, 2)
+        ).toEqual(["C" + FLAT, 4]);
+
+        expect(getNote("ti", 4, 2, "C major", true, undefined, undefined, "equal31", true)).toEqual(
+            ["C" + FLAT, 5, 0]
+        );
+        expect(
+            getNote("do", 4, -1, "C major", true, undefined, undefined, "equal31", true).slice(0, 2)
+        ).toEqual(["C" + FLAT, 4]);
     });
 });
 
@@ -5928,6 +6225,11 @@ describe("getSolfege with temperament", () => {
         expect(getSolfege("C", "C major", false, "equal")).toBe("do");
         expect(getSolfege("A", "C major", false, "equal")).toBe("la");
     });
+
+    it("should give EDO enharmonic flats the same movable solfege as their matching pitches", () => {
+        expect(getSolfege("F♭", "C major", true, "equal19")).toBe("mi");
+        expect(getSolfege("C♭", "C major", true, "equal19")).toBe("ti");
+    });
 });
 
 describe("_getStepSize with temperament", () => {
@@ -6877,6 +7179,11 @@ describe("generateNoteNames EDO length contract", () => {
 // ---------------------------------------------------------------------------
 describe("parseNoteString", () => {
     // ── Happy-path: regex fast-path ─────────────────────────────────────────
+    it("returns an empty note and NaN octave for non-string input", () => {
+        for (const value of [440, true, {}, ["C4"], null, undefined]) {
+            expect(parseNoteString(value)).toEqual(["", NaN]);
+        }
+    });
 
     it("parses a plain Western note (C4)", () => {
         expect(parseNoteString("C4")).toEqual(["C", 4]);

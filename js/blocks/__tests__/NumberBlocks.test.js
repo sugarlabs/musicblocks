@@ -129,6 +129,14 @@ class DummyLeftBlock {
 global.FlowBlock = DummyFlowBlock;
 global.ValueBlock = DummyValueBlock;
 global.LeftBlock = DummyLeftBlock;
+// The rest of what ActionBlocks needs, for the action argument test.
+for (const Dummy of [DummyFlowBlock, DummyLeftBlock]) {
+    Dummy.prototype.setCapability = Dummy.prototype.changeName = function () {
+        return this;
+    };
+}
+global.FlowClampBlock = DummyFlowBlock;
+global.StackClampBlock = DummyFlowBlock;
 global._ = jest.fn(str => str);
 
 global.NOINPUTERRORMSG = "No input provided";
@@ -702,6 +710,87 @@ describe("setupNumberBlocks", () => {
             const plusBlock = createdBlocks["plus"];
             const result = plusBlock.arg(logo, 0, 200, null);
             expect(result).toContain("♯");
+        });
+
+        it.each(["plus", "namedarg"])("should evaluate a %s used as the scale degree", name => {
+            activity.blocks.blockList[200] = { connections: ["pitch_blk", "c1", "c2"] };
+            activity.blocks.blockList["pitch_blk"] = { name: "pitch", connections: [null, 200] };
+            activity.blocks.blockList["c1"] = { name, value: null };
+            activity.blocks.blockList["c2"] = { name: "accidentalname", value: "flat ♭" };
+            logo.parseArg = jest.fn(() => 3);
+
+            expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
+            expect(logo.parseArg).toHaveBeenCalledWith(logo, 0, "c1", 200, [3]);
+        });
+
+        describe("a sum as the scale degree, with the real parseArg", () => {
+            const { Logo } = require("../../logo");
+
+            const flatOf = (first, second) => {
+                const plus = createdBlocks["plus"];
+                const sum = { name: "plus", protoblock: plus, connections: [200, first, second] };
+                const number = value => ({
+                    name: "number",
+                    value,
+                    protoblock: { args: 0, dockTypes: ["numberout"] },
+                    connections: ["c1"],
+                    isValueBlock: () => true
+                });
+                Object.assign(activity.blocks.blockList, {
+                    200: { connections: ["pitch_blk", "c1", "c2"] },
+                    pitch_blk: { name: "pitch", connections: [null, 200] },
+                    c1: sum,
+                    c2: { name: "accidentalname", value: "flat ♭" },
+                    two: number(2),
+                    one: number(1)
+                });
+                logo.blockList = activity.blocks.blockList;
+                logo.turtles = activity.turtles;
+                logo.deps = { utils: {} };
+                logo.parseArg = Logo.prototype.parseArg;
+                return plus.arg(logo, 0, 200, null);
+            };
+
+            it("adds the accidental to the result", () => {
+                expect(flatOf("two", "one")).toBe("3♭");
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            });
+
+            it("evaluates a block with a side effect only once", () => {
+                flatOf("two", "one");
+                const heap = [6, 3];
+                const pop = jest.fn(() => heap.pop());
+                activity.blocks.blockList.c1 = {
+                    name: "pop",
+                    protoblock: { args: 0, dockTypes: ["anyout"], arg: pop },
+                    connections: [200]
+                };
+
+                expect(createdBlocks["plus"].arg(logo, 0, 200, null)).toBe("3♭");
+                expect(pop).toHaveBeenCalledTimes(1);
+                expect(heap).toEqual([6]);
+            });
+
+            it("reads the argument an action received", () => {
+                flatOf("two", "one");
+                const { setupActionBlocks } = require("../ActionBlocks");
+                setupActionBlocks(activity);
+                activity.blocks.blockList.c1 = {
+                    name: "namedarg",
+                    privateData: "1",
+                    protoblock: createdBlocks["namedarg"],
+                    connections: [200]
+                };
+
+                expect(createdBlocks["plus"].arg(logo, 0, 200, [3])).toBe("3♭");
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            });
+
+            it("reports an empty sum and uses 0", () => {
+                expect(flatOf(null, null)).toBe("0♭");
+                expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "c1");
+            });
         });
 
         it("updateParameter should return string value directly", () => {
