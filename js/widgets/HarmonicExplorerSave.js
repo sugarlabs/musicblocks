@@ -1,0 +1,328 @@
+// Copyright (c) 2026 Music Blocks contributors
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the The GNU Affero General Public
+// License as published by the Free Software Foundation; either
+// version 3 of the License, or (at your option) any later version.
+//
+// You should have received a copy of the GNU Affero General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
+
+/* exported HarmonicExplorerSave */
+
+/**
+ * @file HarmonicExplorerSave.js
+ * @description Lossless Save-as-Stack serializer for RFC #11265 Phase 1.3
+ * (Harmonic Series & Sensory Dissonance Explorer). Converts
+ * HarmonicExplorerMath series/export specs into Music Blocks block-stack JSON
+ * (`start` -> `newnote` -> `hertz` + `number`) while preserving exact computed
+ * Hz frequencies for stretched (beta !== 1) and inharmonic presets, verifying
+ * bidirectional block-graph integrity, and proving acoustic round-trip fidelity.
+ */
+
+const HarmonicExplorerSave = (() => {
+    const DEFAULT_PRECISION_DIGITS = 6;
+    const DEFAULT_DURATION_NUM = 1;
+    const DEFAULT_DURATION_DEN = 4;
+
+    function _getMath(providedMath) {
+        if (providedMath && typeof providedMath.buildStackExportSpec === "function") {
+            return providedMath;
+        }
+        if (typeof window !== "undefined" && window.HarmonicExplorerMath) {
+            return window.HarmonicExplorerMath;
+        }
+        if (typeof require === "function") {
+            return require("./HarmonicExplorerMath");
+        }
+        throw new Error("HarmonicExplorerMath is required for HarmonicExplorerSave");
+    }
+
+    /**
+     * Rounds a frequency in Hz to `precisionDigits` decimals while ensuring the
+     * result remains a finite positive number.
+     * @param {number} frequencyHz
+     * @param {number} [precisionDigits=6]
+     * @returns {number}
+     */
+    function roundFrequencyHz(frequencyHz, precisionDigits = DEFAULT_PRECISION_DIGITS) {
+        if (typeof frequencyHz !== "number" || !Number.isFinite(frequencyHz) || frequencyHz <= 0) {
+            throw new RangeError("frequencyHz must be a finite positive number");
+        }
+        if (
+            typeof precisionDigits !== "number" ||
+            !Number.isInteger(precisionDigits) ||
+            precisionDigits < 0 ||
+            precisionDigits > 12
+        ) {
+            throw new RangeError("precisionDigits must be an integer in [0, 12]");
+        }
+        const factor = Math.pow(10, precisionDigits);
+        return Math.round(frequencyHz * factor) / factor;
+    }
+
+    function _validateDuration(num, den) {
+        if (typeof num !== "number" || !Number.isInteger(num) || num <= 0) {
+            throw new RangeError("durationNum must be a positive integer");
+        }
+        if (typeof den !== "number" || !Number.isInteger(den) || den <= 0) {
+            throw new RangeError("durationDen must be a positive integer");
+        }
+    }
+
+    /**
+     * Builds a Music Blocks block-stack JSON array for a harmonic/inharmonic
+     * series. Always emits exact `hertz` frequencies (preserving stretched
+     * beta !== 1 and inharmonic partials losslessly).
+     * @param {Object} series - Output of HarmonicExplorerMath.buildSeries().
+     * @param {Object} [options]
+     * @param {"sequence"|"chord"} [options.layout="sequence"]
+     * @param {number} [options.x=100]
+     * @param {number} [options.y=100]
+     * @param {number} [options.durationNum=1]
+     * @param {number} [options.durationDen=4]
+     * @param {number} [options.precisionDigits=6]
+     * @param {boolean} [options.includeInaudible=false]
+     * @param {boolean} [options.forceFrequencies=false]
+     * @param {Object} [options.math]
+     * @returns {{blocks: Array, exportSpec: Object, layout: string}}
+     */
+    function buildStackBlocks(series, options = {}) {
+        const math = _getMath(options.math);
+        const layout = options.layout === "chord" ? "chord" : "sequence";
+        const x = typeof options.x === "number" && Number.isFinite(options.x) ? options.x : 100;
+        const y = typeof options.y === "number" && Number.isFinite(options.y) ? options.y : 100;
+        const durationNum =
+            options.durationNum !== undefined ? options.durationNum : DEFAULT_DURATION_NUM;
+        const durationDen =
+            options.durationDen !== undefined ? options.durationDen : DEFAULT_DURATION_DEN;
+        _validateDuration(durationNum, durationDen);
+
+        const precisionDigits =
+            options.precisionDigits !== undefined
+                ? options.precisionDigits
+                : DEFAULT_PRECISION_DIGITS;
+
+        const exportSpec = math.buildStackExportSpec(series, {
+            includeInaudible: Boolean(options.includeInaudible),
+            forceFrequencies: Boolean(options.forceFrequencies)
+        });
+
+        if (exportSpec.entries.length === 0) {
+            return { blocks: [], exportSpec, layout };
+        }
+
+        const blocks = [];
+        const addBlock = (spec, bx, by, conns) => {
+            const id = blocks.length;
+            blocks.push([id, spec, bx, by, conns]);
+            return id;
+        };
+
+        // Start block: [prev(null), clampFirst(null), next]
+        const startId = addBlock("start", x, y, [null, null]);
+
+        if (layout === "chord") {
+            const noteId = addBlock("newnote", 0, 0, [startId, null, null, null]);
+            blocks[startId][4][1] = noteId;
+
+            const divId = addBlock("divide", 0, 0, [noteId, null, null]);
+            const numId = addBlock(["number", { value: durationNum }], 0, 0, [divId]);
+            const denId = addBlock(["number", { value: durationDen }], 0, 0, [divId]);
+            blocks[divId][4][1] = numId;
+            blocks[divId][4][2] = denId;
+            blocks[noteId][4][1] = divId;
+
+            let prevBodyId = noteId;
+            for (const entry of exportSpec.entries) {
+                const hzValue = roundFrequencyHz(entry.frequencyHz, precisionDigits);
+                const hertzId = addBlock("hertz", 0, 0, [prevBodyId, null, null]);
+                const freqNumId = addBlock(["number", { value: hzValue }], 0, 0, [hertzId]);
+                blocks[hertzId][4][1] = freqNumId;
+
+                if (prevBodyId === noteId) {
+                    blocks[noteId][4][2] = hertzId;
+                } else {
+                    blocks[prevBodyId][4][2] = hertzId;
+                }
+                prevBodyId = hertzId;
+            }
+        } else {
+            let prevFlowId = startId;
+            let prevFlowSlot = 1;
+
+            for (const entry of exportSpec.entries) {
+                const noteId = addBlock("newnote", 0, 0, [prevFlowId, null, null, null]);
+                blocks[prevFlowId][4][prevFlowSlot] = noteId;
+
+                const divId = addBlock("divide", 0, 0, [noteId, null, null]);
+                const numId = addBlock(["number", { value: durationNum }], 0, 0, [divId]);
+                const denId = addBlock(["number", { value: durationDen }], 0, 0, [divId]);
+                blocks[divId][4][1] = numId;
+                blocks[divId][4][2] = denId;
+                blocks[noteId][4][1] = divId;
+
+                const hzValue = roundFrequencyHz(entry.frequencyHz, precisionDigits);
+                const hertzId = addBlock("hertz", 0, 0, [noteId, null, null]);
+                const freqNumId = addBlock(["number", { value: hzValue }], 0, 0, [hertzId]);
+                blocks[hertzId][4][1] = freqNumId;
+                blocks[noteId][4][2] = hertzId;
+
+                prevFlowId = noteId;
+                prevFlowSlot = 3;
+            }
+        }
+
+        return { blocks, exportSpec, layout };
+    }
+
+    /**
+     * Validates structural and bidirectional connection integrity of a block
+     * stack generated by `buildStackBlocks()`.
+     * @param {Array} blocks
+     * @returns {{ok: boolean, errors: Array<string>}}
+     */
+    function validateBlockGraph(blocks) {
+        const errors = [];
+        if (!Array.isArray(blocks)) {
+            return { ok: false, errors: ["blocks must be an array"] };
+        }
+
+        const byId = new Map();
+        for (const tuple of blocks) {
+            if (!Array.isArray(tuple) || tuple.length !== 5) {
+                errors.push("invalid block tuple shape");
+                continue;
+            }
+            const [id, spec, , , conns] = tuple;
+            if (!Number.isInteger(id) || id < 0) {
+                errors.push(`invalid block id: ${String(id)}`);
+                continue;
+            }
+            if (byId.has(id)) {
+                errors.push(`duplicate block id: ${id}`);
+                continue;
+            }
+            if (!Array.isArray(conns)) {
+                errors.push(`connections must be an array for block ${id}`);
+                continue;
+            }
+            if (Array.isArray(spec) && spec[0] === "number") {
+                const value = spec[1] && spec[1].value;
+                if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+                    errors.push(`invalid numeric value on block ${id}: ${String(value)}`);
+                }
+            }
+            byId.set(id, tuple);
+        }
+
+        for (const [id, tuple] of byId.entries()) {
+            const conns = tuple[4];
+            for (let slot = 0; slot < conns.length; slot++) {
+                const targetId = conns[slot];
+                if (targetId === null || targetId === undefined) {
+                    continue;
+                }
+                const target = byId.get(targetId);
+                if (!target) {
+                    errors.push(`block ${id} slot ${slot} references missing block ${targetId}`);
+                    continue;
+                }
+                if (!target[4].includes(id)) {
+                    errors.push(
+                        `asymmetric connection: block ${id} links to ${targetId}, but ${targetId} does not link back`
+                    );
+                }
+            }
+        }
+
+        return { ok: errors.length === 0, errors };
+    }
+
+    /**
+     * Extracts all `hertz` block numeric frequency values from a generated stack
+     * in stack traversal order.
+     * @param {Array} blocks
+     * @returns {Array<number>}
+     */
+    function extractFrequenciesFromStack(blocks) {
+        if (!Array.isArray(blocks)) {
+            throw new TypeError("blocks must be an array");
+        }
+        const byId = new Map();
+        for (const tuple of blocks) {
+            if (Array.isArray(tuple) && tuple.length === 5) {
+                byId.set(tuple[0], tuple);
+            }
+        }
+
+        const freqs = [];
+        for (const tuple of blocks) {
+            const [, spec, , , conns] = tuple;
+            if (spec === "hertz") {
+                const argId = conns[1];
+                const argBlock = byId.get(argId);
+                const val =
+                    argBlock && Array.isArray(argBlock[1]) && argBlock[1][0] === "number"
+                        ? argBlock[1][1] && argBlock[1][1].value
+                        : NaN;
+                freqs.push(val);
+            }
+        }
+        return freqs;
+    }
+
+    /**
+     * Proves that the generated Music Blocks stack reproduces every audible
+     * partial frequency of `series` within `toleranceCents`.
+     * @param {Object} series
+     * @param {Array} blocks
+     * @param {number} [toleranceCents=0.01]
+     * @param {Object} [options]
+     * @returns {{ok: boolean, maxCentsError: number, checkedCount: number, mismatches: Array<Object>}}
+     */
+    function verifySavedStackRoundTrip(series, blocks, toleranceCents = 0.01, options = {}) {
+        const math = _getMath(options.math);
+        const freqs = extractFrequenciesFromStack(blocks);
+        const audible = series.partials.filter(p => p.audible);
+
+        const reconstructedSpec = {
+            f0: series.f0,
+            preset: series.preset,
+            beta: series.beta,
+            mode: "frequencies",
+            entries: freqs.map((frequencyHz, i) => ({
+                index: audible[i] ? audible[i].index : i + 1,
+                frequencyHz
+            }))
+        };
+
+        return math.verifyStackRoundTrip(series, reconstructedSpec, toleranceCents);
+    }
+
+    return Object.freeze({
+        DEFAULT_PRECISION_DIGITS,
+        DEFAULT_DURATION_NUM,
+        DEFAULT_DURATION_DEN,
+        roundFrequencyHz,
+        buildStackBlocks,
+        validateBlockGraph,
+        extractFrequenciesFromStack,
+        verifySavedStackRoundTrip
+    });
+})();
+
+if (typeof window !== "undefined") {
+    window.HarmonicExplorerSave = HarmonicExplorerSave;
+}
+
+if (typeof define === "function" && define.amd) {
+    define([], function () {
+        return HarmonicExplorerSave;
+    });
+}
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = HarmonicExplorerSave;
+}
