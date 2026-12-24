@@ -2459,6 +2459,15 @@ describe("Accents", () => {
         });
     };
 
+    const pitchesIn = (blocks, note) => {
+        expect(note[1][0]).toBe("newnote");
+        const pitches = [];
+        for (let block = blocks[note[4][2]]; block; block = blocks[block[4].at(-1)]) {
+            if (block[1] === "pitch") pitches.push(blocks[block[4][1]][1][1].value);
+        }
+        return pitches;
+    };
+
     test("wraps each accented note in a set relative volume block", async () => {
         const blocks = await parse("!accent!C D !accent!E F|");
 
@@ -2477,16 +2486,18 @@ describe("Accents", () => {
     });
 
     test.each([
-        ["!>!", "!>!C D|"],
-        ["!emphasis!", "!emphasis!C D|"],
-        ["the L shorthand", "LC D|"],
-        ["a chord", "!accent![CE] D|"],
-        ["the first note of a repeat", "D|:!accent!C E:|"],
-        ["a note in a triplet", "(3!accent!CDE F|"]
-    ])("reads an accent written as %s", async (_case, music) => {
+        ["!>!", "!>!C D|", ["C"]],
+        ["!emphasis!", "!emphasis!C D|", ["C"]],
+        ["the L shorthand", "LC D|", ["C"]],
+        ["a chord", "!accent![CE] D|", ["C", "E"]],
+        ["the first note of a repeat", "D|:!accent!C E:|", ["C"]],
+        ["a note in a triplet", "(3!accent!CDE F|", ["C"]]
+    ])("reads an accent written as %s", async (_case, music, pitches) => {
         const blocks = await parse(music);
 
-        expect(blocksOfType(blocks, "articulation")).toHaveLength(1);
+        const accents = blocksOfType(blocks, "articulation");
+        expect(accents).toHaveLength(1);
+        expect(pitchesIn(blocks, blocks[accents[0][4][2]])).toEqual(pitches);
         expectLoadable(blocks);
     });
 
@@ -2505,13 +2516,15 @@ describe("Accents", () => {
     test.each([
         ["accented", "!accent!C2D2|"],
         ["accented staccato", "!accent!.C2D2|"]
-    ])("keeps an %s note whole when another voice changes the tempo", async (_case, music) => {
+    ])("keeps an %s note whole when another voice changes the tempo", async (marks, music) => {
         const blocks = await parse(`V:1\n${music}\nV:2\nE[Q:1/4=60]FGA|`);
 
         // The tempo change splits the C into two tied notes.
         const accents = blocksOfType(blocks, "articulation");
         const [tie] = blocksOfType(blocks, "tie");
-        const [staccato] = blocksOfType(blocks, "newstaccato");
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        expect(staccatos).toHaveLength(marks.includes("staccato") ? 1 : 0);
+        const [staccato] = staccatos;
         const [c, , d] = blocksOfType(blocks, "newnote");
         expect(accents).toHaveLength(1);
         const [accent] = accents;
