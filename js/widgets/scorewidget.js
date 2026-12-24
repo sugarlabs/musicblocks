@@ -588,15 +588,17 @@ class ScoreWidget {
     }
 
     /**
-     * Called by the singer as a turtle plays a note in a normal run, right
-     * after the note was staged.
+     * Called by the singer as a turtle's note sounds in a normal run.
      * @param {number} turtle
+     * @param {Array} [staged] - the turtle's staging when the note was staged
+     * @param {number} [counted] - how many notes were staged then
      */
-    notePlayed(turtle) {
-        const staged = this.logo.notation.notationStaging[turtle];
+    notePlayed(turtle, staged = this.logo.notation.notationStaging[turtle], counted) {
         if (!Array.isArray(staged)) return;
+        // A note that sounds after its run was restarted.
+        if (staged !== this.logo.notation.notationStaging[turtle]) return;
 
-        const counted = staged.filter(Array.isArray).length;
+        if (counted === undefined) counted = staged.filter(Array.isArray).length;
         // Staging is a new array on every run.
         if (this._playedStaging[turtle] !== staged) {
             this._playedStaging[turtle] = staged;
