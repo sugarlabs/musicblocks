@@ -39,10 +39,22 @@ app.whenReady()
         app.quit();
     });
 
-app.on("before-quit", () => {
-    serverApp.stopServer().catch(error => {
-        console.error("Failed to stop Music Blocks server:", error);
-    });
+let isQuittingAfterServerStop = false;
+
+app.on("will-quit", event => {
+    if (isQuittingAfterServerStop) {
+        return;
+    }
+    event.preventDefault();
+    serverApp
+        .stopServer()
+        .catch(error => {
+            console.error("Failed to stop Music Blocks server:", error);
+        })
+        .finally(() => {
+            isQuittingAfterServerStop = true;
+            app.quit();
+        });
 });
 
 app.on("window-all-closed", () => {

@@ -77,8 +77,21 @@ describe("index.js server lifecycle", () => {
         const wildcard = await app.startServer(0, "0.0.0.0");
         expect(wildcard.url).toBe(`http://127.0.0.1:${wildcard.port}/`);
 
+        const reused = await app.startServer(0, "127.0.0.1");
+        expect(reused).toBe(wildcard);
+
         await expect(app.stopServer()).resolves.toBeUndefined();
         await expect(app.stopServer()).resolves.toBeUndefined();
+    });
+
+    it("rejects startServer on EADDRINUSE and settles pending startup if stopServer is called", async () => {
+        const first = await app.startServer(0, "127.0.0.1");
+        jest.resetModules();
+        jest.spyOn(console, "log").mockImplementation(() => {});
+        const competingApp = require(INDEX_PATH);
+
+        await expect(competingApp.startServer(first.port, "127.0.0.1")).rejects.toThrow();
+        await competingApp.stopServer();
     });
 });
 
@@ -169,12 +182,29 @@ describe("electron-main.js lifecycle", () => {
         expect(ctx.loadURL).toHaveBeenCalledWith("http://127.0.0.1:4567/");
     });
 
-    it("stops the Express server on before-quit", async () => {
-        const ctx = loadElectronMain();
+    it("stops the Express server on will-quit before completing exit", async () => {
+        let resolveStop;
+        const ctx = loadElectronMain({
+            stopServerImpl: () =>
+                new Promise(resolve => {
+                    resolveStop = resolve;
+                })
+        });
         await flushPromises();
 
-        ctx.listeners["before-quit"]();
+        const preventDefault = jest.fn();
+        ctx.listeners["will-quit"]({ preventDefault });
+        expect(preventDefault).toHaveBeenCalledTimes(1);
         expect(ctx.mockServerApp.stopServer).toHaveBeenCalledTimes(1);
+        expect(ctx.mockElectronApp.quit).not.toHaveBeenCalled();
+
+        resolveStop();
+        await flushPromises();
+        expect(ctx.mockElectronApp.quit).toHaveBeenCalledTimes(1);
+
+        const secondPreventDefault = jest.fn();
+        ctx.listeners["will-quit"]({ preventDefault: secondPreventDefault });
+        expect(secondPreventDefault).not.toHaveBeenCalled();
     });
 
     it("quits Electron cleanly when server startup fails", async () => {

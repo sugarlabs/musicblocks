@@ -102,7 +102,9 @@ app.use(
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 let server;
+let serverInfo = null;
 let startPromise = null;
+let cancelPendingStart = null;
 let shuttingDown = false;
 
 function formatServerUrl(host, port) {
@@ -112,49 +114,74 @@ function formatServerUrl(host, port) {
 }
 
 function startServer(port = PORT, host = HOST) {
-    if (server && server.listening) {
-        const address = server.address();
-        const boundPort = address && typeof address === "object" ? address.port : port;
-        return Promise.resolve({
-            server,
-            host,
-            port: boundPort,
-            url: formatServerUrl(host, boundPort)
-        });
+    if (server && server.listening && serverInfo) {
+        return Promise.resolve(serverInfo);
     }
 
     if (startPromise) {
         return startPromise;
     }
 
-    startPromise = new Promise((resolve, reject) => {
-        const instance = app.listen(port, host, () => {
-            instance.removeListener("error", onError);
+    let settled = false;
+    let instance;
+    const promise = new Promise((resolve, reject) => {
+        const failStart = err => {
+            if (settled) return;
+            settled = true;
+            if (server === instance) {
+                server = null;
+                serverInfo = null;
+            }
+            if (startPromise === promise) {
+                startPromise = null;
+                cancelPendingStart = null;
+            }
+            reject(err);
+        };
+
+        cancelPendingStart = () => failStart(new Error("Server stopped before startup completed"));
+
+        instance = app.listen(port, host, err => {
+            if (err) {
+                failStart(err);
+                return;
+            }
+            if (settled) return;
+            settled = true;
+            instance.removeListener("error", failStart);
             const address = instance.address();
+            const boundHost =
+                address && typeof address === "object" && address.address ? address.address : host;
             const boundPort = address && typeof address === "object" ? address.port : port;
-            const url = formatServerUrl(host, boundPort);
+            const url = formatServerUrl(boundHost, boundPort);
+            serverInfo = { server: instance, host: boundHost, port: boundPort, url };
             console.log(`Music Blocks running at ${url}`);
             console.log("Compression enabled");
-            resolve({ server: instance, host, port: boundPort, url });
+            resolve(serverInfo);
         });
 
-        function onError(err) {
-            server = null;
-            startPromise = null;
-            reject(err);
-        }
-
-        instance.once("error", onError);
+        instance.once("error", failStart);
         server = instance;
     });
 
-    return startPromise;
+    if (!settled) {
+        startPromise = promise;
+    }
+
+    return promise;
 }
 
 function stopServer() {
     const activeServer = server;
+    const abortStart = cancelPendingStart;
     server = null;
+    serverInfo = null;
     startPromise = null;
+    cancelPendingStart = null;
+
+    if (typeof abortStart === "function") {
+        abortStart();
+    }
 
     if (!activeServer) {
         return Promise.resolve();
