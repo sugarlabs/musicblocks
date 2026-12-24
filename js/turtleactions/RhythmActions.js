@@ -586,11 +586,14 @@ function setupRhythmActions(activity) {
         static addSwing(swingValue, noteValue, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            const didPush = !tur.singer.suppressOutput;
-
-            if (!didPush) {
+            // LilyPond, ABC, and MusicXML record a swing marker and keep the
+            // written note lengths. MIDI has no swing marker, so a MIDI run
+            // has to change the durations processNote records.
+            const swingNotes = !tur.singer.suppressOutput || activity.logo.runningMIDI;
+            if (tur.singer.suppressOutput) {
                 activity.logo.notation.notationSwing(turtle);
-            } else {
+            }
+            if (swingNotes) {
                 if (!Number.isFinite(swingValue) || swingValue === 0) {
                     return false;
                 }
@@ -622,7 +625,7 @@ function setupRhythmActions(activity) {
                     delete tur.listeners[listenerName];
                 }
 
-                if (didPush) {
+                if (swingNotes) {
                     tur.singer.swingTarget.pop();
                     tur.singer.swing.pop();
                 }
