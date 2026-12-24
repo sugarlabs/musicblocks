@@ -499,8 +499,11 @@ function setupRhythmActions(activity) {
                 return false;
             }
 
-            // Multiplying back cannot recover precision lost during division.
-            tur.singer.beatFactorValues.push(tur.singer.beatFactor);
+            tur.singer.beatFactorValues.push({
+                previous: tur.singer.beatFactor,
+                scaled: newBeatFactor,
+                factor
+            });
             tur.singer.beatFactor = newBeatFactor;
 
             const listenerName = "_multiplybeat_" + turtle;
@@ -512,9 +515,12 @@ function setupRhythmActions(activity) {
             }
 
             const __listener = () => {
-                if (tur.singer.beatFactorValues.length > 0) {
-                    tur.singer.beatFactor = tur.singer.beatFactorValues.pop();
-                }
+                const saved = tur.singer.beatFactorValues.pop();
+                if (!saved) return;
+                // Restore exactly unless another block changed timing, e.g. a still-active Dot.
+                const current = tur.singer.beatFactor;
+                tur.singer.beatFactor =
+                    current === saved.scaled ? saved.previous : current * saved.factor;
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);

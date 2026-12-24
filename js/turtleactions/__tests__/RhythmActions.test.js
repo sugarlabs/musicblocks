@@ -1290,6 +1290,26 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
     });
 
+    it("preserves a Beat Factor edit made inside a multiplier", () => {
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        targetTurtle.singer.beatFactor = 0.75;
+        activity.logo.setTurtleListener.mock.calls[0][2]();
+        expect(targetTurtle.singer.beatFactor).toBe(1.5);
+    });
+
+    it.each([true, false])("restores timing when Stop closes Multiply first: %p", first => {
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+        Singer.RhythmActions.doRhythmicDot(1, 0, 2);
+        const [multiply, dot] = activity.logo.setTurtleListener.mock.calls.map(call => call[2]);
+        const exits = first ? [multiply, dot] : [dot, multiply];
+        for (const exit of exits) exit();
+
+        expect(targetTurtle.singer.dotCount).toBe(0);
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        Singer.RhythmActions.playNote(4, "note", 0, 3);
+        expect(targetTurtle.singer.noteValue[3]).toBe(0.25);
+    });
+
     it("ignores a repeated multiply exit after the saved beat factors are exhausted", () => {
         Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
         const exit = activity.logo.setTurtleListener.mock.calls[0][2];
@@ -1307,7 +1327,7 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.multiplyNoteValue(1e200, 0, 2);
 
         expect(targetTurtle.singer.beatFactor).toBe(1e-200);
-        expect(targetTurtle.singer.beatFactorValues).toEqual([1]);
+        expect(targetTurtle.singer.beatFactorValues).toHaveLength(1);
         expect(activity.logo.setDispatchBlock).toHaveBeenCalledTimes(1);
         expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
         expect(activity.errorMsg).toHaveBeenCalledWith(
@@ -1394,7 +1414,9 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
 
         expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 1024);
-        expect(targetTurtle.singer.beatFactorValues).toEqual([Number.MAX_VALUE / 512]);
+        expect(targetTurtle.singer.beatFactorValues).toHaveLength(1);
+        activity.logo.setTurtleListener.mock.calls[0][2]();
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 512);
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
     });
