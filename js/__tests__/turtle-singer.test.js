@@ -3028,6 +3028,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         singer.inNoteBlock = ["note1"];
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
+        singer.inNoteBlock = [];
         singer.bpm.push(60);
         singer.inNoteBlock = []; // the note has ended by the time its Tie does
         cleanup();
@@ -4259,6 +4260,30 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         test("records a rest as a rest, with no drum", () => {
             nest(false);
             expect(recordNote({ pitches: ["rest"] })).toEqual([["R"], []]);
+        });
+
+        // Set Drum plays the pitch as its drum and the rest plays nothing, so
+        // the chord sounds as one drum hit.
+        test("records a chord of a rest and a pitch as the drum alone", () => {
+            nest(false);
+            expect(recordNote({ pitches: ["rest", "C"] })).toEqual([["R"], ["snare drum"]]);
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["R"], 4, 0, -1, [
+                "snare drum"
+            ]);
+        });
+
+        test("writes the drum it plays, not the pitch, to the notation", () => {
+            nest(false);
+            recordNote({ pitches: ["C"] });
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["R"], 4, 0, -1, [
+                "snare drum"
+            ]);
+        });
+
+        test("writes the pitch that a Set Instrument inside it plays to the notation", () => {
+            nest(true);
+            recordNote({ pitches: ["C"] });
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
         });
     });
 });
@@ -5602,7 +5627,7 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
     });
 
     it("should handle tuplet in phraseMaker when tuplet is active per turtle", () => {
-        activityMock.logo.inMatrix = false;
+        activityMock.logo.inMatrix = true;
         activityMock.logo.inLegoWidget = false;
         activityMock.logo.tuplet = { 0: true };
         activityMock.logo.pitchBlocks = ["pb1"];
@@ -5642,7 +5667,7 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
     });
 
     it("should handle tuplet in phraseMaker when tuplet is legacy boolean", () => {
-        activityMock.logo.inMatrix = false;
+        activityMock.logo.inMatrix = true;
         activityMock.logo.inLegoWidget = false;
         activityMock.logo.tuplet = true;
         activityMock.logo.pitchBlocks = [];
@@ -5657,6 +5682,31 @@ describe("Singer.processNote tuplet and legoWidget handling", () => {
         Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
 
         expect(activityMock.logo.phraseMaker.addColBlock).toHaveBeenCalledWith("mockBlk", 1);
+    });
+
+    it("should not invoke phraseMaker when tuplet is active outside matrix mode", () => {
+        activityMock.logo.inMatrix = false;
+        activityMock.logo.inLegoWidget = false;
+        activityMock.logo.tuplet = { 0: true };
+        activityMock.logo.pitchBlocks = ["pb1"];
+        activityMock.logo.drumBlocks = ["db1"];
+        activityMock.logo.phraseMaker = {
+            addColBlock: jest.fn(),
+            addNode: jest.fn(),
+            blockNo: 5
+        };
+        turtleMock.singer.inNoteBlock = ["mockBlk"];
+
+        expect(() =>
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn())
+        ).not.toThrow();
+        expect(activityMock.logo.phraseMaker.addColBlock).not.toHaveBeenCalled();
+        expect(activityMock.logo.phraseMaker.addNode).not.toHaveBeenCalled();
+
+        activityMock.logo.phraseMaker = null;
+        expect(() =>
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn())
+        ).not.toThrow();
     });
 
     it("should store note cells under the phrase maker block when it is block 0", () => {

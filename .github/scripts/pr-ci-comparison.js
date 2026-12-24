@@ -20,13 +20,46 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
+const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
+const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
 const MANIFEST_FILE_NAME = "jest-failure-manifest.json";
+const AGGREGATOR_JOB_NAMES = new Set(["CI passed"]);
+const STRUCTURED_JOB_MAP = {
+    "Jest tests & coverage": "Jest",
+    "Lint & format-check changed JS files": "Lint"
+};
+const MAX_DISPLAY_ITEMS = 15;
+const MAX_COMMENT_LENGTH = 60000;
+const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cypress/"];
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
+
+/**
+ * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
+ * test or job names cannot forge HTML markers or break Markdown formatting.
+ *
+ * @param {string} value - Raw untrusted string.
+ * @returns {string} Sanitized single-line Markdown text.
+ */
+function sanitizeText(value) {
+    if (typeof value !== "string") {
+        return "";
+    }
+    return value
+        .replace(/[\r\n]+/g, " ")
+        .replace(/</g, "&lt;")
+        .replace(/`/g, "'")
+        .trim();
+}
+
+function escapeMarkdownLabel(value) {
+    return sanitizeText(value).replace(/([\\[\]])/g, "\\$1");
+}
 
 function extractSuiteErrorText(message) {
     if (typeof message !== "string" || !message.trim()) {
@@ -330,12 +363,158 @@ function parseManifest(rawJson) {
             : failures.length,
         failures
     };
-    for (const key of ["skipped", "executedFiles", "passedHashes"]) {
+    for (const key of ["skipped", "executedFiles", "passedHashes", "passedJobs"]) {
         if (Array.isArray(parsed[key])) {
             result[key] = parsed[key].filter(v => typeof v === "string");
         }
     }
     return result;
+}
+
+/**
+ * Extracts a single named file from a ZIP archive buffer using the Central Directory.
+ * Handles streaming data-descriptor ZIPs from `actions/upload-artifact` v4 with zero dependencies.
+ *
+ * @param {Buffer|ArrayBuffer|Uint8Array} data - Raw ZIP archive bytes.
+ * @param {string} targetFileName - Exact or basename-matching entry name to extract.
+ * @returns {Buffer} Uncompressed file contents.
+ */
+function extractFileFromZipBuffer(data, targetFileName) {
+    const buf = Buffer.isBuffer(data)
+        ? data
+        : data instanceof ArrayBuffer
+          ? Buffer.from(data)
+          : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+
+    const minEocdOffset = Math.max(0, buf.length - 65557);
+    let eocdOffset = -1;
+    for (let i = buf.length - 22; i >= minEocdOffset; i--) {
+        if (buf.readUInt32LE(i) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset === -1) {
+        throw new Error("Invalid ZIP archive: End of Central Directory not found.");
+    }
+
+    const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+    const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+    let cursor = cdOffset;
+
+    for (let i = 0; i < totalEntries; i++) {
+        if (cursor + 46 > buf.length || buf.readUInt32LE(cursor) !== 0x02014b50) {
+            throw new Error("Invalid ZIP archive: corrupt Central Directory header.");
+        }
+
+        const compressionMethod = buf.readUInt16LE(cursor + 10);
+        const compressedSize = buf.readUInt32LE(cursor + 20);
+        const uncompressedSize = buf.readUInt32LE(cursor + 24);
+        const nameLen = buf.readUInt16LE(cursor + 28);
+        const extraLen = buf.readUInt16LE(cursor + 30);
+        const commentLen = buf.readUInt16LE(cursor + 32);
+        const localHeaderOffset = buf.readUInt32LE(cursor + 42);
+
+        const entryName = buf.toString("utf8", cursor + 46, cursor + 46 + nameLen);
+        cursor += 46 + nameLen + extraLen + commentLen;
+
+        if (entryName !== targetFileName && path.posix.basename(entryName) !== targetFileName) {
+            continue;
+        }
+
+        if (uncompressedSize > MAX_MANIFEST_BYTES) {
+            throw new Error(
+                `Manifest entry exceeds max allowed size (${uncompressedSize} > ${MAX_MANIFEST_BYTES}).`
+            );
+        }
+
+        if (
+            localHeaderOffset + 30 > buf.length ||
+            buf.readUInt32LE(localHeaderOffset) !== 0x04034b50
+        ) {
+            throw new Error("Invalid ZIP archive: corrupt Local File Header.");
+        }
+
+        const lfhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+        const lfhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+        const dataStart = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+        const dataEnd = dataStart + compressedSize;
+
+        if (dataEnd > buf.length) {
+            throw new Error("Invalid ZIP archive: entry data extends past EOF.");
+        }
+
+        const compressedSlice = buf.subarray(dataStart, dataEnd);
+        if (compressionMethod === 0) {
+            if (compressedSize > MAX_MANIFEST_BYTES || compressedSize !== uncompressedSize) {
+                throw new Error(
+                    "Invalid ZIP archive: stored entry size mismatch or exceeds limit."
+                );
+            }
+            return Buffer.from(compressedSlice);
+        }
+        if (compressionMethod === 8) {
+            return zlib.inflateRawSync(compressedSlice, { maxOutputLength: MAX_MANIFEST_BYTES });
+        }
+        throw new Error(`Unsupported ZIP compression method: ${compressionMethod}`);
+    }
+
+    throw new Error(`File '${targetFileName}' not found in artifact ZIP.`);
+}
+
+/**
+ * Appends job-level failure items for failed CI jobs that do not have structured
+ * per-item manifests (e.g. Cypress E2E, Security audit, Build, Mutation testing).
+ *
+ * @param {Object} manifest - Manifest object with `failures` array.
+ * @param {Array<Object>} failedJobs - Failed jobs from GitHub Actions API.
+ * @param {Array<string>} [passedJobs] - Job names that completed with `success`.
+ * @returns {Object} Enriched manifest with job-level failures included.
+ */
+function appendJobLevelFailures(manifest, failedJobs, passedJobs) {
+    const existing = Array.isArray(manifest && manifest.failures) ? manifest.failures : [];
+    const presentJobs = new Set(existing.map(item => item.job));
+    const merged = new Map(existing.map(item => [getItemKey(item), item]));
+
+    for (const job of Array.isArray(failedJobs) ? failedJobs : []) {
+        if (!job || !job.name || AGGREGATOR_JOB_NAMES.has(job.name)) {
+            continue;
+        }
+        const structuredName = STRUCTURED_JOB_MAP[job.name];
+        if (structuredName && presentJobs.has(structuredName)) {
+            continue;
+        }
+        const id = `job :: ${job.name}`;
+        if (!merged.has(id)) {
+            merged.set(id, {
+                id,
+                job: job.name,
+                file: "",
+                title: "job failure",
+                kind: "job"
+            });
+        }
+    }
+
+    const enriched = {
+        ...(manifest || { schemaVersion: 2 }),
+        failures: Array.from(merged.values()).sort(
+            (a, b) => a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "")
+        )
+    };
+    const resolvedPassedJobs = Array.isArray(passedJobs)
+        ? passedJobs
+        : Array.isArray(manifest && manifest.passedJobs)
+          ? manifest.passedJobs
+          : [];
+    enriched.passedJobs = Array.from(
+        new Set(
+            resolvedPassedJobs.filter(
+                name => typeof name === "string" && !AGGREGATOR_JOB_NAMES.has(name)
+            )
+        )
+    ).sort();
+    return enriched;
 }
 
 function getItemKey(item) {
@@ -368,6 +547,8 @@ function compareManifests(masterManifest, prManifest) {
     const prExecutedFiles = new Set(hasExecutedFiles ? prManifest.executedFiles : []);
     const hasPassedHashes = Array.isArray(prManifest && prManifest.passedHashes);
     const prPassedHashes = new Set(hasPassedHashes ? prManifest.passedHashes : []);
+    const hasPassedJobs = Array.isArray(prManifest && prManifest.passedJobs);
+    const prPassedJobs = new Set(hasPassedJobs ? prManifest.passedJobs : []);
 
     const existing = [];
     const newFailures = [];
@@ -377,6 +558,15 @@ function compareManifests(masterManifest, prManifest) {
     for (const [key, prItem] of prMap.entries()) {
         if (masterMap.has(key)) {
             const masterItem = masterMap.get(key);
+            // Job-level failures only share a job name and lack per-item/fingerprint details,
+            // so matching failures on both sides cannot prove the same root cause.
+            if (
+                prItem.kind === "job" &&
+                !(masterItem.errorFingerprint && prItem.errorFingerprint)
+            ) {
+                inconclusive.push({ ...prItem, reason: "job_not_comparable" });
+                continue;
+            }
             const errorChanged = Boolean(
                 masterItem.errorFingerprint &&
                 prItem.errorFingerprint &&
@@ -420,6 +610,12 @@ function compareManifests(masterManifest, prManifest) {
             } else {
                 fixed.push(masterItem);
             }
+        } else if (masterItem.kind === "job") {
+            if (hasPassedJobs && !prPassedJobs.has(masterItem.job)) {
+                inconclusive.push({ ...masterItem, reason: "job_not_succeeded" });
+            } else {
+                fixed.push(masterItem);
+            }
         } else {
             fixed.push(masterItem);
         }
@@ -433,6 +629,228 @@ function compareManifests(masterManifest, prManifest) {
     inconclusive.sort(byIdentity);
 
     return { existing, newFailures, fixed, inconclusive };
+}
+
+const REASON_LABELS = {
+    skipped: "skipped",
+    suite_error: "suite error",
+    file_not_run: "file not run",
+    test_not_found: "not found / deleted",
+    missing_execution_evidence: "missing execution evidence",
+    job_not_succeeded: "job did not succeed",
+    job_not_comparable: "not comparable (job-level only)"
+};
+
+/**
+ * Formats a collapsible list section for one failure category.
+ *
+ * @param {string} summaryLabel - Collapsible section summary label.
+ * @param {Array<Object>} items - Failures in this category.
+ * @param {Object} [options] - Formatting options.
+ * @param {boolean} [options.open] - Whether `<details>` starts expanded.
+ * @param {number} [options.maxItems] - Maximum items to render before truncating.
+ * @returns {string} Markdown `<details>` block (or empty string if no items).
+ */
+function formatFailureSection(
+    summaryLabel,
+    items,
+    { open = false, maxItems = MAX_DISPLAY_ITEMS } = {}
+) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return "";
+    }
+    const openAttr = open ? " open" : "";
+    const displayed = items.slice(0, maxItems);
+    const lines = displayed.map(item => {
+        const job = escapeMarkdownLabel(item.job || "CI");
+        const tags = [];
+        if (item.errorChanged) {
+            tags.push("error changed");
+        }
+        if (item.reason) {
+            tags.push(REASON_LABELS[item.reason] || sanitizeText(item.reason));
+        }
+        const suffix = tags.length > 0 ? ` _(${tags.join(", ")})_` : "";
+        if (item.kind === "job") {
+            return `- **[${job}]** \`${sanitizeText(item.title)}\`${suffix}`;
+        }
+        return `- **[${job}]** \`${sanitizeText(item.file)}\` — \`${sanitizeText(item.title)}\`${suffix}`;
+    });
+    if (items.length > maxItems) {
+        lines.push(`- _...and ${items.length - maxItems} more_`);
+    }
+    return [
+        `<details${openAttr}>`,
+        `<summary>${summaryLabel} (${items.length})</summary>`,
+        "",
+        ...lines,
+        "",
+        "</details>"
+    ].join("\n");
+}
+
+/**
+ * Formats failed CI jobs as a Markdown bullet list.
+ *
+ * @param {Array<Object>} failedJobs - Failed jobs from GitHub Actions API.
+ * @returns {Array<string>} Markdown lines.
+ */
+function formatFailedJobsList(failedJobs) {
+    if (!Array.isArray(failedJobs) || failedJobs.length === 0) {
+        return ["- _None reported (or run failed before jobs started)._"];
+    }
+    return failedJobs.map(job => {
+        const name = escapeMarkdownLabel(job.name || "Unnamed job") || "Unnamed job";
+        const ref = job.htmlUrl ? `[${name}](${job.htmlUrl})` : `**${name}**`;
+        const conclusion = job.conclusion ? ` (${sanitizeText(job.conclusion)})` : "";
+        return `- ${ref}${conclusion}`;
+    });
+}
+
+/**
+ * Builds the PR comment body when a CI run fails.
+ *
+ * @param {Object} params - Comparison payload.
+ * @returns {string} Markdown comment body.
+ */
+function formatFailureComment({ prRun, pr, masterBaseline, diff, prManifest, failedJobs }) {
+    const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
+    const runRef =
+        prRun && prRun.html_url
+            ? `[Run #${prRun.run_number || prRun.id}](${prRun.html_url})`
+            : `Run #${(prRun && (prRun.run_number || prRun.id)) || "unknown"}`;
+
+    const lines = [
+        COMPARISON_MARKER,
+        `<!-- run:${String(prRun && prRun.id)} -->`,
+        "### CI Failure Comparison (`master` vs PR)",
+        ""
+    ];
+
+    const hasExactBaseline = Boolean(masterBaseline && masterBaseline.matchType === "pr-base");
+
+    if (prManifest && masterBaseline && masterBaseline.manifest && diff) {
+        const baselineSha = (masterBaseline.run.head_sha || "").slice(0, 7) || "unknown";
+        const baselineRef = masterBaseline.run.html_url
+            ? `[${baselineSha}](${masterBaseline.run.html_url})`
+            : `\`${baselineSha}\``;
+        const baseSha = (pr && pr.base && pr.base.sha ? pr.base.sha : "").slice(0, 7);
+        const baselineNote = hasExactBaseline
+            ? `${baselineRef} (PR base commit)`
+            : `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
+
+        const errorChangedCount = diff.existing.filter(item => item.errorChanged).length;
+        let verdict;
+        if (!hasExactBaseline) {
+            verdict = `> **Verdict (Inconclusive baseline):** Exact baseline for PR base \`${baseSha || "unknown"}\` is unavailable; comparing against latest \`master\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
+        } else if (diff.newFailures.length > 0) {
+            verdict = `> **Verdict:** **${diff.newFailures.length} new failure(s)** introduced by this PR.`;
+        } else if (errorChangedCount > 0 && diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Needs review / Inconclusive):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error and **${diff.inconclusive.length}** baseline failure(s) could not be verified.`;
+        } else if (errorChangedCount > 0) {
+            verdict = `> **Verdict (Needs review):** No brand-new failing tests, but **${errorChangedCount}** existing failure(s) failed with a different error.`;
+        } else if (diff.inconclusive.length > 0 && diff.existing.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** Existing \`master\` failures remain (no confirmed new failures), and **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+        } else if (diff.inconclusive.length > 0) {
+            verdict = `> **Verdict (Inconclusive):** No confirmed new failures, but **${diff.inconclusive.length}** baseline failure(s) could not be verified (skipped, deleted, or not run).`;
+        } else if (diff.existing.length > 0) {
+            verdict =
+                "> **Verdict:** No new regressions introduced — all failures below already exist on `master`.";
+        } else {
+            verdict = "> **Verdict:** No CI failures detected in compared checks.";
+        }
+
+        const existingCol = hasExactBaseline ? "Existing on `master`" : "In PR & latest `master`";
+        const newCol = hasExactBaseline ? "New in PR" : "Only in PR (approx.)";
+        const fixedCol = hasExactBaseline ? "Fixed by PR" : "Only on latest `master`";
+
+        lines.push(
+            verdict,
+            "",
+            `| ${existingCol} | ${newCol} | ${fixedCol} | Inconclusive |`,
+            "| :---: | :---: | :---: | :---: |",
+            `| **${diff.existing.length}** | **${diff.newFailures.length}** | **${diff.fixed.length}** | **${diff.inconclusive.length}** |`,
+            "",
+            `- **PR run:** ${runRef} at \`${prSha}\``,
+            `- **Baseline:** \`master\` @ ${baselineNote}`
+        );
+    } else if (prManifest) {
+        lines.push(
+            `> **Verdict (Inconclusive):** No \`master\` baseline manifest is available for comparison (${runRef} at \`${prSha}\`).`,
+            "",
+            `- **PR failures recorded:** **${prManifest.failures.length}**`,
+            `- **PR run:** ${runRef} at \`${prSha}\``
+        );
+    } else {
+        lines.push(
+            `> **Verdict (Inconclusive):** Failure manifest was not produced for ${runRef} (\`${prSha}\`); showing failed CI jobs only.`
+        );
+    }
+
+    lines.push("", "**Failing CI jobs:**", ...formatFailedJobsList(failedJobs));
+
+    if (prManifest && diff) {
+        const newLabel = hasExactBaseline
+            ? "New failures introduced by this PR"
+            : "Only in PR (vs. latest `master` — reference only)";
+        const existingLabel = hasExactBaseline
+            ? "Already failing on `master`"
+            : "Failing in both PR and latest `master`";
+        const fixedLabel = hasExactBaseline
+            ? "Failures fixed by this PR"
+            : "Only failing on latest `master`";
+
+        const sections = [
+            formatFailureSection(newLabel, diff.newFailures, {
+                open:
+                    hasExactBaseline &&
+                    diff.newFailures.length > 0 &&
+                    diff.newFailures.length <= MAX_DISPLAY_ITEMS
+            }),
+            formatFailureSection(existingLabel, diff.existing),
+            formatFailureSection("Inconclusive (skipped, deleted, or not run)", diff.inconclusive),
+            formatFailureSection(fixedLabel, diff.fixed)
+        ].filter(Boolean);
+
+        if (sections.length > 0) {
+            lines.push("", ...sections);
+        }
+    } else if (prManifest && prManifest.failures.length > 0) {
+        const section = formatFailureSection("PR failures", prManifest.failures, {
+            open: prManifest.failures.length <= MAX_DISPLAY_ITEMS
+        });
+        if (section) {
+            lines.push("", section);
+        }
+    }
+
+    let body = lines.join("\n");
+    if (body.length > MAX_COMMENT_LENGTH) {
+        body = `${body.slice(0, MAX_COMMENT_LENGTH - 40)}\n\n_...output truncated due to length._`;
+    }
+    return body;
+}
+
+/**
+ * Builds the PR comment body when a previously failing PR turns green.
+ *
+ * @param {Object} prRun - Passing `workflow_run` payload.
+ * @returns {string} Markdown comment body.
+ */
+function formatSuccessComment(prRun) {
+    const prSha = (prRun && prRun.head_sha ? prRun.head_sha : "").slice(0, 7) || "unknown";
+    const runRef =
+        prRun && prRun.html_url
+            ? `[Run #${prRun.run_number || prRun.id}](${prRun.html_url})`
+            : `Run #${(prRun && (prRun.run_number || prRun.id)) || "unknown"}`;
+
+    return [
+        COMPARISON_MARKER,
+        `<!-- run:${String(prRun && prRun.id)} -->`,
+        "### CI Status Update",
+        "",
+        `CI is now passing on commit \`${prSha}\` (${runRef}). Previous failure comparison is resolved.`
+    ].join("\n");
 }
 
 /**
@@ -470,13 +888,21 @@ if (require.main === module) {
 }
 
 module.exports = {
+    COMPARISON_MARKER,
+    TRUSTED_BOT_AUTHOR,
     MANIFEST_ARTIFACT_NAME,
     MANIFEST_FILE_NAME,
+    MAX_DISPLAY_ITEMS,
     hashId,
+    sanitizeText,
     normalizeTestFilePath,
     computeErrorFingerprint,
     buildJestFailureManifest,
     parseManifest,
+    extractFileFromZipBuffer,
+    appendJobLevelFailures,
     compareManifests,
+    formatFailureComment,
+    formatSuccessComment,
     runCli
 };

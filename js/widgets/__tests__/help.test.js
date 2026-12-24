@@ -108,6 +108,8 @@ beforeEach(() => {
         windowFor: jest.fn(() => mockWidgetWindow)
     };
 
+    window.localStorage = { languagePreference: "en" };
+
     jest.clearAllMocks();
     jest.useFakeTimers();
 });
@@ -125,6 +127,8 @@ function createMockActivity(options = {}) {
     return {
         __keyPressed: jest.fn(),
         textMsg: jest.fn(),
+        storage: options.storage,
+        firstTimeUser: options.firstTimeUser || false,
         blocks: {
             activeBlock: options.activeBlock || null,
             blockList: options.blockList || {},
@@ -1016,6 +1020,67 @@ describe("HelpWidget", () => {
             mockWidgetWindow.onclose();
 
             expect(activity.textMsg).not.toHaveBeenCalled();
+        });
+
+        test("closing the welcome tour saves welcomeTourSeen so it does not reopen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            new HelpWidget(activity, false);
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(false);
+        });
+
+        test("closing the welcome tour falls back to localStorage without activity storage", () => {
+            const activity = createMockActivity({ firstTimeUser: true });
+            new HelpWidget(activity, false);
+
+            mockWidgetWindow.onclose();
+
+            expect(window.localStorage.welcomeTourSeen).toBe("true");
+            expect(activity.firstTimeUser).toBe(false);
+        });
+
+        test("closing a custom card does not save welcomeTourSeen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            HelpWidget.showCard(activity, {
+                title: "Change octave",
+                description: "Change one pitch octave."
+            });
+            jest.runAllTimers();
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).not.toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(true);
+        });
+
+        test("closing contextual block help does not save welcomeTourSeen", () => {
+            const storage = { setItem: jest.fn() };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            new HelpWidget(activity, true);
+
+            mockWidgetWindow.onclose();
+
+            expect(storage.setItem).not.toHaveBeenCalledWith("welcomeTourSeen", "true");
+            expect(activity.firstTimeUser).toBe(true);
+        });
+
+        test("closing the tour still works when storage throws", () => {
+            const storage = {
+                setItem: jest.fn(() => {
+                    throw new Error("storage unavailable");
+                })
+            };
+            const activity = createMockActivity({ storage, firstTimeUser: true });
+            const hw = new HelpWidget(activity, false);
+
+            expect(() => mockWidgetWindow.onclose()).not.toThrow();
+            expect(hw.isOpen).toBe(false);
+            expect(mockWidgetWindow.destroy).toHaveBeenCalled();
         });
 
         test("a card closed before its first frame is never drawn", () => {
