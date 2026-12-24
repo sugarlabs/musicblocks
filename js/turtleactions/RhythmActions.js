@@ -499,8 +499,9 @@ function setupRhythmActions(activity) {
                 return false;
             }
 
+            // Multiplying back cannot recover precision lost during division.
+            tur.singer.beatFactorValues.push(tur.singer.beatFactor);
             tur.singer.beatFactor = newBeatFactor;
-            tur.singer.beatFactorValues.push(factor);
 
             const listenerName = "_multiplybeat_" + turtle;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -510,8 +511,11 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            // Nested clamps share one listener name, so each one pops its own factor.
-            const __listener = () => (tur.singer.beatFactor *= tur.singer.beatFactorValues.pop());
+            const __listener = () => {
+                if (tur.singer.beatFactorValues.length > 0) {
+                    tur.singer.beatFactor = tur.singer.beatFactorValues.pop();
+                }
+            };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
             return true;
