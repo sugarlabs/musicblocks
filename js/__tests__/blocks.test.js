@@ -3625,6 +3625,99 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
         });
 
+        it("loads a Turtle Blocks file that ends with turtle and font scale rows", async () => {
+            // The last two rows of a file saved by Turtle Blocks.
+            const turtleRow = [-1, ["turtle", "Yertle"], -1144.79, 980.36, 100.0, 78, 99, 25.0];
+            const fontScaleRow = [-1, "_saved_font_scale", 0, 0, 2.0];
+            expect(Blocks.isLegacyMetadataEntry(turtleRow)).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, ["turtle", "Yertle"], 0, 0, [null]])).toBe(
+                false
+            );
+            expect(Blocks.isLegacyMetadataEntry([-1, ["turtle", "Yertle"], 0, 0, "90"])).toBe(
+                false
+            );
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                forward: { hasCapability: () => false, dockTypes: [] },
+                number: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn((name, offset, conns, post, args) => {
+                blocks.blockList.push({ name, connections: conns, container: { x: 0, y: 0 } });
+                if (post) {
+                    post(args);
+                }
+            });
+
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, 1, null]],
+                [1, ["number", { value: 25 }], 160, 100, [0]],
+                turtleRow,
+                fontScaleRow
+            ]);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.blockList.map(b => [b.name, b.connections])).toEqual([
+                ["forward", [null, 1, null]],
+                ["number", [0]]
+            ]);
+            // The load now waits on the two blocks only, not on the metadata rows.
+            expect(blocks._loadCounter).toBe(2);
+
+            // Each block calls cleanupAfterLoad() once its artwork is drawn.
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            try {
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                const finished = jest.fn();
+                global.pubsub.on("finishedLoading", finished);
+
+                await blocks.cleanupAfterLoad();
+                await blocks.cleanupAfterLoad();
+
+                expect(finished).toHaveBeenCalledTimes(1);
+                expect(blocks.isLoading()).toBe(false);
+            } finally {
+                loadContainer.remove();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        it.each([
+            [
+                "a connections array",
+                [null, 99],
+                "Cannot load project: invalid block connection detected."
+            ],
+            [
+                "a heading that is not a number",
+                "90",
+                "Cannot load project: malformed block structure detected."
+            ]
+        ])("still rejects a trailing turtle row with %s", (_label, slot, message) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, null, null]],
+                [1, ["turtle", "Yertle"], 0, 0, slot]
+            ]);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(message);
+            expect(blocks.blockList).toEqual([]);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],

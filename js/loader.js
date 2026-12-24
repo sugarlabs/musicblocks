@@ -348,6 +348,12 @@ requirejs.config({
         "libgif": {
             exports: "SuperGif"
         },
+        "utils/jsEditorLoader": {
+            exports: "ensureJSEditorLibs"
+        },
+        "codejar": {
+            exports: "CodeJar"
+        },
         "highlight": {
             exports: "hljs"
         },
@@ -455,7 +461,13 @@ requirejs.config({
         "materialize": "lib/materialize.min",
         "libgif": "https://cdn.jsdelivr.net/gh/buzzfeed/libgif-js/libgif",
         "Tone": "lib/Tone",
-        "highlight": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min",
+        "acorn": "lib/acorn.min",
+        "astring": "lib/astring.min",
+        "codejar": "lib/codejar/codejar.min",
+        "highlight": [
+            "lib/codejar/highlight.pack",
+            "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min"
+        ],
         "i18next": [
             "lib/i18next.min",
             "https://cdn.jsdelivr.net/npm/i18next@23.11.5/dist/umd/i18next.min"
@@ -651,19 +663,8 @@ const startMusicBlocks = function (i18next, i18nextHttpBackend) {
         window.Materialize = M;
     }
 
-    // Load highlight optionally
-    requirejs(
-        ["highlight"],
-        function (hljs) {
-            if (hljs) {
-                window.hljs = hljs;
-                hljs.highlightAll();
-            }
-        },
-        function (err) {
-            console.warn("Highlight.js failed to load, moving on...", err);
-        }
-    );
+    // highlight.js is loaded on demand by js/utils/jsEditorLoader.js when the
+    // JavaScript Editor widget opens, rather than eagerly during startup.
 
     function updateContent() {
         if (!i18next.isInitialized) return;

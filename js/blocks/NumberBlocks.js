@@ -756,7 +756,7 @@ function setupNumberBlocks(activity) {
                                 normalizeBoxName(activity.blocks.blockList[cblk1].overrideName)
                             ];
                     } else {
-                        scaledegree = activity.blocks.blockList[cblk1].value;
+                        scaledegree = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
                     }
 
                     let attr = activity.blocks.blockList[cblk2].value.split(" ");
