@@ -102,12 +102,82 @@ app.use(
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 let server;
+let startPromise = null;
 let shuttingDown = false;
 
+function formatServerUrl(host, port) {
+    const connectHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+    const formattedHost = connectHost.includes(":") ? `[${connectHost}]` : connectHost;
+    return `http://${formattedHost}:${port}/`;
+}
+
+function startServer(port = PORT, host = HOST) {
+    if (server && server.listening) {
+        const address = server.address();
+        const boundPort = address && typeof address === "object" ? address.port : port;
+        return Promise.resolve({
+            server,
+            host,
+            port: boundPort,
+            url: formatServerUrl(host, boundPort)
+        });
+    }
+
+    if (startPromise) {
+        return startPromise;
+    }
+
+    startPromise = new Promise((resolve, reject) => {
+        const instance = app.listen(port, host, () => {
+            instance.removeListener("error", onError);
+            const address = instance.address();
+            const boundPort = address && typeof address === "object" ? address.port : port;
+            const url = formatServerUrl(host, boundPort);
+            console.log(`Music Blocks running at ${url}`);
+            console.log("Compression enabled");
+            resolve({ server: instance, host, port: boundPort, url });
+        });
+
+        function onError(err) {
+            server = null;
+            startPromise = null;
+            reject(err);
+        }
+
+        instance.once("error", onError);
+        server = instance;
+    });
+
+    return startPromise;
+}
+
+function stopServer() {
+    const activeServer = server;
+    server = null;
+    startPromise = null;
+
+    if (!activeServer) {
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+        if (typeof activeServer.closeIdleConnections === "function") {
+            activeServer.closeIdleConnections();
+        }
+        activeServer.close(err => {
+            if (err && err.code !== "ERR_SERVER_NOT_RUNNING") {
+                reject(err);
+                return;
+            }
+            resolve();
+        });
+    });
+}
+
 function listen() {
-    server = app.listen(PORT, HOST, () => {
-        console.log(`Music Blocks running at http://${HOST}:${PORT}/`);
-        console.log("Compression enabled");
+    return startServer().catch(err => {
+        console.error("Failed to start server:", err);
+        process.exit(1);
     });
 }
 
@@ -117,17 +187,23 @@ function shutdown(exitCode = 0) {
 
     if (server) {
         console.log("Shutting down server...");
-        if (typeof server.closeIdleConnections === "function") {
-            server.closeIdleConnections();
-        }
-        server.close(() => {
-            console.log("Server closed");
-            process.exit(exitCode);
-        });
-        setTimeout(() => {
+        const timer = setTimeout(() => {
             console.error("Forcing shutdown after timeout");
             process.exit(exitCode);
-        }, 10000).unref();
+        }, 10000);
+        timer.unref();
+
+        stopServer()
+            .then(() => {
+                clearTimeout(timer);
+                console.log("Server closed");
+                process.exit(exitCode);
+            })
+            .catch(err => {
+                clearTimeout(timer);
+                console.error("Error while shutting down server:", err);
+                process.exit(1);
+            });
     } else {
         process.exit(exitCode);
     }
@@ -139,5 +215,8 @@ if (require.main === module) {
     process.on("SIGTERM", () => shutdown(0));
     process.on("SIGINT", () => shutdown(0));
 }
+
+app.startServer = startServer;
+app.stopServer = stopServer;
 
 module.exports = app;
