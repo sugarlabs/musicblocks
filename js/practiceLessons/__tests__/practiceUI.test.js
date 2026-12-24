@@ -958,6 +958,18 @@ describe("ExplorerJournalUI index", () => {
         expect(container.querySelector("#journal-export-all")).not.toBeNull();
     });
 
+    test("hides the export-all button when notes are removed", () => {
+        const page = PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderIndex();
+        expect(container.querySelector("#journal-export-all")).not.toBeNull();
+
+        PracticeManager.deleteGeneralNote(page.id);
+        ExplorerJournalUI.updateExportVisibility();
+
+        expect(container.querySelector("#journal-export-all")).toBeNull();
+    });
+
     test("exports every lesson and general note entry into one text file", async () => {
         PracticeManager.progress[1] = { complete: true, badges: [] };
         const lessonPage = PracticeManager.ensureJournalPage(PracticeProblems[0]);
@@ -1062,10 +1074,13 @@ describe("ExplorerJournalUI completion prompt", () => {
     test("saves nothing when the box was left empty", () => {
         ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
         document.getElementById("journal-prompt-note").value = "   ";
+        const saveJournal = jest.spyOn(PracticeManager, "saveJournal");
 
         document.getElementById("save-journal-prompt").onclick();
 
         expect(PracticeManager.getJournalPage(1).artifacts.notes).toEqual([]);
+        expect(saveJournal).not.toHaveBeenCalled();
+        saveJournal.mockRestore();
     });
 
     test("skipping still leaves a blank page ready", () => {
@@ -1490,6 +1505,41 @@ describe("ExplorerJournalUI panel lifecycle", () => {
         await ExplorerJournalUI.open();
 
         expect(document.getElementById("journal-export-all")).not.toBeNull();
+    });
+
+    test("does not write to storage when reopening a mounted index", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        await ExplorerJournalUI.open();
+        ExplorerJournalUI.close();
+        const saveJournal = jest.spyOn(PracticeManager, "saveJournal");
+
+        await ExplorerJournalUI.open();
+
+        expect(saveJournal).not.toHaveBeenCalled();
+        saveJournal.mockRestore();
+    });
+
+    test("does not overwrite another tab's newer save when reopening the index", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        await ExplorerJournalUI.open();
+        ExplorerJournalUI.close();
+        const newerJournal = JSON.stringify({
+            version: 1,
+            pages: {
+                1: {
+                    id: "lesson-1",
+                    level: 1,
+                    title: "Page 1",
+                    artifacts: { notes: [{ id: "n1", text: "from another tab" }] }
+                }
+            },
+            generalNotes: []
+        });
+        localStorage.setItem("mb_explorer_journal", newerJournal);
+
+        await ExplorerJournalUI.open();
+
+        expect(localStorage.getItem("mb_explorer_journal")).toBe(newerJournal);
     });
 
     test("preserves an open note editor when the completion prompt saves", () => {

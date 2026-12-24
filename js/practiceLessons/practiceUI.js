@@ -898,7 +898,7 @@ const ExplorerJournalUI = {
         const existingPanel = document.getElementById("explorer-journal-panel");
         if (existingPanel) {
             PracticeUI.restorePanel(existingPanel, PracticeUI.getJournalDefaultRight());
-            this.refreshIndexIfVisible();
+            this.updateExportVisibility();
             return;
         }
 
@@ -926,10 +926,26 @@ const ExplorerJournalUI = {
         this.closeCompletionPrompt();
     },
 
-    refreshIndexIfVisible() {
-        const container = document.getElementById("explorer-journal-content");
-        if (container && container.querySelector("#journal-add-general-note")) {
-            this.renderIndex();
+    updateExportVisibility() {
+        const indexActions = document.querySelector(
+            "#explorer-journal-content .journal-index-actions"
+        );
+        if (!indexActions) return;
+
+        const hasNotes =
+            PracticeManager.getJournalPages().some(page => page.artifacts.notes.length) ||
+            PracticeManager.getGeneralNotes().some(page => page.artifacts.notes.length);
+        const button = indexActions.querySelector("#journal-export-all");
+
+        if (hasNotes && !button) {
+            const exportButton = document.createElement("button");
+            exportButton.id = "journal-export-all";
+            exportButton.className = "journal-export-all";
+            exportButton.textContent = _("Export All Notes");
+            exportButton.onclick = () => this.exportAllNotesAsTxt();
+            indexActions.insertBefore(exportButton, indexActions.firstChild);
+        } else if (!hasNotes && button) {
+            button.remove();
         }
     },
 
@@ -939,9 +955,6 @@ const ExplorerJournalUI = {
 
         const pages = PracticeManager.syncCompletedJournalPages(PracticeProblems);
         const generalNotes = PracticeManager.getGeneralNotes();
-        const hasNotes =
-            pages.some(page => page.artifacts.notes.length) ||
-            generalNotes.some(page => page.artifacts.notes.length);
 
         container.innerHTML = `
       <section class="journal-cover">
@@ -973,13 +986,6 @@ const ExplorerJournalUI = {
       </section>
 
       <div class="journal-index-actions">
-        ${
-            hasNotes
-                ? `<button id="journal-export-all" class="journal-export-all">
-                    ${_("Export All Notes")}
-                  </button>`
-                : ""
-        }
         <button id="journal-add-general-note" class="journal-fab-add" aria-label="${_("Add new note")}">
           ${_("+ New Note")}
         </button>
@@ -994,13 +1000,9 @@ const ExplorerJournalUI = {
             button.onclick = () => this.renderGeneralNotePage(button.dataset.noteId);
         });
 
-        const exportAllButton = document.getElementById("journal-export-all");
-        if (exportAllButton) {
-            exportAllButton.onclick = () => this.exportAllNotesAsTxt();
-        }
-
         document.getElementById("journal-add-general-note").onclick = () =>
             this.renderNewGeneralNoteForm();
+        this.updateExportVisibility();
     },
 
     renderPageButton(page, index) {
@@ -1392,9 +1394,9 @@ const ExplorerJournalUI = {
             const note = document.getElementById("journal-prompt-note").value;
             if (note.trim()) {
                 PracticeManager.saveJournalNote(problem, note, "What surprised you today?");
+                this.updateExportVisibility();
             }
             this.closeCompletionPrompt();
-            this.refreshIndexIfVisible();
             PracticeUI.showQuestNotice(
                 _("Explorer Book Updated"),
                 _(
