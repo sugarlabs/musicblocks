@@ -79,7 +79,7 @@ class HelpWidget {
                 document.removeEventListener("keydown", this._keydownHandler);
                 this._keydownHandler = null;
             }
-            announceToScreenReader(_("Help closed"));
+            announceToScreenReader(_("Help closed"), { interrupt: true });
             widgetWindow.destroy();
             // Trigger the hint only if they were on the first page of the tour
             if (
@@ -744,7 +744,7 @@ class HelpWidget {
                   _("%s: %s, highlighted").replace("%s", pageCount).replace("%s", title)
                 : // TRANS: Announced by screen readers on a Take a Tour slide without a highlighted control. Example: "1/37: Welcome to Music Blocks"
                   _("%s: %s").replace("%s", pageCount).replace("%s", title);
-            announceToScreenReader(label);
+            announceToScreenReader(label, { interrupt: true });
         }
 
         this.widgetWindow.takeFocus();
@@ -1219,6 +1219,9 @@ class HelpWidget {
                 this._detachAuxListener();
                 toggleAuxBtn.addEventListener("click", this._onManualAuxToggle);
                 this._auxToggleBtn = toggleAuxBtn;
+            }
+            if (auxToolbar.style.display !== "block") {
+                return null;
             }
         }
 

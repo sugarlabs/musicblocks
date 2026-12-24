@@ -235,7 +235,7 @@ describe("HelpWidget", () => {
 
             mockWidgetWindow.onclose();
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", { interrupt: true });
         });
 
         test("onclose calls widgetWindow.destroy", () => {
@@ -1002,7 +1002,7 @@ describe("HelpWidget", () => {
             // the hint silently overwrite "Help closed" before it's read.
             const announceOrder = announceToScreenReader.mock.invocationCallOrder[0];
             const textMsgOrder = activity.textMsg.mock.invocationCallOrder[0];
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", { interrupt: true });
             expect(activity.textMsg).toHaveBeenCalledWith(
                 "Start by dragging a block from the left panel and connect it to the Start block."
             );
@@ -2142,11 +2142,15 @@ describe("Take a tour element highlighting", () => {
         global.announceToScreenReader.mockClear();
 
         help._showPage(1); // Play (2/8)
-        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted", {
+            interrupt: true
+        });
 
         global.announceToScreenReader.mockClear();
         help._showPage(7); // About (8/8, no target)
-        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About", {
+            interrupt: true
+        });
     });
 
     test("selects computed-visible alternative and rejects collapsed visibility", () => {
@@ -2170,8 +2174,9 @@ describe("Take a tour element highlighting", () => {
             expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
 
             computedSpy.mockImplementation(el => {
+                if (el === saveBeg) return { display: "none", visibility: "visible" };
                 if (el === saveAdv) return { display: "block", visibility: "collapse" };
-                return { display: "none", visibility: "visible" };
+                return { display: "block", visibility: "visible" };
             });
             expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
         } finally {
