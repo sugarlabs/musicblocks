@@ -480,6 +480,7 @@ class ProjectManager {
         this.activity = activity;
         this._loadAnimationIntervalId = null;
         this._saveAfterLoad = () => this.saveLocally();
+        this._pendingSessionThumbnails = new Map();
     }
 
     // -----------------------------------------------------------------------
@@ -1450,7 +1451,17 @@ class ProjectManager {
             (320 * activity.turtleBlocksScale) / activity.canvas.width
         );
 
+        // Image decoding is asynchronous; only the latest save for each project may
+        // replace its thumbnail, even when earlier images finish loading later.
+        this._pendingSessionThumbnails.set(p, img);
+        img.onerror = () => {
+            if (this._pendingSessionThumbnails.get(p) === img) {
+                this._pendingSessionThumbnails.delete(p);
+            }
+        };
         img.onload = () => {
+            if (this._pendingSessionThumbnails.get(p) !== img) return;
+            this._pendingSessionThumbnails.delete(p);
             try {
                 if (!img.naturalWidth || !img.naturalHeight) {
                     return;
