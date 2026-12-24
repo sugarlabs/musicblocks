@@ -529,18 +529,20 @@ function setupRhythmActions(activity) {
         static addSwing(swingValue, noteValue, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
+            // Notation exports read the swing marker. MIDI export reads the
+            // note durations processNote writes, so the swing state has to be
+            // applied even when playback is suppressed.
             if (tur.singer.suppressOutput) {
                 activity.logo.notation.notationSwing(turtle);
-            } else {
-                if (!Number.isFinite(swingValue) || swingValue === 0) {
-                    return false;
-                }
-                if (!Number.isFinite(noteValue) || noteValue === 0) {
-                    return false;
-                }
-                tur.singer.swing.push(1 / swingValue);
-                tur.singer.swingTarget.push(1 / noteValue);
             }
+            if (!Number.isFinite(swingValue) || swingValue === 0) {
+                return false;
+            }
+            if (!Number.isFinite(noteValue) || noteValue === 0) {
+                return false;
+            }
+            tur.singer.swing.push(1 / swingValue);
+            tur.singer.swingTarget.push(1 / noteValue);
 
             tur.singer.swingCarryOver = 0;
 
@@ -553,10 +555,8 @@ function setupRhythmActions(activity) {
             }
 
             const __listener = () => {
-                if (!tur.singer.suppressOutput) {
-                    tur.singer.swingTarget.pop();
-                    tur.singer.swing.pop();
-                }
+                tur.singer.swingTarget.pop();
+                tur.singer.swing.pop();
 
                 tur.singer.swingCarryOver = 0;
             };
