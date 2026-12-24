@@ -236,6 +236,26 @@ describe("PhraseMakerAudio", () => {
             expect(mockPM._notesToPlay).toEqual([[["forward: 100"], 1]]);
         });
 
+        test.each([
+            ["arc", [90, 100], "arc: 90: 100"],
+            ["setxy", [-50, 25], "setxy: -50: 25"]
+        ])("keeps the two values of %s apart", (label, args, expected) => {
+            mockPM._colBlocks = [{}];
+            mockPM.rowLabels = [label];
+            mockPM.rowArgs = [args];
+
+            const cell = {
+                style: { backgroundColor: "black" },
+                getAttribute: jest.fn(() => "1")
+            };
+
+            mockPM._rows = [{ cells: [cell] }];
+
+            PhraseMakerAudio.collectNotesToPlay(mockPM);
+
+            expect(mockPM._notesToPlay).toEqual([[[expected], 1]]);
+        });
+
         test("handles hertz input correctly", () => {
             mockPM._colBlocks = [{}];
             mockPM.rowLabels = ["hertz"];
@@ -524,6 +544,28 @@ describe("PhraseMakerAudio", () => {
                 "Stop"
             );
             expect(mockPM.activity.logo.synth.stop).toHaveBeenCalled();
+        });
+
+        test("plays arc and set xy rows with both of their values", () => {
+            collectSpy.mockRestore();
+            const cell = () => ({
+                style: { backgroundColor: "black" },
+                getAttribute: () => "0.25"
+            });
+            mockPM._colBlocks = [{}];
+            mockPM.rowLabels = ["arc", "setxy"];
+            mockPM.rowArgs = [
+                [90, 100],
+                [-50, 25]
+            ];
+            mockPM._rows = [{ cells: [cell()] }, { cells: [cell()] }];
+            mockPM._noteValueRow = { cells: [{ style: {} }] };
+
+            PhraseMakerAudio.playAll(mockPM);
+
+            const { doArc, doSetXY } = mockTurtle.painter;
+            expect(doArc.mock.calls.map(args => args.map(Number))).toEqual([[90, 100]]);
+            expect(doSetXY.mock.calls.map(args => args.map(Number))).toEqual([[-50, 25]]);
         });
     });
 

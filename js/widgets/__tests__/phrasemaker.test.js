@@ -1793,6 +1793,59 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
     });
+    test("_save writes both values of arc and set xy rows", () => {
+        // The real collector, so the rows go from the grid to the blocks.
+        global.PhraseMakerAudio = require("../PhraseMakerAudio");
+        global.PhraseMakerUtils = {
+            MATRIXGRAPHICS: ["forward"],
+            MATRIXGRAPHICS2: ["arc", "setxy"],
+            MATRIXSYNTHS: []
+        };
+        const cell = marked => ({
+            style: { backgroundColor: marked ? "black" : "" },
+            getAttribute: () => "0.25"
+        });
+        phraseMaker._rows = [
+            { cells: [cell(true), cell(false)] },
+            { cells: [cell(true), cell(true)] }
+        ];
+        phraseMaker.rowLabels = ["arc", "setxy"];
+        phraseMaker.rowArgs = [
+            [90, 100],
+            [-50, 25]
+        ];
+        phraseMaker._colBlocks = [
+            [0, 0],
+            [0, 1]
+        ];
+        phraseMaker._outputAsTuplet = Array(2).fill([1, 4]);
+        phraseMaker.lyricsON = false;
+        phraseMaker._deps.getDrumName = jest.fn(() => null);
+        phraseMaker.activity = {
+            blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+            refreshCanvas: jest.fn(),
+            textMsg: jest.fn(),
+            logo: { synth: { inTemperament: "equal" } }
+        };
+
+        phraseMaker._save();
+
+        const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
+        const graphics = stack
+            .filter(b => b[1] === "arc" || b[1] === "setxy")
+            .map(([, name, , , [, first, second, next]]) => [
+                name,
+                stack[first][1][1].value,
+                stack[second][1][1].value,
+                next === null ? null : stack[next][1]
+            ]);
+        expect(graphics).toEqual([
+            ["arc", 90, 100, "setxy"],
+            ["setxy", -50, 25, null],
+            ["setxy", -50, 25, null]
+        ]);
+    });
+
     test("_save keeps a double sharp or flat and its octave", () => {
         global.PhraseMakerAudio = {
             collectNotesToPlay: jest.fn(),
