@@ -4014,6 +4014,55 @@ describe("Utility Functions (logic-only)", () => {
                 global.Tone.Distortion = origDistortion;
             }
         });
+
+        it("should disconnect default Tone.Destination for an unrouted synth while preserving analyser taps", async () => {
+            jest.useFakeTimers();
+            const analyser = { name: "OscilloscopeAnalyser" };
+            const origVibrato = global.Tone.Vibrato;
+            const vibratoNode = { dispose: jest.fn() };
+            global.Tone.Vibrato = jest.fn(() => vibratoNode);
+
+            const edges = new Set([Tone.Destination, analyser]);
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(dest => {
+                    if (dest === undefined) edges.clear();
+                    else edges.delete(dest);
+                }),
+                connect: jest.fn(dest => edges.add(dest)),
+                chain: jest.fn((...nodes) => {
+                    edges.add(nodes[0]);
+                    return mockSynth;
+                })
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    0.25,
+                    vibrato,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+
+                expect(mockSynth.disconnect).toHaveBeenCalledWith(Tone.Destination);
+                expect(edges.has(Tone.Destination)).toBe(false);
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(true);
+
+                jest.advanceTimersByTime(1000);
+                expect(edges.has(panner)).toBe(true);
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(false);
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+            }
+        });
     });
 
     describe("default voice is independent of the custom voice", () => {
