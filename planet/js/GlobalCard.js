@@ -77,8 +77,8 @@ class GlobalCard {
                                 <div class="card share-card" id="global-sharebox-{ID}" style="display:none;"> 
                                     <div class="card-content shareurltext"> 
                                             <div class="shareurltitle">${_("Share")}</div> 
-                                            <input type="text" name="shareurl" class="shareurlinput" data-originalurl="https://musicblocks.sugarlabs.org/index.html?repo={ID}"> 
-                                            <a class="copyshareurl tooltipped" data-clipboard-text="https://musicblocks.sugarlabs.org/index.html?repo={ID}&run=True" data-delay="50" data-tooltip="${_(
+                                            <input type="text" name="shareurl" class="shareurlinput" data-originalurl=""> 
+                                            <a class="copyshareurl tooltipped" data-clipboard-text="" data-delay="50" data-tooltip="${_(
                                                 "Copy link to clipboard"
                                             )}"><i class="material-icons" alt="Copy!">file_copy</i></a>
                                             <div class="shareurl-advanced" id="global-advanced-{ID}"> 
@@ -114,6 +114,34 @@ class GlobalCard {
         if (this.Planet?.SaveInterface?.showToast) {
             this.Planet.SaveInterface.showToast(message, isError);
         }
+    }
+
+    _getAppShareBaseUrl() {
+        let loc = window.location;
+        try {
+            if (window.parent && window.parent !== window && window.parent.location) {
+                loc = window.parent.location;
+            }
+        } catch (e) {
+            loc = window.location;
+        }
+
+        let pathname = loc.pathname || "/";
+        if (/\/planet\/index\.html$/i.test(pathname)) {
+            pathname = pathname.replace(/\/planet\/index\.html$/i, "/");
+        } else if (/\/planet\/?$/i.test(pathname)) {
+            pathname = pathname.replace(/\/planet\/?$/i, "/");
+        } else if (/\/index\.html$/i.test(pathname)) {
+            pathname = pathname.replace(/\/index\.html$/i, "/");
+        } else if (!pathname.endsWith("/")) {
+            pathname += "/";
+        }
+
+        return `${loc.origin}${pathname}index.html`;
+    }
+
+    _getProjectShareUrl() {
+        return `${this._getAppShareBaseUrl()}?repo=${encodeURIComponent(this.id)}`;
     }
 
     _positionShareCard(shareBox, trigger) {
@@ -334,6 +362,14 @@ class GlobalCard {
                 stopRepositioning();
             }
         });
+
+        const shareUrl = this._getProjectShareUrl();
+        const shareInput = frag.querySelector(".shareurlinput");
+        const copyButtonForUrl = frag.querySelector(".copyshareurl");
+        if (shareInput) shareInput.setAttribute("data-originalurl", shareUrl);
+        if (copyButtonForUrl) {
+            copyButtonForUrl.setAttribute("data-clipboard-text", `${shareUrl}&run=True`);
+        }
 
         // set share checkbox listener
 
