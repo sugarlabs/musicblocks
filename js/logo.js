@@ -2276,6 +2276,8 @@ class Logo {
             }
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
+                turtle.singer.glide = [];
+                turtle.singer.glideOverride = 0;
                 turtle.singer.tie = false;
                 turtle.singer.tieCarryOver = 0;
                 turtle.singer.tieNotePitches = [];
