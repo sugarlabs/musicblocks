@@ -949,6 +949,15 @@ describe("ExplorerJournalUI index", () => {
         expect(container.querySelector("#journal-export-all")).toBeNull();
     });
 
+    test("shows the export-all button for a general note with no lesson notes", () => {
+        PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+
+        ExplorerJournalUI.renderIndex();
+
+        expect(container.querySelector("#journal-export-all")).not.toBeNull();
+    });
+
     test("exports every lesson and general note entry into one text file", async () => {
         PracticeManager.progress[1] = { complete: true, badges: [] };
         const lessonPage = PracticeManager.ensureJournalPage(PracticeProblems[0]);
@@ -1467,6 +1476,34 @@ describe("ExplorerJournalUI panel lifecycle", () => {
 
         expect(document.querySelectorAll("#explorer-journal-panel")).toHaveLength(1);
         expect(document.getElementById("explorer-journal-panel").style.display).toBe("flex");
+    });
+
+    test("refreshes export visibility after saving through the completion prompt", async () => {
+        await ExplorerJournalUI.open();
+        expect(document.getElementById("journal-export-all")).toBeNull();
+        ExplorerJournalUI.close();
+
+        ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
+        document.getElementById("journal-prompt-note").value = "The bridge sang";
+        document.getElementById("save-journal-prompt").onclick();
+
+        await ExplorerJournalUI.open();
+
+        expect(document.getElementById("journal-export-all")).not.toBeNull();
+    });
+
+    test("preserves an open note editor when the completion prompt saves", () => {
+        const page = PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderGeneralNotePage(page.id);
+        container.querySelector("textarea[data-note-id]").value = "unsaved work";
+        ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
+        document.getElementById("journal-prompt-note").value = "The bridge sang";
+
+        document.getElementById("save-journal-prompt").onclick();
+
+        expect(container.querySelector("#journal-general-page-title")).not.toBeNull();
+        expect(container.querySelector("textarea[data-note-id]").value).toBe("unsaved work");
     });
 
     test("its close button hides the panel", async () => {

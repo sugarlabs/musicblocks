@@ -898,6 +898,7 @@ const ExplorerJournalUI = {
         const existingPanel = document.getElementById("explorer-journal-panel");
         if (existingPanel) {
             PracticeUI.restorePanel(existingPanel, PracticeUI.getJournalDefaultRight());
+            this.refreshIndexIfVisible();
             return;
         }
 
@@ -923,6 +924,13 @@ const ExplorerJournalUI = {
         if (panel) panel.style.display = "none";
         PracticeUI.refreshCollapsedLane();
         this.closeCompletionPrompt();
+    },
+
+    refreshIndexIfVisible() {
+        const container = document.getElementById("explorer-journal-content");
+        if (container && container.querySelector("#journal-add-general-note")) {
+            this.renderIndex();
+        }
     },
 
     renderIndex() {
@@ -1386,6 +1394,7 @@ const ExplorerJournalUI = {
                 PracticeManager.saveJournalNote(problem, note, "What surprised you today?");
             }
             this.closeCompletionPrompt();
+            this.refreshIndexIfVisible();
             PracticeUI.showQuestNotice(
                 _("Explorer Book Updated"),
                 _(
