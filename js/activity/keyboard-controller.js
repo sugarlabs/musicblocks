@@ -197,6 +197,7 @@ class KeyboardController {
         const KEYCODE_UP = 38;
         const KEYCODE_DOWN = 40;
         const DEL = 46;
+        const A = 65;
         const F = 70;
         const V = 86;
         const lilypondModal = document.getElementById("lilypondModal");
@@ -311,6 +312,22 @@ class KeyboardController {
                 ) {
                     activity.searchController.showSearchWidget();
                 }
+            }
+        } else if (
+            (event.ctrlKey || event.metaKey) &&
+            !event.altKey &&
+            !event.shiftKey &&
+            event.keyCode === A
+        ) {
+            // Leave Ctrl+A to the browser while the user is typing in a field.
+            const target = document.activeElement;
+            const typing =
+                target &&
+                (target.isContentEditable ||
+                    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+            if (!disableWorkspaceKeys && !searchVisible && !typing && !this._hasOpenWidget()) {
+                event.preventDefault();
+                activity.selectAllBlocks();
             }
         } else if (
             (event.ctrlKey &&

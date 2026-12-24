@@ -980,6 +980,59 @@ describe("KeyboardController", () => {
     });
 
     describe.each([
+        ["Ctrl+A", "ctrlKey"],
+        ["Cmd+A", "metaKey"]
+    ])("select all blocks shortcut (%s)", (_shortcut, modifier) => {
+        let activity, controller;
+
+        beforeEach(() => {
+            activity = makeActivity({ selectAllBlocks: jest.fn() });
+            controller = createController(activity);
+        });
+
+        afterEach(() => {
+            document.body.innerHTML = "";
+        });
+
+        it("selects all blocks", () => {
+            const event = makeEvent({ keyCode: 65, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.selectAllBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        it("leaves Ctrl+A to the browser while typing in a text field", () => {
+            const input = document.createElement("input");
+            document.body.appendChild(input);
+            input.focus();
+            const event = makeEvent({ keyCode: 65, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).not.toHaveBeenCalled();
+            expect(activity.selectAllBlocks).not.toHaveBeenCalled();
+        });
+
+        it("does nothing while Block Search is visible", () => {
+            activity.searchWidget.style.visibility = "visible";
+            const event = makeEvent({ keyCode: 65, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(activity.selectAllBlocks).not.toHaveBeenCalled();
+        });
+
+        it("ignores Ctrl+Shift+A and Ctrl+Alt+A", () => {
+            controller.__keyPressed(makeEvent({ keyCode: 65, [modifier]: true, shiftKey: true }));
+            controller.__keyPressed(makeEvent({ keyCode: 65, [modifier]: true, altKey: true }));
+
+            expect(activity.selectAllBlocks).not.toHaveBeenCalled();
+        });
+    });
+
+    describe.each([
         ["Ctrl+F", "ctrlKey"],
         ["Cmd+F", "metaKey"]
     ])("block search shortcut (%s)", (_shortcut, modifier) => {

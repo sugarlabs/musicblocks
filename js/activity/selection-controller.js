@@ -386,6 +386,42 @@ class SelectionController {
         }
     }
 
+    /**
+     * Selects every block on the workspace that is not in the trash.
+     * @returns {void}
+     */
+    selectAllBlocks() {
+        const activity = this.activity;
+        const blocks = activity.blocks.blockList.filter(block => block && !block.trash);
+        if (blocks.length === 0) {
+            activity.closeHelpfulWheel();
+            return;
+        }
+
+        // Clear the highlight of any earlier selection first.
+        if (this.selectionModeOn) this.deselectSelectedBlocks();
+
+        this.selectedBlocks = blocks;
+        this.selectionModeOn = true;
+        activity.blocks.setSelection(true);
+        this.unhighlightSelectedBlocks(true, true);
+        activity.blocks.setSelectedBlocks(this.selectedBlocks);
+        activity.refreshCanvas();
+        activity.closeHelpfulWheel();
+    }
+
+    /**
+     * Clears the current block selection.
+     * @returns {void}
+     */
+    deselectAllBlocks() {
+        const activity = this.activity;
+        this.deselectSelectedBlocks();
+        activity.blocks.setSelectedBlocks(this.selectedBlocks);
+        activity.refreshCanvas();
+        activity.closeHelpfulWheel();
+    }
+
     selectMode() {
         const activity = this.activity;
         activity.moving = false;
@@ -419,6 +455,8 @@ const setupSelectionController = activity => {
     activity.deselectSelectedBlocks = () => controller.deselectSelectedBlocks();
     activity.deleteMultipleBlocks = () => controller.deleteMultipleBlocks();
     activity.copyMultipleBlocks = () => controller.copyMultipleBlocks();
+    activity.selectAllBlocks = () => controller.selectAllBlocks();
+    activity.deselectAllBlocks = () => controller.deselectAllBlocks();
     activity.selectMode = () => controller.selectMode();
 
     return controller;
