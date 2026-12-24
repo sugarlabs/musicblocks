@@ -72,9 +72,51 @@ const HarmonicExplorerSave = (() => {
     }
 
     /**
+     * Returns a shallow series copy filtered with the same Mute/Solo semantics
+     * as HarmonicExplorerAudio so exported stacks always match auditioned playback.
+     * @param {Object} series
+     * @param {Object} [filter]
+     * @param {number|null} [filter.soloIndex=null]
+     * @param {Set<number>|Array<number>} [filter.mutedIndices]
+     * @returns {Object}
+     */
+    function filterActiveSeries(series, filter = {}) {
+        if (!series || !Array.isArray(series.partials)) {
+            throw new TypeError("series must be an object produced by buildSeries()");
+        }
+        const soloIndex =
+            typeof filter.soloIndex === "number" && Number.isFinite(filter.soloIndex)
+                ? filter.soloIndex
+                : null;
+        const muted =
+            filter.mutedIndices instanceof Set
+                ? filter.mutedIndices
+                : Array.isArray(filter.mutedIndices)
+                  ? new Set(filter.mutedIndices)
+                  : null;
+
+        if (soloIndex === null && (!muted || muted.size === 0)) {
+            return series;
+        }
+
+        return Object.freeze({
+            ...series,
+            partials: Object.freeze(
+                series.partials.filter(partial => {
+                    if (soloIndex !== null) {
+                        return partial.index === soloIndex;
+                    }
+                    return !(muted && muted.has(partial.index));
+                })
+            )
+        });
+    }
+
+    /**
      * Builds a Music Blocks block-stack JSON array for a harmonic/inharmonic
      * series. Always emits exact `hertz` frequencies (preserving stretched
-     * beta !== 1 and inharmonic partials losslessly).
+     * beta !== 1 and inharmonic partials losslessly) and honors optional
+     * `soloIndex` / `mutedIndices` filtering so export matches audition.
      * @param {Object} series - Output of HarmonicExplorerMath.buildSeries().
      * @param {Object} [options]
      * @param {"sequence"|"chord"} [options.layout="sequence"]
@@ -85,11 +127,14 @@ const HarmonicExplorerSave = (() => {
      * @param {number} [options.precisionDigits=6]
      * @param {boolean} [options.includeInaudible=false]
      * @param {boolean} [options.forceFrequencies=false]
+     * @param {number|null} [options.soloIndex=null]
+     * @param {Set<number>|Array<number>} [options.mutedIndices]
      * @param {Object} [options.math]
      * @returns {{blocks: Array, exportSpec: Object, layout: string}}
      */
     function buildStackBlocks(series, options = {}) {
         const math = _getMath(options.math);
+        const activeSeries = filterActiveSeries(series, options);
         const layout = options.layout === "chord" ? "chord" : "sequence";
         const x = typeof options.x === "number" && Number.isFinite(options.x) ? options.x : 100;
         const y = typeof options.y === "number" && Number.isFinite(options.y) ? options.y : 100;
@@ -104,7 +149,7 @@ const HarmonicExplorerSave = (() => {
                 ? options.precisionDigits
                 : DEFAULT_PRECISION_DIGITS;
 
-        const exportSpec = math.buildStackExportSpec(series, {
+        const exportSpec = math.buildStackExportSpec(activeSeries, {
             includeInaudible: Boolean(options.includeInaudible),
             forceFrequencies: Boolean(options.forceFrequencies)
         });
@@ -331,13 +376,14 @@ const HarmonicExplorerSave = (() => {
      */
     function verifySavedStackRoundTrip(series, blocks, toleranceCents = 0.01, options = {}) {
         const math = _getMath(options.math);
+        const activeSeries = filterActiveSeries(series, options);
         const freqs = extractFrequenciesFromStack(blocks);
-        const audible = series.partials.filter(p => p.audible);
+        const audible = activeSeries.partials.filter(p => p.audible);
 
         const reconstructedSpec = {
-            f0: series.f0,
-            preset: series.preset,
-            beta: series.beta,
+            f0: activeSeries.f0,
+            preset: activeSeries.preset,
+            beta: activeSeries.beta,
             mode: "frequencies",
             entries: freqs.map((frequencyHz, i) => ({
                 index: audible[i] ? audible[i].index : i + 1,
@@ -345,7 +391,7 @@ const HarmonicExplorerSave = (() => {
             }))
         };
 
-        return math.verifyStackRoundTrip(series, reconstructedSpec, toleranceCents);
+        return math.verifyStackRoundTrip(activeSeries, reconstructedSpec, toleranceCents);
     }
 
     return Object.freeze({
@@ -353,6 +399,7 @@ const HarmonicExplorerSave = (() => {
         DEFAULT_DURATION_NUM,
         DEFAULT_DURATION_DEN,
         roundFrequencyHz,
+        filterActiveSeries,
         buildStackBlocks,
         validateBlockGraph,
         extractFrequenciesFromStack,

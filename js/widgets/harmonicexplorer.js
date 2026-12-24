@@ -55,6 +55,30 @@ const HarmonicExplorerWidget = (() => {
         return `${partial.ratio.toFixed(3)}×`;
     }
 
+    function _formatTemperamentLabel(temperament, explicitLabel) {
+        if (typeof explicitLabel === "string" && explicitLabel.trim()) {
+            return explicitLabel.trim();
+        }
+        if (typeof temperament === "number" && Number.isInteger(temperament) && temperament >= 1) {
+            return `${temperament}-EDO`;
+        }
+        if (temperament && typeof temperament === "object") {
+            if (typeof temperament.name === "string" && temperament.name.trim()) {
+                return temperament.name.trim();
+            }
+            if (typeof temperament.edo === "number" && Number.isInteger(temperament.edo)) {
+                return `${temperament.edo}-EDO`;
+            }
+            if (
+                typeof temperament.pitchNumber === "number" &&
+                Number.isInteger(temperament.pitchNumber)
+            ) {
+                return `${temperament.pitchNumber}-tone`;
+            }
+        }
+        return "custom";
+    }
+
     function _makeEl(tag, className, text) {
         const el = document.createElement(tag);
         if (className) {
@@ -101,6 +125,10 @@ const HarmonicExplorerWidget = (() => {
             count: options.count || STARTER_COUNT,
             beta: options.beta !== undefined ? options.beta : 1,
             temperament: options.temperament !== undefined ? options.temperament : 12,
+            temperamentLabel: _formatTemperamentLabel(
+                options.temperament !== undefined ? options.temperament : 12,
+                options.temperamentLabel
+            ),
             layout: options.layout === "chord" ? "chord" : "sequence",
             showAdvanced: Boolean(options.showAdvanced),
             soloIndex: null,
@@ -129,6 +157,9 @@ const HarmonicExplorerWidget = (() => {
         const statusEl = _makeEl("div", "harmonic-explorer__status", "");
         statusEl.setAttribute("role", "status");
         statusEl.setAttribute("aria-live", "polite");
+
+        const temperamentEl = _makeEl("div", "harmonic-explorer__temperament", "");
+        temperamentEl.setAttribute("aria-live", "polite");
 
         const toolbar = _makeEl("div", "harmonic-explorer__toolbar");
         const playBtn = _makeEl("button", "harmonic-explorer__btn", translate("Play"));
@@ -211,6 +242,7 @@ const HarmonicExplorerWidget = (() => {
 
         root.appendChild(toolbar);
         root.appendChild(advPanel);
+        root.appendChild(temperamentEl);
         root.appendChild(statusEl);
         root.appendChild(ladderEl);
 
@@ -312,6 +344,7 @@ const HarmonicExplorerWidget = (() => {
             advBtn.setAttribute("aria-pressed", String(state.showAdvanced));
             const presetMeta = math.PRESETS[state.preset];
             countInput.disabled = Boolean(presetMeta && presetMeta.kind === "ratios");
+            temperamentEl.textContent = `${translate("Cents vs")}: ${state.temperamentLabel}`;
             recomputeSeries();
             renderLadder();
         }
@@ -347,12 +380,22 @@ const HarmonicExplorerWidget = (() => {
             if (state.destroyed || !state.series) {
                 return;
             }
-            const result = save.buildStackBlocks(state.series, { layout: state.layout });
+            const exportOptions = {
+                layout: state.layout,
+                soloIndex: state.soloIndex,
+                mutedIndices: state.mutedIndices
+            };
+            const result = save.buildStackBlocks(state.series, exportOptions);
             if (result.blocks.length === 0) {
                 setStatus(translate("No audible partials to export"));
                 return;
             }
-            const roundTrip = save.verifySavedStackRoundTrip(state.series, result.blocks);
+            const roundTrip = save.verifySavedStackRoundTrip(
+                state.series,
+                result.blocks,
+                0.01,
+                exportOptions
+            );
             if (!roundTrip.ok) {
                 setStatus(translate("Export verification failed"));
                 return;
@@ -449,8 +492,9 @@ const HarmonicExplorerWidget = (() => {
                 : { freqs: [], amps: [] };
         }
 
-        function setTemperament(temperament) {
+        function setTemperament(temperament, label) {
             state.temperament = temperament !== undefined ? temperament : 12;
+            state.temperamentLabel = _formatTemperamentLabel(state.temperament, label);
             render();
         }
 
@@ -461,6 +505,7 @@ const HarmonicExplorerWidget = (() => {
                 count: state.count,
                 beta: state.beta,
                 temperament: state.temperament,
+                temperamentLabel: state.temperamentLabel,
                 layout: state.layout,
                 showAdvanced: state.showAdvanced,
                 soloIndex: state.soloIndex,
@@ -503,9 +548,11 @@ const HarmonicExplorerWidget = (() => {
             const translate = typeof _ === "function" ? _ : text => text;
             const host = document.createElement("div");
 
+            const initialTemperament = this._readActiveTemperament();
             this.explorer = createWidget(host, {
                 f0: options.f0 !== undefined ? options.f0 : DEFAULT_F0,
-                temperament: this._readActiveTemperament(),
+                temperament: initialTemperament.spec,
+                temperamentLabel: initialTemperament.label,
                 translate,
                 onSaveStack: blocks => {
                     if (
@@ -540,19 +587,23 @@ const HarmonicExplorerWidget = (() => {
 
         syncFromLogo() {
             if (this.explorer && typeof this.explorer.setTemperament === "function") {
-                this.explorer.setTemperament(this._readActiveTemperament());
+                const active = this._readActiveTemperament();
+                this.explorer.setTemperament(active.spec, active.label);
             }
         }
 
         _readActiveTemperament() {
             const synth = this.logo && this.logo.synth ? this.logo.synth : null;
             if (!synth || !synth.inTemperament) {
-                return 12;
+                return { spec: 12, label: "12-EDO" };
             }
             if (typeof TEMPERAMENT !== "undefined" && TEMPERAMENT[synth.inTemperament]) {
-                return TEMPERAMENT[synth.inTemperament];
+                return {
+                    spec: TEMPERAMENT[synth.inTemperament],
+                    label: String(synth.inTemperament)
+                };
             }
-            return 12;
+            return { spec: 12, label: "12-EDO" };
         }
 
         destroy() {

@@ -342,5 +342,16 @@ describe("HarmonicExplorerMath", () => {
                 })
             ).toThrow(RangeError);
         });
+
+        test("marks a partial at exact Nyquist frequency as inaudible to match Audio", () => {
+            const series = HarmonicExplorerMath.buildSeries({
+                f0: 1000,
+                count: 2,
+                nyquistHz: 2000
+            });
+            expect(series.partials[0].audible).toBe(true);
+            expect(series.partials[1].frequency).toBe(2000);
+            expect(series.partials[1].audible).toBe(false);
+        });
     });
 });

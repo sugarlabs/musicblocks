@@ -4270,6 +4270,7 @@ body.highcontrast .help-tour-highlighted {
     opacity: 0.85;
 }
 
+.harmonic-explorer__temperament,
 .harmonic-explorer__status {
     min-height: 18px;
     font-size: 12px;

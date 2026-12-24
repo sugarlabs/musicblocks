@@ -104,4 +104,35 @@ describe("HarmonicExplorerSave", () => {
         });
         expect(HarmonicExplorerSave.buildStackBlocks(empty).blocks).toEqual([]);
     });
+
+    test("honors mutedIndices and soloIndex consistently with audio preview", () => {
+        const series = HarmonicExplorerMath.buildSeries({ f0: 220, count: 4 });
+
+        const muted = HarmonicExplorerSave.buildStackBlocks(series, {
+            mutedIndices: new Set([2, 4])
+        });
+        expect(HarmonicExplorerSave.extractFrequenciesFromStack(muted.blocks)).toEqual([220, 660]);
+        expect(
+            HarmonicExplorerSave.verifySavedStackRoundTrip(series, muted.blocks, 0.01, {
+                mutedIndices: new Set([2, 4])
+            }).ok
+        ).toBe(true);
+
+        const solo = HarmonicExplorerSave.buildStackBlocks(series, {
+            soloIndex: 3,
+            mutedIndices: new Set([3])
+        });
+        expect(HarmonicExplorerSave.extractFrequenciesFromStack(solo.blocks)).toEqual([660]);
+        expect(
+            HarmonicExplorerSave.verifySavedStackRoundTrip(series, solo.blocks, 0.01, {
+                soloIndex: 3,
+                mutedIndices: new Set([3])
+            }).ok
+        ).toBe(true);
+
+        const allMuted = HarmonicExplorerSave.buildStackBlocks(series, {
+            mutedIndices: new Set([1, 2, 3, 4])
+        });
+        expect(allMuted.blocks).toEqual([]);
+    });
 });

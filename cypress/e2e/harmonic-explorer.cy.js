@@ -64,6 +64,7 @@ describe("Harmonic Series Explorer widget (RFC #11265)", () => {
             "be.visible"
         );
         cy.get(".harmonic-explorer__row").should("have.length", 8);
+        cy.get(".harmonic-explorer__temperament").should("contain.text", "Cents vs:");
         cy.get(".harmonic-explorer__advanced").should("not.be.visible");
         cy.get(".harmonic-explorer__partial").eq(2).should("contain.text", "3:2");
 
