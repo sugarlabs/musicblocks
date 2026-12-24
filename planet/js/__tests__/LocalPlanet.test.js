@@ -477,6 +477,34 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData.mock.calls).toEqual([["{broken"]]);
         });
 
+        it.each([
+            ["merge once the replacement has loaded", true, "testProj1", 2],
+            ["not merge when the delayed replacement fails", false, "testProj1", 1],
+            ["not merge when another project was opened while waiting", true, "other", 1]
+        ])("should %s", async (_, loaded, idAfterwards, calls) => {
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+            mockPlanet.ProjectStorage.getCurrentProjectData.mockResolvedValueOnce("data1");
+            mockPlanet.ProjectStorage.getCurrentProjectID = jest.fn(() => "testProj1");
+            mockPlanet.oldCurrentProjectID = "deleted";
+            let finishReplacement;
+            mockPlanet.loadProjectFromData.mockReturnValueOnce(
+                new Promise(resolve => {
+                    finishReplacement = resolve;
+                })
+            );
+
+            const merging = localPlanet.mergeProject("testProj2");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            // A load is still in progress, so nothing may be merged yet.
+            expect(mockPlanet.loadProjectFromData.mock.calls).toEqual([["data1"]]);
+
+            mockPlanet.ProjectStorage.getCurrentProjectID.mockReturnValue(idAfterwards);
+            finishReplacement(loaded);
+            await merging;
+
+            expect(mockPlanet.loadProjectFromData).toHaveBeenCalledTimes(calls);
+        });
+
         it("should only merge when the current project is still the one in the workspace", async () => {
             localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
             mockPlanet.oldCurrentProjectID = "testProj1";

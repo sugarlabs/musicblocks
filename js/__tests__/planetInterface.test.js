@@ -462,6 +462,44 @@ describe("PlanetInterface", () => {
         expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
+    test.each([
+        ["finishedLoading", true],
+        ["loadFailed", false]
+    ])(
+        "loadProjectFromData waits for a delayed replacement to end with %s",
+        async (event, expected) => {
+            planetInterface.closePlanet = jest.fn();
+            mockActivity.blocks.runAfterLoad.mockClear();
+            mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(7);
+            const settled = jest.fn();
+
+            Promise.resolve(planetInterface.loadProjectFromData('{"whatever":1}')).then(settled);
+            const [replaceAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+            replaceAfterLoad();
+            // The load that was already running ends first; it is not the replacement.
+            global.pubsub.emit(event, { token: 6 });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(settled).not.toHaveBeenCalled();
+
+            global.pubsub.emit(event, { token: 7 });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(settled).toHaveBeenCalledWith(expected);
+        }
+    );
+
+    test("loadProjectFromData resolves false when the active load fails first", async () => {
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+
+        const result = planetInterface.loadProjectFromData('{"whatever":1}');
+        const [, failAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        failAfterLoad(new Error("active project load failed"));
+
+        await expect(result).resolves.toBe(false);
+    });
+
     test("loadProjectFromData keeps the retained trash", () => {
         planetInterface.closePlanet = jest.fn();
         mockActivity.blocks.trashStacks = ["3", "7"];

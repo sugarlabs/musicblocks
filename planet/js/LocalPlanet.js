@@ -198,9 +198,13 @@ class LocalPlanet {
         } else {
             // Deleting the open project changes the current one, but the hidden
             // workspace still holds the deleted blocks, so load it before merging.
-            if (Planet.ProjectStorage.getCurrentProjectID() !== Planet.oldCurrentProjectID) {
-                // Merging into the cleared workspace would save over that project.
-                if (Planet.loadProjectFromData(d) === false) return;
+            const currentID = Planet.ProjectStorage.getCurrentProjectID();
+            if (currentID !== Planet.oldCurrentProjectID) {
+                // The load may be delayed behind one already running, so wait for it:
+                // merging first would let it replace the merged blocks. Merging into
+                // the cleared workspace would save over that project.
+                if ((await Planet.loadProjectFromData(d)) === false) return;
+                if (Planet.ProjectStorage.getCurrentProjectID() !== currentID) return;
             }
             Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
         }
