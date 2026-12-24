@@ -1350,7 +1350,6 @@
 .journal-add-note,
 .journal-update-note,
 .journal-delete-note,
-.journal-export-note,
 .journal-delete-page,
 #journal-save-general-note,
 #save-journal-prompt {
@@ -1375,28 +1374,11 @@
 .journal-note-actions .journal-add-note,
 .journal-note-actions .journal-update-note,
 .journal-note-actions .journal-delete-note,
-.journal-note-actions .journal-export-note,
 .journal-note-actions .journal-delete-page {
     margin-top: 0;
-    min-width: 0;
-    padding: 8px 10px;
-    white-space: nowrap;
-}
-
-.journal-note-actions .journal-add-note,
-.journal-note-actions .journal-update-note,
-.journal-note-actions .journal-delete-page {
-    flex: 1.2 1 0;
-}
-
-.journal-note-actions .journal-delete-note,
-.journal-note-actions .journal-export-note {
-    flex: 0.8 1 0;
-    padding: 8px 6px;
 }
 
 .journal-delete-note,
-.journal-export-note,
 .journal-delete-page {
     background: var(--color-bg-primary);
     color: var(--color-text-primary);
@@ -1404,7 +1386,6 @@
 }
 
 .journal-delete-note:hover,
-.journal-export-note:hover,
 .journal-delete-page:hover {
     filter: brightness(0.95);
 }
@@ -1479,6 +1460,34 @@
 
 .journal-open-general {
     border-left-color: color-mix(in srgb, var(--color-brand-primary) 42%, #ffb703);
+}
+
+.journal-index-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.journal-export-all {
+    width: 100%;
+    min-height: 38px;
+    margin-top: 14px;
+    padding: 8px 14px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 8px;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.journal-export-all:hover {
+    filter: brightness(0.95);
+}
+
+.journal-index-actions .journal-fab-add {
+    margin-top: 0;
 }
 
 .journal-fab-add {
