@@ -16,12 +16,25 @@ const path = require("path");
 
 const SCRIPT_PATH = path.join(__dirname, "../analyze-dependencies.py");
 
+function resolvePythonCommand() {
+    const candidates = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
+    for (const cmd of candidates) {
+        try {
+            execFileSync(cmd, ["--version"], { stdio: "ignore" });
+            return cmd;
+        } catch {
+            // Try next candidate
+        }
+    }
+    return "python3";
+}
+
+const PYTHON = resolvePythonCommand();
+
 function runAnalyzer(jsDir, outputDir) {
-    execFileSync(
-        "python3",
-        [SCRIPT_PATH, "--js-dir", jsDir, "--output-dir", outputDir, "--no-svg"],
-        { encoding: "utf8" }
-    );
+    execFileSync(PYTHON, [SCRIPT_PATH, "--js-dir", jsDir, "--output-dir", outputDir, "--no-svg"], {
+        encoding: "utf8"
+    });
     const reportPath = path.join(outputDir, "dependency-analysis-report.json");
     const dotPath = path.join(outputDir, "dependency-graph.dot");
     return {
@@ -111,7 +124,7 @@ describe("analyze-dependencies.py", () => {
             let err;
             try {
                 execFileSync(
-                    "python3",
+                    PYTHON,
                     [SCRIPT_PATH, "--js-dir", invalidPath, "--output-dir", outDir, "--no-svg"],
                     { encoding: "utf8", stdio: "pipe" }
                 );
@@ -139,7 +152,7 @@ describe("analyze-dependencies.py", () => {
         fs.writeFileSync(path.join(jsDir, "a.js"), "/* exported sharedFn */\n");
         fs.writeFileSync(path.join(jsDir, "b.js"), "/* global sharedFn */\n");
 
-        execFileSync("python3", [SCRIPT_PATH, "--js-dir", "", "--output-dir", outDir, "--no-svg"], {
+        execFileSync(PYTHON, [SCRIPT_PATH, "--js-dir", "", "--output-dir", outDir, "--no-svg"], {
             cwd: jsDir,
             encoding: "utf8"
         });
@@ -175,5 +188,27 @@ describe("analyze-dependencies.py", () => {
             `"${escapeDot(rawConsumer)}" -> "${escapeDot(rawOwner)}" [label="sharedFn"];`
         );
         expect(dot).not.toContain(`"${rawOwner}"`);
+    });
+
+    it("normalizes ESLint global access qualifiers including writable and writeable", () => {
+        fs.writeFileSync(
+            path.join(jsDir, "synthutils.js"),
+            "/* exported instrumentsEffects, saveMxmlOutput, readOnlyHelper, disabledGlobal */\n"
+        );
+        fs.writeFileSync(
+            path.join(jsDir, "TimbreBlocks.js"),
+            "/* global instrumentsEffects:writeable, saveMxmlOutput:writable, readOnlyHelper: readonly, disabledGlobal:off */\n"
+        );
+
+        const { report, dot } = runAnalyzer(jsDir, outDir);
+        const owner = path.join(jsDir, "synthutils.js").replace(/\\/g, "/");
+        const consumer = path.join(jsDir, "TimbreBlocks.js").replace(/\\/g, "/");
+
+        expect(report.modules_total).toBe(2);
+        expect(report.dependencies_total).toBe(3);
+        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="instrumentsEffects"];`);
+        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="saveMxmlOutput"];`);
+        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="readOnlyHelper"];`);
+        expect(dot).not.toContain('label="disabledGlobal"');
     });
 });

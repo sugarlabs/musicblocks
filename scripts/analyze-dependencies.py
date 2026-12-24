@@ -8,6 +8,26 @@ from pathlib import Path
 from collections import Counter
 
 
+def parse_global_symbols(comment_body):
+    """Extract normalized global symbol names, stripping ESLint access qualifiers."""
+    symbols = []
+    normalized = re.sub(r"\s*:\s*", ":", comment_body)
+    for token in re.split(r"[,\s]+", normalized):
+        token = token.strip()
+        if not token:
+            continue
+        if ":" in token:
+            symbol, qualifier = token.split(":", 1)
+            if qualifier.lower() == "off":
+                continue
+            symbol = symbol.strip()
+            if symbol:
+                symbols.append(symbol)
+        else:
+            symbols.append(token)
+    return symbols
+
+
 def parse_header_comments(file_path):
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
@@ -17,10 +37,10 @@ def parse_header_comments(file_path):
     for match in re.findall(r"/\*\s*exported\s*(.*?)\*/", content, re.DOTALL):
         exports.extend([e.strip() for e in re.split(r"[,\s]+", match) if e.strip()])
 
-    # Extract global/globals combined
+    # Extract global/globals combined (normalizing ESLint qualifiers like :writable/:writeable)
     globals_used = []
     for match in re.findall(r"/\*\s*globals?\s*(.*?)\*/", content, re.DOTALL):
-        globals_used.extend([g.strip() for g in re.split(r"[,\s]+", match) if g.strip()])
+        globals_used.extend(parse_global_symbols(match))
 
     return exports, globals_used
 
