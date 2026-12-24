@@ -2014,6 +2014,44 @@ describe("BlockDragController", () => {
             }
         });
 
+        it.each(["action", "storein"])(
+            "stops a drop on a %s block when the project is replaced while it settles",
+            async name => {
+                const occupant = makeMovingArg({ value: "chorus" });
+                occupant.container = { x: 0, y: 0 };
+                const target = makeArgHost({ occupantIdx: 1 });
+                target.name = name;
+                const moving = makeMovingArg({ value: "verse" });
+                moving.container = { x: 0, y: 15, updateCache: jest.fn() };
+
+                const blocks = makeBlocks([target, occupant, moving]);
+                blocks.dragStartX = 200;
+                blocks.dragStartY = 200;
+                blocks.actionHistory = [];
+                blocks.isUndoingOrRedoing = false;
+                blocks.isBlockMoving = true;
+                let open;
+                const gate = new Promise(resolve => (open = resolve));
+                global.delayExecution.mockImplementation(() => gate);
+
+                try {
+                    const drop = blocks.blockMoved(2);
+                    // Opening another project trashes every block of the old one.
+                    blocks.blockList.forEach(block => (block.trash = true));
+                    open();
+                    await drop;
+
+                    expect(blocks.actionHistory).toEqual([]);
+                    expect(blocks.newNameddoBlock).not.toHaveBeenCalled();
+                    expect(blocks.renameNameddos).not.toHaveBeenCalled();
+                    expect(blocks.renameDos).not.toHaveBeenCalled();
+                    expect(blocks.isBlockMoving).toBe(false);
+                } finally {
+                    global.delayExecution.mockResolvedValue(null);
+                }
+            }
+        );
+
         it("preserves redoActionHistory when isUndoingOrRedoing is true", async () => {
             const blockList = [
                 makeFlowBlock({ x: 50, y: 60, docks: [[0, 0, "in"]], connections: [null] })
