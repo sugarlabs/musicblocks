@@ -3023,7 +3023,7 @@ class Logo {
         try {
             this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
-            logo._finishTurtle(logo, turtle, queueStart, isOutermost);
+            logo._finishTurtle(logo, turtle, queueStart, true);
             if (isOutermost) {
                 logo.doStopTurtles();
             }

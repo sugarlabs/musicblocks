@@ -6816,7 +6816,7 @@ describe("Logo.processSpeak", () => {
             });
             const outerBlock = makeFlowBlock("outer");
             outerBlock.protoblock.flow = jest.fn(() => {
-                logo.runFromBlockNow(logo, 0, 1, 1, null, 1);
+                logo.runFromBlockNow(logo, 0, 1, 1, null, 0);
             });
             logo.blockList = [outerBlock, innerFailingBlock];
 
