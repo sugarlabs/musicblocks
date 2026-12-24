@@ -224,6 +224,7 @@ function LegoBricksExport() {
             this.colorData.forEach((rowData, rowIndex) => {
                 if (!rowData || !rowData.colorSegments) return;
                 let currentTime = 0;
+                let nonBackgroundOverlap = 0;
 
                 for (const segment of rowData.colorSegments) {
                     const segmentStart = currentTime;
@@ -236,31 +237,27 @@ function LegoBricksExport() {
                         const overlapEnd = Math.min(segmentEnd, endTime);
                         const overlapDuration = overlapEnd - overlapStart;
 
-                        // Only count as significant if overlap is substantial (>350ms)
-                        // This prevents spillovers <350ms across blue lines from creating duplicate notes
-                        if (overlapDuration > 1000) {
-                            // Check if color is not the selected background color (meaning note should play)
-                            if (segment.color !== this.selectedBackgroundColor.name) {
-                                hasNonBackgroundColor = true;
-
-                                // Convert row data to pitch information
-                                const pitch = this._convertRowToPitch(rowData);
-                                if (
-                                    pitch &&
-                                    !pitches.some(
-                                        p =>
-                                            p.solfege === pitch.solfege && p.octave === pitch.octave
-                                    )
-                                ) {
-                                    pitches.push(pitch);
-                                }
-                            }
-                        } else if (segment.color !== this.selectedBackgroundColor.name) {
-                            // Ignore small overlaps without logging
+                        if (segment.color !== this.selectedBackgroundColor.name) {
+                            nonBackgroundOverlap += overlapDuration;
                         }
                     }
 
                     currentTime += segment.duration;
+                }
+
+                // Match _filterSmallSegments()'s 1000ms inclusive minimum so exact 1000ms
+                // columns and adjacent non-background bricks inside a merged column play.
+                if (nonBackgroundOverlap >= 1000) {
+                    hasNonBackgroundColor = true;
+
+                    // Convert row data to pitch information
+                    const pitch = this._convertRowToPitch(rowData);
+                    if (
+                        pitch &&
+                        !pitches.some(p => p.solfege === pitch.solfege && p.octave === pitch.octave)
+                    ) {
+                        pitches.push(pitch);
+                    }
                 }
             });
 

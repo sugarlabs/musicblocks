@@ -557,7 +557,7 @@ class JSInterface {
                     } else if (props["constraints"]["type"] === "synth") {
                         const instruments = [
                             "piano",
-                            "harmonuium",
+                            "harmonium",
                             "mandolin",
                             "violin",
                             "viola",
@@ -1758,6 +1758,22 @@ class JSInterface {
                     min: 0,
                     max: 100,
                     integer: true
+                }
+            }
+        ],
+        fillShape: [
+            {
+                type: "function",
+                constraints: {
+                    async: true
+                }
+            }
+        ],
+        hollowLine: [
+            {
+                type: "function",
+                constraints: {
+                    async: true
                 }
             }
         ],

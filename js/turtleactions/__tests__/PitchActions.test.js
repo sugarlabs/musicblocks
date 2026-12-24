@@ -868,11 +868,16 @@ describe("Tests for Singer.PitchActions setup", () => {
             return played;
         };
 
-        test("31 EDO keeps its own octave for C♭: a full custom scale on C ends B♯4 C♭4 C5", () => {
-            // 31 EDO puts C♭4 just below C5, so it belongs between B♯4 and C5.
-            const played = play("C custom", "equal31", [29, 30, 31]);
-            expect(played.map(([note, octave]) => note + octave).join(" ")).toBe("B♯4 C♭4 C5");
-        });
+        test.each([
+            [[-2, -1, 0], "B♯3 C♭4 C4"],
+            [[29, 30, 31], "B♯4 C♭5 C5"]
+        ])(
+            "31 EDO C custom degrees %j approach C through C♭ in the same octave",
+            (steps, expected) => {
+                const played = play("C custom", "equal31", steps);
+                expect(played.map(([note, octave]) => note + octave).join(" ")).toBe(expected);
+            }
+        );
 
         const degrees = Array.from({ length: 33 }, (_, i) => i - 16);
         test.each([
@@ -1477,6 +1482,15 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(fakeMouse.MB.listeners).not.toContain("_transposition_ratio_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
+        });
+        test("setRatioTranspose ignores zero, negative, non-finite, and non-number values", () => {
+            const tl = jest.spyOn(activity.logo, "setTurtleListener");
+            for (const bad of [0, -2, Infinity, -Infinity, NaN, null, "1.5"]) {
+                Singer.PitchActions.setRatioTranspose(bad, 0, blkId);
+            }
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+            expect(tl).not.toHaveBeenCalled();
+            tl.mockRestore();
         });
     });
 
