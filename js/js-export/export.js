@@ -435,7 +435,10 @@ class MusicBlocks {
     get ENDMOUSE() {
         return new Promise(resolve => {
             this.clearExecutionTimers();
-            Mouse.MouseList.splice(Mouse.MouseList.indexOf(this.mouse), 1);
+            const idx = Mouse.MouseList.indexOf(this.mouse);
+            if (idx !== -1) {
+                Mouse.MouseList.splice(idx, 1);
+            }
             if (Mouse.MouseList.length === 0) MusicBlocks.init(false);
 
             resolve();
@@ -593,7 +596,7 @@ class MusicBlocks {
             return;
         }
 
-        if (typeof index !== "number") {
+        if (!Number.isFinite(index)) {
             JSEditor.logConsole("Heap index must be a number.", "maroon");
             return;
         }

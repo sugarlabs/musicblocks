@@ -51,26 +51,7 @@ function LegoBricksLayout() {
         announceToScreenReader(_("LEGO Bricks opened"));
 
         widgetWindow.onclose = () => {
-            this._stopPlayback();
-            this._clearWidgetTimers();
-            this._stopWebcam();
-            this._deactivateEyeDropper(); // Clean up eye dropper mode
-            this._cleanupDragListeners(); // Clean up drag event listeners
-            if (this._animationFrameId !== null) {
-                cancelAnimationFrame(this._animationFrameId);
-                this._animationFrameId = null;
-            }
-            if (this._fileInput !== null) {
-                if (this._fileInput.parentNode) {
-                    this._fileInput.parentNode.removeChild(this._fileInput);
-                }
-                this._fileInput = null;
-            }
-            this.imageWrapper = null;
-            this.webcamVideo = null;
-            this._offscreenCanvas = null;
-            this._offscreenCtx = null;
-            this._offscreenMediaElement = null;
+            this._cleanupResources();
             this.running = false;
             announceToScreenReader(_("LEGO Bricks closed"));
             widgetWindow.destroy();

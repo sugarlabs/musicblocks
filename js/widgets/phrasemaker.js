@@ -283,6 +283,97 @@ class PhraseMaker {
          * @private
          */
         this._lyricsInputs = [];
+
+        /**
+         * Timer manager for tracking and cancelling widget timeouts.
+         * @type {ManagedTimer|null}
+         * @private
+         */
+        this._timerManager = null;
+
+        /**
+         * Pending debounced/delayed sort timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._sortTimeout = null;
+
+        /**
+         * Pending instrument/pitch preview timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._previewTimeout = null;
+    }
+
+    /**
+     * Retrieves or initializes the ManagedTimer instance for PhraseMaker.
+     * Shares `this._timerManager` with PhraseMakerAudio.
+     * @returns {Object|null} The timer manager instance.
+     * @private
+     */
+    _getTimerManager() {
+        if (!this._timerManager) {
+            if (typeof ManagedTimer !== "undefined") {
+                this._timerManager = new ManagedTimer();
+            } else if (typeof require !== "undefined") {
+                try {
+                    const ManagedTimerCtor = require("../utils/ManagedTimer");
+                    this._timerManager = new ManagedTimerCtor();
+                } catch (e) {
+                    this._timerManager = null;
+                }
+            }
+        }
+        return this._timerManager || null;
+    }
+
+    /**
+     * Schedules a timeout tracked by ManagedTimer when available.
+     * @param {Function} callback - Function to invoke when the timer fires.
+     * @param {number} delay - Delay in milliseconds.
+     * @returns {number} Timer identifier.
+     * @private
+     */
+    _setManagedTimeout(callback, delay) {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.setTimeout === "function") {
+            return timerManager.setTimeout(callback, delay);
+        }
+        return setTimeout(callback, delay);
+    }
+
+    /**
+     * Cancels a single tracked timeout ID if present.
+     * @param {number|null|undefined} id - Timer identifier to cancel.
+     * @private
+     */
+    _clearManagedTimeout(id) {
+        if (id === null || id === undefined) {
+            return;
+        }
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearTimeout === "function") {
+            timerManager.clearTimeout(id);
+        } else {
+            clearTimeout(id);
+        }
+    }
+
+    /**
+     * Cancels all pending widget timeouts so none fire after close.
+     * @private
+     */
+    _clearManagedTimers() {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearAll === "function") {
+            timerManager.clearAll();
+        } else {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._clearManagedTimeout(this._previewTimeout);
+        }
+        this._sortTimeout = null;
+        this._previewTimeout = null;
     }
 
     /**
@@ -623,6 +714,7 @@ class PhraseMaker {
         widgetWindow.show();
 
         this._notesToPlay = [];
+        this._outputAsTuplet = [];
         this._matrixHasTuplets = false;
         this._loadDrumSynthsForRows(turtleIndex);
 
@@ -703,6 +795,7 @@ class PhraseMaker {
 
         const ptmTable = document.createElement("table");
         ptmTable.setAttribute("cellpadding", "0px");
+        ptmTable.classList?.add("pm-matrix-table");
         widgetWindow.getWidgetBody().append(ptmTable);
 
         let ptmTableRow, drumName, cellColor;
@@ -1192,7 +1285,9 @@ class PhraseMaker {
 
         // Sort them if there are note blocks.
         if (!this.sorted) {
-            setTimeout(() => {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._sortTimeout = this._setManagedTimeout(() => {
+                this._sortTimeout = null;
                 this._sort();
             }, 1000);
         } else {
@@ -1285,6 +1380,7 @@ class PhraseMaker {
         this._stopOrCloseClicked = true;
         this.playingNow = false;
         PhraseMakerAudio.clearPlaybackTimers(this);
+        this._clearManagedTimers();
         if (this.activity && typeof this.activity.hideMsgs === "function") {
             this.activity.hideMsgs();
         }
@@ -1387,11 +1483,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -1553,7 +1649,7 @@ class PhraseMaker {
 
             this.makeClickable();
             if (label === "pitch") {
-                setTimeout(() => {
+                this._setManagedTimeout(() => {
                     this.pitchBlockAdded(newBlock);
                 }, 200);
             }
@@ -1573,7 +1669,7 @@ class PhraseMaker {
      * @param {number} blockN - The index of the block being added.
      */
     pitchBlockAdded(blockN, retryCount = 0) {
-        setTimeout(() => {
+        this._setManagedTimeout(() => {
             this.init(this.activity);
             let i;
             for (i = 0; i < this.columnBlocksMap.length; i++) {
@@ -1727,11 +1823,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -1995,11 +2091,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -2360,11 +2456,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             300,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -2581,7 +2677,9 @@ class PhraseMaker {
                     timeout = 0;
                 }
 
-                setTimeout(() => {
+                this._clearManagedTimeout(this._previewTimeout);
+                this._previewTimeout = this._setManagedTimeout(() => {
+                    this._previewTimeout = null;
                     this.activity.logo.synth.setMasterVolume(DEFAULTVOLUME);
                     this._deps.Singer.setSynthVolume(this.activity.logo, 0, label, DEFAULTVOLUME);
                     this.activity.logo.synth.trigger(0, "G4", 1 / 4, label, null, null, false);
@@ -2702,6 +2800,34 @@ class PhraseMaker {
     }
 
     /**
+     * The frequency a pitch or Hertz row plays at, in the current temperament. D♯ and E♭, the
+     * same pitch in 12 EDO, are two different ones in 19 or 31 EDO and in meantone.
+     * @param {number} i - The row index.
+     * @returns {number} The frequency in Hertz.
+     */
+    _rowFrequency(i) {
+        if (PhraseMakerUtils.MATRIXSYNTHS.includes(this.rowLabels[i])) {
+            return Number(this.rowArgs[i]);
+        }
+
+        const synth = this.activity.logo.synth;
+        const keySignature = this.activity.turtles.ithTurtle(0).singer.keySignature;
+        if (!this._deps.isCustomTemperament(synth.inTemperament)) {
+            return this._deps.noteToFrequency(
+                this._noteStored[i],
+                keySignature,
+                synth.inTemperament
+            );
+        }
+
+        const hertz = synth.getCustomFrequency(this._noteStored[i], synth.inTemperament);
+        // A name the custom temperament doesn't have is placed where 12 EDO puts it.
+        return Number.isFinite(hertz)
+            ? hertz
+            : this._deps.noteToFrequency(this._noteStored[i], keySignature);
+    }
+
+    /**
      * Sorts the row labels based on frequency and updates internal data structures accordingly.
      */
     _sort() {
@@ -2747,10 +2873,7 @@ class PhraseMaker {
             }
 
             // We want to sort based on frequency, so we convert all notes to frequency.
-            const frequencyKey = this._deps.noteToFrequency(
-                this.rowLabels[i] + this.rowArgs[i],
-                this.activity.turtles.ithTurtle(0).singer.keySignature
-            );
+            const frequencyKey = this._rowFrequency(i);
             if (!uniqueFrequencies.has(frequencyKey)) {
                 sortableList.push([
                     frequencyKey,
@@ -3160,12 +3283,16 @@ class PhraseMaker {
             noteValueToDisplayAnchorTitle = param[0][0] + "/" + param[0][1];
         }
 
+        // Only n equal notes save as 1 / (n x value): a tuplet of six 1/16s and a 1/4 is not
+        // seven equal notes, so its notes save with their own values.
+        const evenTuplet = param[1].every(value => value === param[1][0]);
+
         // Set the cells to 'rest'
         for (let i = 0; i < numberOfNotes; i++) {
             // The tuplet time factor * percentage of the tuplet that
             // is dedicated to this note
             this._notesToPlay.push([["R"], (totalNoteInterval * param[0][1]) / (32 / param[1][i])]);
-            this._outputAsTuplet.push([numberOfNotes, noteValue]);
+            this._outputAsTuplet.push(evenTuplet ? [numberOfNotes, noteValue] : [1, noteValue]);
         }
 
         // First, ensure that the matrix is set up for tuplets.
@@ -3290,8 +3417,9 @@ class PhraseMaker {
                 cell.setAttribute("cellColor", cellColor);
 
                 cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + "px";
-                // Using the alt attribute to store the note value
-                cell.setAttribute("alt", 1 / tupletNoteValue);
+                // Using the alt attribute to store the note value: this note's share of the
+                // tuplet, as the note value row shows it, not the same value for every note.
+                cell.setAttribute("alt", 1 / thisNoteValue);
                 cell.style.width = cellWidth;
                 cell.style.minWidth = cell.style.width;
                 cell.style.maxWidth = cell.style.width;
@@ -4168,11 +4296,11 @@ class PhraseMaker {
         this._setupWheelDiv(
             250,
             Math.min(
-                this.activity.canvas.width - 200,
+                this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                 Math.max(0, x * this.activity.getStageScale())
             ),
             Math.min(
-                this.activity.canvas.height - 250,
+                this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                 Math.max(0, y * this.activity.getStageScale())
             )
         );
@@ -5051,14 +5179,17 @@ class PhraseMaker {
                                     0,
                                     [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
                                 ]);
+                                // A double sharp or flat (31 EDO) keeps its second
+                                // sign, and the octave follows however many signs.
                                 newStack.push([
                                     thisBlock + 1,
                                     [
                                         "solfege",
                                         {
-                                            value: this._deps.SOLFEGECONVERSIONTABLE[
-                                                note[0][j][0] + "♯"
-                                            ]
+                                            value:
+                                                this._deps.SOLFEGECONVERSIONTABLE[
+                                                    note[0][j][0] + "♯"
+                                                ] + parseNoteString(note[0][j])[0].slice(2)
                                         }
                                     ],
                                     0,
@@ -5067,7 +5198,7 @@ class PhraseMaker {
                                 ]);
                                 newStack.push([
                                     thisBlock + 2,
-                                    ["number", { value: note[0][j][2] }],
+                                    ["number", { value: parseNoteString(note[0][j])[1] }],
                                     0,
                                     0,
                                     [thisBlock]
@@ -5117,14 +5248,17 @@ class PhraseMaker {
                                     0,
                                     [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
                                 ]);
+                                // A double sharp or flat (31 EDO) keeps its second
+                                // sign, and the octave follows however many signs.
                                 newStack.push([
                                     thisBlock + 1,
                                     [
                                         "solfege",
                                         {
-                                            value: this._deps.SOLFEGECONVERSIONTABLE[
-                                                note[0][j][0] + "♭"
-                                            ]
+                                            value:
+                                                this._deps.SOLFEGECONVERSIONTABLE[
+                                                    note[0][j][0] + "♭"
+                                                ] + parseNoteString(note[0][j])[0].slice(2)
                                         }
                                     ],
                                     0,
@@ -5133,7 +5267,7 @@ class PhraseMaker {
                                 ]);
                                 newStack.push([
                                     thisBlock + 2,
-                                    ["number", { value: note[0][j][2] }],
+                                    ["number", { value: parseNoteString(note[0][j])[1] }],
                                     0,
                                     0,
                                     [thisBlock]

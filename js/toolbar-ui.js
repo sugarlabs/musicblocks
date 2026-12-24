@@ -928,8 +928,8 @@ class ToolbarUI {
                         this.activity.canvas,
                         this.activity.logo,
                         this.activity.turtles,
-                        this.activity.canvas.width,
-                        this.activity.canvas.height,
+                        this.activity.canvas.width / this.activity.turtleBlocksScale,
+                        this.activity.canvas.height / this.activity.turtleBlocksScale,
                         1.0
                     );
 
@@ -961,8 +961,8 @@ class ToolbarUI {
                     this.activity.canvas,
                     this.activity.logo,
                     this.activity.turtles,
-                    this.activity.canvas.width,
-                    this.activity.canvas.height,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale,
                     1.0
                 );
 

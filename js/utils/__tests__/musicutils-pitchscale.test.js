@@ -329,6 +329,7 @@ describe("musicutils-pitchscale", () => {
                 TextEncoder,
                 _: value => value,
                 isUnsafeObjectKey,
+                clampNumber: require("../utils-logic").clampNumber,
                 slicePath,
                 INVALIDPITCH: ["INVALIDPITCH"],
                 DRUMNAMES: [],
@@ -405,6 +406,35 @@ describe("getNoteFromInterval - diminished intervals", () => {
                     INTERVALVALUES[interval][0]
                 ]);
             }
+        }
+    });
+});
+
+describe("getScaleAndHalfSteps - SOLFMAPPER bounds", () => {
+    const { getScaleAndHalfSteps } = pitchscale;
+    const { MUSICALMODES } = require("../musicutils-modecore");
+
+    it("does not hang when a sparse mode exceeds 12 semitones", () => {
+        MUSICALMODES["test sparse overflow"] = [10, 2, 1, 1];
+        try {
+            const [, solfege] = getScaleAndHalfSteps("C test sparse overflow", 12);
+            expect(solfege.length).toBeGreaterThan(0);
+            expect(solfege).not.toContain(undefined);
+            expect(solfege.every(entry => typeof entry === "string")).toBe(true);
+        } finally {
+            delete MUSICALMODES["test sparse overflow"];
+        }
+    });
+
+    it("does not emit undefined entries when a mode has more than 12 steps", () => {
+        MUSICALMODES["test dense overflow"] = new Array(14).fill(1);
+        try {
+            const [, solfege] = getScaleAndHalfSteps("C test dense overflow", 12);
+            expect(solfege).toHaveLength(12);
+            expect(solfege).not.toContain(undefined);
+            expect(solfege).not.toContain("undefined♯");
+        } finally {
+            delete MUSICALMODES["test dense overflow"];
         }
     });
 });

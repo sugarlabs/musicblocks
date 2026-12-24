@@ -115,6 +115,7 @@ describe("SaveInterface", () => {
     beforeEach(() => {
         mockActivity = {
             beginnerMode: false,
+            turtleBlocksScale: 1,
             PlanetInterface: {
                 getCurrentProjectName: jest.fn(() => "My Project")
             }
@@ -654,7 +655,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(mockPrepareHTML).toHaveBeenCalled();
         expect(mockGetProjectName).toHaveBeenCalled();
@@ -673,7 +673,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith(
             "Planet Project.html",
@@ -690,7 +689,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith("My_Project.html", "blob:mock-html");
     });
@@ -1872,6 +1870,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1889,6 +1888,31 @@ describe("save artwork methods", () => {
         expect(mockDownload).toHaveBeenCalledWith("svg", "blob:mock-svg", null);
     });
 
+    it("should size the SVG in CSS pixels at device pixel ratio 2", () => {
+        const mockDoSVG = jest.fn(() => "<svg>Mock SVG</svg>");
+        global.doSVG = mockDoSVG;
+        // A 500x500 CSS canvas with a 1000x1000 backing store.
+        const activity = {
+            save: {
+                download: mockDownload
+            },
+            canvas: { width: 1000, height: 1000 },
+            turtleBlocksScale: 2,
+            logo: "mockLogo",
+            turtles: "mockTurtles"
+        };
+
+        instance.saveSVG(activity);
+        expect(mockDoSVG).toHaveBeenCalledWith(
+            activity.canvas,
+            activity.logo,
+            activity.turtles,
+            500,
+            500,
+            1.0
+        );
+    });
+
     it("should keep the whole SVG when it has '#' colours", async () => {
         const svgData =
             '<svg><rect fill="#ffffff"/><text fill="#ff0031">C#</text>' +
@@ -1899,6 +1923,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1916,6 +1941,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };

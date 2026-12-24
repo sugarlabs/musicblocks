@@ -236,7 +236,7 @@ jobs:
             # There is no fixed coverage minimum here. coverage-delta.yml fails the
             # pull request if coverage drops by more than 0.1 percentage points.
             - name: Run Jest with coverage
-              run: npm test -- --coverage --ci
+              run: npm test -- --coverage --ci --json --outputFile="${{ runner.temp }}/jest-results.json"
 
             # Upload to Codecov for the PR-vs-base coverage diff + status check.
             # NOTE: secrets (CODECOV_TOKEN) are NOT available to pull_request runs
@@ -250,6 +250,29 @@ jobs:
                   files: ./coverage/lcov.info
                   fail_ci_if_error: false
                   verbose: true
+
+            # Manifest generation/upload is best-effort observability and must never
+            # fail a passing Jest run or block coverage reporting.
+            - name: Build compact Jest failure manifest
+              if: always()
+              continue-on-error: true
+              run: |
+                  if [ -s "${{ runner.temp }}/jest-results.json" ]; then
+                      node .github/scripts/pr-ci-comparison.js --build-manifest \
+                          "${{ runner.temp }}/jest-results.json" \
+                          "${{ runner.temp }}/jest-failure-manifest.json"
+                  fi
+              shell: bash
+
+            - name: Upload Jest failure manifest
+              if: always()
+              continue-on-error: true
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: jest-failure-manifest
+                  path: ${{ runner.temp }}/jest-failure-manifest.json
+                  retention-days: 14
+                  if-no-files-found: ignore
 
     # ----------------------------------------------------------------------
     # Stryker mutation testing (mathutils.js)
@@ -369,3 +392,40 @@ jobs:
 
             - name: Run npm audit
               run: npm audit --omit=dev --audit-level=high
+
+    # ----------------------------------------------------------------------
+    # Single required check for branch protection and the merge queue
+    # ----------------------------------------------------------------------
+    # Branch protection can require this stable check name. Update `needs`
+    # here when the set of jobs that should block a merge changes.
+    #
+    # `if: always()` makes it run and report even when a job it needs
+    # failed or was cancelled; without it the job would be skipped, and
+    # GitHub counts a skipped required check as passing.
+    #
+    # Mutation testing and the dependency audit report separately.
+    ci-passed:
+        name: CI passed
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        if: always()
+        needs: [commitlint, lint, build, test, e2e]
+        steps:
+            - name: Check required job results
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: |
+                  jq -er 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  # Commitlint runs conditionally. The other jobs must run and pass.
+                  failed=$(jq -r '
+                    to_entries
+                    | map(select(.value.result != "success"))
+                    | map(select(.key != "commitlint" or .value.result != "skipped"))
+                    | map("\(.key) (\(.value.result))")
+                    | join(", ")
+                  ' <<< "$NEEDS")
+                  if [ -n "$failed" ]; then
+                    echo "::error title=CI did not pass::These jobs did not pass: $failed"
+                    exit 1
+                  fi
+                  echo "All required CI jobs passed."
