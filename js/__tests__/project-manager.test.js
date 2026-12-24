@@ -158,6 +158,9 @@ const makeActivity = (overrides = {}) => ({
     textMsg: jest.fn(),
     refreshCanvas: jest.fn(),
     parseABC: jest.fn(),
+    parseABCTunes: async function (tunes) {
+        await Promise.all(tunes.map(tune => this.parseABC(tune)));
+    },
     parseMXML: jest.fn(),
     toolbar: {
         closeAuxToolbar: jest.fn()
@@ -4287,8 +4290,16 @@ describe("_setupFileHandlers inner callbacks", () => {
 
             const captured = [];
             const activity = makeActivity();
+            let nextLoadToken = 0;
             activity.blocks = {
-                loadNewBlocks: jest.fn(blocks => captured.push(blocks)),
+                loadNewBlocks: jest.fn(blocks => {
+                    captured.push(blocks);
+                    const token = ++nextLoadToken;
+                    Promise.resolve().then(() => {
+                        pubsubInstance.emit("finishedLoading", { token });
+                    });
+                    return token;
+                }),
                 clear: jest.fn()
             };
             setupActivityAbcParser(activity);
