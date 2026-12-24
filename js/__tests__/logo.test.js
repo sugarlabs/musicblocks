@@ -6828,5 +6828,36 @@ describe("Logo.processSpeak", () => {
             expect(onStopSpy).toHaveBeenCalledTimes(1);
             expect(logo._runFromBlockDepth).toBe(0);
         });
+
+        test("runs doStopTurtles and preserves original error if _finishTurtle throws on pending listener", () => {
+            const failingBlock = makeFlowBlock("fail");
+            failingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("original execution error");
+            });
+            logo.blockList = [failingBlock];
+
+            const tur = logo.turtles.getTurtle(0);
+            tur.running = true;
+            tur.endOfClampSignals = { 0: ["pending_signal"] };
+            logo.stage.dispatchEvent = jest.fn(() => {
+                throw new Error("listener cleanup failure");
+            });
+
+            const stopSpy = jest.spyOn(logo, "doStopTurtles");
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow(
+                    "original execution error"
+                );
+                expect(stopSpy).toHaveBeenCalledTimes(1);
+                expect(logo.turtles.markAllAsStopped).toHaveBeenCalledTimes(1);
+                expect(logo.stopTurtle).toBe(true);
+                expect(logo._alreadyRunning).toBe(false);
+                expect(logo._runFromBlockDepth).toBe(0);
+            } finally {
+                consoleErrorSpy.mockRestore();
+            }
+        });
     });
 });

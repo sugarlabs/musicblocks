@@ -3023,9 +3023,14 @@ class Logo {
         try {
             this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
-            logo._finishTurtle(logo, turtle, queueStart, true);
-            if (isOutermost) {
-                logo.doStopTurtles();
+            try {
+                logo._finishTurtle(logo, turtle, queueStart, true);
+            } catch (cleanupErr) {
+                console.error("Error during turtle cleanup:", cleanupErr);
+            } finally {
+                if (isOutermost) {
+                    logo.doStopTurtles();
+                }
             }
             throw err;
         } finally {
