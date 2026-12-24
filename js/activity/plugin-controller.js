@@ -219,10 +219,11 @@ class PluginController {
 
     /**
      * Removes a deleted plugin palette's entries from activity.pluginObjs, so that the
-     * next plugin save does not write them back to localStorage.
+     * next plugin save does not write them back to localStorage. Clears the same
+     * sections as deletePluginFromStorage.
      * @param {string} paletteName - The name of the palette being deleted.
      * @param {Array<{name: string}>} protoList - The palette's protoList, used to remove
-     *   per-block setter and parameter entries.
+     *   per-block entries.
      */
     deletePluginFromSession(paletteName, protoList) {
         const pluginObjs = this.activity.pluginObjs;
@@ -230,15 +231,33 @@ class PluginController {
             return;
         }
 
-        for (const section of ["PALETTEPLUGINS", "HIGHLIGHTSTROKECOLORS"]) {
+        const paletteSections = [
+            "PALETTEPLUGINS",
+            "PALETTEFILLCOLORS",
+            "PALETTESTROKECOLORS",
+            "PALETTEHIGHLIGHTCOLORS",
+            "HIGHLIGHTSTROKECOLORS",
+            "MACROPLUGINS",
+            "ONLOAD",
+            "ONSTART",
+            "ONSTOP"
+        ];
+        for (const section of paletteSections) {
             if (pluginObjs[section]) {
                 delete pluginObjs[section][paletteName];
             }
         }
 
+        const blockSections = [
+            "FLOWPLUGINS",
+            "BLOCKPLUGINS",
+            "ARGPLUGINS",
+            "SETTERPLUGINS",
+            "PARAMETERPLUGINS"
+        ];
         if (protoList && Array.isArray(protoList)) {
             for (const proto of protoList) {
-                for (const section of ["SETTERPLUGINS", "PARAMETERPLUGINS"]) {
+                for (const section of blockSections) {
                     if (pluginObjs[section]) {
                         delete pluginObjs[section][proto["name"]];
                     }
