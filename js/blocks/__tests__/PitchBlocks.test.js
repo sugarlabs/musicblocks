@@ -425,9 +425,8 @@ describe("setupPitchBlocks", () => {
             expectPrivateExit(owner);
         });
 
-        it("Return unwinds the Invert2 exit at the action boundary", () => {
-            const owner = enterInversion("invert2");
-            owner.actionBoundaries = [0];
+        function runReturn(owner, boundary) {
+            owner.actionBoundaries = [boundary];
             owner.singer.justCounting = [];
             logo._lastNoteTimeout = null;
             logo._iterationBudget = 10;
@@ -440,10 +439,45 @@ describe("setupPitchBlocks", () => {
                 isValueBlock: () => false,
                 protoblock: { args: 0, flow: () => [null, null, true] }
             };
-            Logo.prototype.runFromBlockNow.call(logo, logo, 0, 15, true, null);
+            Logo.prototype.runFromBlockNow.call(logo, logo, 0, 15, true, null, boundary);
+        }
+
+        it("Return unwinds the Invert2 exit at the action boundary", () => {
+            const owner = enterInversion("invert2");
+            runReturn(owner, 0);
             expect(owner.queue).toEqual([]);
             expectPrivateExit(owner);
         });
+
+        it.each(["Break", "Return"])(
+            "%s preserves the outer recursive Invert until its own exit",
+            command => {
+                const owner = setupInversion("invert", { dispatchEvent: jest.fn() });
+                createdBlocks.invert.flow(["sol", 4, 15], logo, 0, 10);
+                const outer = new Queue(20, 1, 10, null);
+                owner.queue = [outer];
+                createdBlocks.invert.flow(["mi", 5, 15], logo, 0, 10);
+                owner.queue.push(new Queue(20, 1, 10, null));
+                const signals = owner.endOfClampSignals[20];
+                const [outerExit] = signals;
+                expect(signals).toHaveLength(2);
+
+                if (command === "Break") {
+                    logo.blockList[5] = { name: "repeat" };
+                    owner.loopFrames = [{ blk: 5, floor: 1 }];
+                    Logo.prototype.doBreak.call(logo, owner);
+                } else {
+                    runReturn(owner, 1);
+                }
+
+                expect(owner.queue).toEqual([outer]);
+                expect(owner.singer.invertList).toEqual([["sol", 4, "even"]]);
+                expect(signals).toEqual([outerExit]);
+                Logo.dispatchClampSignals(signals, logo.stage, owner.listeners);
+                expect(owner.singer.invertList).toEqual([]);
+                expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+            }
+        );
 
         it("single-turtle Stop unwinds only the stopped turtle's Invert exit", () => {
             const owner = enterInversion("invert");

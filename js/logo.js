@@ -1203,7 +1203,7 @@ class Logo {
         if (typeof signal?.onExit === "function") {
             signal.onExit();
         } else if (signal !== null && signal !== undefined) {
-            stage.dispatchEvent(signal);
+            stage?.dispatchEvent(signal);
         }
     }
 
@@ -1914,12 +1914,11 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                while (turtle.endOfClampSignals[popped.blk].length > 0) {
-                    const signal = turtle.endOfClampSignals[popped.blk].pop();
-                    if (signal !== null && signal !== undefined && this.stage) {
-                        Logo.dispatchClampSignal(signal, this.stage);
-                    }
-                }
+                Logo.dispatchClampSignals(
+                    turtle.endOfClampSignals[popped.blk],
+                    this.stage,
+                    turtle.listeners
+                );
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
                 Queue.recycle(popped);
@@ -3237,12 +3236,11 @@ class Logo {
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            Logo.dispatchClampSignal(signal, logo.stage);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage,
+                                        tur.listeners
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }
