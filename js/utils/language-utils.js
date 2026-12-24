@@ -65,7 +65,7 @@ function normalizeLanguageCode(language) {
         const traditional = subtags.some(tag => TRADITIONAL_CHINESE_SUBTAGS.has(tag.toLowerCase()));
         return traditional ? "zh_TW" : "zh_CN";
     }
-    return base;
+    return base.includes("_") ? base : base.toLowerCase();
 }
 
 const LanguageUtils = {

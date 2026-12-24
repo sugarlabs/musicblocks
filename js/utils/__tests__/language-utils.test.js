@@ -48,7 +48,7 @@ describe("normalizeLanguageCode", () => {
         expect(normalizeLanguageCode({})).toBe("en");
     });
 
-    it("is idempotent — normalizing an already-normalized code is a no-op", () => {
+    it("is idempotent â€” normalizing an already-normalized code is a no-op", () => {
         for (const code of [
             "enUS",
             "enUK",
@@ -86,6 +86,10 @@ describe("normalizeLanguageCode", () => {
         ["zh-Hans-CN-x-tw", "zh_CN"],
         ["zh-TW-u-nu-hanidec", "zh_TW"],
         ["pt-BR", "pt"],
+        ["PT-br", "pt"],
+        ["FR-CA", "fr"],
+        ["EN-US", "en"],
+        ["JA-JP", "ja"],
         ["fr-CA", "fr"],
         ["en-US", "en"],
         ["en-GB", "en_GB"],
