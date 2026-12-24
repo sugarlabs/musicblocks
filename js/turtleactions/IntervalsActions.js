@@ -660,6 +660,12 @@ function setupIntervalsActions(activity) {
             if (arg === null || typeof arg !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 1;
+            } else if (!Number.isFinite(arg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                arg = 1;
+            } else if (arg <= 0) {
+                activity.errorMsg(_("Ratio must be a number greater than 0"), blk);
+                arg = 1;
             }
 
             const tur = activity.turtles.ithTurtle(turtle);
