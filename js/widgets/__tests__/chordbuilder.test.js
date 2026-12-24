@@ -654,6 +654,47 @@ describe("ChordBuilderWidget", () => {
             expect(body.querySelector("#chordTempoInput")).toBeNull();
         });
 
+        describe("in another language", () => {
+            const originalTranslate = global._;
+            const spanish = {
+                "major": "mayor",
+                "minor": "menor",
+                "Pop": "Pop (es)",
+                "Jazz": "Jazz (es)",
+                "50s Progression": "Progresión de los 50",
+                "Blues Cadence": "Cadencia de blues",
+                "Canon": "Canon (es)",
+                "Modal Cadence": "Cadencia modal"
+            };
+
+            beforeEach(() => {
+                global._ = msg => spanish[msg] ?? msg;
+            });
+
+            afterEach(() => {
+                global._ = originalTranslate;
+            });
+
+            it("shows the scale name in the chosen language", () => {
+                widget._updateKeyModeDisplay();
+                expect(body.querySelector("#chordModeDisplay").textContent).toBe("Mayor");
+
+                widget.mode = "minor";
+                widget._updateKeyModeDisplay();
+                expect(body.querySelector("#chordModeDisplay").textContent).toBe("Menor");
+            });
+
+            it("translates preset names but keeps the Roman numerals", () => {
+                const presets = ChordBuilderWidget.PRESETS;
+                expect(presets.pop.label).toBe("Pop (es) (I - V - vi - IV)");
+                expect(presets.jazz.label).toBe("Jazz (es) (ii - V - I)");
+                expect(presets.fifties.label).toBe("Progresión de los 50 (I - vi - IV - V)");
+                expect(presets.blues.label).toBe("Cadencia de blues (I - IV - I - V)");
+                expect(presets.canon.label).toBe("Canon (es) (I - V - vi - iii - IV - I - IV - V)");
+                expect(presets.modal.label).toBe("Cadencia modal (i - IV - i)");
+            });
+        });
+
         it("clicking chord card auditions chord without adding it to progression", () => {
             const card = body.querySelector(".diatonic-chord-card");
             expect(card).not.toBeNull();
