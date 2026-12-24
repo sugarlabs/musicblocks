@@ -200,6 +200,71 @@ describe("Activity Toolbar Integration", () => {
         );
     });
 
+    test("_onResize preserves and restores scroll buffer after resizing overlayCanvas", () => {
+        const makeBitmap = () => ({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
+        const canvas = { width: 800, height: 600, style: {} };
+        const overlayCanvas = { width: 800, height: 600 };
+        const events = [];
+        const painter = {
+            doClear: jest.fn(() => events.push("doClear")),
+            restoreScrollBuffer: jest.fn(() => events.push("restoreScrollBuffer"))
+        };
+        const mockElement = {
+            style: {},
+            innerHTML: "",
+            scrollWidth: 0,
+            clientWidth: 0,
+            offsetWidth: 0,
+            offsetHeight: 0,
+            getBoundingClientRect: () => ({ width: 800, height: 600 }),
+            classList: { contains: jest.fn(() => false), add: jest.fn(), remove: jest.fn() }
+        };
+        const gridNames = [
+            "cartesian",
+            "polar",
+            "grand",
+            "treble",
+            "soprano",
+            "alto",
+            "tenor",
+            "bass"
+        ];
+        const accidentalNames = ["grand", "treble", "soprano", "alto", "tenor", "bass"];
+
+        activity.canvas = canvas;
+        activity.stage = { canvas, scaleX: 1, scaleY: 1 };
+        activity.toolbarHeight = 80;
+        activity.turtleBlocksScale = 1;
+        activity.turtles = {
+            doScale: jest.fn(),
+            getTurtleCount: jest.fn(() => 1),
+            getTurtle: jest.fn(() => ({ painter }))
+        };
+        activity.boundary = { setScale: jest.fn() };
+        activity.trashcan = { resizeEvent: jest.fn() };
+        activity.setupPaletteMenu = jest.fn();
+        activity.palettes = { setMobile: jest.fn() };
+        activity.blocks = { checkBounds: jest.fn() };
+
+        for (const name of gridNames) {
+            activity[`${name}Bitmap`] = makeBitmap();
+        }
+        for (const name of accidentalNames) {
+            activity[`${name}SharpBitmap`] = Array.from({ length: 7 }, makeBitmap);
+            activity[`${name}FlatBitmap`] = Array.from({ length: 7 }, makeBitmap);
+        }
+
+        document.getElementById = jest.fn(id =>
+            id === "overlayCanvas" ? overlayCanvas : mockElement
+        );
+
+        activity._onResize(true);
+
+        expect(painter.doClear).toHaveBeenCalledWith(false, false, true, true);
+        expect(painter.restoreScrollBuffer).toHaveBeenCalledTimes(1);
+        expect(events).toEqual(["doClear", "restoreScrollBuffer"]);
+    });
+
     describe("_doFastButton", () => {
         test("calls highlightStop and delegates runFast when not already running", () => {
             activity.turtles.running.mockReturnValue(false);
