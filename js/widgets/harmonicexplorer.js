@@ -150,6 +150,23 @@ const HarmonicExplorerWidget = (() => {
         toolbar.appendChild(advBtn);
 
         const advPanel = _makeEl("div", "harmonic-explorer__advanced");
+
+        function _wrapField(labelText, control) {
+            const label = _makeEl("label", "harmonic-explorer__field");
+            const span = _makeEl("span", "harmonic-explorer__field-label", translate(labelText));
+            label.appendChild(span);
+            label.appendChild(control);
+            return label;
+        }
+
+        const f0Input = _makeEl("input", "harmonic-explorer__input");
+        f0Input.type = "number";
+        f0Input.step = "0.1";
+        f0Input.min = "20";
+        f0Input.max = "4000";
+        f0Input.value = String(state.f0);
+        f0Input.setAttribute("aria-label", translate("Fundamental (Hz)"));
+
         const presetSelect = _makeEl("select", "harmonic-explorer__select");
         presetSelect.setAttribute("aria-label", translate("Preset"));
         for (const preset of Object.values(math.PRESETS)) {
@@ -183,10 +200,11 @@ const HarmonicExplorerWidget = (() => {
         }
         layoutSelect.value = state.layout;
 
-        advPanel.appendChild(presetSelect);
-        advPanel.appendChild(countInput);
-        advPanel.appendChild(betaInput);
-        advPanel.appendChild(layoutSelect);
+        advPanel.appendChild(_wrapField("Fundamental (Hz)", f0Input));
+        advPanel.appendChild(_wrapField("Preset", presetSelect));
+        advPanel.appendChild(_wrapField("Partials", countInput));
+        advPanel.appendChild(_wrapField("Stretch β", betaInput));
+        advPanel.appendChild(_wrapField("Stack layout", layoutSelect));
 
         const ladderEl = _makeEl("div", "harmonic-explorer__ladder");
         ladderEl.setAttribute("role", "list");
@@ -340,11 +358,16 @@ const HarmonicExplorerWidget = (() => {
                 return;
             }
             if (onSaveStack) {
-                onSaveStack(result.blocks, {
-                    layout: result.layout,
-                    exportSpec: result.exportSpec,
-                    roundTrip
-                });
+                try {
+                    onSaveStack(result.blocks, {
+                        layout: result.layout,
+                        exportSpec: result.exportSpec,
+                        roundTrip
+                    });
+                } catch {
+                    setStatus(translate("Could not save stack"));
+                    return;
+                }
             }
             setStatus(
                 result.exportSpec.mode === "frequencies"
@@ -356,6 +379,17 @@ const HarmonicExplorerWidget = (() => {
         bind(advBtn, "click", () => {
             state.showAdvanced = !state.showAdvanced;
             render();
+        });
+
+        bind(f0Input, "change", () => {
+            const parsed = parseFloat(f0Input.value);
+            if (Number.isFinite(parsed) && parsed >= 20 && parsed <= 4000) {
+                state.f0 = parsed;
+                render();
+            } else {
+                f0Input.value = String(state.f0);
+                setStatus(translate("Fundamental must be between 20 and 4000 Hz"));
+            }
         });
 
         bind(presetSelect, "change", () => {
@@ -415,12 +449,18 @@ const HarmonicExplorerWidget = (() => {
                 : { freqs: [], amps: [] };
         }
 
+        function setTemperament(temperament) {
+            state.temperament = temperament !== undefined ? temperament : 12;
+            render();
+        }
+
         function getState() {
             return {
                 f0: state.f0,
                 preset: state.preset,
                 count: state.count,
                 beta: state.beta,
+                temperament: state.temperament,
                 layout: state.layout,
                 showAdvanced: state.showAdvanced,
                 soloIndex: state.soloIndex,
@@ -436,6 +476,7 @@ const HarmonicExplorerWidget = (() => {
             element: root,
             render,
             destroy,
+            setTemperament,
             getState,
             getDissonancePartials
         });
@@ -483,11 +524,23 @@ const HarmonicExplorerWidget = (() => {
                     translate("harmonic explorer")
                 );
                 this.widgetWindow.clear();
-                this.widgetWindow.content.appendChild(host);
+                const body =
+                    typeof this.widgetWindow.getWidgetBody === "function"
+                        ? this.widgetWindow.getWidgetBody()
+                        : null;
+                if (body && typeof body.appendChild === "function") {
+                    body.appendChild(host);
+                }
                 this.widgetWindow.show();
                 this.widgetWindow.onclose = () => {
                     this.destroy();
                 };
+            }
+        }
+
+        syncFromLogo() {
+            if (this.explorer && typeof this.explorer.setTemperament === "function") {
+                this.explorer.setTemperament(this._readActiveTemperament());
             }
         }
 

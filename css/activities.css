@@ -4236,6 +4236,17 @@ body.highcontrast .help-tour-highlighted {
     font: inherit;
 }
 
+.harmonic-explorer__field {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.harmonic-explorer__field-label {
+    opacity: 0.85;
+}
+
 .harmonic-explorer__status {
     min-height: 18px;
     font-size: 12px;

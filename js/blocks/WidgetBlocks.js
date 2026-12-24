@@ -2651,6 +2651,9 @@ function setupWidgetBlocks(activity) {
 
             const __listener = () => {
                 if (logo.harmonicExplorerWidget && logo.harmonicExplorerWidget !== "loading") {
+                    if (typeof logo.harmonicExplorerWidget.syncFromLogo === "function") {
+                        logo.harmonicExplorerWidget.syncFromLogo();
+                    }
                     if (logo.harmonicExplorerWidget.widgetWindow) {
                         logo.harmonicExplorerWidget.widgetWindow.show();
                     }
