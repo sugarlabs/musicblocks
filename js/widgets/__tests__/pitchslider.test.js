@@ -1484,5 +1484,75 @@ describe("PitchSlider Widget", () => {
             expect(createdSynths[3].triggerRelease).toHaveBeenCalled();
             expect(createdSynths[3].dispose).toHaveBeenCalled();
         });
+
+        test("updates DOM icon and ARIA attributes on reference button play/pause", () => {
+            const attrs = {};
+            const btn = {
+                setAttribute: jest.fn((k, v) => {
+                    attrs[k] = v;
+                }),
+                getAttribute: k => attrs[k],
+                replaceChildren: jest.fn((...nodes) => {
+                    btn._children = nodes;
+                })
+            };
+            slider._refButtons["0"] = btn;
+
+            slider._toggleReferenceMode();
+            expect(btn.getAttribute("aria-pressed")).toBe("true");
+            expect(btn.getAttribute("aria-label")).toBe("pause reference tone");
+            expect(btn.replaceChildren).toHaveBeenCalled();
+            const pauseImg = btn._children.find(n => n.src !== undefined);
+            expect(pauseImg.src).toContain("header-icons/pause-button.svg");
+
+            slider._toggleReferenceMode();
+            expect(btn.getAttribute("aria-pressed")).toBe("false");
+            expect(btn.getAttribute("aria-label")).toBe("reference tone 440 Hz");
+            const playImg = btn._children.find(n => n.src !== undefined);
+            expect(playImg.src).toContain("header-icons/play-button.svg");
+        });
+
+        test("cleans up first synth and state when second synth construction throws", () => {
+            let count = 0;
+            global.Tone.Synth = jest.fn(() => {
+                count++;
+                if (count === 2) {
+                    throw new Error("synth init failed");
+                }
+                const synth = {
+                    toDestination: jest.fn(() => synth),
+                    triggerAttack: jest.fn(),
+                    triggerRelease: jest.fn(),
+                    dispose: jest.fn(),
+                    frequency: { linearRampToValueAtTime: jest.fn() }
+                };
+                createdSynths.push(synth);
+                return synth;
+            });
+
+            expect(() => slider._toggleReferenceMode()).toThrow("synth init failed");
+            expect(createdSynths).toHaveLength(1);
+            expect(createdSynths[0].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[0].dispose).toHaveBeenCalled();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(slider.referenceFrequency).toBeNull();
+        });
+
+        test("continues disposing second synth if first synth dispose throws", () => {
+            slider._toggleReferenceMode();
+            createdSynths[0].dispose.mockImplementation(() => {
+                throw new Error("dispose failed");
+            });
+
+            slider._toggleReferenceMode();
+            expect(createdSynths[1].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[1].dispose).toHaveBeenCalled();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(slider.referenceFrequency).toBeNull();
+
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(true);
+            expect(createdSynths).toHaveLength(4);
+        });
     });
 });
