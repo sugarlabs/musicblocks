@@ -351,7 +351,7 @@ describe("PitchStaircaseLayout", () => {
             expect(psc.activity.logo.synth.stopSound).toHaveBeenCalledWith(
                 0,
                 "electronic synth",
-                expect.any(Array)
+                [742.5, 495, 330, 220]
             );
             expect(psc._pscTable.querySelectorAll(".active")).toHaveLength(0);
             const trigger = psc.activity.logo.synth.trigger;
