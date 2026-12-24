@@ -12,6 +12,8 @@
 "use strict";
 
 const { setupPluginController, PluginController } = require("../plugin-controller.js");
+const { SearchController } = require("../search-controller.js");
+const { preparePluginExports: realPreparePluginExports } = require("../../utils/plugin-utils.js");
 
 // ---------------------------------------------------------------------------
 // Globals required by plugin-controller.js in the Node/Jest environment
@@ -505,6 +507,127 @@ describe("PluginController.deletePluginFromStorage", () => {
         expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ maths: "#eee" });
         expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ setangle: "code" });
         expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ angle: "value = 2;" });
+    });
+
+    test("deletePluginFromSession clears all 14 keyed sections while keeping other palettes", () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginController.initializePluginState();
+        Object.assign(activity.pluginObjs, {
+            PALETTEPLUGINS: { maths: "maths-svg", mashape: "weather-svg" },
+            PALETTEFILLCOLORS: { maths: "#FF6EA1", mashape: "#ff0066" },
+            PALETTESTROKECOLORS: { maths: "#FF2C76", mashape: "#ef003e" },
+            PALETTEHIGHLIGHTCOLORS: { maths: "#FF5293", mashape: "#ffb1b3" },
+            HIGHLIGHTSTROKECOLORS: { maths: "#FFCDDF", mashape: "#ef003e" },
+            FLOWPLUGINS: { mathsflow: "flowA", weatherflow: "flowB" },
+            ARGPLUGINS: { power: "argA", weatherincity: "argB" },
+            BLOCKPLUGINS: { power: "blockA", weatherincity: "blockB" },
+            MACROPLUGINS: { maths: [["a"]], mashape: [["b"]] },
+            SETTERPLUGINS: { setpower: "setterA", setweather: "setterB" },
+            PARAMETERPLUGINS: { powerval: "paramA", weatherval: "paramB" },
+            ONLOAD: { maths: "onloadA", mashape: "onloadB" },
+            ONSTART: { maths: "onstartA", mashape: "onstartB" },
+            ONSTOP: { maths: "onstopA", mashape: "onstopB" }
+        });
+
+        activity.pluginController.deletePluginFromSession("maths", [
+            { name: "mathsflow" },
+            { name: "power" },
+            { name: "setpower" },
+            { name: "powerval" }
+        ]);
+
+        expect(activity.pluginObjs.PALETTEPLUGINS).toEqual({ mashape: "weather-svg" });
+        expect(activity.pluginObjs.PALETTEFILLCOLORS).toEqual({ mashape: "#ff0066" });
+        expect(activity.pluginObjs.PALETTESTROKECOLORS).toEqual({ mashape: "#ef003e" });
+        expect(activity.pluginObjs.PALETTEHIGHLIGHTCOLORS).toEqual({ mashape: "#ffb1b3" });
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ mashape: "#ef003e" });
+        expect(activity.pluginObjs.FLOWPLUGINS).toEqual({ weatherflow: "flowB" });
+        expect(activity.pluginObjs.ARGPLUGINS).toEqual({ weatherincity: "argB" });
+        expect(activity.pluginObjs.BLOCKPLUGINS).toEqual({ weatherincity: "blockB" });
+        expect(activity.pluginObjs.MACROPLUGINS).toEqual({ mashape: [["b"]] });
+        expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ setweather: "setterB" });
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ weatherval: "paramB" });
+        expect(activity.pluginObjs.ONLOAD).toEqual({ mashape: "onloadB" });
+        expect(activity.pluginObjs.ONSTART).toEqual({ mashape: "onstartB" });
+        expect(activity.pluginObjs.ONSTOP).toEqual({ mashape: "onstopB" });
+    });
+
+    test("deleting plugin A then loading plugin B does not persist stale blocks or break reload search (#11671)", () => {
+        const pluginA = {
+            PALETTEPLUGINS: { maths: "<svg>maths</svg>" },
+            PALETTEFILLCOLORS: { maths: "#FF6EA1" },
+            PALETTESTROKECOLORS: { maths: "#FF2C76" },
+            PALETTEHIGHLIGHTCOLORS: { maths: "#FF5293" },
+            HIGHLIGHTSTROKECOLORS: { maths: "#FFCDDF" },
+            BLOCKPLUGINS: { power: "maths", sin: "maths" },
+            ARGPLUGINS: { power: "argPower", sin: "argSin" }
+        };
+        const pluginB = {
+            PALETTEPLUGINS: { mashape: "<svg>weather</svg>" },
+            PALETTEFILLCOLORS: { mashape: "#ff0066" },
+            PALETTESTROKECOLORS: { mashape: "#ef003e" },
+            PALETTEHIGHLIGHTCOLORS: { mashape: "#ffb1b3" },
+            HIGHLIGHTSTROKECOLORS: { mashape: "#ef003e" },
+            BLOCKPLUGINS: { weatherincity: "mashape" },
+            ARGPLUGINS: { weatherincity: "argWeather" }
+        };
+
+        // 1. Load plugin A into session and storage.
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginController.initializePluginState();
+        activity.storage.plugins = realPreparePluginExports(activity, pluginA);
+
+        // 2. Delete plugin A from both storage and session memory.
+        const pluginAProtos = [{ name: "power" }, { name: "sin" }];
+        expect(activity.pluginController.deletePluginFromStorage("maths", pluginAProtos)).toBe(
+            true
+        );
+        activity.pluginController.deletePluginFromSession("maths", pluginAProtos);
+
+        // 3. Load plugin B; saving should serialize only B's entries, never stale A entries.
+        activity.storage.plugins = realPreparePluginExports(activity, pluginB);
+        const persisted = JSON.parse(activity.storage.plugins);
+
+        expect(persisted.PALETTEPLUGINS).toEqual({ mashape: "<svg>weather</svg>" });
+        expect(persisted.PALETTEFILLCOLORS).toEqual({ mashape: "#ff0066" });
+        expect(persisted.PALETTESTROKECOLORS).toEqual({ mashape: "#ef003e" });
+        expect(persisted.PALETTEHIGHLIGHTCOLORS).toEqual({ mashape: "#ffb1b3" });
+        expect(persisted.HIGHLIGHTSTROKECOLORS).toEqual({ mashape: "#ef003e" });
+        expect(persisted.BLOCKPLUGINS).toEqual({ weatherincity: "mashape" });
+        expect(persisted.ARGPLUGINS).toEqual({ weatherincity: "argWeather" });
+
+        // 4. Simulate restoring persisted plugins in a fresh session and running prepSearchWidget.
+        const palettesDict = {};
+        for (const paletteName of Object.keys(persisted.PALETTEPLUGINS)) {
+            palettesDict[paletteName] = {
+                model: {
+                    makeBlockInfo: () => ({ artwork64: "data:image/svg+xml;base64," })
+                }
+            };
+        }
+
+        const protoBlockDict = {};
+        for (const [blockName, paletteName] of Object.entries(persisted.BLOCKPLUGINS)) {
+            protoBlockDict[blockName] = {
+                name: blockName,
+                staticLabels: [blockName],
+                palette: palettesDict[paletteName]
+            };
+        }
+
+        expect(protoBlockDict).not.toHaveProperty("power");
+        expect(protoBlockDict).not.toHaveProperty("sin");
+        expect(protoBlockDict.weatherincity.palette).toBe(palettesDict.mashape);
+
+        const reloadedActivity = {
+            blocks: { protoBlockDict }
+        };
+        const searchController = new SearchController(reloadedActivity, null);
+        expect(() => searchController.prepSearchWidget()).not.toThrow();
+        expect(searchController.searchSuggestions).toHaveLength(1);
+        expect(searchController.searchSuggestions[0].value).toBe("weatherincity");
     });
 
     test("deletePluginFromSession tolerates missing sections and pluginObjs", () => {
