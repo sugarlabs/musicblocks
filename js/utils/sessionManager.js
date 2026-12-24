@@ -76,11 +76,13 @@ class SessionStorageManager {
         if (this.db) return this.db;
         if (this._initPromise) return this._initPromise;
 
-        this._initPromise = new Promise((resolve, reject) => {
+        let settled = false;
+        const promise = new Promise((resolve, reject) => {
             let request;
             try {
                 request = indexedDB.open(this.dbName, this.version);
             } catch (error) {
+                settled = true;
                 this._initPromise = null;
                 reject(error);
                 return;
@@ -94,26 +96,39 @@ class SessionStorageManager {
             };
 
             request.onsuccess = event => {
+                settled = true;
                 const db = event.target.result;
                 this.db = db;
                 this._attachDbLifecycle(db);
-                this._initPromise = null;
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
                 resolve(db);
             };
 
             request.onerror = event => {
-                this._initPromise = null;
+                settled = true;
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
                 console.error("[SessionStorageManager] Failed to open IndexedDB", event);
                 reject(event.target.error);
             };
 
             request.onblocked = () => {
-                this._initPromise = null;
+                settled = true;
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
                 reject(new Error("IndexedDB open request was blocked"));
             };
         });
 
-        return this._initPromise;
+        if (!settled) {
+            this._initPromise = promise;
+        }
+
+        return promise;
     }
 
     /**

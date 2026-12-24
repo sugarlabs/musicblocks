@@ -348,6 +348,25 @@ describe("SessionStorageManager", () => {
         expect(db).toBeDefined();
     });
 
+    test("does not cache rejected promise when indexedDB.open throws synchronously", async () => {
+        const originalOpen = global.indexedDB.open;
+        let throwsOnce = true;
+        global.indexedDB.open = jest.fn((...args) => {
+            if (throwsOnce) {
+                throwsOnce = false;
+                throw new Error("IndexedDB unavailable");
+            }
+            return originalOpen.apply(global.indexedDB, args);
+        });
+
+        await expect(sessionManager.init()).rejects.toThrow("IndexedDB unavailable");
+        expect(sessionManager._initPromise).toBeNull();
+
+        global.indexedDB.open = originalOpen;
+        const db = await sessionManager.init();
+        expect(db).toBeDefined();
+    });
+
     test("clears cached connection on onclose and onversionchange and recovers transparently", async () => {
         const db1 = await sessionManager.init();
         expect(sessionManager.db).toBe(db1);
