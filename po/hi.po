@@ -190,7 +190,7 @@ msgstr "एक वैध पिच नाम नहीं"
 
 #: js/logoconstants.js:44
 msgid "Pitch index exceeds EDO range"
-msgstr ""
+msgstr "पिच की संख्या EDO की सीमा से बाहर है"
 
 #: js/macros.js:171
 #: js/macros.js:290
@@ -252,7 +252,7 @@ msgstr "बतख"
 
 #: js/svgAssetSelector.js:63
 msgid "Choose an image"
-msgstr ""
+msgstr "एक तस्वीर चुनें"
 
 #: js/svgAssetSelector.js:66
 #: js/piemenu-block-context.js:138
@@ -270,19 +270,19 @@ msgstr "बंद करें"
 
 #: js/svgAssetSelector.js:83
 msgid " Built-in images"
-msgstr ""
+msgstr " पहले से मौजूद तस्वीरें"
 
 #: js/svgAssetSelector.js:92
 msgid " Upload from device"
-msgstr ""
+msgstr " अपने डिवाइस से अपलोड करें"
 
 #: js/svgAssetSelector.js:156
 msgid " Choose file"
-msgstr ""
+msgstr " फ़ाइल चुनें"
 
 #: js/svgAssetSelector.js:160
 msgid "Supports PNG, JPG, SVG, GIF, and other image formats"
-msgstr ""
+msgstr "PNG, JPG, SVG, GIF और दूसरी तरह की तस्वीरें चलेंगी"
 
 #: js/svgAssetSelector.js:172
 #: js/gitDropdown.js:463
@@ -310,11 +310,11 @@ msgstr "रद्द करें"
 
 #: js/svgAssetSelector.js:176
 msgid "Apply"
-msgstr ""
+msgstr "लागू करें"
 
 #: js/trash.js:413
 msgid "Release to delete the block."
-msgstr ""
+msgstr "ब्लॉक हटाने के लिए उसे यहाँ छोड़ दें।"
 
 #: js/piemenu-block-context.js:135
 #: js/blocks/FlowBlocks.js:142
@@ -347,20 +347,20 @@ msgstr "मदद"
 #: js/piemenu-block-context.js:166
 #. TRANS: play this mouse silently, or hear it again
 msgid "Unmute"
-msgstr ""
+msgstr "आवाज चालू करें"
 
 #: js/piemenu-block-context.js:166
 msgid "Mute"
-msgstr ""
+msgstr "आवाज बंद करें"
 
 #: js/piemenu-block-context.js:170
 #. TRANS: hear only this mouse, or hear all the mice again
 msgid "Unsolo"
-msgstr ""
+msgstr "सबको सुनें"
 
 #: js/piemenu-block-context.js:170
 msgid "Solo"
-msgstr ""
+msgstr "सिर्फ़ इसे सुनें"
 
 #: js/piemenu-block-context.js:228
 msgid "You can restore deleted blocks from the trash with the Restore From Trash button."
@@ -458,44 +458,44 @@ msgstr "ब्लॉक्स के लिए खोजें"
 
 #: js/search-ui.js:212
 msgid "No results found for %s"
-msgstr ""
+msgstr "%s के लिए कोई परिणाम नहीं मिला"
 
 #: js/gitDropdown.js:157
 msgid "1 offline save synced to GitHub"
-msgstr ""
+msgstr "1 ऑफ़लाइन सेव गिटहब से सिंक हो गया"
 
 #: js/gitDropdown.js:158
 msgid "%s offline saves synced to GitHub"
-msgstr ""
+msgstr "%s ऑफ़लाइन सेव गिटहब से सिंक हो गए"
 
 #: js/gitDropdown.js:240
 msgid "Remixed from %s"
-msgstr ""
+msgstr "%s से रीमिक्स किया गया"
 
 #: js/gitDropdown.js:339
 #: js/gitDropdown.js:981
 msgid "Saved moment"
-msgstr ""
+msgstr "सहेजा गया पल"
 
 #: js/gitDropdown.js:362
 msgid "My project: %s"
-msgstr ""
+msgstr "मेरा प्रोजेक्ट: %s"
 
 #: js/gitDropdown.js:363
 msgid "Start tracking my project"
-msgstr ""
+msgstr "मेरे प्रोजेक्ट को ट्रैक करना शुरू करें"
 
 #: js/gitDropdown.js:453
 msgid "Your Project is Tracked"
-msgstr ""
+msgstr "आपका प्रोजेक्ट ट्रैक हो रहा है"
 
 #: js/gitDropdown.js:459
 msgid "Track My Project"
-msgstr ""
+msgstr "मेरा प्रोजेक्ट ट्रैक करें"
 
 #: js/gitDropdown.js:460
 msgid "Give your project a name so you can find it later!"
-msgstr ""
+msgstr "अपने प्रोजेक्ट को एक नाम दें ताकि बाद में उसे ढूँढ सकें!"
 
 #: js/gitDropdown.js:462
 #: js/gitTutorial.js:383
@@ -512,336 +512,336 @@ msgstr "अगला"
 
 #: js/gitDropdown.js:468
 msgid "About Your Project"
-msgstr ""
+msgstr "आपके प्रोजेक्ट के बारे में"
 
 #: js/gitDropdown.js:469
 msgid "Write a short description of your project"
-msgstr ""
+msgstr "अपने प्रोजेक्ट के बारे में थोड़ा-सा लिखें"
 
 #: js/gitDropdown.js:471
 msgid "Start Tracking"
-msgstr ""
+msgstr "ट्रैक करना शुरू करें"
 
 #: js/gitDropdown.js:492
 #: js/gitDropdown.js:496
 msgid "Could not save your project. Please try again."
-msgstr ""
+msgstr "आपका प्रोजेक्ट सहेजा नहीं जा सका। कृपया फिर से कोशिश करें।"
 
 #: js/gitDropdown.js:506
 #: js/gitDropdown.js:664
 msgid "You are offline. Your project will start tracking when you reconnect…"
-msgstr ""
+msgstr "आप ऑफ़लाइन हैं। इंटरनेट से दोबारा जुड़ने पर आपका प्रोजेक्ट ट्रैक होना शुरू हो जाएगा…"
 
 #: js/gitDropdown.js:511
 #: js/gitDropdown.js:670
 msgid "Could not start tracking — planet frame unavailable."
-msgstr ""
+msgstr "ट्रैक करना शुरू नहीं हो सका — प्लैनेट उपलब्ध नहीं है।"
 
 #: js/gitDropdown.js:539
 #: js/gitDropdown.js:697
 msgid "Got it! We will set up tracking when you are back online."
-msgstr ""
+msgstr "ठीक है! आपके फिर से ऑनलाइन आने पर हम ट्रैकिंग शुरू कर देंगे।"
 
 #: js/gitDropdown.js:544
 #: js/gitDropdown.js:702
 msgid "Could not start tracking — %s"
-msgstr ""
+msgstr "ट्रैक करना शुरू नहीं हो सका — %s"
 
 #: js/gitDropdown.js:546
 #: js/gitDropdown.js:704
 #: js/gitDropdown.js:902
 msgid "unknown error"
-msgstr ""
+msgstr "अनजान त्रुटि"
 
 #: js/gitDropdown.js:553
 #: js/gitDropdown.js:710
 msgid "Offline setup timed out — please try again."
-msgstr ""
+msgstr "ऑफ़लाइन तैयारी में बहुत समय लग गया — कृपया फिर से कोशिश करें।"
 
 #: js/gitDropdown.js:585
 msgid "Setting up tracking…"
-msgstr ""
+msgstr "ट्रैकिंग की तैयारी हो रही है…"
 
 #: js/gitDropdown.js:607
 msgid "Name Already Taken"
-msgstr ""
+msgstr "यह नाम पहले से लिया हुआ है"
 
 #: js/gitDropdown.js:651
 msgid "Tracking started! Every moment you save will be remembered."
-msgstr ""
+msgstr "ट्रैकिंग शुरू हो गई! आपका सहेजा हर पल याद रखा जाएगा।"
 
 #: js/gitDropdown.js:716
 msgid "Could not start tracking — the server returned an error."
-msgstr ""
+msgstr "ट्रैक करना शुरू नहीं हो सका — सर्वर में त्रुटि आई।"
 
 #: js/gitDropdown.js:727
 #: js/gitDropdown.js:918
 msgid "Start tracking your project first by clicking \"Track my project\"."
-msgstr ""
+msgstr "पहले \"मेरा प्रोजेक्ट ट्रैक करें\" पर क्लिक करके अपने प्रोजेक्ट को ट्रैक करना शुरू करें।"
 
 #: js/gitDropdown.js:728
 #: js/gitDropdown.js:919
 msgid "Not Tracking Yet"
-msgstr ""
+msgstr "अभी ट्रैक नहीं हो रहा है"
 
 #: js/gitDropdown.js:735
 #: js/gitDropdown.js:738
 #: js/gitDropdown.js:1651
 #: js/gitDropdown.js:1716
 msgid "Mark This Moment"
-msgstr ""
+msgstr "इस पल को सहेजें"
 
 #: js/gitDropdown.js:736
 msgid "What did you change or add?"
-msgstr ""
+msgstr "आपने क्या बदला या जोड़ा?"
 
 #: js/gitDropdown.js:779
 msgid "Saving this moment…"
-msgstr ""
+msgstr "यह पल सहेजा जा रहा है…"
 
 #: js/gitDropdown.js:793
 msgid "You don't have permission to save this project."
-msgstr ""
+msgstr "आपको यह प्रोजेक्ट सहेजने की अनुमति नहीं है।"
 
 #: js/gitDropdown.js:809
 msgid "Moment saved!"
-msgstr ""
+msgstr "पल सहेजा गया!"
 
 #: js/gitDropdown.js:837
 msgid "Could not save this moment — the server returned an error."
-msgstr ""
+msgstr "यह पल सहेजा नहीं जा सका — सर्वर में त्रुटि आई।"
 
 #: js/gitDropdown.js:857
 msgid "Saving offline draft…"
-msgstr ""
+msgstr "ऑफ़लाइन ड्राफ़्ट सहेजा जा रहा है…"
 
 #: js/gitDropdown.js:861
 msgid "Could not save offline — planet frame unavailable."
-msgstr ""
+msgstr "ऑफ़लाइन सहेजा नहीं जा सका — प्लैनेट उपलब्ध नहीं है।"
 
 #: js/gitDropdown.js:884
 msgid "Saved offline ✔ — will sync when you reconnect."
-msgstr ""
+msgstr "ऑफ़लाइन सहेजा गया ✔ — इंटरनेट से दोबारा जुड़ने पर सिंक हो जाएगा।"
 
 #: js/gitDropdown.js:888
 msgid "You've reached 5 offline saves. Connect to the internet to sync first."
-msgstr ""
+msgstr "आप 5 बार ऑफ़लाइन सहेज चुके हैं। पहले सिंक करने के लिए इंटरनेट से जुड़ें।"
 
 #: js/gitDropdown.js:900
 msgid "Offline save failed — %s"
-msgstr ""
+msgstr "ऑफ़लाइन सहेजा नहीं जा सका — %s"
 
 #: js/gitDropdown.js:909
 msgid "Offline save timed out — please try again."
-msgstr ""
+msgstr "ऑफ़लाइन सहेजने में बहुत समय लग गया — कृपया फिर से कोशिश करें।"
 
 #: js/gitDropdown.js:959
 msgid "Offline save"
-msgstr ""
+msgstr "ऑफ़लाइन सेव"
 
 #: js/gitDropdown.js:999
 msgid "You're offline. Connect to the network to view commits for this project."
-msgstr ""
+msgstr "आप ऑफ़लाइन हैं। इस प्रोजेक्ट के सहेजे गए पल देखने के लिए इंटरनेट से जुड़ें।"
 
 #: js/gitDropdown.js:1000
 msgid "Network Connection Required"
-msgstr ""
+msgstr "इंटरनेट कनेक्शन चाहिए"
 
 #: js/gitDropdown.js:1013
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr ""
+msgstr "अभी तक कोई पल नहीं सहेजा गया है। पहला पल सहेजने के लिए \"इस पल को सहेजें\" पर क्लिक करें!"
 
 #: js/gitDropdown.js:1014
 msgid "No Saved Moments Yet"
-msgstr ""
+msgstr "अभी कोई सहेजा गया पल नहीं है"
 
 #: js/gitDropdown.js:1045
 #: js/gitDropdown.js:1077
 msgid "Time Travel"
-msgstr ""
+msgstr "समय यात्रा"
 
 #: js/gitDropdown.js:1080
 msgid "Every save, forever yours"
-msgstr ""
+msgstr "हर सहेजा गया पल, हमेशा आपका"
 
 #: js/gitDropdown.js:1217
 #: js/gitDropdown.js:1355
 msgid "YOU ARE HERE"
-msgstr ""
+msgstr "आप यहाँ हैं"
 
 #: js/gitDropdown.js:1259
 msgid "Sync Pending"
-msgstr ""
+msgstr "सिंक बाकी है"
 
 #: js/gitDropdown.js:1265
 msgid "Latest"
-msgstr ""
+msgstr "सबसे नया"
 
 #: js/gitDropdown.js:1282
 #: js/gitDropdown.js:1399
 msgid "Undo my changes"
-msgstr ""
+msgstr "मेरे बदलाव हटाएं"
 
 #: js/gitDropdown.js:1296
 #: js/gitDropdown.js:1413
 #: js/gitTutorial.js:204
 msgid "Go back to this version"
-msgstr ""
+msgstr "इस संस्करण पर वापस जाएं"
 
 #: js/gitDropdown.js:1373
 msgid "The very beginning"
-msgstr ""
+msgstr "सबसे पहली शुरुआत"
 
 #: js/gitDropdown.js:1377
 msgid "Where your project started"
-msgstr ""
+msgstr "जहाँ से आपका प्रोजेक्ट शुरू हुआ"
 
 #: js/gitDropdown.js:1384
 msgid "Setting Up Tracking"
-msgstr ""
+msgstr "ट्रैकिंग की तैयारी हो रही है"
 
 #: js/gitDropdown.js:1402
 #: js/gitDropdown.js:1416
 #: js/gitDropdown.js:1685
 #: js/gitDropdown.js:1956
 msgid "Start point"
-msgstr ""
+msgstr "प्रारंभिक स्थान"
 
 #: js/gitDropdown.js:1440
 msgid "no more offline commits can be made"
-msgstr ""
+msgstr "अब और पल ऑफ़लाइन नहीं सहेजे जा सकते"
 
 #: js/gitDropdown.js:1442
 msgid "1 more commit can be made"
-msgstr ""
+msgstr "1 और पल सहेजा जा सकता है"
 
 #: js/gitDropdown.js:1443
 msgid "%s more commits can be made"
-msgstr ""
+msgstr "%s और पल सहेजे जा सकते हैं"
 
 #: js/gitDropdown.js:1458
 msgid "Showing locally saved drafts"
-msgstr ""
+msgstr "इस डिवाइस पर सहेजे गए ड्राफ़्ट दिख रहे हैं"
 
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
 msgid "Mark & Go Back"
-msgstr ""
+msgstr "सहेजें और वापस जाएं"
 
 #: js/gitDropdown.js:1676
 msgid "Undo Your Changes"
-msgstr ""
+msgstr "अपने बदलाव हटाएं"
 
 #: js/gitDropdown.js:1701
 #: js/gitDropdown.js:1988
 msgid "Mark a moment first, then go back"
-msgstr ""
+msgstr "पहले पल सहेजें, फिर वापस जाएं"
 
 #: js/gitDropdown.js:1704
 msgid "Discard changes — I don't need them"
-msgstr ""
+msgstr "बदलाव हटा दें — मुझे इनकी ज़रूरत नहीं है"
 
 #: js/gitDropdown.js:1706
 #: js/gitDropdown.js:1993
 msgid "Keep editing"
-msgstr ""
+msgstr "काम जारी रखें"
 
 #: js/gitDropdown.js:1717
 msgid "Describe your changes before going back:"
-msgstr ""
+msgstr "वापस जाने से पहले अपने बदलावों के बारे में लिखें:"
 
 #: js/gitDropdown.js:1889
 msgid "Travelling back in time…"
-msgstr ""
+msgstr "समय में पीछे जा रहे हैं…"
 
 #: js/gitDropdown.js:1959
 msgid "Traveled back to: \"%s\""
-msgstr ""
+msgstr "आप यहाँ वापस आ गए: \"%s\""
 
 #: js/gitDropdown.js:1964
 msgid "Could not travel back to that version. Try again."
-msgstr ""
+msgstr "उस संस्करण पर वापस नहीं जा सके। फिर से कोशिश करें।"
 
 #: js/gitDropdown.js:1969
 msgid "You Have Unsaved Changes"
-msgstr ""
+msgstr "आपके कुछ बदलाव सहेजे नहीं गए हैं"
 
 #: js/gitDropdown.js:1991
 msgid "Go back without saving changes"
-msgstr ""
+msgstr "बदलाव सहेजे बिना वापस जाएं"
 
 #: js/gitDropdown.js:2210
 msgid "+1 block"
-msgstr ""
+msgstr "+1 ब्लॉक"
 
 #: js/gitDropdown.js:2211
 msgid "+%s blocks"
-msgstr ""
+msgstr "+%s ब्लॉक"
 
 #: js/gitDropdown.js:2212
 msgid "-1 block"
-msgstr ""
+msgstr "-1 ब्लॉक"
 
 #: js/gitDropdown.js:2213
 msgid "-%s blocks"
-msgstr ""
+msgstr "-%s ब्लॉक"
 
 #: js/gitDropdown.js:2214
 msgid "new action: %s"
-msgstr ""
+msgstr "नई क्रिया: %s"
 
 #: js/gitDropdown.js:2215
 msgid "removed action: %s"
-msgstr ""
+msgstr "हटाई गई क्रिया: %s"
 
 #: js/gitDropdown.js:2216
 msgid "changed some blocks"
-msgstr ""
+msgstr "कुछ ब्लॉक बदले गए"
 
 #: js/gitDropdown.js:2271
 msgid "My Music Project"
-msgstr ""
+msgstr "मेरा संगीत प्रोजेक्ट"
 
 #: js/gitDropdown.js:2314
 #. TRANS: default name for a saved moment, e.g. "Saved at 03:11 PM on Dec 20, 2026". %1 is the time, %2 is the date; they can be reordered.
 msgid "Saved at %1 on %2"
-msgstr ""
+msgstr "%2 को %1 पर सहेजा गया"
 
 #: js/gitDropdown.js:2323
 msgid "Just now"
-msgstr ""
+msgstr "अभी-अभी"
 
 #: js/gitDropdown.js:2324
 msgid "1 minute ago"
-msgstr ""
+msgstr "1 मिनट पहले"
 
 #: js/gitDropdown.js:2324
 msgid "%s minutes ago"
-msgstr ""
+msgstr "%s मिनट पहले"
 
 #: js/gitDropdown.js:2326
 msgid "1 hour ago"
-msgstr ""
+msgstr "1 घंटा पहले"
 
 #: js/gitDropdown.js:2326
 msgid "%s hours ago"
-msgstr ""
+msgstr "%s घंटे पहले"
 
 #: js/gitDropdown.js:2328
 msgid "1 day ago"
-msgstr ""
+msgstr "1 दिन पहले"
 
 #: js/gitDropdown.js:2328
 msgid "%s days ago"
-msgstr ""
+msgstr "%s दिन पहले"
 
 #: js/gitDropdown.js:2330
 msgid "1 month ago"
-msgstr ""
+msgstr "1 महीना पहले"
 
 #: js/gitDropdown.js:2330
 msgid "%s months ago"
-msgstr ""
+msgstr "%s महीने पहले"
 
 #: js/languagebox.js:340
 msgid "Refresh your browser to change your language preference."
@@ -853,7 +853,7 @@ msgstr " म्यूज़िक ब्लॉक्स पहले से ह�
 
 #: js/languagebox.js:391
 msgid "Could not save language preference."
-msgstr ""
+msgstr "आपकी चुनी हुई भाषा सहेजी नहीं जा सकी।"
 
 #: js/lilypond.js:845
 msgid "brown rat"
@@ -861,7 +861,7 @@ msgstr "भूरा चूहा"
 
 #: js/lilypond.js:846
 msgid "mole"
-msgstr "मौज"
+msgstr "छछूंदर"
 
 #: js/lilypond.js:847
 msgid "chipmunk"
@@ -897,7 +897,7 @@ msgstr "उड़ती गिलहरी"
 
 #: js/lilypond.js:855
 msgid "bat"
-msgstr "बैट"
+msgstr "चमगादड़"
 
 #: js/lilypond.js:1006
 #: js/palette.js:1701
@@ -933,11 +933,11 @@ msgstr "ड्रम चालू करें"
 
 #: js/palette.js:920
 msgid "Added %s, after %s"
-msgstr ""
+msgstr "%s जोड़ा गया, %s के बाद"
 
 #: js/palette.js:921
 msgid "Added %s on its own"
-msgstr ""
+msgstr "%s अलग से जोड़ा गया"
 
 #: js/palette.js:975
 msgid "Block Palettes"
@@ -1157,7 +1157,7 @@ msgstr "डबल फ्लैट"
 #: js/piemenus.js:1079
 #: js/piemenus.js:1846
 msgid "played"
-msgstr ""
+msgstr "बजाया गया"
 
 #: js/piemenus.js:1562
 #: js/piemenus.js:1569
@@ -1185,7 +1185,7 @@ msgstr "परियोजना अपरिभाषित"
 
 #: js/planetInterface.js:377
 msgid "Could not save your project."
-msgstr ""
+msgstr "आपका प्रोजेक्ट सहेजा नहीं जा सका।"
 
 #: js/project-manager.js:492
 msgid "Catching mice"
@@ -1229,7 +1229,7 @@ msgstr "लोड हो रहा है पूरा!"
 
 #: js/project-manager.js:881
 msgid "Your saved project could not be loaded. Starting a new project."
-msgstr ""
+msgstr "आपका सहेजा गया प्रोजेक्ट लोड नहीं हो सका। नया प्रोजेक्ट शुरू हो रहा है।"
 
 #: js/project-manager.js:937
 #: js/project-manager.js:941
@@ -1243,7 +1243,7 @@ msgstr ""
 #: planet/js/GlobalPlanet.js:850
 #: planet/js/ProjectStorage.js:26
 msgid "My Project"
-msgstr "मेरा परियोजना"
+msgstr "मेरा प्रोजेक्ट"
 
 #: js/project-manager.js:993
 msgid "Click the run button to run the project."
@@ -1289,12 +1289,12 @@ msgstr "फ़ाइल से प्रोजेक्ट लोड नही�
 #: js/project-manager.js:1803
 #: js/project-manager.js:2010
 msgid "Cannot find project data in this file."
-msgstr ""
+msgstr "इस फ़ाइल में प्रोजेक्ट का डेटा नहीं मिला।"
 
 #: js/project-manager.js:1869
 #: js/project-manager.js:2060
 msgid "Choose an ABC file containing at least one note."
-msgstr ""
+msgstr "ऐसी ABC फ़ाइल चुनें जिसमें कम से कम एक नोट हो।"
 
 #: js/project-manager.js:2189
 #: js/project-manager.js:2246
@@ -1430,7 +1430,7 @@ msgstr "रिकॉर्ड"
 #: js/toolbar-ui.js:131
 #: js/toolbar-ui.js:215
 msgid "Record options"
-msgstr ""
+msgstr "रिकॉर्ड के विकल्प"
 
 #: js/toolbar-ui.js:132
 #: js/toolbar-ui.js:133
@@ -1487,12 +1487,12 @@ msgstr "प्रोजेक्ट को HTML के रूप में स�
 #: js/toolbar-ui.js:223
 #: planet/js/StringHelper.js:29
 msgid "Git Planet"
-msgstr ""
+msgstr "गिट प्लैनेट"
 
 #: js/toolbar-ui.js:140
 #: js/toolbar-ui.js:224
 msgid "Offline. Git Planet is unavailable"
-msgstr ""
+msgstr "आप ऑफ़लाइन हैं। गिट प्लैनेट उपलब्ध नहीं है"
 
 #: js/toolbar-ui.js:142
 #: js/toolbar-ui.js:226
@@ -1614,7 +1614,7 @@ msgstr "जावास्क्रिप्ट संपादक"
 #: js/toolbar-ui.js:162
 #: js/toolbar-ui.js:245
 msgid "Code Map"
-msgstr ""
+msgstr "कोड मैप"
 
 #: js/toolbar-ui.js:163
 #: js/toolbar-ui.js:246
@@ -1691,21 +1691,21 @@ msgstr "ब्लॉक आर्टवर्क को PNG के रूप म
 #: js/gitTutorial.js:143
 #: js/gitTutorial.js:507
 msgid "Track my project"
-msgstr ""
+msgstr "मेरा प्रोजेक्ट ट्रैक करें"
 
 #: js/toolbar-ui.js:180
 #: js/toolbar-ui.js:258
 #: js/gitTutorial.js:166
 #: js/gitTutorial.js:174
 msgid "Mark this moment"
-msgstr ""
+msgstr "इस पल को सहेजें"
 
 #: js/toolbar-ui.js:181
 #: js/toolbar-ui.js:259
 #: js/gitTutorial.js:188
 #: js/gitTutorial.js:196
 msgid "Time travel"
-msgstr ""
+msgstr "समय यात्रा"
 
 #: js/toolbar-ui.js:211
 msgid "About Turtle Blocks"
@@ -1738,7 +1738,7 @@ msgstr "क्या आप निश्चित हैं कि आप नय
 
 #: js/toolbar-ui.js:604
 msgid "New project confirmation"
-msgstr ""
+msgstr "नए प्रोजेक्ट की पुष्टि"
 
 #: js/toolbar-ui.js:796
 #: js/toolbar-ui.js:808
@@ -1794,7 +1794,7 @@ msgstr "आभूषण"
 #: js/blocks/VolumeBlocks.js:583
 #: js/blocks/ProgramBlocks.js:1563
 msgid "volume"
-msgstr "आवृत्ति"
+msgstr "वॉल्यूम"
 
 #: js/turtledefs.js:137
 #: js/turtledefs.js:235
@@ -2460,7 +2460,7 @@ msgstr "लिलीपॉन्ड को पीडीएफ में पर�
 #: js/SaveInterface.js:1587
 #: js/logo.js:3696
 msgid "Error generating MusicXML output."
-msgstr ""
+msgstr "MusicXML आउटपुट बनाने में त्रुटि।"
 
 #: js/block.js:1900
 #: js/blocks/WidgetBlocks.js:1922
@@ -2470,7 +2470,7 @@ msgstr "वाक्य निर्माता"
 
 #: js/block.js:1907
 msgid "chords"
-msgstr ""
+msgstr "कॉर्ड"
 
 #: js/block.js:1914
 #: js/blocks/WidgetBlocks.js:2160
@@ -2595,11 +2595,11 @@ msgstr "ऊपर"
 
 #: js/block.js:3854
 msgid "Silence block cannot be removed."
-msgstr "मौन अवरोध हटाया नहीं जा सकता"
+msgstr "मौन ब्लॉक हटाया नहीं जा सकता"
 
 #: js/block.js:3887
 msgid "picked up"
-msgstr ""
+msgstr "उठाया गया"
 
 #: js/block.js:4877
 #: js/blocks.js:3008
@@ -2690,11 +2690,11 @@ msgstr "ऑफ"
 
 #: js/block.js:5403
 msgid "Renaming"
-msgstr ""
+msgstr "नाम बदला जा रहा है"
 
 #: js/block.js:5403
 msgid "to avoid name collision"
-msgstr ""
+msgstr "ताकि दो नाम एक जैसे न हों"
 
 #: js/block.js:5481
 msgid "Not a number"
@@ -2706,77 +2706,77 @@ msgstr "संख्याओं में अधिकतम 10 अंक ह�
 
 #: js/block.js:5698
 msgid "Workspace Blocks"
-msgstr ""
+msgstr "वर्कस्पेस के ब्लॉक"
 
 #: js/block.js:5791
 msgid "where it is now"
-msgstr ""
+msgstr "जहाँ यह अभी है"
 
 #: js/block.js:5794
 msgid "on its own, as a new stack"
-msgstr ""
+msgstr "अलग से, एक नए स्टैक के रूप में"
 
 #: js/block.js:5845
 #. TRANS: where a moved block will go, e.g., after note block
 msgid "after %s"
-msgstr ""
+msgstr "%s के बाद"
 
 #: js/block.js:5861
 #. TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
 msgid "inside %s, section %s, at the start"
-msgstr ""
+msgstr "%s के अंदर, भाग %s, शुरुआत में"
 
 #: js/block.js:5867
 #. TRANS: where a moved block will go, e.g., inside repeat block, at the start
 msgid "inside %s, at the start"
-msgstr ""
+msgstr "%s के अंदर, शुरुआत में"
 
 #: js/block.js:5905
 #. TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
 msgid "argument %s of %s, below %s"
-msgstr ""
+msgstr "तर्क %s, %s में, %s के नीचे"
 
 #: js/block.js:5913
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
 msgid "argument %s of %s, replacing %s"
-msgstr ""
+msgstr "तर्क %s, %s में, %s की जगह"
 
 #: js/block.js:5920
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block
 msgid "argument %s of %s"
-msgstr ""
+msgstr "तर्क %s, %s में"
 
 #: js/block.js:5962
 msgid "Nowhere to move this block."
-msgstr ""
+msgstr "इस ब्लॉक को ले जाने के लिए कोई जगह नहीं है।"
 
 #: js/block.js:6018
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
 msgid "Move cancelled."
-msgstr ""
+msgstr "ले जाना रद्द किया गया।"
 
 #: js/block.js:6045
 msgid "That place is no longer available. Move cancelled."
-msgstr ""
+msgstr "वह जगह अब उपलब्ध नहीं है। ले जाना रद्द किया गया।"
 
 #: js/block.js:6049
 msgid "Left where it was."
-msgstr ""
+msgstr "जहाँ था वहीं छोड़ दिया गया।"
 
 #: js/block.js:6051
 msgid "Moved to its own stack."
-msgstr ""
+msgstr "अलग स्टैक में रखा गया।"
 
 #: js/block.js:6055
 #. TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
 msgid "Dropped %s: %s."
-msgstr ""
+msgstr "%s रखा गया: %s।"
 
 #: js/block.js:6149
 msgid "Could not move the block."
-msgstr ""
+msgstr "ब्लॉक को ले जाया नहीं जा सका।"
 
 #: js/blocks.js:2873
 #: js/blocks.js:2877
@@ -2856,109 +2856,109 @@ msgstr "सैम्पल"
 #: js/blocks.js:6211
 #: js/widgets/modewidget.js:648
 msgid "Could not save the custom mode. Local storage is full or unavailable."
-msgstr ""
+msgstr "कस्टम मोड सहेजा नहीं जा सका। ब्राउज़र की स्टोरेज भर गई है या उपलब्ध नहीं है।"
 
 #: js/blocks.js:6518
 msgid "Cannot load project: invalid project structure."
-msgstr ""
+msgstr "प्रोजेक्ट लोड नहीं हो सकता: प्रोजेक्ट की बनावट सही नहीं है।"
 
 #: js/blocks.js:6528
 #: js/blocks.js:6556
 #: js/blocks.js:6597
 #: js/blocks.js:7098
 msgid "Cannot load project: malformed block structure detected."
-msgstr ""
+msgstr "प्रोजेक्ट लोड नहीं हो सकता: ब्लॉक की बनावट में गड़बड़ी मिली।"
 
 #: js/blocks.js:6615
 #: js/blocks.js:7129
 #: js/blocks.js:7371
 msgid "Cannot load project: invalid block connection detected."
-msgstr ""
+msgstr "प्रोजेक्ट लोड नहीं हो सकता: कुछ ब्लॉक गलत तरीके से जुड़े हैं।"
 
 #: js/blocks.js:6625
 msgid "Cannot load project: circular block connection detected."
-msgstr ""
+msgstr "प्रोजेक्ट लोड नहीं हो सकता: कुछ ब्लॉक गोल घेरे में जुड़े हैं।"
 
 #: js/blocks.js:9221
 msgid "Nothing to undo."
-msgstr ""
+msgstr "वापस लेने के लिए कुछ नहीं है।"
 
 #: js/blocks.js:9271
 msgid "Nothing to redo."
-msgstr ""
+msgstr "दोबारा करने के लिए कुछ नहीं है।"
 
 #: js/blocks.js:9432
 msgid "block sent to trash"
-msgstr ""
+msgstr "ब्लॉक कूड़े में डाला गया"
 
 #: js/focus-cycle-manager.js:458
 msgid "Workspace active"
-msgstr ""
+msgstr "वर्कस्पेस सक्रिय है"
 
 #: js/focus-cycle-manager.js:477
 msgid "Toolbar active"
-msgstr ""
+msgstr "टूलबार सक्रिय है"
 
 #: js/focus-cycle-manager.js:520
 msgid "Palette active"
-msgstr ""
+msgstr "पैलेट सक्रिय है"
 
 #: js/focus-cycle-manager.js:530
 msgid "Canvas controls active"
-msgstr ""
+msgstr "कैनवास के बटन सक्रिय हैं"
 
 #: js/gitTutorial.js:138
 msgid "Save your project!"
-msgstr ""
+msgstr "अपना प्रोजेक्ट सहेजें!"
 
 #: js/gitTutorial.js:142
 msgid "Click %s in the Git menu to save your project."
-msgstr ""
+msgstr "अपना प्रोजेक्ट सहेजने के लिए गिट मेनू में %s पर क्लिक करें।"
 
 #: js/gitTutorial.js:147
 msgid "Think of it like a %s that remembers everything you do."
-msgstr ""
+msgstr "इसे एक ऐसी %s समझें जो आपका किया हर काम याद रखती है।"
 
 #: js/gitTutorial.js:148
 msgid "scrapbook"
-msgstr ""
+msgstr "स्क्रैपबुक"
 
 #: js/gitTutorial.js:152
 msgid "Each time you save a moment, it is kept forever."
-msgstr ""
+msgstr "आप जब भी कोई पल सहेजते हैं, वह हमेशा के लिए सुरक्षित रहता है।"
 
 #: js/gitTutorial.js:167
 msgid "Take a snapshot of your project right now!"
-msgstr ""
+msgstr "अपने प्रोजेक्ट का अभी का रूप सहेज लें!"
 
 #: js/gitTutorial.js:183
 msgid "Type a short note like \"added drums\" so you remember what you changed!"
-msgstr ""
+msgstr "एक छोटी टिप्पणी लिखें, जैसे \"ड्रम जोड़े\", ताकि आपको याद रहे कि क्या बदला था!"
 
 #: js/gitTutorial.js:189
 msgid "Travel back to any saved moment of your project!"
-msgstr ""
+msgstr "अपने प्रोजेक्ट के किसी भी सहेजे गए पल पर वापस जाएं!"
 
 #: js/gitTutorial.js:219
 #: js/gitTutorial.js:239
 msgid "Remix from Planet"
-msgstr ""
+msgstr "प्लैनेट से रीमिक्स करें"
 
 #: js/gitTutorial.js:220
 msgid "Learn from others. Build something new together."
-msgstr ""
+msgstr "दूसरों से सीखें। मिलकर कुछ नया बनाएं।"
 
 #: js/gitTutorial.js:227
 msgid "Remix project"
-msgstr ""
+msgstr "प्रोजेक्ट रीमिक्स करें"
 
 #: js/gitTutorial.js:252
 msgid "Step %s of %s"
-msgstr ""
+msgstr "चरण %s, कुल %s में से"
 
 #: js/gitTutorial.js:340
 msgid "Git Tutorial"
-msgstr ""
+msgstr "गिट ट्यूटोरियल"
 
 #: js/gitTutorial.js:377
 #: js/widgets/help.js:289
@@ -2972,23 +2972,23 @@ msgstr "पहले का"
 
 #: js/gitTutorial.js:441
 msgid "Play / Pause"
-msgstr ""
+msgstr "चलाएं / रोकें"
 
 #: js/gitTutorial.js:451
 msgid "Video timeline"
-msgstr ""
+msgstr "वीडियो टाइमलाइन"
 
 #: js/gitTutorial.js:506
 msgid "Ready! Click %s in the Git menu to save your project!"
-msgstr ""
+msgstr "तैयार! अपना प्रोजेक्ट सहेजने के लिए गिट मेनू में %s पर क्लिक करें!"
 
 #: js/gitTutorial.js:787
 msgid "Done"
-msgstr ""
+msgstr "हो गया"
 
 #: js/turtle-singer.js:2285
 msgid "Invalid duration in Milliseconds block."
-msgstr ""
+msgstr "मिलीसेकंड ब्लॉक में दी गई अवधि सही नहीं है।"
 
 #: js/turtle-singer.js:2334
 #. TRANS: partials are weighted components in a harmonic series
@@ -3010,32 +3010,32 @@ msgstr "क्षैतिज स्क्रॉलिंग अक्षम।"
 
 #: js/activity.js:1200
 msgid "Please open a plugin palette before clicking delete."
-msgstr ""
+msgstr "हटाएं पर क्लिक करने से पहले कृपया किसी प्लगइन का पैलेट खोलें।"
 
 #: js/activity.js:1264
 msgid "Plugin deleted successfully."
-msgstr ""
+msgstr "प्लगइन हटा दिया गया।"
 
 #: js/activity.js:1266
 msgid "Plugin could not be deleted or was not found."
-msgstr ""
+msgstr "प्लगइन हटाया नहीं जा सका या मिला नहीं।"
 
 #: js/activity.js:2362
 msgid "Program stopped."
-msgstr ""
+msgstr "प्रोग्राम रुक गया।"
 
 #: js/activity.js:2382
 msgid "Program running."
-msgstr ""
+msgstr "प्रोग्राम चल रहा है।"
 
 #: js/activity.js:2621
 #: js/activity.js:2649
 msgid "Plugin added"
-msgstr ""
+msgstr "प्लगइन जोड़ा गया"
 
 #: js/activity.js:2632
 msgid "Could not load plugin: "
-msgstr ""
+msgstr "प्लगइन लोड नहीं हो सका: "
 
 #: js/loader.js:864
 msgid "Failed to load EaselJS. Please refresh the page."
@@ -3043,7 +3043,7 @@ msgstr "EaselJS लोड करने में विफल। कृपया
 
 #: js/logo.js:1001
 msgid "Downloading Kokoro voice: %s"
-msgstr ""
+msgstr "Kokoro आवाज डाउनलोड हो रही है: %s"
 
 #: js/logo.js:1149
 #: js/blocks/ProgramBlocks.js:282
@@ -3053,7 +3053,7 @@ msgstr "आपको एक फ़ाइल का चयन करना हो
 
 #: js/logo.js:2781
 msgid "There is nothing to run. Add a Start block."
-msgstr ""
+msgstr "चलाने के लिए कुछ नहीं है। एक प्रारंभ ब्लॉक जोड़ें।"
 
 #: js/logo.js:3043
 msgid "Infinite loop detected. Execution stopped to prevent browser freeze."
@@ -3106,29 +3106,29 @@ msgstr "म्यूज़िक ब्लॉक्स पहले से ह�
 #: js/turtle-painter.js:897
 #: js/turtle-painter.js:940
 msgid "Steps must be within -%s to %s when Wrap Mode is on."
-msgstr ""
+msgstr "रैप मोड चालू होने पर कदम -%s से %s के बीच होने चाहिए।"
 
 #: js/turtle-painter.js:1159
 msgid "Arc angle must be within -45000 to 45000 degrees."
-msgstr ""
+msgstr "चाप का कोण -45000 से 45000 डिग्री के बीच होना चाहिए।"
 
 #: js/turtle-painter.js:1836
 msgid "Pen size must be greater than 0."
-msgstr ""
+msgstr "पेन का आकार 0 से ज़्यादा होना चाहिए।"
 
 #: js/utils/dom-helpers.js:193
 msgid "File input not found."
-msgstr ""
+msgstr "फ़ाइल चुनने की जगह नहीं मिली।"
 
 #: js/utils/dom-helpers.js:206
 #: js/widgets/aidebugger.js:604
 msgid "File too large. Maximum is 1 MB."
-msgstr ""
+msgstr "फ़ाइल बहुत बड़ी है। ज़्यादा से ज़्यादा 1 MB की फ़ाइल चलेगी।"
 
 #: js/utils/dom-helpers.js:215
 #: js/widgets/aidebugger.js:609
 msgid "Failed to read file."
-msgstr ""
+msgstr "फ़ाइल पढ़ी नहीं जा सकी।"
 
 #: js/utils/ai-widget-lifecycle.js:207
 msgid "Before we start"
@@ -3136,11 +3136,11 @@ msgstr "इससे पहले कि हम शुरू करें"
 
 #: js/utils/ai-widget-lifecycle.js:234
 msgid "Agree and continue"
-msgstr ""
+msgstr "सहमत हों और आगे बढ़ें"
 
 #: js/utils/fullscreen-toggle.js:79
 msgid "Exit Fullscreen"
-msgstr ""
+msgstr "फ़ुलस्क्रीन से बाहर निकलें"
 
 #: js/utils/musicutils-i18n.js:61
 #: js/utils/musicutils-i18n.js:104
@@ -3465,12 +3465,12 @@ msgstr "बीबॉप"
 #: js/utils/musicutils-i18n.js:189
 #. TRANS: major bebop scale for music
 msgid "major bebop"
-msgstr ""
+msgstr "मेजर बीबॉप"
 
 #: js/utils/musicutils-i18n.js:191
 #. TRANS: minor bebop scale for music, also known as the bebop dorian scale
 msgid "minor bebop"
-msgstr ""
+msgstr "माइनर बीबॉप"
 
 #: js/utils/musicutils-i18n.js:192
 msgid "arabic"
@@ -3533,7 +3533,7 @@ msgstr "होल टोन"
 #: js/utils/musicutils-i18n.js:214
 #. TRANS: Prometheus scale for music, named after a work by Scriabin
 msgid "prometheus"
-msgstr ""
+msgstr "प्रोमेथियस"
 
 #: js/utils/musicutils-i18n.js:216
 #. TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
@@ -3890,19 +3890,19 @@ msgstr "स्नेयर ड्रम"
 #: js/utils/synthutils.js:161
 #. TRANS: musical instrument
 msgid "snare hard"
-msgstr ""
+msgstr "तेज़ स्नेयर"
 
 #: js/utils/musicutils-i18n.js:287
 #: js/utils/synthutils.js:163
 #. TRANS: musical instrument
 msgid "snare soft"
-msgstr ""
+msgstr "हल्का स्नेयर"
 
 #: js/utils/musicutils-i18n.js:288
 #: js/utils/synthutils.js:165
 #. TRANS: musical instrument
 msgid "snare roll"
-msgstr ""
+msgstr "स्नेयर रोल"
 
 #: js/utils/musicutils-i18n.js:289
 #: js/utils/synthutils.js:167
@@ -3914,7 +3914,7 @@ msgstr "किक ड्रम"
 #: js/utils/synthutils.js:169
 #. TRANS: musical instrument
 msgid "heavy kick"
-msgstr ""
+msgstr "भारी किक"
 
 #: js/utils/musicutils-i18n.js:291
 #: js/utils/synthutils.js:171
@@ -3932,19 +3932,19 @@ msgstr "टॉम टॉम"
 #: js/utils/synthutils.js:175
 #. TRANS: musical instrument
 msgid "tom hi"
-msgstr ""
+msgstr "ऊँचा टॉम"
 
 #: js/utils/musicutils-i18n.js:294
 #: js/utils/synthutils.js:177
 #. TRANS: musical instrument
 msgid "tom mid"
-msgstr ""
+msgstr "मध्यम टॉम"
 
 #: js/utils/musicutils-i18n.js:295
 #: js/utils/synthutils.js:179
 #. TRANS: musical instrument
 msgid "tom lo"
-msgstr ""
+msgstr "नीचा टॉम"
 
 #: js/utils/musicutils-i18n.js:296
 #: js/utils/synthutils.js:181
@@ -3978,19 +3978,19 @@ msgstr "हाई हैट"
 #: js/utils/synthutils.js:191
 #. TRANS: musical instrument
 msgid "cymbal closed"
-msgstr ""
+msgstr "बंद सिम्बल"
 
 #: js/utils/musicutils-i18n.js:302
 #: js/utils/synthutils.js:193
 #. TRANS: musical instrument
 msgid "cymbal open"
-msgstr ""
+msgstr "खुला सिम्बल"
 
 #: js/utils/musicutils-i18n.js:303
 #: js/utils/synthutils.js:195
 #. TRANS: musical instrument
 msgid "cymbal pedal"
-msgstr ""
+msgstr "पेडल सिम्बल"
 
 #: js/utils/musicutils-i18n.js:304
 #: js/utils/synthutils.js:197
@@ -4014,7 +4014,7 @@ msgstr "काउ बेल"
 #: js/utils/synthutils.js:203
 #. TRANS: musical instrument
 msgid "sonic cowbell"
-msgstr ""
+msgstr "सोनिक काउ बेल"
 
 #: js/utils/musicutils-i18n.js:308
 #: js/utils/synthutils.js:205
@@ -4092,7 +4092,7 @@ msgstr "बिल्ली"
 #: js/utils/synthutils.js:231
 #. TRANS: animal sound effect
 msgid "cricket"
-msgstr "क्रिकेट"
+msgstr "झींगुर"
 
 #: js/utils/musicutils-i18n.js:321
 #: js/utils/synthutils.js:233
@@ -4205,7 +4205,7 @@ msgstr "समान (7EDO)"
 #: js/utils/musicutils-temperament.js:292
 #: js/utils/musicutils-temperament.js:309
 msgid "Equal (17EDO)"
-msgstr ""
+msgstr "समान (17EDO)"
 
 #: js/utils/musicutils-temperament.js:293
 #: js/utils/musicutils-temperament.js:310
@@ -4283,19 +4283,19 @@ msgstr "जापानी बेल"
 
 #: js/utils/utils-logic.js:433
 msgid "Invalid input passed to rational sum"
-msgstr ""
+msgstr "भिन्नों को जोड़ने के लिए दी गई संख्या सही नहीं है"
 
 #: js/utils/utils-logic.js:440
 msgid "Note calculation failed: zero denominator"
-msgstr ""
+msgstr "नोट की गणना नहीं हो सकी: भिन्न के नीचे की संख्या 0 है"
 
 #: js/utils/camera-utils.js:207
 msgid "Your browser does not support the webcam"
-msgstr ""
+msgstr "आपके ब्राउज़र में वेबकैम नहीं चलता"
 
 #: js/utils/camera-utils.js:235
 msgid "Could not connect to camera"
-msgstr ""
+msgstr "कैमरे से कनेक्ट नहीं हो सका"
 
 #: js/utils/musicutils-pitch.js:625
 #: js/utils/musicutils-pitch.js:666
@@ -4656,7 +4656,7 @@ msgstr "Store in ब्लॉक एक मूल्य को एक बॉक�
 #: js/blocks/BoxesBlocks.js:570
 #: js/blocks/BoxesBlocks.js:651
 msgid "The box name is reserved."
-msgstr ""
+msgstr "बॉक्स के लिए यह नाम नहीं चुना जा सकता।"
 
 #: js/blocks/BoxesBlocks.js:626
 #: js/blocks/EnsembleBlocks.js:444
@@ -5149,7 +5149,7 @@ msgstr "सेट-नेम ब्लॉक का उपयोग कछुआ 
 #: js/blocks/GraphicsBlocks.js:55
 #: js/turtleactions/DictActions.js:277
 msgid "heading"
-msgstr "शीर्षक"
+msgstr "दिशा"
 
 #: js/blocks/GraphicsBlocks.js:65
 msgid "The Heading block returns the orientation of the mouse."
@@ -5239,7 +5239,7 @@ msgstr "बेज़ियर"
 
 #: js/blocks/GraphicsBlocks.js:613
 msgid "The Arc block moves the mouse in an arc."
-msgstr ""
+msgstr "आर्क ब्लॉक माउस को एक चाप में चलाता है।"
 
 #: js/blocks/GraphicsBlocks.js:620
 msgid "The Arc block moves the turtle in an arc."
@@ -5273,11 +5273,11 @@ msgstr "वैल्यू रैप मोड चालू होने पर 
 
 #: js/blocks/GraphicsBlocks.js:696
 msgid "set heading"
-msgstr "शीर्षक सेट करें"
+msgstr "दिशा सेट करें"
 
 #: js/blocks/GraphicsBlocks.js:709
 msgid "The Set heading block sets the heading of the turtle."
-msgstr "सेट हेडिंग ब्लॉक कछुए का शीर्षक सेट करता है।"
+msgstr "सेट हेडिंग ब्लॉक कछुए की दिशा सेट करता है।"
 
 #: js/blocks/GraphicsBlocks.js:764
 msgid "The Set XY block moves the mouse to a specific position on the screen."
@@ -5450,14 +5450,14 @@ msgstr "बीट कारक"
 
 #: js/blocks/MeterBlocks.js:188
 msgid "The Beats per minute block returns the current beats per minute."
-msgstr "बीट्स पर मिनट ब्लॉक वर्तमान मिनट प्रति बीट लौटाता है।"
+msgstr "बीट्स पर मिनट ब्लॉक वर्तमान बीट्स प्रति मिनट लौटाता है।"
 
 #: js/blocks/MeterBlocks.js:197
 #: js/widgets/status.js:178
 #. TRANS: number of beats played per minute
 #. TRANS: in Japanese: "１分当たりの拍の数"
 msgid "beats per minute2"
-msgstr "मिनट प्रति बीट"
+msgstr "बीट्स प्रति मिनट"
 
 #: js/blocks/MeterBlocks.js:197
 #: js/blocks/MeterBlocks.js:1135
@@ -5465,7 +5465,7 @@ msgstr "मिनट प्रति बीट"
 #: js/blocks/MeterBlocks.js:1310
 #. TRANS: sets tempo by defining a beat and beats per minute
 msgid "beats per minute"
-msgstr "मिनट प्रति बीट"
+msgstr "बीट्स प्रति मिनट"
 
 #: js/blocks/MeterBlocks.js:225
 msgid "BPM must be a number, defaulting to 60."
@@ -5619,13 +5619,13 @@ msgstr "बीट मूल्य"
 #: js/blocks/MeterBlocks.js:1267
 #: js/blocks/MeterBlocks.js:1340
 msgid "Beats per minute must be > 30."
-msgstr "मिनट प्रति बीट 30 से अधिक होना चाहिए।"
+msgstr "बीट्स प्रति मिनट 30 से अधिक होना चाहिए।"
 
 #: js/blocks/MeterBlocks.js:1098
 #: js/blocks/MeterBlocks.js:1270
 #: js/blocks/MeterBlocks.js:1343
 msgid "Maximum beats per minute is 1000."
-msgstr "अधिकतम मिनट प्रति बीट 1000 है।"
+msgstr "अधिकतम बीट्स प्रति मिनट 1000 है।"
 
 #: js/blocks/MeterBlocks.js:1147
 msgid "The Beats per minute block sets the number of 1/4 notes per minute."
@@ -5635,13 +5635,13 @@ msgstr "प्रति मिनट 1/4 नोट्स की संख्य�
 #: js/turtleactions/MeterActions.js:167
 #: js/turtleactions/MeterActions.js:193
 msgid "BPM must be a positive number."
-msgstr ""
+msgstr "BPM 0 से बड़ी संख्या होनी चाहिए।"
 
 #: js/blocks/MeterBlocks.js:1261
 #: js/turtleactions/MeterActions.js:172
 #: js/turtleactions/MeterActions.js:198
 msgid "Beat value must be a positive number."
-msgstr ""
+msgstr "बीट का मान 0 से बड़ी संख्या होनी चाहिए।"
 
 #: js/blocks/MeterBlocks.js:1377
 #. TRANS: anacrusis
@@ -5650,7 +5650,7 @@ msgstr "पिकअप"
 
 #: js/blocks/MeterBlocks.js:1425
 msgid "Pickup value cannot be negative."
-msgstr ""
+msgstr "पिकअप का मान 0 से कम नहीं हो सकता।"
 
 #: js/blocks/MeterBlocks.js:1469
 msgid "number of beats"
@@ -5742,7 +5742,7 @@ msgstr "डिफ़ॉल्ट वॉल्यूम 50 है।"
 
 #: js/blocks/VolumeBlocks.js:574
 msgid "The range is 0 for silence to 100 for full volume."
-msgstr "स्नेहिलता के लिए 0 से पूर्ण वॉल्यूम के लिए 100।"
+msgstr "मौन के लिए 0 से पूर्ण वॉल्यूम के लिए 100।"
 
 #: js/blocks/VolumeBlocks.js:635
 msgid "set panning"
@@ -5783,7 +5783,7 @@ msgstr "क्रेशेंडो"
 
 #: js/blocks/WidgetBlocks.js:118
 msgid "The widget could not be loaded. Check your connection and try again."
-msgstr ""
+msgstr "विजेट लोड नहीं हो सका। अपना इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।"
 
 #: js/blocks/WidgetBlocks.js:288
 #: js/widgets/timbre.js:427
@@ -5903,7 +5903,7 @@ msgstr "कस्टम मोड"
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
 msgid "chord progression"
-msgstr ""
+msgstr "कॉर्ड का क्रम"
 
 #: js/blocks/WidgetBlocks.js:1103
 msgid "The Tempo block opens a metronome to visualize the beat."
@@ -5925,7 +5925,7 @@ msgstr "पिच ड्रम मैट्रिक्स का उपयो�
 #: js/blocks/WidgetBlocks.js:1287
 #. TRANS: makes a mapping between pitches and drum sounds
 msgid "pitch drum"
-msgstr ""
+msgstr "पिच ड्रम"
 
 #: js/blocks/WidgetBlocks.js:1389
 msgid "The Pitch slider tool to is used to generate pitches at selected frequencies."
@@ -5987,7 +5987,7 @@ msgstr "Reflection ब्लॉक आपके सीखने के बार
 
 #: js/blocks/WidgetBlocks.js:2374
 msgid "reflection"
-msgstr "reflection"
+msgstr "सोच-विचार"
 
 #: js/blocks/WidgetBlocks.js:2445
 msgid "The LEGO Bricks block opens a widget for designing virtual LEGO creations."
@@ -6034,7 +6034,7 @@ msgstr "स्विंग मान"
 
 #: js/blocks/RhythmBlocks.js:420
 msgid "Swing value must be greater than 0."
-msgstr ""
+msgstr "स्विंग मान 0 से ज़्यादा होना चाहिए।"
 
 #: js/blocks/RhythmBlocks.js:446
 msgid "The Skip notes block will cause notes to be skipped."
@@ -6047,11 +6047,11 @@ msgstr "नोट्स को छोड़ें"
 
 #: js/blocks/RhythmBlocks.js:498
 msgid "Skip factor must be a positive number greater than 0."
-msgstr ""
+msgstr "छोड़ने की संख्या 0 से ज़्यादा होनी चाहिए।"
 
 #: js/blocks/RhythmBlocks.js:507
 msgid "Skip factor must be a whole number. Rounded down to %s."
-msgstr ""
+msgstr "छोड़ने की संख्या पूरी संख्या होनी चाहिए। इसे घटाकर %s कर दिया गया।"
 
 #: js/blocks/RhythmBlocks.js:560
 #. TRANS: speed up note duration by some factor, e.g. convert 1/4 to 1/8 notes by using a factor of 2
@@ -6060,7 +6060,7 @@ msgstr "नोट मान को गुणा करें"
 
 #: js/blocks/RhythmBlocks.js:591
 msgid "Multiply note value must be greater than 0."
-msgstr ""
+msgstr "'नोट मान को गुणा करें' की संख्या 0 से ज़्यादा होनी चाहिए।"
 
 #: js/blocks/RhythmBlocks.js:616
 msgid "The Tie block works on pairs of notes, combining them into one note."
@@ -6288,7 +6288,7 @@ msgstr "डुप्लीकेट ब्लॉक प्रत्येक ब
 
 #: js/blocks/FlowBlocks.js:172
 msgid "Duplicate value must be at least 1."
-msgstr ""
+msgstr "डुप्लीकेट की संख्या कम से कम 1 होनी चाहिए।"
 
 #: js/blocks/FlowBlocks.js:341
 msgid "The Default block is used inside of a Switch to define the default action."
@@ -6333,7 +6333,7 @@ msgstr "वेटफॉर ब्लॉक स्थिति सत्य ह�
 
 #: js/blocks/FlowBlocks.js:683
 msgid "wait for"
-msgstr "अज्ञात"
+msgstr "तक इंतजार करें"
 
 #: js/blocks/FlowBlocks.js:766
 msgid "The Until block will repeat until the condition is true."
@@ -6453,7 +6453,7 @@ msgstr "बोलो"
 
 #: js/blocks/MediaBlocks.js:624
 msgid "The Speak block reads its text aloud using the built-in speech synthesizer."
-msgstr ""
+msgstr "स्पीक ब्लॉक अपना टेक्स्ट कंप्यूटर की आवाज में बोलकर सुनाता है।"
 
 #: js/blocks/MediaBlocks.js:674
 msgid "camera"
@@ -6700,7 +6700,7 @@ msgstr "ऑक्टेव्स"
 #: js/blocks/ToneBlocks.js:604
 #: js/widgets/TimbrePanels.js:1612
 msgid "base frequency"
-msgstr "मौलिक तड़ंत"
+msgstr "मूल आवृत्ति"
 
 #: js/blocks/ToneBlocks.js:661
 msgid "The Chorus block adds a chorus effect."
@@ -6781,7 +6781,7 @@ msgstr "एक फ़्लोट को एक अंश में परिव
 
 #: js/blocks/ExtrasBlocks.js:89
 msgid "record notation"
-msgstr ""
+msgstr "नोटेशन रिकॉर्ड करें"
 
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
@@ -6800,7 +6800,7 @@ msgstr "Lilypond के रूप में सहेजें"
 
 #: js/blocks/ExtrasBlocks.js:209
 msgid "The Save as SVG block saves the mouse artwork as an SVG file."
-msgstr ""
+msgstr "सेव ऐज़ SVG ब्लॉक माउस के बनाए चित्र को SVG फ़ाइल के रूप में सहेजता है।"
 
 #: js/blocks/ExtrasBlocks.js:215
 msgid "save as SVG"
@@ -6808,7 +6808,7 @@ msgstr "SVG के रूप में सहेजें"
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
-msgstr ""
+msgstr "MusicXML के रूप में सहेजें"
 
 #: js/blocks/ExtrasBlocks.js:309
 msgid "no background"
@@ -6820,7 +6820,7 @@ msgstr "नो बैकग्राउंड ब्लॉक निर्बा
 
 #: js/blocks/ExtrasBlocks.js:340
 msgid "show blocks"
-msgstr "पिण्ड दिखाएँ"
+msgstr "ब्लॉक दिखाएं"
 
 #: js/blocks/ExtrasBlocks.js:342
 msgid "The Show blocks block shows the blocks."
@@ -6967,7 +6967,7 @@ msgstr "नंबर ब्लॉक एक संख्या को धार�
 
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
-msgstr ""
+msgstr "सीमा में रखें"
 
 #: js/blocks/PitchBlocks.js:143
 #. TRANS: musical transposition (adjustment of pitch up or down)
@@ -7163,7 +7163,7 @@ msgstr "मात्रा के अनुसार समायोजित �
 
 #: js/blocks/PitchBlocks.js:1356
 msgid "Ratio must be greater than 0"
-msgstr ""
+msgstr "अनुपात 0 से ज़्यादा होना चाहिए"
 
 #: js/blocks/PitchBlocks.js:1413
 #. TRANS: down sixth means the note is five scale degrees below current note
@@ -7251,7 +7251,7 @@ msgstr "ऐप से हीप लोड करें"
 #: js/blocks/ProgramBlocks.js:93
 #: js/blocks/ProgramBlocks.js:197
 msgid "The heap name is reserved."
-msgstr ""
+msgstr "हीप के लिए यह नाम नहीं चुना जा सकता।"
 
 #: js/blocks/ProgramBlocks.js:105
 #: js/blocks/ProgramBlocks.js:204
@@ -7322,7 +7322,7 @@ msgstr "शब्दकोश लोड करें"
 #: js/blocks/ProgramBlocks.js:574
 #: js/turtleactions/DictActions.js:363
 msgid "The dictionary name is reserved."
-msgstr ""
+msgstr "शब्दकोश के लिए यह नाम नहीं चुना जा सकता।"
 
 #: js/blocks/ProgramBlocks.js:492
 msgid "The file you selected does not contain a valid dictionary."
@@ -7422,7 +7422,7 @@ msgstr "कनेक्शन संख्या"
 
 #: js/blocks/ProgramBlocks.js:1313
 msgid "Cannot connect a block to its own ancestor."
-msgstr ""
+msgstr "किसी ब्लॉक को उसके अपने ही ऊपर वाले ब्लॉक से नहीं जोड़ा जा सकता।"
 
 #: js/blocks/ProgramBlocks.js:1403
 msgid "The Make block block creates a new block."
@@ -7465,11 +7465,11 @@ msgstr "कृपया इस साइट के लिए पॉपअप क
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:44
 msgid "Number of notes must be at least 1."
-msgstr ""
+msgstr "नोट्स की संख्या कम से कम 1 होनी चाहिए।"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:50
 msgid "Maximum number of notes is %s."
-msgstr ""
+msgstr "ज़्यादा से ज़्यादा %s नोट्स हो सकते हैं।"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:119
 #: js/blocks/RhythmBlockPaletteBlocks.js:353
@@ -7765,11 +7765,11 @@ msgstr "ताम्बुल निर्धारित करें"
 
 #: js/turtleactions/DictActions.js:195
 msgid "Unknown key: %s"
-msgstr ""
+msgstr "अनजान कुंजी: %s"
 
 #: js/turtleactions/DictActions.js:241
 msgid "Cannot set read-only key: %s"
-msgstr ""
+msgstr "इस कुंजी को बदला नहीं जा सकता, इसे सिर्फ़ पढ़ा जा सकता है: %s"
 
 #: js/turtleactions/DictActions.js:276
 msgid "font"
@@ -7777,7 +7777,7 @@ msgstr "फ़ॉन्ट"
 
 #: js/turtleactions/DictActions.js:367
 msgid "The key name is reserved."
-msgstr ""
+msgstr "कुंजी के लिए यह नाम नहीं चुना जा सकता।"
 
 #: js/turtleactions/DictActions.js:407
 #: js/turtleactions/DictActions.js:424
@@ -7806,19 +7806,19 @@ msgstr "प्रति मिनट धड़कन %s से अधिक ह�
 
 #: js/turtleactions/OrnamentActions.js:49
 msgid "Staccato value must be a positive number."
-msgstr ""
+msgstr "स्टाकेटो का मान 0 से बड़ी संख्या होनी चाहिए।"
 
 #: js/turtleactions/OrnamentActions.js:79
 msgid "Slur value must be a positive number."
-msgstr ""
+msgstr "स्लर का मान 0 से बड़ी संख्या होनी चाहिए।"
 
 #: js/turtleactions/OrnamentActions.js:117
 msgid "Neighbor interval must be a finite number."
-msgstr ""
+msgstr "पड़ोसी अंतराल एक सही संख्या होनी चाहिए।"
 
 #: js/turtleactions/OrnamentActions.js:123
 msgid "Neighbor note value must be a positive number."
-msgstr ""
+msgstr "पड़ोसी नोट का मान 0 से बड़ी संख्या होनी चाहिए।"
 
 #: js/turtleactions/VolumeActions.js:359
 msgid "Synth not found: %s"
@@ -7871,7 +7871,7 @@ msgstr "ऊपर"
 
 #: js/turtleactions/IntervalsActions.js:301
 msgid "steps"
-msgstr ""
+msgstr "स्टेप"
 
 #: js/turtleactions/IntervalsActions.js:309
 msgid "plus"
@@ -7880,11 +7880,11 @@ msgstr "प्लस"
 #: js/turtleactions/IntervalsActions.js:444
 #: js/widgets/modewidget.js:665
 msgid "Invalid mode name."
-msgstr ""
+msgstr "मोड का नाम सही नहीं है।"
 
 #: js/turtleactions/IntervalsActions.js:463
 msgid "Adding missing pitch number 0."
-msgstr "गायन संख्या 0 जोड़ी जा रही है।"
+msgstr "पिच संख्या 0 जोड़ी जा रही है।"
 
 #: js/turtleactions/IntervalsActions.js:484
 msgid "Ignoring duplicate pitch numbers."
@@ -7892,17 +7892,17 @@ msgstr "डुप्लिकेट स्वर संख्याओं को
 
 #: js/turtleactions/IntervalsActions.js:545
 msgid "Scalar interval must be within -63 to 69."
-msgstr ""
+msgstr "स्केलर अंतराल -63 से 69 के बीच होना चाहिए।"
 
 #: js/turtleactions/IntervalsActions.js:725
 msgid "The custom mode does not fit the new tuning, so it was reset."
-msgstr ""
+msgstr "कस्टम मोड नई ट्यूनिंग से मेल नहीं खाता, इसलिए उसे रीसेट कर दिया गया।"
 
 #: js/turtleactions/RhythmActions.js:278
 #: js/turtleactions/RhythmActions.js:296
 #: js/turtleactions/RhythmActions.js:305
 msgid "Dot value must be a finite number."
-msgstr ""
+msgstr "डॉट का मान एक सही संख्या होनी चाहिए।"
 
 #: js/turtleactions/RhythmActions.js:286
 msgid "An argument of -1 results in a note value of 0."
@@ -7922,11 +7922,11 @@ msgstr "विब्राटो दर 0 से अधिक होनी च�
 
 #: js/turtleactions/ToneActions.js:265
 msgid "Chorus rate must be greater than 0."
-msgstr ""
+msgstr "कोरस की दर 0 से ज़्यादा होनी चाहिए।"
 
 #: js/turtleactions/ToneActions.js:272
 msgid "Chorus delay time must be greater than or equal to 0."
-msgstr ""
+msgstr "कोरस का विलंब 0 या उससे ज़्यादा होना चाहिए।"
 
 #: js/turtleactions/ToneActions.js:279
 #: js/turtleactions/ToneActions.js:437
@@ -7936,19 +7936,19 @@ msgstr "गहराई सीमा से बाहर है।"
 
 #: js/turtleactions/ToneActions.js:358
 msgid "Phaser rate must be greater than 0."
-msgstr ""
+msgstr "फेजर की दर 0 से ज़्यादा होनी चाहिए।"
 
 #: js/turtleactions/ToneActions.js:365
 msgid "Phaser octaves must be greater than or equal to 0."
-msgstr ""
+msgstr "फेजर के ऑक्टेव 0 या उससे ज़्यादा होने चाहिए।"
 
 #: js/turtleactions/ToneActions.js:372
 msgid "Phaser base frequency must be greater than 0."
-msgstr ""
+msgstr "फेजर की मूल आवृत्ति 0 से ज़्यादा होनी चाहिए।"
 
 #: js/turtleactions/ToneActions.js:429
 msgid "Tremolo frequency must be greater than 0."
-msgstr ""
+msgstr "ट्रेमोलो की आवृत्ति 0 से ज़्यादा होनी चाहिए।"
 
 #: js/turtleactions/ToneActions.js:489
 msgid "Distortion must be from 0 to 100."
@@ -7961,11 +7961,11 @@ msgstr "आंश 0 से अधिक या इसके बराबर ह�
 
 #: js/turtleactions/ToneActions.js:528
 msgid "Partial must be less than or equal to %s."
-msgstr ""
+msgstr "पार्शियल %s या उससे कम होना चाहिए।"
 
 #: js/turtleactions/ToneActions.js:536
 msgid "Partial must be a whole number."
-msgstr ""
+msgstr "पार्शियल पूरी संख्या होनी चाहिए।"
 
 #: js/turtleactions/ToneActions.js:582
 #: js/turtleactions/ToneActions.js:614
@@ -8008,11 +8008,11 @@ msgstr "नया एक्शन ब्लॉक जनरेट किया �
 
 #: js/widgets/PitchStaircaseWindow.js:58
 msgid "Pitch Staircase opened"
-msgstr ""
+msgstr "पिच स्टेयरकेस खोला गया"
 
 #: js/widgets/PitchStaircaseWindow.js:87
 msgid "Pitch Staircase closed"
-msgstr ""
+msgstr "पिच स्टेयरकेस बंद किया गया"
 
 #: js/widgets/PitchStaircaseWindow.js:148
 #: js/widgets/aidebugger.js:900
@@ -8032,11 +8032,11 @@ msgstr "नए स्टेप बनाने के लिए नोट पर
 
 #: js/widgets/LegoBricksLayout.js:51
 msgid "LEGO Bricks opened"
-msgstr ""
+msgstr "LEGO Bricks खोला गया"
 
 #: js/widgets/LegoBricksLayout.js:56
 msgid "LEGO Bricks closed"
-msgstr ""
+msgstr "LEGO Bricks बंद किया गया"
 
 #: js/widgets/LegoBricksLayout.js:98
 #: js/widgets/phrasemaker.js:785
@@ -8054,31 +8054,31 @@ msgstr "वेबकैम"
 
 #: js/widgets/LegoBricksLayout.js:190
 msgid "Click upload button to add an image"
-msgstr ""
+msgstr "तस्वीर जोड़ने के लिए अपलोड बटन पर क्लिक करें"
 
 #: js/widgets/LegoBricksLayout.js:236
 msgid "Instrument:"
-msgstr ""
+msgstr "वाद्य यंत्र:"
 
 #: js/widgets/LegoBricksLayout.js:262
 msgid "Zoom:"
-msgstr ""
+msgstr "ज़ूम:"
 
 #: js/widgets/LegoBricksLayout.js:297
 msgid "Column Spacing:"
-msgstr ""
+msgstr "कॉलम की दूरी:"
 
 #: js/widgets/LegoBricksLayout.js:332
 msgid "Eye Dropper:"
-msgstr ""
+msgstr "आई ड्रॉपर:"
 
 #: js/widgets/LegoBricksLayout.js:344
 msgid "Click to activate eye dropper mode"
-msgstr ""
+msgstr "आई ड्रॉपर मोड चालू करने के लिए क्लिक करें"
 
 #: js/widgets/LegoBricksLayout.js:357
 msgid "Background:"
-msgstr ""
+msgstr "बैकग्राउंड:"
 
 #: js/widgets/LegoBricksMedia.js:83
 msgid "Image uploaded successfully"
@@ -8086,7 +8086,7 @@ msgstr "छवि सफलतापूर्वक अपलोड की ग�
 
 #: js/widgets/LegoBricksMedia.js:154
 msgid "Photo captured"
-msgstr ""
+msgstr "फ़ोटो खींची गई"
 
 #: js/widgets/LegoBricksMedia.js:159
 msgid "Webcam started"
@@ -8098,23 +8098,23 @@ msgstr "वेबकैम पहुंच अस्वीकृत: %s"
 
 #: js/widgets/LegoBricksVisualization.js:233
 msgid "No colors were detected"
-msgstr ""
+msgstr "कोई रंग नहीं मिला"
 
 #: js/widgets/LegoBricksVisualization.js:256
 msgid "Color Detection Visualization"
-msgstr ""
+msgstr "पहचाने गए रंगों का चित्र"
 
 #: js/widgets/MeterWidgetWindow.js:57
 msgid "Meter closed"
-msgstr ""
+msgstr "मीटर बंद किया गया"
 
 #: js/widgets/MeterWidgetWindow.js:166
 msgid "Number of beats"
-msgstr ""
+msgstr "बीट्स की संख्या"
 
 #: js/widgets/MeterWidgetWindow.js:180
 msgid "Beat note value"
-msgstr ""
+msgstr "बीट का नोट मान"
 
 #: js/widgets/PitchDrumMatrixPlayback.js:131
 #: js/widgets/pitchdrummatrix.js:302
@@ -8123,28 +8123,28 @@ msgstr "ग्रिड में नोट्स को ड्रम्स स�
 
 #: js/widgets/PitchDrumMatrixWindow.js:103
 msgid "Pitch Drum Matrix closed"
-msgstr ""
+msgstr "पिच ड्रम मैट्रिक्स बंद किया गया"
 
 #: js/widgets/PitchStaircaseLayout.js:383
 msgid "Frequency ratio exceeds displayable range"
-msgstr ""
+msgstr "आवृत्ति का अनुपात इतना बड़ा है कि दिखाया नहीं जा सकता"
 
 #: js/widgets/PitchStaircaseSteps.js:233
 msgid "Frequency is outside supported range (27.5 Hz - 16744.04 Hz)."
-msgstr ""
+msgstr "आवृत्ति तय सीमा (27.5 Hz - 16744.04 Hz) से बाहर है।"
 
 #: js/widgets/PitchStaircaseSteps.js:256
 msgid "Ratio exceeds maximum supported precision."
-msgstr ""
+msgstr "अनुपात की संख्याएं बहुत बड़ी हैं।"
 
 #: js/widgets/ReflectionChatLog.js:53
 msgid "Thinking"
-msgstr ""
+msgstr "सोच रहा है"
 
 #: js/widgets/ReflectionSession.js:113
 #: js/widgets/ReflectionSession.js:200
 msgid "Reading code"
-msgstr ""
+msgstr "कोड पढ़ा जा रहा है"
 
 #: js/widgets/ReflectionSession.js:196
 msgid "No changes were detected in your project."
@@ -8152,11 +8152,11 @@ msgstr "आपके प्रोजेक्ट में कोई परि�
 
 #: js/widgets/ReflectionSession.js:240
 msgid "Chat a little longer first. The summary needs at least 10 messages."
-msgstr ""
+msgstr "पहले थोड़ी और बातचीत करें। सारांश के लिए कम से कम 10 संदेश चाहिए।"
 
 #: js/widgets/ReflectionSession.js:246
 msgid "Analyzing"
-msgstr ""
+msgstr "जाँच हो रही है"
 
 #: js/widgets/ReflectionWindow.js:47
 msgid "Summary"
@@ -8182,15 +8182,15 @@ msgstr "रिफ्रेश करें"
 #: js/widgets/ReflectionWindow.js:113
 #: js/widgets/ReflectionWindow.js:114
 msgid "Type a message"
-msgstr ""
+msgstr "संदेश लिखें"
 
 #: js/widgets/ReflectionWindow.js:135
 msgid "Send"
-msgstr ""
+msgstr "भेजें"
 
 #: js/widgets/ReflectionWindow.js:176
 msgid "Reflection closed"
-msgstr ""
+msgstr "सोच-विचार बंद किया गया"
 
 #: js/widgets/RhythmRulerPlayback.js:52
 #: js/widgets/RhythmRulerPlayback.js:53
@@ -8259,19 +8259,19 @@ msgstr "चेतावनी: आपका सैंपल लोड नही�
 
 #: js/widgets/SamplerFiles.js:210
 msgid "Upload failed: Could not read the sample file."
-msgstr ""
+msgstr "अपलोड विफल: सैंपल फ़ाइल पढ़ी नहीं जा सकी।"
 
 #: js/widgets/SamplerFiles.js:220
 msgid "Upload failed: Reading the sample file was aborted."
-msgstr ""
+msgstr "अपलोड विफल: सैंपल फ़ाइल को पढ़ना बीच में रुक गया।"
 
 #: js/widgets/SamplerUI.js:92
 msgid "Sampler opened"
-msgstr ""
+msgstr "सैम्पलर खोला गया"
 
 #: js/widgets/SamplerUI.js:249
 msgid "Sampler closed"
-msgstr ""
+msgstr "सैम्पलर बंद किया गया"
 
 #: js/widgets/SamplerUI.js:259
 #: js/widgets/SamplerUI.js:853
@@ -8302,15 +8302,15 @@ msgstr "प्लेबैक"
 
 #: js/widgets/SamplerUI.js:357
 msgid "Prompt"
-msgstr "तत्पर"
+msgstr "प्रॉम्प्ट"
 
 #: js/widgets/SamplerUI.js:366
 msgid "AI sample generation is not available."
-msgstr ""
+msgstr "एआई से सैंपल बनाना अभी उपलब्ध नहीं है।"
 
 #: js/widgets/SamplerUI.js:434
 msgid "AI Sample Generation"
-msgstr ""
+msgstr "एआई से सैंपल बनाएं"
 
 #: js/widgets/SamplerUI.js:499
 msgid "Generating audio... (It may take up to 1 minute)"
@@ -8331,7 +8331,7 @@ msgstr "एक त्रुटि पाई गई।"
 #: js/widgets/SamplerUI.js:618
 #: js/widgets/SamplerUI.js:836
 msgid "Microphone access denied."
-msgstr ""
+msgstr "माइक्रोफ़ोन इस्तेमाल करने की अनुमति नहीं मिली।"
 
 #: js/widgets/SamplerUI.js:734
 #: js/widgets/SamplerTuner.js:292
@@ -8363,11 +8363,11 @@ msgstr "तेजी से बढ़ाएं"
 
 #: js/widgets/TempoRows.js:75
 msgid "slow down"
-msgstr "धीमे से बढ़ाएं"
+msgstr "धीमा करें"
 
 #: js/widgets/TempoRows.js:97
 msgid "Click to tap tempo"
-msgstr ""
+msgstr "टेम्पो सेट करने के लिए ताल में क्लिक करें"
 
 #: js/widgets/TempoRows.js:100
 #: js/widgets/TempoWindow.js:116
@@ -8376,15 +8376,15 @@ msgstr ""
 #: js/widgets/TempoTap.js:70
 #: js/widgets/TempoTap.js:71
 msgid "Tap tempo"
-msgstr ""
+msgstr "टेम्पो टैप करें"
 
 #: js/widgets/aidebugger.js:232
 msgid "Debugger opened"
-msgstr ""
+msgstr "डीबगर खोला गया"
 
 #: js/widgets/aidebugger.js:242
 msgid "Debugger closed"
-msgstr ""
+msgstr "डीबगर बंद किया गया"
 
 #: js/widgets/aidebugger.js:263
 msgid "Reset conversation"
@@ -8397,7 +8397,7 @@ msgstr "चैट निर्यात करें"
 #: js/widgets/aidebugger.js:276
 #: js/widgets/aidebugger.js:901
 msgid "Undo the change"
-msgstr ""
+msgstr "बदलाव वापस लें"
 
 #: js/widgets/aidebugger.js:290
 msgid "Debugger initialized"
@@ -8405,79 +8405,79 @@ msgstr "डीबगर प्रारंभ हुआ"
 
 #: js/widgets/aidebugger.js:378
 msgid "AI Debugger conversation"
-msgstr ""
+msgstr "एआई डीबगर से बातचीत"
 
 #: js/widgets/aidebugger.js:418
 msgid "Remove"
-msgstr ""
+msgstr "हटाएं"
 
 #: js/widgets/aidebugger.js:437
 #: js/widgets/aidebugger.js:440
 msgid "Ask a question, or say what to change or make"
-msgstr ""
+msgstr "कोई सवाल पूछें, या बताएं कि क्या बदलना या बनाना है"
 
 #: js/widgets/aidebugger.js:472
 msgid "Ask"
-msgstr ""
+msgstr "पूछें"
 
 #: js/widgets/aidebugger.js:513
 #: js/widgets/aidebugger.js:514
 msgid "Borrow from another project"
-msgstr ""
+msgstr "किसी और प्रोजेक्ट से कुछ लें"
 
 #: js/widgets/aidebugger.js:527
 msgid "Change my project"
-msgstr ""
+msgstr "मेरा प्रोजेक्ट बदलें"
 
 #: js/widgets/aidebugger.js:532
 msgid "Make a new project"
-msgstr ""
+msgstr "नया प्रोजेक्ट बनाएं"
 
 #: js/widgets/aidebugger.js:677
 #: js/widgets/aidebugger.js:1582
 msgid "Borrowing from"
-msgstr ""
+msgstr "इस प्रोजेक्ट से लिया जा रहा है"
 
 #: js/widgets/aidebugger.js:710
 msgid "Why won't my project play?"
-msgstr ""
+msgstr "मेरा प्रोजेक्ट क्यों नहीं बज रहा है?"
 
 #: js/widgets/aidebugger.js:711
 msgid "Add drums to my song"
-msgstr ""
+msgstr "मेरे गाने में ड्रम जोड़ें"
 
 #: js/widgets/aidebugger.js:712
 msgid "Make a song about rain"
-msgstr ""
+msgstr "बारिश पर एक गाना बनाएं"
 
 #: js/widgets/aidebugger.js:712
 msgid "a song about rain"
-msgstr ""
+msgstr "बारिश पर एक गाना"
 
 #: js/widgets/aidebugger.js:715
 msgid "Why doesn't my drawing work?"
-msgstr ""
+msgstr "मेरा चित्र ठीक से क्यों नहीं बन रहा है?"
 
 #: js/widgets/aidebugger.js:716
 msgid "Add a star to my drawing"
-msgstr ""
+msgstr "मेरे चित्र में एक तारा जोड़ें"
 
 #: js/widgets/aidebugger.js:717
 msgid "Make a colorful spiral"
-msgstr ""
+msgstr "एक रंगीन सर्पिल बनाएं"
 
 #: js/widgets/aidebugger.js:717
 msgid "a colorful spiral"
-msgstr ""
+msgstr "एक रंगीन सर्पिल"
 
 #: js/widgets/aidebugger.js:868
 #: js/widgets/aidebugger.js:880
 msgid "Do it for me"
-msgstr ""
+msgstr "मेरे लिए कर दें"
 
 #: js/widgets/aidebugger.js:869
 msgid "Change my project the way this reply says"
-msgstr ""
+msgstr "इस जवाब के अनुसार मेरा प्रोजेक्ट बदलें"
 
 #: js/widgets/aidebugger.js:946
 #: js/widgets/aidebugger.js:1635
@@ -8498,15 +8498,15 @@ msgstr "सर्वर त्रुटि: एआई बैकएंड से 
 
 #: js/widgets/aidebugger.js:1070
 msgid "Debugger is typing..."
-msgstr ""
+msgstr "डीबगर लिख रहा है..."
 
 #: js/widgets/aidebugger.js:1076
 msgid "Debugger is typing"
-msgstr ""
+msgstr "डीबगर लिख रहा है"
 
 #: js/widgets/aidebugger.js:1156
 msgid "Nothing was sent. Your project stays here until you agree."
-msgstr ""
+msgstr "कुछ भी नहीं भेजा गया। जब तक आप सहमति नहीं देते, आपका प्रोजेक्ट यहीं रहेगा।"
 
 #: js/widgets/aidebugger.js:1175
 msgid "Debugger error: Invalid project data format."
@@ -8514,7 +8514,7 @@ msgstr "डीबगर त्रुटि: प्रोजेक्ट डे�
 
 #: js/widgets/aidebugger.js:1181
 msgid "Loading your current project and initializing AI assistant..."
-msgstr ""
+msgstr "आपका प्रोजेक्ट लोड हो रहा है और एआई सहायक तैयार हो रहा है..."
 
 #: js/widgets/aidebugger.js:1192
 msgid "Debugger error: Could not load project data."
@@ -8522,7 +8522,7 @@ msgstr "डीबगर त्रुटि: प्रोजेक्ट डे�
 
 #: js/widgets/aidebugger.js:1197
 msgid "Could not load project data. Starting with basic assistant..."
-msgstr ""
+msgstr "प्रोजेक्ट का डेटा लोड नहीं हो सका। साधारण सहायक शुरू हो रहा है..."
 
 #: js/widgets/aidebugger.js:1260
 msgid "Server error: No initial response from AI backend."
@@ -8534,43 +8534,43 @@ msgstr "सर्वर त्रुटि: एआई डीबगर प्र�
 
 #: js/widgets/aidebugger.js:1350
 msgid "Hover to see this block in your project"
-msgstr ""
+msgstr "इस ब्लॉक को अपने प्रोजेक्ट में देखने के लिए कर्सर इस पर लाएं"
 
 #: js/widgets/aidebugger.js:1515
 msgid "Your project is still loading. Please try again in a moment."
-msgstr ""
+msgstr "आपका प्रोजेक्ट अभी लोड हो रहा है। कृपया थोड़ी देर में फिर से कोशिश करें।"
 
 #: js/widgets/aidebugger.js:1540
 msgid "I'm still working on your last request. Please wait a moment."
-msgstr ""
+msgstr "आपका पिछला काम अभी चल रहा है। कृपया थोड़ा रुकें।"
 
 #: js/widgets/aidebugger.js:1560
 msgid "Tell me what to change first, then I can do it for you."
-msgstr ""
+msgstr "पहले बताएं कि क्या बदलना है, फिर वह आपके लिए हो जाएगा।"
 
 #: js/widgets/aidebugger.js:1583
 msgid "I changed your project. Press Undo to go back."
-msgstr ""
+msgstr "मैंने आपका प्रोजेक्ट बदल दिया है। पहले जैसा करने के लिए 'पूर्ववत् करें' दबाएं।"
 
 #: js/widgets/aidebugger.js:1601
 msgid "Tell me what project to make, for example a drum beat or a song."
-msgstr ""
+msgstr "बताएं कि कैसा प्रोजेक्ट बनाना है, जैसे कोई ड्रम बीट या कोई गाना।"
 
 #: js/widgets/aidebugger.js:1608
 msgid "Make"
-msgstr ""
+msgstr "बनाएं"
 
 #: js/widgets/aidebugger.js:1609
 msgid "I made a new project. Press Undo to get yours back."
-msgstr ""
+msgstr "मैंने एक नया प्रोजेक्ट बना दिया है। अपना प्रोजेक्ट वापस पाने के लिए 'पूर्ववत् करें' दबाएं।"
 
 #: js/widgets/aidebugger.js:1664
 msgid "Could not change the project. Please try again."
-msgstr ""
+msgstr "प्रोजेक्ट बदला नहीं जा सका। कृपया फिर से कोशिश करें।"
 
 #: js/widgets/aidebugger.js:1741
 msgid "Your project is back to how it was before the change."
-msgstr ""
+msgstr "आपका प्रोजेक्ट फिर वैसा ही हो गया है जैसा बदलाव से पहले था।"
 
 #: js/widgets/aidebugger.js:1765
 msgid "Conversation reset."
@@ -8594,7 +8594,7 @@ msgstr "चैट साफ़ की गई।"
 
 #: js/widgets/arpeggio.js:127
 msgid "Arpeggio opened"
-msgstr ""
+msgstr "आरपेजियो खोला गया"
 
 #: js/widgets/arpeggio.js:156
 #: js/widgets/pitchslider.js:303
@@ -8608,7 +8608,7 @@ msgstr "नीचे जाएं"
 
 #: js/widgets/arpeggio.js:208
 msgid "Arpeggio closed"
-msgstr ""
+msgstr "आरपेजियो बंद किया गया"
 
 #: js/widgets/arpeggio.js:404
 msgid "Click in the grid to add steps to the arpeggio."
@@ -8616,7 +8616,7 @@ msgstr "आर्पेजियो में कदम जोड़ने क�
 
 #: js/widgets/meterwidget.js:249
 msgid "Meter opened"
-msgstr ""
+msgstr "मीटर खोला गया"
 
 #: js/widgets/meterwidget.js:300
 msgid "Click in the circle to select strong beats for the meter."
@@ -8624,52 +8624,52 @@ msgstr "मीटर के लिए मजबूत बीट्स का च
 
 #: js/widgets/pitchdrummatrix.js:214
 msgid "Pitch Drum Matrix opened"
-msgstr ""
+msgstr "पिच ड्रम मैट्रिक्स खोला गया"
 
 #: js/widgets/plugin-dialog.js:210
 msgid "Load Plugin"
-msgstr ""
+msgstr "प्लगइन लोड करें"
 
 #: js/widgets/plugin-dialog.js:216
 msgid "Select a built-in plugin to load, or upload a local file."
-msgstr ""
+msgstr "लोड करने के लिए पहले से मौजूद कोई प्लगइन चुनें, या अपने डिवाइस से फ़ाइल अपलोड करें।"
 
 #: js/widgets/plugin-dialog.js:225
 msgid "Choose built-in plugin..."
-msgstr ""
+msgstr "पहले से मौजूद प्लगइन चुनें..."
 
 #: js/widgets/plugin-dialog.js:236
 msgid "Upload File"
-msgstr ""
+msgstr "फ़ाइल अपलोड करें"
 
 #: js/widgets/plugin-dialog.js:250
 msgid "Load"
-msgstr ""
+msgstr "लोड करें"
 
 #: js/widgets/plugin-dialog.js:305
 #: js/widgets/plugin-dialog.js:379
 msgid "Delete Plugin"
-msgstr ""
+msgstr "प्लगइन हटाएं"
 
 #: js/widgets/plugin-dialog.js:311
 msgid "Select the plugin you want to delete:"
-msgstr ""
+msgstr "जिस प्लगइन को हटाना है उसे चुनें:"
 
 #: js/widgets/plugin-dialog.js:385
 msgid "No custom plugins are currently loaded."
-msgstr ""
+msgstr "अभी आपका जोड़ा कोई प्लगइन लोड नहीं है।"
 
 #: js/widgets/plugin-dialog.js:393
 msgid "OK"
-msgstr ""
+msgstr "ठीक है"
 
 #: js/widgets/reflection.js:334
 msgid "Reflection opened"
-msgstr ""
+msgstr "सोच-विचार खोला गया"
 
 #: js/widgets/reflection.js:358
 msgid "Reflection conversation"
-msgstr ""
+msgstr "सोच-विचार की बातचीत"
 
 #: js/widgets/reflection.js:370
 msgid "Reflect on your project."
@@ -8681,27 +8681,27 @@ msgstr "इसे विभाजित करने के लिए रुल�
 
 #: js/widgets/statistics.js:35
 msgid "Statistics opened"
-msgstr ""
+msgstr "आँकड़े खोले गए"
 
 #: js/widgets/statistics.js:48
 msgid "Statistics closed"
-msgstr ""
+msgstr "आँकड़े बंद किए गए"
 
 #: js/widgets/status.js:56
 msgid "Status opened"
-msgstr ""
+msgstr "स्थिति विजेट खोला गया"
 
 #: js/widgets/status.js:66
 msgid "Status closed"
-msgstr ""
+msgstr "स्थिति विजेट बंद किया गया"
 
 #: js/widgets/status.js:267
 msgid "harmony"
-msgstr ""
+msgstr "हार्मनी"
 
 #: js/widgets/status.js:908
 msgid "notes"
-msgstr ""
+msgstr "नोट्स"
 
 #: js/widgets/status.js:909
 msgid "interval"
@@ -8710,61 +8710,61 @@ msgstr "अंतराल"
 #: js/widgets/status.js:911
 #. TRANS: the frequency ratio of the interval in just intonation, e.g. 5:4
 msgid "just ratio"
-msgstr ""
+msgstr "जस्ट अनुपात"
 
 #: js/widgets/status.js:913
 #. TRANS: the frequency ratio of the interval as it is actually played
 msgid "played ratio"
-msgstr ""
+msgstr "बजाया गया अनुपात"
 
 #: js/widgets/status.js:915
 #. TRANS: how far the played interval is from its just-intonation ratio, in cents
 msgid "cents from just"
-msgstr ""
+msgstr "जस्ट से अंतर (सेंट)"
 
 #: js/widgets/status.js:917
 #. TRANS: whether an interval above the bass is a perfect or imperfect consonance, or a dissonance
 msgid "consonance"
-msgstr ""
+msgstr "सुरों का मेल"
 
 #: js/widgets/status.js:931
 #. TRANS: an imperfect consonance: a third or a sixth
 msgid "imperfect"
-msgstr ""
+msgstr "अपूर्ण"
 
 #: js/widgets/status.js:933
 #. TRANS: a dissonant interval, e.g. a second, a seventh, or a fourth above the bass
 msgid "dissonant"
-msgstr ""
+msgstr "बेमेल"
 
 #: js/widgets/status.js:961
 #. TRANS: two voices moving in the same direction a perfect fifth apart
 msgid "parallel fifths"
-msgstr ""
+msgstr "समानांतर पंचम"
 
 #: js/widgets/status.js:963
 #. TRANS: two voices moving in the same direction an octave apart
 msgid "parallel octaves"
-msgstr ""
+msgstr "समानांतर सप्तक"
 
 #: js/widgets/status.js:965
 #. TRANS: two voices moving in the same direction on the same note
 msgid "parallel unisons"
-msgstr ""
+msgstr "समानांतर युनिसन"
 
 #: js/widgets/status.js:969
 #. TRANS: the outer voices move the same way into a fifth, the upper one by a leap
 msgid "hidden fifths"
-msgstr ""
+msgstr "छिपे पंचम"
 
 #: js/widgets/status.js:971
 #. TRANS: the outer voices move the same way into an octave, the upper one by a leap
 msgid "hidden octaves"
-msgstr ""
+msgstr "छिपे सप्तक"
 
 #: js/widgets/tempo.js:174
 msgid "Tempo opened"
-msgstr ""
+msgstr "टेम्पो खोला गया"
 
 #: js/widgets/tempo.js:190
 msgid "Adjust the tempo with the buttons."
@@ -8780,16 +8780,16 @@ msgstr "लक्षित पिच"
 
 #: js/widgets/tuner.js:867
 msgid "Chromatic mode"
-msgstr ""
+msgstr "क्रोमैटिक मोड"
 
 #: js/widgets/tuner.js:875
 msgid "Target pitch mode"
-msgstr ""
+msgstr "लक्षित पिच मोड"
 
 #: js/widgets/HarmonyUtils.js:828
 #. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
 msgid "%1 in %2"
-msgstr ""
+msgstr "%2 में %1"
 
 #: js/widgets/MusicKeyboardInput.js:462
 #: js/widgets/MusicKeyboardInput.js:474
@@ -8816,19 +8816,19 @@ msgstr "256 का अधिकतम मूल्य पार कर गया
 
 #: js/widgets/SamplerTuner.js:299
 msgid "Start"
-msgstr ""
+msgstr "प्रारंभ"
 
 #: js/widgets/SamplerTuner.js:311
 msgid "Detected Pitch: "
-msgstr ""
+msgstr "पहचानी गई पिच: "
 
 #: js/widgets/SamplerTuner.js:320
 msgid "Note: "
-msgstr ""
+msgstr "नोट: "
 
 #: js/widgets/TempoWindow.js:73
 msgid "Tempo closed"
-msgstr ""
+msgstr "टेम्पो बंद किया गया"
 
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
@@ -8841,7 +8841,7 @@ msgstr "सिंथेसाइज़र"
 
 #: js/widgets/TimbrePanels.js:234
 msgid "harmonicity"
-msgstr "सवारी"
+msgstr "हार्मोनिसिटी"
 
 #: js/widgets/TimbrePanels.js:301
 #: js/widgets/TimbrePanels.js:370
@@ -8854,19 +8854,19 @@ msgstr "वाइब्रेटो मात्रा"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Attack"
-msgstr ""
+msgstr "अटैक"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Decay"
-msgstr ""
+msgstr "क्षय"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Sustain"
-msgstr ""
+msgstr "सस्टेन"
 
 #: js/widgets/TimbrePanels.js:628
 msgid "Release"
-msgstr ""
+msgstr "रिलीज"
 
 #: js/widgets/TimbrePanels.js:942
 msgid "Filter already present."
@@ -8885,7 +8885,7 @@ msgstr "विकृति मात्रा"
 
 #: js/widgets/aiwidget.js:254
 msgid "Enter ABC notation containing at least one note."
-msgstr ""
+msgstr "ऐसा ABC नोटेशन लिखें जिसमें कम से कम एक नोट हो।"
 
 #: js/widgets/aiwidget.js:260
 msgid "New start block generated."
@@ -8893,15 +8893,15 @@ msgstr "नया प्रारंभ ब्लॉक उत्पन्न �
 
 #: js/widgets/aiwidget.js:270
 msgid "Unable to generate blocks."
-msgstr ""
+msgstr "ब्लॉक बनाए नहीं जा सके।"
 
 #: js/widgets/aiwidget.js:312
 msgid "AI opened"
-msgstr ""
+msgstr "एआई विजेट खोला गया"
 
 #: js/widgets/aiwidget.js:340
 msgid "AI closed"
-msgstr ""
+msgstr "एआई विजेट बंद किया गया"
 
 #: js/widgets/aiwidget.js:360
 msgid "Generate blocks"
@@ -8916,7 +8916,7 @@ msgstr "एपीआई कुंजी सेट करें"
 #: js/widgets/aiwidget.js:380
 #: js/widgets/aiwidget.js:386
 msgid "Enter your Groq API Key:"
-msgstr ""
+msgstr "अपनी ग्रोक एपीआई कुंजी डालें:"
 
 #: js/widgets/aiwidget.js:451
 msgid "Audio not supported in this browser."
@@ -8928,7 +8928,7 @@ msgstr "सिंथ त्रुटि: %s"
 
 #: js/widgets/aiwidget.js:680
 msgid "Enter text here"
-msgstr ""
+msgstr "यहाँ लिखें"
 
 #: js/widgets/aiwidget.js:692
 #: planet/js/StringHelper.js:68
@@ -8938,7 +8938,7 @@ msgstr "सबमिट"
 
 #: js/widgets/oscilloscope.js:77
 msgid "Oscilloscope opened"
-msgstr ""
+msgstr "ऑसिलोस्कोप खोला गया"
 
 #: js/widgets/oscilloscope.js:89
 msgid "Zoom In"
@@ -8950,19 +8950,19 @@ msgstr "ज़ूम आउट"
 
 #: js/widgets/oscilloscope.js:214
 msgid "Resume"
-msgstr ""
+msgstr "फिर से चलाएं"
 
 #: js/widgets/oscilloscope.js:255
 msgid "Oscilloscope closed"
-msgstr ""
+msgstr "ऑसिलोस्कोप बंद किया गया"
 
 #: js/widgets/timbre.js:256
 msgid "Timbre Widget opened"
-msgstr ""
+msgstr "टिम्बर विजेट खोला गया"
 
 #: js/widgets/timbre.js:322
 msgid "Timbre Widget closed"
-msgstr ""
+msgstr "टिम्बर विजेट बंद किया गया"
 
 #: js/widgets/timbre.js:529
 msgid "Add filter"
@@ -8974,7 +8974,7 @@ msgstr "टिम्बर डिज़ाइन टूल्स खोलने
 
 #: js/widgets/widgetWindows.js:591
 msgid "Window controls"
-msgstr ""
+msgstr "विंडो के बटन"
 
 #: js/widgets/widgetWindows.js:613
 #: js/widgets/widgetWindows.js:624
@@ -9002,19 +9002,19 @@ msgstr "विंडो को अधिकतम करें"
 
 #: js/widgets/widgetWindows.js:728
 msgid "Widget toolbar"
-msgstr ""
+msgstr "विजेट टूलबार"
 
 #: js/widgets/widgetWindows.js:1391
 msgid "Expand window"
-msgstr ""
+msgstr "विंडो को फैलाएं"
 
 #: js/widgets/RhythmRulerLayout.js:69
 msgid "Rhythm Maker opened"
-msgstr ""
+msgstr "रिदम मेकर खोला गया"
 
 #: js/widgets/RhythmRulerLayout.js:102
 msgid "Rhythm Maker closed"
-msgstr ""
+msgstr "रिदम मेकर बंद किया गया"
 
 #: js/widgets/RhythmRulerLayout.js:144
 msgid "Save rhythms"
@@ -9035,15 +9035,15 @@ msgstr "गोलाकार दृश्य"
 
 #: js/widgets/TempoTap.js:156
 msgid "Tap again to set tempo"
-msgstr ""
+msgstr "टेम्पो सेट करने के लिए फिर से टैप करें"
 
 #: js/widgets/musickeyboard.js:673
 msgid "Music Keyboard opened"
-msgstr ""
+msgstr "संगीत कीबोर्ड खोला गया"
 
 #: js/widgets/musickeyboard.js:780
 msgid "Music Keyboard closed"
-msgstr ""
+msgstr "संगीत कीबोर्ड बंद किया गया"
 
 #: js/widgets/musickeyboard.js:830
 #: js/widgets/phrasemaker.js:792
@@ -9056,7 +9056,7 @@ msgstr "मेट्रोनोम"
 
 #: js/widgets/musickeyboard.js:1388
 msgid "No notes to save."
-msgstr ""
+msgstr "सहेजने के लिए कोई नोट नहीं है।"
 
 #: js/widgets/musickeyboard.js:1635
 msgid "New action blocks generated."
@@ -9071,11 +9071,11 @@ msgstr "नए एक्शन ब्लॉक्स उत्पन्न ह�
 #: js/widgets/phrasemaker.js:956
 #: js/widgets/phrasemaker.js:957
 msgid "bell"
-msgstr ""
+msgstr "घंटी"
 
 #: js/widgets/phrasemaker.js:710
 msgid "Phrase Maker opened"
-msgstr ""
+msgstr "फ्रेज मेकर खोला गया"
 
 #: js/widgets/phrasemaker.js:789
 msgid "Sort"
@@ -9083,7 +9083,7 @@ msgstr "क्रमबद्ध करें"
 
 #: js/widgets/phrasemaker.js:1179
 msgid "Lyrics"
-msgstr ""
+msgstr "गीत के बोल"
 
 #: js/widgets/phrasemaker.js:1298
 msgid "Click on the table to add notes."
@@ -9091,12 +9091,12 @@ msgstr "नोट्स जोड़ने के लिए तालिका �
 
 #: js/widgets/phrasemaker.js:1394
 msgid "Phrase Maker closed"
-msgstr ""
+msgstr "फ्रेज मेकर बंद किया गया"
 
 #: js/widgets/phrasemaker.js:3037
 #: js/widgets/phrasemaker.js:3041
 msgid "Music Matrix"
-msgstr ""
+msgstr "म्यूज़िक मैट्रिक्स"
 
 #: js/widgets/phrasemaker.js:3157
 #: js/widgets/phrasemaker.js:3314
@@ -9105,7 +9105,7 @@ msgstr "ट्यूपलेट मूल्य"
 
 #: js/widgets/phrasemaker.js:3211
 msgid "Download Matrix"
-msgstr ""
+msgstr "मैट्रिक्स डाउनलोड करें"
 
 #: js/widgets/TemperamentUI.js:70
 #: js/widgets/TemperamentUI.js:858
@@ -9135,15 +9135,15 @@ msgstr "विभाजनों की संख्या"
 
 #: js/widgets/TemperamentUI.js:756
 msgid "Maximum 57 divisions"
-msgstr ""
+msgstr "ज़्यादा से ज़्यादा 57 विभाजन"
 
 #: js/widgets/TemperamentUI.js:806
 msgid "Please enter pitch numbers between 0 and %s."
-msgstr ""
+msgstr "कृपया 0 से %s के बीच की पिच संख्या डालें।"
 
 #: js/widgets/TemperamentUI.js:816
 msgid "Please enter a valid number of divisions."
-msgstr ""
+msgstr "कृपया विभाजनों की सही संख्या डालें।"
 
 #: js/widgets/TemperamentUI.js:895
 msgid "ratio"
@@ -9155,16 +9155,16 @@ msgstr "पुनरावर्तन"
 
 #: js/widgets/TemperamentUI.js:944
 msgid "Please enter a recursion between 1 and 56."
-msgstr ""
+msgstr "कृपया पुनरावर्तन की संख्या 1 से 56 के बीच डालें।"
 
 #: js/widgets/TemperamentUI.js:960
 #: js/widgets/TemperamentUI.js:1001
 msgid "Please enter a valid ratio (e.g. 3:2) within the octave space."
-msgstr ""
+msgstr "कृपया ऑक्टेव की सीमा के अंदर एक सही अनुपात डालें (जैसे 3:2)।"
 
 #: js/widgets/TemperamentUI.js:1146
 msgid "Please enter an octave ratio greater than 1 (e.g. 2:1)."
-msgstr ""
+msgstr "कृपया 1 से बड़ा ऑक्टेव अनुपात डालें (जैसे 2:1)।"
 
 #: js/widgets/TemperamentUI.js:1153
 msgid "The octave ratio has changed. This changes temperament significantly."
@@ -9172,75 +9172,75 @@ msgstr "ऑक्टेव अनुपात बदल गया है। य�
 
 #: js/widgets/temperament.js:91
 msgid "Maximum 57 divisions. For larger, use a dedicated tool."
-msgstr ""
+msgstr "ज़्यादा से ज़्यादा 57 विभाजन हो सकते हैं। इससे ज़्यादा के लिए कोई दूसरा खास टूल इस्तेमाल करें।"
 
 #: js/widgets/temperament.js:402
 msgid "modified"
-msgstr ""
+msgstr "बदला गया"
 
 #: js/widgets/temperament.js:633
 msgid "active temperament"
-msgstr ""
+msgstr "अभी का टेम्पेरमेंट"
 
 #: js/widgets/temperament.js:636
 msgid "12-EDO reference"
-msgstr ""
+msgstr "तुलना के लिए 12-EDO"
 
 #: js/widgets/temperament.js:639
 msgid "no deviation"
-msgstr ""
+msgstr "कोई अंतर नहीं"
 
 #: js/widgets/temperament.js:640
 msgid "sharp (+cents)"
-msgstr ""
+msgstr "शार्प (+सेंट)"
 
 #: js/widgets/temperament.js:641
 msgid "flat (-cents)"
-msgstr ""
+msgstr "फ्लैट (-सेंट)"
 
 #: js/widgets/temperament.js:649
 msgid "Temperament visualizer circle"
-msgstr ""
+msgstr "टेम्पेरमेंट दिखाने वाला गोला"
 
 #: js/widgets/temperament.js:793
 msgid "Pitch"
-msgstr ""
+msgstr "पिच"
 
 #: js/widgets/temperament.js:794
 msgid "Step"
-msgstr ""
+msgstr "स्टेप"
 
 #: js/widgets/temperament.js:795
 msgid "Frequency (Hz)"
-msgstr ""
+msgstr "आवृत्ति (Hz)"
 
 #: js/widgets/temperament.js:796
 msgid "Cents dev. from 12-EDO"
-msgstr ""
+msgstr "12-EDO से अंतर (सेंट)"
 
 #: js/widgets/temperament.js:797
 msgid "Ratio"
-msgstr ""
+msgstr "अनुपात"
 
 #: js/widgets/temperament.js:1054
 msgid "scroll for all"
-msgstr ""
+msgstr "सब देखने के लिए स्क्रॉल करें:"
 
 #: js/widgets/temperament.js:1054
 msgid "pitches"
-msgstr ""
+msgstr "पिच"
 
 #: js/widgets/temperament.js:1329
 msgid "Relative cents from 12-EDO (-50 to +50)"
-msgstr ""
+msgstr "12-EDO से अंतर, सेंट में (-50 से +50)"
 
 #: js/widgets/temperament.js:1334
 msgid "Set cents"
-msgstr ""
+msgstr "सेंट सेट करें"
 
 #: js/widgets/temperament.js:1354
 msgid "Reset to 12-EDO"
-msgstr ""
+msgstr "12-EDO पर रीसेट करें"
 
 #: js/widgets/temperament.js:1564
 msgid "Invalid temperament: %s. Skipping to next temperament."
@@ -9248,71 +9248,71 @@ msgstr "अमान्य स्वभाव: %s. अगले स्वभा�
 
 #: js/widgets/temperament.js:1615
 msgid "No temperament to export."
-msgstr ""
+msgstr "निर्यात करने के लिए कोई टेम्पेरमेंट नहीं है।"
 
 #: js/widgets/temperament.js:1689
 #: js/widgets/temperament.js:1768
 msgid "Invalid .scl file: pitches must be strictly ascending above 1/1."
-msgstr ""
+msgstr ".scl फ़ाइल सही नहीं है: सभी पिच 1/1 से ऊपर और छोटी से बड़ी के क्रम में होनी चाहिए।"
 
 #: js/widgets/temperament.js:1729
 #: js/widgets/modewidget.js:1681
 msgid "Error reading JSON file: "
-msgstr ""
+msgstr "JSON फ़ाइल पढ़ने में त्रुटि: "
 
 #: js/widgets/temperament.js:1760
 #: js/widgets/modewidget.js:1694
 msgid "Error reading .scl file: "
-msgstr ""
+msgstr ".scl फ़ाइल पढ़ने में त्रुटि: "
 
 #: js/widgets/temperament.js:1775
 #: js/widgets/modewidget.js:1717
 msgid "Unsupported file type. Use .json or .scl."
-msgstr ""
+msgstr "इस तरह की फ़ाइल नहीं चलेगी। .json या .scl फ़ाइल इस्तेमाल करें।"
 
 #: js/widgets/temperament.js:1800
 msgid "Invalid temperament name."
-msgstr ""
+msgstr "टेम्पेरमेंट का नाम सही नहीं है।"
 
 #: js/widgets/temperament.js:1816
 msgid "Cannot import: no reference frequency."
-msgstr ""
+msgstr "आयात नहीं हो सकता: संदर्भ आवृत्ति नहीं मिली।"
 
 #: js/widgets/temperament.js:1822
 msgid "Invalid temperament: octave ratio out of range."
-msgstr ""
+msgstr "टेम्पेरमेंट सही नहीं है: ऑक्टेव का अनुपात सीमा से बाहर है।"
 
 #: js/widgets/temperament.js:1842
 msgid "Temperament imported: "
-msgstr ""
+msgstr "टेम्पेरमेंट आयात किया गया: "
 
 #: js/widgets/temperament.js:1856
 #: js/widgets/modewidget.js:1560
 msgid "Export .scl"
-msgstr ""
+msgstr ".scl निर्यात करें"
 
 #: js/widgets/temperament.js:1857
 #: js/widgets/modewidget.js:1561
 msgid "Export JSON"
-msgstr ""
+msgstr "JSON निर्यात करें"
 
 #: js/widgets/temperament.js:1858
 #: js/widgets/modewidget.js:1562
 #: planet/js/StringHelper.js:43
 msgid "Import"
-msgstr ""
+msgstr "आयात करें"
 
 #: js/widgets/temperament.js:2235
 msgid "Temperament opened"
-msgstr ""
+msgstr "टेम्पेरमेंट खोला गया"
 
 #: js/widgets/temperament.js:2265
 msgid "Temperament closed"
-msgstr ""
+msgstr "टेम्पेरमेंट बंद किया गया"
 
 #: js/widgets/temperament.js:2277
 msgid "Play all pitches"
-msgstr ""
+msgstr "सभी पिच बजाएं"
 
 #: js/widgets/temperament.js:2283
 #: js/widgets/modewidget.js:204
@@ -9322,15 +9322,15 @@ msgstr "साझा करें"
 
 #: js/widgets/temperament.js:2291
 msgid "Add pitch after selected (clockwise)"
-msgstr ""
+msgstr "चुनी हुई पिच के बाद नई पिच जोड़ें (घड़ी की दिशा में)"
 
 #: js/widgets/temperament.js:2296
 msgid "Add pitch before selected (counterclockwise)"
-msgstr ""
+msgstr "चुनी हुई पिच से पहले नई पिच जोड़ें (घड़ी की उल्टी दिशा में)"
 
 #: js/widgets/temperament.js:2301
 msgid "Remove selected pitch"
-msgstr ""
+msgstr "चुनी हुई पिच हटाएं"
 
 #: js/widgets/temperament.js:2375
 msgid "Invalid temperament interval data. Skipping note %s."
@@ -9338,7 +9338,7 @@ msgstr "अमान्य स्वभाव अंतराल डेटा।
 
 #: js/widgets/temperament.js:2417
 msgid "Create new temperament"
-msgstr ""
+msgstr "नया टेम्पेरमेंट बनाएं"
 
 #: js/widgets/LegoBricksExport.js:46
 msgid "No color data to save. Please scan an image first."
@@ -9376,51 +9376,51 @@ msgstr "ऊर्ध्वाधर रेखाओं वाली छवि �
 
 #: js/widgets/MusicKeyboardEditing.js:611
 msgid "There is no free pitch left to add to the keyboard."
-msgstr ""
+msgstr "कीबोर्ड में जोड़ने के लिए अब कोई पिच नहीं बची है।"
 
 #: js/widgets/MusicKeyboardEditing.js:1071
 msgid "Octave 8 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 8 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1072
 msgid "Octave 7 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 7 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1073
 msgid "Octave 6 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 6 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1074
 msgid "Octave 5 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 5 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1075
 msgid "Octave 4 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 4 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1076
 msgid "Octave 3 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 3 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1077
 msgid "Octave 2 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 2 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardEditing.js:1078
 msgid "Octave 1 (Shift+↑/↓ to shift octaves)"
-msgstr ""
+msgstr "ऑक्टेव 1 (ऑक्टेव बदलने के लिए Shift+↑/↓)"
 
 #: js/widgets/MusicKeyboardRendering.js:227
 msgid "note duration"
-msgstr ""
+msgstr "नोट की अवधि"
 
 #: js/widgets/MusicKeyboardRendering.js:299
 msgid "column"
-msgstr ""
+msgstr "कॉलम"
 
 #: js/widgets/MusicKeyboardRendering.js:301
 msgid "duration"
-msgstr ""
+msgstr "अवधि"
 
 #: js/widgets/MusicKeyboardRendering.js:575
 msgid "Note value"
@@ -9428,11 +9428,11 @@ msgstr "नोट मान"
 
 #: js/widgets/TempoControls.js:109
 msgid "maximum %1 beats per minute is %2"
-msgstr ""
+msgstr "प्रति मिनट %1 बीट ज़्यादा से ज़्यादा %2 हो सकती हैं"
 
 #: js/widgets/TempoControls.js:110
 msgid "%1 beats per minute must be greater than %2"
-msgstr ""
+msgstr "प्रति मिनट %1 बीट %2 से ज़्यादा होनी चाहिए"
 
 #: js/widgets/TempoControls.js:189
 msgid "Please enter a number between 30 and 1000"
@@ -9455,129 +9455,129 @@ msgstr "प्रति मिनट बीट 30 के ऊपर होना 
 
 #: js/widgets/chordbuilder.js:99
 msgid "Pop"
-msgstr ""
+msgstr "पॉप"
 
 #: js/widgets/chordbuilder.js:105
 msgid "Jazz"
-msgstr ""
+msgstr "जैज"
 
 #: js/widgets/chordbuilder.js:111
 msgid "50s Progression"
-msgstr ""
+msgstr "50 के दशक का क्रम"
 
 #: js/widgets/chordbuilder.js:117
 msgid "Blues Cadence"
-msgstr ""
+msgstr "ब्लूज केडेंस"
 
 #: js/widgets/chordbuilder.js:123
 msgid "Canon"
-msgstr ""
+msgstr "कैनन"
 
 #: js/widgets/chordbuilder.js:129
 msgid "Modal Cadence"
-msgstr ""
+msgstr "मोडल केडेंस"
 
 #: js/widgets/chordbuilder.js:370
 #: js/widgets/chordbuilder.js:404
 msgid "Mode not supported by chord progression widget. Defaulting to major."
-msgstr ""
+msgstr "यह मोड कॉर्ड के क्रम वाले विजेट में नहीं चलता। इसकी जगह मेजर मोड लिया गया है।"
 
 #: js/widgets/chordbuilder.js:466
 msgid "The progression is full. Remove a chord before adding another."
-msgstr ""
+msgstr "क्रम पूरा भर गया है। नया कॉर्ड जोड़ने से पहले कोई कॉर्ड हटाएं।"
 
 #: js/widgets/chordbuilder.js:569
 msgid "Cannot save: blocks engine is unavailable."
-msgstr ""
+msgstr "सहेजा नहीं जा सकता: ब्लॉक बनाने की सुविधा उपलब्ध नहीं है।"
 
 #: js/widgets/chordbuilder.js:574
 msgid "Add chords to your progression before saving."
-msgstr ""
+msgstr "सहेजने से पहले अपने क्रम में कॉर्ड जोड़ें।"
 
 #: js/widgets/chordbuilder.js:693
 msgid "New chord progression blocks generated."
-msgstr ""
+msgstr "कॉर्ड के क्रम के नए ब्लॉक बन गए।"
 
 #: js/widgets/chordbuilder.js:739
 msgid "Key"
-msgstr ""
+msgstr "कुंजी"
 
 #: js/widgets/chordbuilder.js:749
 msgid "Scale"
-msgstr ""
+msgstr "स्केल"
 
 #: js/widgets/chordbuilder.js:764
 msgid "Preset"
-msgstr ""
+msgstr "तैयार क्रम"
 
 #: js/widgets/chordbuilder.js:776
 msgid "Choose Preset"
-msgstr ""
+msgstr "तैयार क्रम चुनें"
 
 #: js/widgets/chordbuilder.js:807
 msgid "Diatonic Chords"
-msgstr ""
+msgstr "डायटोनिक कॉर्ड"
 
 #: js/widgets/chordbuilder.js:812
 msgid "Click card to audition · Click + to add"
-msgstr ""
+msgstr "सुनने के लिए कार्ड पर क्लिक करें · जोड़ने के लिए + पर क्लिक करें"
 
 #: js/widgets/chordbuilder.js:836
 msgid "Progression (bars)"
-msgstr ""
+msgstr "कॉर्ड का क्रम (बार)"
 
 #: js/widgets/chordbuilder.js:847
 msgid "Bars"
-msgstr ""
+msgstr "बार"
 
 #: js/widgets/chordbuilder.js:871
 msgid "Beats"
-msgstr ""
+msgstr "बीट्स"
 
 #: js/widgets/chordbuilder.js:887
 msgid "Remove chords before reducing the number of beats."
-msgstr ""
+msgstr "बीट्स की संख्या घटाने से पहले कुछ कॉर्ड हटाएं।"
 
 #: js/widgets/chordbuilder.js:941
 msgid "Save to Canvas"
-msgstr ""
+msgstr "कैनवास पर सहेजें"
 
 #: js/widgets/chordbuilder.js:982
 #: js/widgets/chordbuilder.js:1138
 msgid "Click to audition"
-msgstr ""
+msgstr "सुनने के लिए क्लिक करें"
 
 #: js/widgets/chordbuilder.js:1003
 msgid "Add to progression"
-msgstr ""
+msgstr "क्रम में जोड़ें"
 
 #: js/widgets/chordbuilder.js:1077
 msgid "Bar"
-msgstr ""
+msgstr "बार"
 
 #: js/widgets/chordbuilder.js:1087
 msgid "Beat"
-msgstr ""
+msgstr "बीट"
 
 #: js/widgets/chordbuilder.js:1151
 msgid "Remove chord"
-msgstr ""
+msgstr "कॉर्ड हटाएं"
 
 #: js/widgets/chordbuilder.js:1178
 msgid "Click to add chord"
-msgstr ""
+msgstr "कॉर्ड जोड़ने के लिए क्लिक करें"
 
 #: js/widgets/chordbuilder.js:1193
 msgid "pick"
-msgstr ""
+msgstr "चुनें"
 
 #: js/widgets/help.js:69
 msgid "Help opened"
-msgstr ""
+msgstr "मदद खोली गई"
 
 #: js/widgets/help.js:82
 msgid "Help closed"
-msgstr ""
+msgstr "मदद बंद की गई"
 
 #: js/widgets/help.js:313
 #: js/widgets/help.js:340
@@ -9621,15 +9621,15 @@ msgstr "यह ब्लॉक केवल एडवांस मोड मे�
 
 #: js/widgets/jseditor.js:48
 msgid "JavaScript Editor opened"
-msgstr ""
+msgstr "जावास्क्रिप्ट संपादक खोला गया"
 
 #: js/widgets/jseditor.js:206
 msgid "Syntax Error at position %s:"
-msgstr ""
+msgstr "स्थान %s पर कोड लिखने में गलती:"
 
 #: js/widgets/jseditor.js:367
 msgid "JavaScript Editor closed"
-msgstr ""
+msgstr "जावास्क्रिप्ट संपादक बंद किया गया"
 
 #: js/widgets/jseditor.js:471
 msgid "Reset Code"
@@ -9641,7 +9641,7 @@ msgstr "JavaScript को ब्लॉक्स में परिवर्त�
 
 #: js/widgets/jseditor.js:619
 msgid "CONSOLE"
-msgstr ""
+msgstr "कंसोल"
 
 #: js/widgets/jseditor.js:633
 msgid "Toggle Console"
@@ -9649,19 +9649,19 @@ msgstr "कंसोल टॉगल करें"
 
 #: js/widgets/jseditor.js:1131
 msgid "Syntax Error:"
-msgstr ""
+msgstr "कोड लिखने में गलती:"
 
 #: js/widgets/jseditor.js:1137
 msgid "Code executed successfully!"
-msgstr ""
+msgstr "कोड सफलतापूर्वक चल गया!"
 
 #: js/widgets/jseditor.js:1144
 msgid "Sandbox Error:"
-msgstr ""
+msgstr "कोड चलाने में गड़बड़ी:"
 
 #: js/widgets/jseditor.js:1146
 msgid "Stack trace:"
-msgstr ""
+msgstr "गड़बड़ी का पूरा ब्योरा:"
 
 #: js/widgets/jseditor.js:1207
 msgid "JavaScript block conversion is still loading. Please try again."
@@ -9669,35 +9669,35 @@ msgstr "जावास्क्रिप्ट ब्लॉक रूपां�
 
 #: js/widgets/jseditor.js:1214
 msgid "No valid blocks could be generated from the code."
-msgstr ""
+msgstr "इस कोड से कोई सही ब्लॉक नहीं बन सका।"
 
 #: js/widgets/jseditor.js:1331
 msgid "Kept as blocks, not in the code:"
-msgstr ""
+msgstr "ब्लॉक के रूप में रखे गए, कोड में नहीं हैं:"
 
 #: js/widgets/jseditor.js:1584
 msgid "Debugger added to line %s"
-msgstr ""
+msgstr "लाइन %s पर डीबगर जोड़ा गया"
 
 #: js/widgets/jseditor.js:1608
 msgid "Debugger removed from line %s"
-msgstr ""
+msgstr "लाइन %s से डीबगर हटाया गया"
 
 #: js/widgets/jseditor.js:1704
 msgid "Status window is already open."
-msgstr ""
+msgstr "स्थिति विंडो पहले से खुली है।"
 
 #: js/widgets/jseditor.js:1716
 msgid "Status window opened."
-msgstr ""
+msgstr "स्थिति विंडो खोली गई।"
 
 #: js/widgets/modewidget.js:103
 msgid "Mode opened"
-msgstr ""
+msgstr "मोड विजेट खोला गया"
 
 #: js/widgets/modewidget.js:160
 msgid "Mode closed"
-msgstr ""
+msgstr "मोड विजेट बंद किया गया"
 
 #: js/widgets/modewidget.js:189
 msgid "Rotate counter clockwise"
@@ -9713,64 +9713,64 @@ msgstr "संगीतिक मोड के लिए नोट्स का 
 
 #: js/widgets/modewidget.js:440
 msgid "Switching tuning replaces the current non-EDO temperament."
-msgstr ""
+msgstr "ट्यूनिंग बदलने पर अभी का टेम्पेरमेंट, जो EDO नहीं है, बदल जाता है।"
 
 #: js/widgets/modewidget.js:661
 msgid "Invalid EDO for mode."
-msgstr ""
+msgstr "इस मोड के लिए EDO सही नहीं है।"
 
 #: js/widgets/modewidget.js:673
 #: js/widgets/modewidget.js:1616
 msgid "A mode needs at least one note in addition to the tonic."
-msgstr ""
+msgstr "मोड में टॉनिक के अलावा कम से कम एक नोट और होना चाहिए।"
 
 #: js/widgets/modewidget.js:688
 msgid "Cannot overwrite built-in mode: "
-msgstr ""
+msgstr "पहले से मौजूद मोड को बदला नहीं जा सकता: "
 
 #: js/widgets/modewidget.js:835
 msgid "Mode name"
-msgstr ""
+msgstr "मोड का नाम"
 
 #: js/widgets/modewidget.js:844
 msgid "Please enter a mode name."
-msgstr ""
+msgstr "कृपया मोड का नाम लिखें।"
 
 #: js/widgets/modewidget.js:855
 msgid "Mode saved: "
-msgstr ""
+msgstr "मोड सहेजा गया: "
 
 #: js/widgets/modewidget.js:862
 msgid "No mode selected."
-msgstr ""
+msgstr "कोई मोड नहीं चुना गया है।"
 
 #: js/widgets/modewidget.js:867
 msgid "Cannot delete a built-in mode."
-msgstr ""
+msgstr "पहले से मौजूद मोड को हटाया नहीं जा सकता।"
 
 #: js/widgets/modewidget.js:887
 msgid "Mode deleted: "
-msgstr ""
+msgstr "मोड हटाया गया: "
 
 #: js/widgets/modewidget.js:1610
 msgid "No mode to export."
-msgstr ""
+msgstr "निर्यात करने के लिए कोई मोड नहीं है।"
 
 #: js/widgets/modewidget.js:1707
 msgid "For a ratio-based tuning, import the file in the temperament widget."
-msgstr ""
+msgstr "अनुपात वाली ट्यूनिंग के लिए फ़ाइल को टेम्पेरमेंट विजेट में आयात करें।"
 
 #: js/widgets/modewidget.js:1733
 msgid "Mode imported: "
-msgstr ""
+msgstr "मोड आयात किया गया: "
 
 #: js/widgets/pitchslider.js:120
 msgid "Pitch Slider opened"
-msgstr ""
+msgstr "पिच स्लाइडर खोला गया"
 
 #: js/widgets/pitchslider.js:138
 msgid "Pitch Slider closed"
-msgstr ""
+msgstr "पिच स्लाइडर बंद किया गया"
 
 #: js/widgets/pitchslider.js:352
 msgid "Use the up/down buttons or arrow keys to change pitch."
@@ -9778,7 +9778,7 @@ msgstr "पिच बदलने के लिए ऊपर/नीचे बट
 
 #: js/widgets/pitchslider.js:354
 msgid "Click the Save button to create a note block."
-msgstr ""
+msgstr "नोट ब्लॉक बनाने के लिए 'सहेजें' बटन पर क्लिक करें।"
 
 #: js/activity/clear-confirmation.js:78
 msgid "Clear workspace"
@@ -9834,7 +9834,7 @@ msgstr "रैप मोड"
 
 #: js/activity/search-controller.js:129
 msgid "turtle key"
-msgstr ""
+msgstr "कछुए की कुंजी"
 
 #: js/activity/search-controller.js:132
 msgid "load file"
@@ -9852,7 +9852,7 @@ msgstr "ब्लॉक नहीं मिल सकता है।"
 
 #: js/activity/search-controller.js:567
 msgid "Close search"
-msgstr ""
+msgstr "खोज बंद करें"
 
 #: js/activity/keyboard-controller.js:246
 msgid "Saving block artwork"
@@ -9909,11 +9909,11 @@ msgstr "होम स्थिति पर जाएँ।"
 
 #: js/activity/mxml-parser.js:2555
 msgid "Could not parse the MusicXML file:"
-msgstr ""
+msgstr "MusicXML फ़ाइल पढ़ी नहीं जा सकी:"
 
 #: js/activity/mxml-parser.js:2561
 msgid "Could not find a part to import in this MusicXML file."
-msgstr ""
+msgstr "इस MusicXML फ़ाइल में आयात करने के लिए कोई हिस्सा नहीं मिला।"
 
 #: js/activity/recorder.js:296
 #: js/activity/recorder.js:387
@@ -9935,7 +9935,7 @@ msgstr "रिकॉर्डिंग बंद हो गई। फ़ाइ�
 
 #: js/activity/recorder.js:366
 msgid "Could not save recording."
-msgstr ""
+msgstr "रिकॉर्डिंग सहेजी नहीं जा सकी।"
 
 #: js/activity/recorder.js:389
 msgid "recording"
@@ -9969,7 +9969,7 @@ msgstr "इस स्टैक को भागों में बाँटन�
 
 #: js/activity/block-drag-controller.js:1186
 msgid "connected"
-msgstr ""
+msgstr "जोड़ा गया:"
 
 #: js/activity/help-controller.js:145
 msgid "Windows/Linux"
@@ -10118,11 +10118,11 @@ msgstr "फ़ोकस किए गए विजेट विंडो को 
 #: js/activity/help-controller.js:290
 #: js/activity/help-controller.js:291
 msgid "Shift + Arrow Up / Arrow Down"
-msgstr ""
+msgstr "Shift + ऊपर तीर / नीचे तीर"
 
 #: js/activity/help-controller.js:293
 msgid "Shift keyboard octave up or down in Music Keyboard widget."
-msgstr ""
+msgstr "संगीत कीबोर्ड विजेट में कीबोर्ड का सप्तक ऊपर या नीचे करें।"
 
 #: js/activity/help-controller.js:298
 msgid "Help and Pitch Slider"
@@ -10194,7 +10194,7 @@ msgstr "स्तर"
 
 #: js/practiceLessons/practiceUI.js:539
 msgid "Opening this lesson will clear the blocks on your canvas. Continue?"
-msgstr ""
+msgstr "यह पाठ खोलने पर आपके कैनवास के सभी ब्लॉक हट जाएंगे। क्या आप जारी रखना चाहते हैं?"
 
 #: js/practiceLessons/practiceUI.js:561
 msgid "Back"
@@ -10574,27 +10574,27 @@ msgstr "रिपोर्ट विवरण बहुत लंबा है"
 
 #: planet/js/ProjectViewer.js:92
 msgid "Project thumbnail"
-msgstr ""
+msgstr "प्रोजेक्ट की छोटी तस्वीर"
 
 #: planet/js/LocalCard.js:138
 msgid "You do not have permission to unpublish this project from this browser."
-msgstr ""
+msgstr "आपको इस ब्राउज़र से इस प्रोजेक्ट का प्रकाशन हटाने की अनुमति नहीं है।"
 
 #: planet/js/LocalCard.js:149
 msgid "Could not unpublish project. Please try again."
-msgstr ""
+msgstr "प्रोजेक्ट का प्रकाशन हटाया नहीं जा सका। कृपया फिर से कोशिश करें।"
 
 #: planet/js/LocalCard.js:180
 msgid "Project unpublished."
-msgstr ""
+msgstr "प्रोजेक्ट का प्रकाशन हटा दिया गया।"
 
 #: planet/js/LocalCard.js:184
 msgid "Project unpublished, but the change could not be saved on this device."
-msgstr ""
+msgstr "प्रोजेक्ट का प्रकाशन हटा दिया गया, लेकिन यह बदलाव इस डिवाइस पर सहेजा नहीं जा सका।"
 
 #: planet/js/LocalCard.js:270
 msgid "Unpublish project"
-msgstr ""
+msgstr "प्रोजेक्ट का प्रकाशन हटाएं"
 
 #: planet/js/SaveInterface.js:34
 msgid "Open in Music Blocks"
@@ -10609,7 +10609,7 @@ msgstr "टर्टल ब्लॉक्स में खोलें"
 #: planet/js/GlobalCard.js:248
 #: planet/js/GlobalCard.js:249
 msgid "Show all tags"
-msgstr ""
+msgstr "सभी टैग दिखाएं"
 
 #: planet/js/helper.js:227
 msgid "Show fewer tags"
@@ -10625,7 +10625,7 @@ msgstr "का रीमिक्स"
 
 #: planet/js/GlobalPlanet.js:430
 msgid "Could not load project. Please check your connection and try again."
-msgstr ""
+msgstr "प्रोजेक्ट लोड नहीं हो सका। कृपया अपना इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।"
 
 #: planet/js/GlobalPlanet.js:889
 msgid "Cannot connect to server"
@@ -10638,35 +10638,35 @@ msgstr "परियोजनाएं अन्वेषण करें"
 
 #: planet/js/LocalPlanet.js:169
 msgid "Project opened, but the current selection could not be saved."
-msgstr ""
+msgstr "प्रोजेक्ट खुल गया, लेकिन आपका यह चुनाव सहेजा नहीं जा सका।"
 
 #: planet/js/LocalPlanet.js:327
 msgid "No local projects to export."
-msgstr ""
+msgstr "निर्यात करने के लिए इस डिवाइस पर कोई प्रोजेक्ट नहीं है।"
 
 #: planet/js/LocalPlanet.js:379
 msgid "Exported {n} project(s)."
-msgstr ""
+msgstr "{n} प्रोजेक्ट निर्यात किए गए।"
 
 #: planet/js/LocalPlanet.js:384
 msgid "Failed to export backup."
-msgstr ""
+msgstr "बैकअप निर्यात नहीं हो सका।"
 
 #: planet/js/LocalPlanet.js:417
 msgid "Imported {n} project(s) ({s} skipped)."
-msgstr ""
+msgstr "{n} प्रोजेक्ट आयात किए गए ({s} छोड़े गए)।"
 
 #: planet/js/LocalPlanet.js:420
 msgid "Imported {n} project(s)."
-msgstr ""
+msgstr "{n} प्रोजेक्ट आयात किए गए।"
 
 #: planet/js/LocalPlanet.js:423
 msgid "No valid projects found in backup."
-msgstr ""
+msgstr "बैकअप में कोई सही प्रोजेक्ट नहीं मिला।"
 
 #: planet/js/LocalPlanet.js:433
 msgid "Failed to save imported projects. Storage may be full."
-msgstr ""
+msgstr "आयात किए गए प्रोजेक्ट सहेजे नहीं जा सके। शायद स्टोरेज भर गई है।"
 
 #: planet/js/Planet.js:202
 msgid "New Project"
@@ -10686,7 +10686,7 @@ msgstr "विशेषता अनुपलब्ध - सर्वर से 
 
 #: planet/js/Publisher.js:255
 msgid "Republish project"
-msgstr ""
+msgstr "प्रोजेक्ट फिर से प्रकाशित करें"
 
 #: planet/js/Publisher.js:255
 #: planet/js/StringHelper.js:64
@@ -10735,25 +10735,25 @@ msgstr "वैश्विक"
 #: planet/js/StringHelper.js:37
 #: planet/js/StringHelper.js:38
 msgid "Search for projects"
-msgstr ""
+msgstr "प्रोजेक्ट खोजें"
 
 #: planet/js/StringHelper.js:39
 msgid "Clear search"
-msgstr ""
+msgstr "खोज मिटाएं"
 
 #: planet/js/StringHelper.js:40
 msgid "No projects match your search."
-msgstr ""
+msgstr "आपकी खोज से मिलता कोई प्रोजेक्ट नहीं मिला।"
 
 #: planet/js/StringHelper.js:46
 #: planet/js/StringHelper.js:56
 msgid "Export all local projects as a backup (.zip)"
-msgstr ""
+msgstr "इस डिवाइस के सभी प्रोजेक्ट बैकअप (.zip) के रूप में निर्यात करें"
 
 #: planet/js/StringHelper.js:51
 #: planet/js/StringHelper.js:61
 msgid "Import a Music Blocks backup (.zip or .json)"
-msgstr ""
+msgstr "म्यूज़िक ब्लॉक्स का बैकअप (.zip या .json) आयात करें"
 
 #: planet/js/StringHelper.js:66
 msgid "Tags (max 5)"
@@ -10774,23 +10774,23 @@ msgstr "प्रोजेक्ट \"<span id=\"deleter-name\"></span>\" को
 
 #: planet/js/StringHelper.js:77
 msgid "Unpublish project?"
-msgstr ""
+msgstr "प्रोजेक्ट का प्रकाशन हटाएं?"
 
 #: planet/js/StringHelper.js:78
 msgid "This project will no longer appear in public listings."
-msgstr ""
+msgstr "यह प्रोजेक्ट अब सबको दिखने वाली सूची में नहीं दिखेगा।"
 
 #: planet/js/StringHelper.js:79
 msgid "Unpublish"
-msgstr ""
+msgstr "प्रकाशन हटाएं"
 
 #: planet/js/StringHelper.js:83
 msgid "Recently updated"
-msgstr ""
+msgstr "हाल ही में अपडेट किए गए"
 
 #: planet/js/StringHelper.js:84
 msgid "Recently created"
-msgstr ""
+msgstr "हाल ही में बनाए गए"
 
 #: planet/js/StringHelper.js:85
 msgid "Most liked"
