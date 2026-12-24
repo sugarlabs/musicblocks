@@ -3551,8 +3551,12 @@ class Block {
             const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
             return Array.from(segmenter.segment(text), part => part.segment);
         }
-        // Older browsers: this still keeps symbols such as a double sharp in one piece.
-        return Array.from(text);
+        // Older browsers: match a flag, or a character with its marks and any emoji joined to it.
+        return (
+            text.match(
+                /\p{RI}{2}|\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}/gu
+            ) || []
+        );
     }
 
     /**

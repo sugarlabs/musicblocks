@@ -5138,13 +5138,19 @@ describe("Block Foundation", () => {
             expect(block._fullCollapseLabel).toBe(flag.repeat(20));
         });
 
-        it("keeps a double sharp whole in browsers without Intl.Segmenter", () => {
+        // 15 characters fit, so each cut would land inside a letter made of several characters.
+        it.each([
+            ["a double sharp", "\u{1D12A}", 15],
+            ["a flag", "\u{1F1EE}\u{1F1F3}", 7],
+            ["a Tamil letter with a vowel sign", "\u0BA8\u0BBF", 7],
+            ["a family emoji", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}", 2]
+        ])("keeps %s whole in browsers without Intl.Segmenter", (_name, letter, count) => {
             const segmenter = Intl.Segmenter;
             Intl.Segmenter = undefined;
             try {
-                const block = makeBlock("\u{1D12A}".repeat(20));
+                const block = makeBlock(letter.repeat(20));
                 block._fitCollapseLabel(1);
-                expect(block.collapseText.text).toBe("\u{1D12A}".repeat(15) + "...");
+                expect(block.collapseText.text).toBe(letter.repeat(count) + "...");
             } finally {
                 Intl.Segmenter = segmenter;
             }
