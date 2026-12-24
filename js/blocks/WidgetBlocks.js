@@ -2632,7 +2632,11 @@ function setupWidgetBlocks(activity) {
                 logo,
                 "scoreWidget",
                 ["widgets/scorewidget", "activity/abc"],
-                () => new ScoreWidget(activity)
+                () => new ScoreWidget(activity),
+                undefined,
+                () => {
+                    logo.scorePendingMoves = [];
+                }
             );
         }
     }

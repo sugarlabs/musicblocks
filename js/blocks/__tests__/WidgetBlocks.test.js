@@ -959,6 +959,42 @@ describe("setupWidgetBlocks", () => {
             }
         });
 
+        it.each([
+            ["fails to load", (ok, fail) => fail(new Error("offline"))],
+            [
+                "fails to open",
+                ok => {
+                    global.ScoreWidget = jest.fn(() => {
+                        throw new Error("broken");
+                    });
+                    ok();
+                }
+            ]
+        ])("drops the moves kept for the Score widget when it %s", (_label, finish) => {
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            let ok;
+            let fail;
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, onLoad, onError) => {
+                ok = onLoad;
+                fail = onError;
+            });
+            try {
+                score.flow([], logo, 0, "scoreBlk");
+                logo.scorePendingMoves.push({ turtle: 0 });
+                finish(ok, fail);
+                expect(logo.scorePendingMoves).toEqual([]);
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
         it("does not open the Score widget while notation is being saved", () => {
             global.ScoreWidget = jest.fn();
             const score = getBlock("score");

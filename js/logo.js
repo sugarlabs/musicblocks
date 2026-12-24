@@ -2148,6 +2148,8 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        // A Score widget still loading for the stopped run will not open.
+        this.scorePendingMoves = [];
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
             this.synth.cancelPendingStarts();
         }
