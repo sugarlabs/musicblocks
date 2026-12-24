@@ -1004,13 +1004,19 @@ describe("setupIntervalsBlocks", () => {
             logo.setDispatchBlock = Logo.prototype.setDispatchBlock;
             logo.setTurtleListener = Logo.prototype.setTurtleListener;
 
-            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+            jest.replaceProperty(global, "CHORDNAMES", ["major", "outer"]);
+            jest.replaceProperty(global, "CHORDVALUES", [
+                global.CHORDVALUES[0],
+                Array.from({ length: 3 }, () => [0, 0])
+            ]);
+
+            createdBlocks.arpeggio.flow(["outer", 1], logo, 0, 0, "arg");
             createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
             const signals = turtleState.endOfClampSignals[2];
-            expect(turtleState.singer.duplicateFactor).toBe(4);
+            expect(turtleState.singer.duplicateFactor).toBe(6);
 
             Logo.dispatchClampSignals(signals, logo.stage, turtleState.listeners);
-            expect(turtleState.singer.duplicateFactor).toBe(2);
+            expect(turtleState.singer.duplicateFactor).toBe(3);
             expect(signals).toHaveLength(1);
 
             Logo.dispatchClampSignals(signals, logo.stage, turtleState.listeners);
