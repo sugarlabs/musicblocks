@@ -2517,7 +2517,7 @@ class Singer {
                 ? Boolean(activity.logo.tuplet[turtle])
                 : Boolean(activity.logo.tuplet))
         ) {
-            if (tur.singer.inNoteBlock.length > 0) {
+            if (activity.logo.inMatrix && tur.singer.inNoteBlock.length > 0) {
                 activity.logo.phraseMaker.addColBlock(blk, 1);
 
                 // block ID of parent "matrix" block
@@ -3213,17 +3213,20 @@ class Singer {
                                 activity.logo.runningAbc ||
                                 activity.logo.runningMIDI;
                             if (typeof d === "number" && d > 0 && isFinite(d)) {
+                                // Set Drum plays the note's pitches as its drum, unless an
+                                // oscillator or a Set Instrument inside it plays them, so
+                                // the exports get that drum and no pitches.
+                                const playedBySetDrum =
+                                    tur.singer.drumStyle.length > 0 &&
+                                    !hasSetTimbreInSetDrum &&
+                                    tur.singer.oscList[thisBlk].length === 0 &&
+                                    chordNotes.some(
+                                        note => typeof note === "number" || !note.includes("R")
+                                    );
+                                const playedDrums = playedBySetDrum
+                                    ? [last(tur.singer.drumStyle)]
+                                    : chordDrums;
                                 if (exporting) {
-                                    // Set Drum plays the note's pitches as its drum, unless an
-                                    // oscillator or a Set Instrument inside it plays them, so
-                                    // MIDI gets that drum and no pitches.
-                                    const playedBySetDrum =
-                                        tur.singer.drumStyle.length > 0 &&
-                                        !hasSetTimbreInSetDrum &&
-                                        tur.singer.oscList[thisBlk].length === 0 &&
-                                        chordNotes.some(
-                                            note => typeof note === "number" || !note.includes("R")
-                                        );
                                     // The volume a synth plays at, which MIDI writes as the
                                     // note's velocity.
                                     const volumeOf = synth => {
@@ -3234,9 +3237,6 @@ class Singer {
                                               ? DEFAULTVOLUME
                                               : 50;
                                     };
-                                    const midiDrums = playedBySetDrum
-                                        ? [last(tur.singer.drumStyle)]
-                                        : chordDrums;
                                     // The synth the pitches play with, chosen as for playback
                                     // below: an oscillator, the instrument, the voice, or the
                                     // default.
@@ -3300,7 +3300,7 @@ class Singer {
                                                   );
                                                   return name + octave;
                                               }),
-                                        midiDrums,
+                                        playedDrums,
                                         d,
                                         turtle,
                                         bpmValue || 90,
@@ -3309,7 +3309,7 @@ class Singer {
                                         {
                                             note: volumeOf(pitchSynth),
                                             drums: Object.fromEntries(
-                                                midiDrums.map(drum => [drum, volumeOf(drum)])
+                                                playedDrums.map(drum => [drum, volumeOf(drum)])
                                             )
                                         },
                                         tur.singer.keySignature
@@ -3317,11 +3317,11 @@ class Singer {
                                 }
                                 if (exporting || tur.singer.recordingNotation) {
                                     activity.logo.updateNotation(
-                                        chordNotes,
+                                        playedBySetDrum ? ["R"] : chordNotes,
                                         d,
                                         turtle,
                                         -1,
-                                        chordDrums
+                                        playedDrums
                                     );
                                 }
                             }

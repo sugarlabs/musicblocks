@@ -21,6 +21,7 @@
  */
 
 const { setupProgramBlocks } = jest.requireActual("../ProgramBlocks");
+const { setupHeapBlocks } = jest.requireActual("../HeapBlocks");
 const { isUnsafeObjectKey } = jest.requireActual("../../utils/utils-logic");
 
 global._ = s => s;
@@ -81,6 +82,10 @@ class BaseBlock {
     formBlock(defn) {
         this.formDefn = defn;
     }
+
+    beginnerBlock() {}
+
+    makeMacro() {}
 
     setup(activity) {
         activity.registeredBlocks = activity.registeredBlocks || {};
@@ -223,6 +228,67 @@ describe("ProgramBlocks", () => {
 
             expect(global.fetch).toHaveBeenCalledWith("http://test.com");
             expect(logo.turtleHeaps.testHeap).toEqual(["item1", "item2"]);
+        });
+
+        describe("downloaded heap validation", () => {
+            beforeEach(() => {
+                global.ValueBlock = BaseBlock;
+                setupHeapBlocks(activity);
+            });
+
+            describe.each([
+                ["populated", [7]],
+                ["empty", []],
+                ["missing", undefined]
+            ])("with a %s heap", (description, contents) => {
+                test.each(["null", "{}", "17", '"text"', "true"])(
+                    "rejects %s and leaves the heap usable",
+                    async responseText => {
+                        const previousHeap = contents === undefined ? undefined : [...contents];
+                        if (previousHeap !== undefined) {
+                            logo.turtleHeaps[0] = previousHeap;
+                        }
+                        logo.turtleHeaps.otherHeap = [42];
+                        global.fetch = jest.fn().mockResolvedValue({
+                            ok: true,
+                            text: jest.fn().mockResolvedValue(responseText)
+                        });
+
+                        getBlock("loadHeapFromApp").flow(["0", "http://test.com"], logo, 0, 1);
+                        await new Promise(resolve => setTimeout(resolve, 0));
+
+                        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                        expect(activity.errorMsg).toHaveBeenCalledWith(
+                            expect.stringContaining("Error parsing JSON data:"),
+                            1
+                        );
+                        expect(logo.turtleHeaps[0]).toEqual(contents || []);
+                        if (previousHeap !== undefined) {
+                            expect(logo.turtleHeaps[0]).toBe(previousHeap);
+                        }
+                        expect(logo.turtleHeaps.otherHeap).toEqual([42]);
+
+                        expect(() => getBlock("push").flow([9], logo, 0, 2)).not.toThrow();
+                        expect(logo.turtleHeaps[0]).toEqual([...(contents || []), 9]);
+                    }
+                );
+            });
+
+            test.each(["[]", "[1,2]"])("accepts %s and supports Push", async responseText => {
+                logo.turtleHeaps[0] = [7];
+                global.fetch = jest.fn().mockResolvedValue({
+                    ok: true,
+                    text: jest.fn().mockResolvedValue(responseText)
+                });
+
+                getBlock("loadHeapFromApp").flow(["0", "http://test.com"], logo, 0, 1);
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+                expect(logo.turtleHeaps[0]).toEqual(JSON.parse(responseText));
+                getBlock("push").flow([3], logo, 0, 2);
+                expect(logo.turtleHeaps[0]).toEqual([...JSON.parse(responseText), 3]);
+            });
         });
 
         test("handles 404 error", async () => {
@@ -497,6 +563,19 @@ describe("ProgramBlocks", () => {
     });
 
     describe("SaveHeapBlock", () => {
+        test.each(["C#4", "%41", "100%", "♯ café 日本語"])(
+            "preserves %s in the downloaded heap",
+            value => {
+                logo.turtleHeaps[0] = [value];
+                getBlock("saveHeap").flow(["heap.json"], logo, 0);
+                const url = new URL(activity.save.download.mock.calls[0][1]);
+                expect(url.hash).toBe("");
+                expect(
+                    JSON.parse(decodeURIComponent(url.pathname.split(",").slice(1).join(",")))
+                ).toEqual([value]);
+            }
+        );
+
         test("saves heap to file", () => {
             logo.turtleHeaps[0] = ["data1", "data2"];
 
@@ -505,7 +584,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                'data:text/json;charset-utf-8,["data1","data2"]',
+                "data:text/json;charset-utf-8," + encodeURIComponent('["data1","data2"]'),
                 "test.json"
             );
         });
@@ -886,6 +965,19 @@ describe("ProgramBlocks", () => {
     });
 
     describe("SaveDictBlock", () => {
+        test.each([null, 5])("preserves special characters for dictionary target %p", target => {
+            const data = { "C#4": "%41, 100% café 日本語" };
+            logo.turtleDicts[0] = { MyDict: data };
+            global.getTargetTurtle.mockReturnValue(target);
+            global.Turtle.DictActions.SerializeDict.mockReturnValue(JSON.stringify(data));
+            getBlock("saveDict").flow(["MyDict", "dict.json"], logo, 0, 10);
+            const url = new URL(activity.save.download.mock.calls[0][1]);
+            expect(url.hash).toBe("");
+            expect(
+                JSON.parse(decodeURIComponent(url.pathname.split(",").slice(1).join(",")))
+            ).toEqual(data);
+        });
+
         test("saves dictionary to file", () => {
             const turtle = 0;
             logo.turtleDicts[turtle] = {
@@ -898,7 +990,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                'data:text/json;charset-utf-8,{"key":"value"}',
+                "data:text/json;charset-utf-8," + encodeURIComponent('{"key":"value"}'),
                 "dict.json"
             );
         });
@@ -913,7 +1005,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8,{}",
+                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -928,7 +1020,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                "data:text/json;charset-utf-8,{}",
+                "data:text/json;charset-utf-8," + encodeURIComponent("{}"),
                 "dict.json"
             );
         });
@@ -951,7 +1043,7 @@ describe("ProgramBlocks", () => {
 
             expect(activity.save.download).toHaveBeenCalledWith(
                 "json",
-                'data:text/json;charset-utf-8,{"turtle":"dict"}',
+                "data:text/json;charset-utf-8," + encodeURIComponent('{"turtle":"dict"}'),
                 "dict.json"
             );
         });
