@@ -452,12 +452,17 @@ function setupActionBlocks(activity) {
                     childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                     const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
 
+                    const savedBackwardLength = tur.singer.backward.length;
                     const listenerName = "_backward_action_" + turtle + "_" + blk;
                     logo.setDispatchBlock(blk, turtle, listenerName);
 
                     tur.singer.backward.push(actionBlk);
 
-                    const __listener = event => tur.singer.backward.pop();
+                    const __listener = event => {
+                        if (tur.singer.backward.length > savedBackwardLength) {
+                            tur.singer.backward.length = savedBackwardLength;
+                        }
+                    };
 
                     logo.setTurtleListener(turtle, listenerName, __listener);
                 } else {
@@ -1449,12 +1454,17 @@ function setupActionBlocks(activity) {
                 childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                 const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
 
+                const savedBackwardLength = tur.singer.backward.length;
                 const listenerName = "_backward_action_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 tur.singer.backward.push(actionBlk);
 
-                const __listener = event => tur.singer.backward.pop();
+                const __listener = event => {
+                    if (tur.singer.backward.length > savedBackwardLength) {
+                        tur.singer.backward.length = savedBackwardLength;
+                    }
+                };
 
                 logo.setTurtleListener(turtle, listenerName, __listener);
             } else {

@@ -278,6 +278,28 @@ describe("FlowBlocks integration", () => {
         expect(tur.singer.backward).toEqual([outerBlk]);
     });
 
+    test("outer BackwardBlock listener clears leaked inner frame when inner targeted outer boundary", () => {
+        const outerBlk = 10;
+        const innerBlk = 20;
+        activity.blocks.blockList[outerBlk] = { connections: [null, innerBlk, 11] };
+        activity.blocks.blockList[innerBlk] = { connections: [outerBlk, 21, 22] };
+        const block = getBlock("backward");
+        const tur = activity.turtles.ithTurtle(0);
+        tur.singer.backward = [];
+
+        block.flow([innerBlk], logo, 0, outerBlk);
+        const outerListener = logo.setTurtleListener.mock.calls.pop()[2];
+        expect(tur.singer.backward).toEqual([outerBlk]);
+
+        // Simulate inner backward (or action) whose cleanup signal was never visited
+        block.flow([21], logo, 0, innerBlk);
+        expect(tur.singer.backward).toEqual([outerBlk, innerBlk]);
+
+        // Outer exit listener restores stack depth to before outer clamp
+        outerListener();
+        expect(tur.singer.backward).toEqual([]);
+    });
+
     test("DuplicateBlock handles invalid, stopping, and normal flow paths", () => {
         const block = getBlock("duplicatenotes");
         const blk = 0;

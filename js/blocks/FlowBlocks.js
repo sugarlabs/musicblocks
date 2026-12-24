@@ -77,14 +77,19 @@ function setupFlowBlocks(activity) {
             const childFlowCount = 1;
 
             // Register dispatch before pushing so setDispatchBlock sees any enclosing clamp
+            const savedBackwardLength = tur.singer.backward.length;
             const listenerName = "_backward_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Push the current block to the backward stack
             tur.singer.backward.push(blk);
 
-            // Set up the listener function
-            const __listener = event => tur.singer.backward.pop();
+            // Restore depth to before this clamp so unvisited inner/action frames cannot leak
+            const __listener = event => {
+                if (tur.singer.backward.length > savedBackwardLength) {
+                    tur.singer.backward.length = savedBackwardLength;
+                }
+            };
 
             // Set the turtle listener
             logo.setTurtleListener(turtle, listenerName, __listener);
