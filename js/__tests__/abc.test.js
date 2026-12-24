@@ -1961,6 +1961,26 @@ describe("processABCNotes - fractional tuplets", () => {
         expect(body).toContain("(3:2G1/16G1/16G1/16");
     });
 
+    it("keeps the barline aligned after notes shorter than a 128th", () => {
+        const remainder = [2, 4, 8, 16, 32, 64, 128].map(val => [
+            ["C4"],
+            val,
+            0,
+            null,
+            null,
+            -1,
+            false
+        ]);
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        const body256 = exportRaw([note256, note256, ...remainder]);
+        expect(body256).toContain("(2:2G1/16G1/16");
+        expect(body256).toMatch(/\| $/);
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const bodyTriplet = exportRaw([triplet256, triplet256, triplet256, ...remainder]);
+        expect(bodyTriplet).toContain("(3:2G1/16G1/16G1/16 ");
+        expect(bodyTriplet).toMatch(/\| $/);
+    });
+
     it("leaves triplet 128th notes as a tuplet", () => {
         const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
         expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
