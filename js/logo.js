@@ -3029,7 +3029,11 @@ class Logo {
                 console.error("Error during turtle cleanup:", cleanupErr);
             } finally {
                 if (isOutermost) {
-                    logo.doStopTurtles();
+                    try {
+                        logo.doStopTurtles();
+                    } catch (stopErr) {
+                        console.error("Error during turtle stop:", stopErr);
+                    }
                 }
             }
             throw err;

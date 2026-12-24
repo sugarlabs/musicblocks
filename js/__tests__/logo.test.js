@@ -6859,5 +6859,26 @@ describe("Logo.processSpeak", () => {
                 consoleErrorSpy.mockRestore();
             }
         });
+
+        test("preserves original error if doStopTurtles throws during teardown", () => {
+            const failingBlock = makeFlowBlock("fail");
+            failingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("original execution error");
+            });
+            logo.blockList = [failingBlock];
+            logo.onStopTurtle = jest.fn(() => {
+                throw new Error("onStopTurtle failure");
+            });
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow(
+                    "original execution error"
+                );
+                expect(logo._runFromBlockDepth).toBe(0);
+            } finally {
+                consoleErrorSpy.mockRestore();
+            }
+        });
     });
 });
