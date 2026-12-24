@@ -1824,6 +1824,53 @@ describe("Test 12: Tempo", () => {
         }
     });
 
+    it.each([
+        ["11", "0.2", 17, "3", 2],
+        ["1", "0.8333333333333334", 25, "20", 1]
+    ])(
+        "preserves cancellation boundaries at divisions %s",
+        async (divisions, duration, count, amount, index) => {
+            for (const movement of [
+                `<sound tempo="90"><offset>-${amount}</offset></sound>`,
+                `<backup><duration>${amount}</duration></backup><sound tempo="90"/>`
+            ]) {
+                const rest = `<note><rest/><duration>${duration}</duration></note>`;
+                const { blocks } = await parseAndCapture(
+                    scorePartwise(
+                        rest.repeat(count) + movement,
+                        `<divisions>${divisions}</divisions>`
+                    )
+                );
+                const notes = blocks.filter(b => blockName(b) === "newnote");
+                const tempo = blocks.find(b => blockName(b) === "setbpm3");
+                expect(tempo[4][0]).toBe(notes[index - 1][4][3]);
+                expect(notes[index][4][0]).toBe(tempo[0] + 5);
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            }
+        }
+    );
+
+    it.each([
+        '<sound tempo="90"><offset>-1125899906842624</offset></sound>',
+        '<direction><offset sound="yes">-1125899906842624</offset><sound tempo="90"/></direction>'
+    ])("preserves an exact positive remainder for %s", async mark => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>1</duration></note>" +
+                    "<note><rest/><duration>1125899906842624</duration></note>" +
+                    mark,
+                "<divisions>1125899906842624</divisions>"
+            )
+        );
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const [, tempo] = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([60, 90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     const hugeDivisions = `1${"0".repeat(308)}`;
     it.each([
         ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],

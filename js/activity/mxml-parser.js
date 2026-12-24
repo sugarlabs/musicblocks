@@ -832,6 +832,9 @@ function _compareTempoOffsets(a, b) {
 function _subtractTempoDuration(offset, offsetError, duration, divisions) {
     const units = offset * divisions;
     if (!Number.isFinite(units)) return offset - duration / divisions;
+    if (offsetError === 0 && Number.isSafeInteger(units) && Number.isSafeInteger(duration)) {
+        return (units - duration) / divisions;
+    }
     if (_compareTempoOffsets(units, duration) === 0) return 0;
 
     // Find the smallest decimal scale that represents both operands as safe
@@ -844,21 +847,38 @@ function _subtractTempoDuration(offset, offsetError, duration, divisions) {
         // Compare against the compensated beat position. Rounding a recurring
         // fraction to a nearby decimal can move the tempo past a note boundary.
         const error = cursor / scale / divisions - offset + offsetError;
-        // Near integer precision limits, require the rounding error to fit the
-        // remaining beat position, where cancellation makes it significant.
+        // Stop before scaling loses half a unit: reconstructing the cursor
+        // can hide rounding that becomes significant after subtraction.
         if (
             length / scale === duration &&
             Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset) &&
-            (Number.EPSILON * Math.abs(scaled) < 0.5 ||
-                Math.abs(error) <= Number.EPSILON * Math.abs(offset - duration / divisions))
+            Number.EPSILON * Math.abs(scaled) < 0.5
         ) {
             return (cursor - length) / scale / divisions;
         }
     }
     const beats = duration / divisions;
     const difference = offset - beats;
-    // Apply cursor compensation only when it exceeds the rounding uncertainty
-    // of converting the duration and subtracting it from the cursor.
+    // Recover the rounding error of duration / divisions with an error-free
+    // product (Dekker splitting). Compensating only the cursor can amplify
+    // the division error when most of the two beat positions cancel.
+    const splitBeats = 134217729 * beats;
+    const splitDivisions = 134217729 * divisions;
+    if (Number.isFinite(splitBeats) && Number.isFinite(splitDivisions)) {
+        const beatsHigh = splitBeats - (splitBeats - beats);
+        const beatsLow = beats - beatsHigh;
+        const divisionsHigh = splitDivisions - (splitDivisions - divisions);
+        const divisionsLow = divisions - divisionsHigh;
+        const product = beats * divisions;
+        const productError =
+            beatsHigh * divisionsHigh -
+            product +
+            beatsHigh * divisionsLow +
+            beatsLow * divisionsHigh +
+            beatsLow * divisionsLow;
+        const divisionError = (duration - product - productError) / divisions;
+        if (Number.isFinite(divisionError)) return difference - (offsetError + divisionError);
+    }
     const uncertainty = (Number.EPSILON * Math.abs(beats)) / 2;
     return Math.abs(offsetError) <= uncertainty ? difference : difference - offsetError;
 }
