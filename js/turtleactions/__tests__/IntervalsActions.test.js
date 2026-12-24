@@ -1339,7 +1339,7 @@ describe("setupIntervalsActions", () => {
 
     test("setRatioInterval treats a non-number argument as invalid input", () => {
         Singer.IntervalsActions.setRatioInterval("two", 0, "blk");
-        expect(activity.errorMsg).toHaveBeenCalledWith("NOINPUT", "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
         expect(turtle.singer.ratioIntervals).toContain(1);
     });
 
