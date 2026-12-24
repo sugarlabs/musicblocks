@@ -34,7 +34,7 @@
         "null block value": 1
     },
     "js/midi.js": {
-        "MIDI file is too large. Generating only   noteblocks": 1
+        "MIDI file is too large. Generating only noteblocks": 1
     },
     "js/turtles.js": {
         "Canvas button": 1
@@ -60,7 +60,7 @@
         "Hz": 1
     },
     "js/widgets/SamplerTuner.js": {
-        "(Perfect) , off by   cents": 1
+        "(Perfect) , off by cents": 1
     },
     "js/widgets/SamplerUI.js": {
         "261 Hz": 1
@@ -83,6 +83,6 @@
         "synthsblocks": 1
     },
     "js/widgets/tuner.js": {
-        "0 cents  cents": 1
+        "0 cents cents": 1
     }
 }

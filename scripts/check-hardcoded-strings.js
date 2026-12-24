@@ -20,14 +20,12 @@ const TEXT_PROPERTIES = new Set([
     "alt",
     "ariaLabel"
 ]);
-const TEXT_ATTRIBUTES = new Set(["title", "placeholder", "alt", "aria-label"]);
+const TEXT_ATTRIBUTES = new Set(["title", "placeholder", "alt", "aria-label", "data-tooltip"]);
 const MESSAGE_FUNCTIONS = new Set(["textMsg", "errorMsg", "alert", "confirm"]);
 
 // Material icon ligatures ("search", "arrow_drop_down") are set through
 // textContent but are glyph names, not text to translate.
 const ICON_LIGATURE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
-// Stylesheets are also set through textContent, on <style> elements.
-const CSS_RULE = /\{\s*[\w-]+\s*:[^{}]*;\s*\}/;
 const WORD = /\p{L}{2,}/u;
 
 /**
@@ -74,6 +72,26 @@ function nameOf(node) {
 }
 
 /**
+ * Tells whether an expression is a variable declared as
+ * document.createElement("style"), whose text is CSS and not UI text.
+ *
+ * @param {Object} node - Expression AST node.
+ * @param {Object} scope - Babel scope the expression is in.
+ * @returns {boolean} - True for a style element.
+ */
+function isStyleElement(node, scope) {
+    const binding = node.type === "Identifier" && scope.getBinding(node.name);
+    const init = binding && binding.path.node.init;
+    return Boolean(
+        init &&
+        init.type === "CallExpression" &&
+        nameOf(init.callee) === "createElement" &&
+        init.arguments.length > 0 &&
+        init.arguments[0].value === "style"
+    );
+}
+
+/**
  * Finds hardcoded UI strings in a piece of source code.
  *
  * @param {string} source - JavaScript source to scan.
@@ -89,12 +107,13 @@ function findInText(source) {
 
     const check = (node, isTextContent) => {
         const text = literalParts(node).filter(
-            part =>
-                WORD.test(part) &&
-                !(isTextContent && (ICON_LIGATURE.test(part) || CSS_RULE.test(part)))
+            part => WORD.test(part) && !(isTextContent && ICON_LIGATURE.test(part))
         );
         if (text.length > 0) {
-            found.push({ line: node.loc.start.line, text: text.join(" ").trim() });
+            found.push({
+                line: node.loc.start.line,
+                text: text.join(" ").replace(/\s+/g, " ").trim()
+            });
         }
     };
 
@@ -114,9 +133,10 @@ function findInText(source) {
     };
 
     babel.traverse(ast, {
-        AssignmentExpression({ node }) {
+        AssignmentExpression({ node, scope }) {
             if (node.left.type !== "MemberExpression") return;
             const name = nameOf(node.left);
+            if (name === "textContent" && isStyleElement(node.left.object, scope)) return;
             if (TEXT_PROPERTIES.has(name)) check(node.right, name === "textContent");
         },
         CallExpression: visitCall,

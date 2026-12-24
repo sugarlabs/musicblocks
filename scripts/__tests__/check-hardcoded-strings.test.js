@@ -22,6 +22,16 @@ describe("check-hardcoded-strings", () => {
             ['activity?.textMsg("Saved");', "Saved"],
             ['el.textContent = open ? "Hide panel" : _("Show");', "Hide panel"],
             ["btn.title = `Remove line ${n}`;", "Remove line"],
+            ['el.setAttribute("data-tooltip", "Restore last item");', "Restore last item"],
+            [
+                'el.textContent = "Use this rule: .a { color: red; }";',
+                "Use this rule: .a { color: red; }"
+            ],
+            [
+                'const p = document.createElement("p"); p.textContent = "Save project";',
+                "Save project"
+            ],
+            ["el.title = `Save\n    project`;", "Save project"],
             ['el["title"] = "Close";', "Close"],
             ['activity["errorMsg"]("Not saved");', "Not saved"],
             ['el["setAttribute"]("alt", "Project image");', "Project image"]
@@ -34,7 +44,9 @@ describe("check-hardcoded-strings", () => {
             ['activity.errorMsg(`${_("Cannot find block")} ${name}`);'],
             ['el.textContent = "arrow_drop_down";'],
             ['el.textContent = "";'],
-            ["style.textContent = `.error {\n    color: white !important;\n}`;"],
+            ['const s = document.createElement("style"); s.textContent = ".a { color: red }";'],
+            ['const s = document.createElement("style"); s.textContent = `.a { color: ${c}; }`;'],
+            ['el.setAttribute("data-tooltip", _("Restore last item"));'],
             ["el.textContent = `${a}/${b}`;"],
             ['el.setAttribute("class", "Big button");'],
             ['el.id = "Save project";'],
