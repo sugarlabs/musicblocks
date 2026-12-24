@@ -50,4 +50,42 @@ describe("Help dropdown viewport", () => {
             });
         });
     });
+
+    it("keeps the last Help item reachable in a scrolled landscape toolbar", () => {
+        cy.viewport(320, 240);
+
+        cy.get("#toolbars .main-nav-container").then($nav => {
+            const nav = $nav[0];
+            nav.style.setProperty("width", "200px", "important");
+            nav.scrollLeft = nav.scrollWidth;
+            expect(nav.scrollLeft).to.be.greaterThan(0);
+        });
+
+        cy.get("#helpIcon").focus();
+        cy.focused().should("have.id", "helpIcon");
+
+        cy.window().then(win => {
+            const scrollX = win.scrollX;
+            const scrollY = win.scrollY;
+
+            cy.focused().trigger("keydown", { key: "Enter" });
+            cy.get(helpMenu).should("be.visible");
+
+            cy.get("#gitTutorialItem").should($item => {
+                const item = $item[0];
+                const rect = item.getBoundingClientRect();
+                const target = item.ownerDocument.elementFromPoint(
+                    rect.left + rect.width / 2,
+                    rect.top + rect.height / 2
+                );
+
+                expect(item.contains(target)).to.equal(true);
+                expect(win.scrollX).to.equal(scrollX);
+                expect(win.scrollY).to.equal(scrollY);
+                expect(
+                    win.document.querySelector(".main-nav-container").scrollLeft
+                ).to.be.greaterThan(0);
+            });
+        });
+    });
 });
