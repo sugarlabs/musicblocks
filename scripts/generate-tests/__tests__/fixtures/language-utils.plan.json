@@ -30,7 +30,7 @@
       "isGenerator": false,
       "returns": 6,
       "throws": 0,
-      "branches": 8
+      "branches": 9
     }
   ],
   "classes": [],
@@ -63,7 +63,7 @@
     }
   ],
   "totals": {
-    "branches": 11,
+    "branches": 12,
     "returns": 6,
     "throws": 0
   }
