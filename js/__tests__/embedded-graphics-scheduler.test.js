@@ -225,18 +225,53 @@ describe("EmbeddedGraphicsScheduler", () => {
         }
     );
 
-    test("print shows nothing when reading its argument stops the run", async () => {
-        mockLogo.blockList = [null, { name: "print", connections: [null, 7] }];
+    test.each([
+        ["setcolor", "doSetColor"],
+        ["setheading", "doSetHeading"],
+        ["forward", "doForward"],
+        ["right", "doRight"],
+        ["arc", "doArc"],
+        ["setxy", "doSetXY"],
+        ["scrollxy", "doScrollXY"],
+        ["bezier", "doBezier"],
+        ["controlpoint1", "cp1x"],
+        ["controlpoint2", "cp2x"],
+        ["show", "processShow"],
+        ["speak", "processSpeak"],
+        ["print", "textMsg"]
+    ])("%s does nothing when reading its argument stops the run", async (name, effect) => {
+        mockLogo.blockList = [null, { name, connections: [null, 7, 7] }];
         mockLogo.parseArg = jest.fn(() => {
             mockLogo.stopTurtle = true;
             return 5;
         });
+        turtle0.painter.cp1x = turtle0.painter.cp2x = 0;
         turtle0.singer.embeddedGraphics = { 3: [1] };
+        const timers = [];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn((fn, ms, stopped) =>
+            timers.push(() => stopped() || fn())
+        );
 
         await scheduler.schedule(0, 0.5, 3, 0);
+        timers.forEach(fire => fire());
 
-        expect(mockLogo.parseArg).toHaveBeenCalledTimes(1);
-        expect(mockLogo.deps.textMsg).not.toHaveBeenCalled();
+        expect(mockLogo.parseArg).toHaveBeenCalled();
+        const target = { ...mockLogo, ...mockLogo.deps, ...turtle0.painter }[effect];
+        if (typeof target === "function") {
+            expect(target).not.toHaveBeenCalled();
+        } else {
+            expect(target).toBe(0);
+        }
+    });
+
+    test("an argument is read with the action arguments the block was reached with", () => {
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 7] }];
+        mockLogo.receivedArg = ["later"];
+
+        scheduler._parseArg(0, { blk: 1, values: new Map(), receivedArg: [3] }, 1);
+        scheduler._parseArg(0, 1, 1);
+
+        expect(mockLogo.parseArg.mock.calls.map(call => call[4])).toEqual([[3], null]);
     });
 
     test("a muted mouse does not speak inside a note", () => {

@@ -235,6 +235,8 @@ Queue._pool = [];
 let _nextListenerId = 0;
 
 // Blocks whose value can change between running a Note's blocks and playing the note.
+// A graphics block in a Note keeps the values it was given. Blocks that read the mouse,
+// such as x or heading, are left out: they depend on the graphics before them in the note.
 const KEPT_VALUE_BLOCKS = new Set([
     "box",
     "namedbox",
@@ -369,6 +371,8 @@ class Logo {
         this.receivedArg = null;
         // Set while a graphics block in a Note reads its arguments: block id to value
         this._keptValues = null;
+        // Filled while a block in a Note evaluates its arguments: block id to value
+        this._argValues = null;
 
         this.inputValues = {};
         this.boxes = {};
@@ -1351,15 +1355,21 @@ class Logo {
         const returns = this.returns[turtle];
         const returnsLength = returns.length;
         const returnedBefore = this.returned[turtle];
+        // The action's blocks, which can include the calling block, use their own values.
+        const { _keptValues: keptValues, _argValues: argValues } = this;
         let returned;
 
         this.returned[turtle] = false;
+        this._keptValues = null;
+        this._argValues = null;
         tur.calculating++;
         try {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
         } finally {
             returned = this.returned[turtle] === true;
             this.returned[turtle] = returnedBefore;
+            this._keptValues = keptValues;
+            this._argValues = argValues;
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
             tur.loopFrames = loopFrames;
@@ -1452,7 +1462,11 @@ class Logo {
         }
 
         if (typeof proto.arg === "function") {
-            return (currentBlock.value = proto.arg(logo, turtle, blk, receivedArg));
+            currentBlock.value = proto.arg(logo, turtle, blk, receivedArg);
+            if (logo._argValues && KEPT_VALUE_BLOCKS.has(currentBlock.name)) {
+                logo._argValues.set(blk, currentBlock.value);
+            }
+            return currentBlock.value;
         }
 
         const blockName = currentBlock.name;
@@ -1543,36 +1557,6 @@ class Logo {
         }
 
         return blk;
-    }
-
-    /**
-     * Collects the values that the box, action argument and heap blocks in a
-     * block's arguments had when they were last evaluated. A graphics block in a
-     * Note runs when the note plays, after the program has moved on, so it needs
-     * these values. Blocks that read the mouse, such as x or heading, are left out:
-     * they depend on the graphics that run before them in the note.
-     *
-     * @param {number} blk - Block whose arguments are read.
-     * @param {Map<number, *>} [values] - Map to fill.
-     * @returns {Map<number, *>|null} Block ids and their values, or null if none.
-     */
-    _keepArgValues(blk, values = new Map()) {
-        const block = this.blockList[blk];
-        // Calculate has a connection for each argument it passes to its action.
-        const argCount = block.isArgClamp?.()
-            ? block.connections.length - 1
-            : block.protoblock.args;
-        for (let i = 1; i <= argCount; i++) {
-            const cblk = block.connections[i];
-            const child = this.blockList[cblk];
-            if (!child || block.protoblock.dockTypes[i] === "in") continue;
-            if (KEPT_VALUE_BLOCKS.has(child.name)) {
-                values.set(cblk, child.value);
-            } else {
-                this._keepArgValues(cblk, values);
-            }
-        }
-        return values.size > 0 ? values : null;
     }
 
     /**
@@ -3117,6 +3101,7 @@ class Logo {
             const tur = logo.turtles.ithTurtle(turtle);
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
+            logo._argValues = tur?.singer.inNoteBlock?.length > 0 ? new Map() : null;
 
             if (proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
@@ -3140,6 +3125,9 @@ class Logo {
                     }
                 }
             }
+
+            const argValues = logo._argValues;
+            logo._argValues = null;
 
             /*
         ===========================================================================
@@ -3257,11 +3245,13 @@ class Logo {
                     const graphics =
                         tur.singer.embeddedGraphics?.[logo.deps.utils.last(tur.singer.inNoteBlock)];
                     const graphicsCount = graphics?.length;
-                    // Read before flow, as the values are the ones args was built from.
-                    const kept = graphics && proto.args > 0 ? logo._keepArgValues(blk) : null;
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
-                    if (kept && graphics.length > graphicsCount && graphics.at(-1) === blk) {
-                        graphics[graphics.length - 1] = { blk, values: kept };
+                    if (
+                        graphics?.length > graphicsCount &&
+                        graphics.at(-1) === blk &&
+                        (argValues?.size > 0 || receivedArg)
+                    ) {
+                        graphics[graphics.length - 1] = { blk, values: argValues, receivedArg };
                     }
                 }
 

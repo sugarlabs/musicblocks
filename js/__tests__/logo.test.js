@@ -4058,6 +4058,56 @@ describe("Logo runFromBlockNow", () => {
             expect(forward([calculate, namedarg, { ...namedarg }])).toEqual([2, 4]);
         });
 
+        test("a graphics block that Calculate runs again keeps the value of each run", () => {
+            const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
+            const scheduler = new EmbeddedGraphicsScheduler(logo);
+            const graphics = [];
+            let box = 2;
+            logo.returns = { 0: [] };
+            logo.returned = {};
+            turtle0.singer.inNoteBlock = [9];
+            turtle0.singer.embeddedGraphics = { 9: graphics };
+            const value = (name, arg) => ({
+                name,
+                protoblock: { args: 0, dockTypes: ["anyout"], arg },
+                connections: [0],
+                isValueBlock: () => true
+            });
+            logo.blockList = [
+                {
+                    name: "setxy",
+                    protoblock: {
+                        args: 2,
+                        dockTypes: ["out", "numberin", "numberin", "in"],
+                        flow: () => void graphics.push(0)
+                    },
+                    connections: [null, 1, 2, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                },
+                value("namedbox", () => box),
+                // Runs the Set XY block once more with the box at 1.
+                value("namedcalc", (l, turtle, blk, received) => {
+                    if (box === 2) {
+                        box = 1;
+                        logo.runCalculation(0, 0, ["inner"]);
+                        box = 2;
+                    }
+                    return received[0];
+                })
+            ];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, ["outer"]);
+            box = 5;
+            logo.receivedArg = ["later"];
+
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 1))).toEqual([1, 2]);
+            expect(graphics.map(entry => scheduler._parseArg(0, entry, 2))).toEqual([
+                "inner",
+                "outer"
+            ]);
+        });
+
         test("a graphics block that fails in a Note leaves no value for its repeats or the next Note", async () => {
             const { EmbeddedGraphicsScheduler } = require("../embedded-graphics-scheduler");
             const scheduler = new EmbeddedGraphicsScheduler(logo);
