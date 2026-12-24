@@ -304,6 +304,13 @@ class PhraseMaker {
          * @private
          */
         this._previewTimeout = null;
+
+        /**
+         * Cleanup callbacks for loaded blocks awaiting delayed attachment.
+         * @type {Set<Function>}
+         * @private
+         */
+        this._pendingBlockCleanups = new Set();
     }
 
     /**
@@ -361,6 +368,24 @@ class PhraseMaker {
     }
 
     /**
+     * Discards a newly loaded block stack that was never attached before close.
+     * @param {number} blockIndex - Index of the root block in blockList.
+     * @private
+     */
+    _discardDetachedBlock(blockIndex) {
+        const blocks = this.activity && this.activity.blocks;
+        const block =
+            blocks && Array.isArray(blocks.blockList) ? blocks.blockList[blockIndex] : null;
+        if (!block || typeof blocks.sendStackToTrash !== "function") {
+            return;
+        }
+        blocks.sendStackToTrash(block);
+        if (typeof this.activity.refreshCanvas === "function") {
+            this.activity.refreshCanvas();
+        }
+    }
+
+    /**
      * Cancels all pending widget timeouts so none fire after close.
      * @private
      */
@@ -374,6 +399,14 @@ class PhraseMaker {
         }
         this._sortTimeout = null;
         this._previewTimeout = null;
+
+        if (this._pendingBlockCleanups && this._pendingBlockCleanups.size > 0) {
+            const cleanups = Array.from(this._pendingBlockCleanups);
+            this._pendingBlockCleanups.clear();
+            for (const cleanup of cleanups) {
+                cleanup();
+            }
+        }
     }
 
     /**
@@ -1601,19 +1634,25 @@ class PhraseMaker {
                 }
             }
 
-            if (aboveBlock === this.blockNo) {
-                this._setManagedTimeout(
-                    () => this._addNotesBlockBetween(aboveBlock, newBlock, true),
-                    500
-                );
+            const attachAtTop = aboveBlock === this.blockNo;
+            const cleanupNoteRow = () => {
+                this._discardDetachedBlock(newBlock);
+            };
+            if (this._pendingBlockCleanups) {
+                this._pendingBlockCleanups.add(cleanupNoteRow);
+            }
+            this._setManagedTimeout(() => {
+                if (this._pendingBlockCleanups) {
+                    this._pendingBlockCleanups.delete(cleanupNoteRow);
+                }
+                this._addNotesBlockBetween(aboveBlock, newBlock, attachAtTop);
+            }, 500);
+
+            if (attachAtTop) {
                 this.rowLabels.splice(0, 0, rLabel);
                 this.rowArgs.splice(0, 0, rArg);
                 this._rowBlocks.splice(0, 0, newBlock);
             } else {
-                this._setManagedTimeout(
-                    () => this._addNotesBlockBetween(aboveBlock, newBlock, false),
-                    500
-                );
                 let i;
                 for (i = 0; i < this.columnBlocksMap.length; i++) {
                     if (this.columnBlocksMap[i] && this.columnBlocksMap[i][0] === aboveBlock) {
@@ -3742,18 +3781,33 @@ class PhraseMaker {
                     [6, ["vspace", {}], 0, 0, [1, null]]
                 ];
             }
+            const isVspace = this.activity.blocks.blockList[bottomOfClamp].name === "vspace";
+            const loadedStackIndex = this.activity.blocks.blockList.length;
             this.activity.blocks.loadNewBlocks(RHYTHMOBJ);
-            if (this.activity.blocks.blockList[bottomOfClamp].name === "vspace") {
-                this._setManagedTimeout(() => {
-                    this.blockConnection(6, bottomOfClamp);
-                    resolve();
-                }, 500);
-            } else {
-                this._setManagedTimeout(() => {
-                    this.blockConnection(7, bottomOfClamp);
-                    resolve();
-                }, 500);
+            const targetBlockIndex = isVspace ? 6 : 7;
+            let settled = false;
+            const cleanupRhythm = () => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                this._discardDetachedBlock(loadedStackIndex);
+                resolve(false);
+            };
+            if (this._pendingBlockCleanups) {
+                this._pendingBlockCleanups.add(cleanupRhythm);
             }
+            this._setManagedTimeout(() => {
+                if (this._pendingBlockCleanups) {
+                    this._pendingBlockCleanups.delete(cleanupRhythm);
+                }
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                this.blockConnection(targetBlockIndex, bottomOfClamp);
+                resolve(true);
+            }, 500);
             this.activity.refreshCanvas();
         });
     }
@@ -3855,10 +3909,13 @@ class PhraseMaker {
         }
 
         for (let i = 0; i < n; i++) {
-            await this._addRhythmBlock(
+            const attached = await this._addRhythmBlock(
                 adjustedNotes[notesBlockMap.length + i][0],
                 adjustedNotes[notesBlockMap.length + i][1]
             );
+            if (attached === false || this._stopOrCloseClicked) {
+                return false;
+            }
         }
 
         for (let i = n; i < 0; i++) {
@@ -3871,6 +3928,7 @@ class PhraseMaker {
             }
         }
         this._colBlocks = colBlocks;
+        return true;
     }
 
     /**
@@ -3922,6 +3980,8 @@ class PhraseMaker {
      */
     async _addNotes(noteToDivide, notesToAdd) {
         noteToDivide = parseInt(noteToDivide, 10);
+        const previousTupletRhythms = this.activity.logo.tupletRhythms;
+        const previousBlockMapHelper = this._blockMapHelper;
         this._blockMapHelper = [];
         for (let i = 0; i <= noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -3934,9 +3994,15 @@ class PhraseMaker {
                 .slice(0, noteToDivide + i + 1)
                 .concat(this.activity.logo.tupletRhythms.slice(noteToDivide + i));
         }
-        await this._readjustNotesBlocks();
+        const completed = await this._readjustNotesBlocks();
+        if (completed === false || this._stopOrCloseClicked) {
+            this.activity.logo.tupletRhythms = previousTupletRhythms;
+            this._blockMapHelper = previousBlockMapHelper;
+            return false;
+        }
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
+        return true;
     }
 
     /**
@@ -3949,6 +4015,8 @@ class PhraseMaker {
             return;
         }
         noteToDivide = parseInt(noteToDivide, 10);
+        const previousTupletRhythms = this.activity.logo.tupletRhythms;
+        const previousBlockMapHelper = this._blockMapHelper;
         this._blockMapHelper = [];
         for (let i = 0; i < noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -3959,9 +4027,15 @@ class PhraseMaker {
         this.activity.logo.tupletRhythms = this.activity.logo.tupletRhythms
             .slice(0, noteToDivide)
             .concat(this.activity.logo.tupletRhythms.slice(noteToDivide + 1));
-        await this._readjustNotesBlocks();
+        const completed = await this._readjustNotesBlocks();
+        if (completed === false || this._stopOrCloseClicked) {
+            this.activity.logo.tupletRhythms = previousTupletRhythms;
+            this._blockMapHelper = previousBlockMapHelper;
+            return false;
+        }
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
+        return true;
     }
 
     /**
@@ -3972,6 +4046,8 @@ class PhraseMaker {
      */
     async _divideNotes(noteToDivide, divideNoteBy) {
         noteToDivide = parseInt(noteToDivide, 10);
+        const previousTupletRhythms = this.activity.logo.tupletRhythms;
+        const previousBlockMapHelper = this._blockMapHelper;
         this._blockMapHelper = [];
         for (let i = 0; i < noteToDivide; i++) {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
@@ -4002,9 +4078,15 @@ class PhraseMaker {
             j++;
             this._blockMapHelper.push([this._colBlocks[i], [j]]);
         }
-        await this._readjustNotesBlocks();
+        const completed = await this._readjustNotesBlocks();
+        if (completed === false || this._stopOrCloseClicked) {
+            this.activity.logo.tupletRhythms = previousTupletRhythms;
+            this._blockMapHelper = previousBlockMapHelper;
+            return false;
+        }
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
+        return true;
     }
 
     /**
@@ -4026,6 +4108,8 @@ class PhraseMaker {
             return;
         }
 
+        const previousTupletRhythms = this.activity.logo.tupletRhythms;
+        const previousBlockMapHelper = this._blockMapHelper;
         this._blockMapHelper = [];
         let i;
         for (i = 0; i < downCellId; i++) {
@@ -4051,9 +4135,15 @@ class PhraseMaker {
             .concat([[rhythms[downCellId][0], rhythms[downCellId][1], 1 / newNote]])
             .concat(rhythms.slice(upCellId + 1));
 
-        await this._readjustNotesBlocks();
+        const completed = await this._readjustNotesBlocks();
+        if (completed === false || this._stopOrCloseClicked) {
+            this.activity.logo.tupletRhythms = previousTupletRhythms;
+            this._blockMapHelper = previousBlockMapHelper;
+            return false;
+        }
         this._syncMarkedBlocks();
         this._restartGrid.call(this);
+        return true;
     }
 
     /**
