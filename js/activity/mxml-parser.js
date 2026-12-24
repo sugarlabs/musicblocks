@@ -832,6 +832,7 @@ function _compareTempoOffsets(a, b) {
 function _subtractTempoDuration(offset, offsetError, duration, divisions) {
     const units = offset * divisions;
     if (!Number.isFinite(units)) return offset - duration / divisions;
+    if (offsetError === 0 && offset === duration / divisions) return 0;
     if (offsetError === 0 && Number.isSafeInteger(units) && Number.isSafeInteger(duration)) {
         return (units - duration) / divisions;
     }
@@ -854,7 +855,13 @@ function _subtractTempoDuration(offset, offsetError, duration, divisions) {
             Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset) &&
             Number.EPSILON * Math.abs(scaled) < 0.5
         ) {
-            return (cursor - length) / scale / divisions;
+            const result = (cursor - length) / scale / divisions;
+            const direct = offset - duration / divisions;
+            return result > 0 &&
+                direct > 0 &&
+                Math.abs(result - direct) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, direct)
+                : result;
         }
     }
     const beats = duration / divisions;
@@ -877,7 +884,14 @@ function _subtractTempoDuration(offset, offsetError, duration, divisions) {
             beatsLow * divisionsHigh +
             beatsLow * divisionsLow;
         const divisionError = (duration - product - productError) / divisions;
-        if (Number.isFinite(divisionError)) return difference - (offsetError + divisionError);
+        if (Number.isFinite(divisionError)) {
+            const result = difference - (offsetError + divisionError);
+            return result > 0 &&
+                difference > 0 &&
+                Math.abs(result - difference) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, difference)
+                : result;
+        }
     }
     const uncertainty = (Number.EPSILON * Math.abs(beats)) / 2;
     return Math.abs(offsetError) <= uncertainty ? difference : difference - offsetError;
@@ -955,7 +969,16 @@ function _tempoChanges(partEls) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
-                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                            const units = offset * divisions;
+                            const exactUnits =
+                                offsetError === 0 &&
+                                Number.isSafeInteger(units) &&
+                                Number.isSafeInteger(length);
+                            if (
+                                exactUnits
+                                    ? units <= length
+                                    : _compareTempoOffsets(offset, beats) <= 0
+                            ) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {

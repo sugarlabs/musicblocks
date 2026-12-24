@@ -1826,7 +1826,9 @@ describe("Test 12: Tempo", () => {
 
     it.each([
         ["11", "0.2", 17, "3", 2],
-        ["1", "0.8333333333333334", 25, "20", 1]
+        ["1", "0.8333333333333334", 25, "20", 1],
+        ["3", "0.23", 11, "2.3", 1],
+        ["3", "0.14285714285714285", 150, "21", 3]
     ])(
         "preserves cancellation boundaries at divisions %s",
         async (divisions, duration, count, amount, index) => {
@@ -1869,6 +1871,32 @@ describe("Test 12: Tempo", () => {
         expect(tempo[4][0]).toBe(notes[0][4][3]);
         expect(notes[1][4][0]).toBe(tempo[0] + 5);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps a tempo that cancels a large cursor at beat zero", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>6619980261472175</duration></note>" +
+                    '<sound tempo="90"><offset>-6619980261472175</offset></sound>',
+                "<divisions>3130015723831543</divisions>"
+            )
+        );
+        expect(tempos(blocks)).toEqual([90]);
+    });
+
+    it("preserves a one-unit remainder after a large backup", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>1</duration></note>" +
+                    "<note><rest/><duration>1125899906842624</duration></note>" +
+                    "<backup><duration>1125899906842624</duration></backup>" +
+                    '<sound tempo="90"/>',
+                "<divisions>1125899906842624</divisions>"
+            )
+        );
+        expect(tempos(blocks)).toEqual([60, 90]);
     });
 
     const hugeDivisions = `1${"0".repeat(308)}`;
