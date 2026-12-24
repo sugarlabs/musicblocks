@@ -540,9 +540,9 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 2,
+      "returns": 4,
       "throws": 0,
-      "branches": 7
+      "branches": 12
     },
     {
       "name": "oneHundredToFraction",
@@ -1004,8 +1004,8 @@
     }
   ],
   "totals": {
-    "branches": 216,
-    "returns": 110,
+    "branches": 221,
+    "returns": 112,
     "throws": 0
   }
 }
