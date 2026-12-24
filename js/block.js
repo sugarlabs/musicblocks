@@ -3522,15 +3522,37 @@ class Block {
                 label.font = fontSize + "px Sans";
             }
 
-            // Array.from keeps symbols such as a double sharp in one piece.
-            const letters = Array.from(String(this._fullCollapseLabel));
-            while (label.getMeasuredWidth() > available && letters.length > 0) {
-                letters.pop();
-                label.text = letters.join("").trimEnd() + "...";
+            if (label.getMeasuredWidth() > available) {
+                // Add letters until the next one does not fit. Starting from the front keeps this
+                // quick for very long names.
+                let shown = "";
+                for (const letter of this._splitLetters(String(this._fullCollapseLabel))) {
+                    label.text = (shown + letter).trimEnd() + "...";
+                    if (label.getMeasuredWidth() > available) {
+                        break;
+                    }
+                    shown += letter;
+                }
+                label.text = shown.trimEnd() + "...";
             }
         }
 
         this._shownCollapseLabel = label.text;
+    }
+
+    /**
+     * Split text into letters, keeping symbols made of several characters, such as flags, whole.
+     * @private
+     * @param {string} text - the text to split
+     * @returns {string[]} the letters
+     */
+    _splitLetters(text) {
+        if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+            const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+            return Array.from(segmenter.segment(text), part => part.segment);
+        }
+        // Older browsers: this still keeps symbols such as a double sharp in one piece.
+        return Array.from(text);
     }
 
     /**

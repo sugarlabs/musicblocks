@@ -5129,6 +5129,35 @@ describe("Block Foundation", () => {
             expect(block.collapseText.getMeasuredWidth()).toBeLessThanOrEqual(74);
         });
 
+        it("does not cut a flag in half", () => {
+            // A flag is two characters, and 15 characters fit, so the cut would land inside the 8th.
+            const flag = "\u{1F1EE}\u{1F1F3}";
+            const block = makeBlock(flag.repeat(20));
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe(flag.repeat(7) + "...");
+            expect(block._fullCollapseLabel).toBe(flag.repeat(20));
+        });
+
+        it("keeps a double sharp whole in browsers without Intl.Segmenter", () => {
+            const segmenter = Intl.Segmenter;
+            Intl.Segmenter = undefined;
+            try {
+                const block = makeBlock("\u{1D12A}".repeat(20));
+                block._fitCollapseLabel(1);
+                expect(block.collapseText.text).toBe("\u{1D12A}".repeat(15) + "...");
+            } finally {
+                Intl.Segmenter = segmenter;
+            }
+        });
+
+        it("measures a very long label only a few times", () => {
+            const block = makeBlock("a".repeat(5000));
+            const measure = jest.spyOn(block.collapseText, "getMeasuredWidth");
+            block._fitCollapseLabel(1);
+            expect(block.collapseText.text).toBe("a".repeat(15) + "...");
+            expect(measure.mock.calls.length).toBeLessThan(30);
+        });
+
         it("scales the smallest font with the block", () => {
             const block = makeBlock("a".repeat(180), 2);
             block._fitCollapseLabel(2);
