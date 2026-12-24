@@ -6806,5 +6806,23 @@ describe("Logo.processSpeak", () => {
             expect(logo.stopTurtle).toBe(true);
             expect(logo.turtles.getTurtle(0).running).toBe(false);
         });
+
+        test("calls doStopTurtles only once when a nested runFromBlockNow throws", () => {
+            const innerFailingBlock = makeFlowBlock("innerFail");
+            innerFailingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("nested failure");
+            });
+            const outerBlock = makeFlowBlock("outer");
+            outerBlock.protoblock.flow = jest.fn(() => {
+                logo.runFromBlockNow(logo, 0, 1, 1, null, 1);
+            });
+            logo.blockList = [outerBlock, innerFailingBlock];
+
+            const stopSpy = jest.spyOn(logo, "doStopTurtles");
+
+            expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow("nested failure");
+            expect(stopSpy).toHaveBeenCalledTimes(1);
+            expect(logo._runFromBlockDepth).toBe(0);
+        });
     });
 });
