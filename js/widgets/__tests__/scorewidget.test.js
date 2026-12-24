@@ -795,3 +795,253 @@ describe("notes nested in notes", () => {
         expect(widget._notesByTurtle["1"]).toEqual([["G4"], ["E4"], ["C4"], ["D4"], ["F4"]]);
     });
 });
+
+describe("ScoreWidget in a window", () => {
+    const GLOBALS = [
+        "_",
+        "ABCJS",
+        "ensureABCJS",
+        "saveAbcOutput",
+        "announceToScreenReader",
+        "last",
+        "DEFAULTVOICE",
+        "getDrumSymbol",
+        "frequencyToPitch",
+        "toFraction",
+        "plainUnwritableTuplets",
+        "NOTATIONNOTE",
+        "NOTATIONDURATION",
+        "NOTATIONDOTCOUNT",
+        "NOTATIONTUPLETVALUE",
+        "NOTATIONROUNDDOWN",
+        "NOTATIONINSIDECHORD",
+        "NOTATIONSTACCATO"
+    ];
+    const saved = {};
+    let savedBBox;
+    let savedWindows;
+
+    beforeAll(() => {
+        for (const name of GLOBALS) saved[name] = global[name];
+        Object.assign(global, require("../../logoconstants"));
+        global.NOTATIONINSIDECHORD = 5;
+        global._ = text => text;
+        global.last = list => list[list.length - 1];
+        global.DEFAULTVOICE = "electronic synth";
+        global.announceToScreenReader = jest.fn();
+        global.ensureABCJS = () => Promise.resolve();
+        global.getDrumSymbol = name => ({ "snare drum": "sn", "kick drum": "bd" })[name];
+        global.frequencyToPitch = jest.fn(() => ["A", "4"]);
+        global.toFraction = jest.fn(() => [1, 1]);
+        global.plainUnwritableTuplets =
+            require("../../utils/musicutils-rhythm").plainUnwritableTuplets;
+        global.saveAbcOutput = require("../../abc").saveAbcOutput;
+        global.ABCJS = require("abcjs");
+        // jsdom lays nothing out, so every drawn element is a small box.
+        savedBBox = window.SVGElement.prototype.getBBox;
+        window.SVGElement.prototype.getBBox = () => ({ x: 10, y: 20, width: 30, height: 40 });
+        savedWindows = window.widgetWindows;
+    });
+
+    afterAll(() => {
+        for (const name of GLOBALS) global[name] = saved[name];
+        window.SVGElement.prototype.getBBox = savedBBox;
+        window.widgetWindows = savedWindows;
+    });
+
+    const fakeWindow = () => {
+        const frame = document.createElement("div");
+        const body = document.createElement("div");
+        frame.appendChild(body);
+        document.body.appendChild(frame);
+        const buttons = [];
+        return {
+            buttons,
+            clear: jest.fn(),
+            show: jest.fn(),
+            sendToCenter: jest.fn(),
+            destroy: jest.fn(() => frame.remove()),
+            getWidgetBody: () => body,
+            getWidgetFrame: () => frame,
+            modifyButton: jest.fn((index, icon, size, label) => {
+                buttons[index].title = label;
+            }),
+            addButton: (icon, size, label) => {
+                const button = document.createElement("div");
+                button.title = label;
+                buttons.push(button);
+                return button;
+            }
+        };
+    };
+
+    const open = staging => {
+        const win = fakeWindow();
+        window.widgetWindows = { windowFor: () => win };
+        const activity = {
+            logo: {
+                notation: { notationStaging: staging, notationDrumStaging: {} },
+                notationOutput: "",
+                notationNotes: {},
+                scorePendingMoves: [],
+                scoreWidget: null
+            },
+            turtles: {
+                ithTurtle: () => ({
+                    name: "start",
+                    singer: { instrumentNames: ["piano"], keySignature: "C major" }
+                })
+            },
+            _doFastButton: jest.fn(),
+            _doHardStopButton: jest.fn()
+        };
+        const widget = new ScoreWidget(activity);
+        activity.logo.scoreWidget = widget;
+        return { widget, win, activity };
+    };
+
+    // Draws, after any drawing already under way, and waits for every redraw.
+    const draw = async widget => {
+        const idle = async () => {
+            for (let i = 0; widget._rendering; i++) {
+                if (i > 200) throw new Error("still drawing");
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+        };
+        await idle();
+        clearTimeout(widget._renderTimer);
+        widget._renderTimer = null;
+        await widget._render();
+        await idle();
+    };
+
+    const round = () => ({
+        0: [note("C4"), note("D4"), note("E4"), note("C4")],
+        1: [note("R"), note("C3"), note("D3"), note("E3")]
+    });
+
+    it("opens with its buttons and asks to press Play before any notes", async () => {
+        const { widget, win, activity } = open({});
+        await draw(widget);
+        expect(win.buttons).toHaveLength(7);
+        expect(widget._sheet.textContent).toBe("Press Play to see the score here.");
+
+        win.buttons[0].onclick();
+        expect(activity._doFastButton).toHaveBeenCalled();
+        win.buttons[1].onclick();
+        expect(activity._doHardStopButton).toHaveBeenCalled();
+        win.onclose();
+    });
+
+    it("draws every turtle on one grand staff, each in its color", async () => {
+        const { widget, win } = open(round());
+        await draw(widget);
+        expect(widget._svg).not.toBeNull();
+        expect(widget._notesByTurtle[0]).toHaveLength(4);
+        expect(widget._notesByTurtle[1]).toHaveLength(4);
+        expect(widget._legend.textContent).toContain("turtle 1");
+        const head = widget._notesByTurtle[0][1][0];
+        expect(head.getAttribute("fill")).toBe(ScoreWidget.TURTLE_COLORS[0]);
+        win.onclose();
+    });
+
+    it("lights the notes sounding now and draws the playhead", async () => {
+        const staging = round();
+        const { widget, win } = open(staging);
+        widget.notePlayed(0, staging[0], 2);
+        await draw(widget);
+        expect(widget._svg.querySelectorAll(".score-playing").length).toBeGreaterThan(0);
+        expect(widget._playhead).not.toBeNull();
+        win.onclose();
+    });
+
+    it("draws each turtle on its own staff, with its label, and in black and white", async () => {
+        const { widget, win } = open(round());
+        win.buttons[5].onclick();
+        await draw(widget);
+        expect(widget._compact).toBe(false);
+        expect(win.buttons[5].title).toBe("Show all turtles on one grand staff");
+        expect(widget._labels.textContent).toContain("turtle 2");
+
+        win.buttons[5].onclick();
+        win.buttons[6].onclick();
+        await draw(widget);
+        expect(widget._legend.textContent).toBe("");
+        expect(widget._notesByTurtle[0][1][0].getAttribute("fill")).not.toBe(
+            ScoreWidget.TURTLE_COLORS[0]
+        );
+        win.onclose();
+    });
+
+    it("draws drums on a drum staff", async () => {
+        const drum = [["R"], 4, 0, null, null, -1, false, ["snare drum"]];
+        const { widget, win } = open({ 0: [note("C4"), note("D4")], 1: [drum, drum] });
+        await draw(widget);
+        expect(widget._notesByTurtle[1]).toHaveLength(2);
+        expect(widget._svg.querySelectorAll(".abcjs-staff").length).toBeGreaterThan(2);
+        win.onclose();
+    });
+
+    it("draws a turtle's moves on the turtle staff, in both views", async () => {
+        const staging = { 0: [note("C4")] };
+        const { widget, win } = open(staging);
+        // Moves come before the note they belong to is staged.
+        widget.turtleAction(0, "forward", [100], true);
+        widget.turtleAction(0, "right", [90], false);
+        staging[0].push(note("D4"));
+        await draw(widget);
+        expect(widget._svg.querySelector(".score-turtle-lines")).not.toBeNull();
+
+        win.buttons[5].onclick();
+        await draw(widget);
+        expect(widget._svg.querySelector(".score-turtle-lines")).not.toBeNull();
+        win.onclose();
+    });
+
+    it("zooms in and out within its sizes", async () => {
+        const { widget, win } = open(round());
+        const start = widget._zoom;
+        win.buttons[3].onclick();
+        expect(widget._zoom).toBe(start + 1);
+        win.buttons[4].onclick();
+        win.buttons[4].onclick();
+        expect(widget._zoom).toBe(start - 1);
+        for (let i = 0; i < 10; i++) win.buttons[4].onclick();
+        expect(widget._zoom).toBe(0);
+        await draw(widget);
+        win.onclose();
+    });
+
+    it("stops following the playhead and follows it again", () => {
+        const { win, widget } = open(round());
+        win.buttons[2].onclick();
+        expect(widget._follow).toBe(false);
+        expect(win.buttons[2].title).toBe("Follow the playhead");
+        win.buttons[2].onclick();
+        expect(widget._follow).toBe(true);
+        win.onclose();
+    });
+
+    it("lets go of logo when closed", () => {
+        const { win, activity } = open(round());
+        win.onclose();
+        expect(activity.logo.scoreWidget).toBeNull();
+        expect(win.destroy).toHaveBeenCalled();
+    });
+
+    it("draws nothing if closed while abcjs loads", async () => {
+        let loaded;
+        global.ensureABCJS = () => new Promise(resolve => (loaded = resolve));
+        try {
+            const { widget, win } = open(round());
+            const drawing = widget._render();
+            win.onclose();
+            loaded();
+            await drawing;
+            expect(widget._svg).toBeUndefined();
+            expect(widget._sheet.querySelector("svg")).toBeNull();
+        } finally {
+            global.ensureABCJS = () => Promise.resolve();
+        }
+    });
+});

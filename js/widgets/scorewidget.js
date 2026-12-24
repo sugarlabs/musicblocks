@@ -502,6 +502,7 @@ class ScoreWidget {
         this._lastDrawMs = 0;
         this._rendering = false;
         this._renderAgain = false;
+        this._closed = false;
 
         this.widgetWindow = window.widgetWindows.windowFor(this, "score", "score");
         this.widgetWindow.clear();
@@ -509,6 +510,7 @@ class ScoreWidget {
         announceToScreenReader(_("Score opened"));
 
         this.widgetWindow.onclose = () => {
+            this._closed = true;
             clearTimeout(this._renderTimer);
             if (this.logo.scoreWidget === this) {
                 this.logo.scoreWidget = null;
@@ -871,6 +873,8 @@ class ScoreWidget {
             )
         );
         await ensureABCJS();
+        // The window may have been closed while abcjs loaded.
+        if (this._closed) return;
         // Emptying the sheet scrolls the window back to the start; keep the reader's place.
         const scrolled = this._paper.scrollLeft;
         this._sheet.textContent = "";
