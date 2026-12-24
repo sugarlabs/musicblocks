@@ -4667,6 +4667,8 @@ describe("record notation while playing", () => {
             notationMIDI: jest.fn(),
             updateNotation: jest.fn()
         });
+        // The run set up this turtle's staging.
+        activityMock.logo.notation.notationStaging = { 0: [] };
         Object.assign(activityMock.logo.synth, {
             inTemperament: "equal",
             changeInTemperament: false,
@@ -4717,6 +4719,15 @@ describe("record notation while playing", () => {
         expect(activityMock.logo.updateNotation.mock.invocationCallOrder[0]).toBeLessThan(
             activityMock.logo.scoreWidget.notePlayed.mock.invocationCallOrder[0]
         );
+    });
+
+    test("does not follow a turtle still finishing a stopped run", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        // A new run set up only the turtles it runs.
+        activityMock.logo.notation.notationStaging = { 1: [] };
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).not.toHaveBeenCalled();
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
     });
 
     test("stages notes while the Score widget is still loading", () => {

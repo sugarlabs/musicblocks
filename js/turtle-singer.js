@@ -3316,12 +3316,14 @@ class Singer {
                                     );
                                 }
                                 // An open Score widget, or one still loading, follows the
-                                // notes as they play.
+                                // notes as they play. A turtle still finishing a stopped run
+                                // has no staging in the new one, so it is not followed.
                                 const scoreWidget = activity.logo.scoreWidget;
                                 const followScore =
                                     !exporting &&
                                     tur.singer.justCounting.length === 0 &&
-                                    Boolean(scoreWidget);
+                                    Boolean(scoreWidget) &&
+                                    Array.isArray(activity.logo.notation.notationStaging[turtle]);
                                 if (exporting || tur.singer.recordingNotation || followScore) {
                                     activity.logo.updateNotation(
                                         playedBySetDrum ? ["R"] : chordNotes,
