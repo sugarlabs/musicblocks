@@ -149,11 +149,7 @@ class PluginController {
             "PALETTEFILLCOLORS",
             "PALETTESTROKECOLORS",
             "PALETTEHIGHLIGHTCOLORS",
-            "HIGHLIGHTSTROKECOLORS",
-            "MACROPLUGINS",
-            "ONLOAD",
-            "ONSTART",
-            "ONSTOP"
+            "HIGHLIGHTSTROKECOLORS"
         ];
         for (const section of paletteSections) {
             if (
@@ -170,8 +166,12 @@ class PluginController {
                 "FLOWPLUGINS",
                 "BLOCKPLUGINS",
                 "ARGPLUGINS",
+                "MACROPLUGINS",
                 "SETTERPLUGINS",
-                "PARAMETERPLUGINS"
+                "PARAMETERPLUGINS",
+                "ONLOAD",
+                "ONSTART",
+                "ONSTOP"
             ];
             for (let i = 0; i < protoList.length; i++) {
                 const proto = protoList[i];

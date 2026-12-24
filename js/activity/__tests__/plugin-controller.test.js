@@ -387,10 +387,10 @@ describe("PluginController.deletePluginFromStorage", () => {
                     FLOWPLUGINS: { showweather: "code" },
                     ARGPLUGINS: {},
                     BLOCKPLUGINS: { temperature: "code" },
-                    MACROPLUGINS: { weather: [[]] },
-                    ONLOAD: { weather: "onload code" },
-                    ONSTART: { weather: "onstart code" },
-                    ONSTOP: {}
+                    MACROPLUGINS: { showweather: [[]] },
+                    ONLOAD: { showweather: "onload code" },
+                    ONSTART: { temperature: "onstart code" },
+                    ONSTOP: { temperature: "onstop code" }
                 },
                 overrides
             )
@@ -412,9 +412,10 @@ describe("PluginController.deletePluginFromStorage", () => {
         expect(stored.PALETTEHIGHLIGHTCOLORS).not.toHaveProperty("weather");
         expect(stored.FLOWPLUGINS).not.toHaveProperty("showweather");
         expect(stored.BLOCKPLUGINS).not.toHaveProperty("temperature");
-        expect(stored.MACROPLUGINS).not.toHaveProperty("weather");
-        expect(stored.ONLOAD).not.toHaveProperty("weather");
-        expect(stored.ONSTART).not.toHaveProperty("weather");
+        expect(stored.MACROPLUGINS).not.toHaveProperty("showweather");
+        expect(stored.ONLOAD).not.toHaveProperty("showweather");
+        expect(stored.ONSTART).not.toHaveProperty("temperature");
+        expect(stored.ONSTOP).not.toHaveProperty("temperature");
     });
 
     test("returns false and does not throw when storage.plugins is null", () => {
@@ -522,12 +523,12 @@ describe("PluginController.deletePluginFromStorage", () => {
             FLOWPLUGINS: { mathsflow: "flowA", weatherflow: "flowB" },
             ARGPLUGINS: { power: "argA", weatherincity: "argB" },
             BLOCKPLUGINS: { power: "blockA", weatherincity: "blockB" },
-            MACROPLUGINS: { maths: [["a"]], mashape: [["b"]] },
+            MACROPLUGINS: { power: [["a"]], weatherincity: [["b"]] },
             SETTERPLUGINS: { setpower: "setterA", setweather: "setterB" },
             PARAMETERPLUGINS: { powerval: "paramA", weatherval: "paramB" },
-            ONLOAD: { maths: "onloadA", mashape: "onloadB" },
-            ONSTART: { maths: "onstartA", mashape: "onstartB" },
-            ONSTOP: { maths: "onstopA", mashape: "onstopB" }
+            ONLOAD: { power: "onloadA", weatherincity: "onloadB" },
+            ONSTART: { power: "onstartA", weatherincity: "onstartB" },
+            ONSTOP: { power: "onstopA", weatherincity: "onstopB" }
         });
 
         activity.pluginController.deletePluginFromSession("maths", [
@@ -545,12 +546,41 @@ describe("PluginController.deletePluginFromStorage", () => {
         expect(activity.pluginObjs.FLOWPLUGINS).toEqual({ weatherflow: "flowB" });
         expect(activity.pluginObjs.ARGPLUGINS).toEqual({ weatherincity: "argB" });
         expect(activity.pluginObjs.BLOCKPLUGINS).toEqual({ weatherincity: "blockB" });
-        expect(activity.pluginObjs.MACROPLUGINS).toEqual({ mashape: [["b"]] });
+        expect(activity.pluginObjs.MACROPLUGINS).toEqual({ weatherincity: [["b"]] });
         expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ setweather: "setterB" });
         expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ weatherval: "paramB" });
-        expect(activity.pluginObjs.ONLOAD).toEqual({ mashape: "onloadB" });
-        expect(activity.pluginObjs.ONSTART).toEqual({ mashape: "onstartB" });
-        expect(activity.pluginObjs.ONSTOP).toEqual({ mashape: "onstopB" });
+        expect(activity.pluginObjs.ONLOAD).toEqual({ weatherincity: "onloadB" });
+        expect(activity.pluginObjs.ONSTART).toEqual({ weatherincity: "onstartB" });
+        expect(activity.pluginObjs.ONSTOP).toEqual({ weatherincity: "onstopB" });
+    });
+
+    test("deleting a palette preserves another plugin's hooks and macros whose block name matches the deleted palette", () => {
+        const initialData = {
+            PALETTEPLUGINS: { maths: "maths-svg", other: "other-svg" },
+            BLOCKPLUGINS: { power: "powerBlock", maths: "otherPluginBlock" },
+            MACROPLUGINS: { power: [["a"]], maths: [["b"]] },
+            ONLOAD: { power: "onloadA", maths: "onloadB" },
+            ONSTART: { power: "onstartA", maths: "onstartB" },
+            ONSTOP: { power: "onstopA", maths: "onstopB" }
+        };
+        const activity = makeActivity({ plugins: JSON.stringify(initialData) });
+        setupPluginController(activity);
+        activity.pluginController.initializePluginState();
+        Object.assign(activity.pluginObjs, JSON.parse(JSON.stringify(initialData)));
+
+        const mathsProtos = [{ name: "power" }];
+        expect(activity.pluginController.deletePluginFromStorage("maths", mathsProtos)).toBe(true);
+        activity.pluginController.deletePluginFromSession("maths", mathsProtos);
+
+        const stored = JSON.parse(activity.storage.plugins);
+        for (const target of [stored, activity.pluginObjs]) {
+            expect(target.PALETTEPLUGINS).toEqual({ other: "other-svg" });
+            expect(target.BLOCKPLUGINS).toEqual({ maths: "otherPluginBlock" });
+            expect(target.MACROPLUGINS).toEqual({ maths: [["b"]] });
+            expect(target.ONLOAD).toEqual({ maths: "onloadB" });
+            expect(target.ONSTART).toEqual({ maths: "onstartB" });
+            expect(target.ONSTOP).toEqual({ maths: "onstopB" });
+        }
     });
 
     test("deleting plugin A then loading plugin B does not persist stale blocks or break reload search (#11671)", () => {
