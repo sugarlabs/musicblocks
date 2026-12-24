@@ -430,6 +430,79 @@ describe("PluginController.loadPluginFromFileContent", () => {
     });
 });
 
+describe("PluginController.loadPluginFromFile", () => {
+    const originalFileReader = global.FileReader;
+    let readerMock;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.useFakeTimers();
+        readerMock = {
+            result: "",
+            error: null,
+            onload: null,
+            onerror: null,
+            onabort: null,
+            readAsText: jest.fn()
+        };
+        global.FileReader = jest.fn(() => readerMock);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.FileReader = originalFileReader;
+    });
+
+    test("returns false when no file is provided", async () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+
+        await expect(activity.pluginController.loadPluginFromFile(null)).resolves.toBe(false);
+    });
+
+    test("reads file content, processes plugin, and resolves true", async () => {
+        const activity = makeActivity();
+        const raw = '{"PALETTEPLUGINS":{"nutrition":{}}}';
+        const parsed = { PALETTEPLUGINS: { nutrition: {} } };
+        global.processRawPluginData.mockResolvedValue(parsed);
+        global.preparePluginExports.mockReturnValue(raw);
+        setupPluginController(activity);
+
+        const promise = activity.pluginController.loadPluginFromFile({ name: "nutrition.json" });
+        readerMock.result = raw;
+        readerMock.onload();
+        jest.advanceTimersByTime(200);
+
+        await expect(promise).resolves.toBe(true);
+        expect(global.processRawPluginData).toHaveBeenCalledWith(
+            activity,
+            raw,
+            "file:nutrition.json"
+        );
+    });
+
+    test("rejects cleanly on FileReader error, abort, or processing failure", async () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+
+        const errPromise = activity.pluginController.loadPluginFromFile({ name: "broken.json" });
+        readerMock.error = new Error("disk read failed");
+        readerMock.onerror();
+        await expect(errPromise).rejects.toThrow("disk read failed");
+
+        const abortPromise = activity.pluginController.loadPluginFromFile({ name: "aborted.json" });
+        readerMock.onabort();
+        await expect(abortPromise).rejects.toThrow("aborted");
+
+        global.processRawPluginData.mockRejectedValueOnce(new Error("corrupt plugin"));
+        const procPromise = activity.pluginController.loadPluginFromFile({ name: "bad.json" });
+        readerMock.result = "{";
+        readerMock.onload();
+        jest.advanceTimersByTime(200);
+        await expect(procPromise).rejects.toThrow("corrupt plugin");
+    });
+});
+
 // ---------------------------------------------------------------------------
 // deletePluginFromStorage
 // ---------------------------------------------------------------------------

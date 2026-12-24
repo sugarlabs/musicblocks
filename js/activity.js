@@ -2634,65 +2634,33 @@ class Activity {
             });
         };
 
-        this.handlePluginFileSelected = file => {
+        this.handlePluginFileSelected = async file => {
             if (!file) {
                 return;
             }
-            const that = this;
-            const reader = new FileReader();
             const label = file.name || "local-file";
-            const source = "file:" + label;
+            this.loading = true;
+            document.body.style.cursor = "wait";
 
-            reader.onerror = () => {
-                document.body.style.cursor = "default";
-                that.loading = false;
-                ErrorHandler.recoverable(
-                    reader.error || new Error("Failed to read plugin file: " + label),
-                    { operation: "loadPluginFile" }
-                );
-                that.textMsg(_("Could not load plugin: ") + label, 5000);
-            };
-
-            reader.onabort = () => {
-                document.body.style.cursor = "default";
-                that.loading = false;
-                that.textMsg(_("Could not load plugin: ") + label, 5000);
-            };
-
-            reader.onload = () => {
-                that.loading = true;
-                document.body.style.cursor = "wait";
-
-                setTimeout(async () => {
-                    try {
-                        const loaded = await that.pluginController.loadPluginFromFileContent(
-                            reader.result,
-                            source
-                        );
-
-                        if (loaded !== false) {
-                            that.textMsg(_("Plugin added"));
-
-                            // Refresh the palettes.
-                            setTimeout(() => {
-                                if (that.palettes.visible) {
-                                    that.palettes.hide();
-                                }
-                            }, 1000);
-                        } else {
-                            that.textMsg(_("Could not load plugin: ") + label, 5000);
+            try {
+                const loaded = await this.pluginController.loadPluginFromFile(file);
+                if (loaded !== false) {
+                    this.textMsg(_("Plugin added"));
+                    setTimeout(() => {
+                        if (this.palettes.visible) {
+                            this.palettes.hide();
                         }
-                    } catch (error) {
-                        ErrorHandler.recoverable(error, { operation: "loadPluginFile" });
-                        that.textMsg(_("Could not load plugin: ") + label, 5000);
-                    } finally {
-                        document.body.style.cursor = "default";
-                        that.loading = false;
-                    }
-                }, 200);
-            };
-
-            reader.readAsText(file);
+                    }, 1000);
+                } else {
+                    this.textMsg(_("Could not load plugin: ") + label, 5000);
+                }
+            } catch (error) {
+                ErrorHandler.recoverable(error, { operation: "loadPluginFile" });
+                this.textMsg(_("Could not load plugin: ") + label, 5000);
+            } finally {
+                document.body.style.cursor = "default";
+                this.loading = false;
+            }
         };
 
         // Palette/bottom-toolbar menu construction (_setupPaletteMenu and the

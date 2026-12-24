@@ -153,6 +153,39 @@ class PluginController {
         return false;
     }
 
+    /**
+     * Reads a selected plugin file with FileReader and processes its contents.
+     * Rejects if reading fails or is aborted.
+     * @param {File} file - Selected plugin file.
+     * @returns {Promise<boolean>} True if loaded; false if rejected/invalid.
+     */
+    loadPluginFromFile(file) {
+        if (!file) {
+            return Promise.resolve(false);
+        }
+        const label = file.name || "local-file";
+        const source = "file:" + label;
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => {
+                reject(reader.error || new Error("Failed to read plugin file: " + label));
+            };
+            reader.onabort = () => {
+                reject(new Error("Plugin file read was aborted: " + label));
+            };
+            reader.onload = () => {
+                setTimeout(async () => {
+                    try {
+                        resolve(await this.loadPluginFromFileContent(reader.result, source));
+                    } catch (error) {
+                        reject(error);
+                    }
+                }, 200);
+            };
+            reader.readAsText(file);
+        });
+    }
+
     // -------------------------------------------------------------------------
     // Storage-level deletion
     // -------------------------------------------------------------------------
