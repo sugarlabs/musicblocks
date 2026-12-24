@@ -334,22 +334,41 @@ describe("ReflectionSession", () => {
     });
 
     describe("error recovery", () => {
-        test("processPendingMessages resets processing state and drains later messages after rejection", async () => {
+        test("processPendingMessages resets processing state and drains already-queued messages after rejection", async () => {
             const reflection = await open();
+            let rejectFirst;
             jest.spyOn(reflection, "generateBotReply")
                 .mockImplementationOnce(() => {
                     reflection.showTypingIndicator();
-                    return Promise.reject(new Error("boom"));
+                    return new Promise((_resolve, reject) => {
+                        rejectFirst = reject;
+                    });
                 })
+                .mockResolvedValueOnce({ response: "Queued reply." })
                 .mockResolvedValueOnce({ response: "Recovered." });
 
-            await send(reflection, "First");
+            // Send First and keep its reply pending while queueing Second before rejection.
+            reflection.input.value = "First";
+            reflection.sendMessage();
+            reflection.input.value = "Second";
+            reflection.sendMessage();
+            await Promise.resolve();
+
+            rejectFirst(new Error("boom"));
+            await settle();
+
             expect(reflection.isProcessingPendingMessage).toBe(false);
             expect(reflection._unansweredTurn).toBeNull();
             expect(reflection.typingDiv).toBeNull();
             expect(activity.errorMsg).toHaveBeenCalledWith("Failed to send message.", 3000);
+            expect(shown(reflection)).toEqual([
+                "ROHAN: What did you make?",
+                "YOU: First",
+                "YOU: Second",
+                "ROHAN: Queued reply."
+            ]);
 
-            await send(reflection, "Second");
+            await send(reflection, "Third");
             expect(shown(reflection).pop()).toBe("ROHAN: Recovered.");
         });
 
