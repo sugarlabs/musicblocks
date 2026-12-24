@@ -26,6 +26,8 @@ const MESSAGE_FUNCTIONS = new Set(["textMsg", "errorMsg", "alert", "confirm"]);
 // Material icon ligatures ("search", "arrow_drop_down") are set through
 // textContent but are glyph names, not text to translate.
 const ICON_LIGATURE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+// Stylesheets are also set through textContent, on <style> elements.
+const CSS_RULE = /\{\s*[\w-]+\s*:[^{}]*;\s*\}/;
 const WORD = /\p{L}{2,}/u;
 
 /**
@@ -60,12 +62,13 @@ function literalParts(node) {
  * Returns the name of a member expression's property or of an identifier.
  *
  * @param {Object} node - AST node.
- * @returns {string|null} - The name, or null when it is computed.
+ * @returns {string|null} - The name, or null when it is only known at runtime.
  */
 function nameOf(node) {
     if (node.type === "Identifier") return node.name;
     if (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") {
-        return node.computed ? null : node.property.name;
+        if (!node.computed) return node.property.name;
+        return node.property.type === "StringLiteral" ? node.property.value : null;
     }
     return null;
 }
@@ -86,7 +89,9 @@ function findInText(source) {
 
     const check = (node, isTextContent) => {
         const text = literalParts(node).filter(
-            part => WORD.test(part) && !(isTextContent && ICON_LIGATURE.test(part))
+            part =>
+                WORD.test(part) &&
+                !(isTextContent && (ICON_LIGATURE.test(part) || CSS_RULE.test(part)))
         );
         if (text.length > 0) {
             found.push({ line: node.loc.start.line, text: text.join(" ").trim() });
@@ -155,15 +160,39 @@ function scan(root, dirs) {
 }
 
 /**
- * Lists the files with more hardcoded strings than the baseline allows.
- * Counting per file stops a fix in one file from hiding a new string in another.
+ * Counts how often each text occurs in a file's findings.
+ *
+ * @param {Array<Object>} found - Findings of one file.
+ * @returns {Map<string, number>} - Occurrences by text, sorted by text.
+ */
+function countTexts(found) {
+    const counts = new Map();
+    found
+        .map(({ text }) => text)
+        .sort()
+        .forEach(text => counts.set(text, (counts.get(text) || 0) + 1));
+    return counts;
+}
+
+/**
+ * Finds the strings that the baseline does not allow. Comparing the text, not
+ * only a count, stops a translated string from hiding a new one in the same file.
  *
  * @param {Object} results - Output of scan().
- * @param {Object} baseline - Map of relative file path to allowed count.
- * @returns {Array<string>} - Files over their baseline.
+ * @param {Object} baseline - Map of relative file path to allowed count by text.
+ * @returns {Object} - Map of relative file path to its findings over the baseline.
  */
-function filesOverBaseline(results, baseline) {
-    return Object.keys(results).filter(file => results[file].length > (baseline[file] || 0));
+function findNewStrings(results, baseline) {
+    const added = {};
+    Object.keys(results).forEach(file => {
+        const counts = countTexts(results[file]);
+        const allowed = new Map(Object.entries(baseline[file] || {}));
+        const over = results[file].filter(
+            ({ text }) => counts.get(text) > (allowed.get(text) || 0)
+        );
+        if (over.length > 0) added[file] = over;
+    });
+    return added;
 }
 
 function main(argv) {
@@ -172,11 +201,11 @@ function main(argv) {
     const baselineName = path.relative(process.cwd(), BASELINE_FILE);
 
     if (argv.includes("--update")) {
-        const counts = {};
+        const texts = {};
         Object.keys(results).forEach(file => {
-            counts[file] = results[file].length;
+            texts[file] = Object.fromEntries(countTexts(results[file]));
         });
-        fs.writeFileSync(BASELINE_FILE, JSON.stringify(counts, null, 4) + "\n");
+        fs.writeFileSync(BASELINE_FILE, JSON.stringify(texts, null, 4) + "\n");
         console.log("Updated " + baselineName + " (" + total + " strings).");
         return 0;
     }
@@ -190,15 +219,12 @@ function main(argv) {
         return 1;
     }
 
-    const over = filesOverBaseline(results, baseline);
-    if (over.length > 0) {
-        console.error("New hardcoded UI strings found. All candidates in the affected files:");
-        over.forEach(file => {
-            console.error(
-                "  " + file + ": " + results[file].length + " > " + (baseline[file] || 0)
-            );
-            results[file].forEach(({ line, text }) => {
-                console.error("    " + file + ":" + line + " " + JSON.stringify(text));
+    const added = findNewStrings(results, baseline);
+    if (Object.keys(added).length > 0) {
+        console.error("New hardcoded UI strings found:");
+        Object.keys(added).forEach(file => {
+            added[file].forEach(({ line, text }) => {
+                console.error("  " + file + ":" + line + " " + JSON.stringify(text));
             });
         });
         console.error('Wrap user-visible text in _("...") so it can be translated.');
@@ -206,7 +232,7 @@ function main(argv) {
         return 1;
     }
 
-    console.log("Hardcoded UI strings: " + total + " (none above baseline).");
+    console.log("Hardcoded UI strings: " + total + " (none new).");
     return 0;
 }
 
@@ -215,5 +241,5 @@ if (require.main === module) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = { findInText, scan, filesOverBaseline, main };
+    module.exports = { findInText, scan, findNewStrings, main };
 }

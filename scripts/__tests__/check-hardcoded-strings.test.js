@@ -7,7 +7,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { findInText, scan, filesOverBaseline } = require("../check-hardcoded-strings");
+const { findInText, scan, findNewStrings } = require("../check-hardcoded-strings");
 
 const texts = source => findInText(source).map(entry => entry.text);
 
@@ -21,7 +21,10 @@ describe("check-hardcoded-strings", () => {
             ['activity.errorMsg("Error loading plugin: " + e);', "Error loading plugin:"],
             ['activity?.textMsg("Saved");', "Saved"],
             ['el.textContent = open ? "Hide panel" : _("Show");', "Hide panel"],
-            ["btn.title = `Remove line ${n}`;", "Remove line"]
+            ["btn.title = `Remove line ${n}`;", "Remove line"],
+            ['el["title"] = "Close";', "Close"],
+            ['activity["errorMsg"]("Not saved");', "Not saved"],
+            ['el["setAttribute"]("alt", "Project image");', "Project image"]
         ])("reports %s", (source, expected) => {
             expect(texts(source)).toEqual([expected]);
         });
@@ -31,9 +34,12 @@ describe("check-hardcoded-strings", () => {
             ['activity.errorMsg(`${_("Cannot find block")} ${name}`);'],
             ['el.textContent = "arrow_drop_down";'],
             ['el.textContent = "";'],
+            ["style.textContent = `.error {\n    color: white !important;\n}`;"],
             ["el.textContent = `${a}/${b}`;"],
             ['el.setAttribute("class", "Big button");'],
             ['el.id = "Save project";'],
+            ['el[title] = "Save project";'],
+            ['el["id"] = "Save project";'],
             ['// el.textContent = "Save project";']
         ])("ignores %s", source => {
             expect(texts(source)).toEqual([]);
@@ -64,18 +70,37 @@ describe("check-hardcoded-strings", () => {
         });
     });
 
-    describe("filesOverBaseline", () => {
-        const found = count => new Array(count).fill({ line: 1, text: "Close" });
+    describe("findNewStrings", () => {
+        const found = (...entries) => entries.map((text, i) => ({ line: i + 1, text }));
 
-        it("passes files at or below their baseline", () => {
-            expect(filesOverBaseline({ "a.js": found(2) }, { "a.js": 2 })).toEqual([]);
-            expect(filesOverBaseline({ "a.js": found(1) }, { "a.js": 2 })).toEqual([]);
+        it("passes strings at or below their baseline count", () => {
+            const baseline = { "a.js": { Close: 2, Save: 1 } };
+
+            expect(findNewStrings({ "a.js": found("Close", "Close", "Save") }, baseline)).toEqual(
+                {}
+            );
+            expect(findNewStrings({ "a.js": found("Close") }, baseline)).toEqual({});
         });
 
-        it("fails a new file and a file that grew, even if another shrank", () => {
-            const results = { "a.js": found(1), "b.js": found(3), "c.js": found(1) };
+        it("reports a new string even if another in the same file was translated", () => {
+            expect(
+                findNewStrings(
+                    { "a.js": found("Close", "Open") },
+                    { "a.js": { Close: 1, Save: 1 } }
+                )
+            ).toEqual({ "a.js": [{ line: 2, text: "Open" }] });
+        });
 
-            expect(filesOverBaseline(results, { "a.js": 5, "b.js": 2 })).toEqual(["b.js", "c.js"]);
+        it("reports every occurrence of a string used more often than allowed", () => {
+            expect(
+                findNewStrings({ "a.js": found("Close", "Close") }, { "a.js": { Close: 1 } })
+            ).toEqual({ "a.js": found("Close", "Close") });
+        });
+
+        it("reports strings in a file that is not in the baseline", () => {
+            expect(findNewStrings({ "b.js": found("Close") }, { "a.js": { Close: 1 } })).toEqual({
+                "b.js": found("Close")
+            });
         });
     });
 });
