@@ -10710,7 +10710,8 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
         expect(blocks.blockList[4].connections[0]).toBe(0);
     });
 
-    it("reinserts the block on redo when Delete ran after the undo", async () => {
+    // Undo an insert that added a dock, then Delete an argument, so redo has to reinsert.
+    const setupReinsert = async () => {
         const { blocks, target } = setup("makeblock");
         // Like a real clamp, it has one dock for each argument slot.
         target.updateArgSlots = jest.fn(function (slots) {
@@ -10728,6 +10729,11 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
         // Delete detaches both ends of the link and records nothing.
         target.connections[2] = null;
         blocks.blockList[2].connections[0] = null;
+        return { blocks, target };
+    };
+
+    it("reinserts the block on redo when Delete ran after the undo", async () => {
+        const { blocks, target } = await setupReinsert();
 
         await blocks.redoAction();
         const redone = state(target);
@@ -10740,6 +10746,25 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
 
         await blocks.redoAction();
         expect(state(target)).toEqual(redone);
+    });
+
+    it("keeps the saved destination when the reinsert cannot attach", async () => {
+        const { blocks, target } = await setupReinsert();
+        const saved = { ...blocks.redoActionHistory[0] };
+
+        // A collapsed stack refuses new connections.
+        target.inCollapsed = true;
+        await blocks.redoAction();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+        expect(target.connections).not.toContain(4);
+        expect(blocks.actionHistory[0]).toEqual(saved);
+
+        // Once it is expanded, the same entry still knows where the block goes.
+        target.inCollapsed = false;
+        await blocks.undoAction();
+        await blocks.redoAction();
+        expect(target.connections).toEqual([null, 1, null, 3, 4]);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
     });
 
     // foo(1, reporter, 3) is block 0 and bar(4, 5) is block 4; the reporter is two rows tall.

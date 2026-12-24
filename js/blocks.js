@@ -9108,9 +9108,16 @@ class Blocks {
                 target = { parent: argClamp.blk, slot: free ? dock.slot : dock.slot - 1 };
             }
 
-            if (!(await this._dockStack(blk, target))) {
+            const docked = await this._dockStack(blk, target);
+            /** A dock can still refuse the block, such as one inside a collapsed stack. */
+            const refused = reinsert && this.blockList[blk].connections[0] === null;
+            if (!docked || refused) {
                 this.moveBlock(blk, x, y);
-            } else if (reinsert) {
+            } else if (
+                reinsert &&
+                this.blockList[blk].connections[0] === argClamp.blk &&
+                this.blockList[argClamp.blk].connections.includes(blk)
+            ) {
                 /** The next undo and redo start from what this insert did. */
                 action.to = this.dockOf(this.blockList[blk]);
                 action.argClampBefore = before;
