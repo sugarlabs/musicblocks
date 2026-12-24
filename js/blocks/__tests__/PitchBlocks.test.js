@@ -1110,9 +1110,18 @@ describe("setupPitchBlocks", () => {
                 logo.parseArg.mockReturnValue(440);
                 expect(block.arg(logo, 0, 10)).toBe(440);
 
+                // Boundary at 55 Hz stays in frequency branch (< 55 vs <= 55)
+                logo.parseArg.mockReturnValue(55);
+                expect(block.arg(logo, 0, 10)).toBe(55);
+
                 // Computed pitch number < 55 where block.value is undefined (0 = A0, 12 = A1)
                 activity.blocks.blockList[20] = { name: "plus", value: undefined };
                 logo.parseArg.mockReturnValue(12);
+                expect(block.arg(logo, 0, 10)).toBe("A1");
+
+                // Fractional computed pitch number rounds before conversion (47 / 4 = 11.75 -> 12 = A1)
+                activity.blocks.blockList[20] = { name: "divide", value: null };
+                logo.parseArg.mockReturnValue(47 / 4);
                 expect(block.arg(logo, 0, 10)).toBe("A1");
             } finally {
                 global.numberToPitch = saved;
