@@ -27,7 +27,9 @@ const {
     scoreHiddenRests,
     scoreDrumHeads,
     scoreCompactAbc,
-    scorePitchHeight
+    scorePitchHeight,
+    scoreSubVoices,
+    scoreNestedVoices
 } = require("../scorewidget.js");
 
 const note = (pitch, duration = 4) => [[pitch], duration, 0, null, null, -1, false];
@@ -729,5 +731,67 @@ describe("compact view", () => {
             expect(lane.getAttribute("fill")).toBe(ScoreWidget.COLOR);
             expect(lane.style.filter).toBe("");
         });
+    });
+});
+
+describe("notes nested in notes", () => {
+    // How a half note C4 with a quarter note E4 inside it is staged.
+    const staged = [
+        note("G4"),
+        "voice two",
+        note("E4"),
+        "voice one",
+        note("C4", 2),
+        "one voice",
+        note("D4"),
+        note("F4")
+    ];
+
+    it("knows which voice each staged note sounds in", () => {
+        expect(scoreSubVoices(staged)).toEqual([0, 2, 1, 0, 0]);
+        expect(scoreSubVoices(undefined)).toEqual([]);
+    });
+
+    it("puts nested voices on their turtle's staff, after its voices", () => {
+        const body = "V:t1\nK:C\nG4 [V:t1v2]E4 [V:t1v1]C8 [V:t1]D4 F4\nV:t2\nK:C\nC,16\n";
+        const lanes = scoreNestedVoices("X:1\n" + body);
+        expect(lanes.abc).toBe("X:1\n%%score (t1 t1v1 t1v2) (t2)\n" + body);
+        expect(lanes.nested).toEqual({ t1: { 1: 1, 2: 2 } });
+
+        const shared = scoreNestedVoices("X:1\n%%score {(t1 t2) | (tB)}\n" + body);
+        expect(shared.abc).toContain("%%score {(t1 t2 t1v1 t1v2) | (tB)}\n");
+        expect(shared.nested).toEqual({ t1: { 1: 2, 2: 3 } });
+    });
+
+    it("leaves a score with no nested notes alone", () => {
+        const abc = "X:1\nV:t1\nK:C\nC4\n";
+        expect(scoreNestedVoices(abc)).toEqual({ abc, nested: {} });
+    });
+
+    it("finds each staged note in the voice it sounds in", () => {
+        const drawn = name => ({ el_type: "note", abselem: { elemset: [name], x: name.length } });
+        const tune = {
+            lines: [
+                {
+                    staff: [
+                        {
+                            voices: [
+                                [drawn("G4"), { el_type: "bar" }, drawn("D4")],
+                                [drawn("C4")],
+                                [drawn("E4")]
+                            ]
+                        }
+                    ]
+                },
+                { staff: [{ voices: [[drawn("F4")]] }] }
+            ]
+        };
+        const widget = Object.create(ScoreWidget.prototype);
+        widget._compact = false;
+        widget._colors = {};
+        widget._collectNotes(tune, [
+            { turtle: "1", staff: 0, voice: 0, staged, nested: { 1: 1, 2: 2 } }
+        ]);
+        expect(widget._notesByTurtle["1"]).toEqual([["G4"], ["E4"], ["C4"], ["D4"], ["F4"]]);
     });
 });

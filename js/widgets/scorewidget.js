@@ -356,6 +356,76 @@ const scoreActionValues = (name, args) => {
     });
 };
 
+// A note block inside a note block is staged after one of these, and sounds
+// in that voice until "one voice" returns to the turtle's own.
+const SCORE_VOICE_MARKERS = {
+    "one voice": 0,
+    "voice one": 1,
+    "voice two": 2,
+    "voice three": 3,
+    "voice four": 4
+};
+
+/**
+ * Which voice each staged note sounds in: 0 for the turtle's own, or the
+ * voice a note nested in a note sounds in.
+ * @param {Array} staged
+ * @returns {number[]} one per staged note
+ */
+const scoreSubVoices = staged => {
+    let voice = 0;
+    const out = [];
+    for (const entry of staged || []) {
+        if (Array.isArray(entry)) {
+            out.push(voice);
+        } else if (typeof entry === "string" && entry in SCORE_VOICE_MARKERS) {
+            voice = SCORE_VOICE_MARKERS[entry];
+        }
+    }
+    return out;
+};
+
+/**
+ * Puts the voices of notes nested in notes, such as [V:t1v1], on their
+ * turtle's staff, after the voices already there. Left alone, abcjs gives
+ * each of them a staff of its own, which moves every later turtle down.
+ * @param {string} abc
+ * @returns {{abc: string, nested: Object.<string, Object.<number, number>>}}
+ *     the ABC, and for each turtle voice, where each of its nested voices is
+ *     among the voices of its staff
+ */
+const scoreNestedVoices = abc => {
+    const subs = {};
+    for (const [, id, n] of abc.matchAll(/\[V:(t\d+)v(\d+)\]/g)) {
+        (subs[id] = subs[id] || new Set()).add(Number(n));
+    }
+    const nested = {};
+    if (Object.keys(subs).length === 0) return { abc, nested };
+
+    const lines = abc.split("\n");
+    let at = lines.findIndex(line => line.startsWith("%%score "));
+    if (at === -1) {
+        const ids = lines
+            .filter(line => /^V:t\d+(\s|$)/.test(line))
+            .map(line => line.slice(2).split(/\s/)[0]);
+        at = lines.findIndex(line => line.startsWith("V:"));
+        lines.splice(at, 0, "%%score " + ids.map(id => `(${id})`).join(" "));
+    }
+    lines[at] = lines[at].replace(/\(([^)]*)\)/g, (_group, inner) => {
+        const ids = inner.split(/\s+/).filter(Boolean);
+        const added = [];
+        for (const id of ids) {
+            for (const n of [...(subs[id] || [])].sort((a, b) => a - b)) {
+                nested[id] = nested[id] || {};
+                nested[id][n] = ids.length + added.length;
+                added.push(`${id}v${n}`);
+            }
+        }
+        return `(${ids.concat(added).join(" ")})`;
+    });
+    return { abc: lines.join("\n"), nested };
+};
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
@@ -757,7 +827,9 @@ class ScoreWidget {
             voices = kinds.map((kind, i) => ({
                 turtle: placed[i],
                 staff: staffOf[kind],
-                voice: seen[kind]++
+                voice: seen[kind]++,
+                id: `t${i + 1}`,
+                staged: kind === "drums" ? parts[`${placed[i]}~drums`] : parts[placed[i]]
             }));
             abc =
                 "%%continueall\n" +
@@ -772,12 +844,22 @@ class ScoreWidget {
             // One unbroken line per turtle, which scrolls sideways, with room above
             // each staff for its label and below it for a turtle staff.
             const fields = turtles.map(t => (scoreVoiceIsLow(staging[t]) ? "clef=bass" : ""));
-            voices = turtles.map((t, i) => ({ turtle: t, staff: i, voice: 0 }));
+            voices = turtles.map((t, i) => ({
+                turtle: t,
+                staff: i,
+                voice: 0,
+                id: `t${i + 1}`,
+                staged: staging[t]
+            }));
             abc =
                 `%%continueall\n%%sysstaffsep ${56 + turtleRoom}\n` +
                 scoreWithVoiceFields(scoreWithoutTitles(this._exportAbc(staging)), fields);
             this._legend.replaceChildren();
         }
+
+        const grouped = scoreNestedVoices(abc);
+        abc = grouped.abc;
+        for (const voice of voices) voice.nested = grouped.nested[voice.id] || {};
 
         const scale = ScoreWidget.ZOOMS[this._zoom];
         // Moves that take no time are drawn between notes, so they need room too.
@@ -892,24 +974,45 @@ class ScoreWidget {
     /**
      * Finds each turtle's drawn notes in abcjs's layout. A turtle can have notes
      * in two voices, its pitches and its drums; both belong to the same staged note.
+     * Notes nested in notes are in voices of their own on the turtle's staff.
      * @param {object} tune - from ABCJS.renderAbc
-     * @param {Array<{turtle: string, staff: number, voice: number}>} voices
+     * @param {Array<{turtle: string, staff: number, voice: number, staged: Array,
+     *     nested: Object.<number, number>}>} voices
      */
     _collectNotes(tune, voices) {
         this._notesByTurtle = {};
         // turtle id -> per note, where abcjs placed it, for notes with nothing drawn
         this._placedXs = {};
-        for (const { turtle, staff, voice } of voices) {
+        for (const { turtle, staff, voice, staged, nested = {} } of voices) {
+            // Each voice's notes, in the order abcjs drew them.
+            const drawnIn = index => {
+                const out = [];
+                for (const line of tune.lines) {
+                    const drawn = line.staff && line.staff[staff];
+                    if (!drawn) continue;
+                    for (const el of (drawn.voices && drawn.voices[index]) || []) {
+                        if (el.el_type !== "note") continue;
+                        out.push({
+                            els: (el.abselem && el.abselem.elemset) || [],
+                            x: el.abselem && typeof el.abselem.x === "number" ? el.abselem.x : null
+                        });
+                    }
+                }
+                return out;
+            };
+            const byVoice = { 0: drawnIn(voice) };
+            for (const [n, index] of Object.entries(nested)) byVoice[n] = drawnIn(index);
+            // Put them back in staged order. Without staging, there is just the one voice.
+            const order = staged ? scoreSubVoices(staged) : byVoice[0].map(() => 0);
+            const next = {};
             const notes = [];
             const xs = [];
-            for (const line of tune.lines) {
-                const drawn = line.staff && line.staff[staff];
-                if (!drawn) continue;
-                for (const el of (drawn.voices && drawn.voices[voice]) || []) {
-                    if (el.el_type !== "note") continue;
-                    notes.push((el.abselem && el.abselem.elemset) || []);
-                    xs.push(el.abselem && typeof el.abselem.x === "number" ? el.abselem.x : null);
-                }
+            for (const n of order) {
+                const i = next[n] || 0;
+                next[n] = i + 1;
+                const placed = (byVoice[n] || [])[i];
+                notes.push(placed ? placed.els : []);
+                xs.push(placed ? placed.x : null);
             }
             const had = this._notesByTurtle[turtle];
             const hadXs = this._placedXs[turtle];
@@ -1429,6 +1532,8 @@ if (typeof module !== "undefined" && module.exports) {
         scoreHiddenRests,
         scoreDrumHeads,
         scoreCompactAbc,
-        scorePitchHeight
+        scorePitchHeight,
+        scoreSubVoices,
+        scoreNestedVoices
     };
 }
