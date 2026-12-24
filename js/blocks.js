@@ -9097,6 +9097,7 @@ class Blocks {
              * A redo whose slots cannot be put back inserts the block again: into the slot
              * it had if that is free, otherwise onto the argument it was first dropped on.
              */
+            const unrestored = argClamp ? this._snapshotArgSlots(argClamp.blk) : null;
             const reinsert = argClamp && !this._restoreArgSlots(argClamp) && dock === action.to;
             let target = dock;
             let before = null;
@@ -9110,7 +9111,14 @@ class Blocks {
 
             const docked = await this._dockStack(blk, target);
             /** A dock can still refuse the block, such as one inside a collapsed stack. */
-            const refused = reinsert && this.blockList[blk].connections[0] === null;
+            const refused =
+                argClamp &&
+                target.parent === argClamp.blk &&
+                this.blockList[blk].connections[0] === null;
+            if (refused) {
+                /** Take back the slots restored for a block that never arrived. */
+                this._restoreArgSlots(unrestored);
+            }
             if (!docked || refused) {
                 this.moveBlock(blk, x, y);
             } else if (

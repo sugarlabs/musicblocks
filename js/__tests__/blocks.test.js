@@ -10767,6 +10767,28 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
         expect(blocks.blockList[4].connections[0]).toBe(0);
     });
 
+    it.each(["doArg", "makeblock"])(
+        "keeps %s unshifted when a collapsed stack refuses the redo",
+        async name => {
+            const { blocks, target } = setup(name);
+            await blocks.blockMoved(4);
+            const after = state(target);
+            await blocks.undoAction();
+            const before = state(target);
+
+            target.inCollapsed = true;
+            await blocks.redoAction();
+            expect(state(target)).toEqual(before);
+            expect(blocks.blockList[4].connections[0]).toBeNull();
+
+            target.inCollapsed = false;
+            await blocks.undoAction();
+            await blocks.redoAction();
+            expect(state(target)).toEqual(after);
+            expect(blocks.blockList[4].connections[0]).toBe(0);
+        }
+    );
+
     // foo(1, reporter, 3) is block 0 and bar(4, 5) is block 4; the reporter is two rows tall.
     const setupTwoClamps = () => {
         const { blocks, target: foo } = setup("doArg");
