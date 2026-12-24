@@ -125,15 +125,26 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
             audioController: createMockAudioController()
         });
         const inputs = container.querySelectorAll(".harmonic-explorer__input");
-        inputs[0].value = "999";
+        // inputs[0] = Fundamental (Hz), inputs[1] = Partials, inputs[2] = Stretch β
+        inputs[0].value = "99999";
         inputs[0].dispatchEvent(new Event("change"));
+        expect(widget.getState().f0).toBe(261.63);
+        expect(container.querySelector(".harmonic-explorer__status").textContent).toBe(
+            "Fundamental must be between 20 and 4000 Hz"
+        );
+        inputs[0].value = "440";
+        inputs[0].dispatchEvent(new Event("change"));
+        expect(widget.getState().f0).toBe(440);
+
+        inputs[1].value = "999";
+        inputs[1].dispatchEvent(new Event("change"));
         expect(widget.getState().count).toBe(8);
         expect(container.querySelector(".harmonic-explorer__status").textContent).toBe(
             "Partial count out of range"
         );
 
-        inputs[1].value = "9.9";
-        inputs[1].dispatchEvent(new Event("change"));
+        inputs[2].value = "9.9";
+        inputs[2].dispatchEvent(new Event("change"));
         expect(widget.getState().beta).toBe(1);
         expect(container.querySelector(".harmonic-explorer__status").textContent).toBe(
             "Stretch factor out of range"
@@ -143,16 +154,16 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
         const presetSelect = container.querySelector(".harmonic-explorer__select");
         presetSelect.value = "bell";
         presetSelect.dispatchEvent(new Event("change"));
-        expect(inputs[0].disabled).toBe(true);
+        expect(inputs[1].disabled).toBe(true);
 
         presetSelect.value = "harmonic";
         presetSelect.dispatchEvent(new Event("change"));
-        expect(inputs[0].disabled).toBe(false);
+        expect(inputs[1].disabled).toBe(false);
 
         widget.destroy();
     });
 
-    test("does not invoke onSaveStack when no audible partials exist and cleans up window wrapper", () => {
+    test("does not invoke onSaveStack when no audible partials exist, handles save errors, and uses getWidgetBody()", () => {
         const container = document.createElement("div");
         const onSaveStack = jest.fn();
         const widget = HarmonicExplorerWidget.createWidget(container, {
@@ -169,8 +180,22 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
         );
         widget.destroy();
 
+        const throwContainer = document.createElement("div");
+        const throwWidget = HarmonicExplorerWidget.createWidget(throwContainer, {
+            audioController: createMockAudioController(),
+            onSaveStack: () => {
+                throw new Error("canvas load failed");
+            }
+        });
+        throwContainer.querySelectorAll(".harmonic-explorer__toolbar button")[3].click();
+        expect(throwContainer.querySelector(".harmonic-explorer__status").textContent).toBe(
+            "Could not save stack"
+        );
+        throwWidget.destroy();
+
+        const bodyEl = document.createElement("div");
         const winObj = {
-            content: document.createElement("div"),
+            getWidgetBody: jest.fn(() => bodyEl),
             clear: jest.fn(),
             show: jest.fn(),
             destroy: jest.fn(),
@@ -187,7 +212,10 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
                 turtle: 0
             });
             mockActivity.logo.harmonicExplorerWidget = win;
+            expect(winObj.getWidgetBody).toHaveBeenCalledTimes(1);
+            expect(bodyEl.querySelector(".harmonic-explorer")).not.toBeNull();
             expect(winObj.show).toHaveBeenCalledTimes(1);
+            win.syncFromLogo();
             winObj.onclose();
             expect(winObj.destroy).toHaveBeenCalledTimes(1);
             expect(mockActivity.logo.harmonicExplorerWidget).toBeNull();
