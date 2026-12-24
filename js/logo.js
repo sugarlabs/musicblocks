@@ -1727,11 +1727,17 @@ class Logo {
     runWithoutNotation(turtle, run) {
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
+        // The stack can run while a graphics block's arguments are read.
+        const { _keptValues: keptValues, _argValues: argValues } = this;
         this._midiData[turtle] = [];
+        this._keptValues = null;
+        this._argValues = null;
 
         try {
             run();
         } finally {
+            this._keptValues = keptValues;
+            this._argValues = argValues;
             this.notation.restoreStaging(turtle, staging);
             if (midi === undefined) {
                 delete this._midiData[turtle];
@@ -3101,7 +3107,11 @@ class Logo {
             const tur = logo.turtles.ithTurtle(turtle);
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
-            logo._argValues = tur?.singer.inNoteBlock?.length > 0 ? new Map() : null;
+            // In a beat action, graphics blocks join the note of the mouse that set
+            // the beat, and Print and Speak the note of the beat's own mouse.
+            const beatOwner = logo.turtles.turtleList?.find(t => t.companionTurtle === turtle);
+            const noteTurtles = [tur, beatOwner].filter(t => t?.singer.inNoteBlock?.length > 0);
+            logo._argValues = noteTurtles.length > 0 ? new Map() : null;
 
             if (proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
@@ -3242,17 +3252,21 @@ class Logo {
                     // Clamp blocks will return the child flow.
                     res = logo.pluginReturnValue;
                 } else {
-                    const graphics =
-                        tur.singer.embeddedGraphics?.[logo.deps.utils.last(tur.singer.inNoteBlock)];
-                    const graphicsCount = graphics?.length;
+                    const noteGraphics = noteTurtles.map(
+                        ({ singer }) =>
+                            singer.embeddedGraphics?.[logo.deps.utils.last(singer.inNoteBlock)]
+                    );
+                    const graphicsCounts = noteGraphics.map(graphics => graphics?.length);
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
-                    if (
-                        graphics?.length > graphicsCount &&
-                        graphics.at(-1) === blk &&
-                        (argValues?.size > 0 || receivedArg)
-                    ) {
-                        graphics[graphics.length - 1] = { blk, values: argValues, receivedArg };
-                    }
+                    noteGraphics.forEach((graphics, i) => {
+                        if (
+                            graphics?.length > graphicsCounts[i] &&
+                            graphics.at(-1) === blk &&
+                            (argValues?.size > 0 || receivedArg)
+                        ) {
+                            graphics[graphics.length - 1] = { blk, values: argValues, receivedArg };
+                        }
+                    });
                 }
 
                 if (res) {
