@@ -9,6 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
+/* global _, TEMPERAMENT */
 /* exported HarmonicExplorerWidget */
 
 /**
@@ -32,7 +33,7 @@ const HarmonicExplorerWidget = (() => {
         if (typeof window !== "undefined" && window[globalName]) {
             return window[globalName];
         }
-        if (typeof require === "function") {
+        if (typeof module !== "undefined" && module.exports && typeof require === "function") {
             return require(modulePath);
         }
         throw new Error(`${globalName} is required for HarmonicExplorerWidget`);
@@ -291,6 +292,8 @@ const HarmonicExplorerWidget = (() => {
             }
             advPanel.hidden = !state.showAdvanced;
             advBtn.setAttribute("aria-pressed", String(state.showAdvanced));
+            const presetMeta = math.PRESETS[state.preset];
+            countInput.disabled = Boolean(presetMeta && presetMeta.kind === "ratios");
             recomputeSeries();
             renderLadder();
         }
@@ -327,6 +330,10 @@ const HarmonicExplorerWidget = (() => {
                 return;
             }
             const result = save.buildStackBlocks(state.series, { layout: state.layout });
+            if (result.blocks.length === 0) {
+                setStatus(translate("No audible partials to export"));
+                return;
+            }
             const roundTrip = save.verifySavedStackRoundTrip(state.series, result.blocks);
             if (!roundTrip.ok) {
                 setStatus(translate("Export verification failed"));
@@ -434,15 +441,99 @@ const HarmonicExplorerWidget = (() => {
         });
     }
 
+    /**
+     * Floating Music Blocks window wrapper for `WidgetBlocks.js` (`_lazyLoadWidget`).
+     */
+    class HarmonicExplorerWindow {
+        static dependencies = [
+            "widgets/HarmonicExplorerMath",
+            "widgets/HarmonicExplorerAudio",
+            "widgets/HarmonicExplorerSave",
+            "widgets/harmonicexplorer"
+        ];
+
+        constructor(activity, options = {}) {
+            this.activity = activity;
+            this.logo = activity && activity.logo ? activity.logo : null;
+            this.turtle = options.turtle !== undefined ? options.turtle : 0;
+            this.widgetWindow = null;
+            this.explorer = null;
+
+            const translate = typeof _ === "function" ? _ : text => text;
+            const host = document.createElement("div");
+
+            this.explorer = createWidget(host, {
+                f0: options.f0 !== undefined ? options.f0 : DEFAULT_F0,
+                temperament: this._readActiveTemperament(),
+                translate,
+                onSaveStack: blocks => {
+                    if (
+                        this.activity &&
+                        this.activity.blocks &&
+                        typeof this.activity.blocks.loadNewBlocks === "function"
+                    ) {
+                        this.activity.blocks.loadNewBlocks(blocks);
+                    }
+                }
+            });
+
+            if (typeof window !== "undefined" && window.widgetWindows) {
+                this.widgetWindow = window.widgetWindows.windowFor(
+                    this,
+                    translate("harmonic explorer")
+                );
+                this.widgetWindow.clear();
+                this.widgetWindow.content.appendChild(host);
+                this.widgetWindow.show();
+                this.widgetWindow.onclose = () => {
+                    this.destroy();
+                };
+            }
+        }
+
+        _readActiveTemperament() {
+            const synth = this.logo && this.logo.synth ? this.logo.synth : null;
+            if (!synth || !synth.inTemperament) {
+                return 12;
+            }
+            if (typeof TEMPERAMENT !== "undefined" && TEMPERAMENT[synth.inTemperament]) {
+                return TEMPERAMENT[synth.inTemperament];
+            }
+            return 12;
+        }
+
+        destroy() {
+            if (this.explorer) {
+                this.explorer.destroy();
+                this.explorer = null;
+            }
+            if (this.logo) {
+                this.logo.insideHarmonicExplorer = false;
+                if (this.logo.harmonicExplorerWidget === this) {
+                    this.logo.harmonicExplorerWidget = null;
+                }
+            }
+            if (this.widgetWindow) {
+                const win = this.widgetWindow;
+                this.widgetWindow = null;
+                if (typeof win.destroy === "function") {
+                    win.destroy();
+                }
+            }
+        }
+    }
+
     return Object.freeze({
         STARTER_COUNT,
         DEFAULT_F0,
-        createWidget
+        createWidget,
+        HarmonicExplorerWindow
     });
 })();
 
 if (typeof window !== "undefined") {
     window.HarmonicExplorerWidget = HarmonicExplorerWidget;
+    window.HarmonicExplorerWindow = HarmonicExplorerWidget.HarmonicExplorerWindow;
 }
 
 if (typeof define === "function" && define.amd) {

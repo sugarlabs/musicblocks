@@ -357,6 +357,7 @@ describe("setupWidgetBlocks", () => {
             expect(getBlock("tempo")).toBeDefined();
             expect(getBlock("meterwidget")).toBeDefined();
             expect(getBlock("chordbuilder")).toBeDefined();
+            expect(getBlock("harmonicexplorer")).toBeDefined();
             expect(activity.blockTypes).toEqual([
                 "aidebugger",
                 "envelope",
@@ -368,6 +369,7 @@ describe("setupWidgetBlocks", () => {
                 "temperament",
                 "modewidget",
                 "chordbuilder",
+                "harmonicexplorer",
                 "meterwidget",
                 "tempo",
                 "sampler",
