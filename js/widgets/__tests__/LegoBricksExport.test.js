@@ -257,6 +257,21 @@ describe("LegoBricksExport", () => {
         expect(widget._notesToPlay[0]).toMatchObject({ duration: 3000, noteValue: 1 });
     });
 
+    test("keeps a final column of exactly 1000ms audible", () => {
+        widget.colorData = [
+            row("C4", [["red", 1500]]),
+            row("D4", [["blue", 2400]]),
+            row("E4", [["red", 2500]])
+        ];
+        expect(widget._analyzeColumnBoundaries()).toEqual([0, 1500, 2500]);
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(2);
+        expect(widget._notesToPlay[1]).toMatchObject({
+            duration: 1000,
+            pitches: [{ solfege: "mi", octave: 4 }]
+        });
+    });
+
     test("_exportPhrase reports the selected cells and rows", () => {
         widget.matrixData.selectedCells.add("0-1");
         widget._exportPhrase();
