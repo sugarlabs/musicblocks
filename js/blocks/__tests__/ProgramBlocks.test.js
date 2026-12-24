@@ -526,23 +526,36 @@ describe("ProgramBlocks", () => {
             };
 
             const block = getBlock("setHeap");
-            block.flow([null], logo, 0, blk);
+            block.flow(['["item1", "item2"]'], logo, 0, blk);
 
             expect(logo.turtleHeaps[0]).toEqual(["item1", "item2"]);
         });
 
-        test("handles invalid JSON", () => {
+        test("loads evaluated JSON from a reporter without a stored value", () => {
             const blk = 10;
+            activity.blocks.blockList[blk] = { connections: [null, 20] };
+            activity.blocks.blockList[20] = { name: "namedbox", value: null };
+
+            getBlock("setHeap").flow(["[10,20]"], logo, 0, blk);
+
+            expect(logo.turtleHeaps[0]).toEqual([10, 20]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test.each(["invalid", '{"not":"an array"}'])("keeps the heap when input is %s", value => {
+            const blk = 10;
+            logo.turtleHeaps[0] = [99];
             activity.blocks.blockList[blk] = {
                 connections: [null, 20]
             };
             activity.blocks.blockList[20] = {
-                value: "invalid"
+                value
             };
 
             const block = getBlock("setHeap");
-            block.flow([null], logo, 0, blk);
+            block.flow([value], logo, 0, blk);
 
+            expect(logo.turtleHeaps[0]).toEqual([99]);
             expect(activity.errorMsg).toHaveBeenCalledWith(
                 "The block you selected does not contain a valid heap.",
                 blk

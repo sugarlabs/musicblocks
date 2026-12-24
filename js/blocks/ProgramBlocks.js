@@ -346,22 +346,15 @@ function setupProgramBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const block = activity.blocks.blockList[blk];
-            let oldHeap;
-            if (turtle in logo.turtleHeaps) {
-                oldHeap = logo.turtleHeaps[turtle];
-            } else {
-                oldHeap = [];
-            }
-
             const c = block.connections[1];
             if (c !== null) {
                 try {
-                    logo.turtleHeaps[turtle] = JSON.parse(activity.blocks.blockList[c].value);
-                    if (!Array.isArray(logo.turtleHeaps[turtle])) {
+                    const heap = JSON.parse(args[0]);
+                    if (!Array.isArray(heap)) {
                         throw new Error("is not array");
                     }
+                    logo.turtleHeaps[turtle] = heap;
                 } catch (e) {
-                    logo.turtleHeaps[turtle] = oldHeap;
                     activity.errorMsg(
                         _("The block you selected does not contain a valid heap."),
                         blk
