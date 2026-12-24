@@ -1268,15 +1268,7 @@ class BlockDragController {
                         const slotList = blocks.blockList[newBlock].argClampSlots;
                         /** Remember the slots as they were, so undo can put them back. */
                         if (move) {
-                            const first = blocks.blockList[newBlock].isArgumentLikeBlock() ? 2 : 1;
-                            move.argClampBefore = {
-                                blk: newBlock,
-                                args: blocks.blockList[newBlock].connections.slice(
-                                    first,
-                                    first + slotList.length
-                                ),
-                                slots: slotList.slice()
-                            };
+                            move.argClampBefore = blocks._snapshotArgSlots(newBlock);
                         }
                         /** Which slot is this block in? */
                         const ci = newConnection;
@@ -1627,15 +1619,7 @@ class BlockDragController {
         if (move) {
             move.to = blocks.dockOf(myBlock);
             if (move.argClampBefore) {
-                const clamp = blocks.blockList[move.argClampBefore.blk];
-                const first = clamp.isArgumentLikeBlock() ? 2 : 1;
-                move.argClampAfter = {
-                    blk: move.argClampBefore.blk,
-                    args: clamp.connections
-                        .slice(first, first + clamp.argClampSlots.length)
-                        .map(c => (c === thisBlock ? null : c)),
-                    slots: clamp.argClampSlots.slice()
-                };
+                move.argClampAfter = blocks._snapshotArgSlots(move.argClampBefore.blk, thisBlock);
             }
             const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
             if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {

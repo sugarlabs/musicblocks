@@ -9093,12 +9093,28 @@ class Blocks {
                 this.adjustDocks(this.findTopBlock(parent), true);
             }
 
-            if (argClamp) {
-                this._restoreArgSlots(argClamp);
+            /**
+             * A redo whose slots cannot be put back inserts the block again: into the slot
+             * it had if that is free, otherwise onto the argument it was first dropped on.
+             */
+            const reinsert = argClamp && !this._restoreArgSlots(argClamp) && dock === action.to;
+            let target = dock;
+            let before = null;
+            if (reinsert) {
+                before = this._snapshotArgSlots(argClamp.blk);
+                const clamp = this.blockList[argClamp.blk];
+                const end = (clamp.isArgumentLikeBlock() ? 2 : 1) + before.slots.length;
+                const free = dock.slot < end && clamp.connections[dock.slot] === null;
+                target = { parent: argClamp.blk, slot: free ? dock.slot : dock.slot - 1 };
             }
 
-            if (!(await this._dockStack(blk, dock))) {
+            if (!(await this._dockStack(blk, target))) {
                 this.moveBlock(blk, x, y);
+            } else if (reinsert) {
+                /** The next undo and redo start from what this insert did. */
+                action.to = this.dockOf(this.blockList[blk]);
+                action.argClampBefore = before;
+                action.argClampAfter = this._snapshotArgSlots(argClamp.blk, blk);
             }
 
             if (!parentBlock) {
@@ -9128,29 +9144,51 @@ class Blocks {
         };
 
         /**
+         * Record which arguments an arg clamp holds, and the size of each slot.
+         * @param {number} blk
+         * @param {number|null} without - an argument to record as an empty slot
+         * @private
+         * @returns {{blk: number, args: Array<number|null>, slots: number[]}}
+         */
+        this._snapshotArgSlots = (blk, without = null) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const slots = clamp.argClampSlots.slice();
+            const args = clamp.connections
+                .slice(first, first + slots.length)
+                .map(c => (c === without ? null : c));
+            return { blk, args, slots };
+        };
+
+        /**
          * Put back the argument slots an insert into an occupied arg-clamp slot shifted.
          * Delete extracts blocks without recording history, so a clamp that no longer
          * holds the same arguments is left as it is.
-         * @param {{blk: number, args: Array<number|null>, slots: number[]}} saved
+         * @param {{blk: number, args?: Array<number|null>, slots?: number[]}} saved
          * @private
-         * @returns {void}
+         * @returns {boolean} false when the slots could not be put back
          */
         this._restoreArgSlots = ({ blk, args, slots }) => {
             const clamp = this.blockList[blk];
             const first = clamp.isArgumentLikeBlock() ? 2 : 1;
             const count = clamp.argClampSlots.length;
+            /** Trash cleanup removes the saved arguments once one is gone for good. */
+            if (!args) {
+                return false;
+            }
             const held = list =>
                 list
                     .filter(c => c !== null)
                     .sort((a, b) => a - b)
                     .join();
             if (held(clamp.connections.slice(first, first + count)) !== held(args)) {
-                return;
+                return false;
             }
             const connections = clamp.connections.slice();
             connections.splice(first, count, ...args);
             clamp.connections = connections;
             clamp.updateArgSlots(slots.slice());
+            return true;
         };
 
         /**
@@ -9218,8 +9256,7 @@ class Blocks {
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
                 // Bulk trash records string IDs; undo/redo can record numbers.
-                // Move history also references dock parents, displaced blocks and
-                // the arg-clamp slots an insert shifted.
+                // Move history also references dock parents and displaced blocks.
                 const evictedIds = new Set([removed, ...evictedGroup].map(String));
                 const isStillRestorable = action =>
                     ![
@@ -9227,14 +9264,20 @@ class Blocks {
                         action.bottom,
                         action.displaced,
                         action.from?.parent,
-                        action.to?.parent,
-                        action.argClampBefore?.blk,
-                        ...(action.argClampBefore?.args ?? []),
-                        ...(action.argClampAfter?.args ?? [])
+                        action.to?.parent
                     ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
 
                 this.actionHistory = this.actionHistory.filter(isStillRestorable);
                 this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+
+                // A move outlives an argument its saved slots name; only the slots go.
+                for (const action of [...this.actionHistory, ...this.redoActionHistory]) {
+                    for (const key of ["argClampBefore", "argClampAfter"]) {
+                        if (action[key]?.args?.some(id => evictedIds.has(String(id)))) {
+                            action[key] = { blk: action[key].blk };
+                        }
+                    }
+                }
 
                 for (let i = 0; i < evictedGroup.length; i++) {
                     this.disposeBlock(evictedGroup[i]);

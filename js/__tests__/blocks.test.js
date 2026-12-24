@@ -10675,20 +10675,71 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
         expect(blocks.blockList[4].connections[0]).toBeNull();
     });
 
-    it.each([2, 3])("forgets the insert once argument %s is evicted from the trash", async id => {
-        const { blocks } = setup("doArg");
+    it.each([2, 3])("keeps the move once argument %s is evicted from the trash", async id => {
+        const { blocks, target } = setup("doArg");
         await blocks.blockMoved(4);
+        // The argument was trashed, so the clamp had already let go of it.
+        target.connections[target.connections.indexOf(id)] = null;
+        const trashed = target.connections.slice();
         blocks.trashPreviews = {};
         blocks.findDragGroup = jest.fn(blk => {
             blocks.dragGroup = [blk];
         });
-        blocks.disposeBlock = jest.fn();
+        blocks.disposeBlock = jest.fn(blk => {
+            blocks.blockList[blk] = null;
+        });
         // 101 stacks, so the oldest one, the argument, can no longer be restored.
         blocks.trashStacks = [id, ...Array.from({ length: 100 }, (_, i) => i + 100)];
 
         blocks.trimTrashHistory();
 
-        expect(blocks.actionHistory).toEqual([]);
+        expect(blocks.actionHistory).toEqual([
+            expect.objectContaining({
+                blockId: 4,
+                argClampBefore: { blk: 0 },
+                argClampAfter: { blk: 0 }
+            })
+        ]);
+
+        await blocks.undoAction();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+        expect(target.connections).not.toContain(id);
+
+        await blocks.redoAction();
+        expect(target.connections).toEqual(trashed);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+    });
+
+    it("reinserts the block on redo when Delete ran after the undo", async () => {
+        const { blocks, target } = setup("makeblock");
+        // Like a real clamp, it has one dock for each argument slot.
+        target.updateArgSlots = jest.fn(function (slots) {
+            this.argClampSlots = slots;
+            this.docks = [
+                ...this.docks.slice(0, 2),
+                ...slots.map((s, i) => [0, 40 * (i + 1), "numberin"])
+            ];
+        });
+        // Drop 9 onto the 2, the last argument, which adds a dock.
+        blocks.blockList[4].container = { x: 0, y: 80 };
+        await blocks.blockMoved(4);
+        await blocks.undoAction();
+
+        // Delete detaches both ends of the link and records nothing.
+        target.connections[2] = null;
+        blocks.blockList[2].connections[0] = null;
+
+        await blocks.redoAction();
+        const redone = state(target);
+        expect(redone.connections).toEqual([null, 1, null, 3, 4]);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual({ connections: [null, 1, null, 3], slots: [1, 1] });
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(redone);
     });
 
     // foo(1, reporter, 3) is block 0 and bar(4, 5) is block 4; the reporter is two rows tall.
