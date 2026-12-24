@@ -1566,6 +1566,14 @@ describe("Logo doStopTurtles", () => {
         expect(logo.runGeneration).not.toBe(run);
     });
 
+    test("drops the moves kept for a Score widget still loading", () => {
+        logo.scorePendingMoves = [{ turtle: 0 }];
+
+        logo.doStopTurtles();
+
+        expect(logo.scorePendingMoves).toEqual([]);
+    });
+
     test("marks all turtles as stopped", () => {
         logo.doStopTurtles();
 
