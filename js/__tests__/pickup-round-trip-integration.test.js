@@ -26,6 +26,7 @@ const ABCJS = require("../../lib/abc.min.js");
 const Notation = require("../notation");
 const saveMxmlOutput = require("../mxml");
 const { getABCHeader, processABCNotes } = require("../abc");
+const { processLilypondNotes } = require("../lilypond");
 const { setupActivityAbcParser } = require("../activity/abc-parser.js");
 const { setupActivityMxmlParser } = require("../activity/mxml-parser.js");
 const constants = require("../utils/musicutils-constants.js");
@@ -59,8 +60,9 @@ beforeAll(() => {
 
 const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
 
-// Stages a tune: the beats of its meter, the pickup, then each note as [pitch, length].
-const stage = ({ beats, pickup, notes }) => {
+// Stages a tune: the beats of its meter, the pickup, a key if it has one, then each note as
+// [pitch, length].
+const stage = ({ beats, pickup, key, notes }) => {
     const singer = { staccato: [], instrumentNames: [], voices: [] };
     const notation = new Notation({
         turtles: { ithTurtle: () => ({ singer }) },
@@ -71,6 +73,7 @@ const stage = ({ beats, pickup, notes }) => {
     notation._markup[0] = [];
     notation.notationMeter(0, beats, 4);
     notation.notationPickup(0, pickup);
+    if (key) notation.notationKey(0, key, "major");
     notes.forEach(([pitch, length]) =>
         notation.doUpdateNotation([pitch], 1 / length, 0, false, [])
     );
@@ -83,6 +86,11 @@ const toAbc = tune => {
     return logo.notationNotes["0"];
 };
 const toMxml = tune => saveMxmlOutput({ notation: { notationStaging: stage(tune) } });
+const toLilypond = tune => {
+    const logo = { notationNotes: { 0: "" }, notation: { notationStaging: stage(tune) } };
+    processLilypondNotes({ freygish: "" }, logo, 0);
+    return logo.notationNotes["0"];
+};
 
 // The meter, pickup and notes of the blocks an importer loads, as stage() takes them.
 const importTune = async (setup, method, source) => {
@@ -145,5 +153,24 @@ describe("a pickup before a full measure", () => {
             expect(toAbc(imported)).toBe(toAbc(tune));
             expect(toMxml(imported)).toBe(mxml);
         }
+    });
+
+    it("puts the first two barlines in the same places in every export after a key change", () => {
+        const full = ["C4", "D4", "E4", "F4", "G4", "A4"].map(pitch => [pitch, 1 / 4]);
+        const tune = { beats: 3, pickup: 1 / 12, key: "G", notes: [["G4", 1 / 12], ...full] };
+
+        expect(toAbc(tune)).toContain("(3:2:1G2 | C4 D4 E4 | ");
+        const measures = new DOMParser()
+            .parseFromString(toMxml(tune), "application/xml")
+            .getElementsByTagName("measure");
+        expect(
+            Array.from(measures, measure =>
+                Array.from(measure.getElementsByTagName("step"), step => step.textContent).join("")
+            )
+        ).toEqual(["G", "CDE", "FGA"]);
+        // Lilypond places its own barlines from the meter and the length of the pickup.
+        expect(toLilypond(tune)).toMatch(
+            /\\time 3\/4\s+\\partial 1\*1\/12\s+\\key g \\major\s+\\tuplet 3\/2 \{ g' 8\} c'4 d'4 e'4 /
+        );
     });
 });
