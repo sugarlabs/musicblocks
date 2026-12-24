@@ -480,7 +480,7 @@ const HarmonicExplorerMath = (() => {
             const nearest12Edo = nearestTemperamentOffset(item.ratio, 12);
             const temperamentOffset = nearestTemperamentOffset(item.ratio, temperament);
             const semitoneOffset = Math.round(12 * Math.log2(item.ratio));
-            const audible = frequency >= minAudibleHz && frequency <= nyquistHz;
+            const audible = frequency >= minAudibleHz && frequency < nyquistHz;
 
             return Object.freeze({
                 index: idx + 1,

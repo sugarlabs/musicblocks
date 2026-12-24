@@ -224,4 +224,48 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
             window.widgetWindows = origWidgetWindows;
         }
     });
+
+    test("displays active temperament label and exports only active solo/unmuted partials", () => {
+        const container = document.createElement("div");
+        const onSaveStack = jest.fn();
+        const widget = HarmonicExplorerWidget.createWidget(container, {
+            f0: 220,
+            count: 4,
+            temperament: 19,
+            audioController: createMockAudioController(),
+            onSaveStack
+        });
+
+        expect(container.querySelector(".harmonic-explorer__temperament").textContent).toBe(
+            "Cents vs: 19-EDO"
+        );
+        widget.setTemperament(12, "equal");
+        expect(container.querySelector(".harmonic-explorer__temperament").textContent).toBe(
+            "Cents vs: equal"
+        );
+
+        container
+            .querySelectorAll(".harmonic-explorer__row")[0]
+            .querySelectorAll("button")[1]
+            .click(); // Mute #1
+        const saveBtn = container.querySelectorAll(".harmonic-explorer__toolbar button")[3];
+        saveBtn.click();
+        expect(onSaveStack).toHaveBeenCalledTimes(1);
+        expect(
+            HarmonicExplorerSave.extractFrequenciesFromStack(onSaveStack.mock.calls[0][0])
+        ).toEqual([440, 660, 880]);
+
+        // Re-query after render() rebuilt row nodes, then Solo #3
+        container
+            .querySelectorAll(".harmonic-explorer__row")[2]
+            .querySelectorAll("button")[2]
+            .click();
+        saveBtn.click();
+        expect(onSaveStack).toHaveBeenCalledTimes(2);
+        const savedFreqs = HarmonicExplorerSave.extractFrequenciesFromStack(
+            onSaveStack.mock.calls[1][0]
+        );
+        expect(savedFreqs).toEqual([660]);
+        widget.destroy();
+    });
 });
