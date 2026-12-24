@@ -110,6 +110,14 @@ class PhraseMaker {
         this._isClosed = false;
 
         /**
+         * Monotonic counter bumped on close and reopen so prior-session edits stay canceled
+         * after the cached widget instance is reused.
+         * @type {number}
+         * @private
+         */
+        this._sessionId = 0;
+
+        /**
          * The name of the instrument associated with the PhraseMaker.
          * @type {string}
          * @private
@@ -400,7 +408,11 @@ class PhraseMaker {
                     ? blocks.blockList[blockOrIndex]
                     : null
                 : blockOrIndex;
-        if (!block || typeof blocks.sendStackToTrash !== "function") {
+        if (
+            !block ||
+            typeof blocks.sendStackToTrash !== "function" ||
+            (Array.isArray(block.connections) && block.connections[0] !== null)
+        ) {
             return;
         }
         blocks.sendStackToTrash(block, false);
@@ -832,6 +844,10 @@ class PhraseMaker {
         // and then make another one in DOM (document object model)
         let tempTable;
         this.activity = activity;
+        if (this._isClosed) {
+            this._isClosed = false;
+            this._sessionId += 1;
+        }
 
         this._currentMusicalTime = 0; // Tracks duration used in the current bar
 
@@ -1535,6 +1551,7 @@ class PhraseMaker {
         }
         this._stopOrCloseClicked = true;
         this._isClosed = true;
+        this._sessionId += 1;
         this.playingNow = false;
         PhraseMakerAudio.clearPlaybackTimers(this);
         this._clearManagedTimers();
@@ -4043,6 +4060,7 @@ class PhraseMaker {
      * @private
      */
     async _readjustNotesBlocks() {
+        const sessionId = this._sessionId;
         let notesBlockMap = this._mapNotesBlocks("rhythm2");
         const adjustedNotes = this.recalculateBlocks();
 
@@ -4063,7 +4081,7 @@ class PhraseMaker {
                 adjustedNotes[notesBlockMap.length + i][0],
                 adjustedNotes[notesBlockMap.length + i][1]
             );
-            if (attached === false || this._isClosed) {
+            if (attached === false || this._isClosed || this._sessionId !== sessionId) {
                 return false;
             }
         }
@@ -4129,6 +4147,7 @@ class PhraseMaker {
      * @private
      */
     async _addNotes(noteToDivide, notesToAdd) {
+        const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
         const previousTupletRhythms = this.activity.logo.tupletRhythms;
         const previousBlockMapHelper = this._blockMapHelper;
@@ -4145,7 +4164,7 @@ class PhraseMaker {
                 .concat(this.activity.logo.tupletRhythms.slice(noteToDivide + i));
         }
         const completed = await this._readjustNotesBlocks();
-        if (completed === false || this._isClosed) {
+        if (completed === false || this._isClosed || this._sessionId !== sessionId) {
             this.activity.logo.tupletRhythms = previousTupletRhythms;
             this._blockMapHelper = previousBlockMapHelper;
             return false;
@@ -4164,6 +4183,7 @@ class PhraseMaker {
         if (this.activity.logo.tupletRhythms.length === 1) {
             return;
         }
+        const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
         const previousTupletRhythms = this.activity.logo.tupletRhythms;
         const previousBlockMapHelper = this._blockMapHelper;
@@ -4178,7 +4198,7 @@ class PhraseMaker {
             .slice(0, noteToDivide)
             .concat(this.activity.logo.tupletRhythms.slice(noteToDivide + 1));
         const completed = await this._readjustNotesBlocks();
-        if (completed === false || this._isClosed) {
+        if (completed === false || this._isClosed || this._sessionId !== sessionId) {
             this.activity.logo.tupletRhythms = previousTupletRhythms;
             this._blockMapHelper = previousBlockMapHelper;
             return false;
@@ -4195,6 +4215,7 @@ class PhraseMaker {
      * @private
      */
     async _divideNotes(noteToDivide, divideNoteBy) {
+        const sessionId = this._sessionId;
         noteToDivide = parseInt(noteToDivide, 10);
         const previousTupletRhythms = this.activity.logo.tupletRhythms;
         const previousBlockMapHelper = this._blockMapHelper;
@@ -4229,7 +4250,7 @@ class PhraseMaker {
             this._blockMapHelper.push([this._colBlocks[i], [j]]);
         }
         const completed = await this._readjustNotesBlocks();
-        if (completed === false || this._isClosed) {
+        if (completed === false || this._isClosed || this._sessionId !== sessionId) {
             this.activity.logo.tupletRhythms = previousTupletRhythms;
             this._blockMapHelper = previousBlockMapHelper;
             return false;
@@ -4260,6 +4281,7 @@ class PhraseMaker {
 
         const previousTupletRhythms = this.activity.logo.tupletRhythms;
         const previousBlockMapHelper = this._blockMapHelper;
+        const sessionId = this._sessionId;
         this._blockMapHelper = [];
         let i;
         for (i = 0; i < downCellId; i++) {
@@ -4286,7 +4308,7 @@ class PhraseMaker {
             .concat(rhythms.slice(upCellId + 1));
 
         const completed = await this._readjustNotesBlocks();
-        if (completed === false || this._isClosed) {
+        if (completed === false || this._isClosed || this._sessionId !== sessionId) {
             this.activity.logo.tupletRhythms = previousTupletRhythms;
             this._blockMapHelper = previousBlockMapHelper;
             return false;

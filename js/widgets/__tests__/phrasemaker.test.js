@@ -4941,6 +4941,99 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(sendStackToTrash).toHaveBeenCalledWith(pendingRow, false);
             expect(phraseMaker._addNotesBlockBetween).not.toHaveBeenCalled();
         });
+
+        test("Close -> Reopen -> Edit resets _isClosed while keeping prior-session edits canceled", async () => {
+            phraseMaker.handleClose();
+            expect(phraseMaker._isClosed).toBe(true);
+            const closedSessionId = phraseMaker._sessionId;
+
+            // Simulate an in-flight edit from the closed session completing after reopen
+            phraseMaker._isClosed = false;
+            phraseMaker._sessionId += 1;
+            const reopenedSessionId = phraseMaker._sessionId;
+            expect(reopenedSessionId).toBeGreaterThan(closedSessionId);
+
+            // Reopened session edits succeed normally
+            phraseMaker.activity = {
+                logo: {
+                    tupletRhythms: [
+                        ["simple", 0, 4],
+                        ["simple", 1, 4]
+                    ]
+                }
+            };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._mapNotesBlocks = jest.fn(() => []);
+            phraseMaker.recalculateBlocks = jest.fn(() => [[[1, 4], 1]]);
+            phraseMaker._update = jest.fn();
+            phraseMaker._addRhythmBlock = jest.fn().mockResolvedValue(true);
+            phraseMaker._deleteRhythmBlock = jest.fn();
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+
+            const result = await phraseMaker._deleteNotes(0);
+
+            expect(result).toBe(true);
+            expect(phraseMaker._syncMarkedBlocks).toHaveBeenCalledTimes(1);
+            expect(phraseMaker._restartGrid).toHaveBeenCalledTimes(1);
+        });
+
+        test("prior-session edit stays canceled if widget closes and reopens mid-await", async () => {
+            const originalRhythms = [
+                ["simple", 0, 4],
+                ["simple", 1, 4]
+            ];
+            const originalMapHelper = [["existing"]];
+            phraseMaker.activity = { logo: { tupletRhythms: originalRhythms } };
+            phraseMaker._colBlocks = [
+                [10, 0],
+                [11, 0]
+            ];
+            phraseMaker._blockMapHelper = originalMapHelper;
+            phraseMaker._syncMarkedBlocks = jest.fn();
+            phraseMaker._restartGrid = jest.fn();
+            let resolveReadjust;
+            phraseMaker._readjustNotesBlocks = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveReadjust = resolve;
+                    })
+            );
+
+            const pendingEdit = phraseMaker._deleteNotes(0);
+            // Close and reopen before the old edit settles
+            phraseMaker.handleClose();
+            phraseMaker._isClosed = false;
+            phraseMaker._sessionId += 1;
+            resolveReadjust(true);
+
+            const result = await pendingEdit;
+
+            expect(result).toBe(false);
+            expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+            expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+            expect(phraseMaker.activity.logo.tupletRhythms).toBe(originalRhythms);
+            expect(phraseMaker._blockMapHelper).toBe(originalMapHelper);
+        });
+
+        test("_discardDetachedBlock skips blocks that are already connected", () => {
+            const connectedBlock = { name: "rhythm2", connections: [3, null] };
+            const sendStackToTrash = jest.fn();
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [connectedBlock],
+                    sendStackToTrash
+                },
+                refreshCanvas: jest.fn()
+            };
+
+            phraseMaker._discardDetachedBlock(connectedBlock);
+
+            expect(sendStackToTrash).not.toHaveBeenCalled();
+        });
     });
 
     describe("_createMatrixGraphics2PieSubmenu", () => {
