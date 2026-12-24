@@ -571,6 +571,25 @@ describe("save HTML methods", () => {
         expect(html).toContain('src="planet-image.png"');
     });
 
+    it.each([null, undefined, ""])(
+        "should say there is no description when the Planet returns %p",
+        projectDescription => {
+            const html = new SaveInterface({
+                prepareExport: jest.fn(() => "[]"),
+                planet: { getCurrentProjectDescription: jest.fn(() => projectDescription) }
+            }).prepareHTML();
+            const saved = new DOMParser().parseFromString(html, "text/html");
+
+            expect(saved.querySelector("h3 + p").textContent).toBe("No description provided");
+            expect(saved.querySelector('meta[name="description"]').content).toBe(
+                "No description provided"
+            );
+            expect(saved.querySelector('meta[property="og:description"]').content).toBe(
+                "No description provided"
+            );
+        }
+    );
+
     it("should handle missing project fields gracefully in prepareHTML", () => {
         const activity = {
             PlanetInterface: {
