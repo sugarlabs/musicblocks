@@ -3165,12 +3165,18 @@ class Logo {
             logo._lastNoteTimeout = null;
         }
 
+        const isOutermost = !logo._runFromBlockDepth;
+        logo._runFromBlockDepth = (logo._runFromBlockDepth || 0) + 1;
         try {
             this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
-            logo.doStopTurtles();
+            if (isOutermost) {
+                logo.doStopTurtles();
+            }
             logo._finishTurtle(logo, turtle, queueStart);
             throw err;
+        } finally {
+            logo._runFromBlockDepth -= 1;
         }
     }
 
