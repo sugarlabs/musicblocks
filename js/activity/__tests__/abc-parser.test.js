@@ -2592,6 +2592,10 @@ describe("Slurs", () => {
         ["slurs over a single note each", "(C)D(E)F|", []],
         ["slurs over a single chord each", "([CE])D([EG])F|", []],
         ["a slur over a single note inside another one", "((C)D)E(F)G|", ["C D"]],
+        ["a slur on one pitch of a chord", "[(C(E)]FG)A|", ["C E F G"]],
+        ["a slur on the other pitch of a chord", "[(C)(E]FG)A|", ["C E F G"]],
+        ["a slur from a chord with one on a pitch in it", "([(C)E]FG)A|", ["C E F G"]],
+        ["slurs on both pitches of a chord", "[(C(E]F[G)A)]c|", ["C E F G A"]],
         ["a slur that never ends", "(CDEF|", []],
         ["an end with no start", "CD)EF|", []]
     ])("imports %s", async (_case, music, slurs) => {

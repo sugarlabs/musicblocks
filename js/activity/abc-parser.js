@@ -303,18 +303,28 @@ function _slurEdgesOf(lines) {
             const index = notes.push({ element, action }) - 1;
             const graceNotes = element.gracenotes ?? [];
             const played = [element, ...(element.pitches ?? [])];
-            // A note can end one slur and start another, which has yet to end. An end that
-            // matches no open slur closes one that starts on the same note, as in (C), and
-            // abcjs lists that start first, not always with the same label.
+            const endSlur = (label, last) => {
+                slurs.push({ first: open.get(label), last });
+                open.delete(label);
+            };
+            // A note can end one slur and start another, which has yet to end. abcjs can give
+            // the two ends of a slur different labels after one over a single pitch, as in (C).
+            // So an end with no open slur closes the first one that starts on its own pitch,
+            // or else the latest one still open.
             const readSlurs = (marked, last) => {
-                let ownSlurs = 0;
-                for (const label of marked.flatMap(({ endSlur }) => endSlur ?? [])) {
-                    if (open.has(label)) slurs.push({ first: open.get(label), last });
-                    else ownSlurs++;
-                    open.delete(label);
+                const started = [];
+                let unmatched = 0;
+                for (const { startSlur = [], endSlur: labels = [] } of marked) {
+                    const matched = labels.filter(label => open.has(label));
+                    matched.forEach(label => endSlur(label, last));
+                    const ends = labels.length - matched.length;
+                    unmatched += Math.max(0, ends - startSlur.length);
+                    started.push(...startSlur.slice(ends));
                 }
-                const startSlurs = marked.flatMap(({ startSlur }) => startSlur ?? []);
-                startSlurs.slice(ownSlurs).forEach(({ label }) => open.set(label, index));
+                for (; unmatched > 0 && open.size > 0; unmatched--) {
+                    endSlur([...open.keys()].pop(), last);
+                }
+                started.forEach(({ label }) => open.set(label, index));
             };
             // Grace notes come one by one before the note they are on, so a slur that ends on
             // one doesn't reach that note.
