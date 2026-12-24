@@ -303,22 +303,20 @@ function _slurEdgesOf(lines) {
             const index = notes.push({ element, action }) - 1;
             const graceNotes = element.gracenotes ?? [];
             const played = [element, ...(element.pitches ?? [])];
-            const endSlurs = (marked, last) => {
+            // A note can end one slur and start another, which has yet to end.
+            const readSlurs = (marked, last) => {
                 for (const label of marked.flatMap(({ endSlur }) => endSlur ?? [])) {
                     if (open.has(label)) slurs.push({ first: open.get(label), last });
                     open.delete(label);
                 }
+                for (const { label } of marked.flatMap(({ startSlur }) => startSlur ?? [])) {
+                    open.set(label, index);
+                }
             };
-            // Grace notes come before the note they are on, so a slur that ends on one doesn't
-            // reach that note. A note can also end one slur and start another, which has yet
-            // to end.
-            endSlurs(graceNotes, index - 1);
-            endSlurs(played, index);
-            for (const { label } of [...graceNotes, ...played].flatMap(
-                ({ startSlur }) => startSlur ?? []
-            )) {
-                open.set(label, index);
-            }
+            // Grace notes come one by one before the note they are on, so a slur that ends on
+            // one doesn't reach that note.
+            graceNotes.forEach(graceNote => readSlurs([graceNote], index - 1));
+            readSlurs(played, index);
         }
     }
 

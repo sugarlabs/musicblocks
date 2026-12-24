@@ -2585,6 +2585,8 @@ describe("Slurs", () => {
         ["a slur that starts on a grace note", "{(c}CD)E|", ["C D"]],
         ["a slur that ends on a grace note", "(CD{e)}F|", ["C D"]],
         ["a slur over grace notes alone", "{(cd)}CD|", []],
+        ["slurs over grace notes alone on two notes", "{(cd)}CD{(ef)}EF|", []],
+        ["slurs from a grace note to its own note", "{(c}C)D{(e}E)F|", []],
         ["a slur over a single note", "(C)D|", []],
         ["a slur that never ends", "(CDEF|", []],
         ["an end with no start", "CD)EF|", []]
