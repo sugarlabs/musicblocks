@@ -1082,6 +1082,29 @@ describe("ActionBlocks", () => {
             expect(tur.singer.turtleTime).toBe(0);
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
         });
+
+        test("resets turtle iteration budget when an event starts an action on a stopped turtle (#8627)", () => {
+            const block = activity.registeredBlocks["listen"];
+            logo.actions["testAction"] = 99;
+            logo._MAX_ITERATIONS = 500;
+            activity.logo = { firstNoteTime: null };
+            const tur = {
+                running: false,
+                _iterationBudget: 1,
+                queue: [],
+                parentFlowQueue: [],
+                singer: { justCounting: [], runningFromEvent: false, turtleTime: 0 }
+            };
+            activity.turtles.ithTurtle = jest.fn(() => tur);
+            block.flow(["event1", "testAction"], logo, 0, 10);
+            const listenerFn = logo.setTurtleListener.mock.calls[0][2];
+
+            listenerFn({});
+
+            expect(tur._iterationBudget).toBe(501);
+            expect(tur.running).toBe(true);
+            expect(logo.runFromBlockNow).toHaveBeenCalled();
+        });
     });
 
     describe("Prototype-named actions are not treated as defined actions", () => {

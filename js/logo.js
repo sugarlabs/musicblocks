@@ -2984,6 +2984,29 @@ class Logo {
     }
 
     /**
+     * Formats the infinite-loop abort error message including the offending
+     * turtle's name and/or index when available.
+     *
+     * @param {number|string|undefined} turtle - Turtle index/key.
+     * @param {Object|undefined} tur - Turtle instance.
+     * @returns {string}
+     */
+    _formatInfiniteLoopMessage(turtle, tur) {
+        const baseMsg = _("Infinite loop detected. Execution stopped to prevent browser freeze.");
+        const rawName = tur && typeof tur.name === "string" ? tur.name.trim() : "";
+        const hasIndex = turtle !== undefined && turtle !== null && String(turtle).length > 0;
+        let identifier = "";
+        if (rawName && hasIndex && rawName !== String(turtle)) {
+            identifier = `${rawName} (#${turtle})`;
+        } else if (rawName) {
+            identifier = rawName;
+        } else if (hasIndex) {
+            identifier = String(turtle);
+        }
+        return identifier ? `${baseMsg} (${_("Turtle")} ${identifier})` : baseMsg;
+    }
+
+    /**
      * Executes block `blk` synchronously, then continues the turtle's queue.
      *
      * This is the hot path of the interpreter and handles three phases per
@@ -3061,17 +3084,15 @@ class Logo {
 
             const remainingBudget = tur ? --tur._iterationBudget : --logo._iterationBudget;
             if (remainingBudget <= 0) {
-                logo.deps.errorHandler(
-                    _("Infinite loop detected. Execution stopped to prevent browser freeze."),
-                    blk
-                );
+                logo.deps.errorHandler(logo._formatInfiniteLoopMessage(turtle, tur), blk);
                 if (tur) {
                     tur._iterationBudget = logo._MAX_ITERATIONS + 1;
                     logo.stopTurtleRun(turtle);
                 }
                 if (!tur || !logo.turtles.running()) {
-                    logo.stopTurtle = true;
-                    logo._alreadyRunning = false;
+                    // stopTurtleRun -> _finishTurtle already cleared _alreadyRunning and marked this
+                    // turtle stopped, so run global teardown explicitly when no sibling remains.
+                    logo.doStopTurtles();
                     logo._syncCounter = 0;
                     logo._iterationBudget = logo._MAX_ITERATIONS + 1;
                 }
@@ -3100,6 +3121,11 @@ class Logo {
                         args.push(logo.parseArg(logo, turtle, connections[i], blk, receivedArg));
                     }
 
+                    if (logo.stopTurtle || wasTurtleStopped()) {
+                        exitEarly();
+                        return;
+                    }
+
                     if (
                         tur &&
                         tur.singer.inNoteBlock.length > 0 &&
@@ -3112,11 +3138,6 @@ class Logo {
                         logo.specialArgs.push([args, logo, turtle, blk, receivedArg, null, isflow]);
                     }
                 }
-            }
-
-            if (logo.stopTurtle || wasTurtleStopped()) {
-                exitEarly();
-                return;
             }
 
             /*

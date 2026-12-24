@@ -1086,6 +1086,9 @@ function setupActionBlocks(activity) {
                         // The turtle is running again until the action ends, so the
                         // run isn't cleaned up under it and the next event queues.
                         tur.running = true;
+                        if (Number.isFinite(logo._MAX_ITERATIONS)) {
+                            tur._iterationBudget = logo._MAX_ITERATIONS + 1;
+                        }
                         logo.runFromBlockNow(
                             logo,
                             turtle,
