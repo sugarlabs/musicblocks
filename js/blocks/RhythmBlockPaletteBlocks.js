@@ -280,6 +280,18 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     tur.singer.noteCents[last(tur.singer.inNoteBlock)] = [0];
                 }
 
+                // Set noteValue for the rhythm block so getNoteValue() returns the correct
+                // beat value (fraction of whole note) instead of falling back to lastNotePlayed
+                // which stores different units for different block types.
+                if (tur.singer.noteValue === undefined) {
+                    tur.singer.noteValue = {};
+                }
+                const isRhythm2 = activity.blocks.blockList[blk].name === "rhythm2";
+                const storedNoteValue = isRhythm2
+                    ? noteBeatValue / tur.singer.beatFactor
+                    : 1 / (noteBeatValue * tur.singer.beatFactor);
+                tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
+
                 const bpmFactor =
                     TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
@@ -1158,7 +1170,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     : Boolean(logo.tuplet);
 
             if (logo.inMatrix || isTuplet) {
-                logo.phraseMaker.addColBlock(blk, arg0);
+                if (logo.inMatrix) {
+                    logo.phraseMaker.addColBlock(blk, arg0);
+                }
                 const tRhythms =
                     typeof logo.tupletRhythms === "object" &&
                     logo.tupletRhythms !== null &&
@@ -1173,6 +1187,8 @@ function setupRhythmBlockPaletteBlocks(activity) {
                         : logo.tupletParams;
 
                 if (isTuplet) {
+                    // In LEGO widget non-matrix mode, Singer.processNote appends STupletBlock notes.
+                    const pushesInProcessNote = Boolean(logo.inLegoWidget && !logo.inMatrix);
                     // The simple-tuplet block is inside.
                     for (let i = 0; i < arg0; i++) {
                         const addingNotes =
@@ -1194,6 +1210,14 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             } else {
                                 logo.addingNotesToTuplet = true;
                             }
+                        }
+
+                        if (
+                            !pushesInProcessNote &&
+                            Array.isArray(tRhythms) &&
+                            tRhythms.length > 0
+                        ) {
+                            last(tRhythms).push(noteBeatValue * arg0);
                         }
 
                         Singer.processNote(activity, noteBeatValue, false, blk, turtle);

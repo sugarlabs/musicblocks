@@ -2606,7 +2606,7 @@ msgstr "menor"
 #: js/utils/musicutils-i18n.js:181
 #.TRANS: modal scale for music
 msgid "aeolian"
-msgstr "aeolian"
+msgstr "eolio"
 
 #: js/utils/musicutils-pitch.js:555
 #: js/utils/musicutils-pitch.js:596
@@ -2982,7 +2982,7 @@ msgstr "mixolidio"
 #: js/utils/musicutils-i18n.js:183
 #.TRANS: modal scale for music
 msgid "locrian"
-msgstr "locrian"
+msgstr "locrio"
 
 #: js/utils/musicutils-i18n.js:185
 #.TRANS: minor jazz scale for music
@@ -9112,6 +9112,21 @@ msgstr "Preset"
 #: js/widgets/chordbuilder.js:735
 msgid "Choose Preset"
 msgstr "Elige un preset"
+
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "50s Progression"
+msgstr "Progresión de los 50"
+
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "Blues Cadence"
+msgstr "Cadencia de blues"
+
+#: js/widgets/chordbuilder.js
+#.TRANS: name of a chord progression preset in the Chord Progression widget.
+msgid "Modal Cadence"
+msgstr "Cadencia modal"
 
 #: js/widgets/chordbuilder.js:766
 msgid "Diatonic Chords"
