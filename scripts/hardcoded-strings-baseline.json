@@ -1,0 +1,23 @@
+{
+    "js/SaveInterface.js": 1,
+    "js/activity/keyboard-controller.js": 17,
+    "js/activity/mxml-parser.js": 1,
+    "js/block.js": 1,
+    "js/js-export/export.js": 2,
+    "js/logo.js": 1,
+    "js/midi.js": 1,
+    "js/turtles.js": 1,
+    "js/utils/play-only-mode.js": 1,
+    "js/utils/plugin-utils.js": 1,
+    "js/widgets/LegoBricksLayout.js": 1,
+    "js/widgets/LegoBricksMedia.js": 1,
+    "js/widgets/MusicKeyboardRendering.js": 3,
+    "js/widgets/SamplerPitch.js": 1,
+    "js/widgets/SamplerTuner.js": 1,
+    "js/widgets/SamplerUI.js": 1,
+    "js/widgets/help.js": 1,
+    "js/widgets/jseditor.js": 3,
+    "js/widgets/modewidget.js": 1,
+    "js/widgets/phrasemaker.js": 6,
+    "js/widgets/tuner.js": 1
+}
