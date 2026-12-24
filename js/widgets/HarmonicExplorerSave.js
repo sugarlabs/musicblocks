@@ -120,8 +120,8 @@ const HarmonicExplorerSave = (() => {
             return id;
         };
 
-        // Start block: [prev(null), clampFirst(null), next]
-        const startId = addBlock("start", x, y, [null, null]);
+        // Start block (real Music Blocks 3-slot schema: [prev, clampFirst, next]).
+        const startId = addBlock("start", x, y, [null, null, null]);
 
         if (layout === "chord") {
             const noteId = addBlock("newnote", 0, 0, [startId, null, null, null]);
@@ -134,20 +134,25 @@ const HarmonicExplorerSave = (() => {
             blocks[divId][4][2] = denId;
             blocks[noteId][4][1] = divId;
 
-            let prevBodyId = noteId;
+            // Real Music Blocks clamp body starts with `vspace`, ends at `hidden`.
+            const vspaceId = addBlock("vspace", 0, 0, [noteId, null]);
+            blocks[noteId][4][2] = vspaceId;
+
+            let prevBodyId = vspaceId;
+            let prevBodySlot = 1;
             for (const entry of exportSpec.entries) {
                 const hzValue = roundFrequencyHz(entry.frequencyHz, precisionDigits);
                 const hertzId = addBlock("hertz", 0, 0, [prevBodyId, null, null]);
                 const freqNumId = addBlock(["number", { value: hzValue }], 0, 0, [hertzId]);
                 blocks[hertzId][4][1] = freqNumId;
+                blocks[prevBodyId][4][prevBodySlot] = hertzId;
 
-                if (prevBodyId === noteId) {
-                    blocks[noteId][4][2] = hertzId;
-                } else {
-                    blocks[prevBodyId][4][2] = hertzId;
-                }
                 prevBodyId = hertzId;
+                prevBodySlot = 2;
             }
+
+            const hiddenId = addBlock("hidden", 0, 0, [noteId, null]);
+            blocks[noteId][4][3] = hiddenId;
         } else {
             let prevFlowId = startId;
             let prevFlowSlot = 1;
@@ -163,14 +168,20 @@ const HarmonicExplorerSave = (() => {
                 blocks[divId][4][2] = denId;
                 blocks[noteId][4][1] = divId;
 
+                const vspaceId = addBlock("vspace", 0, 0, [noteId, null]);
+                blocks[noteId][4][2] = vspaceId;
+
                 const hzValue = roundFrequencyHz(entry.frequencyHz, precisionDigits);
-                const hertzId = addBlock("hertz", 0, 0, [noteId, null, null]);
+                const hertzId = addBlock("hertz", 0, 0, [vspaceId, null, null]);
                 const freqNumId = addBlock(["number", { value: hzValue }], 0, 0, [hertzId]);
                 blocks[hertzId][4][1] = freqNumId;
-                blocks[noteId][4][2] = hertzId;
+                blocks[vspaceId][4][1] = hertzId;
 
-                prevFlowId = noteId;
-                prevFlowSlot = 3;
+                const hiddenId = addBlock("hidden", 0, 0, [noteId, null]);
+                blocks[noteId][4][3] = hiddenId;
+
+                prevFlowId = hiddenId;
+                prevFlowSlot = 1;
             }
         }
 
@@ -217,8 +228,44 @@ const HarmonicExplorerSave = (() => {
             byId.set(id, tuple);
         }
 
+        const expectedSlotCounts = {
+            start: 3,
+            newnote: 4,
+            divide: 3,
+            hertz: 3,
+            vspace: 2,
+            hidden: 2,
+            number: 1
+        };
+
         for (const [id, tuple] of byId.entries()) {
-            const conns = tuple[4];
+            const [, spec, , , conns] = tuple;
+            const typeName = Array.isArray(spec) ? spec[0] : spec;
+            if (typeName in expectedSlotCounts && conns.length !== expectedSlotCounts[typeName]) {
+                errors.push(
+                    `block ${id} (${typeName}) expected ${expectedSlotCounts[typeName]} slots, got ${conns.length}`
+                );
+            }
+            if (typeName === "newnote") {
+                const bodyTarget = byId.get(conns[2]);
+                const bodyName = bodyTarget
+                    ? Array.isArray(bodyTarget[1])
+                        ? bodyTarget[1][0]
+                        : bodyTarget[1]
+                    : null;
+                if (bodyName !== "vspace") {
+                    errors.push(`newnote block ${id} slot 2 must link to vspace`);
+                }
+                const exitTarget = byId.get(conns[3]);
+                const exitName = exitTarget
+                    ? Array.isArray(exitTarget[1])
+                        ? exitTarget[1][0]
+                        : exitTarget[1]
+                    : null;
+                if (exitName !== "hidden") {
+                    errors.push(`newnote block ${id} slot 3 must link to hidden`);
+                }
+            }
             for (let slot = 0; slot < conns.length; slot++) {
                 const targetId = conns[slot];
                 if (targetId === null || targetId === undefined) {
