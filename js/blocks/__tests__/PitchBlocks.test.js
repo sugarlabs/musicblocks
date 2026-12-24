@@ -950,6 +950,7 @@ describe("setupPitchBlocks", () => {
         it("arg coverage", () => {
             const block = createdBlocks["number2pitch"];
             activity.blocks.blockList[10].name = "number2pitch";
+            activity.blocks.blockList[10].connections[1] = 15;
 
             block.arg(logo, 0, 10, 55);
             expect(global.Singer.PitchActions.numToPitch).toHaveBeenCalledWith(
@@ -969,7 +970,7 @@ describe("setupPitchBlocks", () => {
             const blockOct = createdBlocks["number2octave"];
             activity.blocks.blockList[20] = {
                 name: "number2octave",
-                connections: [null, null, null, null, null]
+                connections: [null, 25, null, null, null]
             };
             expect(() => blockOct.arg(logo, 0, 20, 55)).toThrow("Generic");
         });
@@ -1001,6 +1002,48 @@ describe("setupPitchBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 20);
             expect(logo.stopTurtle).toBe(true);
             expect(logo.parseArg).not.toHaveBeenCalled();
+        });
+
+        it("emits only one warning and returns fallback for detached input even when receivedArg is []", () => {
+            const origParseArg = logo.parseArg;
+            logo.parseArg = jest.fn((l, t, cblk, parentBlk) => {
+                if (cblk === null || cblk === undefined) {
+                    activity.errorMsg(NOINPUTERRORMSG, parentBlk);
+                    return null;
+                }
+                return origParseArg(l, t, cblk, parentBlk);
+            });
+
+            try {
+                const block = createdBlocks["number2pitch"];
+                activity.blocks.blockList[10].name = "number2pitch";
+                activity.blocks.blockList[10].connections[1] = null;
+                logo.stopTurtle = false;
+                activity.errorMsg.mockClear();
+
+                expect(block.arg(logo, 0, 10, [])).toBe("A");
+                expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+                expect(logo.stopTurtle).toBe(true);
+                expect(logo.parseArg).not.toHaveBeenCalled();
+
+                const blockOct = createdBlocks["number2octave"];
+                activity.blocks.blockList[20] = {
+                    name: "number2octave",
+                    connections: [null, null, null, null, null]
+                };
+                logo.stopTurtle = false;
+                activity.errorMsg.mockClear();
+                logo.parseArg.mockClear();
+
+                expect(blockOct.arg(logo, 0, 20, [])).toBe(4);
+                expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 20);
+                expect(logo.stopTurtle).toBe(true);
+                expect(logo.parseArg).not.toHaveBeenCalled();
+            } finally {
+                logo.parseArg = origParseArg;
+            }
         });
 
         it("handles NoArgError by calling activity.errorMsg and stopping turtle", () => {
