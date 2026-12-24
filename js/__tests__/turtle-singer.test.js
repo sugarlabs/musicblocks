@@ -4334,6 +4334,12 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             ]);
         });
 
+        test("records the drum it plays for the first note of a tie", () => {
+            turtleMock.singer.tie = true;
+            expect(recordNote({ pitches: ["C"] })).toEqual([["R"], ["snare drum"]]);
+            expect(turtleMock.singer.tieCarryOver).toBe(4);
+        });
+
         test("keeps the pitch that an oscillator plays", () => {
             expect(recordNote({ pitches: ["C"], osc: ["sine"] })).toEqual([["C4"], []]);
         });
