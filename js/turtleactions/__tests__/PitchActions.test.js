@@ -379,7 +379,8 @@ describe("Tests for Singer.PitchActions setup", () => {
             activity.logo.inMusicKeyboard = false;
             const spy = jest.spyOn(global, "frequencyToPitch");
             Singer.PitchActions.stepPitch(2, 0, blkId);
-            expect(spy).toHaveBeenCalledWith(440);
+            expect(spy).toHaveBeenCalledWith(440, activity.logo.synth.inTemperament);
+            spy.mockRestore();
         });
 
         test("in the Arpeggio widget, steps from the row before instead of G4", () => {
@@ -1344,6 +1345,22 @@ describe("Tests for Singer.PitchActions setup", () => {
 
             expect(turtle.singer.notePitches[blkId]).toEqual(["G"]);
             expect(turtle.singer.noteHertz[blkId][0]).toBeCloseTo(405, 1);
+        });
+
+        test("a step from a Hertz note keeps the cents of the just G4", () => {
+            activity.logo.synth.inTemperament = "just intonation";
+            turtle.singer.lastNotePlayed = [justG4()];
+            turtle.singer.inNoteBlock = [blkId];
+            turtle.singer.invertList = [];
+            Singer.processPitch.mockClear();
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            expect(Singer.processPitch).toHaveBeenCalledTimes(1);
+
+            // 396 Hz named in equal temperament would carry +17.6 cents onto the step.
+            const cents = Singer.processPitch.mock.calls.at(-1)[3];
+            expect(cents).toBeCloseTo(0, 5);
         });
     });
 

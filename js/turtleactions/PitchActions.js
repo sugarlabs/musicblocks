@@ -157,7 +157,11 @@ function setupPitchActions(activity) {
             // We only care about the pitchname and octave.
             if (typeof lastNotePlayed[0] === "number") {
                 // Convert freq to pitch.
-                lastNotePlayed = frequencyToPitch(lastNotePlayed[0]);
+                // Same temperament as the step below, so the cents carry over unchanged.
+                lastNotePlayed = frequencyToPitch(
+                    lastNotePlayed[0],
+                    activity.logo.synth.inTemperament
+                );
                 pitchName = lastNotePlayed[0];
                 octave = lastNotePlayed[1];
                 cents = lastNotePlayed[2];
