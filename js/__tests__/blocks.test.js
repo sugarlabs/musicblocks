@@ -3625,6 +3625,99 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
         });
 
+        it("loads a Turtle Blocks file that ends with turtle and font scale rows", async () => {
+            // The last two rows of a file saved by Turtle Blocks.
+            const turtleRow = [-1, ["turtle", "Yertle"], -1144.79, 980.36, 100.0, 78, 99, 25.0];
+            const fontScaleRow = [-1, "_saved_font_scale", 0, 0, 2.0];
+            expect(Blocks.isLegacyMetadataEntry(turtleRow)).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, ["turtle", "Yertle"], 0, 0, [null]])).toBe(
+                false
+            );
+            expect(Blocks.isLegacyMetadataEntry([-1, ["turtle", "Yertle"], 0, 0, "90"])).toBe(
+                false
+            );
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                forward: { hasCapability: () => false, dockTypes: [] },
+                number: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn((name, offset, conns, post, args) => {
+                blocks.blockList.push({ name, connections: conns, container: { x: 0, y: 0 } });
+                if (post) {
+                    post(args);
+                }
+            });
+
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, 1, null]],
+                [1, ["number", { value: 25 }], 160, 100, [0]],
+                turtleRow,
+                fontScaleRow
+            ]);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.blockList.map(b => [b.name, b.connections])).toEqual([
+                ["forward", [null, 1, null]],
+                ["number", [0]]
+            ]);
+            // The load now waits on the two blocks only, not on the metadata rows.
+            expect(blocks._loadCounter).toBe(2);
+
+            // Each block calls cleanupAfterLoad() once its artwork is drawn.
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            try {
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                const finished = jest.fn();
+                global.pubsub.on("finishedLoading", finished);
+
+                await blocks.cleanupAfterLoad();
+                await blocks.cleanupAfterLoad();
+
+                expect(finished).toHaveBeenCalledTimes(1);
+                expect(blocks.isLoading()).toBe(false);
+            } finally {
+                loadContainer.remove();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        it.each([
+            [
+                "a connections array",
+                [null, 99],
+                "Cannot load project: invalid block connection detected."
+            ],
+            [
+                "a heading that is not a number",
+                "90",
+                "Cannot load project: malformed block structure detected."
+            ]
+        ])("still rejects a trailing turtle row with %s", (_label, slot, message) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, null, null]],
+                [1, ["turtle", "Yertle"], 0, 0, slot]
+            ]);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(message);
+            expect(blocks.blockList).toEqual([]);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],
@@ -4193,6 +4286,131 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // These clamps hook the end of their effect onto the block after them
+        // (Logo.setDispatchBlock), and the JavaScript Editor adds no hidden
+        // block. Last in a stack, the clamp never ended: the notes after it
+        // kept its effect, timbre, drum, accidental or volume change, and a
+        // Define Mode never defined its mode.
+        describe.each([
+            ["accidental", 1],
+            ["chorus", 3],
+            ["decrescendo", 1],
+            ["definemode", 1],
+            ["dis", 1],
+            ["harmonic2", 1],
+            ["mapdrum", 1],
+            ["neighbor2", 2],
+            ["phaser", 3],
+            ["setdrum", 1],
+            ["settimbre", 1],
+            ["tremolo", 2]
+        ])("hidden block after a %s clamp", (name, argCount) => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", name, "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            // start, the clamp, its arguments, then a Print inside it.
+            const args = Array.from({ length: argCount }, (_, i) => 2 + i);
+            const child = 2 + argCount;
+            const end = child + 2;
+            const clampStack = next => [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, name, 0, 0, [0, ...args, child, next]],
+                ...args.map(arg => [arg, ["number", { value: 1 }], 0, 0, [1]]),
+                [child, "print", 0, 0, [1, child + 1, null]],
+                [child + 1, ["text", { value: "hi" }], 0, 0, [child]]
+            ];
+
+            it("adds one when the clamp is last in its stack", () => {
+                const built = load(clampStack(null));
+                expect(built[end]).toEqual(["hidden", [1, null]]);
+                expect(built[1]).toEqual([name, [0, ...args, child, end]]);
+            });
+
+            it("puts one between the clamp and the block after it", () => {
+                const project = clampStack(end);
+                project.push([end, "print", 0, 0, [1, end + 1, null]]);
+                project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
+
+                const built = load(project);
+                expect(built[end + 2]).toEqual(["hidden", [1, end]]);
+                expect(built[1]).toEqual([name, [0, ...args, child, end + 2]]);
+                expect(built[end]).toEqual(["print", [end + 2, end + 1, null]]);
+            });
+
+            it("leaves a clamp that already has its hidden block alone", () => {
+                const project = clampStack(end);
+                project.push([end, "hidden", 0, 0, [1, null]]);
+
+                const built = load(project);
+                expect(built).toHaveLength(end + 1);
+                expect(built.filter(([known]) => known === "hidden")).toHaveLength(1);
+                expect(built[1]).toEqual([name, [0, ...args, child, end]]);
+            });
+
+            // Restoring a commit checks the project before clearing the
+            // workspace, so it must refuse what the loader refuses.
+            it("is refused by the restore check when its connections are cut short", () => {
+                const truncated = [[0, name, 0, 0, [null]]];
+                expect(Blocks.findIncompleteLegacyRecord(truncated)).toEqual({
+                    blockIndex: 0,
+                    blockData: truncated[0],
+                    name
+                });
+
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks([[0, name, 0, 0, [null]]]);
+                expect(mockActivity.errorMsg).toHaveBeenCalled();
+                expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+            });
+
+            // Startup recovery deletes a saved session the loader refuses,
+            // unless the refusal is marked to keep it.
+            it("keeps the saved session when its connections are cut short", async () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks._makeNewBlockWithConnections = jest.fn();
+                let failedPayload = null;
+                const onFailed = payload => {
+                    failedPayload = payload;
+                };
+                global.pubsub.on("loadFailed", onFailed);
+                try {
+                    blocks.loadNewBlocks([[0, name, 0, 0, [null]]]);
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                } finally {
+                    global.pubsub.off("loadFailed", onFailed);
+                }
+                expect(failedPayload).not.toBeNull();
+                expect(failedPayload.error.preserveSession).toBe(true);
+            });
+
+            it("lets the restore check know the block after it gets a new parent", () => {
+                const project = clampStack(end);
+                project.push([end, "print", 0, 0, [1, end + 1, null]]);
+                project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
+                expect(Blocks.getRepairedParentIndices(project).has(end)).toBe(true);
+            });
+        });
+
         // The AI Debugger and Reflection windows open when the clamp's flow
         // reaches the hiddennoflow block below it. Without one the window
         // never opened.
@@ -4392,6 +4610,69 @@ describe("Blocks Foundation", () => {
 
                 expect(project[6][1][1]).toEqual({ value: "action" });
             });
+
+            it.each([
+                ["an empty workspace", [], ["foo", "foo1", "foo"], ["foo", "foo1", "foo2"]],
+                [
+                    "a small non-empty workspace",
+                    [
+                        { name: "action", trash: false, connections: [null, 1, null, null] },
+                        { name: "text", value: "action", trash: false, connections: [0] }
+                    ],
+                    ["action", "action2", "action"],
+                    ["action1", "action2", "action3"]
+                ]
+            ])(
+                "assigns unique action names in %s when collisions exceed blockList.length",
+                (_label, existingBlocks, incomingNames, expectedNames) => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = existingBlocks;
+                    const proto = { hasCapability: () => false, dockTypes: [] };
+                    blocks.protoBlockDict = { action: proto, text: proto, hidden: proto };
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn();
+                    mockActivity._suppressRefresh = true;
+
+                    const count = incomingNames.length;
+                    const project = [
+                        ...incomingNames.flatMap((name, i) => [
+                            [
+                                i * 2,
+                                ["action", { collapsed: false }],
+                                i * 100,
+                                0,
+                                [null, i * 2 + 1, count * 2 + i, null]
+                            ],
+                            [i * 2 + 1, ["text", { value: name }], 0, 0, [i * 2]]
+                        ]),
+                        ...incomingNames.map((_, i) => [
+                            count * 2 + i,
+                            "hidden",
+                            0,
+                            0,
+                            [i * 2, null]
+                        ])
+                    ];
+
+                    blocks._loadNewBlocksNow(project, 1);
+
+                    const existingNames = existingBlocks
+                        .filter(b => b.name === "text")
+                        .map(b => b.value);
+                    const names = incomingNames.map((_, i) => project[i * 2 + 1][1][1].value);
+                    expect(names).toEqual(expectedNames);
+                    expect(new Set([...existingNames, ...names]).size).toBe(
+                        existingNames.length + count
+                    );
+
+                    const builtActions = blocks._makeNewBlockWithConnections.mock.calls.filter(
+                        ([name]) => name === "action"
+                    );
+                    expect(builtActions.map(([, , conns]) => conns)).toEqual(
+                        incomingNames.map((_, i) => [null, i * 2 + 1, count * 2 + i, null])
+                    );
+                }
+            );
         });
 
         // A custom mode is saved in the browser of whoever made it, so a

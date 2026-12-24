@@ -413,6 +413,17 @@ describe("PitchSlider Widget", () => {
             );
         });
 
+        test("marks each slider column so CSS can fit its frequency label", () => {
+            slider.frequencies = [440, 16744.04];
+            slider.init(activityMock);
+            const columns = slider.widgetWindow._toolbar.appendChild.mock.calls.map(([el]) => el);
+
+            expect(columns.map(column => column.className)).toEqual([
+                "pitchSliderColumn",
+                "pitchSliderColumn"
+            ]);
+        });
+
         test("sets activeSlider to 0 for first slider", () => {
             slider.init(activityMock);
             // Note: id comes from for...in loop so it's a string "0"
@@ -502,6 +513,7 @@ describe("PitchSlider Widget", () => {
         let mockSliderObj;
 
         beforeEach(() => {
+            slider.frequencies = [440];
             slider.init(activityMock);
             keyHandler = document.addEventListener.mock.calls.find(
                 call => call[0] === "keydown"
@@ -997,6 +1009,7 @@ describe("PitchSlider Widget", () => {
             const rangeSlider = slider.sliders[0];
             rangeSlider.value = "440";
             slider.frequencies[0] = 440;
+            slider.initialFrequencies[0] = 440;
             slider.activeSlider = "0";
 
             // When event is dispatched in browser, oninput runs
@@ -1178,6 +1191,83 @@ describe("PitchSlider Widget", () => {
                 932.32,
                 "pitchSlider"
             );
+        });
+
+        test.each([
+            [27.5, 27.5, 55],
+            [40, 27.5, 80],
+            [440, 220, 880],
+            [10000, 5000, 16744.04],
+            [16744.04, 8372.02, 16744.04]
+        ])("keeps the range of a %d Hz slider within supported limits", (frequency, min, max) => {
+            slider.frequencies = [frequency];
+            slider.init(activityMock);
+
+            expect(slider.widgetWindow.addRangeSlider).toHaveBeenCalledWith(
+                frequency,
+                expect.anything(),
+                min,
+                max,
+                "pitchSlider"
+            );
+        });
+
+        test("Move Up stays in tune when the lower limit is capped", () => {
+            slider.frequencies = [40];
+            slider.init(activityMock);
+            slider.widgetWindow
+                .getButtons()
+                .find(button => button.tip === "Move up")
+                .onclick();
+
+            expect(slider.frequencies[0]).toBeCloseTo(40 * semitone, 5);
+        });
+
+        test("steps to the next note when the current value is between two notes", () => {
+            // Counting from 20 Hz, 27.5 Hz lies between steps 5 and 6.
+            const up = slider._stepFrequency(27.5, 1, semitone, 27.5, 80, 20);
+            expect(up).toBeCloseTo(20 * Math.pow(semitone, 6), 5);
+
+            // Counting from 5500 Hz, 16744.04 Hz lies between steps 19 and 20.
+            const down = slider._stepFrequency(16744.04, -1, semitone, 5500, 16744.04, 5500);
+            expect(down).toBeCloseTo(5500 * Math.pow(semitone, 19), 5);
+        });
+
+        test("treats a value just off a note as that note", () => {
+            // 440 Hz is slightly below step 14 when counting from 196 Hz.
+            expect(slider._stepFrequency(440, 1, semitone, 196, 784)).toBeCloseTo(
+                196 * Math.pow(semitone, 15),
+                5
+            );
+            expect(slider._stepFrequency(440, -1, semitone, 196, 784)).toBeCloseTo(
+                196 * Math.pow(semitone, 13),
+                5
+            );
+        });
+
+        test("steps by exactly one note across the whole range", () => {
+            for (let step = 0; step < 24; step++) {
+                const note = 220 * Math.pow(semitone, step);
+                const next = 220 * Math.pow(semitone, step + 1);
+                expect(slider._stepFrequency(note, 1, semitone, 220, 880)).toBeCloseTo(next, 5);
+                expect(slider._stepFrequency(next, -1, semitone, 220, 880)).toBeCloseTo(note, 5);
+            }
+        });
+
+        test("ArrowUp stays in tune when the lower limit is capped", () => {
+            slider.frequencies = [40];
+            slider.init(activityMock);
+            const rangeSlider = slider.sliders[0];
+            rangeSlider.min = "27.5";
+            rangeSlider.max = "80";
+            global.window.widgetWindows.focused = slider.widgetWindow;
+            slider._keyHandler({
+                key: "ArrowUp",
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn()
+            });
+
+            expect(Number(rangeSlider.value)).toBeCloseTo(40 * semitone, 5);
         });
     });
 });
