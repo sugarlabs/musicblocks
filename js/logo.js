@@ -3170,10 +3170,10 @@ class Logo {
         try {
             this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
         } catch (err) {
+            logo._finishTurtle(logo, turtle, queueStart, isOutermost);
             if (isOutermost) {
                 logo.doStopTurtles();
             }
-            logo._finishTurtle(logo, turtle, queueStart);
             throw err;
         } finally {
             logo._runFromBlockDepth -= 1;
@@ -3819,7 +3819,7 @@ class Logo {
      * @param {number} queueStart - Queue depth the flow was started from.
      * @returns {void}
      */
-    _finishTurtle(logo, turtle, queueStart) {
+    _finishTurtle(logo, turtle, queueStart, skipOnStop = false) {
         const tur = logo.turtles.ithTurtle(turtle);
 
         logo._alreadyRunning = false;
@@ -3832,7 +3832,7 @@ class Logo {
 
             // Mark the turtle as not running.
             logo.turtles.getTurtle(turtle).running = false;
-            if (!logo.turtles.running() && queueStart === 0) {
+            if (!skipOnStop && !logo.turtles.running() && queueStart === 0) {
                 logo.onStopTurtle();
             }
         } else {
