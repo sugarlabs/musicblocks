@@ -635,7 +635,7 @@ describe("ActionBlocks", () => {
             expect(actionArgs).toContain(null);
         });
 
-        test("handles backward singer with null nextBlock", () => {
+        test("handles backward singer with null nextBlock without popping early", () => {
             const block = activity.registeredBlocks["nameddoArg"];
             const actionBlk = 99;
             activity.blocks.blockList[60] = {
@@ -655,8 +655,18 @@ describe("ActionBlocks", () => {
             };
             activity.turtles.ithTurtle = jest.fn(() => tur);
             logo.notation = { notationLineBreak: jest.fn() };
+            let backwardAtDispatch = null;
+            logo.setDispatchBlock.mockImplementation(() => {
+                backwardAtDispatch = [...tur.singer.backward];
+            });
             block.flow([], logo, 0, 60, null, []);
+            expect(backwardAtDispatch).toEqual([1]);
+            expect(tur.singer.backward).toEqual([1, actionBlk]);
             expect(logo.setTurtleListener).toHaveBeenCalled();
+
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
+            listener();
+            expect(tur.singer.backward).toEqual([1]);
         });
     });
 
@@ -835,7 +845,7 @@ describe("ActionBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 100, "missing");
         });
 
-        test("handles backward singer for nameddo", () => {
+        test("handles backward singer for nameddo without double-registering signal", () => {
             const block = activity.registeredBlocks["nameddo"];
             const actionBlk = 99;
             activity.blocks.blockList[100] = { privateData: "myAction" };
@@ -852,8 +862,19 @@ describe("ActionBlocks", () => {
             };
             activity.turtles.ithTurtle = jest.fn(() => tur);
             logo.notation = { notationLineBreak: jest.fn() };
+            let backwardAtDispatch = null;
+            logo.setDispatchBlock.mockImplementation(() => {
+                backwardAtDispatch = [...tur.singer.backward];
+            });
             block.flow([], logo, 0, 100);
-            expect(logo.setDispatchBlock).toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(100, 0, "_backward_action_0_100");
+            expect(backwardAtDispatch).toEqual([1]);
+            expect(tur.endOfClampSignals["next"]).toBeUndefined();
+            expect(tur.singer.backward).toEqual([1, actionBlk]);
+
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
+            listener();
+            expect(tur.singer.backward).toEqual([1]);
         });
 
         test("handles justCounting non-empty", () => {

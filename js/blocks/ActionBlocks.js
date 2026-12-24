@@ -451,22 +451,11 @@ function setupActionBlocks(activity) {
                 if (tur.singer.backward.length > 0) {
                     childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                     const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
-                    tur.singer.backward.push(actionBlk);
 
                     const listenerName = "_backward_action_" + turtle + "_" + blk;
                     logo.setDispatchBlock(blk, turtle, listenerName);
 
-                    const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
-
-                    if (nextBlock === null) {
-                        tur.singer.backward.pop();
-                    } else {
-                        if (nextBlock in tur.endOfClampSignals) {
-                            tur.endOfClampSignals[nextBlock].push(listenerName);
-                        } else {
-                            tur.endOfClampSignals[nextBlock] = [listenerName];
-                        }
-                    }
+                    tur.singer.backward.push(actionBlk);
 
                     const __listener = event => tur.singer.backward.pop();
 
@@ -1459,22 +1448,11 @@ function setupActionBlocks(activity) {
             if (tur.singer.backward.length > 0) {
                 childFlow = activity.blocks.findBottomBlock(logo.actions[name]);
                 const actionBlk = activity.blocks.findTopBlock(logo.actions[name]);
-                tur.singer.backward.push(actionBlk);
 
                 const listenerName = "_backward_action_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
-                const nextBlock = activity.blocks.blockList[actionBlk].connections[2];
-
-                if (nextBlock === null) {
-                    tur.singer.backward.pop();
-                } else {
-                    if (nextBlock in tur.endOfClampSignals) {
-                        tur.endOfClampSignals[nextBlock].push(listenerName);
-                    } else {
-                        tur.endOfClampSignals[nextBlock] = [listenerName];
-                    }
-                }
+                tur.singer.backward.push(actionBlk);
 
                 const __listener = event => tur.singer.backward.pop();
 

@@ -3102,6 +3102,20 @@ class Logo {
             if (!currentBlock.isValueBlock()) {
                 // nextFlow remains null for value blocks.
 
+                // Dispatch _backward_ end-of-clamp signals before computing nextFlow
+                // so exiting a nested backward block restores the enclosing frame
+                // instead of falling back to lastConnection and re-entering it.
+                if (blk !== logo._ignoringBlock && blk in tur.endOfClampSignals) {
+                    const signals = tur.endOfClampSignals[blk];
+                    for (let i = signals.length - 1; i >= 0; i--) {
+                        const signal = signals[i];
+                        if (typeof signal === "string" && signal.startsWith("_backward_")) {
+                            signals.splice(i, 1);
+                            logo.stage.dispatchEvent(signal);
+                        }
+                    }
+                }
+
                 // All flow blocks have a last connection (nextFlow), but
                 // it can be null (i.e., end of a flow).
                 if (tur.singer.backward.length > 0) {
@@ -3127,7 +3141,7 @@ class Logo {
                         if (
                             nextFlow !== null &&
                             (logo.blockList[nextFlow].name === "action" ||
-                                logo.blockList[nextFlow].name === "backward")
+                                nextFlow === lastBackward)
                         ) {
                             // Hit a clamp boundary block — stop traversal here.
                             nextFlow = null;
