@@ -430,6 +430,27 @@ describe("CallGraphWidget", () => {
             secondWidgetInput.dispatchEvent(new FocusEvent("focus"));
             expect(activity.isInputON).toBe(true);
             widget.destroy();
+
+            // 3. Code Map search -> AI text field -> close Code Map -> blur AI field to canvas
+            const widget2 = new CallGraphWidget(activity);
+            activity.isInputON = false;
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+
+            aiTextarea.focus();
+            widget2.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: aiTextarea })
+            );
+            expect(activity.isInputON).toBe(true);
+
+            // Closing Code Map while AI text field is focused must preserve lock
+            widget2.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Blurring the AI text field back to the canvas must still release lock
+            aiTextarea.blur();
+            aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+            expect(activity.isInputON).toBe(false);
         } finally {
             window.widgetWindows.windowFor = origWindowFor;
             window.widgetWindows = previousWidgetWindows;

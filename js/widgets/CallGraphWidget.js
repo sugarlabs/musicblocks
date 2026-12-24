@@ -1164,9 +1164,15 @@ class CallGraphWidget {
      * Returns true when releasing this widget's search input lock will not
      * clobber another lock-owning window or an active editable element.
      *
+     * Delegates to window.widgetWindows.canReleaseInputLock() in production
+     * (which also tracks DOM removal). The fallback below is only used when
+     * widgetWindows.js is not loaded or is replaced by a partial test mock
+     * providing only hasActiveInputLock / isEditableElement.
+     *
      * @private
      * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
      * @param {Element|null} [excludedEl=null] - Element losing focus / being destroyed.
+     * @param {Object|null} [excludeWin=this.widgetWindow] - Window to exclude from lock checks.
      * @returns {boolean}
      */
     _canReleaseInputLock(nextFocused = null, excludedEl = null, excludeWin = this.widgetWindow) {
@@ -1174,6 +1180,7 @@ class CallGraphWidget {
         if (ww && typeof ww.canReleaseInputLock === "function") {
             return ww.canReleaseInputLock(this.activity, excludeWin, nextFocused, excludedEl);
         }
+        // Fallback for standalone/mocked widgetWindows without canReleaseInputLock.
         const lockedByOtherWindow = Boolean(
             ww && typeof ww.hasActiveInputLock === "function" && ww.hasActiveInputLock(excludeWin)
         );

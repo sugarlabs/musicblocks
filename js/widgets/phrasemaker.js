@@ -1336,9 +1336,15 @@ class PhraseMaker {
      * Returns true when releasing input focus from a Phrase Maker lyrics input
      * will not clobber another lock-owning window or an active editable element.
      *
+     * Delegates to window.widgetWindows.canReleaseInputLock() in production
+     * (which also tracks DOM removal). The fallback below is only used when
+     * widgetWindows.js is not loaded or is replaced by a partial test mock
+     * providing only hasActiveInputLock / isEditableElement.
+     *
      * @private
      * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
      * @param {Element|null} [excludedEl=null] - Lyrics input losing focus.
+     * @param {Object|null} [excludeWin=this.widgetWindow] - Window to exclude from lock checks.
      * @returns {boolean}
      */
     _canReleaseInputLock(nextFocused = null, excludedEl = null, excludeWin = this.widgetWindow) {
@@ -1346,6 +1352,7 @@ class PhraseMaker {
         if (ww && typeof ww.canReleaseInputLock === "function") {
             return ww.canReleaseInputLock(this.activity, excludeWin, nextFocused, excludedEl);
         }
+        // Fallback for standalone/mocked widgetWindows without canReleaseInputLock.
         const lockedByOtherWindow = Boolean(
             ww && typeof ww.hasActiveInputLock === "function" && ww.hasActiveInputLock(excludeWin)
         );
