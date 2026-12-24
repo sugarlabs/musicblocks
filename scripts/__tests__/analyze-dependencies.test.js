@@ -211,4 +211,158 @@ describe("analyze-dependencies.py", () => {
         expect(dot).toContain(`"${consumer}" -> "${owner}" [label="readOnlyHelper"];`);
         expect(dot).not.toContain('label="disabledGlobal"');
     });
+
+    it("writes a baseline snapshot with --update-baseline and passes --check when unchanged", () => {
+        const baselinePath = path.join(tmpDir, "baseline.json");
+        const unusedOutDir = path.join(tmpDir, "unused-out");
+        const utilsDir = path.join(jsDir, "utils");
+        fs.mkdirSync(utilsDir, { recursive: true });
+
+        fs.writeFileSync(path.join(utilsDir, "musicutils-a.js"), "/* exported helperFn */\n");
+        fs.writeFileSync(path.join(utilsDir, "musicutils.js"), "/* exported helperFn */\n");
+        fs.writeFileSync(
+            path.join(jsDir, "a.js"),
+            "/* exported fnA, dupSym */\n/* global fnB */\n"
+        );
+        fs.writeFileSync(
+            path.join(jsDir, "b.js"),
+            "/* exported fnB, dupSym */\n/* global fnA */\n"
+        );
+
+        execFileSync(
+            PYTHON,
+            [
+                SCRIPT_PATH,
+                "--js-dir",
+                jsDir,
+                "--output-dir",
+                unusedOutDir,
+                "--baseline",
+                baselinePath,
+                "--update-baseline"
+            ],
+            { encoding: "utf8" }
+        );
+
+        expect(fs.existsSync(unusedOutDir)).toBe(false);
+        const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+        const fileA = path.join(jsDir, "a.js").replace(/\\/g, "/");
+        const fileB = path.join(jsDir, "b.js").replace(/\\/g, "/");
+
+        expect(baseline.modules_total).toBe(4);
+        expect(baseline.dependencies_total).toBe(2);
+        expect(baseline.file_edges_total).toBe(2);
+        expect(baseline.facade_duplicates_count).toBe(1);
+        expect(baseline.real_duplicate_symbols).toEqual({ dupSym: [fileA, fileB] });
+        expect(baseline.sccs).toEqual([[fileA, fileB]]);
+        expect(baseline.cyclic_edges).toEqual([
+            [fileA, fileB],
+            [fileB, fileA]
+        ]);
+
+        const checkOut = execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", baselinePath, "--check"],
+            { encoding: "utf8" }
+        );
+        expect(checkOut).toContain("No regressions detected");
+    });
+
+    it("fails --check on new real duplicates, cycles, or edges and writes summary file", () => {
+        const baselinePath = path.join(tmpDir, "baseline.json");
+        const summaryPath = path.join(tmpDir, "summary.md");
+        const utilsDir = path.join(jsDir, "utils");
+        fs.mkdirSync(utilsDir, { recursive: true });
+
+        fs.writeFileSync(path.join(utilsDir, "musicutils-a.js"), "/* exported muOne */\n");
+        fs.writeFileSync(path.join(utilsDir, "musicutils.js"), "/* exported muOne */\n");
+        fs.writeFileSync(path.join(jsDir, "x.js"), "/* exported xFn */\n");
+        fs.writeFileSync(path.join(jsDir, "y.js"), "/* exported yFn */\n");
+
+        execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", baselinePath, "--update-baseline"],
+            { encoding: "utf8" }
+        );
+
+        // Adding another intentional musicutils facade re-export should not regress duplicates
+        fs.writeFileSync(path.join(utilsDir, "musicutils-a.js"), "/* exported muOne, muTwo */\n");
+        fs.writeFileSync(path.join(utilsDir, "musicutils.js"), "/* exported muOne, muTwo */\n");
+        execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", baselinePath, "--check"],
+            { encoding: "utf8" }
+        );
+
+        // Now introduce a real duplicate symbol and a new 2-file cycle
+        fs.writeFileSync(path.join(jsDir, "x.js"), "/* exported xFn, clash */\n/* global yFn */\n");
+        fs.writeFileSync(path.join(jsDir, "y.js"), "/* exported yFn, clash */\n/* global xFn */\n");
+
+        let err;
+        try {
+            execFileSync(
+                PYTHON,
+                [
+                    SCRIPT_PATH,
+                    "--js-dir",
+                    jsDir,
+                    "--baseline",
+                    baselinePath,
+                    "--check",
+                    "--summary-file",
+                    summaryPath
+                ],
+                { encoding: "utf8", stdio: "pipe" }
+            );
+        } catch (caught) {
+            err = caught;
+        }
+
+        expect(err).toBeDefined();
+        expect(err.status).toBe(1);
+        const summary = fs.readFileSync(summaryPath, "utf8");
+        expect(summary).toContain("Dependency regressions detected");
+        expect(summary).toContain("`clash`");
+        expect(summary).toContain("New or expanded cycle groups (SCCs)");
+        expect(summary).toContain("New cyclic edges");
+    });
+
+    it("rejects missing baseline and conflicting --check/--update-baseline flags", () => {
+        const missingBaseline = path.join(tmpDir, "missing.json");
+
+        let missingErr;
+        try {
+            execFileSync(
+                PYTHON,
+                [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", missingBaseline, "--check"],
+                { encoding: "utf8", stdio: "pipe" }
+            );
+        } catch (caught) {
+            missingErr = caught;
+        }
+        expect(missingErr).toBeDefined();
+        expect(missingErr.status).toBe(1);
+        expect(missingErr.stderr).toContain("--update-baseline");
+
+        let conflictErr;
+        try {
+            execFileSync(
+                PYTHON,
+                [
+                    SCRIPT_PATH,
+                    "--js-dir",
+                    jsDir,
+                    "--baseline",
+                    missingBaseline,
+                    "--check",
+                    "--update-baseline"
+                ],
+                { encoding: "utf8", stdio: "pipe" }
+            );
+        } catch (caught) {
+            conflictErr = caught;
+        }
+        expect(conflictErr).toBeDefined();
+        expect(conflictErr.status).toBe(2);
+    });
 });

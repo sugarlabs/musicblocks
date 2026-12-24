@@ -148,6 +148,10 @@ jobs:
             - name: Check console usage does not increase
               run: node scripts/check-console-usage.js
 
+            - name: Check dependency baseline (warning-only)
+              continue-on-error: true
+              run: python3 scripts/analyze-dependencies.py --check --summary-file "$GITHUB_STEP_SUMMARY"
+
     # ----------------------------------------------------------------------
     # Build / smoke test across Node versions
     # ----------------------------------------------------------------------

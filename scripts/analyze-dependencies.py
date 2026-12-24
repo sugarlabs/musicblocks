@@ -4,8 +4,12 @@ import re
 import os
 import json
 import subprocess
+import sys
 from pathlib import Path
 from collections import Counter
+
+DEFAULT_BASELINE_PATH = Path(__file__).resolve().parent / "dependency-baseline.json"
+FACADE_PATTERN = re.compile(r"^musicutils(?:-[^.]+)?\.js$")
 
 
 def parse_global_symbols(comment_body):
@@ -90,6 +94,182 @@ def build_dependency_graph(module_data, symbol_to_modules):
     return dependencies, symbol_usage
 
 
+def is_facade_duplicate(owners):
+    """Return True when duplicate exports are solely musicutils facade re-exports."""
+    if len(owners) < 2:
+        return False
+    basenames = [Path(owner).name for owner in owners]
+    return "musicutils.js" in basenames and all(FACADE_PATTERN.match(name) for name in basenames)
+
+
+def classify_duplicates(duplicate_symbols):
+    """Split duplicate exports into intentional facade re-exports and real collisions."""
+    real_duplicates = {}
+    facade_duplicates = {}
+    for symbol, owners in sorted(duplicate_symbols.items()):
+        if is_facade_duplicate(owners):
+            facade_duplicates[symbol] = owners
+        else:
+            real_duplicates[symbol] = owners
+    return real_duplicates, facade_duplicates
+
+
+def find_sccs_and_cyclic_edges(module_data, dependencies):
+    """Find non-trivial SCCs (Tarjan, iterative) and intra-SCC file edges."""
+    adj = {path: set() for path in sorted(module_data)}
+    for source, target, _ in dependencies:
+        adj.setdefault(source, set()).add(target)
+
+    file_edges = sorted((source, target) for source in sorted(adj) for target in sorted(adj[source]))
+    adj_sorted = {node: sorted(targets) for node, targets in adj.items()}
+
+    index_counter = 0
+    indices = {}
+    lowlink = {}
+    on_stack = set()
+    tarjan_stack = []
+    sccs = []
+
+    for start in sorted(adj_sorted):
+        if start in indices:
+            continue
+        call_stack = [(start, 0)]
+        indices[start] = lowlink[start] = index_counter
+        index_counter += 1
+        tarjan_stack.append(start)
+        on_stack.add(start)
+
+        while call_stack:
+            node, neighbor_idx = call_stack[-1]
+            neighbors = adj_sorted.get(node, ())
+            if neighbor_idx < len(neighbors):
+                call_stack[-1] = (node, neighbor_idx + 1)
+                neighbor = neighbors[neighbor_idx]
+                if neighbor not in indices:
+                    indices[neighbor] = lowlink[neighbor] = index_counter
+                    index_counter += 1
+                    tarjan_stack.append(neighbor)
+                    on_stack.add(neighbor)
+                    call_stack.append((neighbor, 0))
+                elif neighbor in on_stack:
+                    lowlink[node] = min(lowlink[node], indices[neighbor])
+            else:
+                call_stack.pop()
+                if call_stack:
+                    parent = call_stack[-1][0]
+                    lowlink[parent] = min(lowlink[parent], lowlink[node])
+                if lowlink[node] == indices[node]:
+                    component = []
+                    while True:
+                        member = tarjan_stack.pop()
+                        on_stack.remove(member)
+                        component.append(member)
+                        if member == node:
+                            break
+                    if len(component) > 1:
+                        sccs.append(sorted(component))
+
+    sccs.sort()
+    node_to_scc = {}
+    for scc_idx, component in enumerate(sccs):
+        for member in component:
+            node_to_scc[member] = scc_idx
+
+    cyclic_edges = [
+        [source, target]
+        for source, target in file_edges
+        if source in node_to_scc and node_to_scc[source] == node_to_scc.get(target)
+    ]
+    return file_edges, sccs, cyclic_edges
+
+
+def build_baseline_snapshot(module_data, duplicate_symbols, dependencies):
+    """Build a deterministic dependency baseline snapshot."""
+    real_duplicates, facade_duplicates = classify_duplicates(duplicate_symbols)
+    file_edges, sccs, cyclic_edges = find_sccs_and_cyclic_edges(module_data, dependencies)
+    return {
+        "modules_total": len(module_data),
+        "dependencies_total": len(dependencies),
+        "file_edges_total": len(file_edges),
+        "real_duplicate_symbols": real_duplicates,
+        "facade_duplicates_count": len(facade_duplicates),
+        "sccs": sccs,
+        "cyclic_edges": cyclic_edges,
+    }
+
+
+def compare_baseline(current, baseline):
+    """Compare current snapshot against baseline, reporting only regressions."""
+    base_dups = baseline.get("real_duplicate_symbols", {})
+    new_duplicate_symbols = {}
+    for symbol, owners in sorted(current["real_duplicate_symbols"].items()):
+        base_owners = set(base_dups.get(symbol, ()))
+        if symbol not in base_dups or any(owner not in base_owners for owner in owners):
+            new_duplicate_symbols[symbol] = owners
+
+    base_scc_sets = [set(component) for component in baseline.get("sccs", ())]
+    new_sccs = [
+        component
+        for component in current["sccs"]
+        if not any(set(component).issubset(base_set) for base_set in base_scc_sets)
+    ]
+
+    base_cyclic = {(src, tgt) for src, tgt in baseline.get("cyclic_edges", ())}
+    new_cyclic_edges = [
+        edge for edge in current["cyclic_edges"] if (edge[0], edge[1]) not in base_cyclic
+    ]
+
+    dependencies_delta = current["dependencies_total"] - baseline.get("dependencies_total", 0)
+    file_edges_delta = current["file_edges_total"] - baseline.get("file_edges_total", 0)
+
+    has_regression = bool(
+        new_duplicate_symbols
+        or new_sccs
+        or new_cyclic_edges
+        or dependencies_delta > 0
+        or file_edges_delta > 0
+    )
+    return {
+        "ok": not has_regression,
+        "dependencies_delta": dependencies_delta,
+        "file_edges_delta": file_edges_delta,
+        "new_duplicate_symbols": new_duplicate_symbols,
+        "new_sccs": new_sccs,
+        "new_cyclic_edges": new_cyclic_edges,
+    }
+
+
+def format_check_summary(current, baseline, diff):
+    """Render a concise Markdown summary for CLI output and GitHub Actions."""
+    status = "No regressions detected" if diff["ok"] else "Dependency regressions detected"
+    lines = [
+        f"### Dependency Baseline Check: {status}",
+        "",
+        "| Metric | Baseline | Current | Delta |",
+        "| :--- | ---: | ---: | ---: |",
+        f"| Modules | {baseline.get('modules_total', 0)} | {current['modules_total']} | {current['modules_total'] - baseline.get('modules_total', 0):+d} |",
+        f"| Implicit global edges | {baseline.get('dependencies_total', 0)} | {current['dependencies_total']} | {diff['dependencies_delta']:+d} |",
+        f"| File-level edges | {baseline.get('file_edges_total', 0)} | {current['file_edges_total']} | {diff['file_edges_delta']:+d} |",
+        f"| Real duplicate symbols | {len(baseline.get('real_duplicate_symbols', {}))} | {len(current['real_duplicate_symbols'])} | {len(current['real_duplicate_symbols']) - len(baseline.get('real_duplicate_symbols', {})):+d} |",
+        f"| Facade re-exports (ignored) | {baseline.get('facade_duplicates_count', 0)} | {current['facade_duplicates_count']} | {current['facade_duplicates_count'] - baseline.get('facade_duplicates_count', 0):+d} |",
+        f"| Cycle groups (SCCs) | {len(baseline.get('sccs', []))} | {len(current['sccs'])} | {len(current['sccs']) - len(baseline.get('sccs', [])):+d} |",
+        f"| Cyclic edges | {len(baseline.get('cyclic_edges', []))} | {len(current['cyclic_edges'])} | {len(current['cyclic_edges']) - len(baseline.get('cyclic_edges', [])):+d} |",
+    ]
+    if diff["new_duplicate_symbols"]:
+        lines.extend(["", "**New real duplicate symbols:**"])
+        for symbol, owners in diff["new_duplicate_symbols"].items():
+            lines.append(f"- `{symbol}`: {', '.join(f'`{owner}`' for owner in owners)}")
+    if diff["new_sccs"]:
+        lines.extend(["", "**New or expanded cycle groups (SCCs):**"])
+        for component in diff["new_sccs"]:
+            lines.append(f"- {', '.join(f'`{member}`' for member in component)}")
+    if diff["new_cyclic_edges"]:
+        lines.extend(["", "**New cyclic edges:**"])
+        for source, target in diff["new_cyclic_edges"]:
+            lines.append(f"- `{source}` -> `{target}`")
+    return "\n".join(lines) + "\n"
+
+
 def escape_dot_string(value):
     """Escape backslashes and double quotes for double-quoted DOT strings."""
     return value.replace("\\", "\\\\").replace('"', '\\"')
@@ -104,11 +284,76 @@ def main(argv=None):
         help="Directory to write DOT, SVG, and JSON outputs.",
     )
     parser.add_argument("--no-svg", action="store_true", help="Skip Graphviz SVG generation.")
+    parser.add_argument(
+        "--baseline",
+        default=str(DEFAULT_BASELINE_PATH),
+        help="Path to the committed dependency baseline JSON file.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Compare current dependencies against --baseline without writing DOT/SVG/report files.",
+    )
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="Write the current dependency snapshot to --baseline without writing DOT/SVG/report files.",
+    )
+    parser.add_argument(
+        "--summary-file",
+        default=None,
+        help="Optional path to append a Markdown summary (e.g., $GITHUB_STEP_SUMMARY) in --check mode.",
+    )
     args = parser.parse_args(argv)
+
+    if args.check and args.update_baseline:
+        parser.error("--check and --update-baseline cannot be used together.")
 
     js_dir = Path(args.js_dir)
     if not js_dir.is_dir():
         parser.error(f"--js-dir must be an existing directory: {args.js_dir}")
+
+    # 1. Collect modules and map symbols to all owning modules deterministically
+    module_data, symbol_to_modules, duplicate_symbols = collect_modules(js_dir)
+
+    # 2. Build dependency graph
+    dependencies, symbol_usage = build_dependency_graph(module_data, symbol_to_modules)
+
+    if args.update_baseline:
+        baseline_path = Path(args.baseline)
+        baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        snapshot = build_baseline_snapshot(module_data, duplicate_symbols, dependencies)
+        with open(baseline_path, "w", encoding="utf-8") as f:
+            json.dump(snapshot, f, indent=4)
+            f.write("\n")
+        print(f"Updated dependency baseline: {baseline_path}")
+        return 0
+
+    if args.check:
+        baseline_path = Path(args.baseline)
+        try:
+            with open(baseline_path, "r", encoding="utf-8") as f:
+                baseline = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"Missing or invalid baseline file {baseline_path}: {exc}", file=sys.stderr)
+            print(
+                "Run: python3 scripts/analyze-dependencies.py --update-baseline",
+                file=sys.stderr,
+            )
+            return 1
+
+        snapshot = build_baseline_snapshot(module_data, duplicate_symbols, dependencies)
+        diff = compare_baseline(snapshot, baseline)
+        summary_md = format_check_summary(snapshot, baseline, diff)
+        print(summary_md, end="")
+
+        if args.summary_file:
+            summary_path = Path(args.summary_file)
+            summary_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(summary_path, "a", encoding="utf-8") as f:
+                f.write(summary_md)
+
+        return 0 if diff["ok"] else 1
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -116,12 +361,6 @@ def main(argv=None):
     dot_output = output_dir / "dependency-graph.dot"
     svg_output = output_dir / "dependency-graph.svg"
     report_output = output_dir / "dependency-analysis-report.json"
-
-    # 1. Collect modules and map symbols to all owning modules deterministically
-    module_data, symbol_to_modules, duplicate_symbols = collect_modules(js_dir)
-
-    # 2. Build dependency graph
-    dependencies, symbol_usage = build_dependency_graph(module_data, symbol_to_modules)
 
     # 3. Generate DOT file
     with open(dot_output, "w", encoding="utf-8") as f:
@@ -177,4 +416,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
