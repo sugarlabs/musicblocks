@@ -4656,6 +4656,50 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(first).not.toHaveBeenCalled();
             expect(second).toHaveBeenCalledTimes(1);
         });
+
+        test("handleClose cancels pending _addRhythmBlock connection timer (vspace branch)", () => {
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "vspace" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn()
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            phraseMaker._addRhythmBlock(0.25, 1);
+            phraseMaker.handleClose();
+            jest.runAllTimers();
+
+            expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
+        });
+
+        test("handleClose cancels pending _addRhythmBlock connection timer (non-vspace branch)", () => {
+            phraseMaker.blockNo = 0;
+            phraseMaker.blockConnection = jest.fn();
+            phraseMaker._deps = { toFraction: jest.fn(() => [1, 4]) };
+            phraseMaker.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, 1] }, { name: "pitch" }],
+                    findBottomBlock: jest.fn(() => 1),
+                    loadNewBlocks: jest.fn()
+                },
+                refreshCanvas: jest.fn(),
+                hideMsgs: jest.fn(),
+                logo: { synth: { stopSound: jest.fn(), stop: jest.fn() } }
+            };
+
+            phraseMaker._addRhythmBlock(0.25, 1);
+            phraseMaker.handleClose();
+            jest.runAllTimers();
+
+            expect(phraseMaker.blockConnection).not.toHaveBeenCalled();
+        });
     });
 
     describe("_createMatrixGraphics2PieSubmenu", () => {

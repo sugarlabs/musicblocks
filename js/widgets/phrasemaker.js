@@ -1602,12 +1602,18 @@ class PhraseMaker {
             }
 
             if (aboveBlock === this.blockNo) {
-                setTimeout(() => this._addNotesBlockBetween(aboveBlock, newBlock, true), 500);
+                this._setManagedTimeout(
+                    () => this._addNotesBlockBetween(aboveBlock, newBlock, true),
+                    500
+                );
                 this.rowLabels.splice(0, 0, rLabel);
                 this.rowArgs.splice(0, 0, rArg);
                 this._rowBlocks.splice(0, 0, newBlock);
             } else {
-                setTimeout(() => this._addNotesBlockBetween(aboveBlock, newBlock, false), 500);
+                this._setManagedTimeout(
+                    () => this._addNotesBlockBetween(aboveBlock, newBlock, false),
+                    500
+                );
                 let i;
                 for (i = 0; i < this.columnBlocksMap.length; i++) {
                     if (this.columnBlocksMap[i] && this.columnBlocksMap[i][0] === aboveBlock) {
@@ -3738,12 +3744,12 @@ class PhraseMaker {
             }
             this.activity.blocks.loadNewBlocks(RHYTHMOBJ);
             if (this.activity.blocks.blockList[bottomOfClamp].name === "vspace") {
-                setTimeout(() => {
+                this._setManagedTimeout(() => {
                     this.blockConnection(6, bottomOfClamp);
                     resolve();
                 }, 500);
             } else {
-                setTimeout(() => {
+                this._setManagedTimeout(() => {
                     this.blockConnection(7, bottomOfClamp);
                     resolve();
                 }, 500);
