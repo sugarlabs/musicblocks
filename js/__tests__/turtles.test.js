@@ -2514,6 +2514,30 @@ describe("TurtlesModel stage and graphic properties", () => {
             expect(turtle.rename).toHaveBeenCalledWith("Mr. Mouse");
         });
 
+        it("keeps the saved shade and grey, which setting the color replaces", () => {
+            const turtle = makeTurtle();
+            const painter = turtle.painter;
+            // Like Painter.doSetColor, which gives the pen the color's own shade and grey.
+            painter.doSetColor.mockImplementation(color => {
+                painter.color = color;
+                painter.value = 60;
+                painter.chroma = 92.86;
+            });
+            painter.doSetValue.mockImplementation(shade => {
+                painter.value = shade;
+            });
+            painter.doSetChroma.mockImplementation(grey => {
+                painter.chroma = grey;
+            });
+
+            model.addTurtleGraphicProps(turtle, true, { color: 10, shade: 50, grey: 100 });
+            rafCallbacks[0]();
+
+            expect(painter.color).toBe(10);
+            expect(painter.value).toBe(50);
+            expect(painter.chroma).toBe(100);
+        });
+
         it("restores only the properties that were saved", () => {
             const turtle = makeTurtle();
 
