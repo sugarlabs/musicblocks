@@ -375,7 +375,11 @@ function setupVolumeActions(activity) {
             }
 
             volume = clampNumber(volume, 0, 100);
-            tur.singer.synthVolume[synth].push(volume);
+            if (tur.singer.volumeClamps.length > 0) {
+                tur.singer.synthVolume[synth][tur.singer.synthVolume[synth].length - 1] = volume;
+            } else {
+                tur.singer.synthVolume[synth].push(volume);
+            }
             if (!tur.singer.suppressOutput) {
                 Singer.setSynthVolume(activity.logo, turtle, synth, volume);
                 if (firstConnection === null && lastConnection === null) {
