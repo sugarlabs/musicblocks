@@ -9094,10 +9094,7 @@ class Blocks {
             }
 
             if (argClamp) {
-                /** Put back the slots an insert into an occupied arg-clamp slot shifted. */
-                const clamp = this.blockList[argClamp.blk];
-                clamp.connections = argClamp.connections.slice();
-                clamp.updateArgSlots(argClamp.slots.slice());
+                this._restoreArgSlots(argClamp);
             }
 
             if (!(await this._dockStack(blk, dock))) {
@@ -9128,6 +9125,32 @@ class Blocks {
             }
             this.adjustExpandableClampBlock();
             this.adjustDocks(this.findTopBlock(parent), true);
+        };
+
+        /**
+         * Put back the argument slots an insert into an occupied arg-clamp slot shifted.
+         * Delete extracts blocks without recording history, so a clamp that no longer
+         * holds the same arguments is left as it is.
+         * @param {{blk: number, args: Array<number|null>, slots: number[]}} saved
+         * @private
+         * @returns {void}
+         */
+        this._restoreArgSlots = ({ blk, args, slots }) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const count = clamp.argClampSlots.length;
+            const held = list =>
+                list
+                    .filter(c => c !== null)
+                    .sort((a, b) => a - b)
+                    .join();
+            if (held(clamp.connections.slice(first, first + count)) !== held(args)) {
+                return;
+            }
+            const connections = clamp.connections.slice();
+            connections.splice(first, count, ...args);
+            clamp.connections = connections;
+            clamp.updateArgSlots(slots.slice());
         };
 
         /**
@@ -9195,7 +9218,8 @@ class Blocks {
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
                 // Bulk trash records string IDs; undo/redo can record numbers.
-                // Move history also references dock parents and displaced blocks.
+                // Move history also references dock parents, displaced blocks and
+                // the arg-clamp slots an insert shifted.
                 const evictedIds = new Set([removed, ...evictedGroup].map(String));
                 const isStillRestorable = action =>
                     ![
@@ -9203,7 +9227,10 @@ class Blocks {
                         action.bottom,
                         action.displaced,
                         action.from?.parent,
-                        action.to?.parent
+                        action.to?.parent,
+                        action.argClampBefore?.blk,
+                        ...(action.argClampBefore?.args ?? []),
+                        ...(action.argClampAfter?.args ?? [])
                     ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
 
                 this.actionHistory = this.actionHistory.filter(isStillRestorable);

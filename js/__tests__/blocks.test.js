@@ -10609,6 +10609,14 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
         slots: target.argClampSlots.slice()
     });
 
+    // Slot heights follow each block's size, and a clamp is as tall as its slots say.
+    const useRealSizes = blocks => {
+        blocks.blockList.forEach(blk => {
+            blk.size = blk.size ?? 1;
+        });
+        blocks._getBlockSize = blk => blocks.blockList[blk].size;
+    };
+
     it.each(["doArg", "makeblock"])("restores %s on undo and reapplies it on redo", async name => {
         const { blocks, target } = setup(name);
         const before = state(target);
@@ -10631,5 +10639,142 @@ describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
 
         await blocks.redoAction();
         expect(state(target)).toEqual(after);
+    });
+
+    it("reuses an empty slot below and keeps each argument's height", async () => {
+        const { blocks, target } = setup("doArg");
+        target.connections = [null, 1, 2, null, null];
+        blocks.blockList[2].size = 3;
+        blocks.blockList[4].size = 2;
+        target.argClampSlots = [3, 1];
+        useRealSizes(blocks);
+        const before = state(target);
+
+        await blocks.blockMoved(4);
+        const after = state(target);
+        expect(after).toEqual({ connections: [null, 1, 2, 4, null], slots: [3, 2] });
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+    });
+
+    it("leaves a clamp alone when Delete took an argument out of it", async () => {
+        const { blocks, target } = setup("doArg");
+        await blocks.blockMoved(4);
+
+        // Delete detaches both ends of the link and records nothing.
+        target.connections[2] = null;
+        blocks.blockList[2].connections[0] = null;
+
+        await blocks.undoAction();
+        expect(target.connections).toEqual([null, 1, null, null, 3, null]);
+        expect(blocks.blockList[2].connections[0]).toBeNull();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+    });
+
+    it.each([2, 3])("forgets the insert once argument %s is evicted from the trash", async id => {
+        const { blocks } = setup("doArg");
+        await blocks.blockMoved(4);
+        blocks.trashPreviews = {};
+        blocks.findDragGroup = jest.fn(blk => {
+            blocks.dragGroup = [blk];
+        });
+        blocks.disposeBlock = jest.fn();
+        // 101 stacks, so the oldest one, the argument, can no longer be restored.
+        blocks.trashStacks = [id, ...Array.from({ length: 100 }, (_, i) => i + 100)];
+
+        blocks.trimTrashHistory();
+
+        expect(blocks.actionHistory).toEqual([]);
+    });
+
+    // foo(1, reporter, 3) is block 0 and bar(4, 5) is block 4; the reporter is two rows tall.
+    const setupTwoClamps = () => {
+        const { blocks, target: foo } = setup("doArg");
+        const bar = {
+            ...foo,
+            connections: [null, 5, 6, 7, null],
+            argClampSlots: [1, 1],
+            container: { x: 1000, y: 0 }
+        };
+        const arg = (value, parent, extra) => makeArg(value, { connections: [parent], ...extra });
+        foo.connections = [null, 1, 2, 3, 8, null];
+        foo.argClampSlots = [1, 2, 1];
+        foo.docks = [...foo.docks.slice(0, 4), [0, 160, "numberin"], [0, 200, "in"]];
+        const far = x => ({ container: { x, y: 500 } });
+        blocks.blockList = [
+            foo,
+            arg("foo", 0, far(100)),
+            arg(1, 0, far(200)),
+            arg("reporter", 0, { ...far(300), size: 2 }),
+            bar,
+            arg("bar", 4, far(400)),
+            arg(4, 4, far(500)),
+            arg(5, 4, far(600)),
+            arg(3, 0, far(700))
+        ];
+        blocks.blockList.forEach((blk, i) => {
+            blk.blockIndex = i;
+        });
+        blocks._getNearbyBlocks = () => [0, 4];
+        useRealSizes(blocks);
+        // Dragging the reporter out resizes the clamp it came from.
+        blocks.insideExpandableBlock = jest.fn(blk => (blk === 3 ? 0 : null));
+        blocks.adjustExpandableClampBlock = jest.fn(() => {
+            for (const [blk] of (blocks.clampBlocksToCheck ?? []).splice(0)) {
+                blocks._adjustArgClampBlock([blk]);
+            }
+        });
+        return { blocks, foo, bar };
+    };
+
+    it("moves a reporter between two full clamps and back, twice", async () => {
+        const { blocks, foo, bar } = setupTwoClamps();
+        const reporter = blocks.blockList[3];
+        const snapshot = () => ({
+            foo: state(foo),
+            bar: state(bar),
+            reporterParent: reporter.connections[0]
+        });
+        // Every argument points back at the clamp that lists it, and each slot is its height.
+        // Loading a saved project rebuilds the heights from these links in the same way.
+        const expectConsistent = () => {
+            for (const clamp of [foo, bar]) {
+                const args = clamp.connections.slice(2, -1);
+                args.forEach(c => {
+                    if (c !== null) {
+                        expect(blocks.blockList[c].connections[0]).toBe(clamp.blockIndex);
+                    }
+                });
+                expect(clamp.argClampSlots).toEqual(
+                    args.map(c => (c === null ? 1 : blocks.blockList[c].size))
+                );
+            }
+        };
+        const start = snapshot();
+
+        // Pick the reporter up and drop it on the 4 in bar.
+        blocks.dragStartX = reporter.container.x;
+        blocks.dragStartY = reporter.container.y;
+        reporter.container = { x: 1000, y: 40 };
+        await blocks.blockMoved(3);
+        const moved = snapshot();
+        expect(moved.foo).toEqual({ connections: [null, 1, 2, null, 8, null], slots: [1, 1, 1] });
+        expect(moved.bar).toEqual({ connections: [null, 5, 6, 3, 7, null], slots: [1, 2, 1] });
+        expect(moved.reporterParent).toBe(4);
+        expectConsistent();
+
+        for (let round = 0; round < 2; round++) {
+            await blocks.undoAction();
+            expect(snapshot()).toEqual(start);
+            expectConsistent();
+
+            await blocks.redoAction();
+            expect(snapshot()).toEqual(moved);
+            expectConsistent();
+        }
     });
 });
