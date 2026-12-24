@@ -2897,10 +2897,21 @@ describe("saveLocally additional paths", () => {
                 pm.saveLocally();
                 if (separateProjects) storage.currentProject = "Second";
                 pm.saveLocally();
-                images[1].onload();
-                images[0].onload();
+                if (separateProjects) {
+                    images[1].onload();
+                    images[0].onload();
+                } else {
+                    images[0].onerror();
+                    images[1].onload();
+                    expect(pm._pendingSessionThumbnails.size).toBe(0);
+                    pm.saveLocally();
+                    images[2].onerror();
+                    expect(pm._pendingSessionThumbnails.size).toBe(0);
+                    pm.saveLocally();
+                    images[3].onload();
+                }
                 expect(storage.SESSIONIMAGEFirst).toBe(
-                    separateProjects ? "thumbnail-0" : "thumbnail-1"
+                    separateProjects ? "thumbnail-0" : "thumbnail-3"
                 );
                 if (separateProjects) expect(storage.SESSIONIMAGESecond).toBe("thumbnail-1");
             } finally {
