@@ -699,6 +699,52 @@ describe("FlowBlocks integration", () => {
         expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(22);
     });
 
+    test("SwitchBlock keeps each invocation's selector when re-entered before exiting", () => {
+        const block = getBlock("switch");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [null, 22] };
+        logo.switchBlocks[0] = [];
+        logo.switchCases[0] = {};
+
+        // Mirror Logo.setTurtleListener: registering a name that is already
+        // in use replaces the earlier listener.
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((turtle, name, listener) => {
+            listeners[name] = listener;
+        });
+        const lastListenerName = () =>
+            logo.setTurtleListener.mock.calls[logo.setTurtleListener.mock.calls.length - 1][1];
+        const registerCases = () => {
+            const cases = logo.switchCases[0][blk];
+            cases[cases.length - 1].push([1, 21], [2, 22]);
+            getBlock("defaultcase").flow([23], logo, 0, 99);
+        };
+
+        // Enter the same Switch twice before either invocation exits. Logo
+        // has already evaluated each selector once, passing it as args[0].
+        const outerReceivedArg = ["outer"];
+        block.flow([1, 9], logo, 0, blk, outerReceivedArg);
+        const outerListenerName = lastListenerName();
+        registerCases();
+
+        const innerReceivedArg = ["inner"];
+        block.flow([2, 9], logo, 0, blk, innerReceivedArg);
+        const innerListenerName = lastListenerName();
+        registerCases();
+
+        expect(innerListenerName).not.toBe(outerListenerName);
+
+        // The inner invocation exits first, then the outer one.
+        listeners[innerListenerName]();
+        listeners[outerListenerName]();
+
+        const queue = activity.turtles.ithTurtle(0).queue;
+        expect(queue.map(entry => entry.blk)).toEqual([22, 21]);
+        expect(queue.map(entry => entry.args)).toEqual([innerReceivedArg, outerReceivedArg]);
+        // Neither listener re-evaluates its selector.
+        expect(logo.parseArg).not.toHaveBeenCalled();
+    });
+
     test("ClampBlock simply forwards flow", () => {
         const block = getBlock("clamp");
         expect(block.flow([15])).toEqual([15, 1]);

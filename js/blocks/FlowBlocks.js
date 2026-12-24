@@ -500,8 +500,11 @@ function setupFlowBlocks(activity) {
                 casesForTurtle[blk] = [[]];
             }
 
-            // Set up the listener for the switch block
-            const listenerName = "_switch_" + blk + "_" + turtle;
+            // Set up the listener for the switch block. The name must be
+            // unique to this invocation: re-entering the same Switch before
+            // it exits would otherwise replace the outer listener (and the
+            // selector/receivedArg it captured) with the inner one.
+            const listenerName = logo.constructListenerName("switch", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Logo has already evaluated the selector and passed it as
