@@ -6829,7 +6829,7 @@ describe("Logo.processSpeak", () => {
             expect(logo._runFromBlockDepth).toBe(0);
         });
 
-        test("runs doStopTurtles and preserves original error if _finishTurtle throws on pending listener", () => {
+        test("skips pending clamp signals and preserves original error if _finishTurtle throws", () => {
             const failingBlock = makeFlowBlock("fail");
             failingBlock.protoblock.flow = jest.fn(() => {
                 throw new Error("original execution error");
@@ -6839,8 +6839,8 @@ describe("Logo.processSpeak", () => {
             const tur = logo.turtles.getTurtle(0);
             tur.running = true;
             tur.endOfClampSignals = { 0: ["pending_signal"] };
-            logo.stage.dispatchEvent = jest.fn(() => {
-                throw new Error("listener cleanup failure");
+            tur.painter.closeSVG = jest.fn(() => {
+                throw new Error("cleanup failure");
             });
 
             const stopSpy = jest.spyOn(logo, "doStopTurtles");
@@ -6850,6 +6850,8 @@ describe("Logo.processSpeak", () => {
                 expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow(
                     "original execution error"
                 );
+                expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+                expect(tur.endOfClampSignals).toEqual({});
                 expect(stopSpy).toHaveBeenCalledTimes(1);
                 expect(logo.turtles.markAllAsStopped).toHaveBeenCalledTimes(1);
                 expect(logo.stopTurtle).toBe(true);

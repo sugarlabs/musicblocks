@@ -3617,22 +3617,28 @@ class Logo {
      * @param {Logo} logo - The running Logo instance (always `this`).
      * @param {number} turtle - Index of the turtle.
      * @param {number} queueStart - Queue depth the flow was started from.
+     * @param {boolean} [isError=false] - True when unwinding an error; skips
+     *     completion signals and stop notifications.
      * @returns {void}
      */
-    _finishTurtle(logo, turtle, queueStart, skipOnStop = false) {
+    _finishTurtle(logo, turtle, queueStart, isError = false) {
         const tur = logo.turtles.ithTurtle(turtle);
 
         logo._alreadyRunning = false;
 
         if (!logo._prematureRestart) {
-            logo.dispatchUnissuedSignals(tur);
+            if (!isError) {
+                logo.dispatchUnissuedSignals(tur);
+            } else if (tur) {
+                tur.endOfClampSignals = {};
+            }
 
             // Make sure SVG path is closed.
             logo.turtles.getTurtle(turtle).painter.closeSVG();
 
             // Mark the turtle as not running.
             logo.turtles.getTurtle(turtle).running = false;
-            if (!skipOnStop && !logo.turtles.running() && queueStart === 0) {
+            if (!isError && !logo.turtles.running() && queueStart === 0) {
                 logo.onStopTurtle();
             }
         } else {
