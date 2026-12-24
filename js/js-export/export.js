@@ -517,40 +517,46 @@ class MusicBlocks {
     get TOPPOS() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
-        return canvas?.height && scale ? canvas.height / (2.0 * scale) : 0;
+        const ratio = globalActivity.turtleBlocksScale || 1;
+        return canvas?.height && scale ? canvas.height / ratio / (2.0 * scale) : 0;
     }
 
     get LEFTPOS() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
-        return canvas?.width && scale ? -canvas.width / (2.0 * scale) : 0;
+        const ratio = globalActivity.turtleBlocksScale || 1;
+        return canvas?.width && scale ? -canvas.width / ratio / (2.0 * scale) : 0;
     }
 
     get RIGHTPOS() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
-        return canvas?.width && scale ? canvas.width / (2.0 * scale) : 0;
+        const ratio = globalActivity.turtleBlocksScale || 1;
+        return canvas?.width && scale ? canvas.width / ratio / (2.0 * scale) : 0;
     }
 
     get WIDTH() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
-        return canvas?.width && scale ? canvas.width / scale : 0;
+        const ratio = globalActivity.turtleBlocksScale || 1;
+        return canvas?.width && scale ? canvas.width / ratio / scale : 0;
     }
 
     get HEIGHT() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
-        return canvas?.height && scale ? canvas.height / scale : 0;
+        const ratio = globalActivity.turtleBlocksScale || 1;
+        return canvas?.height && scale ? canvas.height / ratio / scale : 0;
     }
 
     get BOTTOMPOS() {
         const canvas = globalActivity.turtles._canvas;
         const scale = globalActivity.turtles.scale;
+        const ratio = globalActivity.turtleBlocksScale || 1;
         if (!canvas || !canvas.height || !scale) {
             return 0;
         }
-        return -1 * (canvas.height / (2.0 * scale));
+        return -1 * (canvas.height / ratio / (2.0 * scale));
     }
 
     get CAMERA() {
