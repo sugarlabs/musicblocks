@@ -46,6 +46,36 @@ function setupRhythmActions(activity) {
         return (beatFactor * fromFactor) / toFactor;
     };
 
+    const enterTimingClamp = (singer, scaled, factor) => {
+        const frame = { previous: singer.beatFactor, scaled, dotCount: singer.dotCount, factor };
+        singer.beatFactorValues.push(frame);
+        singer.beatFactor = scaled;
+        return frame;
+    };
+
+    // Stop Mouse dispatches exits by block number. Unwind timing in nesting order
+    // so we never have to reconstruct a rounded beat factor through an active Dot.
+    const closeTimingClamp = (singer, frame) => {
+        const stack = singer.beatFactorValues;
+        frame.closed = true;
+        while (stack.length && stack[stack.length - 1].closed) {
+            const saved = stack.pop();
+            if (singer.beatFactor === saved.scaled) {
+                singer.beatFactor = saved.previous;
+            } else if (saved.factor !== undefined) {
+                // Preserve an explicit Beat Factor edit made inside the clamp.
+                singer.beatFactor *= saved.factor;
+            } else {
+                singer.beatFactor = rescaleForDots(
+                    singer.beatFactor,
+                    singer.dotCount,
+                    saved.dotCount
+                );
+            }
+            singer.dotCount = saved.dotCount;
+        }
+    };
+
     Singer.RhythmActions = class {
         /**
          * "note" block, "milliseconds" block.
@@ -306,7 +336,7 @@ function setupRhythmActions(activity) {
                 return;
             }
 
-            tur.singer.beatFactor = newBeatFactor;
+            const frame = enterTimingClamp(tur.singer, newBeatFactor);
             tur.singer.dotCount = newDotCount;
 
             const baseListenerName = "_dot_" + turtle + "_" + blk;
@@ -324,11 +354,7 @@ function setupRhythmActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
-                const { beatFactor, dotCount } = tur.singer;
-                tur.singer.dotCount -= dotIncrement;
-                tur.singer.beatFactor = rescaleForDots(beatFactor, dotCount, tur.singer.dotCount);
-            };
+            const __listener = () => closeTimingClamp(tur.singer, frame);
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
@@ -506,13 +532,7 @@ function setupRhythmActions(activity) {
                 return false;
             }
 
-            tur.singer.beatFactorValues.push({
-                previous: tur.singer.beatFactor,
-                scaled: newBeatFactor,
-                dotCount: tur.singer.dotCount,
-                factor
-            });
-            tur.singer.beatFactor = newBeatFactor;
+            enterTimingClamp(tur.singer, newBeatFactor, factor);
 
             const listenerName = "_multiplybeat_" + turtle;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -523,15 +543,14 @@ function setupRhythmActions(activity) {
             }
 
             const __listener = () => {
-                const saved = tur.singer.beatFactorValues.pop();
-                if (!saved) return;
-                // Stop can close Dot first even when rounding hides the change in beatFactor.
-                const { beatFactor, dotCount } = tur.singer;
-                const expected = rescaleForDots(saved.scaled, saved.dotCount, dotCount);
-                tur.singer.beatFactor =
-                    beatFactor === expected
-                        ? rescaleForDots(saved.previous, saved.dotCount, dotCount)
-                        : beatFactor * saved.factor;
+                // All Multiply clamps on a turtle share a listener name.
+                const stack = tur.singer.beatFactorValues;
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    if (stack[i].factor !== undefined && !stack[i].closed) {
+                        closeTimingClamp(tur.singer, stack[i]);
+                        return;
+                    }
+                }
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
