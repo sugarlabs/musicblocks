@@ -5847,7 +5847,7 @@ class Blocks {
          * @returns {void}
          */
         this.pasteStack = () => {
-            if (this.selectedStack === null) {
+            if (this.selectedStack === null || this.isLoading()) {
                 return;
             }
 

@@ -2855,6 +2855,17 @@ describe("Blocks Foundation", () => {
                 expect(pasted[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
             });
 
+            it("does not paste a stack while blocks are loading", () => {
+                blocks.selectedStack = 0;
+                blocks.selectedBlocksObj = [[0, "forward", 0, 0, [null, null, null]]];
+                blocks._loadInProgress = true;
+                blocks.loadNewBlocks = jest.fn();
+
+                blocks.pasteStack();
+
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
             it("saves a sampler instrument to My Blocks with its sound and tuning", () => {
                 global.MathUtility = { doRandom: jest.fn(() => 7) };
                 global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
@@ -3681,6 +3692,7 @@ describe("Blocks Foundation", () => {
                 blocks.updateBlockPositions = jest.fn();
                 blocks._rebuildSpatialGrid = jest.fn();
                 blocks._cleanupStacks = jest.fn();
+                blocks.adjustDocks = jest.fn();
                 const finished = jest.fn();
                 global.pubsub.on("finishedLoading", finished);
 
@@ -5555,6 +5567,44 @@ describe("Blocks Foundation", () => {
                 ["adjustDocks", 3, true],
                 "runAfterLoad"
             ]);
+        });
+
+        it("emits finishedLoading for the active token before starting a queued load", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            try {
+                const blocks = new Blocks(mockActivity);
+                const events = [];
+                blocks._loadCounter = 1;
+                blocks._loadInProgress = true;
+                blocks._activeLoadToken = 10;
+                blocks._loadQueue = [{ blockObjs: [], loadToken: 11, merge: true }];
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                blocks.adjustDocks = jest.fn();
+                blocks._loadNewBlocksNow = jest.fn((_objs, token) => {
+                    events.push(["startQueued", token]);
+                });
+                global.pubsub.on("finishedLoading", payload => {
+                    events.push(["finishedLoading", payload.token]);
+                });
+
+                await blocks.cleanupAfterLoad();
+
+                expect(events).toEqual([
+                    ["finishedLoading", 10],
+                    ["startQueued", 11]
+                ]);
+            } finally {
+                loadContainer.remove();
+                global.pubsub = savedPubsub;
+            }
         });
 
         it("resets _suppressRefresh even if cleanupAfterLoad body throws", async () => {

@@ -213,7 +213,8 @@ class KeyboardController {
             planetIframe.style.display === "" ||
             pasteEl.style.visibility === "visible" ||
             wheelDiv.style.display === "" ||
-            activity.turtles.running();
+            activity.turtles.running() ||
+            activity.blocks?.isLoading?.();
         const disableKeys = searchVisible || disableWorkspaceKeys;
         activity.inTempoWidget = this._isWidgetOpen("tempo");
         if (event.keyCode === RETURN) {

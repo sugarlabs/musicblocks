@@ -539,6 +539,16 @@ describe("KeyboardController", () => {
             expect(activity.blocks.pasteStack).toHaveBeenCalled();
         });
 
+        it("Alt+V does not paste while blocks are loading", () => {
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => true);
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.V, altKey: true }));
+
+            expect(activity.blocks.pasteStack).not.toHaveBeenCalled();
+        });
+
         it("Ctrl+V opens the paste box at the current scale", () => {
             const activity = makeActivity();
             const controller = createController(activity);

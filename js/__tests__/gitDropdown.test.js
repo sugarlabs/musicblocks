@@ -761,45 +761,235 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-json");
         });
 
-        test("_restoreCommit waits for runAfterLoad before recording saved hash", async () => {
-            const projectData = [[0, "start", 0, 0, [null, null]]];
+        test("_restoreCommit waits for its load token before recording state and toast", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            try {
+                const projectData = [[0, "start", 0, 0, [null, null]]];
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => 7);
+                mockActivity.blocks.isLoading = jest.fn(() => true);
+                mockActivity.prepareExport.mockReturnValue("partial-workspace");
+
+                await gitDropdown._restoreCommit({
+                    sha: "target-sha-async",
+                    message: "Moment Async",
+                    projectData
+                });
+
+                expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+                expect(toastSpy).not.toHaveBeenCalledWith(
+                    expect.stringContaining("Traveled back to:"),
+                    "success"
+                );
+
+                // Unrelated earlier load token must be ignored.
+                global.pubsub.emit("finishedLoading", { token: 6 });
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+
+                // Restore token finishes while _loadInProgress is still true before a queued merge.
+                mockActivity.prepareExport.mockReturnValue("restored-workspace");
+                global.pubsub.emit("finishedLoading", { token: 7 });
+
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("restored-workspace")
+                );
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-async");
+                expect(toastSpy).toHaveBeenCalledWith(
+                    'Traveled back to: "Moment Async" ✔',
+                    "success"
+                );
+
+                // A queued merge finishes afterwards and must remain detected as unsaved changes.
+                mockActivity.blocks.isLoading = jest.fn(() => false);
+                mockActivity.prepareExport.mockReturnValue("restored-plus-merged");
+                global.pubsub.emit("finishedLoading", { token: 8 });
+                expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+            } finally {
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit leaves baseline and active marker untouched on loadFailed", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                localStorage.setItem("mbGitCurrentSha", "previous-sha");
+                localStorage.setItem("mbGitLastSavedHash", "v2:previous-hash");
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => 12);
+
+                await gitDropdown._restoreCommit({
+                    sha: "broken-sha",
+                    message: "Broken Moment",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                global.pubsub.emit("loadFailed", { token: 12, error: new Error("chunk boom") });
+
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe("v2:previous-hash");
+                expect(toastSpy).not.toHaveBeenCalledWith(
+                    expect.stringContaining("Traveled back to:"),
+                    "success"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                expect(errorSpy).toHaveBeenCalled();
+            } finally {
+                errorSpy.mockRestore();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit ignores completion of a superseded restore", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            try {
+                let nextToken = 20;
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => ++nextToken);
+                mockActivity.prepareExport.mockReturnValue("first-workspace");
+
+                await gitDropdown._restoreCommit({
+                    sha: "first-sha",
+                    message: "First",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+                await gitDropdown._restoreCommit({
+                    sha: "second-sha",
+                    message: "Second",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                global.pubsub.emit("finishedLoading", { token: 21 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+
+                mockActivity.prepareExport.mockReturnValue("second-workspace");
+                global.pubsub.emit("finishedLoading", { token: 22 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("second-sha");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("second-workspace")
+                );
+                expect(toastSpy).toHaveBeenCalledWith('Traveled back to: "Second" ✔', "success");
+            } finally {
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("onSaveLocally defers via runAfterLoad while blocks are still loading", () => {
             let onLoadComplete;
+            let projectId = "proj-a";
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                projectId,
+                repoName: "repo-a"
+            }));
+            localStorage.setItem("mbGitLastSavedHash:proj-a", "v2:old-hash");
+            mockActivity.blocks.isLoading = jest.fn(() => true);
             mockActivity.blocks.runAfterLoad = jest.fn(cb => {
                 onLoadComplete = cb;
             });
             mockActivity.prepareExport.mockReturnValue("partial-workspace");
 
-            await gitDropdown._restoreCommit({
-                sha: "target-sha-async",
-                message: "Moment Async",
-                projectData
-            });
+            gitDropdown.onSaveLocally();
 
-            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
-            expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
             expect(mockActivity.prepareExport).not.toHaveBeenCalled();
-            expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+            expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem("mbGitLastSavedHash:proj-a")).toBe("v2:old-hash");
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
 
+            mockActivity.blocks.isLoading = jest.fn(() => false);
             mockActivity.prepareExport.mockReturnValue("complete-workspace");
             onLoadComplete();
 
-            expect(mockActivity.prepareExport).toHaveBeenCalledTimes(1);
-            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
-                gitDropdown._simpleHash("complete-workspace")
+            expect(localStorage.getItem("mbGitLastSavedHash:proj-a")).toBe(
+                "v2:" + gitDropdown._simpleHash("complete-workspace")
             );
-            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+
+            // A deferred save queued for another project must not overwrite the new project's hash.
+            mockActivity.blocks.isLoading = jest.fn(() => true);
+            gitDropdown.onSaveLocally();
+            projectId = "proj-b";
+            mockActivity.blocks.isLoading = jest.fn(() => false);
+            onLoadComplete();
+            expect(localStorage.getItem("mbGitLastSavedHash:proj-b")).toBeNull();
         });
 
-        test("skips dirty checks and hash writes while blocks are still loading", () => {
-            localStorage.setItem("mbGitLastSavedHash", "saved-hash");
+        test("onSaveLocally safely returns when loading without runAfterLoad", () => {
+            localStorage.setItem("mbGitLastSavedHash", "v2:old-hash");
             mockActivity.blocks.isLoading = jest.fn(() => true);
-            mockActivity.prepareExport.mockReturnValue("partial-workspace");
+            delete mockActivity.blocks.runAfterLoad;
 
             gitDropdown.onSaveLocally();
 
             expect(mockActivity.prepareExport).not.toHaveBeenCalled();
-            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("saved-hash");
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("v2:old-hash");
             expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+        });
+
+        test("handles legacy unprefixed hashes alongside v2 turtle-state hashes", () => {
+            const startBlock = JSON.stringify([
+                [
+                    0,
+                    [
+                        "start",
+                        {
+                            id: 1,
+                            collapsed: false,
+                            xcor: 0,
+                            ycor: 0,
+                            heading: 90,
+                            color: 40,
+                            shade: 60,
+                            pensize: 8,
+                            grey: 80
+                        }
+                    ],
+                    358,
+                    182,
+                    [null, null, null]
+                ]
+            ]);
+            const modifiedBlock = JSON.stringify([
+                [
+                    0,
+                    [
+                        "start",
+                        {
+                            id: 1,
+                            collapsed: true,
+                            xcor: 0,
+                            ycor: 0,
+                            heading: 90,
+                            color: 40,
+                            shade: 60,
+                            pensize: 8,
+                            grey: 80
+                        }
+                    ],
+                    358,
+                    182,
+                    [null, null, null]
+                ]
+            ]);
+
+            // Legacy unprefixed baseline compares raw hashes.
+            localStorage.setItem("mbGitLastSavedHash", gitDropdown._simpleHash(startBlock));
+            mockActivity.prepareExport.mockReturnValue(startBlock);
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+
+            mockActivity.prepareExport.mockReturnValue(modifiedBlock);
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
         });
 
         test("ignores deferred turtle state changes on start/drum blocks", () => {
