@@ -415,7 +415,7 @@ msgstr "శ్రుతి"
 #: js/turtledefs.js:131
 #: js/turtledefs.js:229
 msgid "tone"
-msgstr " టోన్"
+msgstr "టోన్"
 
 #: js/rubrics.js:530
 #: js/lilypond.js:844
@@ -1036,7 +1036,7 @@ msgstr "మోడు పేరు"
 #: js/palette.js:1722
 #: js/activity/search-controller.js:75
 msgid "voice name"
-msgstr " ధ్వని పేరు"
+msgstr "ధ్వని పేరు"
 
 #: js/palette.js:1725
 #: js/blocks/PitchBlocks.js:1383
@@ -1059,7 +1059,7 @@ msgstr "మానఃస్వారూపము"
 
 #: js/palette.js:1733
 msgid "accidental"
-msgstr " అక్కిడెంటల్"
+msgstr "అక్కిడెంటల్"
 
 #: js/palette.js:1739
 #: js/activity/search-controller.js:105
@@ -1088,7 +1088,7 @@ msgstr "నిజమైన"
 #: js/palette.js:1757
 #: js/blocks/PitchBlocks.js:460
 msgid "pitch converter"
-msgstr "శ్రుతి రూపకారి "
+msgstr "శ్రుతి రూపకారి"
 
 #: js/palette.js:1763
 #: js/palette.js:1768
@@ -6369,7 +6369,7 @@ msgstr "ఈ పరిస్థితి నిజమేనంతలే విర
 
 #: js/blocks/FlowBlocks.js:856
 msgid "while"
-msgstr "రాయు "
+msgstr "అయినంతవరకు"
 
 #: js/blocks/FlowBlocks.js:938
 #: js/blocks/FlowBlocks.js:1003
