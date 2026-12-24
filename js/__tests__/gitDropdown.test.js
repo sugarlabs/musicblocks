@@ -574,6 +574,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "riff-sha");
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentDraftId"), "old-draft");
 
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot 1");
 
@@ -591,6 +593,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "*"
             );
             expect(saved).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBeNull();
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBeNull();
         });
 
         test("reports a failed offline draft when the five-draft limit is reached", async () => {
