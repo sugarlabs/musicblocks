@@ -4208,6 +4208,10 @@ body.highcontrast .help-tour-highlighted {
     align-items: center;
 }
 
+.harmonic-explorer__advanced[hidden] {
+    display: none;
+}
+
 .harmonic-explorer__btn,
 .harmonic-explorer__toggle,
 .harmonic-explorer__partial {
@@ -4234,6 +4238,25 @@ body.highcontrast .help-tour-highlighted {
     background: transparent;
     color: inherit;
     font: inherit;
+}
+
+.harmonic-explorer__select {
+    width: auto;
+    min-width: 110px;
+    text-align: left;
+    font-weight: 400 !important;
+    padding: 3px 6px !important;
+    border: 1px solid currentColor !important;
+    background-color: transparent;
+}
+
+.harmonic-explorer__select option {
+    color: #111;
+    background-color: #fff;
+}
+
+.harmonic-explorer__input {
+    width: 72px;
 }
 
 .harmonic-explorer__field {
