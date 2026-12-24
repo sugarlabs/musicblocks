@@ -41,12 +41,16 @@ const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cyp
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
+// Babel reports syntax errors as `SyntaxError: <file>.js: <message> (12:3)`.
+const SYNTAX_ERROR_POSITION_RE = /(SyntaxError: \S+\.(?:[cm]?[jt]sx?|json): .*)\(\d+:\d+\)\s*$/;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
 // Tests that start a local server get a random port on 127.0.0.1, which shows up in connection
 // errors. Ports anywhere else can be the value under test, so they are kept.
 const CONNECTION_ERROR_RE = /\b(?:connect|listen) E[A-Z]+\b/;
 const LOCAL_PORT_RE = /\b(127\.0\.0\.1):\d+\b/g;
+// In a code frame, only the line marked with `>` is the error; the lines around it are context.
 const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
+const CODE_FRAME_CONTEXT_RE = /^\s*(?:\d+\s*)?\|/;
 
 /**
  * Escapes `<` and normalizes whitespace/backticks in untrusted strings so PR-controlled
@@ -155,17 +159,15 @@ function getStableErrorLines(failureMessages, workspaceRoot) {
     }
 
     const hasCodeFrame = CODE_FRAME_MARKER_RE.test(text);
-    const lines = text.split(/\r?\n/).filter(line => line.trim());
+    const lines = text
+        .split(/\r?\n/)
+        .filter(line => line.trim() && !(hasCodeFrame && CODE_FRAME_CONTEXT_RE.test(line)));
     const withoutStack = lines.filter(line => !/^\s*at\s+/.test(line));
 
     return (withoutStack.length > 0 ? withoutStack : lines).map(line => {
-        let stable = line;
-        // Babel reports syntax errors as `file.js: Unexpected token (12:3)`.
-        if (/SyntaxError/.test(line)) {
-            stable = stable.replace(/\(\d+:\d+\)/g, "");
-        }
+        let stable = line.replace(SYNTAX_ERROR_POSITION_RE, "$1");
         if (hasCodeFrame) {
-            stable = stable.replace(/^(\s*(?:>\s*)?)\d+\s*\|/, "$1|");
+            stable = stable.replace(/^(\s*>\s*)\d+\s*\|/, "$1|");
         }
         if (CONNECTION_ERROR_RE.test(line)) {
             stable = stable.replace(LOCAL_PORT_RE, "$1");
@@ -752,11 +754,17 @@ function classifyDuplicateFailures(masterMap, prMap, masterManifest, prManifest)
             continue;
         }
 
-        if (masterLeft.length === 0) {
-            result.newFailures.push(...prLeft);
-        } else {
-            result.inconclusive.push(...(prLeft.length > 0 ? prLeft : masterLeft).map(unclear));
-        }
+        // Every leftover master failure stays unverified. If more copies fail in the PR than on
+        // master, the extra ones must be new, even though their names cannot tell which.
+        masterLeft.forEach((masterItem, index) => {
+            const prItem = prLeft[index];
+            result.inconclusive.push(
+                unclear(
+                    prItem ? { ...prItem, masterErrorPreview: masterItem.errorPreview } : masterItem
+                )
+            );
+        });
+        result.newFailures.push(...prLeft.slice(masterLeft.length));
         group.master.forEach(key => masterMap.delete(key));
         group.pr.forEach(key => prMap.delete(key));
     }
@@ -900,7 +908,7 @@ function formatErrorPreview(value) {
 }
 
 function formatErrorPreviewLines(item) {
-    if (item.errorChanged && item.masterErrorPreview && item.errorPreview) {
+    if (item.masterErrorPreview && item.errorPreview) {
         return [
             `  - On \`master\`: ${formatErrorPreview(item.masterErrorPreview)}`,
             `  - In this PR: ${formatErrorPreview(item.errorPreview)}`

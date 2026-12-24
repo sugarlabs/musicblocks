@@ -149,6 +149,16 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             ["milliseconds", "Expected 100ms", "Expected 200ms"],
             ["object values", 'Error: expected {"tempo":120}', 'Error: expected {"tempo":100}'],
             ["ratios", 'Expected: "3:2"', 'Expected: "3:4"'],
+            [
+                "syntax error values",
+                "SyntaxError: invalid ratio (12:3)",
+                "SyntaxError: invalid ratio (15:7)"
+            ],
+            [
+                "failing lines",
+                "SyntaxError: bad\n  > 12 | x();\n       | ^",
+                "SyntaxError: bad\n  > 12 | y();\n       | ^"
+            ],
             ["IPv6 values", 'Received: "::1:1234"', 'Received: "::1:5678"'],
             [
                 "remote addresses",
@@ -171,6 +181,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "code frame",
                 "ReferenceError: x\n    11 | foo();\n  > 12 | x();\n       | ^",
                 "ReferenceError: x\n    14 | foo();\n  > 15 | x();\n       | ^"
+            ],
+            [
+                "line next to the error",
+                "ReferenceError: x\n    11 | foo();\n  > 12 | x();\n       | ^",
+                "ReferenceError: x\n    11 | bar();\n  > 12 | x();\n       | ^"
             ],
             [
                 "local port",
@@ -627,6 +642,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
         ];
         const FAIL = ["same name", "failed", "Error: one"];
         const OTHER_FAIL = ["same name", "failed", "Error: two"];
+        const THIRD_FAIL = ["same name", "failed", "Error: three"];
         const PASS = ["same name", "passed"];
         const SKIP = ["same name", "pending"];
 
@@ -640,6 +656,8 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             ["every test passes", [FAIL, PASS], [PASS, PASS], [0, 0, 1, 0]],
             ["a different failure moves", [FAIL, PASS], [PASS, OTHER_FAIL], [0, 0, 0, 1]],
             ["a second failure is added", [FAIL, PASS], [FAIL, OTHER_FAIL], [1, 1, 0, 0]],
+            ["two failures become one", [FAIL, OTHER_FAIL], [THIRD_FAIL, PASS], [0, 0, 0, 2]],
+            ["one failure becomes two", [FAIL, PASS], [OTHER_FAIL, THIRD_FAIL], [0, 1, 0, 1]],
             ["two failures swap places", [FAIL, OTHER_FAIL], [OTHER_FAIL, FAIL], [2, 0, 0, 0]],
             ["master had no failures", [PASS, PASS], [PASS, FAIL], [0, 1, 0, 0]]
         ])("handles duplicate names when %s", (_name, master, pr, expected) => {
@@ -653,6 +671,19 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             const master = build([PASS, FAIL]);
             delete master.duplicates;
             expect(count(compareManifests(master, build([PASS, PASS])))).toEqual([0, 0, 0, 1]);
+        });
+
+        test("keeps both errors when a duplicate cannot be matched", () => {
+            const prManifest = build([PASS, OTHER_FAIL]);
+            const diff = compareManifests(build([FAIL, PASS]), prManifest);
+            const comment = formatFailureComment({
+                prRun: { id: 1 },
+                masterBaseline: { matchType: "pr-base", run: {}, manifest: {} },
+                diff,
+                prManifest
+            });
+            expect(comment).toContain("  - On `master`: `Error: one`");
+            expect(comment).toContain("  - In this PR: `Error: two`");
         });
 
         test("reports a changed error when a duplicate stays in place", () => {
