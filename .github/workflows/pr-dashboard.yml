@@ -5,30 +5,32 @@ name: PR dashboard
 # run. See .github/scripts/pr-dashboard.py for the grouping rules.
 
 on:
-  schedule:
-    - cron: "17 3 * * *" # daily
-  workflow_dispatch:
-    inputs:
-      source_repo:
-        description: Repository to read open PRs from
-        default: sugarlabs/musicblocks
+    schedule:
+        - cron: "17 3 * * *" # daily
+    workflow_dispatch:
+        inputs:
+            source_repo:
+                description: Repository to read open PRs from
+                default: sugarlabs/musicblocks
 
 concurrency: pr-dashboard
 
 permissions:
-  contents: read
-  issues: write
+    checks: read
+    contents: read
+    pull-requests: read
+    issues: write
 
 jobs:
-  dashboard:
-    if: github.repository == 'sugarlabs/musicblocks'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: >
-          python3 .github/scripts/pr-dashboard.py
-          --source-repo "${{ inputs.source_repo || github.repository }}"
-          --issue-repo "${{ github.repository }}"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    dashboard:
+        if: github.repository == 'sugarlabs/musicblocks'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+            - run: >
+                  python3 .github/scripts/pr-dashboard.py
+                  --source-repo "${{ inputs.source_repo || github.repository }}"
+                  --issue-repo "${{ github.repository }}"
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
