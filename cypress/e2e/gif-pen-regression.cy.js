@@ -104,6 +104,58 @@ describe("GIF movement and pen artwork", { retries: 0 }, () => {
         });
     });
 
+    it("does not restore cleared pen history when scrolling with another turtle's GIF active", () => {
+        cy.visit("http://127.0.0.1:3000");
+        cy.waitForAppReady();
+        cy.fixture("gif-pen-regression.gif", "base64").then(data => {
+            cy.window().then(async win => {
+                const activity = win.ActivityContext.getActivity();
+                const clearingTurtle = activity.turtles.getTurtle(0);
+                activity.turtles.addTurtle(null, null);
+                const gifTurtle = activity.turtles.getTurtle(activity.turtles.getTurtleCount() - 1);
+                const animator = activity.gifAnimator;
+                clearingTurtle.painter.doPenUp();
+                gifTurtle.painter.doPenUp();
+
+                const gifId = await animator.createAnimation(
+                    `data:image/gif;base64,${data}`,
+                    gifTurtle.canvas,
+                    150,
+                    150,
+                    60,
+                    60,
+                    0
+                );
+                win.cancelAnimationFrame(animator.frameRequestId);
+                animator.isRunning = false;
+                const animation = animator.animations.get(gifId);
+                animation.gifPlayer.pause();
+                animation.displayedFrame = 0;
+                animator.renderFrame(animation);
+
+                const ctx = clearingTurtle.ctx;
+                const x = Math.floor(clearingTurtle.canvas.width * 0.7);
+                const y = Math.floor(clearingTurtle.canvas.height * 0.5);
+                const delta = Math.floor(clearingTurtle.canvas.width * 0.5);
+                const pixel = () => Array.from(ctx.getImageData(x, y, 1, 1).data);
+                ctx.fillStyle = "#00ff00";
+                ctx.fillRect(x, y, 1, 1);
+                clearingTurtle.painter.doScrollXY(delta, 0);
+                expect(pixel()).to.deep.equal([0, 0, 0, 0]);
+
+                clearingTurtle.painter.doClear(false, false, false);
+                clearingTurtle.painter.doPenUp();
+                expect(animator.getActiveCount()).to.equal(1);
+                clearingTurtle.painter.doScrollXY(-delta, 0);
+
+                expect(pixel(), "cleared pen history after scrolling back").to.deep.equal([
+                    0, 0, 0, 0
+                ]);
+                animator.stopAnimation(gifId);
+            });
+        });
+    });
+
     it("presents an automatically animated frame on the stage", () => {
         let previousFrameTime;
         const assertPresentedFrame = win => {

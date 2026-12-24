@@ -144,6 +144,23 @@ class OrderedGIFCompositor {
                             const target = entry.canvas.getContext("2d");
                             this._copyState(target);
                             target.clearRect(...args);
+                            const [x, y, width, height] = args;
+                            if (
+                                entry.scrollCanvas &&
+                                x <= 0 &&
+                                y <= 0 &&
+                                x + width >= this.width &&
+                                y + height >= this.height
+                            ) {
+                                entry.scrollCanvas
+                                    .getContext("2d")
+                                    .clearRect(
+                                        0,
+                                        0,
+                                        entry.scrollCanvas.width,
+                                        entry.scrollCanvas.height
+                                    );
+                            }
                         }
                     }
                     const pen = this.penCanvas.getContext("2d");

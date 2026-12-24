@@ -1595,6 +1595,36 @@ describe("Turtle.TurtleView", () => {
             expect(images).toHaveLength(0);
         });
 
+        it("repositions a gif after its decoder finishes loading if the turtle moved", async () => {
+            const view = withImageMembers(makeView());
+            let resolveAnimation;
+            const gifAnimator = {
+                isAnimatedGIF: jest.fn(() => true),
+                updatePosition: jest.fn(),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveAnimation = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+            view.container.x = 30;
+            view.container.y = 40;
+            view.orientation = 90;
+
+            const pending = view.doShowImage(64, "dance.gif");
+            view.container.x = 75;
+            view.container.y = 95;
+            view.orientation = 135;
+            resolveAnimation("gif-8");
+            await pending;
+
+            expect(gifAnimator.updatePosition).toHaveBeenCalledTimes(1);
+            expect(gifAnimator.updatePosition).toHaveBeenCalledWith("gif-8", 75, 95, 135);
+        });
+
         it("gives the recorded gif a stop handle that reaches the animator", async () => {
             const view = withImageMembers(makeView());
             const gifAnimator = {

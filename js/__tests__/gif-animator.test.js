@@ -236,6 +236,60 @@ describe("GIFAnimator", () => {
             expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
         });
 
+        test("clearing artwork also clears hidden scroll history while another GIF stays active", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            const animation = animator.animations.get(id);
+            runNextAnimationFrame(20);
+            const compositor = animation.compositor;
+            const buffer = document.createElement("canvas");
+            buffer.width = 900;
+            buffer.height = 450;
+            compositor.prepareScroll(buffer, 20, 20);
+
+            // Model pen pixels that have scrolled outside the visible viewport.
+            // They remain in this per-layer buffer until a full Clear invalidates it.
+            const entry = compositor.entries.find(layer => layer.kind === "pen");
+            let staleArtwork = true;
+            let restoredPixels;
+            const scrollContext = {
+                clearRect: jest.fn(() => {
+                    staleArtwork = false;
+                }),
+                getImageData: jest.fn(() => {
+                    const data = new Uint8ClampedArray(300 * 150 * 4);
+                    if (staleArtwork) data.set([0, 255, 0, 255], 0);
+                    restoredPixels = { width: 300, height: 150, data };
+                    return restoredPixels;
+                }),
+                putImageData: jest.fn(),
+                drawImage: jest.fn()
+            };
+            entry.scrollCanvas.getContext = jest.fn(() => scrollContext);
+
+            // This is the full overlay clear made by Painter.doClear(). The other
+            // turtle's GIF is still active and the scroll buffer is then restored.
+            mockCtx.clearRect(0, 0, mockCanvas.width, mockCanvas.height);
+            compositor.finishScroll(
+                { width: 300, height: 150, data: new Uint8ClampedArray(300 * 150 * 4) },
+                25,
+                20,
+                0,
+                0
+            );
+
+            expect(animator.getActiveCount()).toBe(1);
+            expect(scrollContext.clearRect).toHaveBeenCalledWith(0, 0, buffer.width, buffer.height);
+            expect(restoredPixels.data.slice(0, 4)).toEqual(new Uint8ClampedArray(4));
+        });
+
         test.each(["property", "attribute", "context"])(
             "same-size %s reset discards retained artwork before later frames and removal",
             async method => {
