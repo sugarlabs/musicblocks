@@ -274,7 +274,8 @@ describe("PluginController.loadBuiltInPluginFromXHR", () => {
         xhrMock.status = 200;
         await xhrMock.onload();
 
-        await promise;
+        const result = await promise;
+        expect(result).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
     });
@@ -288,9 +289,57 @@ describe("PluginController.loadBuiltInPluginFromXHR", () => {
         xhrMock.status = 200;
         await xhrMock.onload();
 
-        await promise;
+        const result = await promise;
+        expect(result).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
+    });
+
+    test("resolves false cleanly when processRawPluginData rejects", async () => {
+        const activity = makeActivity();
+        global.processRawPluginData.mockRejectedValue(new Error("parse failure"));
+        setupPluginController(activity);
+
+        const promise = activity.pluginController.loadBuiltInPluginFromXHR("weather");
+        xhrMock.status = 200;
+        await xhrMock.onload();
+
+        await expect(promise).resolves.toBe(false);
+        expect(activity.storage.plugins).toBeNull();
+    });
+
+    test("resolves false cleanly when xhr.send throws synchronously", async () => {
+        const activity = makeActivity();
+        xhrMock.send.mockImplementation(() => {
+            throw new Error("network failure");
+        });
+        setupPluginController(activity);
+
+        const result = await activity.pluginController.loadBuiltInPluginFromXHR("weather");
+        expect(result).toBe(false);
+    });
+
+    test("accepts status 0 with non-empty body under file:// protocol", async () => {
+        const originalSelf = global.self;
+        global.self = { location: { protocol: "file:" } };
+
+        try {
+            const activity = makeActivity();
+            const parsed = { PALETTEPLUGINS: { weather: {} } };
+            global.processRawPluginData.mockResolvedValue(parsed);
+            global.preparePluginExports.mockReturnValue(JSON.stringify(parsed));
+            setupPluginController(activity);
+
+            xhrMock.responseText = '{"PALETTEPLUGINS":{"weather":{}}}';
+            xhrMock.status = 0;
+
+            const promise = activity.pluginController.loadBuiltInPluginFromXHR("weather");
+            await xhrMock.onload();
+
+            expect(await promise).toBe(true);
+        } finally {
+            global.self = originalSelf;
+        }
     });
 
     test("resolves false on network error (onerror)", async () => {
@@ -335,8 +384,12 @@ describe("PluginController.loadPluginFromFileContent", () => {
         global.preparePluginExports.mockReturnValue(raw);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent(raw, "file:nutrition.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            raw,
+            "file:nutrition.json"
+        );
 
+        expect(loaded).toBe(true);
         expect(global.processRawPluginData).toHaveBeenCalledWith(
             activity,
             raw,
@@ -346,24 +399,32 @@ describe("PluginController.loadPluginFromFileContent", () => {
         expect(activity.storage.plugins).toBe(raw);
     });
 
-    test("does not persist when processRawPluginData returns null", async () => {
+    test("does not persist and returns false when processRawPluginData returns null", async () => {
         const activity = makeActivity();
         global.processRawPluginData.mockResolvedValue(null);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent("bad", "file:bad.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            "bad",
+            "file:bad.json"
+        );
 
+        expect(loaded).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
     });
 
-    test("does not persist when processRawPluginData returns undefined", async () => {
+    test("does not persist and returns false when processRawPluginData returns undefined", async () => {
         const activity = makeActivity();
         global.processRawPluginData.mockResolvedValue(undefined);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent("bad", "file:bad.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            "bad",
+            "file:bad.json"
+        );
 
+        expect(loaded).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
     });
