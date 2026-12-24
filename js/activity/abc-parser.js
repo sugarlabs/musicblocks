@@ -303,15 +303,18 @@ function _slurEdgesOf(lines) {
             const index = notes.push({ element, action }) - 1;
             const graceNotes = element.gracenotes ?? [];
             const played = [element, ...(element.pitches ?? [])];
-            // A note can end one slur and start another, which has yet to end.
+            // A note can end one slur and start another, which has yet to end. An end that
+            // matches no open slur closes one that starts on the same note, as in (C), and
+            // abcjs lists that start first, not always with the same label.
             const readSlurs = (marked, last) => {
+                let ownSlurs = 0;
                 for (const label of marked.flatMap(({ endSlur }) => endSlur ?? [])) {
                     if (open.has(label)) slurs.push({ first: open.get(label), last });
+                    else ownSlurs++;
                     open.delete(label);
                 }
-                for (const { label } of marked.flatMap(({ startSlur }) => startSlur ?? [])) {
-                    open.set(label, index);
-                }
+                const startSlurs = marked.flatMap(({ startSlur }) => startSlur ?? []);
+                startSlurs.slice(ownSlurs).forEach(({ label }) => open.set(label, index));
             };
             // Grace notes come one by one before the note they are on, so a slur that ends on
             // one doesn't reach that note.

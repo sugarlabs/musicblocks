@@ -2587,7 +2587,11 @@ describe("Slurs", () => {
         ["a slur over grace notes alone", "{(cd)}CD|", []],
         ["slurs over grace notes alone on two notes", "{(cd)}CD{(ef)}EF|", []],
         ["slurs from a grace note to its own note", "{(c}C)D{(e}E)F|", []],
+        ["slurs over one grace note each", "{(c)}CD{(e)}EF|", []],
         ["a slur over a single note", "(C)D|", []],
+        ["slurs over a single note each", "(C)D(E)F|", []],
+        ["slurs over a single chord each", "([CE])D([EG])F|", []],
+        ["a slur over a single note inside another one", "((C)D)E(F)G|", ["C D"]],
         ["a slur that never ends", "(CDEF|", []],
         ["an end with no start", "CD)EF|", []]
     ])("imports %s", async (_case, music, slurs) => {
