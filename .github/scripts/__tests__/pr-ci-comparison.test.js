@@ -150,6 +150,11 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             ["object values", 'Error: expected {"tempo":120}', 'Error: expected {"tempo":100}'],
             ["ratios", 'Expected: "3:2"', 'Expected: "3:4"'],
             ["IPv6 values", 'Received: "::1:1234"', 'Received: "::1:5678"'],
+            [
+                "remote addresses",
+                "connect ENETUNREACH 2001:db8::1:1234:443",
+                "connect ENETUNREACH 2001:db8::1:5678:443"
+            ],
             ["URL ports", 'Received: "http://localhost:3000"', 'Received: "http://localhost:4000"']
         ])("tells errors apart when only their %s differ", (_name, a, b) => {
             expect(computeErrorFingerprint(a)).not.toBe(computeErrorFingerprint(b));
@@ -171,16 +176,6 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 "local port",
                 "connect ECONNREFUSED 127.0.0.1:41233",
                 "connect ECONNREFUSED 127.0.0.1:50999"
-            ],
-            [
-                "local IPv6 port",
-                "connect ECONNREFUSED [::1]:41233",
-                "connect ECONNREFUSED [::1]:50999"
-            ],
-            [
-                "local IPv6 port without brackets",
-                "connect ECONNREFUSED ::1:41233",
-                "connect ECONNREFUSED ::1:50999"
             ]
         ])("ignores a changed %s", (_name, a, b) => {
             expect(computeErrorFingerprint(a, "/ws")).toBe(computeErrorFingerprint(b, "/ws"));

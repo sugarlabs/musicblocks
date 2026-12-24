@@ -42,9 +42,10 @@ const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
 const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
 const SOURCE_LOCATION_RE = /(\.(?:[cm]?[jt]sx?|json|html)):\d+(?::\d+)?\b/g;
-// Ports are random only in connection errors; elsewhere they can be the value under test.
+// Tests that start a local server get a random port on 127.0.0.1, which shows up in connection
+// errors. Ports anywhere else can be the value under test, so they are kept.
 const CONNECTION_ERROR_RE = /\b(?:connect|listen) E[A-Z]+\b/;
-const LOCAL_PORT_RE = /(localhost|127\.0\.0\.1|\[::1\]|::1):\d+\b/g;
+const LOCAL_PORT_RE = /\b(127\.0\.0\.1):\d+\b/g;
 const CODE_FRAME_MARKER_RE = /^[ \t]*>[ \t]*\d+[ \t]*\|/m;
 
 /**
