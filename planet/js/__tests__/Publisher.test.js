@@ -309,6 +309,27 @@ describe("Publisher", () => {
     });
 
     describe("addTags", () => {
+        const setupChipMocks = initialChips => {
+            const handlers = {};
+            let chips = initialChips;
+            const material_chip = jest.fn(arg => {
+                if (arg === "data") return chips;
+                if (arg && Array.isArray(arg.data)) chips = arg.data;
+            });
+            const on = jest.fn((event, handler) => {
+                handlers[event] = handler;
+            });
+            global.jQuery.mockReturnValue({ on, material_chip });
+            return {
+                handlers,
+                material_chip,
+                setChips: next => {
+                    chips = next;
+                },
+                getChips: () => chips
+            };
+        };
+
         it("should build ChipTags from user-addable tags", () => {
             publisher.addTags();
             expect(publisher.ChipTags).toEqual({ Music: null, Art: null });
@@ -318,6 +339,55 @@ describe("Publisher", () => {
             mockPlanet.TagsManifest = null;
             expect(() => publisher.addTags()).not.toThrow();
             expect(publisher.ChipTags).toEqual({});
+        });
+
+        it("should preserve remaining tags when deleting a tag not in ChipTags", () => {
+            const mock = setupChipMocks([
+                { tag: "Music", id: "1" },
+                { tag: "System", id: "3" }
+            ]);
+            publisher.addTags();
+
+            // Materialize removes the deleted chip before triggering chip.delete.
+            mock.setChips([{ tag: "Music", id: "1" }]);
+            mock.handlers["chip.delete"]({}, { tag: "System", id: "3" });
+
+            expect(mock.getChips()).toEqual([{ tag: "Music", id: "1" }]);
+        });
+
+        it("should preserve remaining tags when deleting a chip with empty ChipTags", () => {
+            mockPlanet.TagsManifest = null;
+            const mock = setupChipMocks([
+                { tag: "Music", id: "1" },
+                { tag: "Art", id: "2" }
+            ]);
+            publisher.addTags();
+
+            mock.setChips([{ tag: "Music", id: "1" }]);
+            mock.handlers["chip.delete"]({}, { tag: "Art", id: "2" });
+
+            expect(mock.getChips()).toEqual([{ tag: "Music", id: "1" }]);
+        });
+
+        it("should reject inherited Object.prototype tag names on chip.add", () => {
+            const added = { tag: "toString" };
+            const mock = setupChipMocks([added]);
+            publisher.addTags();
+
+            mock.handlers["chip.add"]({}, added);
+
+            expect(mock.getChips()).toEqual([]);
+            expect(added.id).toBeUndefined();
+        });
+
+        it("should accept valid user-addable tags and attach their manifest id on chip.add", () => {
+            const added = { tag: "Music" };
+            const mock = setupChipMocks([added]);
+            publisher.addTags();
+
+            mock.handlers["chip.add"]({}, added);
+
+            expect(mock.getChips()).toEqual([{ tag: "Music", id: "1" }]);
         });
     });
 
