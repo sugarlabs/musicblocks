@@ -447,6 +447,9 @@ describe("_showStaff accidental handling", () => {
         activity.grandSharpBitmap = Array(7).fill(null);
 
         expect(() => new GridRenderer(activity).refreshAccidentals()).not.toThrow();
+        for (const flat of activity.grandFlatBitmap) {
+            expect(flat.cache).not.toHaveBeenCalled();
+        }
     });
 
     test("no accidentals shown for C major (no sharps/flats)", () => {
