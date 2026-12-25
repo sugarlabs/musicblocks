@@ -3328,6 +3328,7 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
         });
 
         test("rebuilding the window cancels the press before clearing the old cells", () => {
+            expect.assertions(4);
             const cell = {
                 style: {},
                 addEventListener: jest.fn(),
