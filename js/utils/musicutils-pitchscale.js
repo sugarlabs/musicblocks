@@ -54,7 +54,8 @@ if (typeof module !== "undefined" && module.exports) {
         EQUIVALENTFLATS,
         EQUIVALENTSHARPS,
         EQUIVALENTNATURALS,
-        FIXEDSOLFEGE
+        FIXEDSOLFEGE,
+        LETTER_SEMITONES
     } = MusicUtilsConstants;
     var MusicUtilsI18n =
         (typeof window !== "undefined" && window.MusicUtilsI18n) ||
@@ -136,7 +137,7 @@ var _enharmonicKeyForDoubleAccidental = name => {
         return null;
     }
     const sharp = ["𝄪", "x", "##", "♯♯"].includes(match[2]);
-    const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]];
+    const natural = LETTER_SEMITONES[match[1]];
     const pitchClass = (natural + (sharp ? 2 : -2) + 12) % 12;
     return (sharp ? NOTESSHARP : NOTESFLAT)[pitchClass];
 };

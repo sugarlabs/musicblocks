@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES */
+/* global _, convertFactor, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP, MIDI_INSTRUMENTS, VOICENAMES, LETTER_SEMITONES */
 
 /* exported setupActivityMxmlParser */
 
@@ -418,9 +418,7 @@ function _noteDuration(noteEl, divisions) {
     return [1, 4];
 }
 
-// Semitones above C of each step letter, for moving a spelled pitch by a
-// <transpose> interval.
-const _MXML_STEP_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+// The step letters in order, for moving a spelled pitch by a <transpose> interval.
 const _MXML_STEPS = "CDEFGAB";
 
 /**
@@ -476,16 +474,16 @@ function _pitchToNoteName(pitchEl, interval = null) {
     // MusicXML defines <alter> as a decimal value, so equivalent integer
     // spellings such as "1.0" and "+1" must produce the same accidental.
     let normalizedAlter = Number(alter);
-    if (interval !== null && step in _MXML_STEP_SEMITONES) {
+    if (interval !== null && Object.hasOwn(LETTER_SEMITONES, step)) {
         // Move the letter by the diatonic steps, then make up the semitones
         // with the accidental, so D written for a B-flat clarinet reads C
         // and C reads B-flat, not A-sharp.
         const semitones =
-            octave * 12 + _MXML_STEP_SEMITONES[step] + normalizedAlter + interval.chromatic;
+            octave * 12 + LETTER_SEMITONES[step] + normalizedAlter + interval.chromatic;
         const steps = octave * 7 + _MXML_STEPS.indexOf(step) + interval.diatonic;
         step = _MXML_STEPS[((steps % 7) + 7) % 7];
         octave = Math.floor(steps / 7);
-        normalizedAlter = semitones - (octave * 12 + _MXML_STEP_SEMITONES[step]);
+        normalizedAlter = semitones - (octave * 12 + LETTER_SEMITONES[step]);
     }
     const suffix =
         Number.isInteger(normalizedAlter) && normalizedAlter in _MXML_ALTER_SUFFIX

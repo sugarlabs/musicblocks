@@ -16,7 +16,7 @@
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
    Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
-   MIDI_MODE_SHARPS, MIDI_MINOR_MODES
+   MIDI_MODE_SHARPS, MIDI_MINOR_MODES, LETTER_SEMITONES
  */
 
 /**
@@ -871,17 +871,8 @@ class SaveInterface {
                                                     ? normalizeNoteAccidentals(parsed[0])
                                                     : String(parsed[0]);
                                             const letter = clean.charAt(0).toUpperCase();
-                                            const naturalSteps = {
-                                                C: 0,
-                                                D: 2,
-                                                E: 4,
-                                                F: 5,
-                                                G: 7,
-                                                A: 9,
-                                                B: 11
-                                            };
-                                            if (naturalSteps[letter] !== undefined) {
-                                                let semitones = naturalSteps[letter];
+                                            if (LETTER_SEMITONES[letter] !== undefined) {
+                                                let semitones = LETTER_SEMITONES[letter];
                                                 for (const char of clean.slice(1)) {
                                                     if (char === "#" || char === "♯")
                                                         semitones += 1;
