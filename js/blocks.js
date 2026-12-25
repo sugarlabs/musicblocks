@@ -1521,14 +1521,46 @@ class Blocks {
             __clampAdjuster(blk, myBlock, clamp);
         };
 
+        const isContainingExpandableBlock = (parent, child) =>
+            parent.isExpandableBlock() &&
+            (parent.isArgFlowClampBlock() ||
+                parent.isLeftClampBlock() ||
+                parent.isArgBlock() ||
+                child !== last(parent.connections));
+
         /**
          * Returns depth of nesting, which is used to rank order the
          * blocks when adjusting their sizes.
-         * @param - blk - block number
+         * @param {number} blk - block number
+         * @param {Map} [depths] - depths shared during one layout pass
          * @private
-         * @returns depth
+         * @returns {number} depth
          */
-        this._getNestingDepth = blk => {
+        this._getNestingDepth = (blk, depths = null) => {
+            if (depths !== null && blk !== null) {
+                const path = [];
+                while (blk !== null && !depths.has(blk)) {
+                    if (path.length > this.blockList.length) {
+                        throw new Error("Circular parent connections during block layout");
+                    }
+                    const parent = this.blockList[blk]?.connections[0] ?? null;
+                    const increment =
+                        parent !== null && isContainingExpandableBlock(this.blockList[parent], blk)
+                            ? 1
+                            : 0;
+                    path.push([blk, increment]);
+                    blk = parent;
+                }
+
+                let depth = blk === null ? 1 : depths.get(blk);
+                for (let i = path.length - 1; i >= 0; i--) {
+                    const [child, increment] = path[i];
+                    depth += increment;
+                    depths.set(child, depth);
+                }
+                return depth;
+            }
+
             let rank = 0;
             while (blk !== null) {
                 blk = this.insideExpandableBlock(blk);
@@ -5216,22 +5248,9 @@ class Blocks {
                 return null;
             } else {
                 const cblk = this.blockList[blk].connections[0];
-                if (this.blockList[cblk].isExpandableBlock()) {
-                    /** If it is the last connection, keep searching. */
-                    if (
-                        this.blockList[cblk].isArgFlowClampBlock() ||
-                        this.blockList[cblk].isLeftClampBlock() ||
-                        this.blockList[cblk].isArgBlock()
-                    ) {
-                        return cblk;
-                    } else if (blk === last(this.blockList[cblk].connections)) {
-                        return this.insideExpandableBlock(cblk);
-                    } else {
-                        return cblk;
-                    }
-                } else {
-                    return this.insideExpandableBlock(cblk);
-                }
+                return isContainingExpandableBlock(this.blockList[cblk], blk)
+                    ? cblk
+                    : this.insideExpandableBlock(cblk);
             }
         };
 
@@ -8635,15 +8654,16 @@ class Blocks {
          */
         this._cleanupStacks = () => {
             /** Sort the blocks from inside to outside. */
+            const depths = new Map();
             let blocksToCheck = [];
             for (let b = 0; b < this._checkArgClampBlocks.length; b++) {
                 const bb = this._checkArgClampBlocks[b];
-                blocksToCheck.push([bb, this._getNestingDepth(bb), "1arg"]);
+                blocksToCheck.push([bb, this._getNestingDepth(bb, depths), "1arg"]);
             }
 
             for (let b = 0; b < this._checkTwoArgBlocks.length; b++) {
                 const bb = this._checkTwoArgBlocks[b];
-                blocksToCheck.push([bb, this._getNestingDepth(bb), "2arg"]);
+                blocksToCheck.push([bb, this._getNestingDepth(bb, depths), "2arg"]);
             }
 
             blocksToCheck = blocksToCheck.sort((a, b) => {
