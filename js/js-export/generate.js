@@ -172,6 +172,13 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push(["box", String(arg.privateData)]);
+                            } else if (arg.name === "namedarg") {
+                                const hasPrivateData =
+                                    arg.privateData !== null &&
+                                    arg.privateData !== undefined &&
+                                    arg.privateData !== "";
+                                const index = hasPrivateData ? Number(arg.privateData) : NaN;
+                                args.push(["arg", Number.isFinite(index) ? [index] : []]);
                             } else {
                                 args.push(arg.value);
                             }

@@ -1112,4 +1112,55 @@ describe("JSGenerate Class", () => {
         expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
         expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
     });
+
+    test("exports namedarg block as ['arg', [index]] in ParseArg", () => {
+        globalActivity.blocks.stackList = [0];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "start",
+                trash: false,
+                connections: [null, 1, null],
+                protoblock: { style: "hat" }
+            },
+            1: {
+                name: "repeat",
+                connections: [0, 2, 3, null],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            2: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [1],
+                protoblock: { style: "value", args: 0 }
+            },
+            3: {
+                name: "right",
+                connections: [1, 4, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            4: {
+                name: "divide",
+                connections: [3, 5, 6],
+                protoblock: { style: "arg", args: 2 }
+            },
+            5: { name: "number", value: 360, connections: [4], protoblock: { style: "value" } },
+            6: {
+                name: "namedarg",
+                value: null,
+                privateData: 2,
+                connections: [4],
+                protoblock: { style: "value", args: 0 }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        const tree = JSGenerate.startTrees[0];
+        expect(tree[0]).toEqual([
+            "repeat",
+            [["arg", [1]]],
+            [["right", [["divide", [360, ["arg", [2]]]]], null]]
+        ]);
+    });
 });
