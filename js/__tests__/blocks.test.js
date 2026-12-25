@@ -10569,4 +10569,45 @@ describe("adjustDocks - customNote preservation", () => {
         expect(blocks.blockList[0].customID).toBe("temp_b");
         expect(blocks.updateBlockText).toHaveBeenCalledWith(0);
     });
+
+    test("hideBlocks closes open subpalette menus before hiding palettes and blocks", () => {
+        const rhythmHideMenu = jest.fn();
+        const pitchHideMenu = jest.fn();
+        const hideMenus = jest.fn();
+        const hidePalettes = jest.fn();
+        const callOrder = [];
+
+        rhythmHideMenu.mockImplementation(() => callOrder.push("rhythm.hideMenu"));
+        pitchHideMenu.mockImplementation(() => callOrder.push("pitch.hideMenu"));
+        hideMenus.mockImplementation(() => callOrder.push("_hideMenus"));
+        hidePalettes.mockImplementation(() => callOrder.push("palettes.hide"));
+
+        mockActivity.palettes = {
+            dict: {
+                rhythm: { hideMenu: rhythmHideMenu },
+                pitch: { hideMenu: pitchHideMenu }
+            },
+            _hideMenus: hideMenus,
+            hide: hidePalettes
+        };
+        blocks.hide = jest.fn(() => callOrder.push("blocks.hide"));
+        mockActivity.refreshCanvas = jest.fn(() => callOrder.push("refreshCanvas"));
+
+        blocks.hideBlocks();
+
+        expect(rhythmHideMenu).toHaveBeenCalledTimes(1);
+        expect(pitchHideMenu).toHaveBeenCalledTimes(1);
+        expect(hideMenus).toHaveBeenCalledTimes(1);
+        expect(hidePalettes).toHaveBeenCalledTimes(1);
+        expect(blocks.hide).toHaveBeenCalledTimes(1);
+        expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+        expect(callOrder).toEqual([
+            "rhythm.hideMenu",
+            "pitch.hideMenu",
+            "_hideMenus",
+            "palettes.hide",
+            "blocks.hide",
+            "refreshCanvas"
+        ]);
+    });
 });
