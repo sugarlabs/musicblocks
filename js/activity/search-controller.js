@@ -312,11 +312,9 @@ class SearchController {
             this._searchEscapeListener = escapeListener;
             activity.addEventListener(document, "keydown", escapeListener);
 
-            setTimeout(() => {
-                activity.searchWidget.focus();
-                that.doSearch();
-                that._positionSearchDragHandle();
-            }, 500);
+            activity.searchWidget.focus();
+            this.doSearch();
+            this._positionSearchDragHandle();
         }
     }
 
