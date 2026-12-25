@@ -480,6 +480,7 @@ class ProjectManager {
         this.activity = activity;
         this._loadAnimationIntervalId = null;
         this._saveAfterLoad = () => this.saveLocally();
+        this._startNewProject = () => this._afterDelete();
     }
 
     // -----------------------------------------------------------------------
@@ -1083,6 +1084,12 @@ class ProjectManager {
     }
 
     newProject() {
+        const { blocks } = this.activity;
+        if (blocks.isLoading()) {
+            // The project being loaded can't be saved until it is complete.
+            blocks.runAfterLoad(this._startNewProject, error => this.activity.errorMsg(error));
+            return;
+        }
         this._afterDelete();
     }
 
