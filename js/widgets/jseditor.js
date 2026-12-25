@@ -466,7 +466,11 @@ class JSEditor {
                 syncTooltipVisibility();
             });
             targetButton.addEventListener("focus", () => {
-                isFocused = true;
+                try {
+                    isFocused = targetButton.matches(":focus-visible");
+                } catch (e) {
+                    isFocused = true;
+                }
                 syncTooltipVisibility();
             });
             targetButton.addEventListener("mouseout", () => {
@@ -1149,9 +1153,20 @@ class JSEditor {
                 syncing = false;
             };
             codebox.addEventListener("scroll", () => syncFrom(codebox, codeLines, debugButtons));
-            debugButtons.addEventListener("scroll", () =>
-                syncFrom(debugButtons, codebox, codeLines)
-            );
+            debugButtons.addEventListener("scroll", () => {
+                const gutterMax = Math.max(
+                    0,
+                    debugButtons.scrollHeight - debugButtons.clientHeight
+                );
+                if (
+                    debugButtons.scrollHeight > 0 &&
+                    debugButtons.scrollTop >= gutterMax &&
+                    codebox.scrollTop > gutterMax
+                ) {
+                    return;
+                }
+                syncFrom(debugButtons, codebox, codeLines);
+            });
         }
     }
 
@@ -1691,6 +1706,7 @@ class JSEditor {
      * @returns {void}
      */
     _addDebuggerToLine(lineNumber) {
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;

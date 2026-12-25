@@ -408,7 +408,24 @@ describe("JSEditor", () => {
                 expect(consoleEl.getAttribute("aria-live")).toBe("polite");
                 expect(consoleEl.getAttribute("aria-label")).toBe("CONSOLE");
 
-                // Focus shows tooltip and blur hides it
+                // Pointer focus (:focus-visible = false) does not keep tooltip open
+                const origMatches = helpBtn.matches.bind(helpBtn);
+                const matchesSpy = jest
+                    .spyOn(helpBtn, "matches")
+                    .mockImplementation(sel =>
+                        sel === ":focus-visible" ? false : origMatches(sel)
+                    );
+
+                helpBtn.dispatchEvent(new FocusEvent("focus"));
+                const visibleAfterMouseFocus = Array.from(
+                    document.body.querySelectorAll("div")
+                ).filter(el => el.textContent === "Help" && el.style.visibility === "visible");
+                expect(visibleAfterMouseFocus.length).toBe(0);
+
+                // Keyboard focus (:focus-visible = true) shows tooltip and blur hides it
+                matchesSpy.mockImplementation(sel =>
+                    sel === ":focus-visible" ? true : origMatches(sel)
+                );
                 helpBtn.dispatchEvent(new FocusEvent("focus"));
                 const tooltips = Array.from(document.body.querySelectorAll("div")).filter(
                     el => el.textContent === "Help" && el.style.visibility === "visible"
@@ -442,6 +459,7 @@ describe("JSEditor", () => {
                 helpBtn.dispatchEvent(new MouseEvent("mouseout"));
                 jest.advanceTimersByTime(250);
                 expect(tooltips[0].style.visibility).toBe("hidden");
+                matchesSpy.mockRestore();
             } finally {
                 jest.useRealTimers();
             }
@@ -2085,6 +2103,15 @@ describe("JSEditor", () => {
                 );
                 expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
 
+                // blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._addDebuggerToLine(0);
+                expect(editor._code).toBe("let x = 1;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // success
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
@@ -2225,6 +2252,22 @@ describe("JSEditor", () => {
                 debugContainer.dispatchEvent(new Event("scroll"));
                 expect(codebox.scrollTop).toBe(40);
                 expect(codeLines.scrollTop).toBe(40);
+
+                // Clamped gutter scroll does not pull codebox back when wrapped source extends further
+                Object.defineProperty(debugContainer, "scrollHeight", {
+                    value: 100,
+                    configurable: true
+                });
+                Object.defineProperty(debugContainer, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+                codebox.scrollTop = 90;
+                codeLines.scrollTop = 90;
+                debugContainer.scrollTop = 40;
+                debugContainer.dispatchEvent(new Event("scroll"));
+                expect(codebox.scrollTop).toBe(90);
+                expect(codeLines.scrollTop).toBe(90);
             });
         });
 
