@@ -183,6 +183,13 @@ describe("setupBoxesBlocks", () => {
             expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "re", "turtle0");
         });
 
+        test("keeps the existing fallback for fractional solfege increments", () => {
+            activity.blocks.blockList[200] = { name: "box", value: "pitch" };
+            activity.blocks.blockSetter = jest.fn();
+            incrementBlock.flow(["do", 0.5], logo, "turtle0", blkId);
+            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "do0.5", "turtle0");
+        });
+
         test("should call blockSetter with default increment if no special case applies", () => {
             activity.blocks.blockList[200] = { name: "other", value: "unused" };
             activity.blocks.blockSetter = jest.fn();
