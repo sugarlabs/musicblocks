@@ -40,8 +40,12 @@ describe("ChordBuilderWidget", () => {
 
         mockAudio = {
             playChord: jest.fn(),
-            playProgression: jest.fn(),
-            stop: jest.fn(),
+            playProgression: jest.fn(() => {
+                mockAudio.isPlaying = true;
+            }),
+            stop: jest.fn(() => {
+                mockAudio.isPlaying = false;
+            }),
             isPlaying: false
         };
 
@@ -377,10 +381,12 @@ describe("ChordBuilderWidget", () => {
         it("stops active playback when progression becomes empty after removal", () => {
             widget.progression = [{ ...widget.diatonicChords[0] }];
             widget.playProgression();
+            expect(mockAudio.isPlaying).toBe(true);
 
             widget.removeChord(0);
             expect(widget.progression).toHaveLength(0);
             expect(mockAudio.stop).toHaveBeenCalled();
+            expect(mockAudio.isPlaying).toBe(false);
             expect(widget.activeStep).toBe(-1);
         });
 
@@ -388,12 +394,14 @@ describe("ChordBuilderWidget", () => {
             widget.progression = [{ ...widget.diatonicChords[0] }, { ...widget.diatonicChords[4] }];
             widget.playProgression();
             widget.activeStep = 0;
+            expect(mockAudio.isPlaying).toBe(true);
 
             const stopCountBefore = mockAudio.stop.mock.calls.length;
             widget.removeChord(1);
 
             expect(widget.progression).toHaveLength(1);
             expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(mockAudio.isPlaying).toBe(false);
             expect(widget.activeStep).toBe(-1);
         });
 
@@ -401,12 +409,14 @@ describe("ChordBuilderWidget", () => {
             widget.progression = [{ ...widget.diatonicChords[0] }];
             widget.playProgression();
             widget.activeStep = 0;
+            expect(mockAudio.isPlaying).toBe(true);
 
             const stopCountBefore = mockAudio.stop.mock.calls.length;
             widget.addChord(widget.diatonicChords[4]);
 
             expect(widget.progression).toHaveLength(2);
             expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(mockAudio.isPlaying).toBe(false);
             expect(widget.activeStep).toBe(-1);
             expect(mockAudio.playChord).toHaveBeenCalledWith(widget.diatonicChords[4], 0.4, {
                 octave: 4
@@ -414,6 +424,16 @@ describe("ChordBuilderWidget", () => {
             const stopOrder = mockAudio.stop.mock.invocationCallOrder[stopCountBefore];
             const playOrder = mockAudio.playChord.mock.invocationCallOrder[0];
             expect(stopOrder).toBeLessThan(playOrder);
+        });
+
+        it("does not stop audio when adding or removing chords while idle", () => {
+            expect(mockAudio.isPlaying).toBe(false);
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+
+            widget.addChord(widget.diatonicChords[0]);
+            widget.removeChord(0);
+
+            expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore);
         });
 
         it("clears entire progression and stops audio", () => {
@@ -1105,6 +1125,7 @@ describe("ChordBuilderWidget", () => {
             widget._renderBarGrid();
             widget.playProgression();
             widget.activeStep = 0;
+            expect(mockAudio.isPlaying).toBe(true);
 
             const stopCountBefore = mockAudio.stop.mock.calls.length;
             const emptyCell = body.querySelectorAll(".bar-grid-cell")[1];
@@ -1113,6 +1134,7 @@ describe("ChordBuilderWidget", () => {
             picker.onchange({ target: { value: "3" } });
 
             expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(mockAudio.isPlaying).toBe(false);
             expect(widget.activeStep).toBe(-1);
             expect(widget.progression[1].name).toBe(widget.diatonicChords[3].name);
             expect(mockAudio.playChord).toHaveBeenCalledWith(widget.diatonicChords[3], 0.4, {
