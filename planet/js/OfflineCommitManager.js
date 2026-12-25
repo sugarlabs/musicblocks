@@ -451,7 +451,7 @@ class OfflineCommitManager {
         }
 
         console.debug(`[OfflineCommitManager] Draft saved for project ${projectId}:`, draft.id);
-        return { saved: true };
+        return { saved: true, draftId: draft.id };
     }
 
     /**

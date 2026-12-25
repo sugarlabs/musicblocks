@@ -36,7 +36,7 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
 
         mockOfflineManager = {
             isOnline: true,
-            saveDraft: jest.fn().mockResolvedValue({ saved: true }),
+            saveDraft: jest.fn().mockResolvedValue({ saved: true, draftId: "saved-draft" }),
             refreshCache: jest.fn().mockResolvedValue(true)
         };
 
@@ -224,6 +224,11 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
                 { blocks: [4] },
                 "Offline snapshot"
             );
+            expect(cb).toHaveBeenCalledWith({
+                success: true,
+                offline: true,
+                draftId: "saved-draft"
+            });
         });
     });
 
