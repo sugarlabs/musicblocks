@@ -79,7 +79,7 @@
     pointer-events: auto !important;
 }
 
-.play-only #floatingWindows > .windowFrame {
+.play-only #floatingWindows > .windowFrame:not(.mb-system-dialog) {
     top: 0 !important;
     left: 0 !important;
     width: 100% !important;
@@ -88,7 +88,7 @@
     max-height: calc(100vh - 64px) !important;
 }
 
-.play-only #floatingWindows > .windowFrame > .wfTopBar {
+.play-only #floatingWindows > .windowFrame:not(.mb-system-dialog) > .wfTopBar {
     position: sticky !important;
     top: 0 !important;
     left: 0 !important;
