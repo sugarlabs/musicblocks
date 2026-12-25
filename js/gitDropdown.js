@@ -186,8 +186,8 @@ class GitDropdownUI {
         this._recordBaselineHash(projectId);
     }
 
-    _recordBaselineHash(projectId = this._getProjectGitData()?.projectId, snapshotData = null) {
-        if (snapshotData === null && !this._isOpenProject(projectId)) return;
+    _recordBaselineHash(projectId, snapshotData = null) {
+        if ((snapshotData === null || !projectId) && !this._isOpenProject(projectId)) return;
         try {
             const data =
                 snapshotData !== null
@@ -640,7 +640,7 @@ class GitDropdownUI {
             gitStorage.setItem("mbGitDisplayName", displayName);
             gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this.onSaveLocally(projectId);
+            this._recordBaselineHash(projectId, projectData);
             if (this._isOpenProject(projectId)) {
                 this._syncMenuState(savedRepoName);
                 this._prefetchCommits(savedRepoName); // Refresh cache for this new repo
@@ -880,13 +880,15 @@ class GitDropdownUI {
             return false;
         }
 
+        const targetProjectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
+
         planetIframe.contentWindow.postMessage(
             {
                 type: "MB_OFFLINE_COMMIT",
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
-                projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
+                projectId: targetProjectId,
                 repoName,
                 hashedKey,
                 projectData,
@@ -898,7 +900,7 @@ class GitDropdownUI {
         try {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
-                this._recordBaselineHash(projectId, projectData);
+                this._recordBaselineHash(targetProjectId || undefined, projectData);
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
@@ -1665,13 +1667,19 @@ class GitDropdownUI {
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
-            await this._restoreCommit(commitTarget, commitMessage);
+            const expectedHash = this._currentWorkspaceHash();
+            await this._restoreCommit(commitTarget, commitMessage, { expectedHash });
             return;
         }
 
+        this._promptUnsavedGuard(commitTarget, commitMessage);
+    }
+
+    _promptUnsavedGuard(commitTarget, commitMessage) {
         this._showUnsavedGuard(
             async () => {
                 const repoName = this._getRepoName();
+                let restoreOptions = { expectedHash: this._currentWorkspaceHash() };
                 if (repoName) {
                     const defaultMsg = this._defaultCommitMessage();
                     const msg = await window.MBDialog.prompt({
@@ -1690,11 +1698,12 @@ class GitDropdownUI {
                         msg.trim() || defaultMsg
                     );
                     if (!saved) return;
+                    restoreOptions = { expectedHash: this._getLastSavedHash() };
                 }
-                await this._restoreCommit(commitTarget, commitMessage);
+                await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
             },
             async () => {
-                await this._restoreCommit(commitTarget, commitMessage);
+                await this._restoreCommit(commitTarget, commitMessage, { discardChanges: true });
             }
         );
     }
@@ -1737,6 +1746,7 @@ class GitDropdownUI {
         btnSave.addEventListener("click", async () => {
             cleanup();
             const repoName = this._getRepoName();
+            let restoreOptions = { expectedHash: this._currentWorkspaceHash() };
             if (repoName) {
                 const defaultMsg = this._defaultCommitMessage();
                 const userMsg = await window.MBDialog.prompt({
@@ -1753,13 +1763,14 @@ class GitDropdownUI {
                     userMsg.trim() || defaultMsg
                 );
                 if (!saved) return;
+                restoreOptions = { expectedHash: this._getLastSavedHash() };
             }
-            await this._restoreCommit(commitTarget, commitMessage);
+            await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
         });
 
         btnDiscard.addEventListener("click", async () => {
             cleanup();
-            await this._restoreCommit(commitTarget, commitMessage);
+            await this._restoreCommit(commitTarget, commitMessage, { discardChanges: true });
         });
 
         actions.appendChild(btnSave);
@@ -1898,7 +1909,8 @@ class GitDropdownUI {
         return true;
     }
 
-    async _restoreCommit(commitTarget, commitMessage) {
+    async _restoreCommit(commitTarget, commitMessage, options = {}) {
+        const { expectedHash = null, discardChanges = false } = options;
         const restoreId = ++this._pendingRestoreId;
         const projectId = this._getProjectGitData()?.projectId;
         const repoName = this._getRepoName();
@@ -1963,23 +1975,49 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
+            const hasUnapprovedChanges = () => {
+                if (discardChanges || !expectedHash) return false;
+                try {
+                    const currentData = this.activity.prepareExport();
+                    return (
+                        Boolean(currentData) &&
+                        !this._hashMatchesBaseline(currentData, expectedHash)
+                    );
+                } catch (e) {
+                    return false;
+                }
+            };
             const startArgs = { restoreId, projectId, sha, draftId, message, parsedProjectData };
-            if (this.activity?.blocks?.isLoading?.()) {
+            const waitForIdle = () => {
                 if (typeof this.activity.blocks.runAfterLoad !== "function") {
                     this._showToast(_("Please wait for the project to finish loading…"), "info");
                     return;
                 }
-                const startWhenIdle = () => {
+                // Defer re-entry after a load failure so Blocks can start any
+                // queued load before we re-check isLoading() and start the restore.
+                const onWaitFailed = () => {
                     if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) {
                         return;
                     }
-                    this._startRestoreLoad(startArgs);
+                    setTimeout(startOrPrompt, 0);
                 };
-                this.activity.blocks.runAfterLoad(startWhenIdle, startWhenIdle);
-                return;
-            }
-
-            this._startRestoreLoad(startArgs);
+                this.activity.blocks.runAfterLoad(startOrPrompt, onWaitFailed);
+            };
+            const startOrPrompt = () => {
+                if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) {
+                    return;
+                }
+                if (this.activity?.blocks?.isLoading?.()) {
+                    waitForIdle();
+                    return;
+                }
+                if (hasUnapprovedChanges()) {
+                    this._promptUnsavedGuard(commitTarget, commitMessage);
+                    return;
+                }
+                this._startRestoreLoad(startArgs);
+            };
+            startOrPrompt();
         } catch (e) {
             if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) return;
             console.error("[GitDropdownUI] restoreCommit error:", e);
@@ -2351,6 +2389,23 @@ class GitDropdownUI {
         return parts.join(", ");
     }
 
+    _currentWorkspaceHash() {
+        try {
+            const data = this.activity.prepareExport();
+            return data ? this._dirtyCheckHash(data) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _hashMatchesBaseline(data, baselineHash) {
+        if (!baselineHash) return true;
+        const currentHash = baselineHash.startsWith("v2:")
+            ? this._dirtyCheckHash(data)
+            : this._simpleHash(data);
+        return currentHash === baselineHash;
+    }
+
     _hasUnsavedChanges() {
         if (this.activity?.blocks?.isLoading?.()) return false;
         try {
@@ -2358,10 +2413,7 @@ class GitDropdownUI {
             if (!currentData) return false;
             const lastSavedHash = this._getLastSavedHash();
             if (!lastSavedHash) return false;
-            const currentHash = lastSavedHash.startsWith("v2:")
-                ? this._dirtyCheckHash(currentData)
-                : this._simpleHash(currentData);
-            return currentHash !== lastSavedHash;
+            return !this._hashMatchesBaseline(currentData, lastSavedHash);
         } catch (e) {
             return false;
         }

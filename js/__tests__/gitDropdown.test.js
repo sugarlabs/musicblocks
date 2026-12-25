@@ -715,7 +715,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._confirmTimeTravel(target, "Old moment");
             await saveFirst();
 
-            expect(restore).toHaveBeenCalledWith(target, "Old moment");
+            expect(restore).toHaveBeenCalledWith(target, "Old moment", { expectedHash: "" });
         });
 
         test("keeps current blocks when saving before undo fails", async () => {
@@ -1172,6 +1172,173 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             ]);
 
             expect(gitDropdown._dirtyCheckHash(mixed)).toBe("v2:" + gitDropdown._simpleHash(mixed));
+        });
+
+        test("deferred _restoreCommit re-prompts instead of clearing when workspace changed", async () => {
+            const guardSpy = jest
+                .spyOn(gitDropdown, "_showUnsavedGuard")
+                .mockImplementation(() => {});
+            let loading = true;
+            let onIdle;
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(cb => {
+                onIdle = cb;
+            });
+            const originalData = JSON.stringify([[0, "start", 0, 0, [null, null]]]);
+            const mergedData = JSON.stringify([
+                [0, "start", 0, 0, [null, null]],
+                [1, "forward", 0, 0, [null, null]]
+            ]);
+            mockActivity.prepareExport.mockReturnValue(mergedData);
+
+            await gitDropdown._restoreCommit(
+                {
+                    sha: "target-sha",
+                    message: "Target",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                },
+                "Target",
+                { expectedHash: gitDropdown._dirtyCheckHash(originalData) }
+            );
+
+            loading = false;
+            onIdle();
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(guardSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test("deferred _restoreCommit re-checks loader state asynchronously after failure", async () => {
+            jest.useFakeTimers();
+            try {
+                let loading = true;
+                const registered = [];
+                mockActivity.blocks.isLoading = jest.fn(() => loading);
+                mockActivity.blocks.runAfterLoad = jest.fn((onOk, onFail) => {
+                    registered.push({ onOk, onFail });
+                });
+
+                await gitDropdown._restoreCommit({
+                    sha: "deferred-sha",
+                    message: "Deferred",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                expect(registered).toHaveLength(1);
+                // Failure callback must defer instead of starting synchronously.
+                registered[0].onFail(new Error("active load failed"));
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+                // A queued load starts before the timer runs, so startOrPrompt re-registers.
+                jest.advanceTimersByTime(0);
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(registered).toHaveLength(2);
+
+                // Once the queued load finishes and loader is idle, the restore proceeds.
+                loading = false;
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => 99);
+                registered[1].onOk();
+                expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+                expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("_doCommit does not write baseline to another project when started without projectId", async () => {
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => null);
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            global.fetch.mockImplementationOnce(async () => {
+                mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                    projectId: "other-proj",
+                    repoName: "other-repo"
+                }));
+                return { ok: true, status: 200, json: () => Promise.resolve({ success: true }) };
+            });
+
+            await gitDropdown._doCommit("standalone-repo", "key", "Online without projectId");
+
+            expect(localStorage.getItem("mbGitLastSavedHash:other-proj")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+
+            // Offline path behaves the same way.
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => null);
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            jest.spyOn(gitDropdown, "_waitForMessage").mockImplementationOnce(async () => {
+                mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                    projectId: "other-proj",
+                    repoName: "other-repo"
+                }));
+                return { success: true };
+            });
+
+            await gitDropdown._doCommit("standalone-repo", "key", "Offline without projectId");
+
+            expect(localStorage.getItem("mbGitLastSavedHash:other-proj")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+        });
+
+        test("_saveOfflineDraft records baseline under mbGitCurrentProjectId before Planet is ready", async () => {
+            const snapshot = [[0, "start", 0, 0, [null, null]]];
+            localStorage.setItem("mbGitCurrentProjectId", "p1");
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => null);
+            mockActivity.prepareExport.mockReturnValue(JSON.stringify(snapshot));
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            jest.spyOn(gitDropdown, "_waitForMessage").mockImplementationOnce(async () => {
+                mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                    projectId: "p1",
+                    repoName: "repo-p1"
+                }));
+                return { success: true };
+            });
+
+            await gitDropdown._doCommit("repo-p1", "key", "Offline before Planet ready");
+
+            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_OFFLINE_COMMIT", projectId: "p1" }),
+                "*"
+            );
+            expect(localStorage.getItem("mbGitLastSavedHash:p1")).toBe(
+                gitDropdown._dirtyCheckHash(JSON.stringify(snapshot))
+            );
+        });
+
+        test("_doCreate records the submitted snapshot hash when loading starts mid-request", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const snapshot = [[0, "start", 0, 0, [null, null]]];
+            const merged = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "forward", 0, 0, [null, null]]
+            ];
+            let loading = false;
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn();
+            mockActivity.prepareExport.mockReturnValue(JSON.stringify(snapshot));
+            global.fetch.mockImplementationOnce(async () => {
+                loading = true;
+                mockActivity.prepareExport.mockReturnValue(JSON.stringify(merged));
+                return {
+                    ok: true,
+                    status: 201,
+                    json: () =>
+                        Promise.resolve({
+                            success: true,
+                            repository: "created-track",
+                            key: "secret-key"
+                        })
+                };
+            });
+
+            await gitDropdown._doCreate("created-track", "Created Track", "desc");
+
+            expect(mockActivity.blocks.runAfterLoad).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                gitDropdown._dirtyCheckHash(JSON.stringify(snapshot))
+            );
+            loading = false;
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
         });
 
         test("onSaveLocally defers via runAfterLoad while blocks are still loading", () => {
