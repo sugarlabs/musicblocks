@@ -130,7 +130,18 @@ class TrashController {
             // and injects a <parsererror> node into every Save Block Artwork
             // export (activity.js ~line 1394).
             if (!activity.blocks.blockArt[blk]) {
-                block.regenerateArtwork(block.isCollapsible());
+                const isCollapsible = block.isCollapsible();
+                block.regenerateArtwork(isCollapsible);
+                // regenerateArtwork(true) strips collapse bitmaps and calls
+                // generateArtwork(false), which never runs _finishImageLoad()
+                // or _generateCollapseArtwork() (unlike changeScale()).
+                if (
+                    isCollapsible &&
+                    block.collapseArtwork &&
+                    typeof block._generateCollapseArtwork === "function"
+                ) {
+                    block._generateCollapseArtwork(null);
+                }
             }
 
             // Re-cache the container if it was uncached to save

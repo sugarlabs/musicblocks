@@ -791,6 +791,71 @@ describe("Block Foundation", () => {
                     global.window.base64Encode = originalBase64Encode;
                 }
             });
+
+            it("updates the container cache and keeps existing collapseText above collapseBlockBitmap", () => {
+                const originalBase64Encode = global.window.base64Encode;
+                const savedGlobals = {
+                    Image: global.Image,
+                    COLLAPSEBUTTON: global.COLLAPSEBUTTON,
+                    EXPANDBUTTON: global.EXPANDBUTTON,
+                    PALETTEFILLCOLORS: global.PALETTEFILLCOLORS,
+                    PALETTESTROKECOLORS: global.PALETTESTROKECOLORS,
+                    PALETTEHIGHLIGHTCOLORS: global.PALETTEHIGHLIGHTCOLORS,
+                    HIGHLIGHTSTROKECOLORS: global.HIGHLIGHTSTROKECOLORS,
+                    COLLAPSETEXTX: global.COLLAPSETEXTX,
+                    COLLAPSETEXTY: global.COLLAPSETEXTY,
+                    safeSVG: global.safeSVG
+                };
+                global.Image = class {
+                    set src(_value) {
+                        if (this.onload) this.onload();
+                    }
+                };
+                global.COLLAPSEBUTTON = "collapse";
+                global.EXPANDBUTTON = "expand";
+                global.PALETTEFILLCOLORS = { test: "fill" };
+                global.PALETTESTROKECOLORS = { test: "stroke" };
+                global.PALETTEHIGHLIGHTCOLORS = { test: "highlight" };
+                global.HIGHLIGHTSTROKECOLORS = { test: "highlight-stroke" };
+                global.COLLAPSETEXTX = 0;
+                global.COLLAPSETEXTY = 0;
+                global.safeSVG = text => text;
+                global.window.base64Encode = text => text;
+                const block = new Block(
+                    { ...mockProtoBlock, name: "start", scale: 1, palette: { name: "test" } },
+                    mockBlocks
+                );
+                block.blockIndex = 0;
+                block.collapsed = true;
+                block.collapseArtwork =
+                    "<svg>fill_color stroke_color block_text_color block_label</svg>";
+                block.collapseText = { text: "mars", x: 0, y: 0, visible: true };
+                block.container = new global.createjs.Container();
+                block.container.children = [block.collapseText];
+                block.container.addChild = jest.fn(child => {
+                    block.container.children.push(child);
+                });
+                block.container.setChildIndex = jest.fn();
+                block.updateCache = jest.fn();
+                block.blocks.blockCollapseArt = {};
+                const postProcess = jest.fn();
+
+                jest.useFakeTimers();
+                try {
+                    block._generateCollapseArtwork(postProcess);
+                    jest.runAllTimers();
+
+                    expect(block.container.setChildIndex).toHaveBeenCalledWith(
+                        block.collapseText,
+                        expect.any(Number)
+                    );
+                    expect(block.updateCache).toHaveBeenCalled();
+                } finally {
+                    jest.useRealTimers();
+                    Object.assign(global, savedGlobals);
+                    global.window.base64Encode = originalBase64Encode;
+                }
+            });
         });
 
         describe("collapsed labels with an empty slot", () => {
