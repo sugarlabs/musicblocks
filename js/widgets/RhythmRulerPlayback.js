@@ -190,8 +190,13 @@ class RhythmRulerPlayback {
      * @returns {void}
      */
     __loop(noteTime, rulerNo, colIndex) {
-        const ruler = this._rulers[rulerNo];
-        if (ruler === null) {
+        const ruler = this._rulers && this._rulers[rulerNo];
+        const rulerData = this.Rulers && this.Rulers[rulerNo];
+        if (!ruler || !ruler.cells || !rulerData || !Array.isArray(rulerData[0])) {
+            return;
+        }
+
+        if (colIndex < 0 || colIndex >= ruler.cells.length || colIndex >= rulerData[0].length) {
             return;
         }
 
@@ -201,8 +206,11 @@ class RhythmRulerPlayback {
         }
 
         const cell = ruler.cells[colIndex];
-        const noteValues = this.Rulers[rulerNo][0];
+        const noteValues = rulerData[0];
         const noteValue = noteValues[colIndex];
+        if (!Number.isFinite(noteValue) || noteValue === 0) {
+            return;
+        }
 
         noteTime = Math.abs(1 / noteValue);
         let drum = this._getDrumName(rulerNo);
