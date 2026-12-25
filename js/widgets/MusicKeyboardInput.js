@@ -314,22 +314,34 @@ const MusicKeyboardInput = {
          */
         this.doMIDI = () => {
             // The held notes of each MIDI input, by channel and note number, so the
-            // same note held on two inputs or channels is two notes. Each keeps the
-            // key, pitch, voice and block it started with, so an octave shift while
-            // it is held does not change what is stopped and recorded. The clock is
-            // the one the mouse and computer keyboard use, so all recorded notes
-            // sort together.
+            // same note held on two inputs or channels is two notes. Each note ID
+            // holds a list so a repeated note-on before the note-off does not
+            // overwrite the earlier onset. Each keeps the key, pitch, voice and
+            // block it started with, so an octave shift while it is held does not
+            // change what is stopped and recorded. The clock is the one the mouse
+            // and computer keyboard use, so all recorded notes sort together.
             const activeNotes = new Map();
             const __heldNotes = event => {
                 const input = event.currentTarget || null;
-                if (!activeNotes.has(input)) activeNotes.set(input, {});
+                if (!activeNotes.has(input)) activeNotes.set(input, new Map());
                 return activeNotes.get(input);
             };
             const __noteId = event => (event.data[0] & 0x0f) + ":" + event.data[1];
             // Notes struck within this many milliseconds start together, so a chord
-            // is recorded as one, as it is from the computer keyboard.
+            // is recorded as one, as it is from the computer keyboard. A repeated
+            // input/channel/pitch starts a new chord instead of repeating a pitch
+            // within the same chord.
             const CHORDWINDOW = 100;
-            let lastStartTime = null;
+            let chordStart = null;
+            const chordKeys = new Set();
+            const inputIds = new WeakMap();
+            let nextInputId = 0;
+            const __chordKey = (event, noteId) => {
+                const input = event.currentTarget || null;
+                if (!input) return "null/" + noteId;
+                if (!inputIds.has(input)) inputIds.set(input, nextInputId++);
+                return inputIds.get(input) + "/" + noteId;
+            };
 
             this._refreshNoteToKeyMap();
 
@@ -341,18 +353,27 @@ const MusicKeyboardInput = {
             const __startNote = (event, element) => {
                 if (!element) return;
                 const now = new Date().getTime();
-                const startTime =
-                    lastStartTime !== null && now - lastStartTime < CHORDWINDOW
-                        ? lastStartTime
-                        : now;
-                lastStartTime = startTime;
-                __heldNotes(event)[__noteId(event)] = {
+                const id = __noteId(event);
+                const chordKey = __chordKey(event, id);
+                if (
+                    chordStart === null ||
+                    now - chordStart >= CHORDWINDOW ||
+                    chordKeys.has(chordKey)
+                ) {
+                    chordStart = now;
+                    chordKeys.clear();
+                }
+                chordKeys.add(chordKey);
+                const startTime = chordStart;
+                const held = __heldNotes(event);
+                if (!held.has(id)) held.set(id, []);
+                held.get(id).push({
                     startTime: startTime,
                     objId: element.id,
                     noteOctave: this.noteMapper[element.id],
                     voice: this.instrumentMapper[element.id],
                     blockNumber: this.blockNumberMapper[element.id]
-                };
+                });
                 element.style.backgroundColor = platformColor.orange;
                 this.activity.logo.synth.trigger(
                     0,
@@ -372,21 +393,28 @@ const MusicKeyboardInput = {
                 // Ignore a note off for a note that was not started here, such as one
                 // held down before MIDI was turned on.
                 const held = __heldNotes(event);
-                const note = held[__noteId(event)];
-                if (!note) return;
-                delete held[__noteId(event)];
+                const id = __noteId(event);
+                const notes = held.get(id);
+                if (!notes || !notes.length) return;
+                const note = notes.shift();
+                // Another onset of the same input/channel/pitch is still held; keep
+                // the key highlighted and its sound going until the last one ends.
+                const moreHeld = notes.length > 0;
+                if (!moreHeld) held.delete(id);
 
-                const element = this._mkbEl(note.objId);
-                if (element) {
-                    if (note.objId.includes("blackRow")) {
-                        element.style.backgroundColor = "black";
-                    } else {
-                        element.style.backgroundColor = "white";
+                if (!moreHeld) {
+                    const element = this._mkbEl(note.objId);
+                    if (element) {
+                        if (note.objId.includes("blackRow")) {
+                            element.style.backgroundColor = "black";
+                        } else {
+                            element.style.backgroundColor = "white";
+                        }
                     }
+                    this.activity.logo.synth.stopSound(0, note.voice, note.noteOctave);
                 }
 
                 let duration = (new Date().getTime() - note.startTime) / 1000;
-                this.activity.logo.synth.stopSound(0, note.voice, note.noteOctave);
                 duration = this._roundNoteDuration(this._secondsToNoteValue(duration));
 
                 this._notesPlayed.push({
@@ -448,17 +476,61 @@ const MusicKeyboardInput = {
             };
 
             /**
+             * Drops a disconnected input's queued onsets and detaches its
+             * message listener. Without this, a lost note-off leaves a stale
+             * onset that mispairs every later note of the same pitch.
+             * @param {MIDIInput} input - The disconnected MIDI input.
+             * @memberof MusicKeyboard
+             */
+            const __retireInput = input => {
+                activeNotes.delete(input);
+                if (input && typeof input.removeEventListener === "function") {
+                    input.removeEventListener("midimessage", this._midiHandler);
+                }
+                this._midiInputs.delete(input);
+            };
+
+            /**
              * Success callback function triggered upon receiving MIDI access.
              * Initializes MIDI widget and sets up MIDI event handlers.
              * @param {MIDIAccess} midiAccess - The MIDI access object containing MIDI inputs and outputs.
              * @memberof MusicKeyboard
              */
             const onMIDISuccess = midiAccess => {
+                const previousAccess = this.midiAccess;
                 this.midiAccess = midiAccess;
                 if (this._midiClosed) return;
+                if (!this._midiStateChangeHandler) {
+                    this._midiStateChangeHandler = () => {
+                        if (this._midiClosed) return;
+                        const midi = this.midiAccess;
+                        if (!midi || !midi.inputs) return;
+                        const connected = new Set();
+                        midi.inputs.forEach(input => {
+                            if (input.state === "disconnected") return;
+                            connected.add(input);
+                            if (this._midiInputs.has(input)) return;
+                            input.addEventListener("midimessage", this._midiHandler);
+                            this._midiInputs.add(input);
+                        });
+                        Array.from(this._midiInputs).forEach(input => {
+                            if (!connected.has(input)) __retireInput(input);
+                        });
+                    };
+                }
+                if (
+                    previousAccess &&
+                    previousAccess !== midiAccess &&
+                    typeof previousAccess.removeEventListener === "function"
+                ) {
+                    previousAccess.removeEventListener("statechange", this._midiStateChangeHandler);
+                }
+                if (midiAccess && typeof midiAccess.addEventListener === "function") {
+                    midiAccess.addEventListener("statechange", this._midiStateChangeHandler);
+                }
                 // re-init widget
                 if (this.midiON) {
-                    this.midiButton.style.background = "#00FF00";
+                    if (this.midiButton) this.midiButton.style.background = "#00FF00";
                     this.activity.textMsg(_("MIDI device present."), 3000);
                     return;
                 }
@@ -470,7 +542,7 @@ const MusicKeyboardInput = {
                     this._midiInputs.add(input);
                 });
                 if (midiAccess.inputs.size) {
-                    this.midiButton.style.background = "#00FF00";
+                    if (this.midiButton) this.midiButton.style.background = "#00FF00";
                     this.activity.textMsg(_("MIDI device present."), 3000);
                     this.midiON = true;
                 } else {
