@@ -154,7 +154,7 @@ const TunerUtils = {
                 : 12;
         const noteNames = generateNoteNames(currentEDO);
 
-        if (frequency < C0) {
+        if (!Number.isFinite(frequency) || frequency < C0) {
             return ["C", 0, C0];
         }
 
@@ -173,7 +173,7 @@ const TunerUtils = {
      * @returns {{note: string, cents: number}}
      */
     frequencyToNote: function (frequency, edo) {
-        if (frequency <= 0) return { note: "---", cents: 0 };
+        if (!Number.isFinite(frequency) || frequency <= 0) return { note: "---", cents: 0 };
 
         const result = this.frequencyToPitch(frequency, edo);
         return { note: result[0], cents: result[1] };
@@ -482,7 +482,9 @@ function Tuner() {
                 const s0 = cmnDiff[x0],
                     s1 = cmnDiff[tau],
                     s2 = cmnDiff[x2];
-                const adjustment = (s0 - s2) / (2 * (s0 - 2 * s1 + s2));
+                const denom = 2 * (s0 - 2 * s1 + s2);
+                if (!Number.isFinite(denom) || denom === 0) return tau;
+                const adjustment = (s0 - s2) / denom;
 
                 return tau + adjustment;
             };
@@ -1242,7 +1244,7 @@ function Tuner() {
     };
 
     const frequencyToNote = frequency => {
-        if (frequency <= 0) return { note: "---", cents: 0 };
+        if (!Number.isFinite(frequency) || frequency <= 0) return { note: "---", cents: 0 };
 
         const A4 = 440;
         const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
