@@ -380,6 +380,11 @@ class JSEditor {
         this._editor.style.height = `${docById("overlayCanvas").height - 33 - 128 - 12}px`;
         this._editor.style.display = "flex";
         this._editor.style.flexDirection = "column";
+        this._editor.addEventListener("focusin", () => {
+            if (window.widgetWindows && window.widgetWindows.focused !== this.widgetWindow) {
+                this.widgetWindow.takeFocus();
+            }
+        });
 
         const menubar = document.createElement("div");
         menubar.classList.add("mb-w-full");
@@ -1592,12 +1597,14 @@ class JSEditor {
                     : document.querySelector(".editor");
                 const codeLines = docById("editorLines");
                 if (!codebox || !codebox.clientHeight) return;
-                const lineHeight = 20;
-                const lineTop = lineNumber * lineHeight;
-                const lineBottom = lineTop + lineHeight;
+                const { top: lineTop, bottom: lineBottom } = this._getRenderedLineBounds(
+                    codebox,
+                    lineNumber,
+                    20
+                );
                 let nextScrollTop = codebox.scrollTop;
                 if (lineTop < nextScrollTop) {
-                    nextScrollTop = lineTop;
+                    nextScrollTop = Math.max(0, lineTop);
                 } else if (lineBottom > nextScrollTop + codebox.clientHeight) {
                     nextScrollTop = lineBottom - codebox.clientHeight;
                 }
@@ -1700,6 +1707,89 @@ class JSEditor {
     }
 
     /**
+     * Returns rendered vertical bounds for a 0-based line within codebox,
+     * falling back to fixed lineHeight spacing when layout rects are unavailable.
+     *
+     * @param {HTMLElement} codebox - editor code container
+     * @param {Number} lineNumber - 0-based line index
+     * @param {Number} lineHeight - fallback row height in pixels
+     * @returns {{ top: Number, bottom: Number }} top and bottom offsets in pixels
+     */
+    _getRenderedLineBounds(codebox, lineNumber, lineHeight) {
+        const fallbackTop = lineNumber * lineHeight;
+        const fallback = { top: fallbackTop, bottom: fallbackTop + lineHeight };
+
+        if (
+            typeof document.createTreeWalker !== "function" ||
+            typeof document.createRange !== "function" ||
+            typeof codebox.getBoundingClientRect !== "function"
+        ) {
+            return fallback;
+        }
+
+        const walker = document.createTreeWalker(codebox, NodeFilter.SHOW_TEXT, null);
+        let remaining = lineNumber;
+        let startNode = null;
+        let startOffset = 0;
+        let endNode = null;
+        let endOffset = 0;
+        let node = walker.nextNode();
+
+        while (node) {
+            const text = node.nodeValue || "";
+            if (!startNode) {
+                if (remaining === 0) {
+                    startNode = node;
+                    startOffset = 0;
+                } else {
+                    let pos = 0;
+                    while (remaining > 0) {
+                        const nl = text.indexOf("\n", pos);
+                        if (nl === -1) break;
+                        remaining--;
+                        pos = nl + 1;
+                    }
+                    if (remaining === 0) {
+                        startNode = node;
+                        startOffset = pos;
+                    }
+                }
+            }
+            if (startNode) {
+                const searchFrom = node === startNode ? startOffset : 0;
+                const nl = text.indexOf("\n", searchFrom);
+                if (nl !== -1) {
+                    endNode = node;
+                    endOffset = nl;
+                    break;
+                }
+                endNode = node;
+                endOffset = text.length;
+            }
+            node = walker.nextNode();
+        }
+
+        if (!startNode) {
+            return fallback;
+        }
+
+        const range = document.createRange();
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode || startNode, endNode ? endOffset : startOffset);
+        const lineRect = range.getBoundingClientRect();
+        const codeRect = codebox.getBoundingClientRect();
+
+        if (!lineRect || !lineRect.height || lineRect.height <= 0) {
+            return fallback;
+        }
+
+        return {
+            top: codebox.scrollTop + (lineRect.top - codeRect.top),
+            bottom: codebox.scrollTop + (lineRect.bottom - codeRect.top)
+        };
+    }
+
+    /**
      * Adds a debugger statement to a specific line
      *
      * @param {Number} lineNumber - the line number to add debugger to
@@ -1765,7 +1855,7 @@ class JSEditor {
      * @returns {void}
      */
     _removeDebuggerFromLine(lineNumber) {
-        // Allow removing breakpoints at any time
+        if (this._showingHelp) return;
         const lines = this._code.split("\n");
         if (lineNumber < 0 || lineNumber >= lines.length || !lines[lineNumber]) {
             return;

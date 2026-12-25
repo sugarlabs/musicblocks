@@ -501,6 +501,20 @@ describe("JSEditor", () => {
             expect(arrowBtn.getAttribute("aria-expanded")).toBe("false");
         });
 
+        test("focusin inside editor claims widget focus when another widget owns it", () => {
+            const editor = createEditor();
+            mockWidgetWindow.takeFocus.mockClear();
+            window.widgetWindows.focused = {};
+
+            const helpBtn = document.getElementById("js_editor_help_btn");
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+
+            window.widgetWindows.focused = mockWidgetWindow;
+            helpBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            expect(mockWidgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+        });
+
         test("appends editor to widget body", () => {
             const editor = createEditor();
 
@@ -2141,6 +2155,15 @@ describe("JSEditor", () => {
                     "orange"
                 );
 
+                // Blocked while Help is open
+                JSEditor.logConsole.mockClear();
+                editor._code = "let x = 1;\ndebugger;\nlet y = 2;";
+                editor._showingHelp = true;
+                editor._removeDebuggerFromLine(1);
+                expect(editor._code).toBe("let x = 1;\ndebugger;\nlet y = 2;");
+                expect(JSEditor.logConsole).not.toHaveBeenCalled();
+                editor._showingHelp = false;
+
                 // Not a debugger line
                 JSEditor.logConsole.mockClear();
                 editor._code = "let x = 1;\nlet y = 2;";
@@ -2268,6 +2291,48 @@ describe("JSEditor", () => {
                 debugContainer.dispatchEvent(new Event("scroll"));
                 expect(codebox.scrollTop).toBe(90);
                 expect(codeLines.scrollTop).toBe(90);
+            });
+
+            test("_updateDebugButtons uses rendered line positions when lines wrap", () => {
+                editor._code = "let wrappedLine0 = true;\nlet targetLine1 = true;";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const codebox = editor._editor.querySelector(".editor");
+                const codeLines = document.getElementById("editorLines");
+                codebox.textContent = editor._code;
+                codebox.scrollTop = 0;
+                Object.defineProperty(codebox, "clientHeight", {
+                    value: 60,
+                    configurable: true
+                });
+
+                const origCreateRange = document.createRange.bind(document);
+                const origGetBoundingClientRect = codebox.getBoundingClientRect.bind(codebox);
+                codebox.getBoundingClientRect = () => ({
+                    top: 100,
+                    bottom: 160,
+                    height: 60
+                });
+                const rangeSpy = jest.spyOn(document, "createRange").mockImplementation(() => {
+                    const r = origCreateRange();
+                    r.getBoundingClientRect = () => ({
+                        top: 220,
+                        bottom: 240,
+                        height: 20
+                    });
+                    return r;
+                });
+
+                try {
+                    debugContainer.children[1].focus();
+                    expect(codebox.scrollTop).toBe(80);
+                    expect(debugContainer.scrollTop).toBe(80);
+                    expect(codeLines.scrollTop).toBe(80);
+                } finally {
+                    rangeSpy.mockRestore();
+                    codebox.getBoundingClientRect = origGetBoundingClientRect;
+                }
             });
         });
 
