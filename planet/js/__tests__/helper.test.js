@@ -55,7 +55,9 @@ const {
     toggleText,
     toggleExpandable,
     hideOnClickOutside,
-    updateCheckboxes
+    updateCheckboxes,
+    setupBackToTopButton,
+    createCardFragment
 } = require("../helper");
 
 describe("search clear button visibility", () => {
@@ -569,6 +571,119 @@ describe("helper.js", () => {
 
             expect(slot.contains(search)).toBe(true);
             expect(search.classList.contains("project-search-docked")).toBe(true);
+        });
+    });
+});
+
+describe("setupBackToTopButton", () => {
+    it("shows the button after scrolling stops past the threshold and hides it while scrolling", () => {
+        jest.useFakeTimers();
+
+        document.body.innerHTML = '<button id="backToTopBtn"></button>';
+        const button = document.getElementById("backToTopBtn");
+
+        Object.defineProperty(window, "scrollY", {
+            value: 0,
+            writable: true,
+            configurable: true
+        });
+
+        setupBackToTopButton();
+
+        // Near the top: button should remain hidden.
+        window.scrollY = 100;
+        window.dispatchEvent(new Event("scroll"));
+        jest.advanceTimersByTime(200);
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        // Farther down: button should stay hidden while scrolling.
+        window.scrollY = 300;
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        // Another scroll before the delay expires should reset the timer.
+        jest.advanceTimersByTime(100);
+
+        window.scrollY = 350;
+        window.dispatchEvent(new Event("scroll"));
+
+        jest.advanceTimersByTime(100);
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        // It should appear only after scrolling has stopped for the full delay.
+        jest.advanceTimersByTime(100);
+
+        expect(button.classList.contains("is-visible")).toBe(true);
+
+        // Starting to scroll again should hide it immediately.
+        window.scrollY = 400;
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        jest.useRealTimers();
+    });
+
+    it("initializes the button state when the page loads past the threshold", () => {
+        jest.useFakeTimers();
+
+        document.body.innerHTML = '<button id="backToTopBtn"></button>';
+        const button = document.getElementById("backToTopBtn");
+
+        Object.defineProperty(window, "scrollY", {
+            value: 300,
+            writable: true,
+            configurable: true
+        });
+
+        setupBackToTopButton();
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        jest.advanceTimersByTime(200);
+
+        expect(button.classList.contains("is-visible")).toBe(true);
+
+        jest.useRealTimers();
+    });
+
+    describe("createCardFragment", () => {
+        it("escapes untrusted IDs to prevent attribute breakout and DOM XSS", () => {
+            const xssId = 'test-id" onfocus="alert(1)"><img src="x" onerror="alert(1)"><div x="';
+            const frag = createCardFragment(
+                '<div id="card-{ID}"><span id="label-{ID}">ok</span></div>',
+                xssId
+            );
+
+            expect(frag.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(frag.querySelectorAll("[onfocus], [onerror]")).toHaveLength(0);
+            expect(frag.getElementById(`label-${xssId}`).textContent).toBe("ok");
+        });
+
+        it("preserves $ replacement tokens literally in rendered IDs", () => {
+            const dollarId = "proj$&1";
+            const frag = createCardFragment('<div id="card-{ID}"></div>', dollarId);
+
+            expect(frag.getElementById(`card-${dollarId}`)).not.toBeNull();
+        });
+
+        it("uses global escapeHTML when defined", () => {
+            const prevEscape = global.escapeHTML;
+            global.escapeHTML = jest.fn(v => String(v).replace(/"/g, "&quot;"));
+            try {
+                const frag = createCardFragment('<div id="card-{ID}"></div>', 'a"b');
+                expect(global.escapeHTML).toHaveBeenCalledWith('a"b');
+                expect(frag.getElementById('card-a"b')).not.toBeNull();
+            } finally {
+                if (prevEscape === undefined) {
+                    delete global.escapeHTML;
+                } else {
+                    global.escapeHTML = prevEscape;
+                }
+            }
         });
     });
 });

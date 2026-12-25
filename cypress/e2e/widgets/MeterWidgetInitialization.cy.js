@@ -3,6 +3,9 @@ describe("MeterWidget Defensive Initialization", () => {
     beforeEach(() => {
         cy.visit("/");
         cy.waitForAppReady();
+        cy.window({ timeout: 20000 }).should(win => {
+            expect(win.ActivityContext.getActivity().blocks.isLoading()).to.eq(false);
+        });
     });
     it("Should clamp zero/negative beats and prevent wheelnav crash", () => {
         cy.window().then(win => {

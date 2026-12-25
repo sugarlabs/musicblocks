@@ -158,6 +158,7 @@ const createDummyTurtle = () => ({
 });
 
 const dummyActivity = {
+    turtleBlocksScale: 1,
     errorMsg: jest.fn(),
     textMsg: jest.fn(),
     blocks: { blockList: {} }
@@ -309,6 +310,34 @@ describe("setupMediaBlocks", () => {
         });
     });
 
+    describe("dimension blocks at device pixel ratio 2", () => {
+        let savedCanvas;
+
+        beforeEach(() => {
+            // Same 800x600 CSS canvas, drawn with 2 canvas pixels per CSS pixel.
+            savedCanvas = activity.turtles._canvas;
+            activity.turtles._canvas = { width: 1600, height: 1200 };
+            activity.turtleBlocksScale = 2;
+        });
+
+        afterEach(() => {
+            activity.turtles._canvas = savedCanvas;
+            activity.turtleBlocksScale = 1;
+        });
+
+        it.each([
+            ["rightpos", 400],
+            ["leftpos", -400],
+            ["toppos", 300],
+            ["bottompos", -300],
+            ["width", 800],
+            ["height", 600]
+        ])("%s returns CSS units (%d)", (name, expected) => {
+            expect(createdBlocks[name].arg()).toEqual(expected);
+            expect(createdBlocks[name].updateParameter()).toEqual(toFixed2(expected));
+        });
+    });
+
     describe("StopPlaybackBlock", () => {
         it("should stop all sounds and clear logo.sounds", () => {
             const dummySound1 = { stop: jest.fn() };
@@ -432,6 +461,15 @@ describe("setupMediaBlocks", () => {
             stopVideoCamBlock.flow([], logo);
             expect(doStopVideoCam).toHaveBeenCalledWith("cam1", logo.setCameraID);
         });
+
+        it("should still call doStopVideoCam when logo.cameraID is null (still-photo mode)", () => {
+            doStopVideoCam.mockClear();
+            logo.cameraID = null;
+            logo.setCameraID = jest.fn();
+            const stopVideoCamBlock = createdBlocks["stopvideocam"];
+            stopVideoCamBlock.flow([], logo);
+            expect(doStopVideoCam).toHaveBeenCalledWith(null, logo.setCameraID);
+        });
     });
 
     describe("ToneBlock", () => {
@@ -439,6 +477,32 @@ describe("setupMediaBlocks", () => {
             const toneBlock = createdBlocks["tone"];
             const result = toneBlock.flow();
             expect(result).toBeUndefined();
+        });
+
+        it("should preserve palette formBlock config and register macro via makeMacro", () => {
+            const toneBlock = createdBlocks["tone"];
+            expect(toneBlock.config).toEqual({
+                args: 2,
+                defaults: [392, 1000 / 3],
+                argLabels: ["frequency", "duration (MS)"]
+            });
+            expect(typeof toneBlock.macro).toBe("function");
+
+            const expansion = toneBlock.macro(120, 240);
+            expect(expansion[0]).toEqual([0, "drift", 120, 240, [null, 1, 8]]);
+            expect(expansion[1]).toEqual([1, "osctime", 0, 0, [0, 3, 2, 9]]);
+            expect(expansion[6]).toEqual([6, "hertz", 0, 0, [2, 7, null]]);
+            expect(expansion[8]).toEqual([8, "hidden", 0, 0, [0, null]]);
+            expect(expansion[9]).toEqual([9, "hidden", 0, 0, [1, null]]);
+
+            const byId = new Map(expansion.map(blk => [blk[0], blk]));
+            for (const [id, , , , connections] of expansion) {
+                for (const other of connections) {
+                    if (other === null) continue;
+                    expect(byId.has(other)).toBe(true);
+                    expect(byId.get(other)[4]).toContain(id);
+                }
+            }
         });
     });
 

@@ -20,6 +20,53 @@
 /* exported setupVolumeBlocks */
 
 function setupVolumeBlocks(activity) {
+    const normalizeDrumName = name =>
+        name
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, " ")
+            .trim();
+
+    const resolveSynthFromTables = rawName => {
+        const trimmed = typeof rawName === "string" ? rawName.trim() : "";
+        if (!trimmed) return null;
+
+        const normalizedVoice = trimmed.toLowerCase();
+        for (const voice in VOICENAMES) {
+            const entry = VOICENAMES[voice];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0].trim().toLowerCase() : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1].trim().toLowerCase() : "";
+            if (
+                (displayName && displayName === normalizedVoice) ||
+                (technicalName && technicalName === normalizedVoice)
+            ) {
+                return entry[1];
+            }
+        }
+
+        const normalizedDrum = normalizeDrumName(trimmed);
+        if (!normalizedDrum) return null;
+
+        for (const drum in DRUMNAMES) {
+            const entry = DRUMNAMES[drum];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0] : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1] : "";
+            const normDisplay = displayName ? normalizeDrumName(displayName) : "";
+            const normTech = technicalName ? normalizeDrumName(technicalName) : "";
+
+            if (
+                (normDisplay && normDisplay === normalizedDrum) ||
+                (normTech && normTech === normalizedDrum)
+            ) {
+                return technicalName;
+            }
+        }
+
+        return null;
+    };
+
     /**
      * Represents a SynthVolumeBlock.
      * Extends LeftBlock.
@@ -422,27 +469,7 @@ function setupVolumeBlocks(activity) {
             }
 
             if (synth === null) {
-                for (const voice in VOICENAMES) {
-                    if (VOICENAMES[voice][0] === arg0) {
-                        synth = VOICENAMES[voice][1];
-                        break;
-                    } else if (VOICENAMES[voice][1] === arg0) {
-                        synth = arg0;
-                        break;
-                    }
-                }
-            }
-
-            if (synth === null) {
-                for (const drum in DRUMNAMES) {
-                    if (DRUMNAMES[drum][0].replace("-", " ") === arg0) {
-                        synth = DRUMNAMES[drum][1];
-                        break;
-                    } else if (DRUMNAMES[drum][1].replace("-", " ") === arg0) {
-                        synth = arg0;
-                        break;
-                    }
-                }
+                synth = resolveSynthFromTables(arg0);
             }
 
             if (synth === null) {

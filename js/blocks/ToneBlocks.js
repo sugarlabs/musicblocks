@@ -20,6 +20,16 @@
 /* exported setupToneBlocks */
 
 function setupToneBlocks(activity) {
+    const cleanupTurtleListener = (logo, tur, listenerName, listener) => {
+        if (logo?.stage && typeof logo.stage.removeEventListener === "function") {
+            logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
     /**
      * Represents an Oscillator block.
      * Extends FlowBlock.
@@ -354,10 +364,14 @@ function setupToneBlocks(activity) {
             tur.singer.inHarmonic.push(blk);
             tur.singer.partials.push([]);
 
-            const listenerName = "_harmonic_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("harmonic", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let cleanedUp = false;
             const __listener = event => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(logo, tur, listenerName, __listener);
                 tur.singer.inHarmonic.pop();
                 tur.singer.partials.pop();
             };
@@ -442,6 +456,11 @@ function setupToneBlocks(activity) {
                 args: 1,
                 defaults: [40]
             });
+            this.makeMacro((x, y) => [
+                [0, "dis", x, y, [null, 1, null, 2]],
+                [1, ["number", { value: 40 }], 0, 0, [0]],
+                [2, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -537,7 +556,7 @@ function setupToneBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["tremoloActive"] = true;
                 logo.timbre.tremoloEffect.push(blk);
                 logo.timbre.tremoloParams.push(last(tur.singer.tremoloFrequency));
@@ -584,6 +603,13 @@ function setupToneBlocks(activity) {
                 defaults: [0.5, 3, 392],
                 argLabels: [_("rate"), _("octaves"), _("base frequency")]
             });
+            this.makeMacro((x, y) => [
+                [0, "phaser", x, y, [null, 1, 2, 3, null, 4]],
+                [1, ["number", { value: 0.5 }], 0, 0, [0]],
+                [2, ["number", { value: 3 }], 0, 0, [0]],
+                [3, ["number", { value: 392 }], 0, 0, [0]],
+                [4, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -598,7 +624,7 @@ function setupToneBlocks(activity) {
             Singer.ToneActions.doPhaser(args[0], args[1], args[2], turtle, blk);
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["phaserActive"] = true;
                 logo.timbre.phaserEffect.push(blk);
                 logo.timbre.phaserParams.push(last(tur.singer.rate));
@@ -655,6 +681,13 @@ function setupToneBlocks(activity) {
                 defaults: [1.5, 3.5, 70],
                 argLabels: [_("rate"), _("delay (MS)"), _("depth")]
             });
+            this.makeMacro((x, y) => [
+                [0, "chorus", x, y, [null, 1, 2, 3, null, 4]],
+                [1, ["number", { value: 1.5 }], 0, 0, [0]],
+                [2, ["number", { value: 3.5 }], 0, 0, [0]],
+                [3, ["number", { value: 70 }], 0, 0, [0]],
+                [4, "hidden", 0, 0, [0, null]]
+            ]);
         }
 
         /**
@@ -669,7 +702,7 @@ function setupToneBlocks(activity) {
             Singer.ToneActions.doChorus(args[0], args[1], args[2], turtle, blk);
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["chorusActive"] = true;
                 logo.timbre.chorusEffect.push(blk);
                 logo.timbre.chorusParams.push(last(tur.singer.chorusRate));
@@ -828,10 +861,16 @@ function setupToneBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             } else {
                 tur.singer.voices.push(voicename);
-                const listenerName = "_setvoice_" + turtle;
+                const listenerName = logo.constructListenerName("setvoice", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
-                const __listener = event => tur.singer.voices.pop();
+                let cleanedUp = false;
+                const __listener = event => {
+                    if (cleanedUp) return;
+                    cleanedUp = true;
+                    cleanupTurtleListener(logo, tur, listenerName, __listener);
+                    tur.singer.voices.pop();
+                };
 
                 logo.setTurtleListener(turtle, listenerName, __listener);
             }

@@ -96,6 +96,13 @@ const MusicKeyboardEditing = {
             for (const wheel of wheels) {
                 if (wheel && typeof wheel.removeWheel === "function") wheel.removeWheel();
             }
+            this._menuWheel = null;
+            this._pitchWheel = null;
+            this._tabsWheel = null;
+            this._exitWheel = null;
+            this._durationWheel = null;
+            this._accidentalsWheel = null;
+            this._octavesWheel = null;
             MusicKeyboardEditing._wheelMenuOwner = null;
         };
 
@@ -177,6 +184,9 @@ const MusicKeyboardEditing = {
          * @param {string} start - The start attribute of the cell.
          */
         this._createpiesubmenu = function (cellId, start) {
+            // Rebuilding the menu for the same owner must remove the old wheels
+            // first: wheelnav's keydown listener lives on the wheel instance.
+            this._closeWheelMenu();
             this._claimWheelMenu();
             docById("wheelDivptm").style.display = "";
             docById("wheelDivptm").style.zIndex = "10001";
@@ -238,7 +248,8 @@ const MusicKeyboardEditing = {
             this._tabsWheel.createWheel(tabsLabels);
 
             this._durationWheel.colors = platformColor.pitchWheelcolors;
-            this._durationWheel.keynavigateEnabled = false;
+            // Arrow keys must select a duration after Enter opens this submenu.
+            this._durationWheel.keynavigateEnabled = true;
             this._durationWheel.slicePathFunction = slicePath().DonutSlice;
             this._durationWheel.slicePathCustom = slicePath().DonutSliceCustomization();
             this._durationWheel.slicePathCustom.minRadiusPercent = 0.7;
@@ -272,12 +283,12 @@ const MusicKeyboardEditing = {
 
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 250,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 
@@ -354,6 +365,9 @@ const MusicKeyboardEditing = {
 
                 return item;
             });
+            // Rebuilding replaces the duration row; close the wheel so focus is
+            // not left on a removed cell and stale listeners are cleaned up.
+            this._closeWheelMenu();
             this._createTable();
         };
 
@@ -369,20 +383,20 @@ const MusicKeyboardEditing = {
             const dur = cell.getAttribute("dur");
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
-                let oldcurValue, newcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
                     prevValue = prevValue.concat([curValue]);
-                    oldcurValue = Object.assign({}, curValue);
-                    for (let i = 0; i < divideNoteBy; i++) {
-                        newcurValue = Object.assign({}, oldcurValue);
-                        newcurValue.startTime = oldcurValue.startTime + oldcurValue.duration * 1000;
+                    // Duration edits use integer milliseconds. Round each offset from the
+                    // original note so repeated 62.5 ms steps don't accumulate rounding error.
+                    for (let i = 1; i <= divideNoteBy; i++) {
+                        const newcurValue = Object.assign({}, curValue);
+                        newcurValue.startTime =
+                            curValue.startTime + Math.round(curValue.duration * 1000 * i);
                         prevValue = prevValue.concat([newcurValue]);
-                        oldcurValue = newcurValue;
                     }
 
                     return prevValue;
                 } else if (parseInt(curValue.startTime, 10) > start) {
-                    curValue.startTime = curValue.startTime + dur * 1000 * divideNoteBy;
+                    curValue.startTime += Math.round(dur * 1000 * divideNoteBy);
                     return prevValue.concat([curValue]);
                 }
 
@@ -541,12 +555,12 @@ const MusicKeyboardEditing = {
             docById("wheelDivptm").style.width = "300px";
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 300,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 300,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 
@@ -1074,12 +1088,12 @@ const MusicKeyboardEditing = {
             docById("wheelDivptm").style.width = "300px";
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 300,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 300,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 

@@ -208,6 +208,22 @@ describe("SVG Class", () => {
             expect(svgString).toContain("</svg>");
         });
 
+        it("should increase boolean output height when bottom expansion is applied", () => {
+            const getBooleanOutputHeight = (expandY2, notnot) => {
+                const blockSvg = new SVG();
+                blockSvg.setExpand(60, 0, 0, expandY2);
+                blockSvg.booleanNot(notnot);
+                return blockSvg.getHeight();
+            };
+
+            for (const notnot of [false, true]) {
+                const heightWithoutExpansion = getBooleanOutputHeight(0, notnot);
+                const heightWithExpansion = getBooleanOutputHeight(4, notnot);
+
+                expect(heightWithExpansion).toBe(heightWithoutExpansion + 4);
+            }
+        });
+
         it("should generate boolean compare block SVG", () => {
             const svgString = svg.booleanCompare();
             expect(svgString).toContain("<svg");
@@ -284,6 +300,67 @@ describe("SVG Class", () => {
             const second = clampWithPorch(true);
 
             expect(second).toBe(first);
+        });
+    });
+
+    describe("whole-pixel construction at every block scale", () => {
+        it("rounds docks to the nearest pixel, snapping only float error at a half", () => {
+            const s = new SVG();
+            s.setScale(1.25);
+            expect(s._dockPx(39.4)).toBe(49); // 49.25, e.g. a boolean dock after a 3-unit step
+            expect(s._dockPx(16.4)).toBe(21); // 20.5
+            expect(s._dockPx(16.4 - 1e-12)).toBe(21); // 20.4999...: float error, not a real offset
+        });
+
+        // Blocks only fit together if every block is a whole number of clamp rows
+        // tall; at 1.5 they used to drift half a pixel per block.
+        const build = (scale, draw) => {
+            const s = new SVG();
+            s.setScale(scale);
+            draw(s);
+            return s;
+        };
+        const span = (s, from, to) => s.docks.at(to)[1] - s.docks.at(from)[1];
+        const clamp = (scale, rows) =>
+            build(scale, s => {
+                s.setInnies([true]);
+                s.setClampSlots(0, rows);
+                s.basicClamp();
+            });
+
+        [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3].forEach(scale => {
+            it(`keeps blocks a whole number of rows tall at scale ${scale}`, () => {
+                const row = span(clamp(scale, 2), 0, -1) - span(clamp(scale, 1), 0, -1);
+                const flow = innies =>
+                    span(
+                        build(scale, s => {
+                            s.setInnies(innies);
+                            s.basicBlock();
+                        }),
+                        0,
+                        -1
+                    );
+
+                expect(Number.isInteger(row)).toBe(true);
+                expect(flow([])).toBe(row);
+                expect(flow([true])).toBe(row);
+                expect(flow([true, true])).toBe(2 * row);
+                // An expanded block (e.g. setxy with a tall argument) grows by whole rows.
+                const grown = (h, h2) =>
+                    span(
+                        build(scale, s => {
+                            s.setInnies([true, true]);
+                            s.setExpand(30, h, 0, h2);
+                            s.basicBlock();
+                        }),
+                        0,
+                        -1
+                    );
+                expect(grown(42, 0)).toBe(4 * row);
+                expect(grown(21, 21)).toBe(4 * row);
+                // A clamp's inside holds one row, then its arm.
+                expect(span(clamp(scale, 1), -2, -1)).toBe(2 * row);
+            });
         });
     });
 
