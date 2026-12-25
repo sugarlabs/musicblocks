@@ -1795,9 +1795,14 @@ class Logo {
             return;
         }
 
+        const queueFloor =
+            typeof turtle.queueStart === "number" && turtle.queueStart > 0
+                ? Math.min(turtle.queueStart, turtle.queue.length)
+                : 0;
+
         // Discard malformed (null/non-object) queue entries so resuming execution
         // cannot dereference null or pop a placeholder instead of a flow.
-        for (let i = turtle.queue.length - 1; i > -1; i--) {
+        for (let i = turtle.queue.length - 1; i >= queueFloor; i--) {
             const entry = turtle.queue[i];
             if (!entry || typeof entry !== "object") {
                 turtle.queue.splice(i, 1);
@@ -1811,7 +1816,13 @@ class Logo {
         let cut = -1;
 
         const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
-        const frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
+        const topFrame =
+            loopFrames && loopFrames.length > 0 ? loopFrames[loopFrames.length - 1] : null;
+        const frame =
+            topFrame &&
+            (typeof topFrame.ownerQueueStart !== "number" || topFrame.ownerQueueStart >= queueFloor)
+                ? loopFrames.pop()
+                : null;
 
         if (frame) {
             loopBlkIdx = frame.blk;
@@ -1825,16 +1836,16 @@ class Logo {
                     : null;
             const selfIdx = frame.selfEntry ? turtle.queue.indexOf(frame.selfEntry) : -1;
             const bodyIdx = frame.bodyEntry ? turtle.queue.indexOf(frame.bodyEntry) : -1;
-            if (selfIdx > -1) {
+            if (selfIdx >= queueFloor) {
                 cut = selfIdx;
-            } else if (bodyIdx > -1) {
+            } else if (bodyIdx >= queueFloor) {
                 cut = bodyIdx;
             } else {
-                cut = Math.max(0, frame.floor);
+                cut = Math.max(queueFloor, frame.floor);
             }
         } else {
             const queueLength = turtle.queue.length;
-            for (let i = queueLength - 1; i > -1; i--) {
+            for (let i = queueLength - 1; i >= queueFloor; i--) {
                 const queueEntry = turtle.queue[i];
 
                 const blkName =
@@ -1876,7 +1887,7 @@ class Logo {
 
         if (parentLoopBlock === null || parentLoopBlock === undefined) {
             // Flush the child flow unless the top entry is a loop's post-loop continuation.
-            if (turtle.queue.length > 0) {
+            if (turtle.queue.length > queueFloor) {
                 const tail = turtle.queue[turtle.queue.length - 1];
                 if (!this._isLoopOutflowEntry(tail)) {
                     const popped = turtle.queue.pop();
@@ -3013,6 +3024,21 @@ class Logo {
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
+        const turOnEntry = logo.turtles ? logo.turtles.ithTurtle(turtle) : null;
+        const prevQueueStart = turOnEntry ? turOnEntry.queueStart : undefined;
+        if (turOnEntry) {
+            turOnEntry.queueStart = queueStart;
+        }
+        try {
+            return this._runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart);
+        } finally {
+            if (turOnEntry) {
+                turOnEntry.queueStart = prevQueueStart;
+            }
+        }
+    }
+
+    _runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
         if (queueStart === 0 && logo._lastNoteTimeout !== null) {
             logo._timerManager.clearTimeout(logo._lastNoteTimeout);
             logo._lastNoteTimeout = null;
