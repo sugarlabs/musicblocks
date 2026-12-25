@@ -218,25 +218,21 @@ describe("Undo and redo buttons in the toolbar markup", () => {
     });
 
     it("gives both buttons a role, an accessible name and a tooltip", () => {
-        // Bound each slice at its own closing tag so one button's attributes
+        // Check each parsed element on its own so one button's attributes
         // cannot satisfy the other's assertions.
-        const buttonMarkup = id => {
-            const start = indexHtml.indexOf(`id="${id}"`);
-            const end = indexHtml.indexOf("</a>", start);
-            expect(start).toBeGreaterThan(-1);
-            expect(end).toBeGreaterThan(start);
-            return indexHtml.slice(start, end);
-        };
+        const page = new DOMParser().parseFromString(indexHtml, "text/html");
 
-        const undo = buttonMarkup("undoButton");
-        const redo = buttonMarkup("redoButton");
-
-        for (const button of [undo, redo]) {
-            expect(button).toContain('role="button"');
-            expect(button).toContain("tooltipped");
+        for (const [id, label] of [
+            ["undoButton", "Undo"],
+            ["redoButton", "Redo"]
+        ]) {
+            const button = page.getElementById(id);
+            expect(button).not.toBeNull();
+            expect(button.getAttribute("role")).toBe("button");
+            expect(button.getAttribute("aria-label")).toBe(label);
+            expect(button.classList.contains("tooltipped")).toBe(true);
+            expect(button.getAttribute("data-tooltip")).toBe(label);
         }
-        expect(undo).toContain('aria-label="Undo"');
-        expect(redo).toContain('aria-label="Redo"');
     });
 });
 
