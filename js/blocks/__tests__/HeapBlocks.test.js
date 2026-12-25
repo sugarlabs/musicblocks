@@ -368,6 +368,18 @@ describe("setupHeapBlocks", () => {
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
+        it("allows the last index but prevents growth on a full heap", () => {
+            setTurtleHeap(0, [...Array(999).fill(0), 42]);
+            logo.parseArg.mockReturnValueOnce(1000).mockReturnValueOnce(1001);
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Maximum heap size is 1000.");
+            expect(logo.turtleHeaps[0]).toHaveLength(1000);
+        });
+
         it("should adjust index > 1000 and call errorMsg", () => {
             logo.parseArg.mockReturnValue(1500);
             setTurtleHeap(0, []);
@@ -497,6 +509,19 @@ describe("setupHeapBlocks", () => {
 
             expect(logo.turtleHeaps[0].slice(999)).toEqual([0, 42]);
             expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("updates the last entry and clamps writes past a full heap", () => {
+            setTurtleHeap(0, Array(1000).fill(0));
+
+            setHeapEntryBlock.flow([1000, 42], logo, 0, blk);
+            expect(logo.turtleHeaps[0][999]).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            setHeapEntryBlock.flow([1001, 77], logo, 0, blk);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Maximum heap size is 1000.");
+            expect(logo.turtleHeaps[0]).toHaveLength(1000);
+            expect(logo.turtleHeaps[0][999]).toBe(77);
         });
 
         it("should adjust index > 1000 and set the value at index 1000", () => {
