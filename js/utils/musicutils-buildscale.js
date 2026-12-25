@@ -38,6 +38,7 @@ if (typeof module !== "undefined" && module.exports) {
         NOTESSHARP,
         FLATPREFERENCE,
         CONVERT_UP,
+        LETTER_SEMITONES,
         CONVERT_DOWN,
         SHARP,
         CONVERT_DOUBLE_DOWN,
@@ -134,7 +135,7 @@ var _notePitchClass = name => {
     if (typeof name !== "string") {
         return NaN;
     }
-    let semitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[name[0]];
+    let semitones = LETTER_SEMITONES[name[0]];
     for (const symbol of name.slice(1)) {
         semitones += {
             [DOUBLEFLAT]: -2,
@@ -1408,7 +1409,7 @@ var pitchToFrequency = (pitch, octave, cents, keySignature, temperament) => {
                 noteIdx = t.noteLabels.findIndex(label => _notePitchClass(label) === pitchClass);
                 // A spelling that crosses C lands in the next or previous octave of the table:
                 // B♯4 is C5 and C♭4 is B3.
-                const letter = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[pitch[0]];
+                const letter = LETTER_SEMITONES[pitch[0]];
                 if (noteIdx !== -1 && letter !== undefined) {
                     octave += Math.floor((letter + ((pitchClass - letter + 18) % 12) - 6) / 12);
                 }
