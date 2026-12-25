@@ -108,9 +108,7 @@ global.docById = function (id) {
 
 // --- Dummy Utility Functions ---
 
-global.toFixed2 = function (value) {
-    return Number(value).toFixed(2);
-};
+global.toFixed2 = require("../../utils/utils-logic.js").toFixed2;
 
 global.isValidHex = require("../../utils/utils-logic.js").isValidHex;
 global.hexToRGB = require("../../utils/utils-logic.js").hexToRGB;
@@ -668,7 +666,7 @@ describe("setupSensorsBlocks", () => {
         it("should return formatted block value in updateParameter", () => {
             const block = DummyFlowBlock.createdBlocks["loudness"];
             activity.blocks.blockList["blkLoud"] = { value: 75.8 };
-            expect(block.updateParameter(logo, turtleIndex, "blkLoud")).toEqual("75.80");
+            expect(block.updateParameter(logo, turtleIndex, "blkLoud")).toEqual("75.8");
         });
     });
 
