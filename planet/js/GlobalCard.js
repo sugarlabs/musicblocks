@@ -169,8 +169,8 @@ class GlobalCard {
             pathname = pathname.replace(/\/planet\/index\.html$/i, "/");
         } else if (!usingParent && /\/planet\/?$/i.test(pathname)) {
             pathname = pathname.replace(/\/planet\/?$/i, "/");
-        } else if (/\/index\.html$/i.test(pathname)) {
-            pathname = pathname.replace(/\/index\.html$/i, "/");
+        } else if (/\/[^/]+\.[^/.]+$/.test(pathname)) {
+            pathname = pathname.replace(/\/[^/]+\.[^/.]+$/, "/");
         } else if (!pathname.endsWith("/")) {
             pathname += "/";
         }
