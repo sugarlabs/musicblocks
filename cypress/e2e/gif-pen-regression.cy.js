@@ -603,6 +603,53 @@ describe("GIF movement and pen artwork", { retries: 0 }, () => {
         });
     });
 
+    it("preserves newer pen marks when moving a cached frame", () => {
+        cy.visit("http://127.0.0.1:3000");
+        cy.waitForAppReady();
+        cy.fixture("gif-pen-regression.gif", "base64").then(data => {
+            cy.window().should(win => {
+                const activity = win.ActivityContext && win.ActivityContext.getActivity();
+                expect(
+                    activity && activity.turtles && activity.turtles.getTurtleCount()
+                ).to.be.greaterThan(0);
+                expect(activity.blocks.isLoading()).to.equal(false);
+                expect(activity.keyboardEnableFlag).to.equal(1);
+            });
+            cy.window().then(async win => {
+                const activity = win.ActivityContext.getActivity();
+                const turtle = activity.turtles.getTurtle(0);
+                const ctx = turtle.ctx;
+                ctx.clearRect(0, 0, turtle.canvas.width, turtle.canvas.height);
+                turtle.container.x = 300;
+                turtle.container.y = 300;
+                turtle.orientation = 0;
+                await turtle.doShowImage(80, `data:image/gif;base64,${data}`);
+                const animator = activity.gifAnimator;
+                const animation = animator.animations.get(turtle._activeGifId);
+                win.cancelAnimationFrame(animator.frameRequestId);
+                animator.isRunning = false;
+                animation.gifPlayer.pause();
+                animation.displayedFrame = 0;
+                animator.renderFrame(animation);
+                ctx.fillStyle = "#0000ff";
+                ctx.fillRect(395, 295, 10, 10);
+                animator.updatePosition(turtle._activeGifId, 400, 300, 0);
+                expect(Array.from(ctx.getImageData(400, 300, 1, 1).data)).to.deep.equal([
+                    0, 0, 255, 255
+                ]);
+                expect(Array.from(ctx.getImageData(300, 300, 1, 1).data)[3]).to.equal(0);
+                animator.renderFrame(animation);
+                expect(Array.from(ctx.getImageData(400, 300, 1, 1).data)).not.to.deep.equal([
+                    0, 0, 255, 255
+                ]);
+                animator.stopAnimation(turtle._activeGifId);
+                expect(Array.from(ctx.getImageData(400, 300, 1, 1).data)).to.deep.equal([
+                    0, 0, 255, 255
+                ]);
+            });
+        });
+    });
+
     it("keeps existing pen pixels when an animated GIF moves", () => {
         cy.visit("http://127.0.0.1:3000");
         cy.waitForAppReady();

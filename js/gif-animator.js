@@ -605,7 +605,8 @@ class GIFAnimator {
             animation.x = x;
             animation.y = y;
             animation.rotation = rotation;
-            animation.compositor.update(animation);
+            animation.compositor._checkSize();
+            animation.compositor._composite();
         }
     }
 

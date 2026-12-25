@@ -414,6 +414,30 @@ describe("GIFAnimator", () => {
             expect(mockCacheCtx.drawImage).not.toHaveBeenCalled();
         });
 
+        test("movement preserves layer order until the next frame", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            const animation = animator.animations.get(id);
+            runNextAnimationFrame(20);
+            mockCtx.fillRect(1, 2, 3, 4);
+            const compositor = animation.compositor;
+            const entries = compositor.entries.slice();
+            const composite = jest.spyOn(compositor, "_composite");
+            animator.updatePosition(id, 40, 40, 90);
+            expect(compositor.entries).toEqual(entries);
+            expect(composite).toHaveBeenCalledTimes(1);
+            expect(animation).toMatchObject({ x: 40, y: 40, rotation: 90 });
+            animator.renderFrame(animation);
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
+        });
+
         test("frame updates and pen draws create chronological layers", async () => {
             const id = await animator.createAnimation(
                 "data:image/gif;",
@@ -464,7 +488,7 @@ describe("GIFAnimator", () => {
                 a.compositor.entries
                     .filter(entry => entry.kind === "gif")
                     .map(entry => entry.animation)
-            ).toEqual([b, a]);
+            ).toEqual([a, b]);
         });
 
         test.each(["stop", "dispose"])(
