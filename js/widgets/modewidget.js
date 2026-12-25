@@ -471,11 +471,9 @@ class ModeWidget {
             this._rebuildWheel(newEDO, select);
             const tName = TEMPERAMENT[key]?.name || key;
             this.textMsg(
-                _(
-                    isEquallyTempered(key)
-                        ? `Switched to ${newEDO}-EDO tuning.`
-                        : `Switched to ${tName}.`
-                ),
+                isEquallyTempered(key)
+                    ? _("Switched to %s-EDO tuning.").replace(/%s/g, newEDO)
+                    : _("Switched to %s.").replace(/%s/g, () => tName),
                 3000
             );
 
