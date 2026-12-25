@@ -3227,7 +3227,7 @@ describe("Blocks Foundation", () => {
             list.push(makeNoteClamp([10, null, null, null]));
 
             blocks.blockList = list;
-            blocks._checkArgClampBlocks = [n, ...Array.from({ length: n }, (_, i) => i)];
+            blocks._checkArgClampBlocks = [0, n, ...Array.from({ length: n - 1 }, (_, i) => i + 1)];
             blocks._checkTwoArgBlocks = [];
             blocks._adjustTheseDocks = [];
             blocks._adjustTheseStacks = [];
