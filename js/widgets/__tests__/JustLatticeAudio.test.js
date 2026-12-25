@@ -303,4 +303,23 @@ describe("JustLatticeAudio", () => {
         await Promise.resolve();
         expect(synth.trigger).not.toHaveBeenCalled();
     });
+
+    test("cancels pending direct playChord audition when releaseAll runs during load", async () => {
+        let resolveLoad;
+        synth.loadSynth = jest.fn(
+            () =>
+                new Promise(resolve => {
+                    resolveLoad = resolve;
+                })
+        );
+        const audio = new JustLatticeAudio(activity);
+        const pendingChord = audio.playChord([261.63, 327.03]);
+
+        // Escape / Silence invokes releaseAll() before instrument load completes
+        audio.releaseAll();
+        resolveLoad(true);
+
+        expect(await pendingChord).toBe(false);
+        expect(synth.trigger).not.toHaveBeenCalled();
+    });
 });

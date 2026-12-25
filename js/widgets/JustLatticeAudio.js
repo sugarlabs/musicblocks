@@ -43,6 +43,7 @@ class JustLatticeAudio {
         this.isPlaying = false;
         this.activeStep = -1;
         this._sequenceToken = 0;
+        this._auditionToken = 0;
         this._onDoneCallback = null;
 
         this._timerManager =
@@ -230,6 +231,7 @@ class JustLatticeAudio {
      * @returns {void}
      */
     releaseAll() {
+        this._auditionToken += 1;
         for (const key of Array.from(this._activeVoices.keys())) {
             this.stopNote(key);
         }
@@ -270,14 +272,16 @@ class JustLatticeAudio {
         if (validFreqs.length === 0) return false;
 
         const expectedEpoch = synth._instrumentEpoch;
+        const expectedAuditionToken = this._auditionToken;
         if (!this._isInstrumentReadySync()) {
             const ready = await this._ensureInstrument();
             if (
                 !ready ||
                 this._disposed ||
                 synth._instrumentEpoch !== expectedEpoch ||
-                (sequenceToken !== null &&
-                    (!this.isPlaying || this._sequenceToken !== sequenceToken))
+                (sequenceToken !== null
+                    ? !this.isPlaying || this._sequenceToken !== sequenceToken
+                    : this._auditionToken !== expectedAuditionToken)
             ) {
                 return false;
             }
