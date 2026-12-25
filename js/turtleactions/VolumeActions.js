@@ -370,8 +370,12 @@ function setupVolumeActions(activity) {
             }
 
             if (tur.singer.synthVolume[synth] === undefined) {
-                tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
-                tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
+                if (tur.singer.volumeClamps.length > 0) {
+                    Singer.VolumeActions.initSynthVolume(synth, DEFAULTVOLUME, turtle);
+                } else {
+                    tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
+                    tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
+                }
             }
 
             volume = clampNumber(volume, 0, 100);
