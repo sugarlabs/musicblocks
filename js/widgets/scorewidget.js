@@ -593,6 +593,13 @@ class ScoreWidget {
         const frame = this.widgetWindow.getWidgetFrame();
         const room = frame.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
         this._paper.style.minHeight = Math.max(0, Math.floor(room)) + "px";
+        // Notes played while the widget loaded have sounded already.
+        const staging = this.logo.notation.notationStaging || {};
+        for (const [t, staged] of Object.entries(staging)) {
+            if (!Array.isArray(staged)) continue;
+            this._playedStaging[t] = staged;
+            this._played[t] = staged.filter(Array.isArray).length;
+        }
         this._addPendingMoves();
         this._render();
     }
