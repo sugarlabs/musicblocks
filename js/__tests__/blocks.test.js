@@ -3199,6 +3199,54 @@ describe("Blocks Foundation", () => {
             expect(callOrder).toEqual(["dock:11", "dock:17", "dock:23", "expand"]);
         });
 
+        it("avoids quadratic parent checks on a long flat chain of note clamps while preserving nested inside-out order", () => {
+            const blocks = new Blocks(mockActivity);
+            let expandableChecks = 0;
+
+            const makeNoteClamp = connections => ({
+                connections,
+                isExpandableBlock: () => {
+                    expandableChecks += 1;
+                    return true;
+                },
+                isArgFlowClampBlock: () => false,
+                isLeftClampBlock: () => false,
+                isArgBlock: () => false
+            });
+
+            // Flat chain of 250 consecutive note clamps: 0 -> 1 -> ... -> 249
+            const n = 250;
+            const list = [];
+            for (let i = 0; i < n; i++) {
+                const prev = i === 0 ? null : i - 1;
+                const next = i === n - 1 ? null : i + 1;
+                list.push(makeNoteClamp([prev, null, null, next]));
+            }
+            // Also add a nested clamp (250) inside block 10 (connections[2] = 250)
+            list[10].connections[2] = n;
+            list.push(makeNoteClamp([10, null, null, null]));
+
+            blocks.blockList = list;
+            blocks._checkArgClampBlocks = Array.from({ length: n + 1 }, (_, i) => i);
+            blocks._checkTwoArgBlocks = [];
+            blocks._adjustTheseDocks = [];
+            blocks._adjustTheseStacks = [];
+
+            const adjustedOrder = [];
+            blocks._adjustArgClampBlock = jest.fn(arr => {
+                adjustedOrder.push(arr[0]);
+            });
+            blocks._expandClamps = jest.fn();
+
+            blocks._cleanupStacks();
+
+            // Linear parent checks instead of n*(n-1)/2 (~31,125)
+            expect(expandableChecks).toBeLessThan(n * 2);
+            // Nested clamp (250, depth 2) must be processed before outer clamps (depth 1)
+            expect(adjustedOrder[0]).toBe(n);
+            expect(adjustedOrder).toHaveLength(n + 1);
+        });
+
         it("should stop recursive adjustDocks cycles without overflowing the stack", () => {
             const blocks = new Blocks(mockActivity);
             const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});

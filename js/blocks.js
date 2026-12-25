@@ -1524,17 +1524,80 @@ class Blocks {
         /**
          * Returns depth of nesting, which is used to rank order the
          * blocks when adjusting their sizes.
-         * @param - blk - block number
+         * @param {number|null} blk - block number
+         * @param {Map<number, number>} [depthCache] - optional per-pass depth cache
          * @private
-         * @returns depth
+         * @returns {number} depth
          */
-        this._getNestingDepth = blk => {
-            let rank = 0;
-            while (blk !== null) {
-                blk = this.insideExpandableBlock(blk);
-                rank += 1;
+        this._getNestingDepth = (blk, depthCache) => {
+            if (!depthCache) {
+                let rank = 0;
+                while (blk !== null) {
+                    blk = this.insideExpandableBlock(blk);
+                    rank += 1;
+                }
+                return rank;
             }
-            return rank;
+
+            if (blk === null || blk === undefined) {
+                return 0;
+            }
+            if (depthCache.has(blk)) {
+                return depthCache.get(blk);
+            }
+
+            const path = [];
+            const visited = new Set();
+            let curr = blk;
+            let baseDepth = 1;
+
+            while (curr !== null && curr !== undefined && !visited.has(curr)) {
+                if (depthCache.has(curr)) {
+                    baseDepth = depthCache.get(curr);
+                    break;
+                }
+                visited.add(curr);
+
+                const currBlock = this.blockList[curr];
+                if (!currBlock) {
+                    console.debug("null block in blockList? " + curr);
+                    baseDepth = 1;
+                    break;
+                }
+
+                const cblk = currBlock.connections[0];
+                if (cblk === null || cblk === undefined) {
+                    depthCache.set(curr, 1);
+                    baseDepth = 1;
+                    break;
+                }
+
+                const parentBlock = this.blockList[cblk];
+                if (!parentBlock) {
+                    console.debug("null block in blockList? " + cblk);
+                    depthCache.set(curr, 1);
+                    baseDepth = 1;
+                    break;
+                }
+
+                const isEnclosing =
+                    parentBlock.isExpandableBlock() &&
+                    (parentBlock.isArgFlowClampBlock() ||
+                        parentBlock.isLeftClampBlock() ||
+                        parentBlock.isArgBlock() ||
+                        curr !== last(parentBlock.connections));
+
+                path.push({ node: curr, step: isEnclosing ? 1 : 0 });
+                curr = cblk;
+            }
+
+            let depth = baseDepth;
+            for (let i = path.length - 1; i >= 0; i--) {
+                depth += path[i].step;
+                depthCache.set(path[i].node, depth);
+            }
+
+            return depthCache.has(blk) ? depthCache.get(blk) : depth;
         };
 
         /**
@@ -8635,15 +8698,16 @@ class Blocks {
          */
         this._cleanupStacks = () => {
             /** Sort the blocks from inside to outside. */
+            const depthCache = new Map();
             let blocksToCheck = [];
             for (let b = 0; b < this._checkArgClampBlocks.length; b++) {
                 const bb = this._checkArgClampBlocks[b];
-                blocksToCheck.push([bb, this._getNestingDepth(bb), "1arg"]);
+                blocksToCheck.push([bb, this._getNestingDepth(bb, depthCache), "1arg"]);
             }
 
             for (let b = 0; b < this._checkTwoArgBlocks.length; b++) {
                 const bb = this._checkTwoArgBlocks[b];
-                blocksToCheck.push([bb, this._getNestingDepth(bb), "2arg"]);
+                blocksToCheck.push([bb, this._getNestingDepth(bb, depthCache), "2arg"]);
             }
 
             blocksToCheck = blocksToCheck.sort((a, b) => {
