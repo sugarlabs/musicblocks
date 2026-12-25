@@ -93,7 +93,11 @@ class ProtoBlock {
             return;
         }
         const c = new createjs.Container();
-        const text = new createjs.Text(this.staticLabels[0], this.fontSize + "px Sans", "#000000");
+        const text = new createjs.Text(
+            this.staticLabels[0],
+            this.fontSize + "px sans-serif",
+            "#000000"
+        );
         c.addChild(text);
         const b = c.getBounds();
         this.textWidth = b.width;

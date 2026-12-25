@@ -1043,7 +1043,7 @@ class Block {
             if (this.isCollapsible()) {
                 this._generateCollapseArtwork(_postProcess);
                 const fontSize = 10 * scale;
-                this.collapseText.font = fontSize + "px Sans";
+                this.collapseText.font = fontSize + "px sans-serif";
                 this._positionCollapseLabel(scale);
             }
         }
@@ -1172,7 +1172,7 @@ class Block {
      */
     imageLoad() {
         const fontSize = 10 * this.protoblock.scale;
-        this.text = new createjs.Text("", fontSize + "px Sans", platformColor.blockText);
+        this.text = new createjs.Text("", fontSize + "px sans-serif", platformColor.blockText);
         this.generateArtwork(true, []);
     }
 
@@ -1877,147 +1877,147 @@ class Block {
                     case "action":
                         that.collapseText = new createjs.Text(
                             _("action"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "temperament1":
                         that.collapseText = new createjs.Text(
                             _("temperament"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "start":
                         that.collapseText = new createjs.Text(
                             _("start"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "matrix":
                         that.collapseText = new createjs.Text(
                             _("phrase maker"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "chordbuilder":
                         that.collapseText = new createjs.Text(
                             _("chords"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "status":
                         that.collapseText = new createjs.Text(
                             _("status"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "pitchdrummatrix":
                         that.collapseText = new createjs.Text(
                             _("drum mapper"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "timbre":
                         that.collapseText = new createjs.Text(
                             _("timbre"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "pitchstaircase":
                         that.collapseText = new createjs.Text(
                             _("stair"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "tempo":
                         that.collapseText = new createjs.Text(
                             _("tempo"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "modewidget":
                         that.collapseText = new createjs.Text(
                             _("mode"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "pitchslider":
                         that.collapseText = new createjs.Text(
                             _("slider"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "musickeyboard":
                         that.collapseText = new createjs.Text(
                             _("keyboard"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "drum":
                         that.collapseText = new createjs.Text(
                             _("drum"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "rhythmruler2":
                         that.collapseText = new createjs.Text(
                             _("rhythm maker"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "newnote":
                         that.collapseText = new createjs.Text(
                             _("note value"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "interval":
                         that.collapseText = new createjs.Text(
                             _("scalar interval"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "osctime":
                         that.collapseText = new createjs.Text(
                             _("milliseconds"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "temperament":
                         that.collapseText = new createjs.Text(
                             _("temperament"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     case "definemode":
                         that.collapseText = new createjs.Text(
                             _("mode"),
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                         break;
                     default:
                         that.collapseText = new createjs.Text(
                             "foobar",
-                            fontSize + "px Sans",
+                            fontSize + "px sans-serif",
                             platformColor.blockText
                         );
                 }
@@ -3424,7 +3424,7 @@ class Block {
         this.text.textBaseline = "alphabetic";
         this.text.textAlign = "right";
         const fontSize = 10 * blockScale;
-        this.text.font = fontSize + "px Sans";
+        this.text.font = fontSize + "px sans-serif";
         this.text.x = Math.floor((TEXTX * blockScale) / 2 + 0.5);
         this.text.y = Math.floor((TEXTY * blockScale) / 2 + 0.5);
 
