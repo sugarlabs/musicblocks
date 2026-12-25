@@ -112,6 +112,27 @@ describe("Harmonic Series Explorer widget (RFC #11265)", () => {
         cy.get(".harmonic-explorer__partial").eq(2).should("not.contain.text", "3:2");
         cy.get(".harmonic-explorer__partial").eq(2).should("contain.text", "×");
 
+        // Also verify solo reset when shrinking Partials count from 8 -> 4
+        cy.get('input[aria-label="Partials"]').clear().type("4").blur();
+        cy.get(".harmonic-explorer__row").should("have.length", 4);
+        cy.get(".harmonic-explorer__row").eq(3).contains("button", "Solo").click();
+        cy.get(".harmonic-explorer__row")
+            .eq(3)
+            .contains("button", "Solo")
+            .should("have.attr", "aria-pressed", "true");
+        cy.get('input[aria-label="Partials"]').clear().type("2").blur();
+        cy.get(".harmonic-explorer__row").should("have.length", 2);
+        cy.get(".harmonic-explorer__row")
+            .eq(0)
+            .contains("button", "Solo")
+            .should("have.attr", "aria-pressed", "false");
+        cy.get(".harmonic-explorer__row")
+            .eq(1)
+            .contains("button", "Solo")
+            .should("have.attr", "aria-pressed", "false");
+        cy.get('input[aria-label="Partials"]').clear().type("8").blur();
+        cy.get(".harmonic-explorer__row").should("have.length", 8);
+
         // Save as Stack inserts exact-Hz hertz blocks onto the real canvas
         cy.contains(".harmonic-explorer__toolbar button", "Save as Stack").click();
         cy.get(".harmonic-explorer__status").should(
@@ -121,8 +142,26 @@ describe("Harmonic Series Explorer widget (RFC #11265)", () => {
 
         cy.window().then(win => {
             const activity = win.ActivityContext.getActivity();
-            const hertzBlocks = activity.blocks.blockList.filter(blk => blk.name === "hertz");
-            expect(hertzBlocks.length, "hertz blocks added to canvas").to.be.at.least(8);
+            return new Promise(resolve => {
+                activity.blocks.runAfterLoad(() => {
+                    const hertzBlocks = activity.blocks.blockList.filter(
+                        blk => blk && !blk.trash && blk.name === "hertz"
+                    );
+                    const explorerBlocks = activity.blocks.blockList.filter(
+                        blk => blk && !blk.trash && blk.name === "harmonicexplorer"
+                    );
+                    const startBlocks = activity.blocks.blockList.filter(
+                        blk => blk && !blk.trash && blk.name === "start"
+                    );
+                    expect(hertzBlocks.length, "hertz blocks added to canvas").to.be.at.least(8);
+                    expect(
+                        explorerBlocks.length,
+                        "original harmonicexplorer block preserved"
+                    ).to.equal(1);
+                    expect(startBlocks.length, "start blocks count").to.be.at.least(1);
+                    resolve();
+                });
+            });
         });
 
         // Close window cleanly and verify no stuck loading flag or error banner
@@ -134,6 +173,18 @@ describe("Harmonic Series Explorer widget (RFC #11265)", () => {
             const activity = win.ActivityContext.getActivity();
             expect(activity.logo.harmonicExplorerWidget).to.be.null;
             expect(activity.logo.insideHarmonicExplorer).to.be.false;
+        });
+
+        // Ensure no previous run is still active before clicking Play to re-open
+        cy.window().then(win => {
+            const activity = win.ActivityContext.getActivity();
+            if (activity.turtles.running()) {
+                activity.logo.doStopTurtles();
+            }
+        });
+        cy.window().should(win => {
+            const activity = win.ActivityContext.getActivity();
+            expect(activity.turtles.running(), "turtles stopped before re-open").to.be.false;
         });
 
         // Re-open works cleanly a second time

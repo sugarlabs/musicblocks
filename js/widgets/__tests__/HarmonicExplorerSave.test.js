@@ -135,4 +135,63 @@ describe("HarmonicExplorerSave", () => {
         });
         expect(allMuted.blocks).toEqual([]);
     });
+
+    test("rejects stacks whose first note is disconnected from start or contains unreachable hertz blocks", () => {
+        const series = HarmonicExplorerMath.buildSeries({ f0: 220, count: 3 });
+
+        // Sequence layout: disconnect start[1] <-> firstNote[0]
+        const seqOut = HarmonicExplorerSave.buildStackBlocks(series, { layout: "sequence" });
+        const seqDisconnected = seqOut.blocks.map(tuple => [
+            tuple[0],
+            tuple[1],
+            tuple[2],
+            tuple[3],
+            tuple[4].slice()
+        ]);
+        const firstNoteId = seqDisconnected[0][4][1];
+        seqDisconnected[0][4][1] = null;
+        seqDisconnected[firstNoteId][4][0] = null;
+
+        const seqValidation = HarmonicExplorerSave.validateBlockGraph(seqDisconnected);
+        expect(seqValidation.ok).toBe(false);
+        expect(seqValidation.errors.some(err => err.includes("disconnected"))).toBe(true);
+        expect(seqValidation.errors.some(err => err.includes("unreachable from start"))).toBe(true);
+        expect(HarmonicExplorerSave.extractFrequenciesFromStack(seqDisconnected)).toEqual([]);
+        expect(HarmonicExplorerSave.verifySavedStackRoundTrip(series, seqDisconnected).ok).toBe(
+            false
+        );
+
+        // Chord layout: detach last hertz block from chain
+        const chordOut = HarmonicExplorerSave.buildStackBlocks(series, { layout: "chord" });
+        const chordDisconnected = chordOut.blocks.map(tuple => [
+            tuple[0],
+            tuple[1],
+            tuple[2],
+            tuple[3],
+            tuple[4].slice()
+        ]);
+        const hertzIds = chordDisconnected.filter(t => t[1] === "hertz").map(t => t[0]);
+        const prevHertzId = hertzIds[1];
+        const lastHertzId = hertzIds[2];
+        chordDisconnected[prevHertzId][4][2] = null;
+        chordDisconnected[lastHertzId][4][0] = null;
+
+        const chordValidation = HarmonicExplorerSave.validateBlockGraph(chordDisconnected);
+        expect(chordValidation.ok).toBe(false);
+        expect(chordValidation.errors.some(err => err.includes("unreachable from start"))).toBe(
+            true
+        );
+        expect(HarmonicExplorerSave.extractFrequenciesFromStack(chordDisconnected)).toEqual([
+            220, 440
+        ]);
+        expect(HarmonicExplorerSave.verifySavedStackRoundTrip(series, chordDisconnected).ok).toBe(
+            false
+        );
+
+        // Missing start block completely
+        expect(HarmonicExplorerSave.validateBlockGraph(seqOut.blocks.slice(1)).ok).toBe(false);
+        expect(HarmonicExplorerSave.extractFrequenciesFromStack(seqOut.blocks.slice(1))).toEqual(
+            []
+        );
+    });
 });

@@ -250,14 +250,35 @@ const HarmonicExplorerWidget = (() => {
             statusEl.textContent = message;
         }
 
+        function _currentNyquistHz() {
+            if (typeof audioCtrl.getNyquistHz === "function") {
+                const nyquist = audioCtrl.getNyquistHz();
+                if (typeof nyquist === "number" && Number.isFinite(nyquist) && nyquist > 0) {
+                    return nyquist;
+                }
+            }
+            return math.DEFAULT_NYQUIST_HZ || 22050;
+        }
+
         function recomputeSeries() {
             state.series = math.buildSeries({
                 f0: state.f0,
                 preset: state.preset,
                 count: state.count,
                 beta: state.beta,
-                temperament: state.temperament
+                temperament: state.temperament,
+                nyquistHz: _currentNyquistHz()
             });
+            // Prune stale Solo/Mute indices when count or preset shrinks the ladder.
+            const validIndices = new Set(state.series.partials.map(p => p.index));
+            if (state.soloIndex !== null && !validIndices.has(state.soloIndex)) {
+                state.soloIndex = null;
+            }
+            for (const mutedIdx of Array.from(state.mutedIndices)) {
+                if (!validIndices.has(mutedIdx)) {
+                    state.mutedIndices.delete(mutedIdx);
+                }
+            }
         }
 
         function renderLadder() {
@@ -287,9 +308,11 @@ const HarmonicExplorerWidget = (() => {
                         if (state.destroyed || !partial.audible) {
                             return;
                         }
-                        audioCtrl.playPartial(partial.frequency, {
-                            amplitude: partial.amplitudeNormalized
-                        });
+                        _syncNyquistAfterAudio(
+                            audioCtrl.playPartial(partial.frequency, {
+                                amplitude: partial.amplitudeNormalized
+                            })
+                        );
                         setStatus(
                             `${translate("Playing partial")} #${partial.index} (${partial.frequency.toFixed(1)} Hz)`
                         );
@@ -349,14 +372,31 @@ const HarmonicExplorerWidget = (() => {
             renderLadder();
         }
 
+        function _syncNyquistAfterAudio(resultPromise) {
+            if (!resultPromise || typeof resultPromise.then !== "function") {
+                return;
+            }
+            resultPromise.then(() => {
+                if (
+                    !state.destroyed &&
+                    state.series &&
+                    _currentNyquistHz() !== state.series.nyquistHz
+                ) {
+                    render();
+                }
+            });
+        }
+
         bind(playBtn, "click", () => {
             if (state.destroyed || !state.series) {
                 return;
             }
-            audioCtrl.playSeries(state.series, {
-                soloIndex: state.soloIndex,
-                mutedIndices: state.mutedIndices
-            });
+            _syncNyquistAfterAudio(
+                audioCtrl.playSeries(state.series, {
+                    soloIndex: state.soloIndex,
+                    mutedIndices: state.mutedIndices
+                })
+            );
             setStatus(translate("Playing harmonic series"));
         });
 
@@ -364,10 +404,12 @@ const HarmonicExplorerWidget = (() => {
             if (state.destroyed || !state.series) {
                 return;
             }
-            audioCtrl.playArpeggio(state.series, {
-                soloIndex: state.soloIndex,
-                mutedIndices: state.mutedIndices
-            });
+            _syncNyquistAfterAudio(
+                audioCtrl.playArpeggio(state.series, {
+                    soloIndex: state.soloIndex,
+                    mutedIndices: state.mutedIndices
+                })
+            );
             setStatus(translate("Sweeping partials"));
         });
 
@@ -486,10 +528,18 @@ const HarmonicExplorerWidget = (() => {
             }
         }
 
-        function getDissonancePartials(handoffOptions) {
-            return state.series
-                ? math.toDissonancePartials(state.series, handoffOptions)
-                : { freqs: [], amps: [] };
+        function getDissonancePartials(handoffOptions = {}) {
+            if (!state.series) {
+                return { freqs: [], amps: [] };
+            }
+            const opts = handoffOptions && typeof handoffOptions === "object" ? handoffOptions : {};
+            const targetSeries = opts.includeMuted
+                ? state.series
+                : save.filterActiveSeries(state.series, {
+                      soloIndex: state.soloIndex,
+                      mutedIndices: state.mutedIndices
+                  });
+            return math.toDissonancePartials(targetSeries, opts);
         }
 
         function setTemperament(temperament, label) {

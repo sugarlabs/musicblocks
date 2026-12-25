@@ -268,4 +268,59 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
         expect(savedFreqs).toEqual([660]);
         widget.destroy();
     });
+
+    test("resets stale soloIndex and mutedIndices when count shrinks, filters getDissonancePartials, and uses audio Nyquist", () => {
+        const container = document.createElement("div");
+        const onSaveStack = jest.fn();
+        const audioCtrl = {
+            ...createMockAudioController(),
+            getNyquistHz: () => 24000
+        };
+        const widget = HarmonicExplorerWidget.createWidget(container, {
+            f0: 2800,
+            count: 8,
+            showAdvanced: true,
+            audioController: audioCtrl,
+            onSaveStack
+        });
+
+        // At 48 kHz (24000 Hz Nyquist), 2800 * 8 = 22400 Hz stays audible in ladder & export
+        const rows8 = container.querySelectorAll(".harmonic-explorer__row");
+        expect(rows8[7].querySelector(".harmonic-explorer__partial").disabled).toBe(false);
+
+        // Solo partial #8, then shrink count to 4 -> soloIndex must reset to null
+        rows8[7].querySelectorAll("button")[2].click();
+        expect(widget.getState().soloIndex).toBe(8);
+
+        const countInput = container.querySelector('input[aria-label="Partials"]');
+        countInput.value = "4";
+        countInput.dispatchEvent(new Event("change"));
+        expect(widget.getState().soloIndex).toBeNull();
+        expect(container.querySelectorAll(".harmonic-explorer__row")).toHaveLength(4);
+
+        const saveBtn = container.querySelectorAll(".harmonic-explorer__toolbar button")[3];
+        saveBtn.click();
+        expect(onSaveStack).toHaveBeenCalledTimes(1);
+        expect(
+            HarmonicExplorerSave.extractFrequenciesFromStack(onSaveStack.mock.calls[0][0])
+        ).toEqual([2800, 5600, 8400, 11200]);
+
+        // Mute #2 and Solo #3 -> getDissonancePartials honors active filter by default
+        container
+            .querySelectorAll(".harmonic-explorer__row")[1]
+            .querySelectorAll("button")[1]
+            .click();
+        expect(widget.getDissonancePartials().freqs).toEqual([2800, 8400, 11200]);
+        expect(widget.getDissonancePartials({ includeMuted: true }).freqs).toEqual([
+            2800, 5600, 8400, 11200
+        ]);
+
+        container
+            .querySelectorAll(".harmonic-explorer__row")[2]
+            .querySelectorAll("button")[2]
+            .click();
+        expect(widget.getDissonancePartials().freqs).toEqual([8400]);
+
+        widget.destroy();
+    });
 });

@@ -143,14 +143,14 @@ const HarmonicExplorerMath = (() => {
 
     /**
      * Returns [num, den] only when `value` matches a reduced integer ratio
-     * within `tolerance`; returns null for irrational/stretched values so the
-     * UI never fabricates misleading fractions.
+     * within `tolerance` and denominator <= `maxDenominator`; returns null for
+     * irrational/stretched values so the UI never fabricates misleading fractions.
      * @param {number} value
-     * @param {number} [maxDenominator=1024]
+     * @param {number} [maxDenominator=64]
      * @param {number} [tolerance=RATIONAL_TOLERANCE]
      * @returns {Array<number>|null}
      */
-    function exactReducedRatio(value, maxDenominator = 1024, tolerance = RATIONAL_TOLERANCE) {
+    function exactReducedRatio(value, maxDenominator = 64, tolerance = RATIONAL_TOLERANCE) {
         if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
             return null;
         }
@@ -476,7 +476,9 @@ const HarmonicExplorerMath = (() => {
                 isHarmonic = false;
             }
             const octaveReducedRatio = foldIntoPeriod(item.ratio, 2);
-            const reducedFraction = exactReducedRatio(octaveReducedRatio);
+            const allowFraction =
+                Number.isInteger(beta) || Math.abs(item.ratio - 1) <= RATIONAL_TOLERANCE;
+            const reducedFraction = allowFraction ? exactReducedRatio(octaveReducedRatio) : null;
             const nearest12Edo = nearestTemperamentOffset(item.ratio, 12);
             const temperamentOffset = nearestTemperamentOffset(item.ratio, temperament);
             const semitoneOffset = Math.round(12 * Math.log2(item.ratio));

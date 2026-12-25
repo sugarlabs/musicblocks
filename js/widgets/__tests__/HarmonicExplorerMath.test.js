@@ -353,5 +353,32 @@ describe("HarmonicExplorerMath", () => {
             expect(series.partials[1].frequency).toBe(2000);
             expect(series.partials[1].audible).toBe(false);
         });
+
+        test("never fabricates large approximate fractions for stretched-piano partials", () => {
+            const stretched = HarmonicExplorerMath.buildSeries({
+                f0: 261.63,
+                preset: "stretched-piano",
+                count: 8
+            });
+            expect(stretched.partials[0].reducedFraction).toEqual([1, 1]);
+            for (let i = 1; i < stretched.partials.length; i++) {
+                expect(stretched.partials[i].reducedFraction).toBeNull();
+            }
+
+            // Bell preset uses clean rational ratios (max denominator 20 <= 64)
+            const bell = HarmonicExplorerMath.buildSeries({ f0: 261.63, preset: "bell" });
+            expect(bell.partials[2].reducedFraction).toEqual([6, 5]);
+            expect(bell.partials[7].reducedFraction).toEqual([17, 10]);
+
+            // Default maxDenominator=64 rejects overly complex fractions
+            expect(HarmonicExplorerMath.exactReducedRatio(1730 / 979)).toBeNull();
+            // Integer beta keeps exact integer ratios
+            const squared = HarmonicExplorerMath.buildSeries({
+                f0: 100,
+                count: 3,
+                beta: 2
+            });
+            expect(squared.partials[2].reducedFraction).toEqual([9, 8]);
+        });
     });
 });
