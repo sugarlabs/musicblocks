@@ -12,6 +12,7 @@
 "use strict";
 
 const { setupPluginController, PluginController } = require("../plugin-controller.js");
+const { loadActivitySandbox } = require("../../__tests__/helpers/activity-vm-sandbox");
 
 // ---------------------------------------------------------------------------
 // Globals required by plugin-controller.js in the Node/Jest environment
@@ -518,13 +519,19 @@ describe("PluginController.deletePluginFromStorage", () => {
             "SETTERPLUGINS",
             "PARAMETERPLUGINS"
         ];
+        const macroAndHookSections = ["MACROPLUGINS", "ONLOAD", "ONSTART", "ONSTOP"];
         const remaining = {};
         for (const section of Object.keys(activity.pluginObjs)) {
-            const [deletedKey, keptKey] = blockSections.includes(section)
-                ? ["temperature", "angle"]
-                : ["weather", "maths"];
-            activity.pluginObjs[section] = { [deletedKey]: "deleted", [keptKey]: "kept" };
-            remaining[section] = { [keptKey]: "kept" };
+            activity.pluginObjs[section] = {};
+            remaining[section] = {};
+            if (!blockSections.includes(section)) {
+                activity.pluginObjs[section].weather = "deleted";
+                activity.pluginObjs[section].maths = remaining[section].maths = "kept";
+            }
+            if (blockSections.includes(section) || macroAndHookSections.includes(section)) {
+                activity.pluginObjs[section].temperature = "deleted";
+                activity.pluginObjs[section].angle = remaining[section].angle = "kept";
+            }
         }
         activity.storage.plugins = JSON.stringify(activity.pluginObjs);
         const protoList = [{ name: "temperature" }];
@@ -574,7 +581,7 @@ describe("PluginController.deletePluginFromStorage", () => {
 // the bundled Maths and Weather plugins. Weather's palette is named "mashape".
 // ---------------------------------------------------------------------------
 
-describe("Deleting a plugin before loading another one", () => {
+describe("Plugin deletion lifecycle", () => {
     const fs = require("fs");
     const path = require("path");
     const pluginUtils = require("../../utils/plugin-utils.js");
@@ -622,6 +629,7 @@ describe("Deleting a plugin before loading another one", () => {
             setGlobal(name, pluginUtils[name]);
         }
         setGlobal("_", msg => msg);
+        setGlobal("confirm", () => true);
         setGlobal(
             "ProtoBlock",
             class {
@@ -721,6 +729,7 @@ describe("Deleting a plugin before loading another one", () => {
             pluginMacros: {},
             add(name) {
                 this.dict[name] = {
+                    name,
                     protoList: [],
                     model: { makeBlockInfo: () => ({ artwork64: "" }) },
                     add(protoblock) {
@@ -737,6 +746,7 @@ describe("Deleting a plugin before loading another one", () => {
         const activity = {
             storage,
             palettes,
+            loadedHooks: [],
             blocks: { protoBlockDict: {} },
             logo: {
                 evalFlowDict: {},
@@ -762,7 +772,8 @@ describe("Deleting a plugin before loading another one", () => {
     const load = (activity, name) => activity.pluginController.loadBuiltInPluginFromXHR(name);
 
     // The same controller calls, in the same order, as Activity._deletePlugin.
-    const deletePalette = (activity, name, protoList = activity.palettes.dict[name].protoList) => {
+    const deletePalette = (activity, name) => {
+        const protoList = activity.pluginController.getPaletteBlocks(name);
         const deleted = activity.pluginController.deletePluginFromStorage(name, protoList);
         if (deleted) {
             activity.pluginController.deletePluginFromSession(name, protoList);
@@ -859,12 +870,14 @@ describe("Deleting a plugin before loading another one", () => {
         const activity = await startSession(storage);
         await load(activity, "maths");
         await load(activity, "weather");
-        const { protoList } = activity.palettes.dict.maths;
-        deletePalette(activity, "maths", protoList);
+        deletePalette(activity, "maths");
         const saved = storage.plugins;
 
-        expect(deletePalette(activity, "maths", protoList)).toBe(false);
-        activity.pluginController.deletePluginFromSession("maths", protoList);
+        expect(deletePalette(activity, "maths")).toBe(false);
+        activity.pluginController.deletePluginFromSession(
+            "maths",
+            activity.pluginController.getPaletteBlocks("maths")
+        );
 
         expect(storage.plugins).toBe(saved);
         expect(sessionKeys(activity)).toEqual(WEATHER_KEYS);
@@ -882,5 +895,207 @@ describe("Deleting a plugin before loading another one", () => {
         expect(storedKeys(storage)).toEqual(MATHS_KEYS);
         expect(Object.keys(after.blocks.protoBlockDict).sort()).toEqual([...MATHS_BLOCKS].sort());
         expect(() => after.searchController.prepSearchWidget()).not.toThrow();
+    });
+
+    const MACRO_AND_HOOK_SECTIONS = ["MACROPLUGINS", "ONLOAD", "ONSTART", "ONSTOP"];
+
+    // No bundled plugin has macros or hooks, so these tests add them to a plugin file.
+    const macroAndHooks = name => ({
+        MACROPLUGINS: { [name]: JSON.stringify([[0, name, 0, 0, [null]]]) },
+        ONLOAD: { [name]: `globalActivity.loadedHooks.push("${name}");` },
+        ONSTART: { [name]: "logo.started = true;" },
+        ONSTOP: { [name]: "logo.stopped = true;" }
+    });
+
+    const loadFile = (activity, plugin) => {
+        return activity.pluginController.loadPluginFromFileContent(
+            JSON.stringify(plugin),
+            "file:custom.json"
+        );
+    };
+
+    const mathsWith = sections => ({
+        ...JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../plugins/maths.json"))),
+        ...sections
+    });
+
+    const otherPlugin = block => ({
+        PALETTEPLUGINS: { other: "<svg></svg>" },
+        BLOCKPLUGINS: {
+            [block]:
+                `var block = new ProtoBlock("${block}");` +
+                'block.palette = globalActivity.palettes.dict["other"];' +
+                `globalActivity.blocks.protoBlockDict["${block}"] = block;`
+        },
+        ARGPLUGINS: { [block]: "return 1;" },
+        ...macroAndHooks(block)
+    });
+
+    test.each([
+        ["a block", "power"],
+        ["the palette", "maths"]
+    ])("macros and hooks named after %s are deleted with the plugin", async (_label, name) => {
+        const storage = makeStorage();
+        const activity = await startSession(storage);
+        await loadFile(activity, mathsWith(macroAndHooks(name)));
+        for (const section of MACRO_AND_HOOK_SECTIONS) {
+            expect(storedKeys(storage)[section]).toEqual([name]);
+        }
+        expect(activity.loadedHooks).toEqual([name]);
+        expect((await startSession(storage)).loadedHooks).toEqual([name]);
+        setGlobal("globalActivity", activity);
+
+        deletePalette(activity, "maths");
+
+        expect(sessionKeys(activity)).toEqual({});
+        expect(storedKeys(storage)).toEqual({});
+
+        await load(activity, "weather");
+        const after = await startSession(storage);
+        expect(after.loadedHooks).toEqual([]);
+        expect(after.palettes.pluginMacros).toEqual({});
+        expect(after.logo.evalOnStartList).toEqual({});
+        expect(after.logo.evalOnStopList).toEqual({});
+    });
+
+    test.each([
+        ["has the deleted palette's name", "maths"],
+        ["replaced a block of the deleted palette", "power"]
+    ])("another plugin's block that %s keeps its entries", async (_label, block) => {
+        const storage = makeStorage();
+        const activity = await startSession(storage);
+        await load(activity, "maths");
+        await loadFile(activity, otherPlugin(block));
+
+        deletePalette(activity, "maths");
+
+        const otherKeys = { PALETTEPLUGINS: ["other"] };
+        for (const section of ["BLOCKPLUGINS", "ARGPLUGINS", ...MACRO_AND_HOOK_SECTIONS]) {
+            otherKeys[section] = [block];
+        }
+        expect(sessionKeys(activity)).toEqual(otherKeys);
+        expect(storedKeys(storage)).toEqual(otherKeys);
+    });
+
+    test("a plugin is fully deleted after a mode switch drops its palette", async () => {
+        const storage = makeStorage();
+        const activity = await startSession(storage);
+        await loadFile(activity, mathsWith(macroAndHooks("power")));
+        await load(activity, "weather");
+        // PaletteLoader.regeneratePalettes adds back only the built-in palettes and blocks,
+        // and "power" is also the name of a built-in block.
+        activity.palettes.dict = {};
+        activity.palettes.add("number");
+        const builtInPower = new ProtoBlock("power");
+        builtInPower.palette = activity.palettes.dict.number;
+        activity.blocks.protoBlockDict.power = builtInPower;
+
+        expect(deletePalette(activity, "maths")).toBe(true);
+
+        expect(sessionKeys(activity)).toEqual(WEATHER_KEYS);
+        expect(storedKeys(storage)).toEqual(WEATHER_KEYS);
+        const after = await startSession(storage);
+        expect(Object.keys(after.blocks.protoBlockDict).sort()).toEqual(WEATHER_BLOCKS);
+        expect(() => after.searchController.prepSearchWidget()).not.toThrow();
+    });
+
+    test("a plugin loaded in an earlier session is fully deleted", async () => {
+        const storage = makeStorage();
+        const before = await startSession(storage);
+        await load(before, "maths");
+        await load(before, "weather");
+        const activity = await startSession(storage);
+
+        expect(deletePalette(activity, "maths")).toBe(true);
+
+        expect(sessionKeys(activity)).toEqual(WEATHER_KEYS);
+        expect(storedKeys(storage)).toEqual(WEATHER_KEYS);
+    });
+
+    test("a plugin whose first save failed is fully deleted once it is saved", async () => {
+        let saved = null;
+        let storageFull = true;
+        const storage = {
+            get plugins() {
+                return saved;
+            },
+            set plugins(value) {
+                if (storageFull) {
+                    throw new Error("QuotaExceededError");
+                }
+                saved = value;
+            }
+        };
+        const activity = await startSession(storage);
+        await expect(loadFile(activity, mathsWith({}))).rejects.toThrow("QuotaExceededError");
+        expect(sessionKeys(activity)).toEqual(MATHS_KEYS);
+
+        storageFull = false;
+        await load(activity, "weather");
+        expect(deletePalette(activity, "maths")).toBe(true);
+
+        expect(sessionKeys(activity)).toEqual(WEATHER_KEYS);
+        expect(storedKeys(storage)).toEqual(WEATHER_KEYS);
+    });
+
+    test("every block registered by a single plugin entry is deleted", async () => {
+        const storage = makeStorage();
+        const activity = await startSession(storage);
+        const plugin = otherPlugin("first");
+        plugin.BLOCKPLUGINS.first += otherPlugin("second").BLOCKPLUGINS.second;
+        plugin.ARGPLUGINS.second = "return 2;";
+        await loadFile(activity, plugin);
+        expect(Object.keys(activity.blocks.protoBlockDict)).toEqual(["first", "second"]);
+
+        deletePalette(activity, "other");
+
+        expect(sessionKeys(activity)).toEqual({});
+        expect(storedKeys(storage)).toEqual({});
+    });
+
+    test("ownership records are cleared for the deleted plugin only, and on reset", async () => {
+        const activity = await startSession(makeStorage());
+        const { pluginController } = activity;
+        const blockNames = palette =>
+            pluginController
+                .getPaletteBlocks(palette)
+                .map(block => block.name)
+                .sort();
+        await load(activity, "maths");
+        await load(activity, "weather");
+        expect(blockNames("maths")).toEqual([...MATHS_BLOCKS].sort());
+
+        deletePalette(activity, "maths");
+        expect(blockNames("maths")).toEqual([]);
+        expect(blockNames("mashape")).toEqual(WEATHER_BLOCKS);
+
+        pluginController.initializePluginState();
+        expect(blockNames("mashape")).toEqual([]);
+    });
+
+    test("Activity._deletePlugin deletes a plugin whose palette is missing", async () => {
+        const storage = makeStorage();
+        const session = await startSession(storage);
+        await load(session, "maths");
+        await load(session, "weather");
+
+        const { Activity } = loadActivitySandbox({ overrides: { setupPluginController } });
+        const activity = new Activity();
+        const { pluginController } = session;
+        Object.assign(activity, {
+            storage,
+            pluginController,
+            pluginObjs: session.pluginObjs,
+            palettes: { dict: {} },
+            textMsg: jest.fn()
+        });
+
+        activity._deletePlugin("maths");
+
+        expect(activity.textMsg).toHaveBeenCalledWith("Plugin deleted successfully.", 3000);
+        expect(sessionKeys(session)).toEqual(WEATHER_KEYS);
+        expect(storedKeys(storage)).toEqual(WEATHER_KEYS);
+        expect(pluginController.getPaletteBlocks("maths")).toEqual([]);
+        expect(pluginController.getPaletteBlocks("mashape")).toHaveLength(3);
     });
 });
