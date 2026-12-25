@@ -251,7 +251,7 @@ describe("MusicKeyboardPlayback", () => {
             expect(color("whiteRow0")).toBe("lightgrey");
         });
 
-        test("a rest at the start of the chord does not break the reset", () => {
+        test("plays a chord that starts with a rest, which has no key, without throwing", () => {
             const keyboard = makeKeyboard(() => [
                 unevenChord(["R", "C4"], [1 / 4, 1 / 2], [null, "whiteRow0"])
             ]);
@@ -259,6 +259,18 @@ describe("MusicKeyboardPlayback", () => {
             keyboard.playAll();
             expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
             expect(keyboard.playingNow).toBe(false);
+        });
+
+        test("resets a key when the chord also has a longer rest", () => {
+            const keyboard = makeKeyboard(() => [
+                unevenChord(["C4", "R"], [1 / 4, 1 / 2], ["whiteRow0", null])
+            ]);
+
+            keyboard.playAll();
+            jest.advanceTimersByTime(499);
+            expect(color("whiteRow0")).toBe("lightgrey");
+            jest.advanceTimersByTime(1);
+            expect(color("whiteRow0")).toBe("white");
         });
 
         test("leaves a key the user is holding alone when its tone ends", () => {
