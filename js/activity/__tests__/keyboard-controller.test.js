@@ -563,6 +563,21 @@ describe("KeyboardController", () => {
             expect(activity.pasteBox.show).toHaveBeenCalled();
             expect(activity.paste.style.visibility).toBe("visible");
         });
+
+        it("RETURN does not submit the paste box while blocks are loading", () => {
+            const activity = makeActivity();
+            activity.blocks.isLoading = jest.fn(() => true);
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = '[[0, "start"]]';
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("visible");
+            expect(event.preventDefault).toHaveBeenCalled();
+        });
     });
     it("Cmd+V opens the paste box at the current scale", () => {
         const activity = makeActivity();

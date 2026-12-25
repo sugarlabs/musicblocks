@@ -563,7 +563,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 })
             );
 
-            expect(localStorage.getItem("mbGitLastSavedHash")).toBeTruthy();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                "v2:" + gitDropdown._simpleHash(JSON.stringify({ blocks: ["note1"] }))
+            );
             expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
             expect(saved).toBe(true);
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
@@ -768,8 +770,12 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
             try {
                 const projectData = [[0, "start", 0, 0, [null, null]]];
-                mockActivity.blocks.loadNewBlocks = jest.fn(() => 7);
-                mockActivity.blocks.isLoading = jest.fn(() => true);
+                let loading = false;
+                mockActivity.blocks.isLoading = jest.fn(() => loading);
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    loading = true;
+                    return 7;
+                });
                 mockActivity.prepareExport.mockReturnValue("partial-workspace");
 
                 await gitDropdown._restoreCommit({
@@ -885,6 +891,287 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             } finally {
                 global.pubsub = savedPubsub;
             }
+        });
+
+        test("_restoreCommit records baseline and cleans up on synchronous finishedLoading", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const offSpy = jest.spyOn(global.pubsub, "off");
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            try {
+                mockActivity.prepareExport.mockReturnValue("empty-restored");
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    global.pubsub.emit("finishedLoading", { token: 41 });
+                    return 41;
+                });
+
+                await gitDropdown._restoreCommit({
+                    sha: "sync-ok-sha",
+                    message: "Sync OK",
+                    projectData: []
+                });
+
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("empty-restored")
+                );
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("sync-ok-sha");
+                expect(toastSpy).toHaveBeenCalledWith('Traveled back to: "Sync OK" ✔', "success");
+                expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+                expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
+            } finally {
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit keeps state and shows error on synchronous loadFailed", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const offSpy = jest.spyOn(global.pubsub, "off");
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                localStorage.setItem("mbGitCurrentSha", "prev-sha");
+                localStorage.setItem("mbGitLastSavedHash", "v2:prev-hash");
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    global.pubsub.emit("loadFailed", { token: 42, error: new Error("sync fail") });
+                    return 42;
+                });
+
+                await gitDropdown._restoreCommit({
+                    sha: "sync-fail-sha",
+                    message: "Sync Fail",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("prev-sha");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe("v2:prev-hash");
+                expect(toastSpy).not.toHaveBeenCalledWith(
+                    expect.stringContaining("Traveled back to:"),
+                    "success"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+                expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
+            } finally {
+                errorSpy.mockRestore();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit cleans up listeners and reports error on synchronous throw", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const offSpy = jest.spyOn(global.pubsub, "off");
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                localStorage.setItem("mbGitCurrentSha", "keep-sha");
+                localStorage.setItem("mbGitLastSavedHash", "v2:keep-hash");
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    throw new Error("throw boom");
+                });
+
+                await gitDropdown._restoreCommit({
+                    sha: "throw-sha",
+                    message: "Throw",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("keep-sha");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe("v2:keep-hash");
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+                expect(offSpy).toHaveBeenCalledWith("loadFailed", expect.any(Function));
+            } finally {
+                errorSpy.mockRestore();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_restoreCommit waits until loader is idle before clearing workspace", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            try {
+                let loading = false;
+                let nextToken = 50;
+                const queuedIdleCallbacks = [];
+                mockActivity.blocks.isLoading = jest.fn(() => loading);
+                mockActivity.blocks.runAfterLoad = jest.fn(cb => {
+                    queuedIdleCallbacks.push(cb);
+                });
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    loading = true;
+                    return ++nextToken;
+                });
+
+                await gitDropdown._restoreCommit({
+                    sha: "sha-a",
+                    message: "Moment A",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+                expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+
+                // Restore B arrives while A is still loading — must wait instead of clearing A.
+                await gitDropdown._restoreCommit({
+                    sha: "sha-b",
+                    message: "Moment B",
+                    projectData: [[0, "forward", 0, 0, [null, null]]]
+                });
+                expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+                expect(queuedIdleCallbacks).toHaveLength(1);
+
+                // A finishes cleanly before B takes ownership.
+                mockActivity.prepareExport.mockReturnValue("workspace-a");
+                global.pubsub.emit("finishedLoading", { token: 51 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("sha-a");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("workspace-a")
+                );
+
+                // Loader becomes idle and starts B cleanly.
+                loading = false;
+                queuedIdleCallbacks.shift()();
+                expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(2);
+                mockActivity.prepareExport.mockReturnValue("workspace-b");
+                global.pubsub.emit("finishedLoading", { token: 52 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("sha-b");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("workspace-b")
+                );
+                expect(toastSpy).toHaveBeenCalledWith('Traveled back to: "Moment B" ✔', "success");
+            } finally {
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("failed preflight validation does not cancel an active restore", async () => {
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                let loading = false;
+                mockActivity.blocks.isLoading = jest.fn(() => loading);
+                mockActivity.blocks.loadNewBlocks = jest.fn(() => {
+                    loading = true;
+                    return 60;
+                });
+                mockActivity.prepareExport.mockReturnValue("workspace-active");
+
+                await gitDropdown._restoreCommit({
+                    sha: "active-sha",
+                    message: "Active",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                // Invalid replacement fails preflight without owning the active load.
+                await gitDropdown._restoreCommit({
+                    sha: "invalid-sha",
+                    message: "Invalid",
+                    projectData: "{bad json"
+                });
+
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+
+                global.pubsub.emit("finishedLoading", { token: 60 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("active-sha");
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    "v2:" + gitDropdown._simpleHash("workspace-active")
+                );
+                expect(toastSpy).toHaveBeenCalledWith('Traveled back to: "Active" ✔', "success");
+            } finally {
+                errorSpy.mockRestore();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        test("_confirmTimeTravel notifies and returns while blocks are loading", async () => {
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const restoreSpy = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const guardSpy = jest.spyOn(gitDropdown, "_showUnsavedGuard");
+            mockActivity.blocks.isLoading = jest.fn(() => true);
+
+            await gitDropdown._confirmTimeTravel({ sha: "target-sha" }, "Target");
+
+            expect(restoreSpy).not.toHaveBeenCalled();
+            expect(guardSpy).not.toHaveBeenCalled();
+            expect(toastSpy).toHaveBeenCalledWith(
+                "Please wait for the project to finish loading…",
+                "info"
+            );
+        });
+
+        test("_doCommit records the acknowledged snapshot hash even while loading", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const snapshot = [[0, "start", 0, 0, [null, null]]];
+            const merged = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "forward", 0, 0, [null, null]]
+            ];
+            let loading = false;
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.prepareExport.mockReturnValue(JSON.stringify(snapshot));
+            global.fetch.mockImplementationOnce(async () => {
+                // Another load/merge starts before PUT /edit resolves.
+                loading = true;
+                mockActivity.prepareExport.mockReturnValue(JSON.stringify(merged));
+                return { ok: true, status: 200, json: () => Promise.resolve({ success: true }) };
+            });
+
+            const saved = await gitDropdown._doCommit("my-repo", "my-key", "Saved snapshot");
+
+            expect(saved).toBe(true);
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                gitDropdown._dirtyCheckHash(JSON.stringify(snapshot))
+            );
+
+            loading = false;
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+        });
+
+        test("_restoreCommit notifies instead of mixing workspace when loading without runAfterLoad", async () => {
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            mockActivity.blocks.isLoading = jest.fn(() => true);
+            delete mockActivity.blocks.runAfterLoad;
+
+            await gitDropdown._restoreCommit({
+                sha: "busy-sha",
+                message: "Busy",
+                projectData: [[0, "start", 0, 0, [null, null]]]
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(toastSpy).toHaveBeenCalledWith(
+                "Please wait for the project to finish loading…",
+                "info"
+            );
+        });
+
+        test("_dirtyCheckHash leaves non-start/drum and invalid block entries unchanged", () => {
+            const mixed = JSON.stringify([
+                [0, "forward", 10, 20, [null, null, null]],
+                [1, ["number", { value: 42 }], 30, 40, [0]],
+                "invalid-row",
+                [2, ["start", ["not-an-object"]], 0, 0, [null]]
+            ]);
+
+            expect(gitDropdown._dirtyCheckHash(mixed)).toBe("v2:" + gitDropdown._simpleHash(mixed));
         });
 
         test("onSaveLocally defers via runAfterLoad while blocks are still loading", () => {

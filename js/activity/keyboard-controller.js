@@ -224,6 +224,10 @@ class KeyboardController {
                 return;
             }
             if (pasteEl.style.visibility === "visible") {
+                if (activity.blocks?.isLoading?.()) {
+                    event.preventDefault();
+                    return;
+                }
                 if (pasteEl.value.length > 0) {
                     activity.pasted();
                 }

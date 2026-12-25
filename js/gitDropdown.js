@@ -77,7 +77,8 @@ class GitDropdownUI {
         // sha -> Promise of the parsed project at that saved moment
         this._commitDataCache = new Map();
         this._changeSummaryPromise = null;
-        this._activeRestoreId = 0;
+        this._pendingRestoreId = 0;
+        this._activeRestoreOwnerId = 0;
         // Only the newest moments get a "what changed" line, to keep fetches low
         this._MAX_CHANGE_SUMMARIES = 10;
         this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
@@ -185,10 +186,15 @@ class GitDropdownUI {
         this._recordBaselineHash(projectId);
     }
 
-    _recordBaselineHash(projectId = this._getProjectGitData()?.projectId) {
-        if (!this._isOpenProject(projectId)) return;
+    _recordBaselineHash(projectId = this._getProjectGitData()?.projectId, snapshotData = null) {
+        if (snapshotData === null && !this._isOpenProject(projectId)) return;
         try {
-            const data = this.activity.prepareExport();
+            const data =
+                snapshotData !== null
+                    ? typeof snapshotData === "string"
+                        ? snapshotData
+                        : JSON.stringify(snapshotData)
+                    : this.activity.prepareExport();
             if (data) {
                 this._setLastSavedHash(this._dirtyCheckHash(data), projectId);
             }
@@ -808,7 +814,7 @@ class GitDropdownUI {
                 throw new Error(err.message || `HTTP ${res.status}`);
             }
 
-            this.onSaveLocally(projectId);
+            this._recordBaselineHash(projectId, projectData);
             document
                 .getElementById("planet-iframe")
                 ?.contentWindow?.postMessage(
@@ -892,7 +898,7 @@ class GitDropdownUI {
         try {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
-                this.onSaveLocally(projectId);
+                this._recordBaselineHash(projectId, projectData);
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
@@ -1652,6 +1658,10 @@ class GitDropdownUI {
     }
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
+        if (this.activity?.blocks?.isLoading?.()) {
+            this._showToast(_("Please wait for the project to finish loading…"), "info");
+            return;
+        }
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
@@ -1889,7 +1899,7 @@ class GitDropdownUI {
     }
 
     async _restoreCommit(commitTarget, commitMessage) {
-        const restoreId = ++this._activeRestoreId;
+        const restoreId = ++this._pendingRestoreId;
         const projectId = this._getProjectGitData()?.projectId;
         const repoName = this._getRepoName();
         let sha = null;
@@ -1943,7 +1953,7 @@ class GitDropdownUI {
                 }
             }
 
-            if (restoreId !== this._activeRestoreId || !this._isOpenProject(projectId)) return;
+            if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) return;
 
             if (!projectData) throw new Error("Could not find project data for this saved moment.");
 
@@ -1953,116 +1963,139 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            let settled = false;
-            const isCurrentRestore = () =>
-                !settled && restoreId === this._activeRestoreId && this._isOpenProject(projectId);
-            const finalizeRestore = () => {
-                if (!isCurrentRestore()) return;
-                settled = true;
-                this._recordBaselineHash(projectId);
-
-                if (draftId) {
-                    // Pending offline draft — track by draftId, clear any SHA
-                    gitStorage.setItem(this._projectKey("mbGitCurrentDraftId", projectId), draftId);
-                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-                } else if (sha) {
-                    // Live GitHub commit — track by SHA, clear any draftId
-                    gitStorage.setItem(this._projectKey("mbGitCurrentSha", projectId), sha);
-                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-                } else {
-                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-                }
-
-                const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
-                    message
-                )
-                    ? _("Start point")
-                    : message;
-                this._showToast(
-                    _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
-                    "success"
-                );
-            };
-            const failRestore = err => {
-                if (!isCurrentRestore()) return;
-                settled = true;
-                console.error("[GitDropdownUI] restoreCommit error:", err);
-                this._showToast(_("Could not travel back to that version. Try again."), "error");
-            };
-
-            const hasPubsub =
-                typeof pubsub !== "undefined" &&
-                pubsub &&
-                typeof pubsub.on === "function" &&
-                typeof pubsub.off === "function";
-            let loadToken = null;
-            let syncFinishedToken = null;
-            let syncFailed = null;
-            let inLoadCall = true;
-            const stopWatching = () => {
-                if (hasPubsub) {
-                    pubsub.off("finishedLoading", onSucceeded);
-                    pubsub.off("loadFailed", onFailed);
-                }
-            };
-            const onSucceeded = payload => {
-                const token = payload?.token;
-                if (inLoadCall) {
-                    syncFinishedToken = token;
+            const startArgs = { restoreId, projectId, sha, draftId, message, parsedProjectData };
+            if (this.activity?.blocks?.isLoading?.()) {
+                if (typeof this.activity.blocks.runAfterLoad !== "function") {
+                    this._showToast(_("Please wait for the project to finish loading…"), "info");
                     return;
                 }
-                if (loadToken !== null && token !== undefined && token !== loadToken) return;
-                stopWatching();
-                finalizeRestore();
-            };
-            const onFailed = payload => {
-                const token = payload?.token;
-                const error = payload?.error || new Error("loadNewBlocks failed");
-                if (inLoadCall) {
-                    syncFailed = { token, error };
-                    return;
-                }
-                if (loadToken !== null && token !== undefined && token !== loadToken) return;
-                stopWatching();
-                failRestore(error);
-            };
-
-            this.activity.sendAllToTrash(false, true);
-            if (hasPubsub) {
-                pubsub.on("finishedLoading", onSucceeded);
-                pubsub.on("loadFailed", onFailed);
-            }
-            try {
-                loadToken = this.activity.blocks.loadNewBlocks(parsedProjectData);
-            } catch (e) {
-                stopWatching();
-                failRestore(e);
+                const startWhenIdle = () => {
+                    if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) {
+                        return;
+                    }
+                    this._startRestoreLoad(startArgs);
+                };
+                this.activity.blocks.runAfterLoad(startWhenIdle, startWhenIdle);
                 return;
-            } finally {
-                inLoadCall = false;
             }
 
-            if (
-                syncFinishedToken !== null &&
-                (loadToken === undefined || syncFinishedToken === loadToken)
-            ) {
-                stopWatching();
-                finalizeRestore();
-            } else if (
-                syncFailed !== null &&
-                (loadToken === undefined || syncFailed.token === loadToken)
-            ) {
-                stopWatching();
-                failRestore(syncFailed.error);
-            } else if (loadToken === undefined) {
-                stopWatching();
-                finalizeRestore();
-            }
+            this._startRestoreLoad(startArgs);
         } catch (e) {
-            if (restoreId !== this._activeRestoreId || !this._isOpenProject(projectId)) return;
+            if (restoreId !== this._pendingRestoreId || !this._isOpenProject(projectId)) return;
             console.error("[GitDropdownUI] restoreCommit error:", e);
             this._showToast(_("Could not travel back to that version. Try again."), "error");
+        }
+    }
+
+    _startRestoreLoad({ restoreId, projectId, sha, draftId, message, parsedProjectData }) {
+        // Claim ownership only once a validated replacement actually clears the workspace.
+        this._activeRestoreOwnerId = restoreId;
+
+        let settled = false;
+        const isCurrentRestore = () =>
+            !settled && restoreId === this._activeRestoreOwnerId && this._isOpenProject(projectId);
+        const finalizeRestore = () => {
+            if (!isCurrentRestore()) return;
+            settled = true;
+            this._recordBaselineHash(projectId);
+
+            if (draftId) {
+                // Pending offline draft — track by draftId, clear any SHA
+                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId", projectId), draftId);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+            } else if (sha) {
+                // Live GitHub commit — track by SHA, clear any draftId
+                gitStorage.setItem(this._projectKey("mbGitCurrentSha", projectId), sha);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            } else {
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            }
+
+            const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
+                message
+            )
+                ? _("Start point")
+                : message;
+            this._showToast(
+                _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
+                "success"
+            );
+        };
+        const failRestore = err => {
+            if (!isCurrentRestore()) return;
+            settled = true;
+            console.error("[GitDropdownUI] restoreCommit error:", err);
+            this._showToast(_("Could not travel back to that version. Try again."), "error");
+        };
+
+        const hasPubsub =
+            typeof pubsub !== "undefined" &&
+            pubsub &&
+            typeof pubsub.on === "function" &&
+            typeof pubsub.off === "function";
+        let loadToken = null;
+        let syncFinishedToken = null;
+        let syncFailed = null;
+        let inLoadCall = true;
+        const stopWatching = () => {
+            if (hasPubsub) {
+                pubsub.off("finishedLoading", onSucceeded);
+                pubsub.off("loadFailed", onFailed);
+            }
+        };
+        const onSucceeded = payload => {
+            const token = payload?.token;
+            if (inLoadCall) {
+                syncFinishedToken = token;
+                return;
+            }
+            if (loadToken !== null && token !== undefined && token !== loadToken) return;
+            stopWatching();
+            finalizeRestore();
+        };
+        const onFailed = payload => {
+            const token = payload?.token;
+            const error = payload?.error || new Error("loadNewBlocks failed");
+            if (inLoadCall) {
+                syncFailed = { token, error };
+                return;
+            }
+            if (loadToken !== null && token !== undefined && token !== loadToken) return;
+            stopWatching();
+            failRestore(error);
+        };
+
+        this.activity.sendAllToTrash(false, true);
+        if (hasPubsub) {
+            pubsub.on("finishedLoading", onSucceeded);
+            pubsub.on("loadFailed", onFailed);
+        }
+        try {
+            loadToken = this.activity.blocks.loadNewBlocks(parsedProjectData);
+        } catch (e) {
+            stopWatching();
+            failRestore(e);
+            return;
+        } finally {
+            inLoadCall = false;
+        }
+
+        if (
+            syncFinishedToken !== null &&
+            (loadToken === undefined || syncFinishedToken === loadToken)
+        ) {
+            stopWatching();
+            finalizeRestore();
+        } else if (
+            syncFailed !== null &&
+            (loadToken === undefined || syncFailed.token === loadToken)
+        ) {
+            stopWatching();
+            failRestore(syncFailed.error);
+        } else if (loadToken === undefined) {
+            stopWatching();
+            finalizeRestore();
         }
     }
 
