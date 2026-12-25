@@ -361,6 +361,23 @@ describe("HelpController.showKeyboardShortcuts", () => {
             expect(mouseMove.defaultPrevented).toBe(false);
         });
 
+        test("lets responsive CSS size the shortcuts frame and body", () => {
+            const activity = makeActivity();
+            const controller = new HelpController(activity);
+
+            controller.showKeyboardShortcuts();
+
+            const win = window.widgetWindows.openWindows["keyboard-shortcuts"];
+            const widgetBody = win.getWidgetBody();
+
+            expect(win.getWidgetFrame().classList.contains("keyboard-shortcuts-frame")).toBe(true);
+            expect(widgetBody.classList.contains("keyboard-shortcuts-widget")).toBe(true);
+            expect(widgetBody.style.height).toBe("");
+            expect(widgetBody.style.width).toBe("");
+            expect(widgetBody.style.maxWidth).toBe("");
+            expect(widgetBody.style.overflow).toBe("hidden");
+        });
+
         test("removes panel wheel listeners and discards the window DOM on close", () => {
             const activity = makeActivity();
             const controller = new HelpController(activity);
