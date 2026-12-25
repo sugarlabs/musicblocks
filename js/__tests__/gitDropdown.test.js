@@ -1406,6 +1406,35 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             gitDropdown._closeHistoryPanel();
         });
 
+        test("saving offline after going back to an offline draft forgets that draft", async () => {
+            useProject(guitar);
+            const draftKey = gitDropdown._projectKey("mbGitCurrentDraftId");
+            localStorage.setItem(draftKey, "draft-1");
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({ success: true });
+
+            await gitDropdown._doCommit("guitar-song", "guitar-key", "Bridge");
+
+            expect(localStorage.getItem(draftKey)).toBeNull();
+        });
+
+        test("a failed offline save keeps the moment you went back to", async () => {
+            useProject(guitar);
+            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: [] });
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+                success: false,
+                error: "OFFLINE_DRAFT_CAP_REACHED"
+            });
+
+            const saved = await gitDropdown._doCommit("guitar-song", "guitar-key", "Bridge");
+
+            expect(saved).toBe(false);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                "riff-sha"
+            );
+        });
+
         test("does not report unsaved changes saved by another project", () => {
             useProject(guitar);
             mockActivity.prepareExport.mockReturnValue("guitar blocks");
