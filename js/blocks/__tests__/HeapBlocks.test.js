@@ -359,6 +359,15 @@ describe("setupHeapBlocks", () => {
             expect(result).toEqual(10);
         });
 
+        it.each([1001, -1])("reads an existing entry beyond the growth limit at %i", index => {
+            setTurtleHeap(0, Array(1000).fill(0));
+            createdBlocks["push"].flow([42], logo, 0, blk);
+            logo.parseArg.mockReturnValue(index);
+
+            expect(indexHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
         it("should adjust index > 1000 and call errorMsg", () => {
             logo.parseArg.mockReturnValue(1500);
             setTurtleHeap(0, []);
@@ -479,6 +488,15 @@ describe("setupHeapBlocks", () => {
             setHeapEntryBlock.flow([0, 55], logo, 0, blk);
             expect(activity.errorMsg).toHaveBeenCalledWith("Index must be > 0.");
             expect(logo.turtleHeaps[0][0]).toEqual(55);
+        });
+
+        it.each([1001, -1])("updates only the requested existing entry at %i", index => {
+            setTurtleHeap(0, Array(1001).fill(0));
+
+            setHeapEntryBlock.flow([index, 42], logo, 0, blk);
+
+            expect(logo.turtleHeaps[0].slice(999)).toEqual([0, 42]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
         it("should adjust index > 1000 and set the value at index 1000", () => {

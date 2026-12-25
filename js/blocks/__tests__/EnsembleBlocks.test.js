@@ -405,6 +405,14 @@ describe("setupEnsembleBlocks", () => {
             expect(result).toBe(10);
         });
 
+        it.each([1001, -1])("reads the target heap's existing last entry at %i", index => {
+            logo.turtleHeaps[0] = [...Array(1000).fill(0), 42];
+            logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(index);
+
+            expect(turtleHeapBlock.arg(logo, 0, blk, null)).toBe(42);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
         it("should adjust index > 1000 to 1000", () => {
             logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(1500);
             const result = turtleHeapBlock.arg(logo, 0, blk, null);
