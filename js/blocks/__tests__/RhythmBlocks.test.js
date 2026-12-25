@@ -1341,6 +1341,39 @@ describe("RhythmBlocks", () => {
                 expect(turtle.singer.beatFactorValues).toEqual([]);
             }
         );
+
+        test.each([0, 1])("Global Stop retires Dot(%i) on every restart", dots => {
+            logo.turtles.turtleList = [turtle];
+            logo.turtles.markAllAsStopped = jest.fn();
+            logo.deps.config = {};
+            Object.assign(logo, {
+                synth: {},
+                blocks: { bringToTop: jest.fn() },
+                _timerManager: { clearAll: jest.fn() },
+                _cancelSpeech: jest.fn(),
+                clearTurtleListeners: Logo.prototype.clearTurtleListeners,
+                _resetExportSteps: Logo.prototype._resetExportSteps,
+                _cleanupAfterCompletion: jest.fn(),
+                onStopTurtle: jest.fn(),
+                _restoreConnections: jest.fn()
+            });
+            logo.blockList[1] = { connections: [null, null, 2, 10] };
+            logo.blockList[2] = { connections: [1, null, 3, 20] };
+            const { singer } = turtle;
+            singer.beatFactor = 1.25;
+            for (let run = 0; run < 3; run++) {
+                getBlock("rhythmicdot2").flow([dots, 2], logo, 0, 1);
+                if (dots) getBlock("multiplybeatfactor").flow([2, 3], logo, 0, 2);
+                expect(singer.beatFactorValues).toHaveLength(dots ? 2 : 1);
+
+                Logo.prototype.doStopTurtles.call(logo);
+                expect(turtle.listeners).toEqual({});
+                expect(turtle.endOfClampSignals).toEqual({});
+                expect(singer.beatFactorValues).toEqual([]);
+                expect(singer.dotCount).toBe(0);
+                expect(singer.beatFactor).toBe(1.25);
+            }
+        });
     });
 
     // ── SwingBlock listener suppressOutput (lines 253-258) ──────────────
