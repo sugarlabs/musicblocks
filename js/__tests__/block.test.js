@@ -833,10 +833,27 @@ describe("Block Foundation", () => {
                 block.container = new global.createjs.Container();
                 block.container.children = [block.collapseText];
                 block.container.addChild = jest.fn(child => {
+                    const existingIndex = block.container.children.indexOf(child);
+                    if (existingIndex !== -1) {
+                        block.container.children.splice(existingIndex, 1);
+                    }
                     block.container.children.push(child);
                 });
-                block.container.setChildIndex = jest.fn();
-                block.updateCache = jest.fn();
+                block.container.setChildIndex = jest.fn((child, index) => {
+                    const existingIndex = block.container.children.indexOf(child);
+                    if (existingIndex === -1) return;
+                    block.container.children.splice(existingIndex, 1);
+                    block.container.children.splice(index, 0, child);
+                });
+                const cacheSnapshots = [];
+                block.updateCache = jest.fn(() => {
+                    cacheSnapshots.push({
+                        hasExpand: Boolean(block.expandButtonBitmap),
+                        expandVisible: block.expandButtonBitmap?.visible,
+                        hasCollapse: Boolean(block.collapseButtonBitmap),
+                        collapseVisible: block.collapseButtonBitmap?.visible
+                    });
+                });
                 block.blocks.blockCollapseArt = {};
                 const postProcess = jest.fn();
 
@@ -845,11 +862,21 @@ describe("Block Foundation", () => {
                     block._generateCollapseArtwork(postProcess);
                     jest.runAllTimers();
 
-                    expect(block.container.setChildIndex).toHaveBeenCalledWith(
-                        block.collapseText,
-                        expect.any(Number)
+                    const textIndex = block.container.children.indexOf(block.collapseText);
+                    const boxIndex = block.container.children.indexOf(block.collapseBlockBitmap);
+                    const highlightBoxIndex = block.container.children.indexOf(
+                        block.highlightCollapseBlockBitmap
                     );
-                    expect(block.updateCache).toHaveBeenCalled();
+                    expect(textIndex).toBeGreaterThan(boxIndex);
+                    expect(textIndex).toBeGreaterThan(highlightBoxIndex);
+
+                    expect(cacheSnapshots.length).toBeGreaterThan(0);
+                    expect(cacheSnapshots[cacheSnapshots.length - 1]).toEqual({
+                        hasExpand: true,
+                        expandVisible: true,
+                        hasCollapse: true,
+                        collapseVisible: false
+                    });
                 } finally {
                     jest.useRealTimers();
                     Object.assign(global, savedGlobals);
