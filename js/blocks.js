@@ -9688,6 +9688,9 @@ class Blocks {
                         }
                     }
                 }
+                if (typeof this.activity.palettes._clearPendingMenuOpen === "function") {
+                    this.activity.palettes._clearPendingMenuOpen();
+                }
                 if (typeof this.activity.palettes._hideMenus === "function") {
                     this.activity.palettes._hideMenus();
                 }
