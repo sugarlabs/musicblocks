@@ -1306,6 +1306,24 @@ describe("Logo doBreak", () => {
         expect(tur.queue).toEqual([expect.objectContaining({ blk: 7, fromEvent: true })]);
     });
 
+    test("does not take a queued On event action that starts with while as the loop", () => {
+        logo.blockList = [
+            { name: "if" },
+            { name: "print" },
+            { name: "while", connections: [null, 3, 4, 5] },
+            { name: "boolean", value: true },
+            { name: "stop" },
+            { name: "print" }
+        ];
+        const eventRun = new Queue(2, 1, null);
+        eventRun.fromEvent = true;
+        const tur = { queue: [new Queue(1, 1, 0), eventRun], parentFlowQueue: [] };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 2, fromEvent: true })]);
+    });
+
     test("preserves post-loop continuation whose parentBlk is repeat on Repeat 1 and final iteration", () => {
         // Real RepeatBlock connections: [parent, countArg, bodyStart, postLoopOutflow]
         logo.blockList = [

@@ -1836,6 +1836,7 @@ class Logo {
             const queueLength = turtle.queue.length;
             for (let i = queueLength - 1; i > -1; i--) {
                 const queueEntry = turtle.queue[i];
+                if (queueEntry?.fromEvent) continue;
 
                 const blkName =
                     queueEntry.blk !== null &&
