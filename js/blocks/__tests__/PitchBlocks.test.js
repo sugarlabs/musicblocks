@@ -1119,15 +1119,18 @@ describe("setupPitchBlocks", () => {
                 logo.parseArg.mockReturnValue(12);
                 expect(block.arg(logo, 0, 10)).toBe("A1");
 
-                // Fractional computed pitch number rounds before conversion (47 / 4 = 11.75 -> 12 = A1)
+                // Fractional computed, plain number, and numeric-string inputs all round consistently (2.75 -> 3 = C1 vs 2 = C0)
                 activity.blocks.blockList[20] = { name: "divide", value: null };
-                logo.parseArg.mockReturnValue(47 / 4);
-                expect(block.arg(logo, 0, 10)).toBe("A1");
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
 
-                // Fractional plain number block rounds consistently with computed blocks
-                activity.blocks.blockList[20] = { name: "number", value: 11.75 };
-                logo.parseArg.mockReturnValue(11.75);
-                expect(block.arg(logo, 0, 10)).toBe("A1");
+                activity.blocks.blockList[20] = { name: "number", value: 2.75 };
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+
+                activity.blocks.blockList[20] = { name: "text", value: "2.75" };
+                logo.parseArg.mockReturnValue("2.75");
+                expect(block.arg(logo, 0, 10)).toBe("C1");
             } finally {
                 global.numberToPitch = saved;
                 logo.synth.inTemperament = "equal";
