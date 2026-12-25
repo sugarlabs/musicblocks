@@ -372,18 +372,22 @@ const HarmonicExplorerWidget = (() => {
             renderLadder();
         }
 
+        function _refreshSeriesIfNyquistChanged() {
+            if (
+                !state.destroyed &&
+                state.series &&
+                _currentNyquistHz() !== state.series.nyquistHz
+            ) {
+                render();
+            }
+        }
+
         function _syncNyquistAfterAudio(resultPromise) {
             if (!resultPromise || typeof resultPromise.then !== "function") {
                 return;
             }
             resultPromise.then(() => {
-                if (
-                    !state.destroyed &&
-                    state.series &&
-                    _currentNyquistHz() !== state.series.nyquistHz
-                ) {
-                    render();
-                }
+                _refreshSeriesIfNyquistChanged();
             });
         }
 
@@ -422,6 +426,7 @@ const HarmonicExplorerWidget = (() => {
             if (state.destroyed || !state.series) {
                 return;
             }
+            _refreshSeriesIfNyquistChanged();
             const exportOptions = {
                 layout: state.layout,
                 soloIndex: state.soloIndex,
@@ -532,6 +537,7 @@ const HarmonicExplorerWidget = (() => {
             if (!state.series) {
                 return { freqs: [], amps: [] };
             }
+            _refreshSeriesIfNyquistChanged();
             const opts = handoffOptions && typeof handoffOptions === "object" ? handoffOptions : {};
             const targetSeries = opts.includeMuted
                 ? state.series

@@ -323,4 +323,61 @@ describe("HarmonicExplorerWidget (Phase 1.4)", () => {
 
         widget.destroy();
     });
+
+    test("refreshes series when Save as Stack or getDissonancePartials runs while resume is pending", async () => {
+        const container = document.createElement("div");
+        const onSaveStack = jest.fn();
+        let activeNyquist = 22050;
+        let resolveResume;
+        const audioCtrl = {
+            ...createMockAudioController(),
+            getNyquistHz: () => activeNyquist,
+            playSeries: jest.fn(() => {
+                activeNyquist = 24000;
+                return new Promise(resolve => {
+                    resolveResume = resolve;
+                });
+            })
+        };
+
+        const widget = HarmonicExplorerWidget.createWidget(container, {
+            f0: 2800,
+            count: 8,
+            audioController: audioCtrl,
+            onSaveStack
+        });
+
+        // Before playback, default 22050 Hz ceiling marks 2800 * 8 = 22400 Hz inaudible
+        expect(widget.getDissonancePartials().freqs).toHaveLength(7);
+
+        const toolbarBtns = container.querySelectorAll(".harmonic-explorer__toolbar button");
+        toolbarBtns[0].click(); // Play creates 48 kHz context; resume() still pending
+
+        // Save as Stack before resume() resolves must refresh to 24000 Hz and export all 8
+        toolbarBtns[3].click();
+        expect(onSaveStack).toHaveBeenCalledTimes(1);
+        expect(
+            HarmonicExplorerSave.extractFrequenciesFromStack(onSaveStack.mock.calls[0][0])
+        ).toHaveLength(8);
+        expect(widget.getDissonancePartials().freqs).toHaveLength(8);
+        expect(
+            container.querySelectorAll(".harmonic-explorer__row")[7].querySelector("button")
+                .disabled
+        ).toBe(false);
+
+        // Also cover getDissonancePartials refreshing on a Nyquist shift before Save
+        activeNyquist = 22050;
+        expect(widget.getDissonancePartials().freqs).toHaveLength(7);
+
+        // And verify async resume completion refreshes via _syncNyquistAfterAudio
+        activeNyquist = 24000;
+        resolveResume({ started: true, voiceCount: 8 });
+        await Promise.resolve();
+        expect(
+            container.querySelectorAll(".harmonic-explorer__row")[7].querySelector("button")
+                .disabled
+        ).toBe(false);
+
+        widget.destroy();
+    });
 });
