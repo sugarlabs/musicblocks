@@ -98,6 +98,45 @@ const MusicKeyboardPlayback = {
         };
 
         /**
+         * Gives a highlighted key its own color back.
+         * @param {string} id - The element id of the key.
+         */
+        this._resetKeyColor = id => {
+            const ele = this._mkbEl(id);
+            if (ele !== null) {
+                ele.style.backgroundColor = id.includes("blackRow") ? "black" : "white";
+            }
+        };
+
+        /**
+         * Schedules the end of the highlight of each key whose tone is shorter than the
+         * chord. The keys that last as long as the chord are left to playOne.
+         *
+         * @param {string[]} objIds - Element ids of the keys in the chord.
+         * @param {number[]} durations - Duration in seconds of each tone in the chord.
+         */
+        this._scheduleKeyColorResets = (objIds, durations) => {
+            // A key can play more than one tone of the chord; its longest one counts.
+            const keyDurations = new Map();
+            objIds.forEach((id, i) => {
+                keyDurations.set(id, Math.max(durations[i], keyDurations.get(id) ?? 0));
+            });
+
+            const maxDuration = Math.max(...durations);
+            for (const [id, duration] of keyDurations) {
+                if (duration < maxDuration) {
+                    const timeout = this._setWidgetTimeout(() => {
+                        // Leave the key alone if the user has pressed it in the meantime.
+                        if (this._mkbEl(id)?.style.backgroundColor === "lightgrey") {
+                            this._resetKeyColor(id);
+                        }
+                    }, duration * 1000);
+                    this._chordTimeouts.push(timeout);
+                }
+            }
+        };
+
+        /**
          * Plays the selected musical notes.
          * If no notes are selected, the function returns early.
          */
@@ -151,6 +190,7 @@ const MusicKeyboardPlayback = {
                     beatDuration => (beatDuration * 60 * 4) / this.bpm
                 );
                 this._playChord(notes, durationInSeconds, selectedNotes[0].voice);
+                this._scheduleKeyColorResets(selectedNotes[0].objId, durationInSeconds);
                 const maxDuration = Math.max(...durationInSeconds);
                 this.playOne(1, maxDuration, playButtonCell);
             } else {
@@ -181,7 +221,7 @@ const MusicKeyboardPlayback = {
             this._playOneTimeout = this._setWidgetTimeout(() => {
                 this._playOneTimeout = null;
                 const selectedNotes = getSelectedNotes();
-                let cell, eleid, ele, notes, zx, res, maxDuration;
+                let cell, ele, notes, zx, res, maxDuration;
                 if (counter < selectedNotes.length) {
                     if (this._stopOrCloseClicked) {
                         return;
@@ -196,15 +236,7 @@ const MusicKeyboardPlayback = {
 
                     if (this.keyboardShown && selectedNotes[counter - 1].objId[0] !== null) {
                         for (let i = 0; i < selectedNotes[counter - 1].noteOctave.length; i++) {
-                            eleid = selectedNotes[counter - 1].objId[i];
-                            ele = this._mkbEl(eleid);
-                            if (ele !== null) {
-                                if (eleid.includes("blackRow")) {
-                                    ele.style.backgroundColor = "black";
-                                } else {
-                                    ele.style.backgroundColor = "white";
-                                }
-                            }
+                            this._resetKeyColor(selectedNotes[counter - 1].objId[i]);
                         }
                     }
 
@@ -237,6 +269,10 @@ const MusicKeyboardPlayback = {
                         );
 
                         this._playChord(notes, durationInSeconds, selectedNotes[counter].voice);
+                        this._scheduleKeyColorResets(
+                            selectedNotes[counter].objId,
+                            durationInSeconds
+                        );
                     }
 
                     maxDuration = Math.max(
