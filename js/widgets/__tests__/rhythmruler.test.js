@@ -3327,6 +3327,25 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             removeSpy.mockRestore();
         });
 
+        test("rebuilding the window cancels the press before clearing the old cells", () => {
+            const cell = {
+                style: {},
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            rhythmRuler.__addCellEventHandlers(cell, 10, 2);
+            cell._rhythmRulerHandlers.pointerdown({ currentTarget: cell, pointerId: 1 });
+            const { cancel } = rhythmRuler._cellPress;
+            const remove = jest.spyOn(document, "removeEventListener");
+            widgetWindow.clear.mockImplementationOnce(() => {
+                expect(rhythmRuler._cellPress).toBeNull();
+                expect(rhythmRuler._longPressBeep).toBeNull();
+                expect(remove).toHaveBeenCalledWith("pointerup", cancel);
+                expect(remove).toHaveBeenCalledWith("pointercancel", cancel);
+            });
+            rhythmRuler._createWidgetWindow();
+        });
+
         test("creating a new widget window tears down existing keyHandler before reattaching", () => {
             const firstHandler = rhythmRuler._keyHandler;
             expect(typeof firstHandler).toBe("function");

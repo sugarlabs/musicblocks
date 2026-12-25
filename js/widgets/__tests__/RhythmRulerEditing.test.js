@@ -197,7 +197,48 @@ describe("RhythmRulerEditing", () => {
         });
 
         const pointer = (type, pointerId) =>
-            Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId });
+            Object.assign(
+                new MouseEvent(type, { bubbles: true, detail: type === "click" ? 1 : 0 }),
+                {
+                    pointerId
+                }
+            );
+
+        test("releasing on the tap progress bar records exactly one tap", () => {
+            widget._tapMode = true;
+            widget._tapCell = row.cells[0];
+            widget._setWidgetInterval = setInterval;
+            widget.__startTapping(2000, { target: widget._tapCell });
+            const start = widget._tapTimes[0];
+            const bar = widget._progressBar;
+            document.elementFromPoint = jest.fn(() => bar);
+            jest.advanceTimersByTime(300);
+            bar.dispatchEvent(pointer("pointerdown", 1));
+            bar.dispatchEvent(pointer("pointerup", 1));
+            bar.dispatchEvent(pointer("click", 1));
+
+            expect(widget._tapTimes).toEqual([start, start + 300]);
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+        });
+
+        test("only the newer pointer can click after two presses on the same cell", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = jest.fn(() => cell);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            cell.dispatchEvent(pointer("pointerdown", 2));
+            cell.dispatchEvent(pointer("pointerup", 1));
+            cell.dispatchEvent(pointer("click", 1));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            expect(widget.saveDissectHistory).not.toHaveBeenCalled();
+            expect(widget._cellPress.pointerId).toBe(2);
+
+            cell.dispatchEvent(pointer("pointerup", 2));
+            cell.dispatchEvent(pointer("click", 1));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            cell.dispatchEvent(pointer("click", 2));
+            expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
+            expect(widget.Rulers[0][0]).toEqual([4, 4, 2]);
+        });
 
         test("a new press works after tie replay clears the shared cells", () => {
             const [first, second] = row.cells;

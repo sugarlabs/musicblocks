@@ -323,13 +323,13 @@ class RhythmRulerEditing {
             return press;
         };
 
-        let ignorePointerClick = false;
+        // Only a completed press on this cell can produce a pointer click.
+        let releasedPointerId = null;
         const cancelPress = event => {
             if (event && !ownsPress(event)) return;
 
             const press = finishPress();
             press.cell.style.backgroundColor = press.backgroundColor;
-            ignorePointerClick = true;
             this._mouseDownCell = null;
             this._mouseUpCell = null;
             this._longPressStartTime = null;
@@ -338,7 +338,7 @@ class RhythmRulerEditing {
 
         const __mouseDownHandler = event => {
             this._cellPress?.cancel();
-            ignorePointerClick = false;
+            releasedPointerId = null;
             const cell = event.currentTarget;
             this._mouseDownCell = cell;
             this._cellPress = {
@@ -384,17 +384,13 @@ class RhythmRulerEditing {
             // cell that received pointerdown — meaning drag-across-cells-to-tie
             // would never fire on mobile. elementFromPoint resolves the actual
             // element under the finger at release time for both mouse and touch.
-            const cell =
+            const target =
                 typeof document.elementFromPoint === "function"
                     ? document.elementFromPoint(event.clientX, event.clientY)
                     : event.target;
-            if (
-                !cell ||
-                !cell.parentNode ||
-                !this._rulers.includes(cell.parentNode) ||
-                !Number.isInteger(cell.cellIndex) ||
-                cell.cellIndex < 0
-            ) {
+            // The tap-mode progress bar is inside the ruler cell.
+            const cell = target?.closest("td");
+            if (!cell || !this._rulers.includes(cell.parentNode) || cell.cellIndex < 0) {
                 this._cellPress.cancel();
                 return;
             }
@@ -403,10 +399,9 @@ class RhythmRulerEditing {
             this._mouseUpCell = cell;
             if (this._mouseDownCell !== this._mouseUpCell) {
                 this._tieRuler(event, cell.parentNode.getAttribute("data-row"));
-            } else if (this._longPressStartTime !== null && !this._tapMode) {
-                const d = new Date();
-                const elapseTime = d.getTime() - this._longPressStartTime;
-                if (elapseTime > 1500) {
+            } else {
+                releasedPointerId = event.pointerId;
+                if (!this._tapMode && Date.now() - this._longPressStartTime > 1500) {
                     this._inLongPress = true;
                     this.__toggleRestState(cell, true);
                 }
@@ -425,9 +420,12 @@ class RhythmRulerEditing {
          */
         const __clickHandler = event => {
             if (event === undefined) return;
-            // A captured touch can still click the pressed cell after releasing outside.
             // Keyboard and programmatic clicks have detail zero.
-            if (ignorePointerClick && event.detail > 0) return;
+            if (event.detail > 0) {
+                if (releasedPointerId === null) return;
+                if (event.pointerId !== undefined && event.pointerId !== releasedPointerId) return;
+                releasedPointerId = null;
+            }
             if (!this.__getLongPressStatus()) {
                 const cell = event.currentTarget;
                 if (cell !== null && cell.parentNode !== null) {

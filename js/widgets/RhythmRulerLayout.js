@@ -73,6 +73,7 @@ class RhythmRulerLayout {
          * @private
          */
         this.widgetWindow = widgetWindow;
+        this._cellPress?.cancel();
         widgetWindow.clear();
         widgetWindow.show();
 
