@@ -561,6 +561,19 @@ describe("ProjectStorage", () => {
             expect(initSpy).toHaveBeenCalled();
         });
 
+        it("should save to the project it created even if another one becomes current", async () => {
+            storage.data = { CurrentProject: undefined, Projects: {} };
+            jest.spyOn(storage, "generateID").mockReturnValueOnce("old").mockReturnValueOnce("new");
+
+            const saving = storage.saveLocally("old-work", null);
+            await storage.initialiseNewProject();
+            await saving;
+
+            expect(storage.data.CurrentProject).toBe("new");
+            expect(storage.data.Projects.old.ProjectData).toBe("old-work");
+            expect(storage.data.Projects.new.ProjectData).toBeNull();
+        });
+
         it("should preserve ProjectData when data is undefined", async () => {
             jest.spyOn(storage, "save").mockResolvedValue();
             storage.data = {

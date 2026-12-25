@@ -1906,22 +1906,21 @@ describe("newProject / _afterDelete", () => {
         }
     });
 
-    it("does not use planet path when project name is 'My Project'", () => {
+    it("saves a project named 'My Project' and starts the new one in its own slot", () => {
+        const calls = [];
         const planet = {
             planet: {},
             getCurrentProjectName: jest.fn(() => "My Project"),
-            saveLocally: jest.fn(),
-            initialiseNewProject: jest.fn()
+            saveLocally: jest.fn(() => calls.push("save")),
+            initialiseNewProject: jest.fn(() => calls.push("initialise"))
         };
         const activity = makeActivity({ planet });
         const pm = new ProjectManager(activity);
-        jest.useFakeTimers();
+        pm._loadStart = jest.fn(() => calls.push("load"));
 
         pm._afterDelete();
-        jest.advanceTimersByTime(1000);
 
-        expect(activity.sendAllToTrash).toHaveBeenCalled();
-        jest.useRealTimers();
+        expect(calls.slice(0, 3)).toEqual(["save", "initialise", "load"]);
     });
 });
 
