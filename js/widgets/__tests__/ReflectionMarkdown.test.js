@@ -277,6 +277,29 @@ describe("ReflectionMarkdown", () => {
             expect(divs[2].getAttribute("style")).toBe('font-family: "image(test)"');
             expect(doc.querySelector("img").hasAttribute("srcset")).toBe(false);
         });
+
+        test("ends CSS strings at unescaped newlines while preserving escaped CRLF continuations", () => {
+            const lfBreak =
+                '<div style=\'font-family:"x\n;background:image-set("https://evil.example/x.png" 1x)\'>lf</div>';
+            const crBreak =
+                '<div style=\'font-family:"x&#13;;background:image-set("https://evil.example/x.png" 1x)\'>cr</div>';
+            const escapedCrlf = "<div style='font-family: \"data:\\&#13;&#10; x\"'>ok</div>";
+            const escapedLf = "<div style='font-family: \"data:\\\n x\"'>ok2</div>";
+            const manyCommas = `<img srcset="https://example.com/${",".repeat(20000)}x,">`;
+
+            const start = Date.now();
+            const doc = parse(
+                reflection.sanitizeHTML(lfBreak + crBreak + escapedCrlf + escapedLf + manyCommas)
+            );
+            expect(Date.now() - start).toBeLessThan(1000);
+
+            const divs = doc.querySelectorAll("div");
+            expect(divs[0].hasAttribute("style")).toBe(false);
+            expect(divs[1].hasAttribute("style")).toBe(false);
+            expect(divs[2].hasAttribute("style")).toBe(true);
+            expect(divs[3].hasAttribute("style")).toBe(true);
+            expect(doc.querySelector("img").hasAttribute("srcset")).toBe(true);
+        });
     });
 
     test("isUnsafeUrl is the opposite of isSafeUrl", () => {

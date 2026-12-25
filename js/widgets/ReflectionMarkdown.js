@@ -76,10 +76,25 @@ const _stripCssComments = (cssText, replaceStrings = false) => {
                 result += ch;
             }
             if (ch === "\\" && i + 1 < str.length) {
+                if (str[i + 1] === "\r" && str[i + 2] === "\n") {
+                    if (!replaceStrings) {
+                        result += "\r\n";
+                    }
+                    i += 3;
+                    continue;
+                }
                 if (!replaceStrings) {
                     result += str[i + 1];
                 }
                 i += 2;
+                continue;
+            }
+            if (ch === "\n" || ch === "\r" || ch === "\f") {
+                quote = null;
+                if (replaceStrings) {
+                    result += ch;
+                }
+                i += 1;
                 continue;
             }
             if (ch === quote) {
@@ -159,7 +174,11 @@ const _isSafeSrcset = srcsetValue => {
         let url = str.slice(urlStart, pos);
 
         if (url.endsWith(",")) {
-            url = url.replace(/,+$/, "");
+            let end = url.length;
+            while (end > 0 && url[end - 1] === ",") {
+                end -= 1;
+            }
+            url = url.slice(0, end);
             if (!url) {
                 return false;
             }
