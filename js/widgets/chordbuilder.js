@@ -466,6 +466,7 @@ class ChordBuilderWidget {
             this.errorMsg(_("The progression is full. Remove a chord before adding another."));
             return;
         }
+        this._stopPlayback();
         const chordClone = { ...chord };
         this.progression.push(chordClone);
         if (this.audio) {
@@ -482,15 +483,13 @@ class ChordBuilderWidget {
      */
     removeChord(index) {
         if (index >= 0 && index < this.progression.length) {
+            this._stopPlayback();
             this.progression[index] = null;
             while (
                 this.progression.length > 0 &&
                 this.progression[this.progression.length - 1] === null
             ) {
                 this.progression.pop();
-            }
-            if (this.progression.length === 0) {
-                this._stopPlayback();
             }
             this._renderBarGrid();
         }
@@ -1203,6 +1202,7 @@ class ChordBuilderWidget {
                         picker.onchange = e => {
                             const idx = parseInt(e.target.value, 10);
                             if (!isNaN(idx) && this.diatonicChords[idx]) {
+                                this._stopPlayback();
                                 // Insert chord at cellIndex position, padding with nulls if needed
                                 while (this.progression.length < cellIndex) {
                                     this.progression.push(null);

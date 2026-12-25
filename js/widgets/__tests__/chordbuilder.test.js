@@ -384,6 +384,38 @@ describe("ChordBuilderWidget", () => {
             expect(widget.activeStep).toBe(-1);
         });
 
+        it("stops active playback when a chord is removed while other chords remain", () => {
+            widget.progression = [{ ...widget.diatonicChords[0] }, { ...widget.diatonicChords[4] }];
+            widget.playProgression();
+            widget.activeStep = 0;
+
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+            widget.removeChord(1);
+
+            expect(widget.progression).toHaveLength(1);
+            expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(widget.activeStep).toBe(-1);
+        });
+
+        it("stops active playback before auditioning when a chord is added", () => {
+            widget.progression = [{ ...widget.diatonicChords[0] }];
+            widget.playProgression();
+            widget.activeStep = 0;
+
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+            widget.addChord(widget.diatonicChords[4]);
+
+            expect(widget.progression).toHaveLength(2);
+            expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(widget.activeStep).toBe(-1);
+            expect(mockAudio.playChord).toHaveBeenCalledWith(widget.diatonicChords[4], 0.4, {
+                octave: 4
+            });
+            const stopOrder = mockAudio.stop.mock.invocationCallOrder[stopCountBefore];
+            const playOrder = mockAudio.playChord.mock.invocationCallOrder[0];
+            expect(stopOrder).toBeLessThan(playOrder);
+        });
+
         it("clears entire progression and stops audio", () => {
             widget.addChord(widget.diatonicChords[0]);
             widget.addChord(widget.diatonicChords[3]);
@@ -1062,6 +1094,33 @@ describe("ChordBuilderWidget", () => {
             const picker1 = cell1.querySelector("select");
             picker1.onchange({ target: { value: "2" } });
             expect(widget.progression[1]).not.toBeNull();
+        });
+
+        it("stops active playback when a chord is added via the bar-grid picker", () => {
+            widget.progression = [
+                { ...widget.diatonicChords[0] },
+                null,
+                { ...widget.diatonicChords[4] }
+            ];
+            widget._renderBarGrid();
+            widget.playProgression();
+            widget.activeStep = 0;
+
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+            const emptyCell = body.querySelectorAll(".bar-grid-cell")[1];
+            emptyCell.onclick();
+            const picker = emptyCell.querySelector("select");
+            picker.onchange({ target: { value: "3" } });
+
+            expect(mockAudio.stop).toHaveBeenCalledTimes(stopCountBefore + 1);
+            expect(widget.activeStep).toBe(-1);
+            expect(widget.progression[1].name).toBe(widget.diatonicChords[3].name);
+            expect(mockAudio.playChord).toHaveBeenCalledWith(widget.diatonicChords[3], 0.4, {
+                octave: 4
+            });
+            const stopOrder = mockAudio.stop.mock.invocationCallOrder[stopCountBefore];
+            const playOrder = mockAudio.playChord.mock.invocationCallOrder[0];
+            expect(stopOrder).toBeLessThan(playOrder);
         });
 
         it("highlights active step across chords and rests", () => {
