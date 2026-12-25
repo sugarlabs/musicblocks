@@ -862,6 +862,11 @@ class GitDropdownUI {
             return false;
         }
 
+        const currentShaKey = this._projectKey("mbGitCurrentSha", projectId);
+        const currentDraftKey = this._projectKey("mbGitCurrentDraftId", projectId);
+        const currentSha = gitStorage.getItem(currentShaKey);
+        const currentDraftId = gitStorage.getItem(currentDraftKey);
+
         planetIframe.contentWindow.postMessage(
             {
                 type: "MB_OFFLINE_COMMIT",
@@ -881,8 +886,14 @@ class GitDropdownUI {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
                 this.onSaveLocally(projectId);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+                if (
+                    gitStorage.getItem(currentShaKey) === currentSha &&
+                    gitStorage.getItem(currentDraftKey) === currentDraftId &&
+                    result.draftId
+                ) {
+                    gitStorage.removeItem(currentShaKey);
+                    gitStorage.setItem(currentDraftKey, result.draftId);
+                }
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
