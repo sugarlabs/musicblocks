@@ -2703,6 +2703,34 @@ describe("saveLilypond Methods", () => {
         expect(mockActivity.logo.notationOutput).toContain('composer = "A\\\\B"');
     });
 
+    it("should still export Lilypond when the author cannot be stored", () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        mockActivity.storage.setItem.mockImplementation(() => {
+            throw new DOMException("Storage is full", "QuotaExceededError");
+        });
+        document.getElementById("author").value = "Ada";
+
+        expect(() => saveInterface.saveLYFile()).not.toThrow();
+
+        expect(mockActivity.logo.notationOutput).toContain('composer = "Ada"');
+        expect(mockActivity.logo.runLogoCommands).toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith("Could not save the author:", expect.any(Error));
+        warnSpy.mockRestore();
+    });
+
+    it("should open the Lilypond dialog with the default author when storage is blocked", () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        // Activity falls back to a plain object when the browser blocks localStorage.
+        activity.storage = {};
+
+        expect(() => instance.saveLilypond(activity)).not.toThrow();
+
+        expect(docById("author").value).toBe("Mr. Mouse");
+        docById("submitLilypond").click();
+        expect(activity.save.saveLYFile).toHaveBeenCalledWith(false);
+        warnSpy.mockRestore();
+    });
+
     it("should save a Lilypond file with PDF conversion", () => {
         saveInterface.saveLYFile(true);
         expect(saveInterface.notationConvert).toBe("pdf");

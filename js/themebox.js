@@ -484,8 +484,8 @@ class ThemeBox {
             this.activity.textMsg(_("Music Blocks is already set to this theme."));
         } else {
             // Save preference to localStorage
-            this.activity.storage.themePreference = this._theme;
             try {
+                this.activity.storage.themePreference = this._theme;
                 localStorage.setItem("themePreference", this._theme);
             } catch (e) {
                 console.warn("Could not save theme preference:", e);

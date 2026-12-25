@@ -1237,7 +1237,12 @@ class SaveInterface {
             docById("title").value = STR_MY_PROJECT;
         }
 
-        const customAuthorData = activity.storage.getItem("customAuthor");
+        let customAuthorData = null;
+        try {
+            customAuthorData = activity.storage.getItem("customAuthor");
+        } catch (e) {
+            console.warn("Could not read the saved author:", e);
+        }
         if (customAuthorData !== undefined && customAuthorData !== null) {
             docById("author").value =
                 safeJSONParse(customAuthorData, _("Mr. Mouse")) || _("Mr. Mouse");
@@ -1294,8 +1299,12 @@ class SaveInterface {
         const projectTitle = docById("title").value;
         const projectAuthor = docById("author").value;
 
-        // Save the author in local storage.
-        this.activity.storage.setItem("customAuthor", JSON.stringify(projectAuthor));
+        // Save the author in local storage. The export must go on if storage is full or blocked.
+        try {
+            this.activity.storage.setItem("customAuthor", JSON.stringify(projectAuthor));
+        } catch (e) {
+            console.warn("Could not save the author:", e);
+        }
 
         const MIDICheck = docById("MIDICheck").checked;
         const guitarCheck = docById("guitarCheck").checked;
