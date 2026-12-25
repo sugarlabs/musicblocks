@@ -17,6 +17,8 @@ const GRID_WIDTH = 1200;
 const GRID_HEIGHT = 900;
 const ACCIDENTAL_X_OFFSET = 600;
 const ACCIDENTAL_SPACING = 15;
+// The part of the accidental artwork that holds the sharp or flat: x, y, width, height.
+const ACCIDENTAL_AREA = [100, 290, 50, 280];
 
 let SHARPS = null;
 let FLATS = null;
@@ -69,9 +71,10 @@ class GridRenderer {
 
     /*
      * Applies the invert color filter for dark / high-contrast themes, then
-     * caches the bitmap. Called by every show* method after setting visibility.
+     * caches the bitmap, since a filter only shows on a cached one. Called by every
+     * show* method after setting visibility.
      */
-    _applyThemeFilter(bitmap) {
+    _applyThemeFilter(bitmap, area = [0, 0, GRID_WIDTH, GRID_HEIGHT]) {
         const isDarkMode = document.body.classList.contains("dark");
         const isHighContrastMode = document.body.classList.contains("highcontrast");
         if (isDarkMode || isHighContrastMode) {
@@ -80,7 +83,7 @@ class GridRenderer {
         } else {
             bitmap.filters = [];
         }
-        bitmap.cache(0, 0, GRID_WIDTH, GRID_HEIGHT, this.activity.turtleBlocksScale);
+        bitmap.cache(...area, this.activity.turtleBlocksScale);
     }
 
     /*
@@ -112,11 +115,13 @@ class GridRenderer {
             if (scale.includes(sharps[i])) {
                 sharpBitmaps[i].x += dx;
                 sharpBitmaps[i].visible = true;
+                this._applyThemeFilter(sharpBitmaps[i], ACCIDENTAL_AREA);
                 dx += ACCIDENTAL_SPACING;
             }
             if (scale.includes(flats[i])) {
                 flatBitmaps[i].x += dx;
                 flatBitmaps[i].visible = true;
+                this._applyThemeFilter(flatBitmaps[i], ACCIDENTAL_AREA);
                 dx += ACCIDENTAL_SPACING;
             }
         }
@@ -180,6 +185,23 @@ class GridRenderer {
     // -------------------------------------------------------------------------
     // Accidentals (shared helper used by all staff show/hide methods)
     // -------------------------------------------------------------------------
+
+    /*
+     * Recolors the accidentals on screen after a theme change.
+     */
+    refreshAccidentals() {
+        for (const staff of ["grand", "treble", "soprano", "alto", "tenor", "bass"]) {
+            for (const bitmap of [
+                ...this.activity[staff + "SharpBitmap"],
+                ...this.activity[staff + "FlatBitmap"]
+            ]) {
+                // The theme is first applied before the bitmaps are made.
+                if (bitmap?.visible) {
+                    this._applyThemeFilter(bitmap, ACCIDENTAL_AREA);
+                }
+            }
+        }
+    }
 
     /*
      * Hides accidentals
