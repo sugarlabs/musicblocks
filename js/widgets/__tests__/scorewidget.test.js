@@ -1022,6 +1022,19 @@ describe("ScoreWidget in a window", () => {
         win.onclose();
     });
 
+    it("does not light again the notes played while it loaded", async () => {
+        const staging = round();
+        const { widget, win } = open(staging);
+        staging[0].push(note("G4"));
+        widget.notePlayed(0, staging[0], 5);
+        await draw(widget);
+        const lit = widget._notesByTurtle[0].map(els =>
+            els.some(el => el.classList.contains("score-playing"))
+        );
+        expect(lit).toEqual([false, false, false, false, true]);
+        win.onclose();
+    });
+
     it("lets go of logo when closed", () => {
         const { win, activity } = open(round());
         win.onclose();
