@@ -4483,6 +4483,7 @@ describe("transcribeMidi", () => {
 
         afterEach(() => {
             delete global.getMidiDrum;
+            delete global.getReverseDrumMidi;
         });
 
         const importedDrum = async (name, midi) => {
@@ -4513,6 +4514,8 @@ describe("transcribeMidi", () => {
             ["an unknown drum", "Track 1 - my sample", 38],
             ["an inherited property", "Track 1 - constructor", 38],
             ["a title from another program", "japanese drum", 38],
+            ["no drum", "Track 1 - ", 38],
+            ["nothing", "", 38],
             ["no title", undefined, 38]
         ])("should import by key when the title names %s", async (_case, name, midi) => {
             expect(await importedDrum(name, midi)).toBe("snare drum");
