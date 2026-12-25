@@ -402,6 +402,36 @@ describe("GlobalCard", () => {
                     `${window.location.origin}/index.html?repo=test-id-1`
                 );
             });
+            it("falls back when reading parent protocol throws cross-origin", () => {
+                setParent({
+                    value: {
+                        location: {
+                            get protocol() {
+                                throw new Error("SecurityError: blocked cross-origin frame");
+                            },
+                            origin: "https://parent.example.org",
+                            pathname: "/blocked"
+                        }
+                    }
+                });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
+
+            it("falls back to production URL when parent uses a blob: protocol", () => {
+                const blobParent = new URL(
+                    "blob:https://example.org/550e8400-e29b-41d4-a716-446655440000"
+                );
+                setParent({ value: { location: blobParent } });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    "https://musicblocks.sugarlabs.org/index.html?repo=test-id-1"
+                );
+            });
         });
         describe("share URL fallback for file, opaque, unsupported, and credentialed origins", () => {
             it("falls back to production URL for file and opaque origins so links stay classmate-reachable", () => {
@@ -449,6 +479,27 @@ describe("GlobalCard", () => {
                         null
                     )
                 ).toBe("https://example.org:8443/index.html?repo=test-id-1");
+            });
+            it("falls back to production URL when blob: URLs expose an HTTPS origin", () => {
+                card.init("test-id-1");
+
+                const blobLocation = new URL(
+                    "blob:https://example.org/550e8400-e29b-41d4-a716-446655440000"
+                );
+                expect(card._getProjectShareUrl(blobLocation, null)).toBe(
+                    "https://musicblocks.sugarlabs.org/index.html?repo=test-id-1"
+                );
+
+                expect(
+                    card._getProjectShareUrl(
+                        {
+                            protocol: "https:",
+                            origin: "https://example.org",
+                            pathname: "/planet/index.html"
+                        },
+                        null
+                    )
+                ).toBe("https://example.org/index.html?repo=test-id-1");
             });
         });
         it("should initialize ClipboardJS", () => {

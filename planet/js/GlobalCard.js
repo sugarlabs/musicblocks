@@ -118,6 +118,8 @@ class GlobalCard {
 
     _getAppShareBaseUrl(currentLocation = window.location, parentWindow = window.parent) {
         const fallbackBaseUrl = "https://musicblocks.sugarlabs.org/index.html";
+        const isHttpProtocol = proto => proto === "http:" || proto === "https:";
+        let protocol = currentLocation.protocol;
         let origin = currentLocation.origin;
         let pathname = currentLocation.pathname || "/";
         let usingParent = false;
@@ -125,20 +127,28 @@ class GlobalCard {
         try {
             if (parentWindow && parentWindow !== window && parentWindow.location) {
                 const parentLoc = parentWindow.location;
-                // Read origin and pathname inside try/catch: in browsers, reading
-                // window.parent.location cross-origin succeeds and reading its fields throws.
+                // Read protocol, origin, and pathname inside try/catch: in browsers,
+                // reading window.parent.location cross-origin succeeds and reading fields throws.
+                const parentProtocol = parentLoc.protocol;
                 const parentOrigin = parentLoc.origin;
                 const parentPathname = parentLoc.pathname;
                 if (parentOrigin) {
+                    protocol = parentProtocol;
                     origin = parentOrigin;
                     pathname = parentPathname || "/";
                     usingParent = true;
                 }
             }
         } catch (e) {
+            protocol = currentLocation.protocol;
             origin = currentLocation.origin;
             pathname = currentLocation.pathname || "/";
             usingParent = false;
+        }
+
+        // Validate actual location protocol first: blob:/filesystem: URLs expose HTTP(S) origins.
+        if (protocol !== undefined && !isHttpProtocol(protocol)) {
+            return fallbackBaseUrl;
         }
 
         let url;
@@ -147,7 +157,7 @@ class GlobalCard {
         } catch (e) {
             return fallbackBaseUrl;
         }
-        if (url.protocol !== "http:" && url.protocol !== "https:") {
+        if (!isHttpProtocol(url.protocol)) {
             return fallbackBaseUrl;
         }
         url.username = "";
