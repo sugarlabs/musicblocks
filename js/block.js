@@ -5723,7 +5723,7 @@ class Block {
             _("block");
         // A start block carries its turtle number, which means nothing to a listener.
         if (this.name === "start") {
-            return _("%s block").replace("%s", () => name);
+            return _formatMessage(_("%s block"), name);
         }
         // A file block holds [filename, contents], and the contents can be a data URL or the
         // whole text of the file, so announce only the filename.
@@ -5742,10 +5742,13 @@ class Block {
                 !(typeof part === "string" && /^(data|blob):/.test(part))
         );
         if (parts.length > 0) {
-            const args = [name, parts.join(", ")];
-            return _("%s, value: %s").replace(/%s/g, () => args.shift());
+            // TRANS: screen-reader label of a block that holds a value, e.g. "forward, value: 100". %1 is the block, %2 is the value; they can be reordered.
+            return _("%1, value: %2").replace(/%[12]/g, match =>
+                match === "%1" ? name : parts.join(", ")
+            );
         }
-        return _("%s block").replace("%s", () => name);
+        // TRANS: screen-reader label of a block, e.g. "forward block". %s is the block.
+        return _formatMessage(_("%s block"), name);
     }
 
     /**
