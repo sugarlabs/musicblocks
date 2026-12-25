@@ -321,13 +321,14 @@ class HelpController {
         widgetWindow.clear();
         widgetWindow.show();
 
+        const widgetFrame = widgetWindow.getWidgetFrame?.();
+        if (widgetFrame) {
+            widgetFrame.classList.add("keyboard-shortcuts-frame");
+        }
+
         const widgetBody = widgetWindow.getWidgetBody();
         widgetBody.className = "wfbWidget keyboard-shortcuts-widget";
         widgetBody.style.padding = "0";
-        widgetBody.style.display = "block";
-        widgetBody.style.height = "min(72vh, 680px)";
-        widgetBody.style.width = "min(68vw, 760px)";
-        widgetBody.style.maxWidth = "100%";
         widgetBody.style.overflow = "hidden";
 
         const wrapper = document.createElement("div");
