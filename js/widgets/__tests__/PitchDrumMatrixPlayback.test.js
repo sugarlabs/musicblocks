@@ -44,6 +44,7 @@ global.normalizeNoteAccidentals = note => note;
 global.Singer = { defaultBPMFactor: 1 };
 global.MATRIXSOLFEHEIGHT = 30;
 global.MATRIXSOLFEWIDTH = 80;
+global.DEFAULTVOICE = "electronic synth";
 
 const PitchDrumMatrixPlayback = global.PitchDrumMatrixPlayback;
 const METHODS = [
