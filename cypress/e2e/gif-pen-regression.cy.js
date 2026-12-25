@@ -156,6 +156,166 @@ describe("GIF movement and pen artwork", { retries: 0 }, () => {
         });
     });
 
+    it("restores offscreen artwork after reset without resurrecting cleared history", () => {
+        cy.visit("http://127.0.0.1:3000");
+        cy.waitForAppReady();
+        cy.fixture("gif-pen-regression.gif", "base64").then(data => {
+            cy.window().should(win => {
+                const activity = win.ActivityContext && win.ActivityContext.getActivity();
+                expect(
+                    activity && activity.turtles && activity.turtles.getTurtleCount()
+                ).to.be.greaterThan(0);
+                expect(activity.blocks.isLoading()).to.equal(false);
+                expect(activity.keyboardEnableFlag).to.equal(1);
+            });
+            cy.window().then(async win => {
+                const activity = win.ActivityContext.getActivity();
+                const turtle = activity.turtles.getTurtle(0);
+                const animator = activity.gifAnimator;
+                const ctx = turtle.ctx;
+                turtle.painter.doPenUp();
+                const id = await animator.createAnimation(
+                    `data:image/gif;base64,${data}`,
+                    turtle.canvas,
+                    150,
+                    150,
+                    60,
+                    60,
+                    0
+                );
+                win.cancelAnimationFrame(animator.frameRequestId);
+                animator.isRunning = false;
+                const animation = animator.animations.get(id);
+                animation.gifPlayer.pause();
+                animation.displayedFrame = 0;
+                animator.renderFrame(animation);
+                const x = Math.floor(turtle.canvas.width * 0.7);
+                const y = Math.floor(turtle.canvas.height * 0.5);
+                const delta = Math.floor(turtle.canvas.width * 0.5);
+                const width = turtle.canvas.width;
+                const pixel = () => Array.from(ctx.getImageData(x, y, 1, 1).data);
+                const empty = [0, 0, 0, 0];
+                ctx.fillStyle = "#00ff00";
+                ctx.fillRect(x, y, 1, 1);
+                turtle.painter.doScrollXY(delta, 0);
+                expect(pixel()).to.deep.equal(empty);
+                turtle.canvas.width = width;
+                turtle.painter.doScrollXY(-delta, 0);
+                expect(pixel(), "returning artwork while GIF remains active").to.deep.equal([
+                    0, 255, 0, 255
+                ]);
+                turtle.painter.doScrollXY(delta, 0);
+                turtle.canvas.width = width;
+                turtle.painter.doClear(false, false, false);
+                turtle.painter.doPenUp();
+                expect(animator.getActiveCount()).to.equal(1);
+                turtle.painter.doScrollXY(-delta, 0);
+                expect(pixel(), "cleared history after reset and scroll").to.deep.equal(empty);
+                animator.stopAnimation(id);
+                expect(pixel(), "cleared history after final GIF removal").to.deep.equal(empty);
+            });
+        });
+    });
+
+    it("keeps sensor and export pixels correct across mixed GIF operations", () => {
+        cy.visit("http://127.0.0.1:3000");
+        cy.waitForAppReady();
+        cy.fixture("gif-pen-regression.gif", "base64").then(data => {
+            cy.window().should(win => {
+                const activity = win.ActivityContext && win.ActivityContext.getActivity();
+                expect(
+                    activity && activity.turtles && activity.turtles.getTurtleCount()
+                ).to.be.greaterThan(0);
+                expect(activity.blocks.isLoading()).to.equal(false);
+                expect(activity.keyboardEnableFlag).to.equal(1);
+            });
+            cy.window().then(async win => {
+                const activity = win.ActivityContext.getActivity();
+                const turtle = activity.turtles.getTurtle(0);
+                const ctx = turtle.ctx;
+                const animator = activity.gifAnimator;
+                const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+                const gif = `data:image/gif;base64,${data}`;
+                turtle.painter.doPenUp();
+                ctx.clearRect(0, 0, turtle.canvas.width, turtle.canvas.height);
+                turtle.container.x = 300;
+                turtle.container.y = 300;
+                turtle.orientation = 0;
+                await turtle.doShowImage(80, gif);
+                const first = turtle._activeGifId;
+                const firstAnimation = animator.animations.get(first);
+                win.cancelAnimationFrame(animator.frameRequestId);
+                animator.isRunning = false;
+                firstAnimation.gifPlayer.pause();
+                firstAnimation.displayedFrame = 0;
+                animator.renderFrame(firstAnimation);
+                const second = await animator.createAnimation(
+                    gif,
+                    turtle.canvas,
+                    550,
+                    300,
+                    80,
+                    80,
+                    0
+                );
+                win.cancelAnimationFrame(animator.frameRequestId);
+                animator.isRunning = false;
+                const secondAnimation = animator.animations.get(second);
+                secondAnimation.gifPlayer.pause();
+                secondAnimation.displayedFrame = 0;
+                animator.renderFrame(secondAnimation);
+                expect(animator.getActiveCount()).to.equal(2);
+                ctx.fillStyle = "#0000ff";
+                ctx.fillRect(395, 295, 10, 10);
+                turtle.container.x = 400;
+                turtle.orientation = 90;
+                turtle._updateMediaPositions();
+                expect(pixel(400, 300)).to.deep.equal([0, 0, 255, 255]);
+                expect(pixel(550, 300)[0]).to.be.greaterThan(200);
+                const sensor = activity.blocks.protoBlockDict.getcolorpixel;
+                expect(Array.from(sensor.getPixelData(400, 300))).to.deep.equal(pixel(400, 300));
+                const exported = new win.Image();
+                exported.src = turtle.canvas.toDataURL("image/png");
+                await exported.decode();
+                const copy = win.document.createElement("canvas");
+                copy.width = turtle.canvas.width;
+                copy.height = turtle.canvas.height;
+                const copyCtx = copy.getContext("2d");
+                copyCtx.drawImage(exported, 0, 0);
+                expect(Array.from(copyCtx.getImageData(400, 300, 1, 1).data)).to.deep.equal(
+                    pixel(400, 300)
+                );
+                animator.renderFrame(firstAnimation);
+                expect(pixel(400, 300)[0]).to.be.greaterThan(200);
+                turtle.painter.doScrollXY(40, 0);
+                expect(animator.getActiveCount()).to.equal(2);
+                const width = turtle.canvas.width;
+                turtle.canvas.width = width;
+                animator.updatePosition(second, 560, 300, 45);
+                expect(animator.getActiveCount()).to.equal(2);
+                turtle.canvas.width = width + 1;
+                animator.updatePosition(second, 570, 300, 90);
+                expect(animator.getActiveCount()).to.equal(2);
+                expect(pixel(570, 300)[0]).to.be.greaterThan(200);
+                ctx.fillStyle = "#00ff00";
+                ctx.fillRect(700, 400, 1, 1);
+                const video = win.document.createElement("canvas");
+                video.width = 20;
+                video.height = 20;
+                video.getContext("2d").fillRect(0, 0, 20, 20);
+                turtle.doShowVideoFrame(50, video, 20, 20);
+                expect(animator.getActiveCount()).to.equal(1);
+                expect(animator.animations.has(first)).to.equal(false);
+                expect(pixel(700, 400)).to.deep.equal([0, 255, 0, 255]);
+                animator.stopAnimation(second);
+                expect(pixel(700, 400)).to.deep.equal([0, 255, 0, 255]);
+                turtle.painter.doClearMedia();
+                expect(animator.getActiveCount()).to.equal(0);
+                expect(win.document.querySelectorAll(".jsgif")).to.have.length(0);
+            });
+        });
+    });
+
     it("presents an automatically animated frame on the stage", () => {
         let previousFrameTime;
         const assertPresentedFrame = win => {

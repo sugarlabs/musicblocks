@@ -311,7 +311,10 @@ describe("GIFAnimator", () => {
                 else if (method === "attribute") mockCanvas.setAttribute("width", String(width));
                 else mockCtx.reset();
                 expect(animation.compositor.penCanvas).not.toBe(oldPen);
-                expect(animation.compositor.entries.map(entry => entry.kind)).toEqual(["gif"]);
+                expect(animation.compositor.entries.map(entry => entry.kind)).toEqual([
+                    "pen",
+                    "gif"
+                ]);
                 mockCtx.drawImage.mockClear();
                 animator.renderFrame(animation);
                 animator.updatePosition(id, 40, 40, 0);
@@ -319,6 +322,30 @@ describe("GIFAnimator", () => {
                 expect(mockCtx.drawImage.mock.calls.some(call => call[0] === oldPen)).toBe(false);
             }
         );
+
+        test("reset creates a fresh base layer that seeds returning scroll history", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            const animation = animator.animations.get(id);
+            runNextAnimationFrame(20);
+            const compositor = animation.compositor;
+            const oldLayers = compositor.entries.filter(entry => entry.kind === "pen");
+            const width = mockCanvas.width;
+            mockCanvas.width = width;
+            expect(compositor.entries.map(entry => entry.kind)).toEqual(["pen", "gif"]);
+            expect(oldLayers).not.toContain(compositor.entries[0]);
+            const buffer = document.createElement("canvas");
+            mockCacheCtx.drawImage.mockClear();
+            compositor.prepareScroll(buffer, 20, 20);
+            expect(mockCacheCtx.drawImage).toHaveBeenCalledWith(buffer, 0, 0);
+        });
 
         test("composites due frames once per canvas, preserving frame order", async () => {
             const first = await animator.createAnimation(

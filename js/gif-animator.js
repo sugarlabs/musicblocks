@@ -79,7 +79,10 @@ class OrderedGIFCompositor {
         this.width = this.canvas.width;
         this.height = this.canvas.height;
         this.entries = this.entries.filter(entry => entry.kind === "gif");
-        if (this.active) this.penCanvas = this._newCanvas();
+        if (this.active) {
+            this.penCanvas = this._newCanvas();
+            this.entries.unshift({ kind: "pen", canvas: this._newCanvas() });
+        }
         this.scrollState = null;
         this.path = [];
     }
