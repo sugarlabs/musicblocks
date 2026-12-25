@@ -255,4 +255,22 @@ describe("HarmonicExplorerAudio", () => {
         expect(arpRes).toEqual({ started: true, stepCount: 2, reason: null });
         arpCtrl.dispose();
     });
+
+    test("getNyquistHz reflects active AudioContext sampleRate and falls back to 22050 Hz", async () => {
+        const ctx48k = createMockAudioContext({ sampleRate: 48000 });
+        const ctrl = HarmonicExplorerAudio.createController({
+            getAudioContext: () => ctx48k
+        });
+        expect(ctrl.getNyquistHz()).toBe(22050);
+
+        const highSeries = HarmonicExplorerMath.buildSeries({
+            f0: 2800,
+            count: 8,
+            nyquistHz: 24000
+        });
+        const res = await ctrl.playSeries(highSeries);
+        expect(res).toEqual({ started: true, voiceCount: 8, reason: null });
+        expect(ctrl.getNyquistHz()).toBe(24000);
+        ctrl.dispose();
+    });
 });

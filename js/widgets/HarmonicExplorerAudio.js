@@ -24,6 +24,7 @@
 
 const HarmonicExplorerAudio = (() => {
     const MIN_AUDIBLE_HZ = 20;
+    const DEFAULT_NYQUIST_HZ = 22050;
     const DEFAULT_MASTER_GAIN = 0.25;
     const MAX_MASTER_GAIN = 0.5;
     const DEFAULT_ATTACK_SEC = 0.015;
@@ -233,6 +234,36 @@ const HarmonicExplorerAudio = (() => {
             return { ctx, reason: null };
         }
 
+        function getNyquistHz() {
+            const candidate =
+                ctx && ctx.state !== "closed"
+                    ? ctx
+                    : typeof window !== "undefined" &&
+                        window.Tone &&
+                        window.Tone.context &&
+                        window.Tone.context.rawContext
+                      ? window.Tone.context.rawContext
+                      : null;
+            if (
+                candidate &&
+                typeof candidate.sampleRate === "number" &&
+                Number.isFinite(candidate.sampleRate) &&
+                candidate.sampleRate > 0
+            ) {
+                return candidate.sampleRate / 2;
+            }
+            return DEFAULT_NYQUIST_HZ;
+        }
+
+        function _resolveContextNyquist(audioCtx) {
+            return audioCtx &&
+                typeof audioCtx.sampleRate === "number" &&
+                Number.isFinite(audioCtx.sampleRate) &&
+                audioCtx.sampleRate > 0
+                ? audioCtx.sampleRate / 2
+                : getNyquistHz();
+        }
+
         async function _resumeIfSuspended(audioCtx, token) {
             if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
                 try {
@@ -322,11 +353,7 @@ const HarmonicExplorerAudio = (() => {
             }
 
             const filtered = _filterPartials(series.partials, playOptions);
-
-            const nyquistHz =
-                typeof audioCtx.sampleRate === "number" && audioCtx.sampleRate > 0
-                    ? audioCtx.sampleRate / 2
-                    : 22050;
+            const nyquistHz = _resolveContextNyquist(audioCtx);
             const voiceSpecs = computeNormalizedGains(filtered, masterGain, nyquistHz);
             if (voiceSpecs.length === 0) {
                 return { started: false, voiceCount: 0, reason: "no-audible-partials" };
@@ -375,10 +402,7 @@ const HarmonicExplorerAudio = (() => {
             }
 
             const filtered = _filterPartials(series.partials, playOptions);
-            const nyquistHz =
-                typeof audioCtx.sampleRate === "number" && audioCtx.sampleRate > 0
-                    ? audioCtx.sampleRate / 2
-                    : 22050;
+            const nyquistHz = _resolveContextNyquist(audioCtx);
             const voiceSpecs = computeNormalizedGains(filtered, masterGain, nyquistHz);
             if (voiceSpecs.length === 0) {
                 return { started: false, stepCount: 0, reason: "no-audible-partials" };
@@ -423,6 +447,7 @@ const HarmonicExplorerAudio = (() => {
             playSeries,
             playArpeggio,
             setMasterGain,
+            getNyquistHz,
             stop,
             dispose,
             getState
@@ -431,6 +456,7 @@ const HarmonicExplorerAudio = (() => {
 
     return Object.freeze({
         MIN_AUDIBLE_HZ,
+        DEFAULT_NYQUIST_HZ,
         DEFAULT_MASTER_GAIN,
         MAX_MASTER_GAIN,
         DEFAULT_ATTACK_SEC,

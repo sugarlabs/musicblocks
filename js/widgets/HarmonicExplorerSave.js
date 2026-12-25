@@ -329,12 +329,61 @@ const HarmonicExplorerSave = (() => {
             }
         }
 
+        let startTuple = null;
+        let hasNoteOrHertz = false;
+        for (const [, tuple] of byId.entries()) {
+            const [, spec] = tuple;
+            const typeName = Array.isArray(spec) ? spec[0] : spec;
+            if (typeName === "start" && !startTuple) {
+                startTuple = tuple;
+            }
+            if (typeName === "newnote" || typeName === "hertz") {
+                hasNoteOrHertz = true;
+            }
+        }
+
+        if (byId.size > 0 && !startTuple) {
+            errors.push("missing start block");
+        } else if (startTuple) {
+            const startId = startTuple[0];
+            const startNext = startTuple[4][1];
+            if (hasNoteOrHertz && (startNext === null || startNext === undefined)) {
+                errors.push(`start block ${startId} slot 1 is disconnected`);
+            }
+            const reachable = new Set();
+            const stack = [startId];
+            while (stack.length > 0) {
+                const currentId = stack.pop();
+                if (reachable.has(currentId)) {
+                    continue;
+                }
+                const current = byId.get(currentId);
+                if (!current) {
+                    continue;
+                }
+                reachable.add(currentId);
+                for (const nextId of current[4]) {
+                    if (nextId !== null && nextId !== undefined && !reachable.has(nextId)) {
+                        stack.push(nextId);
+                    }
+                }
+            }
+            for (const [id, tuple] of byId.entries()) {
+                if (!reachable.has(id)) {
+                    const typeName = Array.isArray(tuple[1]) ? tuple[1][0] : tuple[1];
+                    errors.push(`block ${id} (${typeName}) is unreachable from start`);
+                }
+            }
+        }
+
         return { ok: errors.length === 0, errors };
     }
 
     /**
-     * Extracts all `hertz` block numeric frequency values from a generated stack
-     * in stack traversal order.
+     * Extracts all reachable `hertz` block numeric frequency values from a
+     * generated stack by traversing from the `start` block in execution order.
+     * Disconnected or orphaned `hertz` blocks are excluded so round-trip checks
+     * fail when playback cannot reach them.
      * @param {Array} blocks
      * @returns {Array<number>}
      */
@@ -343,23 +392,70 @@ const HarmonicExplorerSave = (() => {
             throw new TypeError("blocks must be an array");
         }
         const byId = new Map();
+        let startTuple = null;
         for (const tuple of blocks) {
             if (Array.isArray(tuple) && tuple.length === 5) {
                 byId.set(tuple[0], tuple);
+                const typeName = Array.isArray(tuple[1]) ? tuple[1][0] : tuple[1];
+                if (typeName === "start" && !startTuple) {
+                    startTuple = tuple;
+                }
             }
         }
 
+        if (!startTuple) {
+            return [];
+        }
+
         const freqs = [];
-        for (const tuple of blocks) {
-            const [, spec, , , conns] = tuple;
-            if (spec === "hertz") {
-                const argId = conns[1];
-                const argBlock = byId.get(argId);
-                const val =
-                    argBlock && Array.isArray(argBlock[1]) && argBlock[1][0] === "number"
-                        ? argBlock[1][1] && argBlock[1][1].value
-                        : NaN;
-                freqs.push(val);
+        const visitedFlow = new Set();
+        let flowId = startTuple[4][1];
+
+        while (flowId !== null && flowId !== undefined && !visitedFlow.has(flowId)) {
+            visitedFlow.add(flowId);
+            const flowTuple = byId.get(flowId);
+            if (!flowTuple) {
+                break;
+            }
+            const flowName = Array.isArray(flowTuple[1]) ? flowTuple[1][0] : flowTuple[1];
+            if (flowName === "newnote") {
+                const vspaceTuple = byId.get(flowTuple[4][2]);
+                const vspaceName = vspaceTuple
+                    ? Array.isArray(vspaceTuple[1])
+                        ? vspaceTuple[1][0]
+                        : vspaceTuple[1]
+                    : null;
+                if (vspaceName === "vspace") {
+                    const visitedBody = new Set();
+                    let bodyId = vspaceTuple[4][1];
+                    while (bodyId !== null && bodyId !== undefined && !visitedBody.has(bodyId)) {
+                        visitedBody.add(bodyId);
+                        const bodyTuple = byId.get(bodyId);
+                        if (!bodyTuple) {
+                            break;
+                        }
+                        if (bodyTuple[1] === "hertz") {
+                            const argBlock = byId.get(bodyTuple[4][1]);
+                            const val =
+                                argBlock &&
+                                Array.isArray(argBlock[1]) &&
+                                argBlock[1][0] === "number"
+                                    ? argBlock[1][1] && argBlock[1][1].value
+                                    : NaN;
+                            freqs.push(val);
+                        }
+                        bodyId = bodyTuple[4][2];
+                    }
+                }
+                const exitTuple = byId.get(flowTuple[4][3]);
+                const exitName = exitTuple
+                    ? Array.isArray(exitTuple[1])
+                        ? exitTuple[1][0]
+                        : exitTuple[1]
+                    : null;
+                flowId = exitName === "hidden" ? exitTuple[4][1] : null;
+            } else {
+                flowId = flowTuple[4][1];
             }
         }
         return freqs;
