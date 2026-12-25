@@ -1645,6 +1645,7 @@ msgstr "مستويات التدريب"
 #: js/toolbar-ui.js:231
 #: js/practiceLessons/practiceUI.js:908
 # Translated by AI
+
 msgid "Explorer Journal"
 msgstr "مفكرة المستكشف"
 
@@ -11778,28 +11779,28 @@ msgstr "الماء"
 
 #: js/turtledefs.js:470
 
-#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~ msgstr "Music Blocks عبارة عن مجموعة من الأدوات لاستكشاف المفاهيم الموسيقية الأساسية بطريقة ممتعة."
+msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+msgstr "Music Blocks عبارة عن مجموعة من الأدوات لاستكشاف المفاهيم الموسيقية الأساسية بطريقة ممتعة."
 
 #: js/turtledefs.js:580
 
-#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~ msgstr "يعرض رسائل المساعدة لشريط الأدوات الرئيسي والمساعدة، وانقر بزر الماوس الأيمن على القائمة السياقية للكتل واللوحات القماشية واللوحات."
+msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+msgstr "يعرض رسائل المساعدة لشريط الأدوات الرئيسي والمساعدة، وانقر بزر الماوس الأيمن على القائمة السياقية للكتل واللوحات القماشية واللوحات."
 
 #: js/turtledefs.js:682
 
-#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~ msgstr "اضغط على المفتاح Tab الموجود على لوحة المفاتيح للانتقال بطريقة سحرية بين مساحة العمل وشريط الأدوات واللوحة!"
+msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+msgstr "اضغط على المفتاح Tab الموجود على لوحة المفاتيح للانتقال بطريقة سحرية بين مساحة العمل وشريط الأدوات واللوحة!"
 
 #: js/turtledefs.js:761
 
-#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~ msgstr "يحتوي شريط الأدوات هذا على أزرار اللوحة بما في ذلك Rhythm Pitch Tone Action والمزيد."
+msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+msgstr "يحتوي شريط الأدوات هذا على أزرار اللوحة بما في ذلك Rhythm Pitch Tone Action والمزيد."
 
 #: js/turtledefs.js:765
 
-#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~ msgstr "انقر لإظهار لوحات الكتل واسحب الكتل من اللوحات إلى اللوحة القماشية لاستخدامها."
+msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+msgstr "انقر لإظهار لوحات الكتل واسحب الكتل من اللوحات إلى اللوحة القماشية لاستخدامها."
 
 #: js/turtledefs.js:781
 
@@ -11813,13 +11814,13 @@ msgstr "الماء"
 
 #: js/turtledefs.js:806
 
-#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~ msgstr "Music Blocks عبارة عن مجموعة مفتوحة المصدر من الأدوات لاستكشاف المفاهيم الموسيقية."
+msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+msgstr "Music Blocks عبارة عن مجموعة مفتوحة المصدر من الأدوات لاستكشاف المفاهيم الموسيقية."
 
 #: js/turtledefs.js:810
 
-#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~ msgstr "يمكن العثور على قائمة كاملة بالمساهمين في مستودع Music Blocks GitHub."
+msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+msgstr "يمكن العثور على قائمة كاملة بالمساهمين في مستودع Music Blocks GitHub."
 
 #: js/SaveInterface.js:306
 

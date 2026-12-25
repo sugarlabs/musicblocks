@@ -2239,5 +2239,12 @@
   "beef": "لحم بقر",
   "cake": "الكعك",
   "cookie": "ملفات تعريف الارتباط",
-  "water": "الماء"
+  "water": "الماء",
+  "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way.": "Music Blocks عبارة عن مجموعة من الأدوات لاستكشاف المفاهيم الموسيقية الأساسية بطريقة ممتعة.",
+  "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes.": "يعرض رسائل المساعدة لشريط الأدوات الرئيسي والمساعدة، وانقر بزر الماوس الأيمن على القائمة السياقية للكتل واللوحات القماشية واللوحات.",
+  "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!": "اضغط على المفتاح Tab الموجود على لوحة المفاتيح للانتقال بطريقة سحرية بين مساحة العمل وشريط الأدوات واللوحة!",
+  "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more.": "يحتوي شريط الأدوات هذا على أزرار اللوحة بما في ذلك Rhythm Pitch Tone Action والمزيد.",
+  "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them.": "انقر لإظهار لوحات الكتل واسحب الكتل من اللوحات إلى اللوحة القماشية لاستخدامها.",
+  "Music Blocks is an open source collection of tools for exploring musical concepts.": "Music Blocks عبارة عن مجموعة مفتوحة المصدر من الأدوات لاستكشاف المفاهيم الموسيقية.",
+  "A full list of contributors can be found in the Music Blocks GitHub repository.": "يمكن العثور على قائمة كاملة بالمساهمين في مستودع Music Blocks GitHub."
 }
