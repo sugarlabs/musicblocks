@@ -129,7 +129,8 @@ window.widgetWindows = {
         "pitch staircase": "pitch staircase",
         "music keyboard": "music keyboard",
         "status": "status",
-        "chord progression": "chord progression"
+        "chord progression": "chord progression",
+        "chords": "chords"
     },
 
     /**

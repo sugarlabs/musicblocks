@@ -667,7 +667,13 @@ class SampleLoader {
         const instrumentsToLoad = new Set();
 
         // Known instrument block names
-        const instrumentBlockNames = ["settimbre", "setinstrument", "timbre", "instrument"];
+        const instrumentBlockNames = [
+            "settimbre",
+            "setinstrument",
+            "timbre",
+            "instrument",
+            "chords"
+        ];
 
         // Scan blocks for instrument references
         for (const block of blockList) {

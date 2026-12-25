@@ -4201,3 +4201,99 @@ body.highcontrast .help-tour-highlighted {
         animation: none;
     }
 }
+
+/* Chords playback panel */
+.chords-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    font-family: inherit;
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-primary);
+    box-sizing: border-box;
+    min-width: 240px;
+}
+
+.chords-panel-empty {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 14px;
+}
+
+.chords-panel-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border-primary);
+    background-color: var(--color-bg-secondary);
+}
+
+.chords-panel-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.chords-panel-instrument {
+    font-weight: 600;
+    font-size: 14px;
+    text-transform: capitalize;
+    color: var(--color-text-primary);
+}
+
+.chords-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.chords-panel-notes {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.chords-panel-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-primary);
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.chords-panel-btn:hover,
+.chords-panel-btn:focus-visible {
+    border-color: var(--color-brand-primary);
+}
+
+.chords-play-btn {
+    background-color: var(--color-brand-primary);
+    border-color: var(--color-brand-primary);
+    color: var(--color-text-inverse);
+}
+
+.chords-play-btn:hover,
+.chords-play-btn:focus-visible {
+    background-color: var(--color-brand-primary-hover);
+    border-color: var(--color-brand-primary-hover);
+}
+
+.chords-sustain-btn.is-active {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success);
+    color: var(--color-text-primary);
+}

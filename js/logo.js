@@ -338,6 +338,7 @@ class Logo {
         this.oscilloscopeTurtles = [];
         this.meterWidget = null;
         this.statusMatrix = null;
+        this.chordsPanel = null;
         this.legobricks = null;
         this.sample = null;
         this.aiMusic = null;
@@ -2169,6 +2170,11 @@ class Logo {
         // except ones marked persistent (e.g. a Listen block's click handler).
         this.clearTurtleListeners(true);
 
+        // Release any sustained chords from the Chords playback panel.
+        if (this.chordsPanel && typeof this.chordsPanel.releaseAllSustained === "function") {
+            this.chordsPanel.releaseAllSustained();
+        }
+
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
         this._resetExportSteps();
@@ -2331,6 +2337,39 @@ class Logo {
                 }
             }
         }
+    }
+
+    /**
+     * Extracts and registers a Chords block in the interactive Chords playback panel.
+     *
+     * @param {number} turtle - Turtle index.
+     * @param {number} blk - Block index of the Chords block.
+     * @param {string} [instrumentOverride] - Optional pre-evaluated instrument name.
+     * @returns {void}
+     */
+    registerChordBlock(turtle, blk, instrumentOverride) {
+        const ChordsPanelClass =
+            typeof ChordsPanel !== "undefined"
+                ? ChordsPanel
+                : typeof window !== "undefined"
+                  ? window.ChordsPanel
+                  : null;
+        if (!ChordsPanelClass) {
+            return;
+        }
+        const chordData = ChordsPanelClass.extractChordFromBlock(
+            this,
+            turtle,
+            blk,
+            instrumentOverride
+        );
+        if (!chordData) {
+            return;
+        }
+        if (!this.chordsPanel) {
+            this.chordsPanel = new ChordsPanelClass(this.activity);
+        }
+        this.chordsPanel.addOrUpdateChord(chordData);
     }
 
     /**
@@ -2581,6 +2620,27 @@ class Logo {
             }
 
             this.statusMatrix.init(this.activity);
+        }
+
+        // Clear previous chords and register any standalone Chords blocks immediately.
+        if (this.chordsPanel && typeof this.chordsPanel.clearChords === "function") {
+            this.chordsPanel.clearChords();
+        }
+        const chordsPanelClass =
+            typeof ChordsPanel !== "undefined"
+                ? ChordsPanel
+                : typeof window !== "undefined"
+                  ? window.ChordsPanel
+                  : null;
+        if (chordsPanelClass) {
+            const standaloneStackLength = this.blocks.stackList.length;
+            for (let s = 0; s < standaloneStackLength; s++) {
+                const topBlk = this.blocks.stackList[s];
+                const topBlockObj = this.blockList[topBlk];
+                if (topBlockObj && topBlockObj.name === "chords" && !topBlockObj.trash) {
+                    this.registerChordBlock(0, topBlk);
+                }
+            }
         }
 
         // Execute turtle code here

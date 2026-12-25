@@ -216,7 +216,8 @@ let MYDEFINES = [
     "activity/blocks/MediaBlocks",
     "activity/blocks/SensorsBlocks",
     "activity/blocks/EnsembleBlocks",
-    "widgets/widgetWindows"
+    "widgets/widgetWindows",
+    "widgets/ChordsPanel"
 ];
 
 // Optional widget implementations are loaded by WidgetBlocks on first use.

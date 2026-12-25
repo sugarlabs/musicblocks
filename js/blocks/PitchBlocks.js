@@ -20,7 +20,7 @@
     YSTAFFNOTEHEIGHT, MUSICALMODES, keySignatureToMode, ALLNOTENAMES,
     nthDegreeToPitch, getCurrentEDO, A0, C8, calcOctave, SOLFEGECONVERSIONTABLE,
      NOTESFLAT, NOTESSHARP, NOTESTEP, scaleDegreeToPitchMapping,
-     INTERVALVALUES, CENTSSYMBOL, noteToObj
+     INTERVALVALUES, CENTSSYMBOL, noteToObj, DEFAULTVOICE
   */
 
 /* exported setupPitchBlocks */
@@ -2412,6 +2412,55 @@ function setupPitchBlocks(activity) {
     new StepPitchBlock().setup(activity);
     new CustomPitchBlock().setup(activity);
     new Pitch2Block().setup(activity);
+    class ChordsBlock extends FlowClampBlock {
+        constructor() {
+            super("chords");
+            this.setPalette("pitch", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _(
+                    "The Chords block holds multiple Pitch blocks and selects an instrument for interactive playback."
+                ),
+                "documentation",
+                ""
+            ]);
+
+            this.formBlock({
+                name: _("chords"),
+                args: 1,
+                argTypes: ["anyin"],
+                defaults: [typeof DEFAULTVOICE !== "undefined" ? DEFAULTVOICE : "piano"]
+            });
+            this.makeMacro((x, y) => [
+                [0, "chords", x, y, [null, 1, 2, 6]],
+                [
+                    1,
+                    [
+                        "voicename",
+                        { value: typeof DEFAULTVOICE !== "undefined" ? DEFAULTVOICE : "piano" }
+                    ],
+                    0,
+                    0,
+                    [0]
+                ],
+                [2, "vspace", 0, 0, [0, 3]],
+                [3, "pitch", 0, 0, [2, 4, 5, null]],
+                [4, ["solfege", { value: "sol" }], 0, 0, [3]],
+                [5, ["number", { value: 4 }], 0, 0, [3]],
+                [6, "hidden", 0, 0, [0, null]]
+            ]);
+        }
+
+        flow(args, logo, turtle, blk) {
+            const instrument = args && args[0] !== undefined ? args[0] : null;
+            if (logo && typeof logo.registerChordBlock === "function") {
+                logo.registerChordBlock(turtle, blk, instrument);
+            }
+            return [null, 0];
+        }
+    }
+
+    new ChordsBlock().setup(activity);
     new PitchBlock().setup(activity);
 }
 

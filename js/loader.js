@@ -377,6 +377,10 @@ requirejs.config({
             deps: ["utils/utils", "utils/dom-helpers"],
             exports: "widgetWindows"
         },
+        "widgets/ChordsPanel": {
+            deps: ["utils/utils", "widgets/widgetWindows"],
+            exports: "ChordsPanel"
+        },
         "widgets/help": {
             deps: ["utils/utils", "utils/dom-helpers", "widgets/widgetWindows"],
             exports: "HelpWidget"
