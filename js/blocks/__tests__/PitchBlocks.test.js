@@ -1123,6 +1123,11 @@ describe("setupPitchBlocks", () => {
                 activity.blocks.blockList[20] = { name: "divide", value: null };
                 logo.parseArg.mockReturnValue(47 / 4);
                 expect(block.arg(logo, 0, 10)).toBe("A1");
+
+                // Fractional plain number block rounds consistently with computed blocks
+                activity.blocks.blockList[20] = { name: "number", value: 11.75 };
+                logo.parseArg.mockReturnValue(11.75);
+                expect(block.arg(logo, 0, 10)).toBe("A1");
             } finally {
                 global.numberToPitch = saved;
                 logo.synth.inTemperament = "equal";
