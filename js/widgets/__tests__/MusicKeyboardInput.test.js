@@ -168,6 +168,29 @@ describe("MusicKeyboardInput", () => {
             ]);
         });
 
+        // Middle C is MIDI 60 in every temperament, and each MIDI key is one
+        // step of the temperament, so in 19-EDO the D and E keys above it
+        // are 63 and 66, and in 7-EDO they are 61 and 62.
+        test.each([
+            ["equal19", 63, 66],
+            ["equal7", 61, 62]
+        ])("middle C stays C4 in %s", async (temperament, d4, e4) => {
+            const keyboard = makeKeyboard();
+            keyboard.activity.logo.synth.inTemperament = temperament;
+            const send = await connect(keyboard);
+
+            send([NOTE_ON, C4, 100]);
+            send([NOTE_OFF, C4, 0]);
+            send([NOTE_ON, d4, 100]);
+            send([NOTE_OFF, d4, 0]);
+            send([NOTE_ON, e4, 100]);
+            send([NOTE_OFF, e4, 0]);
+
+            const { synth } = keyboard.activity.logo;
+            expect(synth.trigger.mock.calls.map(call => call[1])).toEqual(["C4", "D4", "E4"]);
+            expect(keyboard._notesPlayed.map(note => note.noteOctave)).toEqual(["C4", "D4", "E4"]);
+        });
+
         test.each([
             ["sustain pedal down", [0xb0, 64, 127]],
             ["sustain pedal up", [0xb0, 64, 0]],
