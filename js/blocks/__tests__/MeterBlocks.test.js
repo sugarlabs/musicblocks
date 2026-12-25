@@ -203,6 +203,16 @@ describe("MeterBlocks setup", () => {
         });
     });
 
+    it("uses the translated action name in the on-every-beat macro", () => {
+        global._ = message => (message === "action" ? "acción" : message);
+        setupMeterBlocks(activity);
+
+        const block = getBlock("everybeatdonew");
+        const [, textBlock] = block.macroFactory(0, 0);
+
+        expect(textBlock[1][1].value).toBe(block.schema.defaults[0]);
+    });
+
     it("returns stored values via updateParameter for parameterized blocks", () => {
         const parameterBlocks = [
             "currentmeter",
