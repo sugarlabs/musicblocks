@@ -179,6 +179,7 @@ global.MusicKeyboard.dependencies = [
     "widgets/MusicKeyboardRendering",
     "widgets/MusicKeyboardPlayback",
     "widgets/MusicKeyboardInput",
+    "widgets/MusicKeyboardLayout",
     "widgets/musickeyboard"
 ];
 global.PhraseMaker = jest.fn();
