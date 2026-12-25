@@ -199,6 +199,68 @@ describe("RhythmRulerEditing", () => {
         const pointer = (type, pointerId) =>
             Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId });
 
+        test("a new press works after tie replay clears the shared cells", () => {
+            const [first, second] = row.cells;
+            second.style.backgroundColor = "blue";
+            second.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            tie();
+            expect(widget._mouseDownCell).toBeNull();
+
+            first.dispatchEvent(pointer("pointerdown", 2));
+            expect(second.style.backgroundColor).toBe("blue");
+            expect(widget._mouseDownCell).toBe(first);
+            document.elementFromPoint = jest.fn(() => first);
+            jest.advanceTimersByTime(1600);
+            first.dispatchEvent(pointer("pointerup", 2));
+            expect(widget.Rulers[0][0]).toEqual([-1]);
+        });
+
+        test("releasing over the toolbar ends only the matching press", () => {
+            const cell = row.cells[0];
+            const button = document.createElement("button");
+            document.body.append(button);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            button.dispatchEvent(pointer("pointerup", 2));
+            expect(jest.getTimerCount()).toBe(1);
+
+            button.dispatchEvent(pointer("pointerup", 1));
+            expect(jest.getTimerCount()).toBe(0);
+            expect(widget._cellPress).toBeNull();
+            jest.advanceTimersByTime(1600);
+            expect(cell.style.backgroundColor).toBe("");
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+        });
+
+        test.each(["pointerup", "pointercancel"])(
+            "%s on another cell removes the pressed cell's document listeners",
+            type => {
+                const [first, second] = row.cells;
+                const add = jest.spyOn(document, "addEventListener");
+                const remove = jest.spyOn(document, "removeEventListener");
+                document.elementFromPoint = jest.fn(() => second);
+                first.dispatchEvent(pointer("pointerdown", 1));
+                second.dispatchEvent(pointer(type, 1));
+
+                for (const name of ["pointerup", "pointercancel"]) {
+                    const [, handler] = add.mock.calls.find(([event]) => event === name);
+                    expect(remove).toHaveBeenCalledWith(name, handler);
+                }
+                expect(widget._cellPress).toBeNull();
+            }
+        );
+
+        test("ignores the click after a captured outside release but allows keyboard activation", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = jest.fn(() => null);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            cell.dispatchEvent(pointer("pointerup", 1));
+            cell.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+            expect(widget._dissectRuler).not.toHaveBeenCalled();
+            cell.click();
+            expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
+        });
+
         test.each(["pointercancel", "pointerup"])(
             "a stale %s cannot interrupt a newer press on another cell",
             type => {

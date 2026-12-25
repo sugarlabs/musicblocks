@@ -313,11 +313,23 @@ class RhythmRulerEditing {
         // A press can end on a different cell, so its owner and color belong to the widget.
         const ownsPress = event => this._cellPress && this._cellPress.pointerId === event.pointerId;
 
-        const cancelPress = () => {
+        const finishPress = () => {
+            const press = this._cellPress;
+            document.removeEventListener("pointerup", press.cancel);
+            document.removeEventListener("pointercancel", press.cancel);
             this._clearWidgetTimeout(this._longPressBeep);
             this._longPressBeep = null;
-            this._mouseDownCell.style.backgroundColor = this._cellPress.backgroundColor;
             this._cellPress = null;
+            return press;
+        };
+
+        let ignorePointerClick = false;
+        const cancelPress = event => {
+            if (event && !ownsPress(event)) return;
+
+            const press = finishPress();
+            press.cell.style.backgroundColor = press.backgroundColor;
+            ignorePointerClick = true;
             this._mouseDownCell = null;
             this._mouseUpCell = null;
             this._longPressStartTime = null;
@@ -325,13 +337,19 @@ class RhythmRulerEditing {
         };
 
         const __mouseDownHandler = event => {
-            if (this._cellPress) cancelPress();
+            this._cellPress?.cancel();
+            ignorePointerClick = false;
             const cell = event.currentTarget;
             this._mouseDownCell = cell;
             this._cellPress = {
+                cell,
                 pointerId: event.pointerId,
-                backgroundColor: cell.style.backgroundColor
+                backgroundColor: cell.style.backgroundColor,
+                cancel: cancelPress
             };
+            // Cell handlers finish valid releases before they bubble to the document.
+            document.addEventListener("pointerup", cancelPress);
+            document.addEventListener("pointercancel", cancelPress);
 
             const d = new Date();
             this._longPressStartTime = d.getTime();
@@ -344,8 +362,7 @@ class RhythmRulerEditing {
 
                 // this.activity.logo.synth.trigger(0, 'C4', 1 / 32, 'chime', null, null);
 
-                const cell = this._mouseDownCell;
-                if (cell !== null && cell.parentNode !== null) {
+                if (cell.parentNode !== null) {
                     this._rulerSelected = cell.parentNode.getAttribute("data-row");
                     // const noteValues = this.Rulers[this._rulerSelected][0];
                     cell.style.backgroundColor = platformColor.selectorBackground;
@@ -378,13 +395,11 @@ class RhythmRulerEditing {
                 !Number.isInteger(cell.cellIndex) ||
                 cell.cellIndex < 0
             ) {
-                cancelPress();
+                this._cellPress.cancel();
                 return;
             }
 
-            this._clearWidgetTimeout(this._longPressBeep);
-            this._longPressBeep = null;
-            this._cellPress = null;
+            this._mouseDownCell = finishPress().cell;
             this._mouseUpCell = cell;
             if (this._mouseDownCell !== this._mouseUpCell) {
                 this._tieRuler(event, cell.parentNode.getAttribute("data-row"));
@@ -402,10 +417,6 @@ class RhythmRulerEditing {
             this._longPressStartTime = null;
         };
 
-        const __pointerCancelHandler = event => {
-            if (ownsPress(event)) cancelPress();
-        };
-
         /**
          * Handles the click event on a rhythm cell, triggering the dissecting action.
          * @private
@@ -414,6 +425,9 @@ class RhythmRulerEditing {
          */
         const __clickHandler = event => {
             if (event === undefined) return;
+            // A captured touch can still click the pressed cell after releasing outside.
+            // Keyboard and programmatic clicks have detail zero.
+            if (ignorePointerClick && event.detail > 0) return;
             if (!this.__getLongPressStatus()) {
                 const cell = event.currentTarget;
                 if (cell !== null && cell.parentNode !== null) {
@@ -447,7 +461,7 @@ class RhythmRulerEditing {
         const handlers = {
             pointerdown: __mouseDownHandler,
             pointerup: __mouseUpHandler,
-            pointercancel: __pointerCancelHandler,
+            pointercancel: cancelPress,
             click: __clickHandler
         };
         for (const [type, handler] of Object.entries(handlers)) {
