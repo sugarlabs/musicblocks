@@ -46,17 +46,25 @@ function debounce(func, wait, immediate) {
 }
 
 function getCookie(cname) {
-    // from W3Schools
+    if (!cname || typeof document === "undefined" || !document.cookie) {
+        return "";
+    }
     const name = `${cname}=`;
-    const decodedCookie = decodeURIComponent(document.cookie);
-    const ca = decodedCookie.split(";");
+    const ca = document.cookie.split(";");
 
     for (let i = 0; i < ca.length; i++) {
         let c = ca[i];
 
         while (c.charAt(0) === " ") c = c.substring(1);
 
-        if (c.indexOf(name) === 0) return c.substring(name.length, c.length);
+        if (c.indexOf(name) === 0) {
+            const rawValue = c.substring(name.length, c.length);
+            try {
+                return decodeURIComponent(rawValue);
+            } catch (e) {
+                return rawValue;
+            }
+        }
     }
     return "";
 }
