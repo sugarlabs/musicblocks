@@ -92,6 +92,7 @@ describe("normalizeLanguageCode", () => {
         ["FR_CA", "fr"],
         ["EN_GB", "en_GB"],
         ["ZH_CN", "zh_CN"],
+        ["ZH_CN_x_TW", "zh_CN"],
         ["JA_JP", "ja"],
         ["EN-US", "en"],
         ["JA-JP", "ja"],
