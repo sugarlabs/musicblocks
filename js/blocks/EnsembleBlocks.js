@@ -1049,9 +1049,8 @@ function setupEnsembleBlocks(activity) {
         }
 
         flow(args, logo, turtle, blk, receivedArg) {
-            const cblk = activity.blocks.blockList[blk].connections[1];
-            const turtleName = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            // parseArg has already reported the empty slot.
+            // The interpreter already evaluated the input. Repeating it can pop twice.
+            const turtleName = args[0];
             if (turtleName === null) return;
 
             if (getTargetTurtle(activity.turtles, turtleName) === null) {
