@@ -715,7 +715,394 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._confirmTimeTravel(target, "Old moment");
             await saveFirst();
 
-            expect(restore).toHaveBeenCalledWith(target, "Old moment", { expectedHash: "" });
+            expect(restore).toHaveBeenCalledWith(target, "Old moment", {
+                expectedHash: "",
+                projectId: undefined,
+                repoName: "my-repo"
+            });
+        });
+
+        test("_promptUnsavedGuard binds discard to shown hash and re-prompts after workspace change", async () => {
+            const shownData = JSON.stringify([[0, "start", 0, 0, [null, null]]]);
+            const mergedData = JSON.stringify([
+                [0, "start", 0, 0, [null, null]],
+                [1, "forward", 0, 0, [null, null]]
+            ]);
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                projectId: "proj-a",
+                repoName: "repo-a",
+                hashedKey: "key-a"
+            }));
+            mockActivity.prepareExport.mockReturnValue(shownData);
+
+            let onDiscard;
+            const guardSpy = jest
+                .spyOn(gitDropdown, "_showUnsavedGuard")
+                .mockImplementation((_onSave, discardFn) => {
+                    onDiscard = discardFn;
+                });
+            let loading = true;
+            let onIdle;
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(cb => {
+                onIdle = cb;
+            });
+
+            gitDropdown._promptUnsavedGuard(
+                {
+                    sha: "old-sha",
+                    message: "Old moment",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                },
+                "Old moment"
+            );
+
+            mockActivity.prepareExport.mockReturnValue(mergedData);
+            await onDiscard();
+            loading = false;
+            onIdle();
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(guardSpy).toHaveBeenCalledTimes(2);
+        });
+
+        test("_clearChanges binds discard to shown hash and captured project", async () => {
+            const shownData = JSON.stringify([[0, "start", 0, 0, [null, null]]]);
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                projectId: "proj-a",
+                repoName: "repo-a",
+                hashedKey: "key-a"
+            }));
+            mockActivity.prepareExport.mockReturnValue(shownData);
+            const widget = document.createElement("div");
+            jest.spyOn(gitDropdown, "_buildSystemDialog").mockReturnValue({
+                frame: document.createElement("div"),
+                widget,
+                cleanup: jest.fn()
+            });
+            jest.spyOn(gitDropdown, "_centerFrame").mockImplementation(() => {});
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const target = { sha: "old-sha" };
+
+            await gitDropdown._clearChanges(target, "Old moment");
+            widget.querySelector(".git-guard-discard-btn").click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(restore).toHaveBeenCalledWith(target, "Old moment", {
+                expectedHash: gitDropdown._dirtyCheckHash(shownData),
+                projectId: "proj-a",
+                repoName: "repo-a"
+            });
+        });
+
+        test("_promptUnsavedGuard captures project before commit and aborts restore after project switch", async () => {
+            const projectA = {
+                projectId: "proj-a",
+                repoName: "repo-a",
+                hashedKey: "key-a"
+            };
+            const projectB = {
+                projectId: "proj-b",
+                repoName: "repo-b",
+                hashedKey: "key-b"
+            };
+            let activeProject = projectA;
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => activeProject);
+            localStorage.setItem("mbGitLastSavedHash:proj-a", "v2:saved-a");
+            localStorage.setItem("mbGitLastSavedHash:proj-b", "v2:saved-b");
+
+            let saveFirst;
+            jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(onSave => {
+                saveFirst = onSave;
+            });
+            const commitSpy = jest.spyOn(gitDropdown, "_doCommit").mockImplementation(async () => {
+                activeProject = projectB;
+                return true;
+            });
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+
+            gitDropdown._promptUnsavedGuard(
+                {
+                    sha: "sha-from-a",
+                    message: "Moment A",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                },
+                "Moment A"
+            );
+            await saveFirst();
+
+            expect(commitSpy).toHaveBeenCalledWith("repo-a", "key-a", expect.any(String));
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha:proj-b")).toBeNull();
+            expect(localStorage.getItem("mbGitCurrentDraftId:proj-b")).toBeNull();
+            expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "error");
+        });
+
+        test("_clearChanges captures project before commit, uses its baseline, and aborts restore after project switch", async () => {
+            const projectA = {
+                projectId: "proj-a",
+                repoName: "repo-a",
+                hashedKey: "key-a"
+            };
+            const projectB = {
+                projectId: "proj-b",
+                repoName: "repo-b",
+                hashedKey: "key-b"
+            };
+            let activeProject = projectA;
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => activeProject);
+            localStorage.setItem("mbGitLastSavedHash:proj-a", "v2:saved-a");
+            localStorage.setItem("mbGitLastSavedHash:proj-b", "v2:saved-b");
+
+            const widget = document.createElement("div");
+            jest.spyOn(gitDropdown, "_buildSystemDialog").mockReturnValue({
+                frame: document.createElement("div"),
+                widget,
+                cleanup: jest.fn()
+            });
+            jest.spyOn(gitDropdown, "_centerFrame").mockImplementation(() => {});
+            const commitSpy = jest.spyOn(gitDropdown, "_doCommit").mockImplementation(async () => {
+                activeProject = projectB;
+                return true;
+            });
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const target = {
+                sha: "sha-from-a",
+                draftId: "draft-a",
+                message: "Moment A",
+                projectData: [[0, "start", 0, 0, [null, null]]]
+            };
+
+            await gitDropdown._clearChanges(target, "Moment A");
+            widget.querySelector(".confirm-button").click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(commitSpy).toHaveBeenCalledWith("repo-a", "key-a", expect.any(String));
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha:proj-b")).toBeNull();
+            expect(localStorage.getItem("mbGitCurrentDraftId:proj-b")).toBeNull();
+            expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "error");
+        });
+
+        test("_promptUnsavedGuard reads baseline hash for the captured project", async () => {
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                projectId: "proj-a",
+                repoName: "repo-a",
+                hashedKey: "key-a"
+            }));
+            localStorage.setItem("mbGitLastSavedHash:proj-a", "v2:saved-a");
+            localStorage.setItem("mbGitLastSavedHash", "v2:global");
+
+            let saveFirst;
+            jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(onSave => {
+                saveFirst = onSave;
+            });
+            jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const target = { sha: "old-sha" };
+
+            gitDropdown._promptUnsavedGuard(target, "Old moment");
+            await saveFirst();
+
+            expect(restore).toHaveBeenCalledWith(target, "Old moment", {
+                expectedHash: "v2:saved-a",
+                projectId: "proj-a",
+                repoName: "repo-a"
+            });
+        });
+
+        test("_clearChanges waits without opening dialog while blocks are loading", async () => {
+            mockActivity.blocks.isLoading = jest.fn(() => true);
+            const dialogSpy = jest.spyOn(gitDropdown, "_buildSystemDialog");
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+
+            await gitDropdown._clearChanges({ sha: "old-sha" }, "Old moment");
+
+            expect(dialogSpy).not.toHaveBeenCalled();
+            expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "info");
+        });
+
+        test("_promptUnsavedGuard aborts before _doCommit if project switches or loading starts during prompt", async () => {
+            const projectA = { projectId: "proj-a", repoName: "repo-a", hashedKey: "key-a" };
+            const projectB = { projectId: "proj-b", repoName: "repo-b", hashedKey: "key-b" };
+            let activeProject = projectA;
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => activeProject);
+            const commitSpy = jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+            const restoreSpy = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const originalPrompt = window.MBDialog.prompt;
+            let saveFirst;
+            jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(onSave => {
+                saveFirst = onSave;
+            });
+
+            window.MBDialog.prompt = jest.fn(async () => {
+                activeProject = projectB;
+                return "msg";
+            });
+            try {
+                gitDropdown._promptUnsavedGuard({ sha: "old-sha" }, "Old moment");
+                await saveFirst();
+                expect(commitSpy).not.toHaveBeenCalled();
+                expect(restoreSpy).not.toHaveBeenCalled();
+                expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "error");
+
+                activeProject = projectA;
+                toastSpy.mockClear();
+                mockActivity.blocks.isLoading = jest.fn(() => false);
+                window.MBDialog.prompt = jest.fn(async () => {
+                    mockActivity.blocks.isLoading = jest.fn(() => true);
+                    return "msg";
+                });
+                gitDropdown._promptUnsavedGuard({ sha: "old-sha" }, "Old moment");
+                await saveFirst();
+                expect(commitSpy).not.toHaveBeenCalled();
+                expect(restoreSpy).not.toHaveBeenCalled();
+                expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "info");
+            } finally {
+                window.MBDialog.prompt = originalPrompt;
+            }
+        });
+
+        test("_clearChanges aborts before _doCommit if project switches or loading starts during prompt", async () => {
+            const projectA = { projectId: "proj-a", repoName: "repo-a", hashedKey: "key-a" };
+            const projectB = { projectId: "proj-b", repoName: "repo-b", hashedKey: "key-b" };
+            let activeProject = projectA;
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => activeProject);
+            const commitSpy = jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+            const restoreSpy = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            const originalPrompt = window.MBDialog.prompt;
+
+            const openDialog = async () => {
+                const widget = document.createElement("div");
+                jest.spyOn(gitDropdown, "_buildSystemDialog").mockReturnValue({
+                    frame: document.createElement("div"),
+                    widget,
+                    cleanup: jest.fn()
+                });
+                jest.spyOn(gitDropdown, "_centerFrame").mockImplementation(() => {});
+                await gitDropdown._clearChanges({ sha: "old-sha" }, "Old moment");
+                widget.querySelector(".confirm-button").click();
+                await new Promise(resolve => setTimeout(resolve, 0));
+            };
+
+            try {
+                window.MBDialog.prompt = jest.fn(async () => {
+                    activeProject = projectB;
+                    return "msg";
+                });
+                await openDialog();
+                expect(commitSpy).not.toHaveBeenCalled();
+                expect(restoreSpy).not.toHaveBeenCalled();
+                expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "error");
+
+                activeProject = projectA;
+                toastSpy.mockClear();
+                mockActivity.blocks.isLoading = jest.fn(() => false);
+                window.MBDialog.prompt = jest.fn(async () => {
+                    mockActivity.blocks.isLoading = jest.fn(() => true);
+                    return "msg";
+                });
+                await openDialog();
+                expect(commitSpy).not.toHaveBeenCalled();
+                expect(restoreSpy).not.toHaveBeenCalled();
+                expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "info");
+            } finally {
+                window.MBDialog.prompt = originalPrompt;
+            }
+        });
+
+        test("reads fallback mbGitCurrentProjectId or unscoped baseline when commitProjectId is missing", async () => {
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => null);
+            localStorage.setItem("mbGitRepoName", "my-repo");
+            localStorage.setItem("mbGitCurrentProjectId", "offline-proj");
+            localStorage.setItem("mbGitLastSavedHash:offline-proj", "v2:offline-hash");
+            localStorage.setItem("mbGitLastSavedHash", "v2:unscoped-hash");
+
+            let saveFirst;
+            jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(onSave => {
+                saveFirst = onSave;
+            });
+            jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            const target = { sha: "old-sha" };
+
+            gitDropdown._promptUnsavedGuard(target, "Old moment");
+            await saveFirst();
+            expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
+                expectedHash: "v2:offline-hash",
+                projectId: undefined,
+                repoName: "my-repo"
+            });
+
+            localStorage.removeItem("mbGitLastSavedHash:offline-proj");
+            gitDropdown._promptUnsavedGuard(target, "Old moment");
+            await saveFirst();
+            expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
+                expectedHash: "v2:unscoped-hash",
+                projectId: undefined,
+                repoName: "my-repo"
+            });
+
+            const widget = document.createElement("div");
+            jest.spyOn(gitDropdown, "_buildSystemDialog").mockReturnValue({
+                frame: document.createElement("div"),
+                widget,
+                cleanup: jest.fn()
+            });
+            jest.spyOn(gitDropdown, "_centerFrame").mockImplementation(() => {});
+            await gitDropdown._clearChanges(target, "Old moment");
+            widget.querySelector(".confirm-button").click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(restore).toHaveBeenLastCalledWith(target, "Old moment", {
+                expectedHash: "v2:unscoped-hash",
+                projectId: undefined,
+                repoName: "my-repo"
+            });
+        });
+
+        test("_startRestoreLoad ignores tokenless pubsub events when loadToken is non-null", async () => {
+            const origPubsub = global.pubsub;
+            const listeners = {};
+            global.pubsub = {
+                on: jest.fn((ev, fn) => {
+                    listeners[ev] = listeners[ev] || [];
+                    listeners[ev].push(fn);
+                }),
+                off: jest.fn((ev, fn) => {
+                    listeners[ev] = (listeners[ev] || []).filter(item => item !== fn);
+                }),
+                emit: (ev, payload) => {
+                    for (const fn of [...(listeners[ev] || [])]) {
+                        fn(payload);
+                    }
+                }
+            };
+            const toastSpy = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            mockActivity.blocks.loadNewBlocks = jest.fn(() => 42);
+            try {
+                await gitDropdown._restoreCommit({
+                    sha: "target-token-strict",
+                    message: "Strict",
+                    projectData: [[0, "start", 0, 0, [null, null]]]
+                });
+
+                global.pubsub.emit("finishedLoading", {});
+                global.pubsub.emit("loadFailed", { error: new Error("unrelated") });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+                expect(toastSpy).not.toHaveBeenCalledWith(expect.any(String), "success");
+                expect(toastSpy).not.toHaveBeenCalledWith(expect.any(String), "error");
+
+                global.pubsub.emit("finishedLoading", { token: 42 });
+                expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-token-strict");
+                expect(toastSpy).toHaveBeenCalledWith(expect.any(String), "success");
+            } finally {
+                global.pubsub = origPubsub;
+            }
         });
 
         test("keeps current blocks when saving before undo fails", async () => {

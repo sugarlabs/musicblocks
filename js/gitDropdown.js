@@ -1676,11 +1676,18 @@ class GitDropdownUI {
     }
 
     _promptUnsavedGuard(commitTarget, commitMessage) {
+        const shownHash = this._currentWorkspaceHash();
+        const commitProjectId = this._getProjectGitData()?.projectId;
+        const commitRepoName = this._getRepoName();
+        const commitHashedKey = this._getHashedKey();
         this._showUnsavedGuard(
             async () => {
-                const repoName = this._getRepoName();
-                let restoreOptions = { expectedHash: this._currentWorkspaceHash() };
-                if (repoName) {
+                let restoreOptions = {
+                    expectedHash: shownHash,
+                    projectId: commitProjectId,
+                    repoName: commitRepoName
+                };
+                if (commitRepoName) {
                     const defaultMsg = this._defaultCommitMessage();
                     const msg = await window.MBDialog.prompt({
                         title: _("Mark This Moment"),
@@ -1692,23 +1699,51 @@ class GitDropdownUI {
                         cancelText: _("Cancel")
                     });
                     if (msg === null) return;
+                    if (!this._isOpenProject(commitProjectId)) {
+                        this._showToast(
+                            _("Could not travel back to that version. Try again."),
+                            "error"
+                        );
+                        return;
+                    }
+                    if (this.activity?.blocks?.isLoading?.()) {
+                        this._showToast(
+                            _("Please wait for the project to finish loading…"),
+                            "info"
+                        );
+                        return;
+                    }
                     const saved = await this._doCommit(
-                        repoName,
-                        this._getHashedKey(),
+                        commitRepoName,
+                        commitHashedKey,
                         msg.trim() || defaultMsg
                     );
                     if (!saved) return;
-                    restoreOptions = { expectedHash: this._getLastSavedHash() };
+                    const baselineProjectId =
+                        commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
+                    restoreOptions.expectedHash =
+                        gitStorage.getItem(
+                            this._projectKey("mbGitLastSavedHash", baselineProjectId)
+                        ) ||
+                        (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
                 }
                 await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
             },
             async () => {
-                await this._restoreCommit(commitTarget, commitMessage, { discardChanges: true });
+                await this._restoreCommit(commitTarget, commitMessage, {
+                    expectedHash: shownHash,
+                    projectId: commitProjectId,
+                    repoName: commitRepoName
+                });
             }
         );
     }
 
     async _clearChanges(commitTarget, commitMessage) {
+        if (this.activity?.blocks?.isLoading?.()) {
+            this._showToast(_("Please wait for the project to finish loading…"), "info");
+            return;
+        }
         const { frame, widget, cleanup } = this._buildSystemDialog(_("Undo Your Changes"));
         this._centerFrame(frame);
 
@@ -1743,11 +1778,19 @@ class GitDropdownUI {
 
         btnCancel.addEventListener("click", cleanup);
 
+        const shownHash = this._currentWorkspaceHash();
+        const commitProjectId = this._getProjectGitData()?.projectId;
+        const commitRepoName = this._getRepoName();
+        const commitHashedKey = this._getHashedKey();
+
         btnSave.addEventListener("click", async () => {
             cleanup();
-            const repoName = this._getRepoName();
-            let restoreOptions = { expectedHash: this._currentWorkspaceHash() };
-            if (repoName) {
+            let restoreOptions = {
+                expectedHash: shownHash,
+                projectId: commitProjectId,
+                repoName: commitRepoName
+            };
+            if (commitRepoName) {
                 const defaultMsg = this._defaultCommitMessage();
                 const userMsg = await window.MBDialog.prompt({
                     title: _("Mark This Moment"),
@@ -1757,20 +1800,39 @@ class GitDropdownUI {
                     cancelText: _("Cancel")
                 });
                 if (userMsg === null) return;
+                if (!this._isOpenProject(commitProjectId)) {
+                    this._showToast(
+                        _("Could not travel back to that version. Try again."),
+                        "error"
+                    );
+                    return;
+                }
+                if (this.activity?.blocks?.isLoading?.()) {
+                    this._showToast(_("Please wait for the project to finish loading…"), "info");
+                    return;
+                }
                 const saved = await this._doCommit(
-                    repoName,
-                    this._getHashedKey(),
+                    commitRepoName,
+                    commitHashedKey,
                     userMsg.trim() || defaultMsg
                 );
                 if (!saved) return;
-                restoreOptions = { expectedHash: this._getLastSavedHash() };
+                const baselineProjectId =
+                    commitProjectId || gitStorage.getItem("mbGitCurrentProjectId") || undefined;
+                restoreOptions.expectedHash =
+                    gitStorage.getItem(this._projectKey("mbGitLastSavedHash", baselineProjectId)) ||
+                    (commitProjectId ? "" : gitStorage.getItem("mbGitLastSavedHash") || "");
             }
             await this._restoreCommit(commitTarget, commitMessage, restoreOptions);
         });
 
         btnDiscard.addEventListener("click", async () => {
             cleanup();
-            await this._restoreCommit(commitTarget, commitMessage, { discardChanges: true });
+            await this._restoreCommit(commitTarget, commitMessage, {
+                expectedHash: shownHash,
+                projectId: commitProjectId,
+                repoName: commitRepoName
+            });
         });
 
         actions.appendChild(btnSave);
@@ -1910,10 +1972,16 @@ class GitDropdownUI {
     }
 
     async _restoreCommit(commitTarget, commitMessage, options = {}) {
-        const { expectedHash = null, discardChanges = false } = options;
+        const {
+            expectedHash = null,
+            projectId = this._getProjectGitData()?.projectId,
+            repoName = this._getRepoName()
+        } = options;
+        if (!this._isOpenProject(projectId)) {
+            this._showToast(_("Could not travel back to that version. Try again."), "error");
+            return;
+        }
         const restoreId = ++this._pendingRestoreId;
-        const projectId = this._getProjectGitData()?.projectId;
-        const repoName = this._getRepoName();
         let sha = null;
         let message = commitMessage;
         let projectData = null;
@@ -1976,7 +2044,7 @@ class GitDropdownUI {
             }
 
             const hasUnapprovedChanges = () => {
-                if (discardChanges || !expectedHash) return false;
+                if (!expectedHash) return false;
                 try {
                     const currentData = this.activity.prepareExport();
                     return (
@@ -2088,7 +2156,7 @@ class GitDropdownUI {
                 syncFinishedToken = token;
                 return;
             }
-            if (loadToken !== null && token !== undefined && token !== loadToken) return;
+            if (loadToken !== null && token !== loadToken) return;
             stopWatching();
             finalizeRestore();
         };
@@ -2099,7 +2167,7 @@ class GitDropdownUI {
                 syncFailed = { token, error };
                 return;
             }
-            if (loadToken !== null && token !== undefined && token !== loadToken) return;
+            if (loadToken !== null && token !== loadToken) return;
             stopWatching();
             failRestore(error);
         };
