@@ -1544,6 +1544,47 @@ describe("PracticeValidator piano keys", () => {
         expect(PracticeValidator.validatePianoKeys()).toBe(true);
     });
 
+    test("finds a key whose listen sits inside an action called with a do block", () => {
+        const blocks = piano(["sol", "mi"]);
+        blocks["k1-name"].connections[2] = "k1-call";
+        blocks["k1-call"] = {
+            name: "do",
+            trash: false,
+            connections: ["k1-name", "k1-call-name", null]
+        };
+        blocks["k1-call-name"] = {
+            name: "text",
+            value: "setup",
+            trash: false,
+            connections: ["k1-call"]
+        };
+        blocks.setup = {
+            name: "action",
+            trash: false,
+            connections: [null, "setup-label", "k1-listen", null]
+        };
+        blocks["setup-label"] = {
+            name: "text",
+            value: "setup",
+            trash: false,
+            connections: ["setup"]
+        };
+        blocks["k1-listen"].connections[0] = "setup";
+        useBlocks(blocks);
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
+    test("accepts a second key that plays a note by its frequency", () => {
+        useBlocks({
+            ...piano(["sol"]),
+            ...pianoKey("k1", "mi"),
+            ...noteAction("a1", "mi", "hertz")
+        });
+
+        expect(PracticeValidator.validatePianoKeys()).toBe(true);
+    });
+
     test("fails when nothing listens for a click", () => {
         useBlocks(piano(["sol", "mi"], { event: "keyboard" }));
 

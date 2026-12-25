@@ -77,6 +77,8 @@ const PITCH_VOICE_BLOCKS = [
     "hertz",
     "steppitch"
 ];
+// Any block that plays a sound when a piano key is clicked.
+const KEY_SOUND_BLOCKS = ["pitch", "hertz", "nthmodalpitch", "steppitch", "playdrum", "note"];
 // Any block that changes the heading counts as moving with the beat.
 const TURN_BLOCKS = ["right", "left", "setheading", "arc"];
 // Any block that shifts a part somewhere else counts as moving the song.
@@ -701,14 +703,15 @@ const PracticeValidator = {
         ) {
             const actionName = blockList[block.connections?.[2]]?.value;
             const action = actions.get(actionName);
-            if (
-                action &&
-                this.actionContainsBlockNamed(action, blockList, ["pitch", "playdrum", "note"])
-            ) {
+            if (action && this.actionContainsBlockNamed(action, blockList, KEY_SOUND_BLOCKS)) {
                 found.add(actionName);
             }
-        } else if (block.name === "nameddo") {
-            const action = actions.get(block.overrideName || block.privateData || block.value);
+        } else if (block.name === "nameddo" || block.name === "do") {
+            const action = actions.get(
+                block.name === "do"
+                    ? blockList[block.connections?.[1]]?.value
+                    : block.overrideName || block.privateData || block.value
+            );
             if (action) {
                 this.collectClickActions(action.connections?.[2], blockList, actions, found, seen);
             }
