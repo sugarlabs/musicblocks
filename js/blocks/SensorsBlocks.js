@@ -983,7 +983,7 @@ function setupSensorsBlocks(activity) {
                     return "A";
                 }
                 const a = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
-                if (typeof a === "number") {
+                if (Number.isFinite(a)) {
                     if (a < 1) return 0;
                     else return String.fromCharCode(a);
                 } else {

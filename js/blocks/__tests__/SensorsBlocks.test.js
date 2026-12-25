@@ -688,6 +688,34 @@ describe("setupSensorsBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", "blkASCII2");
             expect(ret).toEqual(0);
         });
+        it.each([NaN, Infinity, -Infinity])(
+            "should call errorMsg and return 0 for non-finite number %s",
+            value => {
+                activity.blocks.blockList["blkASCII_nonfinite"] = {
+                    connections: [null, "cblkASCII_nonfinite"]
+                };
+                activity.blocks.blockList["cblkASCII_nonfinite"] = {};
+                logo.parseArg = jest.fn(() => value);
+                const asciiBlock = DummyFlowBlock.createdBlocks["toascii"];
+                const ret = asciiBlock.arg(logo, turtleIndex, "blkASCII_nonfinite", value);
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Not a number",
+                    "blkASCII_nonfinite"
+                );
+                expect(ret).toEqual(0);
+            }
+        );
+        it("should return 0 without errorMsg for numbers less than 1", () => {
+            activity.blocks.blockList["blkASCII_zero"] = {
+                connections: [null, "cblkASCII_zero"]
+            };
+            activity.blocks.blockList["cblkASCII_zero"] = {};
+            logo.parseArg = jest.fn(() => 0);
+            const asciiBlock = DummyFlowBlock.createdBlocks["toascii"];
+            const ret = asciiBlock.arg(logo, turtleIndex, "blkASCII_zero", 0);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(ret).toEqual(0);
+        });
         it("should push to statusFields when inStatusMatrix and parent is print", () => {
             activity.blocks.blockList["blkPrint"] = { name: "print" };
             activity.blocks.blockList["blkASCII_print"] = { connections: ["blkPrint", null] };
