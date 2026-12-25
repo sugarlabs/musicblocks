@@ -675,7 +675,9 @@ describe("ModeWidget", () => {
             "Mode remapped from %1-EDO to %2-EDO. Some notes may have changed.": "remap %2 < %1",
             "Restored your %s-EDO selection.": "restored %s",
             "Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.": "%3 > %2: %1",
-            "Mode %1 restored temperament %2.": "%2 for %1"
+            "Mode %1 restored temperament %2.": "%2 for %1",
+            "Switched to %s-EDO tuning.": "now %s",
+            "Switched to %s.": "now in %s"
         };
         let savedTranslate, savedGetCurrentEDO, savedTemperament;
 
@@ -712,6 +714,16 @@ describe("ModeWidget", () => {
 
             fireEdoChange(select, "equal19");
             expect(mockActivity.textMsg).toHaveBeenLastCalledWith("restored 19", 3000);
+        });
+
+        test("switching the tuning", () => {
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now 19", 3000);
+
+            global.TEMPERAMENT["my $& tuning"] = { isEDO: false, pitchNumber: 12 };
+            fireEdoChange(select, "my $& tuning");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now in my $& tuning", 3000);
         });
 
         test("loading a mode that switches the tuning", () => {
