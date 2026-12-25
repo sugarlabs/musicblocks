@@ -685,6 +685,10 @@ function MusicKeyboard(activity) {
          */
         const widgetWindow = window.widgetWindows.windowFor(this, "music keyboard");
         this._midiClosed = false;
+        // The token advances on close, not on every init(): running the Music
+        // Keyboard block again reuses an open window and must not invalidate
+        // the live session's state-change handler or pending MIDI requests.
+        if (!this._midiWindowToken) this._midiWindowToken = 1;
         announceToScreenReader(_("Music Keyboard opened"));
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
@@ -778,14 +782,31 @@ function MusicKeyboard(activity) {
 
             // Detach only the MIDI listeners this keyboard attached so other
             // keyboards sharing the same input keep receiving messages.
-            if (this._midiInputs && this._midiHandler) {
+            if (this._midiInputs) {
                 this._midiInputs.forEach(input => {
-                    input.removeEventListener("midimessage", this._midiHandler);
+                    const handler =
+                        (this._midiInputHandlers && this._midiInputHandlers.get(input)) ||
+                        this._midiHandler;
+                    if (handler && typeof input.removeEventListener === "function") {
+                        input.removeEventListener("midimessage", handler);
+                    }
                 });
                 this._midiInputs.clear();
             }
+            if (
+                this.midiAccess &&
+                this._midiStateChangeHandler &&
+                typeof this.midiAccess.removeEventListener === "function"
+            ) {
+                this.midiAccess.removeEventListener("statechange", this._midiStateChangeHandler);
+            }
+            this._midiStateChangeHandler = null;
             this._midiHandler = null;
+            MusicKeyboardInput.closeSession(this);
+            this._midiActiveNotes = null;
+            this._midiInputHandlers = null;
             this._midiClosed = true;
+            this._midiWindowToken = (this._midiWindowToken || 0) + 1;
             this.midiON = false;
             // Don't hold on to the turtle once the keyboard is closed.
             this.turtle = null;
