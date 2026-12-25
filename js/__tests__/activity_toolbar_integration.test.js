@@ -198,6 +198,24 @@ describe("Activity Toolbar Integration", () => {
         expect(activity.grandSharpBitmap[1].y).toBe(
             canvas.height / (2 * activity.turtleBlocksScale) - 412.5 + activity.toolbarHeight
         );
+
+        // The staff on screen spreads its accidentals out.
+        for (const name of accidentalNames) {
+            activity[`${name}SharpBitmap`][1].x += 15;
+            activity[`${name}FlatBitmap`][2].x += 30;
+        }
+        const { innerWidth, outerWidth } = window;
+        window.innerWidth = window.outerWidth = 1600;
+        activity._onResize(true);
+        Object.assign(window, { innerWidth, outerWidth });
+
+        for (const name of accidentalNames) {
+            const staffX = activity[`${name}Bitmap`].x;
+            expect(staffX).toBe(200);
+            expect(activity[`${name}SharpBitmap`][0].x).toBe(staffX);
+            expect(activity[`${name}SharpBitmap`][1].x).toBe(staffX + 15);
+            expect(activity[`${name}FlatBitmap`][2].x).toBe(staffX + 30);
+        }
     });
 
     describe("_doFastButton", () => {
