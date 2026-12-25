@@ -15,7 +15,8 @@
    TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
-   Midi, activity, normalizeNoteAccidentals
+   Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
+   MIDI_MODE_SHARPS, MIDI_MINOR_MODES
  */
 
 /**
@@ -44,6 +45,110 @@ function _lazyRequire(modules, callback) {
         callback();
     }
 }
+
+/**
+ * A Music Blocks key as a MIDI key signature.
+ * @param {string} key - e.g. "F major" or "B♭ minor"
+ * @returns {{sharps: number, minor: boolean}|null} sharps counts flats as negative; null for a
+ *     mode with no key signature, or one that needs more than seven sharps or flats.
+ */
+const keySignatureForMidi = key => {
+    const match = /^\s*(\S+)\s+(.+?)\s*$/.exec(String(key ?? ""));
+    if (!match) return null;
+    const tonic = match[1].replace(/♯/g, "#").replace(/♭/g, "b");
+    const major = MIDI_MAJOR_KEY_SHARPS.get(tonic.charAt(0).toUpperCase() + tonic.slice(1));
+    const mode = match[2].toLowerCase();
+    const offset = MIDI_MODE_SHARPS.get(mode);
+    if (major === undefined || offset === undefined) return null;
+    const sharps = major + offset;
+    if (sharps < -7 || sharps > 7) return null;
+    return { sharps, minor: MIDI_MINOR_MODES.has(mode) };
+};
+
+/**
+ * Writes key signature events into the first track of a MIDI file. The bundled MIDI library
+ * writes a key signature's sharps as its index in a list of key names plus seven, which readers
+ * take for a different key, so key signatures are added to its output instead.
+ * @param {Uint8Array} bytes - a MIDI file written by Midi.toArray(), whose first track holds
+ *     only meta events
+ * @param {Array<{ticks: number, sharps: number, minor: boolean}>} keySignatures
+ * @returns {Uint8Array} the file with the key signatures, or unchanged if its first track is
+ *     not as expected
+ */
+const addMidiKeySignatures = (bytes, keySignatures) => {
+    if (keySignatures.length === 0) return bytes;
+
+    const readUint32 = pos =>
+        ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>>
+        0;
+    const readVarLen = pos => {
+        let value = 0;
+        let byte;
+        do {
+            byte = bytes[pos++];
+            value = value * 128 + (byte & 0x7f);
+        } while (byte & 0x80);
+        return [value, pos];
+    };
+    const writeVarLen = value => {
+        const out = [value & 0x7f];
+        while ((value = Math.floor(value / 128)) > 0) out.unshift((value & 0x7f) | 0x80);
+        return out;
+    };
+
+    const trackStart = 8 + readUint32(4);
+    if (String.fromCharCode(...bytes.subarray(trackStart, trackStart + 4)) !== "MTrk") {
+        return bytes;
+    }
+    const dataStart = trackStart + 8;
+    const dataEnd = dataStart + readUint32(trackStart + 4);
+
+    const events = [];
+    let ticks = 0;
+    let pos = dataStart;
+    while (pos < dataEnd) {
+        let delta;
+        [delta, pos] = readVarLen(pos);
+        ticks += delta;
+        if (bytes[pos] !== 0xff) return bytes;
+        const start = pos;
+        let length;
+        [length, pos] = readVarLen(pos + 2);
+        pos += length;
+        // End of track: written again after the last event.
+        if (bytes[start + 1] === 0x2f) continue;
+        events.push({ ticks, data: Array.from(bytes.subarray(start, pos)) });
+    }
+
+    keySignatures.forEach(({ ticks, sharps, minor }) => {
+        events.push({ ticks, data: [0xff, 0x59, 0x02, sharps & 0xff, minor ? 1 : 0] });
+    });
+    // A stable sort keeps events at the same tick in the order they were written.
+    events.sort((a, b) => a.ticks - b.ticks);
+
+    const data = [];
+    let lastTicks = 0;
+    events.forEach(event => {
+        data.push(...writeVarLen(event.ticks - lastTicks), ...event.data);
+        lastTicks = event.ticks;
+    });
+    data.push(0, 0xff, 0x2f, 0);
+
+    const result = new Uint8Array(bytes.length - (dataEnd - dataStart) + data.length);
+    result.set(bytes.subarray(0, trackStart + 4));
+    result.set(
+        [
+            data.length >>> 24,
+            (data.length >>> 16) & 0xff,
+            (data.length >>> 8) & 0xff,
+            data.length & 0xff
+        ],
+        trackStart + 4
+    );
+    result.set(data, dataStart);
+    result.set(bytes.subarray(dataEnd), dataStart + data.length);
+    return result;
+};
 
 /**
  * Restore previously recorded notation from the recording buffer.
@@ -319,7 +424,12 @@ class SaveInterface {
         let filename = null;
         //const self = this;
         const finishDownload = name => {
-            if (name === null) {
+            const dotExtension = extension ? "." + extension.toLowerCase() : "";
+            const trimmedName = typeof name === "string" ? name.trim() : "";
+            const isDotOnly = /^\.+$/.test(trimmedName);
+            const hasOnlyExtension =
+                dotExtension !== "" && trimmedName.toLowerCase() === dotExtension;
+            if (trimmedName === "" || isDotOnly || hasOnlyExtension) {
                 console.debug("save cancelled");
                 // downloadURL() won't run to free a Blob URL, so free it here.
                 if (typeof URL.revokeObjectURL === "function") {
@@ -327,6 +437,7 @@ class SaveInterface {
                 }
                 return;
             }
+            name = trimmedName;
 
             if (fileExt(name) !== extension) {
                 name += "." + extension;
@@ -348,11 +459,13 @@ class SaveInterface {
 
         if (defaultfilename === undefined || defaultfilename === null) {
             const planet = this.getPlanetInterface();
-            defaultfilename =
-                planet &&
-                typeof planet.getCurrentProjectName === "function" &&
-                planet.getCurrentProjectName().length > 0
+            const currentProjectName =
+                planet && typeof planet.getCurrentProjectName === "function"
                     ? planet.getCurrentProjectName()
+                    : "";
+            defaultfilename =
+                typeof currentProjectName === "string" && currentProjectName.trim().length > 0
+                    ? currentProjectName.trim()
                     : STR_MY_PROJECT;
 
             if (fileExt(defaultfilename) !== extension) {
@@ -374,10 +487,13 @@ class SaveInterface {
                 filename = prompt(_("Filename:"), defaultfilename);
             }
         } else {
-            if (fileExt(defaultfilename) !== extension) {
-                defaultfilename += "." + extension;
-            }
-            filename = defaultfilename;
+            const normalizedDefault =
+                typeof defaultfilename === "string"
+                    ? defaultfilename
+                    : typeof defaultfilename === "number" && Number.isFinite(defaultfilename)
+                      ? String(defaultfilename)
+                      : "";
+            filename = normalizedDefault.trim();
         }
 
         console.debug("saving to " + filename);
@@ -483,7 +599,7 @@ class SaveInterface {
      * Save HTML representation of an activity without prompting the user.
      *
      * This method generates and downloads the HTML representation of the provided activity without
-     * prompting the user. It uses a setTimeout to delay the execution by 500 milliseconds.
+     * prompting the user.
      *
      * @param {SaveInterface} activity - The activity object to save.
      * @returns {void}
@@ -492,18 +608,16 @@ class SaveInterface {
      * @instance
      */
     saveHTMLNoPrompt(activity) {
-        setTimeout(() => {
-            const blob = new Blob([activity.save.prepareHTML()], {
-                type: "text/html;charset=utf-8"
-            });
-            const url = URL.createObjectURL(blob);
-            const planet = this.getPlanetInterface(activity);
-            if (planet && typeof planet.getCurrentProjectName === "function") {
-                activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
-            } else {
-                activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
-            }
-        }, 500);
+        const blob = new Blob([activity.save.prepareHTML()], {
+            type: "text/html;charset=utf-8"
+        });
+        const url = URL.createObjectURL(blob);
+        const planet = this.getPlanetInterface(activity);
+        if (planet && typeof planet.getCurrentProjectName === "function") {
+            activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
+        } else {
+            activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
+        }
     }
 
     /**
@@ -562,6 +676,15 @@ class SaveInterface {
             return isFinite(duration) && duration > 0 ? duration : null;
         };
 
+        // A note's velocity from the volume (0 to 100) it plays at, or the fallback when no
+        // volume was recorded. A velocity of 0 would end the note, so a silent note gets the
+        // lowest velocity. The MIDI library writes Math.floor(velocity * 127), hence the + 0.5.
+        const noteVelocity = (volume, fallback) => {
+            if (typeof volume !== "number" || !isFinite(volume)) return fallback;
+            const velocity = Math.round((Math.min(Math.max(volume, 0), 100) * 127) / 100);
+            return (Math.max(velocity, 1) + 0.5) / 127;
+        };
+
         // A MIDI time signature's note value is a power of two.
         const isMidiMeter = meter =>
             Array.isArray(meter) &&
@@ -572,17 +695,24 @@ class SaveInterface {
             meter[1] > 0 &&
             (meter[1] & (meter[1] - 1)) === 0;
 
+        // Calls back with each note that is written and the second it starts at.
+        const forEachWrittenNote = (notes, callback) => {
+            let time = 0;
+            notes.forEach(noteData => {
+                const duration = noteSeconds(noteData);
+                if (duration === null) return;
+                callback(noteData, time);
+                time += duration;
+            });
+        };
+
         // Without a tempo and a time signature a MIDI file is read at 120 bpm in 4/4, so
         // notes played at any other tempo fall off the beat grid. A MIDI file has one tempo
         // map and one set of time signatures for all its tracks: take them from the first
         // track. Notes are placed by the time they play, so every track keeps its timing.
         const writeTempoAndMeter = (header, notes) => {
-            let time = 0;
             let lastMeter = null;
-            notes.forEach(noteData => {
-                const duration = noteSeconds(noteData);
-                if (duration === null) return;
-
+            forEachWrittenNote(notes, (noteData, time) => {
                 const bpm = noteBpm(noteData);
                 const tempos = header.tempos;
                 if (tempos.length === 0 || tempos[tempos.length - 1].bpm !== bpm) {
@@ -602,10 +732,29 @@ class SaveInterface {
                     header.update();
                     lastMeter = meter;
                 }
-
-                time += duration;
             });
         };
+
+        // A MIDI file also has one set of key signatures. Drums have no key, so take them from
+        // the first track that plays pitches, for addMidiKeySignatures() to write into the file.
+        const keySignaturesOf = (header, notes) => {
+            const keySignatures = [];
+            forEachWrittenNote(notes, (noteData, time) => {
+                const key = keySignatureForMidi(noteData.key);
+                const lastKey = keySignatures[keySignatures.length - 1];
+                if (
+                    key !== null &&
+                    (lastKey === undefined ||
+                        key.sharps !== lastKey.sharps ||
+                        key.minor !== lastKey.minor)
+                ) {
+                    keySignatures.push({ ticks: header.secondsToTicks(time), ...key });
+                }
+            });
+            return keySignatures;
+        };
+
+        const hasPitch = noteData => noteData.note.some(pitch => !pitch.includes("R"));
 
         const generateMidi = data => {
             const midi = new Midi();
@@ -622,6 +771,13 @@ class SaveInterface {
             if (firstTrack) {
                 writeTempoAndMeter(midi.header, firstTrack);
             }
+
+            const firstPitchedTrack = Object.values(data).find(notes =>
+                notes.some(noteData => noteSeconds(noteData) !== null && hasPitch(noteData))
+            );
+            const keySignatures = firstPitchedTrack
+                ? keySignaturesOf(midi.header, firstPitchedTrack)
+                : [];
 
             // A MIDI channel plays one instrument at a time, whichever track set it last, so
             // each instrument in the file gets its own channel. Channel 9 is for drums; past
@@ -671,7 +827,7 @@ class SaveInterface {
                             midi: midiNumber,
                             time: globalTime,
                             duration: duration,
-                            velocity: 0.9
+                            velocity: noteVelocity(noteData.volume?.drums?.[drum], 0.9)
                         });
                     }
 
@@ -703,7 +859,7 @@ class SaveInterface {
                                     name: noteName,
                                     time: globalTime,
                                     duration: duration,
-                                    velocity: 0.8
+                                    velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
                             } catch (e) {
                                 try {
@@ -762,7 +918,10 @@ class SaveInterface {
                                                     name: fallbackName,
                                                     time: globalTime,
                                                     duration: duration,
-                                                    velocity: 0.8
+                                                    velocity: noteVelocity(
+                                                        noteData.volume?.note,
+                                                        0.8
+                                                    )
                                                 });
                                             }
                                         }
@@ -785,7 +944,7 @@ class SaveInterface {
             });
 
             // Generate the MIDI file and trigger download.
-            const midiData = midi.toArray();
+            const midiData = addMidiKeySignatures(midi.toArray(), keySignatures);
             const blob = new Blob([midiData], { type: "audio/midi" });
             const url = URL.createObjectURL(blob);
             this.activity.save.download("midi", url, null);
@@ -812,8 +971,8 @@ class SaveInterface {
             activity.canvas,
             activity.logo,
             activity.turtles,
-            activity.canvas.width,
-            activity.canvas.height,
+            activity.canvas.width / activity.turtleBlocksScale,
+            activity.canvas.height / activity.turtleBlocksScale,
             1.0
         );
         // Use a Blob, not a data URL: there the first "#" (a colour like
@@ -880,10 +1039,25 @@ class SaveInterface {
     saveWAV(activity) {
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
-        activity.logo.synth.setupRecorder();
-        activity.logo.synth.recorder.start();
-        activity.logo.runLogoCommands();
-        activity.textMsg(_("Your recording is in progress."));
+        try {
+            activity.logo.synth.setupRecorder();
+            activity.logo.synth.recorder.start();
+            activity.logo.runLogoCommands();
+            if (activity.logo.recording) {
+                activity.textMsg(_("Your recording is in progress."));
+            }
+        } catch (e) {
+            document.body.style.cursor = "default";
+            activity.logo.recording = false;
+            try {
+                activity.logo.synth.abortRecorder();
+            } catch (abortErr) {
+                if (typeof debugLog === "function") {
+                    debugLog("Could not abort recorder after start failure:", abortErr);
+                }
+            }
+            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
+        }
     }
 
     /**
@@ -1403,9 +1577,22 @@ class SaveInterface {
         // Lazy-load mxml module before using saveMxmlOutput
 
         _lazyRequire(["activity/mxml"], () => {
-            const data = saveMxmlOutput(this.activity.logo);
-            this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
-            this.activity.logo.runningMxml = false;
+            try {
+                const data = saveMxmlOutput(this.activity.logo);
+                this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
+            } catch (e) {
+                console.error("Error generating MusicXML output: ", e);
+                if (this.activity && typeof this.activity.errorMsg === "function") {
+                    this.activity.errorMsg(
+                        `${_("Error generating MusicXML output.")} ${e.message}`
+                    );
+                }
+            } finally {
+                if (this.activity && this.activity.logo) {
+                    this.activity.logo.runningMxml = false;
+                }
+                document.body.style.cursor = "default";
+            }
         });
     }
 }
@@ -1414,6 +1601,8 @@ if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         SaveInterface,
         restoreRecordedNotation,
-        prepareFreshNotation
+        prepareFreshNotation,
+        keySignatureForMidi,
+        addMidiKeySignatures
     };
 }

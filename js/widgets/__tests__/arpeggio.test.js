@@ -197,6 +197,10 @@ describe("Arpeggio Widget", () => {
 
             // 12 pitches + 1 extra for time steps = 14 rows total (0-12 + 1)
             expect(arpeggioTable.rows.length).toBe(14);
+            expect(arpeggioTable.rows[0].cells[0].classList.contains("mb-bg-label")).toBe(true);
+            expect(arpeggioTable.rows[0].cells[0].classList.contains("headcol")).toBe(true);
+            expect(arpeggioTable.rows[13].cells[0].classList.contains("mb-bg-label")).toBe(true);
+            expect(arpeggioTable.rows[13].cells[0].classList.contains("headcol")).toBe(true);
 
             // Check the mode extraction
             expect(arpeggio._modeNumbers).toEqual(["0", "2", "4", "5", "7", "9", "11"]);
@@ -382,10 +386,12 @@ describe("Arpeggio Widget", () => {
             expect(arpeggio._playing).toBe(true);
             expect(activityMock.logo.synth.stop).toHaveBeenCalled();
             expect(activityMock.logo.synth.trigger).toHaveBeenCalled(); // Triggered due to __playNote
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Stop");
 
             // Click again to stop
             arpeggio.playButton.onclick();
             expect(arpeggio._playing).toBe(false);
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Play");
         });
 
         test.each([
@@ -677,6 +683,7 @@ describe("Arpeggio Widget", () => {
             arpeggio.__playNote(0);
 
             expect(arpeggio._playing).toBe(false);
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Play");
         });
 
         test("returns immediately if not playing", () => {

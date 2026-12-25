@@ -42,6 +42,10 @@ if (typeof module !== "undefined" && module.exports) {
  * @returns {boolean} True if the note is in solfege, false otherwise.
  */
 var noteIsSolfege = note => {
+    // A Hertz value such as 440, or a missing note, is not a solfege name.
+    if (typeof note !== "string") {
+        return false;
+    }
     if (SOLFEGECONVERSIONTABLE[note] !== undefined) {
         return false;
     }
@@ -54,7 +58,9 @@ var noteIsSolfege = note => {
     // E♭♭ (31 EDO) and D♯♯ (21 EDO), and 12-EDO scales use B𝄫 and C𝄪. A letter followed only
     // by accidentals is a note name, not a syllable: getSolfege used to hand these back
     // unchanged, so movable Do showed "B𝄫" where it should say fa.
-    if (/^[A-G](?:♯|♭|𝄪|𝄫|#|b|x)+$/u.test(note)) {
+    // The letter may be lowercase too, with or without accidentals ("c", "c#", "eb"); no solfege
+    // syllable has this shape.
+    if (/^[A-Ga-g](?:♯|♭|𝄪|𝄫|#|b|x)*$/u.test(note)) {
         return false;
     }
     return true;
@@ -68,25 +74,17 @@ var noteIsSolfege = note => {
  */
 var splitSolfege = value => {
     // Separate the pitch from any attributes, e.g., # or b
-    if (value !== null && typeof value === "string") {
+    if (value !== null && typeof value === "string" && value.length > 0) {
         let note, attr;
         if (SOLFNOTES.includes(value)) {
             note = value;
             attr = "";
         } else if (value.slice(0, 3) === "sol") {
             note = "sol";
-            if (value.length === 4) {
-                attr = value[3];
-            } else {
-                attr = value[3] + value[4];
-            }
+            attr = value.slice(3, 5);
         } else {
             note = value.slice(0, 2);
-            if (value.length === 3) {
-                attr = value[2];
-            } else {
-                attr = value[2] + value[3];
-            }
+            attr = value.slice(2, 4);
         }
 
         return [note, attr];
@@ -166,12 +164,13 @@ var i18nSolfege = note => {
  * @returns {Array} An array containing note and attributes.
  */
 var splitScaleDegree = value => {
-    if (!value) {
+    if (value === null || value === undefined || value === "") {
         return [5, NATURAL];
     }
 
-    const note = value.slice(0, 1);
-    const attr = value.slice(1);
+    const str = String(value);
+    const note = str.slice(0, 1);
+    const attr = str.slice(1);
     return [note, attr];
 };
 

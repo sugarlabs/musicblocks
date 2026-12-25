@@ -161,6 +161,9 @@ describe("FlowBlocks integration", () => {
         };
 
         logo = {
+            constructListenerName: jest.fn((prefix, blk, turtle) =>
+                [prefix, blk, turtle, logo.setDispatchBlock.mock.calls.length].join("_")
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             doBreak: jest.fn(),
@@ -353,6 +356,46 @@ describe("FlowBlocks integration", () => {
         }
     });
 
+    test.each(["sequential", "first exits first", "second exits first"])(
+        "DuplicateBlock queues the shared body for both turtles (%s)",
+        order => {
+            const duplicate = getBlock("duplicatenotes");
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
+                1: { name: "note", connections: [0, 2] },
+                2: { name: "note", connections: [1, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(2);
+            logo.connectionStore[1] = {};
+
+            const enter = turtle => {
+                duplicate.flow([2, 1], logo, turtle, 0, []);
+                expect(turtles[turtle].queue.map(({ blk, count }) => [blk, count])).toEqual([
+                    [2, 2],
+                    [1, 2]
+                ]);
+                return logo.setTurtleListener.mock.lastCall[2];
+            };
+
+            const finishFirst = enter(0);
+            if (order === "sequential") {
+                finishFirst();
+                enter(1)();
+            } else {
+                const finishSecond = enter(1);
+                const secondExitsFirst = order === "second exits first";
+                (secondExitsFirst ? finishSecond : finishFirst)();
+                expect(activity.blocks.blockList[1].connections[1]).toBeNull();
+                expect(logo.connectionStore[secondExitsFirst ? 0 : 1][0]).toHaveLength(2);
+                (secondExitsFirst ? finishFirst : finishSecond)();
+            }
+
+            expect(activity.blocks.blockList[1].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(1);
+            expect(logo.connectionStore).toEqual({ 0: {}, 1: {} });
+        }
+    );
+
     test("DuplicateBlock releases lock even when critical section throws", () => {
         const block = getBlock("duplicatenotes");
         const blk = 0;
@@ -377,6 +420,89 @@ describe("FlowBlocks integration", () => {
         // The critical guarantee: lock is released even after an error
         expect(logo.connectionStoreLock).toBe(false);
     });
+
+    test.each([2, 3])("Duplicate %i keeps E disconnected until the outer exit", factor => {
+        const { Logo } = require("../../logo");
+        const tur = activity.turtles.ithTurtle(0);
+        const blocks = {
+            0: { name: "duplicatenotes", connections: [null, null, 1, 4] },
+            1: { name: "note", connections: [0, 2] },
+            2: { name: "if", connections: [1, null, null, 3] },
+            3: { name: "note", connections: [2, null] },
+            4: { name: "hidden", connections: [0, null] }
+        };
+        activity.blocks.blockList = blocks;
+        activity.blocks.findBottomBlock.mockReturnValueOnce(3).mockReturnValue(1);
+        logo.turtles = activity.turtles;
+        logo.blockList = blocks;
+        logo.deps = { utils: { last } };
+        logo.constructListenerName.mockImplementation(Logo.constructListenerName);
+        logo.setDispatchBlock.mockImplementation(Logo.prototype.setDispatchBlock.bind(logo));
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+            listeners[name] = fn;
+        });
+        const stage = { dispatchEvent: name => listeners[name]() };
+        const duplicate = getBlock("duplicatenotes");
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        const signals = tur.endOfClampSignals[4];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(1);
+        expect(tur.singer.duplicateFactor).toBe(factor);
+        // E is already queued. Reconnecting the if block would play it again.
+        expect(blocks[2].connections[3]).toBeNull();
+        expect(tur.queue.filter(item => item.blk === 3).map(item => item.count)).toEqual([
+            factor,
+            factor
+        ]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(0);
+        expect(blocks[2].connections[3]).toBe(3);
+        expect(tur.singer.duplicateFactor).toBe(1);
+    });
+
+    test.each([1, 2, 3])(
+        "DuplicateBlock handles recursive completion with outer factor %i",
+        outerFactor => {
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, 2] },
+                1: { name: "note", connections: [0, 3] },
+                3: { name: "note", connections: [1, null] },
+                2: { name: "hidden", connections: [0, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValueOnce(3).mockReturnValue(1);
+
+            getBlock("duplicatenotes").flow([outerFactor, 1], logo, 0, 0, []);
+            getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
+            expect(turtles[0].singer.duplicateFactor).toBe(outerFactor * 2);
+
+            const [[, outer, finishOuter], [, inner, finishInner]] =
+                logo.setTurtleListener.mock.calls;
+
+            expect(outer).not.toBe(inner);
+            expect(logo.setDispatchBlock.mock.calls).toEqual([
+                [0, 0, outer],
+                [0, 0, inner]
+            ]);
+            expect(turtles[0].queue.map(item => item.blk)).toEqual([3, 1, 3, 1]);
+
+            finishInner();
+            expect(turtles[0].singer.duplicateFactor).toBe(outerFactor);
+            expect(turtles[0].singer.inDuplicate).toBe(true);
+            expect(activity.blocks.blockList[1].connections[1]).toBeNull();
+
+            finishOuter();
+            expect(activity.blocks.blockList[1].connections[1]).toBe(3);
+            expect(activity.blocks.blockList[3].connections[0]).toBe(1);
+            expect(logo.connectionStore[0]).toEqual({});
+            expect(turtles[0].singer.duplicateFactor).toBe(1);
+            expect(turtles[0].singer.inDuplicate).toBe(false);
+            expect(logo.connectionStoreLock).toBe(false);
+        }
+    );
 
     test("DuplicateBlock listener releases lock when restoration throws", () => {
         const block = getBlock("duplicatenotes");
@@ -408,7 +534,11 @@ describe("FlowBlocks integration", () => {
         logo.switchBlocks[0] = [7];
         logo.switchCases[0] = { 7: [[["existing", 3]]] };
         block.flow([42], logo, 0, blk);
-        expect(logo.switchCases[0][7][0]).toContainEqual(["__default__", 42]);
+        const entry = logo.switchCases[0][7][0][1];
+        // The Default marker is a Symbol so no selector value (such as
+        // the text "__default__") can be mistaken for it.
+        expect(typeof entry[0]).toBe("symbol");
+        expect(entry[1]).toBe(42);
     });
 
     test("CaseBlock validates switch context", () => {
@@ -436,29 +566,80 @@ describe("FlowBlocks integration", () => {
         block.flow([null, 9], logo, 0, blk);
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
+        const addDefault = flow => {
+            logo.switchBlocks[0] = [blk];
+            getBlock("defaultcase").flow([flow], logo, 0, 99);
+        };
+
         // Provide cases and run listener with matching case
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["match", 12],
-                ["__default__", 14]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["match", 12]]];
+        addDefault(14);
         logo.parseArg.mockReturnValue("match");
         listener();
         expect(activity.turtles.ithTurtle(0).queue[0].blk).toBe(12);
 
         // Default path when no case matches
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["other", 99],
-                ["__default__", 77]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["other", 99]]];
+        addDefault(77);
         logo.parseArg.mockReturnValue("unknown");
         listener();
         expect(activity.turtles.ithTurtle(0).queue.pop().blk).toBe(77);
+    });
+
+    test("SwitchBlock does not treat the text __default__ as a Default", () => {
+        const block = getBlock("switch");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [null, 20] };
+        logo.switchBlocks[0] = [];
+        logo.switchCases[0] = {};
+
+        block.flow([null, 9], logo, 0, blk);
+        const listener = logo.setTurtleListener.mock.calls.pop()[2];
+        const queue = activity.turtles.ithTurtle(0).queue;
+
+        const runWith = (selector, entries) => {
+            logo.switchBlocks[0] = [blk];
+            logo.switchCases[0][blk] = [[]];
+            for (const entry of entries) {
+                if (entry[0] === null) {
+                    getBlock("defaultcase").flow([entry[1]], logo, 0, 99);
+                } else {
+                    logo.switchCases[0][blk][0].push(entry);
+                }
+            }
+            logo.parseArg.mockReturnValue(selector);
+            listener();
+            return queue.pop().blk;
+        };
+
+        // No Case holds that text, so the last Default runs, matching
+        // the JavaScript export, which keeps only the last Default.
+        expect(
+            runWith("__default__", [
+                [null, 14],
+                [null, 77]
+            ])
+        ).toBe(77);
+
+        // A Case that really holds that text still matches it.
+        expect(
+            runWith("__default__", [
+                [null, 14],
+                ["__default__", 55],
+                [null, 77]
+            ])
+        ).toBe(55);
+
+        // An unconnected selector also runs the last Default.
+        activity.blocks.blockList[blk] = { connections: [null, null] };
+        expect(
+            runWith("unused", [
+                [null, 14],
+                [null, 77]
+            ])
+        ).toBe(77);
     });
 
     test("SwitchBlock resolves an arg-block selector using the receivedArg it was called with (#8690)", () => {
@@ -476,12 +657,8 @@ describe("FlowBlocks integration", () => {
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
 
         logo.switchBlocks[0] = [blk];
-        logo.switchCases[0][blk] = [
-            [
-                ["fromAction", 30],
-                ["__default__", 31]
-            ]
-        ];
+        logo.switchCases[0][blk] = [[["fromAction", 30]]];
+        getBlock("defaultcase").flow([31], logo, 0, 99);
         // The mock parseArg only resolves to the 5th (receivedArg) argument,
         // so this only matches if flow()'s receivedArg reached the listener
         // and was passed to parseArg in the correct position.

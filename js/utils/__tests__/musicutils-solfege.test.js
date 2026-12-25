@@ -53,6 +53,30 @@ describe("musicutils-solfege", () => {
         expect(solfege.noteIsSolfege("C#♭")).toBe(false);
     });
 
+    it("returns false instead of throwing when the note is not a string", () => {
+        for (const note of [440, 0, null, undefined, {}, []]) {
+            expect(() => solfege.noteIsSolfege(note)).not.toThrow();
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+    });
+
+    it("does not take a bare lowercase letter for solfege", () => {
+        for (const note of ["a", "b", "c", "d", "e", "f", "g"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+    });
+
+    it("does not take a lowercase letter with accidentals for solfege", () => {
+        for (const note of ["c#", "eb", "d𝄪", "b♭", "f♯♯", "gx"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+        // Uppercase letter names and real syllables keep their answers.
+        expect(solfege.noteIsSolfege("C#")).toBe(false);
+        for (const note of ["do", "re", "mi", "fa", "sol", "la", "ti", "Fa", "La"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(true);
+        }
+    });
+
     it("gives E sharp and F flat their fixed solfege names", () => {
         expect(musicutils.getSolfege("E♯")).toBe("mi♯");
         expect(musicutils.getSolfege("F♭")).toBe("fa♭");
@@ -69,11 +93,22 @@ describe("musicutils-solfege", () => {
 
     it("splits a solfege note into its name and octave", () => {
         expect(solfege.splitSolfege("sol4")).toEqual(["sol", "4"]);
+        expect(solfege.splitSolfege("do##")).toEqual(["do", "##"]);
+        expect(solfege.splitSolfege("sol##")).toEqual(["sol", "##"]);
+        expect(solfege.splitSolfege("DO")).toEqual(["DO", ""]);
+        expect(solfege.splitSolfege("x")).toEqual(["x", ""]);
+        expect(solfege.splitSolfege("")).toEqual(["sol", ""]);
+        expect(solfege.splitSolfege(null)).toEqual(["sol", ""]);
         expect(solfege.splitI18nSolfege("sol4")).toEqual(["sol", "4"]);
     });
 
     it("splits a scale degree into its number and accidental", () => {
         expect(solfege.splitScaleDegree("3")).toEqual(["3", ""]);
+        expect(solfege.splitScaleDegree(0)).toEqual(["0", ""]);
+        expect(solfege.splitScaleDegree(3)).toEqual(["3", ""]);
+        expect(solfege.splitScaleDegree("")).toEqual([5, "\u266E"]);
+        expect(solfege.splitScaleDegree(null)).toEqual([5, "\u266E"]);
+        expect(solfege.splitScaleDegree(undefined)).toEqual([5, "\u266E"]);
     });
 
     it("converts a fixed-solfege name to its letter class", () => {

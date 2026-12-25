@@ -19,10 +19,13 @@
 
 const Turtles = require("../turtles");
 const { setupGridController } = require("../activity/grid-controller.js");
+const ManagedTimer = require("../utils/ManagedTimer");
+global.ManagedTimer = ManagedTimer;
 
 global.createjs = {
     Container: jest.fn().mockImplementation(() => ({
         addChild: jest.fn(),
+        removeChild: jest.fn(),
         removeAllChildren: jest.fn(),
         on: jest.fn(),
         removeAllEventListeners: jest.fn()
@@ -157,6 +160,52 @@ describe("Turtles Class", () => {
         expect(turtles.createHitArea).toHaveBeenCalled();
         expect(turtles.addTurtleGraphicProps).toHaveBeenCalled();
         expect(turtles.isShrunk).toHaveBeenCalled();
+    });
+
+    test("should handle null infoDict in add without throwing", () => {
+        expect(() => turtles.add({}, null)).not.toThrow();
+        expect(turtles.pushTurtle).toHaveBeenCalled();
+        expect(turtles.addTurtleStageProps).toHaveBeenCalledWith(expect.anything(), false, null);
+        expect(turtles.addTurtleGraphicProps).toHaveBeenCalledWith(expect.anything(), false, null);
+    });
+
+    test("addTurtleStageProps and addTurtleGraphicProps handle null infoDict with false flag", () => {
+        const realTurtles = new Turtles(activityMock);
+        realTurtles.activity = activityMock;
+        mixinPrototypes(realTurtles);
+        realTurtles._stage = activityMock.turtleContainer;
+        realTurtles._canvas = { width: 1200, height: 900, style: {} };
+        realTurtles._scale = 1.0;
+
+        const stageTurtle = { x: 10, y: 20 };
+        expect(() => realTurtles.addTurtleStageProps(stageTurtle, false, null)).not.toThrow();
+        expect(stageTurtle.x).toBe(10);
+        expect(stageTurtle.y).toBe(20);
+        expect(stageTurtle.imageContainer).toBeDefined();
+        expect(stageTurtle.penstrokes).toBeDefined();
+        expect(stageTurtle.container).toBeDefined();
+        expect(stageTurtle.container.x).toBe(realTurtles.turtleX2screenX(10));
+        expect(stageTurtle.container.y).toBe(realTurtles.turtleY2screenY(20));
+        expect(realTurtles._stage.addChild).toHaveBeenCalledTimes(3);
+
+        const graphicTurtle = new global.Turtle();
+        const rafSpy = jest.spyOn(window, "requestAnimationFrame").mockImplementation(cb => {
+            cb();
+            return 1;
+        });
+        try {
+            expect(() =>
+                realTurtles.addTurtleGraphicProps(graphicTurtle, false, null)
+            ).not.toThrow();
+        } finally {
+            rafSpy.mockRestore();
+        }
+        expect(graphicTurtle.painter.doSetHeading).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetPensize).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetChroma).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetValue).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetColor).not.toHaveBeenCalled();
+        expect(graphicTurtle.rename).not.toHaveBeenCalled();
     });
 
     test("should toggle running state correctly", () => {
@@ -512,6 +561,15 @@ describe("doScale", () => {
 
         expect(turtles._scale).toBe(originalScale);
     });
+
+    test("should clear queue when applying a new scale while unlocked", () => {
+        turtles._queue = [640, 480, 1.5];
+        turtles._locked = false;
+        turtles.doScale(800, 600, 2.0);
+
+        expect(turtles._queue).toEqual([]);
+        expect(turtles._scale).toBe(2.0);
+    });
 });
 
 describe("setStageScale", () => {
@@ -690,6 +748,26 @@ describe("aux toolbar collapse and expand", () => {
         expect(activityMock.__tick).toHaveBeenCalled();
     });
 
+    test("collapsed canvas drag reads the pixel ratio on each mousedown", () => {
+        activityMock.turtleBlocksScale = 1;
+        turtles.collapse();
+        const handler = type =>
+            activityMock.stage.on.mock.calls.filter(([evt]) => evt === type).pop()[1];
+        const mousedown = handler("mousedown");
+        const pressmove = handler("pressmove");
+
+        // The window moved to a devicePixelRatio 2 screen after the drag was set up.
+        activityMock.turtleBlocksScale = 2;
+        activityMock.stage.x = 100;
+        activityMock.stage.y = 100;
+        mousedown({ stageX: 400, stageY: 400 });
+        pressmove({ stageX: 600, stageY: 500 });
+
+        // Moved by (600 - 400) / 2 and (500 - 400) / 2 CSS pixels.
+        expect(activityMock.stage.x).toBe(200);
+        expect(activityMock.stage.y).toBe(150);
+    });
+
     test("collapse does not resize widget windows when auxiliary toolbar is already hidden", () => {
         const auxToolbar = document.getElementById("aux-toolbar");
         auxToolbar.style.display = "none";
@@ -782,6 +860,393 @@ describe("aux toolbar collapse and expand", () => {
         }
     });
 
+    test("debounces canvas button rebuild during rapid resize events", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        const originalWindowWidth = window.innerWidth;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            const initialGrid = document.getElementById("Grid");
+            const initialWidth = turtles._w;
+            window.innerWidth = initialWidth + 100;
+
+            // Fire multiple resize events in rapid succession (simulating window drag)
+            turtles._resizeHandler();
+            turtles._resizeHandler();
+            turtles._resizeHandler();
+
+            // Several animation frames pass, but the debounce has not settled
+            jest.advanceTimersByTime(100);
+            expect(turtles._w).toBe(window.innerWidth);
+            expect(turtles._w).not.toBe(initialWidth);
+            expect(document.getElementById("Grid")).toBe(initialGrid);
+
+            // Once debounce timer settles, button rebuild should have executed
+            jest.advanceTimersByTime(50);
+            expect(document.getElementById("Grid")).not.toBe(initialGrid);
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+            window.innerWidth = originalWindowWidth;
+        }
+    });
+
+    test("preserves collapsed state and button visibility when resize settles", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Set canvas to collapsed state
+            turtles._isShrunk = true;
+
+            // Trigger resize
+            turtles._resizeHandler();
+            jest.advanceTimersByTime(150);
+
+            // Collapsed boundary and expand button should be visible, others hidden
+            expect(turtles._collapsedBoundary.visible).toBe(true);
+            expect(turtles._expandedBoundary.visible).toBe(false);
+            expect(turtles._expandButton.style.visibility).toBe("visible");
+            expect(turtles._collapseButton.style.visibility).toBe("hidden");
+            expect(turtles.gridButton.style.visibility).toBe("hidden");
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("replays queued resize from _queue through doScale when __makeAllButtons unlocks", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        let pendingOnload = null;
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        pendingOnload = () => this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+            // Trigger first boundary image load
+            pendingOnload?.();
+            // Trigger second boundary image load -> completes initial build and unlocks
+            pendingOnload?.();
+            expect(turtles._locked).toBe(false);
+
+            // Now start a new background build so that _locked becomes true
+            turtles.makeBackground();
+            expect(turtles._locked).toBe(true);
+
+            // While locked, a doScale call arrives and gets queued
+            turtles.doScale(800, 600, 2.0);
+            expect(turtles._queue).toEqual([800, 600, 2.0]);
+            expect(turtles._scale).not.toBe(2.0);
+
+            // First image loads -> calls __makeBoundary2
+            pendingOnload?.();
+            // Second image loads -> calls __makeAllButtons, which clears queue and replays doScale
+            pendingOnload?.();
+
+            expect(turtles._queue).toEqual([]);
+            expect(turtles._scale).toBe(2.0);
+            expect(turtles._w).toBe(400); // 800 / 2.0
+            expect(turtles._h).toBe(300); // 600 / 2.0
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("ignores out-of-order image callbacks from superseded boundary builds", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        const onloads = [];
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        const cb = () => this.onload?.();
+                        onloads.push(cb);
+                    }
+                });
+            }
+        };
+
+        try {
+            turtles._locked = false;
+            // Build 1 starts
+            turtles.makeBackground();
+            const build1Image1 = onloads.shift();
+
+            // Build 2 starts before Build 1 loads
+            turtles._locked = false;
+            turtles.makeBackground();
+            const build2Image1 = onloads.shift();
+
+            // Build 2 image 1 finishes
+            build2Image1?.();
+            const build2Image2 = onloads.shift();
+            // Build 2 image 2 finishes -> completes build 2
+            build2Image2?.();
+
+            const latestExpanded = turtles._expandedBoundary;
+            const latestCollapsed = turtles._collapsedBoundary;
+
+            // Delayed Build 1 image 1 loads out of order
+            build1Image1?.();
+
+            // Boundaries must NOT have been replaced by the superseded build
+            expect(turtles._expandedBoundary).toBe(latestExpanded);
+            expect(turtles._collapsedBoundary).toBe(latestCollapsed);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("cancels pending resize timeout when makeBackground re-renders", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Fire resize to schedule 150ms timeout
+            turtles._resizeHandler();
+            expect(turtles._resizeTimeout).not.toBeNull();
+            if (turtles._timerManager) {
+                expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+            }
+
+            // Re-render occurs within debounce window (e.g. via setBackgroundColor or doScale)
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // The pending timeout must have been cancelled and cleared
+            expect(turtles._resizeTimeout).toBeNull();
+            if (turtles._timerManager) {
+                expect(turtles._timerManager.activeTimeoutCount).toBe(0);
+            }
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("tracks debounced resize through ManagedTimer when available", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+        jest.useFakeTimers();
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            expect(turtles._timerManager).toBeInstanceOf(ManagedTimer);
+
+            turtles._resizeHandler();
+            expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+
+            // A second rapid resize clears previous timer and schedules a new one
+            turtles._resizeHandler();
+            expect(turtles._timerManager.activeTimeoutCount).toBe(1);
+
+            jest.advanceTimersByTime(150);
+            expect(turtles._timerManager.activeTimeoutCount).toBe(0);
+        } finally {
+            jest.useRealTimers();
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("removes previous expanded and collapsed boundaries from borderContainer when replacing them", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+
+        global.platformColor = { ruleColor: "#000" };
+        global.makeKeyboardAccessible = jest.fn();
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                Object.defineProperty(this, "src", {
+                    configurable: true,
+                    set: () => {
+                        this.onload?.();
+                    }
+                });
+            }
+        };
+
+        try {
+            const firstExpanded = turtles._expandedBoundary;
+            const firstCollapsed = turtles._collapsedBoundary;
+
+            turtles._borderContainer.removeChild.mockClear();
+
+            // Re-render occurs (e.g. on settled resize)
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // Previous boundaries must have been removed from borderContainer
+            expect(turtles._borderContainer.removeChild).toHaveBeenCalledWith(firstExpanded);
+            expect(turtles._borderContainer.removeChild).toHaveBeenCalledWith(firstCollapsed);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
+    test("restores expanded boundary if detached by makeBackground during collapsed boundary load", () => {
+        const originalPlatformColor = global.platformColor;
+        const originalMakeKeyboardAccessible = global.makeKeyboardAccessible;
+        global.platformColor = { background: "#ffffff", ruleColor: "#000000" };
+        global.makeKeyboardAccessible = jest.fn();
+
+        const imageInstances = [];
+        global.Image = class extends originalImage {
+            constructor() {
+                super();
+                this.onload = null;
+                imageInstances.push(this);
+            }
+            set src(_val) {
+                // Do not auto-fire onload, control manually
+            }
+            get src() {
+                return "";
+            }
+        };
+
+        const children = [];
+        turtles._borderContainer = {
+            children,
+            addChild: jest.fn(child => children.push(child)),
+            removeChild: jest.fn(child => {
+                const idx = children.indexOf(child);
+                if (idx !== -1) children.splice(idx, 1);
+            }),
+            removeAllChildren: jest.fn(() => {
+                children.length = 0;
+            })
+        };
+
+        try {
+            turtles._locked = false;
+            turtles.makeBackground();
+
+            // First image is the expanded boundary
+            expect(imageInstances.length).toBe(1);
+            const expandedImg = imageInstances[0];
+            expandedImg.onload();
+
+            // At this point, expanded boundary is in borderContainer and second image is created
+            expect(turtles._expandedBoundary).not.toBeNull();
+            expect(children).toContain(turtles._expandedBoundary);
+            expect(imageInstances.length).toBe(2);
+            const collapsedImg = imageInstances[1];
+
+            // An intervening makeBackground() runs while _locked is still true
+            turtles.makeBackground();
+            expect(children).not.toContain(turtles._expandedBoundary);
+
+            // Now collapsed boundary image finishes loading
+            collapsedImg.onload();
+
+            // Expanded boundary must have been restored into borderContainer
+            expect(children).toContain(turtles._expandedBoundary);
+            expect(turtles._expandedBoundary.visible).toBe(true);
+            expect(children).toContain(turtles._collapsedBoundary);
+        } finally {
+            global.platformColor = originalPlatformColor;
+            global.makeKeyboardAccessible = originalMakeKeyboardAccessible;
+        }
+    });
+
     test("Escape key on canvas buttons exits keyboard navigation", () => {
         const listeners = [];
         const originalCreateElement = document.createElement;
@@ -839,7 +1304,11 @@ describe("aux toolbar collapse and expand", () => {
         const turtles = new Turtles(activityMock);
         mixinPrototypes(turtles);
         turtles.activity = activityMock; // Manually assign activity just in case importMembers is mocked
-        turtles._borderContainer = { removeAllChildren: jest.fn(), addChild: jest.fn() };
+        turtles._borderContainer = {
+            removeAllChildren: jest.fn(),
+            addChild: jest.fn(),
+            removeChild: jest.fn()
+        };
         turtles._canvas = { style: {}, getContext: jest.fn(), width: 1200, height: 900 };
         turtles.stage = { addChild: jest.fn() };
         turtles._backgroundColor = "white"; // Add to prevent crash
@@ -2084,5 +2553,260 @@ describe("TurtlesModel stage and graphic properties", () => {
             expect(turtle.painter.doSetPensize).not.toHaveBeenCalled();
             expect(turtle.rename).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("Mute and Solo", () => {
+    let activityMock;
+    let turtles;
+
+    // A mouse with a Start block, as Turtles.add() makes it.
+    const mouse = (muted = false, inTrash = false) => ({
+        muted,
+        inTrash,
+        startBlock: { name: "start", container: { alpha: muted ? 0.5 : 1 } }
+    });
+
+    beforeEach(() => {
+        activityMock = {
+            stage: { addChild: jest.fn(), removeChild: jest.fn(), dispatchEvent: jest.fn() },
+            refreshCanvas: jest.fn(),
+            turtleContainer: new createjs.Container(),
+            hideAuxMenu: jest.fn(),
+            hideGrids: jest.fn(),
+            _doCartesianPolar: jest.fn(),
+            closeHelpfulWheel
+        };
+        turtles = new Turtles(activityMock);
+        turtles.activity = activityMock;
+        // The model's getTurtle(), which importMembers adds in the app.
+        turtles.getTurtle = jest.fn(i => turtles._turtleList[i]);
+    });
+
+    test("mutes a mouse and fades its Start block, then unmutes it", () => {
+        const tur = mouse();
+        turtles.setMuted(tur, true);
+        expect(tur.muted).toBe(true);
+        expect(tur.startBlock.container.alpha).toBe(0.5);
+        expect(activityMock.refreshCanvas).toHaveBeenCalled();
+
+        turtles.setMuted(tur, false);
+        expect(tur.muted).toBe(false);
+        expect(tur.startBlock.container.alpha).toBe(1);
+    });
+
+    test("mutes a mouse that has no Start block artwork", () => {
+        const tur = { muted: false, startBlock: null };
+        turtles.setMuted(tur, true);
+        expect(tur.muted).toBe(true);
+    });
+
+    test("solo mutes every other mouse, and soloing it again unmutes them all", () => {
+        const mice = [mouse(), mouse(), mouse(true)];
+        turtles._turtleList = mice;
+
+        turtles.toggleSolo(mice[1]);
+        expect(mice.map(tur => tur.muted)).toEqual([true, false, true]);
+
+        turtles.toggleSolo(mice[1]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, false, false]);
+        expect(mice.map(tur => tur.startBlock.container.alpha)).toEqual([1, 1, 1]);
+    });
+
+    test("solo on a muted mouse unmutes it and keeps the others muted", () => {
+        const mice = [mouse(true), mouse(true)];
+        turtles._turtleList = mice;
+
+        turtles.toggleSolo(mice[0]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, true]);
+    });
+
+    test("solo moves from one mouse to another", () => {
+        const mice = [mouse(), mouse(), mouse()];
+        turtles._turtleList = mice;
+
+        turtles.toggleSolo(mice[0]);
+        turtles.toggleSolo(mice[2]);
+        expect(mice.map(tur => tur.muted)).toEqual([true, true, false]);
+        expect(turtles.isSoloed(mice[2])).toBe(true);
+        expect(turtles.isSoloed(mice[0])).toBe(false);
+    });
+
+    test("solo still solos when the other mice were muted by hand", () => {
+        const mice = [mouse(), mouse(), mouse()];
+        turtles._turtleList = mice;
+        turtles.setMuted(mice[1], true);
+        turtles.setMuted(mice[2], true);
+
+        turtles.toggleSolo(mice[0]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, true, true]);
+        expect(turtles.isSoloed(mice[0])).toBe(true);
+    });
+
+    test("muting by hand ends a solo, so the next Solo solos again", () => {
+        const mice = [mouse(), mouse(), mouse()];
+        turtles._turtleList = mice;
+        turtles.toggleSolo(mice[0]);
+        turtles.setMuted(mice[1], false);
+        expect(turtles.isSoloed(mice[0])).toBe(false);
+
+        turtles.toggleSolo(mice[0]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, true, true]);
+    });
+
+    test("solo leaves mice in the trash alone", () => {
+        const mice = [mouse(), mouse(false, true), mouse()];
+        turtles._turtleList = mice;
+
+        turtles.toggleSolo(mice[0]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, false, true]);
+
+        turtles.toggleSolo(mice[0]);
+        expect(mice.map(tur => tur.muted)).toEqual([false, false, false]);
+    });
+
+    test("a mouse added during a solo is muted, and the solo goes on", () => {
+        const mice = [mouse(), mouse()];
+        turtles._turtleList = mice;
+        turtles.toggleSolo(mice[0]);
+
+        const added = mouse();
+        global.Turtle = jest.fn().mockImplementation(() =>
+            Object.assign(added, {
+                container: { on: jest.fn(), removeAllEventListeners: jest.fn() }
+            })
+        );
+        turtles.getTurtleCount = jest.fn().mockReturnValue(2);
+        turtles.pushTurtle = jest.fn(tur => turtles._turtleList.push(tur));
+        turtles.addTurtleStageProps = jest.fn();
+        turtles.createArtwork = jest.fn();
+        turtles.createHitArea = jest.fn();
+        turtles.addTurtleGraphicProps = jest.fn();
+        document.body.innerHTML = '<div id="loader"></div>';
+        turtles.add({ name: "start", value: 2, container: { alpha: 1 } }, {});
+
+        expect(added.muted).toBe(true);
+        expect(turtles.isSoloed(mice[0])).toBe(true);
+
+        // Once the soloed mouse is in the trash, new mice are heard.
+        mice[0].inTrash = true;
+        const later = mouse();
+        global.Turtle = jest.fn().mockImplementation(() =>
+            Object.assign(later, {
+                container: { on: jest.fn(), removeAllEventListeners: jest.fn() }
+            })
+        );
+        turtles.add({ name: "start", value: 3, container: { alpha: 1 } }, {});
+        expect(later.muted).toBe(false);
+    });
+
+    describe("on every beat companions", () => {
+        // The mouse that plays another mouse's "on every beat" action.
+        const companion = (muted = false) => ({
+            muted,
+            inTrash: false,
+            startBlock: { name: "everybeatdonew", container: { alpha: 1 } }
+        });
+
+        // Turtles.add() for a companion, as onEveryBeatDo calls it: the owner
+        // already points to the index the new mouse is about to get.
+        const addCompanion = made => {
+            global.Turtle = jest.fn().mockImplementation(() =>
+                Object.assign(made, {
+                    container: { on: jest.fn(), removeAllEventListeners: jest.fn() }
+                })
+            );
+            turtles.getTurtleCount = jest.fn(() => turtles._turtleList.length);
+            turtles.pushTurtle = jest.fn(tur => turtles._turtleList.push(tur));
+            turtles.addTurtleStageProps = jest.fn();
+            turtles.createArtwork = jest.fn();
+            turtles.createHitArea = jest.fn();
+            turtles.addTurtleGraphicProps = jest.fn();
+            document.body.innerHTML = '<div id="loader"></div>';
+            turtles.add({ name: "everybeatdonew", value: null, container: { alpha: 1 } }, {});
+        };
+
+        test("are muted and unmuted with their mouse, without fading their block", () => {
+            const owner = mouse();
+            const comp = companion();
+            owner.companionTurtle = 1;
+            turtles._turtleList = [owner, comp];
+
+            turtles.setMuted(owner, true);
+            expect(comp.muted).toBe(true);
+            expect(comp.startBlock.container.alpha).toBe(1);
+
+            turtles.setMuted(owner, false);
+            expect(comp.muted).toBe(false);
+        });
+
+        test("follow their mouse in a solo instead of being muted as other mice", () => {
+            const [a, b] = [mouse(), mouse()];
+            const [compA, compB] = [companion(), companion()];
+            a.companionTurtle = 2;
+            b.companionTurtle = 3;
+            turtles._turtleList = [a, b, compA, compB];
+
+            turtles.toggleSolo(a);
+            expect([a, b, compA, compB].map(tur => tur.muted)).toEqual([false, true, false, true]);
+
+            turtles.toggleSolo(a);
+            expect([a, b, compA, compB].map(tur => tur.muted)).toEqual([
+                false,
+                false,
+                false,
+                false
+            ]);
+        });
+
+        test("start muted for a muted mouse and heard for a soloed one", () => {
+            const muted = mouse(true);
+            muted.companionTurtle = 1;
+            turtles._turtleList = [muted];
+            const comp = companion();
+            addCompanion(comp);
+            expect(comp.muted).toBe(true);
+
+            const soloed = mouse();
+            const other = mouse();
+            turtles._turtleList = [soloed, other];
+            turtles.toggleSolo(soloed);
+            soloed.companionTurtle = 2;
+            const soloComp = companion();
+            addCompanion(soloComp);
+            expect(soloComp.muted).toBe(false);
+            expect(soloComp.startBlock.container.alpha).toBe(1);
+        });
+    });
+
+    test("a mouse saved as muted loads muted, and other mice load unmuted", () => {
+        const made = [];
+        global.Turtle = jest.fn().mockImplementation((activity, id, name, owner, startBlock) => {
+            const tur = {
+                id,
+                name,
+                muted: false,
+                startBlock,
+                container: { on: jest.fn(), removeAllEventListeners: jest.fn() }
+            };
+            made.push(tur);
+            return tur;
+        });
+        turtles.getTurtleCount = jest.fn().mockReturnValue(0);
+        turtles.pushTurtle = jest.fn();
+        turtles.addTurtleStageProps = jest.fn();
+        turtles.createArtwork = jest.fn();
+        turtles.createHitArea = jest.fn();
+        turtles.addTurtleGraphicProps = jest.fn();
+        document.body.innerHTML = '<div id="loader"></div>';
+
+        const mutedBlock = { name: "start", value: 0, container: { alpha: 1 } };
+        turtles.add(mutedBlock, { id: 1, name: "start", muted: true });
+        const plainBlock = { name: "start", value: 0, container: { alpha: 1 } };
+        turtles.add(plainBlock, { id: 2, name: "start" });
+
+        expect(made.map(tur => tur.muted)).toEqual([true, false]);
+        expect(mutedBlock.container.alpha).toBe(0.5);
+        expect(plainBlock.container.alpha).toBe(1);
     });
 });

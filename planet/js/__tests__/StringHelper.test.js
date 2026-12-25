@@ -222,11 +222,37 @@ describe("StringHelper", () => {
                 expect(elem.textContent).toBe("PrefixGit Planet");
             });
 
-            it("should set placeholder attribute for search input", () => {
-                document.body.innerHTML = '<input id="global-search" />';
+            it("should set translated placeholders for project search inputs", () => {
+                document.body.innerHTML = `
+                    <input id="local-search" />
+                    <input id="global-search" />
+                `;
+
                 helper.init();
-                const elem = document.getElementById("global-search");
-                expect(elem.getAttribute("placeholder")).toBe("Search for a project");
+
+                expect(document.getElementById("local-search").getAttribute("placeholder")).toBe(
+                    "Search for projects"
+                );
+                expect(document.getElementById("global-search").getAttribute("placeholder")).toBe(
+                    "Search for projects"
+                );
+            });
+
+            it("should set accessible labels for project search inputs", () => {
+                document.body.innerHTML = `
+                    <input id="local-search" />
+                    <input id="global-search" />
+                `;
+
+                helper.init();
+
+                expect(document.getElementById("local-search").getAttribute("aria-label")).toBe(
+                    "Search for projects"
+                );
+
+                expect(document.getElementById("global-search").getAttribute("aria-label")).toBe(
+                    "Search for projects"
+                );
             });
 
             it("should handle a mix of present and missing elements", () => {
@@ -299,11 +325,17 @@ describe("StringHelper", () => {
             it("should render sort option labels as plain text", () => {
                 document.body.innerHTML =
                     '<div id="option-recent"></div>' +
+                    '<div id="option-created"></div>' +
                     '<div id="option-liked"></div>' +
                     '<div id="option-downloaded"></div>' +
                     '<div id="option-alphabetical"></div>';
                 helper.init();
-                expect(document.getElementById("option-recent").textContent).toBe("Most recent");
+                expect(document.getElementById("option-recent").textContent).toBe(
+                    "Recently updated"
+                );
+                expect(document.getElementById("option-created").textContent).toBe(
+                    "Recently created"
+                );
                 expect(document.getElementById("option-liked").textContent).toBe("Most liked");
                 expect(document.getElementById("option-downloaded").textContent).toBe(
                     "Most downloaded"

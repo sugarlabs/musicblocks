@@ -115,16 +115,17 @@ controlling playback, and accessing various settings.
 
 - **Play Button**: Starts playing the project.
 - **Stop Button**: Stops the current project playback.
-- **Fullscreen Button**: Toggles fullscreen mode on or off.
+- **Start tracking my project Button** : Tracks project progress, records milestones with timestamps , and provides a timeline to review previous project states and undo changes. Tracking alone does not save a milestone for each edit: users must select “Mark this moment” to save a snapshot and “Time travel” to review it.
 - **New Project Button**: Creates a new project from scratch.
 - **Load Project from File Button**: Opens an existing project file.
 - **Save Project Button**: Saves the current project.
-- **Find and Share Project Button**: Opens the Planet view where you
-      can explore and share projects with the community.
+- **Git Planet Button**: Opens the Planet view where you
+    can explore and share projects with the community.
+- **Fullscreen Button**: Toggles fullscreen mode on or off.
+- **Help and shortcuts Button**: Opens the help menu, providing access to
+      instructions and guidance.
 - **Auxiliary Menu**: Provides additional tools for project settings
       and configuration.
-- **Help Button**: Opens the help menu, providing access to
-      instructions and guidance.
 
 ---
 
@@ -148,6 +149,8 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
       saved state
 - **Switch to Advanced Mode**: Quickly transition from Beginner to
       Advanced mode for more tools and customization options.
+- **Select Language**: Offers a multilingual interface, allowing users
+      to change the language as per their preference.
 
 <h4>These are the extra options you get when you access the advanced
         mode:</h4>
@@ -164,10 +167,12 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
         custom JavaScript code.<br>
 6. *Record*: Adds a "Record" button to the main palette, enabling
         users to record their compositions directly (Not supported on
-        Firefox and Safari browsers).
+        Firefox and Safari browsers).<br>
+7. *Code Map*: Visualizes Action definitions, Start/Drum stacks, missing
+        or dynamic calls, and recursive cycles in an interactive call graph
+        (see the [Code Map Guide](../code-map-guide.md)).
 
-- **Select Language**: Offers a multilingual interface, allowing users
-      to change the language as per their preference.
+
 
 ---
 
@@ -192,8 +197,9 @@ the canvas.
 
 - **Show Grids**: Displays a grid overlay on the canvas for alignment
       and organization.
-- **Clear Screen**: Clears the entire canvas, removing all blocks and
-      drawings.
+- **Clear Screen**: Clears drawings, grids, overlays, and temporary canvas
+      state, resets turtles, and clears box values, heaps, and dictionaries.
+      Block programs remain in the workspace.
 - **Toggle Display Size**: Adjusts the size of the canvas or blocks
       for a better viewing experience.
 
@@ -339,7 +345,9 @@ For further details on how to use these toolbars effectively, you can refer to t
 | `Ctrl + Z`                | `Control + Z`              | Undo the last block action.                            |
 | `Ctrl + Y` or `Ctrl + Shift + Z` | `Control + Y` or `Control + Shift + Z` | Redo the last undone block action. |
 | `Shift + Space`           | `Shift + Space`            | Toggle the zoom level of the stage.                    |
+| `Ctrl + F`                | `Command + F`              | Open or refocus Block Search when workspace shortcuts are enabled and no widget window is open. |
 | `ESC`                     | `ESC`                     | Hide the block search bar when the search input is focused. |
+| `Shift + Enter` or `Shift + Space` | `Shift + Return` or `Shift + Space` | Collapse or expand the focused block, when a collapsible block (such as Start, Action or Note) has keyboard focus. `Enter` or `Space` on its own still activates the block. |
 
 ### 2. Navigation Shortcuts
 

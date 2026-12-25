@@ -32,10 +32,11 @@
    MODEPIEMENU_GROUP_FONT_RATIO, MODEPIEMENU_NAME_FONT_MIN_RATIO,
    MODEPIEMENU_NAME_FONT_MAX_RATIO, PITCH_COLLECTIONS,
    PITCH_COLLECTION_ALIASES, MAQAMTABLE, MIDI_INSTRUMENTS, DRUM_MIDI_MAP,
-   REVERSE_DRUM_MIDI_MAP, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
+   REVERSE_DRUM_MIDI_MAP, DRUM_ALIASES, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
    DEFAULTNOISE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTMODE, DEFAULTTEMPERAMENT,
    DEFAULTFILTERTYPE, DEFAULTOSCILLATORTYPE, DEFAULTACCIDENTAL, SOLFMAPPER,
-   ACCIDENTAL_SEMITONE_MAP, MusicUtilsConstants
+   ACCIDENTAL_SEMITONE_MAP, LETTER_SEMITONES, MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS,
+   MIDI_MINOR_MODES, MusicUtilsConstants
  */
 
 // var, not const: a hoisted var in musicutils.js cannot redeclare a top-level const.
@@ -679,7 +680,8 @@ var SHARPPREFERENCE = [
     "f" + SHARP + " minor",
     "c" + SHARP + " minor",
     "g" + SHARP + " minor",
-    "d" + SHARP + " minor"
+    "d" + SHARP + " minor",
+    "a" + SHARP + " minor"
 ];
 
 /**
@@ -700,12 +702,7 @@ var FLATPREFERENCE = [
     "f minor",
     "b" + FLAT + " minor",
     "e" + FLAT + " minor",
-    "d harmonic minor",
-    "g harmonic minor",
-    "c harmonic minor",
-    "f harmonic minor",
-    "b" + FLAT + " harmonic minor",
-    "e" + FLAT + " harmonic minor"
+    "a" + FLAT + " minor"
 ];
 
 /**
@@ -751,6 +748,14 @@ var DRUMS = [
     "clap",
     "slap"
 ];
+
+/**
+ * Legacy drum name aliases (whitespace-stripped, lowercase) mapped to canonical DRUMNAMES keys.
+ * @constant {Object<string, string>}
+ */
+var DRUM_ALIASES = Object.assign(Object.create(null), {
+    floortomtom: "floor tom"
+});
 
 /**
  * Graphics names used in selectors.
@@ -1233,7 +1238,7 @@ var REVERSE_DRUM_MIDI_MAP = {
     38: ["snare drum"],
     36: ["kick drum"],
     41: ["tom tom"],
-    43: ["floor tom tom"],
+    43: ["floor tom"],
     47: ["cup drum"],
     50: ["darbuka drum"],
     56: ["japanese drum", "cow bell"],
@@ -1249,6 +1254,57 @@ var REVERSE_DRUM_MIDI_MAP = {
     40: ["slap"],
     88: ["raindrop"]
 };
+
+// Sharps in the key signature of each major key, flats as negative numbers. The last four are
+// no one's major key but are the tonics of ordinary modes, such as G♯ minor.
+var MIDI_MAJOR_KEY_SHARPS = new Map([
+    ["C", 0],
+    ["G", 1],
+    ["D", 2],
+    ["A", 3],
+    ["E", 4],
+    ["B", 5],
+    ["F#", 6],
+    ["C#", 7],
+    ["F", -1],
+    ["Bb", -2],
+    ["Eb", -3],
+    ["Ab", -4],
+    ["Db", -5],
+    ["Gb", -6],
+    ["Cb", -7],
+    ["G#", 8],
+    ["D#", 9],
+    ["A#", 10],
+    ["Fb", -8]
+]);
+
+// How far the key signature of each mode that has one sits from the major key on its tonic.
+var MIDI_MODE_SHARPS = new Map([
+    ["major", 0],
+    ["ionian", 0],
+    ["lydian", 1],
+    ["mixolydian", -1],
+    ["dorian", -2],
+    ["minor", -3],
+    ["natural minor", -3],
+    ["aeolian", -3],
+    ["harmonic minor", -3],
+    ["melodic minor", -3],
+    ["jazz minor", -3],
+    ["phrygian", -4],
+    ["locrian", -5]
+]);
+
+// MIDI marks a key signature only as major or minor.
+var MIDI_MINOR_MODES = new Set([
+    "minor",
+    "natural minor",
+    "aeolian",
+    "harmonic minor",
+    "melodic minor",
+    "jazz minor"
+]);
 
 /**
  * Default invert mode.
@@ -1339,6 +1395,13 @@ var ACCIDENTAL_SEMITONE_MAP = {
     "𝄪": 2, // double-sharp (Unicode)
     "𝄫": -2 // double-flat (Unicode)
 };
+
+/**
+ * Maps natural note letters to their semitone offset above C.
+ * Zero-based counterpart of NOTESTEP, which numbers the same letters from 1.
+ * @constant {Object.<string, number>}
+ */
+var LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 var MusicUtilsConstants = {
     SYNTHSVG,
@@ -1431,6 +1494,10 @@ var MusicUtilsConstants = {
     MIDI_INSTRUMENTS,
     DRUM_MIDI_MAP,
     REVERSE_DRUM_MIDI_MAP,
+    DRUM_ALIASES,
+    MIDI_MAJOR_KEY_SHARPS,
+    MIDI_MODE_SHARPS,
+    MIDI_MINOR_MODES,
     DEFAULTINVERT,
     DEFAULTINTERVAL,
     DEFAULTVOICE,
@@ -1443,7 +1510,8 @@ var MusicUtilsConstants = {
     DEFAULTOSCILLATORTYPE,
     DEFAULTACCIDENTAL,
     SOLFMAPPER,
-    ACCIDENTAL_SEMITONE_MAP
+    ACCIDENTAL_SEMITONE_MAP,
+    LETTER_SEMITONES
 };
 
 if (typeof module !== "undefined" && module.exports) {
