@@ -1518,6 +1518,33 @@ describe("Logo doBreak", () => {
             expect(turtle0.loopFrames).toEqual([]);
             expect(turtle0.queueStart).toBeUndefined();
         });
+
+        test("Nested runFromBlockNow sharing loopFrames at same queueFloor does not pop caller loopFrame", () => {
+            const log = [];
+            // 0: start -> 1: repeat(1) with no outflow [2: nested runFromBlockNow(..., queueStart=0) -> 3: stop; 4: afterNested]
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, null], () => [2, 1]),
+                makeStep("print", [1, 4], (lg, t) => {
+                    const tur = lg.turtles.ithTurtle(t);
+                    lg.runFromBlockNow(lg, t, 3, true, null, tur.queue.length);
+                    log.push(`frames:${tur.loopFrames.length}`);
+                }),
+                makeStep("stop", [null, null], (lg, t) => {
+                    lg.doBreak(lg.turtles.ithTurtle(t));
+                }),
+                makeStep("print", [2, null], () => {
+                    log.push("afterNested");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["frames:1", "afterNested"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
     });
 });
 

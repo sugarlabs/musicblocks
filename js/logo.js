@@ -1818,11 +1818,16 @@ class Logo {
         const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
         const topFrame =
             loopFrames && loopFrames.length > 0 ? loopFrames[loopFrames.length - 1] : null;
-        const frame =
+        const isNestedRun = typeof turtle.nestingDepth === "number" && turtle.nestingDepth > 1;
+        const frameMatchesRun =
             topFrame &&
-            (typeof topFrame.ownerQueueStart !== "number" || topFrame.ownerQueueStart >= queueFloor)
-                ? loopFrames.pop()
-                : null;
+            (typeof topFrame.ownerQueueStart !== "number" ||
+                topFrame.ownerQueueStart >= queueFloor) &&
+            (!isNestedRun ||
+                typeof topFrame.ownerRunId !== "number" ||
+                typeof turtle.activeRunId !== "number" ||
+                topFrame.ownerRunId === turtle.activeRunId);
+        const frame = frameMatchesRun ? loopFrames.pop() : null;
 
         if (frame) {
             loopBlkIdx = frame.blk;
@@ -3026,14 +3031,21 @@ class Logo {
 
         const turOnEntry = logo.turtles ? logo.turtles.ithTurtle(turtle) : null;
         const prevQueueStart = turOnEntry ? turOnEntry.queueStart : undefined;
+        const prevActiveRunId = turOnEntry ? turOnEntry.activeRunId : undefined;
+        const prevNestingDepth = turOnEntry ? turOnEntry.nestingDepth : undefined;
+        const runId = (logo._nextRunId = (logo._nextRunId || 0) + 1);
         if (turOnEntry) {
             turOnEntry.queueStart = queueStart;
+            turOnEntry.activeRunId = runId;
+            turOnEntry.nestingDepth = (prevNestingDepth || 0) + 1;
         }
         try {
             return this._runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart);
         } finally {
             if (turOnEntry) {
                 turOnEntry.queueStart = prevQueueStart;
+                turOnEntry.activeRunId = prevActiveRunId;
+                turOnEntry.nestingDepth = prevNestingDepth;
             }
         }
     }
@@ -3385,6 +3397,7 @@ class Logo {
                             bodyEntry: queueBlock,
                             selfEntry,
                             ownerQueueStart: queueStart,
+                            ownerRunId: tur.activeRunId,
                             actionBoundaryDepth: Array.isArray(tur.actionBoundaries)
                                 ? tur.actionBoundaries.length
                                 : 0
