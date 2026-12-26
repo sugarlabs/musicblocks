@@ -80,6 +80,49 @@ function setupMeterActions(activity) {
         }
     }
 
+    /**
+     * The length of a beat in milliseconds, at a turtle's tempo and meter.
+     * @param {Object} singer - the turtle's singer
+     * @returns {Number}
+     */
+    function _beatLength(singer) {
+        const bpm = singer.bpm.length > 0 ? last(singer.bpm) : Singer.masterBPM;
+        return ((60 / bpm) * 4 * 1000) / singer.noteValuePerBeat;
+    }
+
+    /**
+     * Dispatches a beat event after `wait` milliseconds and then once every `length`.
+     * @param {Object} tur - the companion turtle that runs the beat's action
+     * @param {String} eventName
+     * @param {Number} length
+     * @param {Number} wait
+     * @returns {void}
+     */
+    function _scheduleBeats(tur, eventName, length, wait) {
+        // Always null tur.interval after cancellation to prevent
+        // stale ID no-op on the next Play.
+        if (tur.interval !== undefined) {
+            activity.logo._timerManager.clearInterval(tur.interval);
+            tur.interval = undefined;
+        }
+        tur.beat = { eventName, length, next: Date.now() + wait };
+        // Use ManagedTimer.setGuardedInterval instead of raw setInterval
+        // so doStopTurtles clearAll() cancels this interval in one sweep.
+        // The aborted() predicate auto-destructs the interval on Stop.
+        tur.interval = activity.logo._timerManager.setGuardedInterval(
+            () => {
+                if (wait === length) {
+                    tur.beat.next = Date.now() + length;
+                } else {
+                    _scheduleBeats(tur, eventName, length, length);
+                }
+                activity.stage.dispatchEvent(eventName);
+            },
+            wait,
+            () => activity.logo.stopTurtle
+        );
+    }
+
     Singer.MeterActions = class {
         /**
          * @param {Number} beatCount
@@ -274,29 +317,29 @@ function setupMeterActions(activity) {
             activity.logo.initTurtle(turtle);
             activity.logo.setTurtleListener(turtle, eventName, __listener);
 
-            // Calculate the duration of every beat
-            const turOrg = activity.turtles.ithTurtle(orgTurtle);
-            let duration =
-                60 / (turOrg.singer.bpm.length > 0 ? last(turOrg.singer.bpm) : Singer.masterBPM);
-            // Consider meter when calculating duration.
-            duration = (duration * 4) / turOrg.singer.noteValuePerBeat;
-
-            // Clear any existing interval and set a new one.
-            // Always null tur.interval after cancellation to prevent
-            // stale ID no-op on the next Play.
-            if (tur.interval !== undefined) {
-                activity.logo._timerManager.clearInterval(tur.interval);
-                tur.interval = undefined;
-            }
             activity.stage.dispatchEvent(eventName);
-            // Use ManagedTimer.setGuardedInterval instead of raw setInterval
-            // so doStopTurtles clearAll() cancels this interval in one sweep.
-            // The aborted() predicate auto-destructs the interval on Stop.
-            tur.interval = activity.logo._timerManager.setGuardedInterval(
-                () => activity.stage.dispatchEvent(eventName),
-                duration * 1000,
-                () => activity.logo.stopTurtle
-            );
+            const length = _beatLength(activity.turtles.ithTurtle(orgTurtle).singer);
+            _scheduleBeats(tur, eventName, length, length);
+        }
+
+        /**
+         * Keeps "on every beat do" in step with a turtle whose tempo or beat value has changed.
+         *
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {void}
+         */
+        static updateBeats(turtle) {
+            const tur = activity.turtles.ithTurtle(turtle);
+            const companion = activity.turtles.ithTurtle(tur.companionTurtle);
+            if (companion?.interval === undefined || companion.beat === undefined) return;
+
+            const { eventName, length, next } = companion.beat;
+            const newLength = _beatLength(tur.singer);
+            if (newLength === length) return;
+
+            // The part of the current beat that is left is played at the new speed.
+            const left = Math.max(next - Date.now(), 0) / length;
+            _scheduleBeats(companion, eventName, newLength, left * newLength);
         }
 
         static onStrongBeatDo(beat, action, isflow, receivedArg, turtle, blk) {

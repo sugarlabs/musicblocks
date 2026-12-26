@@ -2291,6 +2291,10 @@ class Singer {
         // lasts at this tempo. Ties and swing change noteBeatValue below; the count doesn't.
         const countedNoteValue = noteBeatValue;
 
+        if (!tur.singer.suppressOutput && Number.isInteger(tur.companionTurtle)) {
+            Singer.MeterActions.updateBeats(turtle);
+        }
+
         let vibratoValue = 0;
         let partials = [];
         const neighborArgNote1 = [];
