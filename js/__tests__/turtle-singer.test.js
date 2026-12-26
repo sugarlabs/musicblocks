@@ -1557,6 +1557,40 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             defaultStrongBeats: true
         });
     });
+
+    test("restores saved state in finally when runFromBlockNow throws", () => {
+        const origBoxes = { x: 1 };
+        const origButNot = { 0: [1] };
+        logoMock.boxes = origBoxes;
+        logoMock.turtleHeaps[0] = [10];
+        logoMock.turtleDicts[0] = { a: 2 };
+        turtleMock.butNotThese = origButNot;
+        turtleMock.singer.suppressOutput = false;
+        turtleMock.singer.justCounting = [];
+        turtleMock.singer.tallyNotes = 3;
+        turtleMock.singer.notesPlayed = [1, 2];
+
+        logoMock.runFromBlockNow = jest.fn(() => {
+            logoMock.boxes = { x: 999 };
+            logoMock.turtleHeaps[0] = [999];
+            logoMock.turtleDicts[0] = { a: 999 };
+            turtleMock.singer.tallyNotes = 99;
+            turtleMock.singer.notesPlayed = [9, 1];
+            turtleMock.painter.color = 42;
+            throw new Error("boom");
+        });
+
+        expect(() => Singer.numberOfNotes(logoMock, 0, 123)).toThrow("boom");
+
+        expect(turtleMock.singer.justCounting).toEqual([]);
+        expect(turtleMock.singer.suppressOutput).toBe(false);
+        expect(turtleMock.singer.tallyNotes).toBe(3);
+        expect(turtleMock.singer.notesPlayed).toEqual([1, 2]);
+        expect(logoMock.boxes).toEqual(origBoxes);
+        expect(logoMock.turtleHeaps[0]).toEqual([10]);
+        expect(logoMock.turtleDicts[0]).toEqual({ a: 2 });
+        expect(turtleMock.butNotThese).toBe(origButNot);
+    });
 });
 
 describe("processPitch — note block execution path", () => {
@@ -2327,6 +2361,40 @@ describe("noteCounter regression behavior", () => {
         const { beat, measure } = getMeasurePosition(singer, 1 / 4);
         expect(beat).toBe(2);
         expect(measure).toBe(1);
+    });
+
+    test("restores saved state in finally when runFromBlockNow throws", () => {
+        const origBoxes = { x: 1 };
+        const origButNot = { 0: [1] };
+        logoMock.boxes = origBoxes;
+        logoMock.turtleHeaps[0] = [10];
+        logoMock.turtleDicts[0] = { a: 2 };
+        turtleMock.butNotThese = origButNot;
+        singer.suppressOutput = false;
+        singer.justCounting = [];
+        singer.tallyNotes = 3;
+        singer.notesPlayed = [1, 2];
+
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            logoMock.boxes = { x: 999 };
+            logoMock.turtleHeaps[0] = [999];
+            logoMock.turtleDicts[0] = { a: 999 };
+            singer.tallyNotes = 99;
+            singer.notesPlayed = [9, 1];
+            turtleMock.painter.color = 42;
+            throw new Error("boom");
+        });
+
+        expect(() => Singer.noteCounter(logoMock, 0, 1)).toThrow("boom");
+
+        expect(singer.justCounting).toEqual([]);
+        expect(singer.suppressOutput).toBe(false);
+        expect(singer.tallyNotes).toBe(3);
+        expect(singer.notesPlayed).toEqual([1, 2]);
+        expect(logoMock.boxes).toEqual(origBoxes);
+        expect(logoMock.turtleHeaps[0]).toEqual([10]);
+        expect(logoMock.turtleDicts[0]).toEqual({ a: 2 });
+        expect(turtleMock.butNotThese).toBe(origButNot);
     });
 });
 

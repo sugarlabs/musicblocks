@@ -3018,6 +3018,36 @@ class Logo {
             logo._lastNoteTimeout = null;
         }
 
+        const isOutermost = !logo._runFromBlockDepth;
+        logo._runFromBlockDepth = (logo._runFromBlockDepth || 0) + 1;
+        try {
+            this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
+        } catch (err) {
+            try {
+                logo._finishTurtle(logo, turtle, queueStart, true);
+            } catch (cleanupErr) {
+                console.error("Error during turtle cleanup:", cleanupErr);
+            } finally {
+                if (isOutermost) {
+                    try {
+                        logo.doStopTurtles();
+                    } catch (stopErr) {
+                        console.error("Error during turtle stop:", stopErr);
+                    }
+                }
+            }
+            throw err;
+        } finally {
+            logo._runFromBlockDepth -= 1;
+        }
+    }
+
+    /**
+     * Executes the synchronous block loop for runFromBlockNow().
+     *
+     * @private
+     */
+    _runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart) {
         while (blk !== null && blk !== undefined && !logo.stopTurtle) {
             const tracker = getPerformanceTracker();
             const profilingEnabled =
@@ -3587,22 +3617,28 @@ class Logo {
      * @param {Logo} logo - The running Logo instance (always `this`).
      * @param {number} turtle - Index of the turtle.
      * @param {number} queueStart - Queue depth the flow was started from.
+     * @param {boolean} [isError=false] - True when unwinding an error; skips
+     *     completion signals and stop notifications.
      * @returns {void}
      */
-    _finishTurtle(logo, turtle, queueStart) {
+    _finishTurtle(logo, turtle, queueStart, isError = false) {
         const tur = logo.turtles.ithTurtle(turtle);
 
         logo._alreadyRunning = false;
 
         if (!logo._prematureRestart) {
-            logo.dispatchUnissuedSignals(tur);
+            if (!isError) {
+                logo.dispatchUnissuedSignals(tur);
+            } else if (tur) {
+                tur.endOfClampSignals = {};
+            }
 
             // Make sure SVG path is closed.
             logo.turtles.getTurtle(turtle).painter.closeSVG();
 
             // Mark the turtle as not running.
             logo.turtles.getTurtle(turtle).running = false;
-            if (!logo.turtles.running() && queueStart === 0) {
+            if (!isError && !logo.turtles.running() && queueStart === 0) {
                 logo.onStopTurtle();
             }
         } else {

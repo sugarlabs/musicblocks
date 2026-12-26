@@ -1027,58 +1027,63 @@ class Singer {
 
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        logo.runWithoutNotation(turtle, () =>
-            activity.logo.runFromBlockNow(
-                logo,
-                turtle,
-                cblk,
-                true,
-                actionArgs,
-                activity.turtles.getTurtle(turtle).queue.length
-            )
-        );
+        let returnValue;
+        try {
+            logo.runWithoutNotation(turtle, () =>
+                activity.logo.runFromBlockNow(
+                    logo,
+                    turtle,
+                    cblk,
+                    true,
+                    actionArgs,
+                    activity.turtles.getTurtle(turtle).queue.length
+                )
+            );
 
-        const [returnValue, noteCountErr] = rationalSum(tur.singer.notesPlayed, [
-            -saveNoteCount[0],
-            saveNoteCount[1]
-        ]);
-        if (noteCountErr) {
-            activity.errorMsg(noteCountErr);
+            let noteCountErr;
+            [returnValue, noteCountErr] = rationalSum(tur.singer.notesPlayed, [
+                -saveNoteCount[0],
+                saveNoteCount[1]
+            ]);
+            if (noteCountErr) {
+                activity.errorMsg(noteCountErr);
+            }
+        } finally {
+            tur.singer.notesPlayed = saveNoteCount;
+            restoreMeterState(tur.singer, saveMeter);
+            tur.singer.tallyNotes = saveTallyNotes;
+
+            // Restore previous state
+            logo.boxes = saveBoxes ?? {};
+            logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
+            logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
+
+            tur.painter.doPenUp();
+            tur.painter.doSetXY(saveX, saveY);
+            tur.painter.color = saveColor;
+            tur.painter.value = saveValue;
+            tur.painter.chroma = saveChroma;
+            tur.painter.stroke = saveStroke;
+            tur.painter.canvasAlpha = saveCanvasAlpha;
+            tur.painter.doSetHeading(saveOrientation);
+            tur.painter.penState = savePenState;
+
+            tur.singer.previousTurtleTime = savePrevTurtleTime;
+            tur.singer.turtleTime = saveTurtleTime;
+            tur.singer.noteGroupTiming = saveNoteGroupTiming;
+
+            tur.singer.lastNotePlayed = saveLastNotePlayed;
+            tur.singer.previousNotePlayed = savePrevNotePlayed;
+            tur.singer.lastNoteTransposition = saveLastNoteTransposition;
+            tur.singer.lastNoteScalarTransposition = saveLastNoteScalarTransposition;
+
+            tur.singer.whichNoteToCount = saveWhichNoteToCount;
+
+            tur.singer.justCounting.pop();
+            tur.singer.suppressOutput = saveSuppressStatus;
+
+            tur.butNotThese = previousButNotThese;
         }
-        tur.singer.notesPlayed = saveNoteCount;
-        restoreMeterState(tur.singer, saveMeter);
-        tur.singer.tallyNotes = saveTallyNotes;
-
-        // Restore previous state
-        logo.boxes = saveBoxes ?? {};
-        logo.turtleHeaps[turtle] = saveTurtleHeaps ?? [];
-        logo.turtleDicts[turtle] = saveTurtleDicts ?? {};
-
-        tur.painter.doPenUp();
-        tur.painter.doSetXY(saveX, saveY);
-        tur.painter.color = saveColor;
-        tur.painter.value = saveValue;
-        tur.painter.chroma = saveChroma;
-        tur.painter.stroke = saveStroke;
-        tur.painter.canvasAlpha = saveCanvasAlpha;
-        tur.painter.doSetHeading(saveOrientation);
-        tur.painter.penState = savePenState;
-
-        tur.singer.previousTurtleTime = savePrevTurtleTime;
-        tur.singer.turtleTime = saveTurtleTime;
-        tur.singer.noteGroupTiming = saveNoteGroupTiming;
-
-        tur.singer.lastNotePlayed = saveLastNotePlayed;
-        tur.singer.previousNotePlayed = savePrevNotePlayed;
-        tur.singer.lastNoteTransposition = saveLastNoteTransposition;
-        tur.singer.lastNoteScalarTransposition = saveLastNoteScalarTransposition;
-
-        tur.singer.whichNoteToCount = saveWhichNoteToCount;
-
-        tur.singer.justCounting.pop();
-        tur.singer.suppressOutput = saveSuppressStatus;
-
-        tur.butNotThese = previousButNotThese;
 
         return returnValue[0] / returnValue[1];
     }
@@ -1140,52 +1145,55 @@ class Singer {
         tur.running = true;
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        logo.runWithoutNotation(turtle, () =>
-            activity.logo.runFromBlockNow(
-                logo,
-                turtle,
-                cblk,
-                true,
-                actionArgs,
-                activity.turtles.getTurtle(turtle).queue.length
-            )
-        );
-        const returnValue = tur.singer.tallyNotes - saveState.tallyNotes;
+        let returnValue;
+        try {
+            logo.runWithoutNotation(turtle, () =>
+                activity.logo.runFromBlockNow(
+                    logo,
+                    turtle,
+                    cblk,
+                    true,
+                    actionArgs,
+                    activity.turtles.getTurtle(turtle).queue.length
+                )
+            );
+            returnValue = tur.singer.tallyNotes - saveState.tallyNotes;
+        } finally {
+            // Restore previous state
+            Object.assign(tur.singer, {
+                notesPlayed: saveState.noteCount,
+                tallyNotes: saveState.tallyNotes,
+                previousTurtleTime: saveState.prevTurtleTime,
+                turtleTime: saveState.turtleTime,
+                lastNotePlayed: saveState.lastNotePlayed,
+                previousNotePlayed: saveState.prevNotePlayed,
+                lastNoteTransposition: saveState.lastNoteTransposition,
+                lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
+                whichNoteToCount: saveState.whichNoteToCount,
+                suppressOutput: saveState.suppressOutput
+            });
+            restoreMeterState(tur.singer, saveState.meter);
 
-        // Restore previous state
-        Object.assign(tur.singer, {
-            notesPlayed: saveState.noteCount,
-            tallyNotes: saveState.tallyNotes,
-            previousTurtleTime: saveState.prevTurtleTime,
-            turtleTime: saveState.turtleTime,
-            lastNotePlayed: saveState.lastNotePlayed,
-            previousNotePlayed: saveState.prevNotePlayed,
-            lastNoteTransposition: saveState.lastNoteTransposition,
-            lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
-            whichNoteToCount: saveState.whichNoteToCount,
-            suppressOutput: saveState.suppressOutput
-        });
-        restoreMeterState(tur.singer, saveState.meter);
+            tur.painter.doPenUp();
+            tur.painter.doSetXY(saveState.x, saveState.y);
+            tur.painter.doSetHeading(saveState.orientation);
 
-        tur.painter.doPenUp();
-        tur.painter.doSetXY(saveState.x, saveState.y);
-        tur.painter.doSetHeading(saveState.orientation);
+            Object.assign(tur.painter, {
+                color: saveState.color,
+                value: saveState.value,
+                chroma: saveState.chroma,
+                stroke: saveState.stroke,
+                canvasAlpha: saveState.canvasAlpha,
+                penState: saveState.penState
+            });
 
-        Object.assign(tur.painter, {
-            color: saveState.color,
-            value: saveState.value,
-            chroma: saveState.chroma,
-            stroke: saveState.stroke,
-            canvasAlpha: saveState.canvasAlpha,
-            penState: saveState.penState
-        });
+            activity.logo.boxes = saveState.boxes ?? {};
+            activity.logo.turtleHeaps[turtle] = saveState.turtleHeaps ?? [];
+            activity.logo.turtleDicts[turtle] = saveState.turtleDicts ?? {};
 
-        activity.logo.boxes = saveState.boxes ?? {};
-        activity.logo.turtleHeaps[turtle] = saveState.turtleHeaps ?? [];
-        activity.logo.turtleDicts[turtle] = saveState.turtleDicts ?? {};
-
-        tur.singer.justCounting.pop();
-        tur.butNotThese = previousButNotThese;
+            tur.singer.justCounting.pop();
+            tur.butNotThese = previousButNotThese;
+        }
 
         return returnValue;
     }

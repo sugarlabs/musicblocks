@@ -6775,5 +6775,112 @@ describe("Logo.processSpeak", () => {
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
         });
+
+        test("cleans up _alreadyRunning and stops turtle when a block throws during runFromBlockNow", () => {
+            const failingArgBlock = {
+                name: "number2pitch",
+                connections: [0, null, null],
+                protoblock: {
+                    isArgBlock: true,
+                    isValueBlock: true,
+                    args: 1,
+                    defaults: [55],
+                    arg: jest.fn(() => {
+                        throw new Error("conversion failure");
+                    })
+                }
+            };
+            const flowBlock = {
+                ...makeFlowBlock("note"),
+                connections: [null, 0, null]
+            };
+            flowBlock.protoblock.args = 1;
+            flowBlock.protoblock.defaults = ["A"];
+            logo.blockList = [failingArgBlock, flowBlock];
+            logo.turtles.getTurtle(0).running = true;
+            const onStopSpy = jest.spyOn(logo, "onStopTurtle");
+
+            expect(() => logo.runFromBlockNow(logo, 0, 1, 1, null, 0)).toThrow(
+                "conversion failure"
+            );
+            expect(logo._alreadyRunning).toBe(false);
+            expect(logo.stopTurtle).toBe(true);
+            expect(logo.turtles.getTurtle(0).running).toBe(false);
+            expect(onStopSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test("calls doStopTurtles only once when a nested runFromBlockNow throws", () => {
+            const innerFailingBlock = makeFlowBlock("innerFail");
+            innerFailingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("nested failure");
+            });
+            const outerBlock = makeFlowBlock("outer");
+            outerBlock.protoblock.flow = jest.fn(() => {
+                logo.runFromBlockNow(logo, 0, 1, 1, null, 0);
+            });
+            logo.blockList = [outerBlock, innerFailingBlock];
+
+            const stopSpy = jest.spyOn(logo, "doStopTurtles");
+            const onStopSpy = jest.spyOn(logo, "onStopTurtle");
+
+            expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow("nested failure");
+            expect(stopSpy).toHaveBeenCalledTimes(1);
+            expect(onStopSpy).toHaveBeenCalledTimes(1);
+            expect(logo._runFromBlockDepth).toBe(0);
+        });
+
+        test("skips pending clamp signals and preserves original error if _finishTurtle throws", () => {
+            const failingBlock = makeFlowBlock("fail");
+            failingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("original execution error");
+            });
+            logo.blockList = [failingBlock];
+
+            const tur = logo.turtles.getTurtle(0);
+            tur.running = true;
+            tur.endOfClampSignals = { 0: ["pending_signal"] };
+            tur.painter.closeSVG = jest.fn(() => {
+                throw new Error("cleanup failure");
+            });
+
+            const stopSpy = jest.spyOn(logo, "doStopTurtles");
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow(
+                    "original execution error"
+                );
+                expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+                expect(tur.endOfClampSignals).toEqual({});
+                expect(stopSpy).toHaveBeenCalledTimes(1);
+                expect(logo.turtles.markAllAsStopped).toHaveBeenCalledTimes(1);
+                expect(logo.stopTurtle).toBe(true);
+                expect(logo._alreadyRunning).toBe(false);
+                expect(logo._runFromBlockDepth).toBe(0);
+            } finally {
+                consoleErrorSpy.mockRestore();
+            }
+        });
+
+        test("preserves original error if doStopTurtles throws during teardown", () => {
+            const failingBlock = makeFlowBlock("fail");
+            failingBlock.protoblock.flow = jest.fn(() => {
+                throw new Error("original execution error");
+            });
+            logo.blockList = [failingBlock];
+            logo.onStopTurtle = jest.fn(() => {
+                throw new Error("onStopTurtle failure");
+            });
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).toThrow(
+                    "original execution error"
+                );
+                expect(logo._runFromBlockDepth).toBe(0);
+            } finally {
+                consoleErrorSpy.mockRestore();
+            }
+        });
     });
 });
