@@ -124,6 +124,8 @@ class Tempo {
         this._tapButtonTimeout = null;
         this._lastTapIndex = null;
         this._lastCanvasIndex = null;
+        this.countInEnabled = false;
+        this._countInTimer = null;
     }
 
     init(activity) {

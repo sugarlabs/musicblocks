@@ -31,7 +31,7 @@ global.TempoSave = require("../TempoSave.js");
 global.Tempo = require("../tempo.js");
 
 const TempoMetronome = global.TempoMetronome;
-const METHODS = ["pause", "resume", "_draw"];
+const METHODS = ["pause", "resume", "_draw", "cancelCountIn", "startCountIn"];
 
 // A canvas whose 2D context records the ball it is drawn with.
 const makeCanvas = (width = 300) => {
@@ -283,6 +283,409 @@ describe("TempoMetronome", () => {
             tempo._draw();
 
             expect(tempo.tempoCanvases[0].ctx.ellipse.mock.calls[0][0]).toBe(0);
+        });
+    });
+
+    describe("startCountIn and cancelCountIn", () => {
+        afterEach(() => {
+            tempo.cancelCountIn();
+        });
+
+        test("plays one accented measure of clicks then invokes onComplete", () => {
+            const savedGetDrumSynthName = global.getDrumSynthName;
+            global.getDrumSynthName = name => name;
+            try {
+                const loadSynth = jest.fn();
+                const textMsg = jest.fn();
+                const timerManager = new ManagedTimer();
+                const act = {
+                    turtles: { turtleList: [{ singer: { beatsPerMeasure: 3 } }] },
+                    logo: { synth: { trigger, loadSynth }, _timerManager: timerManager },
+                    textMsg
+                };
+                tempo.BPMs = [120];
+                const onComplete = jest.fn();
+
+                tempo.startCountIn(act, onComplete);
+
+                expect(loadSynth).toHaveBeenCalledWith(0, Tempo.TEMPOSYNTH);
+                expect(loadSynth).toHaveBeenCalledWith(0, "snare drum");
+
+                expect(trigger).toHaveBeenCalledTimes(1);
+                expect(trigger).toHaveBeenNthCalledWith(
+                    1,
+                    0,
+                    ["C2"],
+                    0.0625,
+                    "snare drum",
+                    null,
+                    null,
+                    false
+                );
+                expect(loadSynth).toHaveBeenCalledWith(0, "snare drum");
+                expect(textMsg).toHaveBeenCalledWith("Count-in: 1", expect.any(Number));
+                expect(onComplete).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(500);
+                expect(trigger).toHaveBeenCalledTimes(2);
+                expect(trigger).toHaveBeenNthCalledWith(
+                    2,
+                    0,
+                    ["C2"],
+                    0.0625,
+                    Tempo.TEMPOSYNTH,
+                    null,
+                    null,
+                    false
+                );
+                expect(onComplete).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(500);
+                expect(trigger).toHaveBeenCalledTimes(3);
+                expect(trigger).toHaveBeenNthCalledWith(
+                    3,
+                    0,
+                    ["C2"],
+                    0.0625,
+                    Tempo.TEMPOSYNTH,
+                    null,
+                    null,
+                    false
+                );
+                expect(onComplete).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(500);
+                expect(onComplete).toHaveBeenCalledTimes(1);
+            } finally {
+                global.getDrumSynthName = savedGetDrumSynthName;
+            }
+        });
+
+        test("cancelCountIn stops pending beats and prevents onComplete", () => {
+            const timerManager = new ManagedTimer();
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger }, _timerManager: timerManager }
+            };
+            tempo.BPMs = [60];
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            tempo.cancelCountIn();
+            expect(tempo._countInTimer).toBeNull();
+
+            jest.advanceTimersByTime(5000);
+            expect(trigger).toHaveBeenCalledTimes(1);
+            expect(onComplete).not.toHaveBeenCalled();
+        });
+
+        test("falls back to 4 beats and 90 BPM when meter and BPM are invalid", () => {
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: -2 } }] },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [0];
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            const intervalMs = (60 / 90) * 1000;
+            jest.advanceTimersByTime(intervalMs * 3 + 1);
+            expect(trigger).toHaveBeenCalledTimes(4);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(intervalMs);
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("mutes _draw clicks during count-in and while turtles run in count-in mode", () => {
+            makeRows(1, -1);
+            tempo._countInTimer = 123;
+            tempo.countInEnabled = false;
+            tempo.activity = {
+                turtles: { running: () => false },
+                logo: { synth: { trigger } }
+            };
+
+            tempo._draw();
+            expect(trigger).not.toHaveBeenCalled();
+
+            tempo._countInTimer = null;
+            tempo.countInEnabled = true;
+            tempo.activity.turtles.running = () => true;
+            makeRows(1, -1);
+            tempo._draw();
+            expect(trigger).not.toHaveBeenCalled();
+
+            tempo.countInEnabled = false;
+            makeRows(1, -1);
+            tempo._draw();
+            expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("resets stale _countInTimer in _draw when timerManager.clearAll() cleared it", () => {
+            const timerManager = new ManagedTimer();
+            makeRows(1, -1);
+            tempo._countInTimer = timerManager.setTimeout(() => {}, 1000);
+            timerManager.clearAll();
+            tempo.countInEnabled = false;
+            tempo.activity = {
+                turtles: { running: () => false },
+                logo: { synth: { trigger }, _timerManager: timerManager }
+            };
+
+            tempo._draw();
+            expect(tempo._countInTimer).toBeNull();
+            expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("scales beat interval by noteValuePerBeat (e.g. 6/8) and uses Singer.masterBPM when BPMs is empty", () => {
+            const savedSinger = global.Singer;
+            global.Singer = { masterBPM: 120 };
+            try {
+                const act = {
+                    turtles: {
+                        turtleList: [{ singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } }]
+                    },
+                    logo: { synth: { trigger } }
+                };
+                tempo.BPMs = [];
+                const onComplete = jest.fn();
+
+                tempo.startCountIn(act, onComplete);
+                expect(trigger).toHaveBeenCalledTimes(1);
+
+                // 120 BPM with 1/8 beat value = 250ms per beat
+                jest.advanceTimersByTime(250 * 5 + 1);
+                expect(trigger).toHaveBeenCalledTimes(6);
+                expect(onComplete).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(250);
+                expect(onComplete).toHaveBeenCalledTimes(1);
+            } finally {
+                global.Singer = savedSinger;
+            }
+        });
+
+        test("clamps beatsPerMeasure to 1..16 and replaces pending count-in when called again", () => {
+            const act1 = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 1 } }] },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            const firstComplete = jest.fn();
+            const secondComplete = jest.fn();
+
+            tempo.startCountIn(act1, firstComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            const act2 = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 20 } }] },
+                logo: { synth: { trigger } }
+            };
+            tempo.startCountIn(act2, secondComplete);
+            expect(trigger).toHaveBeenCalledTimes(2);
+
+            jest.advanceTimersByTime(500 * 16);
+            expect(firstComplete).not.toHaveBeenCalled();
+            expect(secondComplete).toHaveBeenCalledTimes(1);
+            expect(trigger).toHaveBeenCalledTimes(17);
+        });
+
+        test("normalizes row BPM by beatValues[0] before noteValuePerBeat scaling", () => {
+            const act = {
+                turtles: {
+                    turtleList: [{ singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } }]
+                },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            tempo.beatValues = [0.5]; // 120 half-notes/min = 240 quarter-notes/min => 125ms per 1/8 beat
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(125 * 5 + 1);
+            expect(trigger).toHaveBeenCalledTimes(6);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(125);
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("cancelling while async loadSynth is pending prevents snare trigger", async () => {
+            let resolveLoad;
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveLoad = resolve;
+                    })
+            );
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).not.toHaveBeenCalled();
+
+            tempo.cancelCountIn();
+            resolveLoad();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).not.toHaveBeenCalled();
+        });
+
+        test("completes count-in after async loadSynth resolves when not cancelled", async () => {
+            const resolvers = [];
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolvers.push(resolve);
+                    })
+            );
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            tempo.BPMs = [120];
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).not.toHaveBeenCalled();
+
+            resolvers.forEach(resolve => resolve());
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trigger).toHaveBeenCalledTimes(1);
+            expect(trigger).toHaveBeenNthCalledWith(
+                1,
+                0,
+                ["C2"],
+                0.0625,
+                "snare drum",
+                null,
+                null,
+                false
+            );
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(500 * 4);
+            expect(trigger).toHaveBeenCalledTimes(4);
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("falls back to onComplete when async loadSynth rejects while active", async () => {
+            const loadSynth = jest.fn(() => Promise.reject(new Error("audio load failed")));
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("does not invoke onComplete when async loadSynth rejects after cancelCountIn", async () => {
+            let rejectLoad;
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise((resolve, reject) => {
+                        rejectLoad = reject;
+                    })
+            );
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            tempo.cancelCountIn();
+            rejectLoad(new Error("audio load failed"));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).not.toHaveBeenCalled();
+        });
+
+        test("mutes _draw clicks while async loadSynth is pending", async () => {
+            let resolveLoad;
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveLoad = resolve;
+                    })
+            );
+            makeRows(1, -1);
+            tempo.countInEnabled = false;
+            tempo.activity = {
+                turtles: { running: () => false },
+                logo: { synth: { trigger, loadSynth } }
+            };
+
+            tempo.startCountIn(tempo.activity, jest.fn());
+            expect(tempo._countInPending).toBe(true);
+            tempo._draw();
+            expect(trigger).not.toHaveBeenCalled();
+
+            resolveLoad({});
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("falls back to onComplete when async loadSynth resolves null", async () => {
+            const loadSynth = jest.fn(() => Promise.resolve(null));
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(tempo._countInPending).toBe(false);
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("reads meter from the BPM row owner in BPMTurtles when different from turtleList[0]", () => {
+            const turtle0 = { singer: { beatsPerMeasure: 4, noteValuePerBeat: 4 } };
+            const turtle1 = { singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } };
+            const act = {
+                turtles: { turtleList: [turtle0, turtle1] },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            tempo.BPMTurtles = [turtle1];
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(250 * 5 + 1);
+            expect(trigger).toHaveBeenCalledTimes(6);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(250);
+            expect(onComplete).toHaveBeenCalledTimes(1);
         });
     });
 });
