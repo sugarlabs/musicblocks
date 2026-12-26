@@ -272,9 +272,25 @@ class SaveInterface {
         this.notationConvert = "";
         /**
          * The timestamp of the last save
-         * @member {number}
+         * @member {number|null}
          */
-        this.timeLastSaved = -100;
+        const initialPlanet = this.getPlanetInterface();
+        this.timeLastSaved =
+            initialPlanet && typeof initialPlanet.getTimeLastSaved === "function"
+                ? initialPlanet.getTimeLastSaved()
+                : -100;
+        /**
+         * Serialized project state at the last clean Planet save/load
+         * @member {string|undefined}
+         * @private
+         */
+        this._lastSavedData = undefined;
+        /**
+         * Tracks whether a Planet save attempt failed since the last clean state
+         * @member {boolean}
+         * @private
+         */
+        this._hasUnsavedSaveError = false;
 
         /**
          * HTML template for saving projects.
@@ -356,7 +372,6 @@ class SaveInterface {
             "});" +
             "</script>";
 
-        this.timeLastSaved = -100;
         const $j = window.jQuery;
         $j(window).on("beforeunload", event => {
             let saveButton = "#saveButtonAdvanced";
@@ -364,18 +379,72 @@ class SaveInterface {
                 saveButton = "#saveButton";
             }
 
-            const planet = this.getPlanetInterface();
-            if (
-                planet &&
-                typeof planet.getTimeLastSaved === "function" &&
-                planet.getTimeLastSaved() !== this.timeLastSaved
-            ) {
+            if (this.hasUnsavedChanges()) {
                 event.preventDefault();
                 // Will trigger when exit/reload cancelled.
                 $j(saveButton).trigger("mouseenter");
                 return "";
             }
         });
+    }
+
+    syncTimeLastSaved() {
+        const planet = this.getPlanetInterface();
+        if (planet && typeof planet.getTimeLastSaved === "function") {
+            this.timeLastSaved = planet.getTimeLastSaved();
+        }
+    }
+
+    markSaved(savedData) {
+        this.syncTimeLastSaved();
+        this._hasUnsavedSaveError = false;
+        if (savedData !== undefined) {
+            this._lastSavedData = savedData;
+        } else if (this.activity && typeof this.activity.prepareExport === "function") {
+            try {
+                this._lastSavedData = this.activity.prepareExport();
+            } catch (e) {
+                // Best-effort snapshot when export fails.
+            }
+        }
+    }
+
+    markSaveFailed() {
+        this._hasUnsavedSaveError = true;
+    }
+
+    hasUnsavedChanges() {
+        const planet = this.getPlanetInterface();
+        if (!planet || typeof planet.getTimeLastSaved !== "function") {
+            return false;
+        }
+
+        if (this._hasUnsavedSaveError) {
+            return true;
+        }
+
+        const planetTimeLastSaved = planet.getTimeLastSaved();
+        if (planetTimeLastSaved === null || planetTimeLastSaved === undefined) {
+            return false;
+        }
+
+        if (planetTimeLastSaved !== this.timeLastSaved) {
+            return true;
+        }
+
+        if (
+            this._lastSavedData !== undefined &&
+            this.activity &&
+            typeof this.activity.prepareExport === "function"
+        ) {
+            try {
+                return this.activity.prepareExport() !== this._lastSavedData;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     getPlanetInterface(activity = this.activity) {
