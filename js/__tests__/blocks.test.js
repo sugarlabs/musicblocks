@@ -2330,6 +2330,41 @@ describe("Blocks Foundation", () => {
             document.getElementById = originalGetElementById;
         });
 
+        it("keeps a redone deletion undoable when the trash is full", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.activity._restoreTrashById = jest.fn();
+            blocks.activity.trashcan = { stopHighlightAnimation: jest.fn() };
+            blocks._cleanupStacks = jest.fn();
+            const flowBlock = {
+                protoblock: { style: "basic" },
+                connections: [null],
+                name: "dummy"
+            };
+            // Blocks 0 to 99 fill the trash, 100 is the one being deleted.
+            blocks.blockList = Array.from({ length: 101 }, (_b, blockIndex) => ({
+                ...flowBlock,
+                blockIndex,
+                trash: blockIndex < 100,
+                hide: jest.fn()
+            }));
+            blocks.trashStacks = Array.from({ length: 100 }, (_b, i) => i);
+            const deletion = { type: "trash", blockId: 100, from: { parent: null, slot: null } };
+            const evicted = { type: "trash", blockId: 0, from: { parent: null, slot: null } };
+            blocks.actionHistory.push(evicted);
+            blocks.redoActionHistory.push(deletion);
+
+            await blocks.redoAction();
+
+            expect(blocks.trashStacks).toHaveLength(100);
+            expect(blocks.actionHistory).toEqual([deletion]);
+            expect(blocks.redoActionHistory).toEqual([]);
+
+            await blocks.undoAction();
+
+            expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(100);
+            expect(blocks.redoActionHistory).toEqual([deletion]);
+        });
+
         it("should cap trashStacks at MAX_TRASH_UNDO", () => {
             const blocks = new Blocks(mockActivity);
             const mockBlock = { connections: [null], name: "dummy" };

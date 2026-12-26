@@ -9201,8 +9201,10 @@ class Blocks {
                         action.to?.parent
                     ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
 
-                this.actionHistory = this.actionHistory.filter(isStillRestorable);
-                this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+                // Filter in place: an undo or redo step holds on to these arrays while it runs.
+                for (const history of [this.actionHistory, this.redoActionHistory]) {
+                    history.splice(0, history.length, ...history.filter(isStillRestorable));
+                }
 
                 for (let i = 0; i < evictedGroup.length; i++) {
                     this.disposeBlock(evictedGroup[i]);
