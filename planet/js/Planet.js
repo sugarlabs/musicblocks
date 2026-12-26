@@ -356,6 +356,21 @@ class Planet {
         this.StringHelper.init();
         this.ProjectStorage = new ProjectStorage(this);
         await this.ProjectStorage.init();
+        for (const project of Object.values(this.ProjectStorage.data?.Projects || {})) {
+            if (!project?.recoveredPendingOperations) continue;
+            const message = _(
+                "The recovered project has offline operations whose server status is unknown. Retrying may create a duplicate repository or overwrite newer work. Only retry after checking the remote project. Retry these operations now?"
+            );
+            if (window.confirm((project.ProjectName || _("My Project")) + "\n\n" + message)) {
+                delete project.recoveredPendingOperations;
+                try {
+                    await this.ProjectStorage.save();
+                } catch (error) {
+                    project.recoveredPendingOperations = true;
+                    console.error("[Planet] Could not save recovery decision:", error);
+                }
+            }
+        }
         this.prepareUserID();
         this.ServerInterface = new ServerInterface(this);
         this.ServerInterface.init();

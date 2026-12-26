@@ -411,6 +411,47 @@ describe("ServerInterface", () => {
             }
         });
 
+        it("does not send a replay create when the connection is already offline", async () => {
+            server.offlineManager = { isOnline: false };
+            const callback = jest.fn();
+            const post = jest.spyOn(server, "_post");
+            await server.addProject("{}", callback, true, true);
+            expect(callback).toHaveBeenCalledWith({
+                success: false,
+                error: "OFFLINE_RETRY_REQUIRED"
+            });
+            expect(post).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [503, "{}", "CREATE_UNCONFIRMED"],
+            [400, '{"message":"Missing project data"}', "Missing project data"],
+            [400, "not JSON", "HTTP_400"]
+        ])("classifies a replay create response with status %s", async (status, body, error) => {
+            const originalFetch = global.fetch;
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false,
+                status,
+                text: async () => body
+            });
+            try {
+                const callback = jest.fn();
+                await server.addProject(
+                    JSON.stringify({ ProjectName: "Test", ProjectData: "[]" }),
+                    callback,
+                    true,
+                    true
+                );
+                expect(global.fetch).toHaveBeenCalledWith(
+                    expect.stringContaining("/create"),
+                    expect.objectContaining({ signal: expect.any(AbortSignal) })
+                );
+                expect(callback).toHaveBeenCalledWith({ success: false, error });
+            } finally {
+                global.fetch = originalFetch;
+            }
+        });
+
         it("should call addProject using POST /create", async () => {
             const callback = jest.fn();
             const projectData = { ProjectName: "Test", ProjectData: "{}" };

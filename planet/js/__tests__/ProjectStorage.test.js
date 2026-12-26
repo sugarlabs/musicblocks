@@ -63,6 +63,12 @@ describe("ProjectStorage", () => {
     });
 
     describe("constructor", () => {
+        it("exports the storage validator without changing the class export", () => {
+            expect(ProjectStorage.isValidProjectStorage({ Projects: {} })).toBe(true);
+            expect(ProjectStorage.isValidProjectStorage({ Projects: [] })).toBe(false);
+            expect(ProjectStorage.isValidProjectStorage(null)).toBe(false);
+        });
+
         it("should initialize with correct default properties", () => {
             expect(storage.LocalStorageKey).toBe("ProjectData");
             expect(storage.BackupStorageKey).toBe("ProjectData_backup");
@@ -73,6 +79,152 @@ describe("ProjectStorage", () => {
     });
 
     describe("set() and get()", () => {
+        it("does not leave a phantom pending draft when a recovery save runs out of space", async () => {
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { commitDrafts: [] } }
+            });
+            await storage.restore();
+            const write = mockLocalforage.setItem.getMockImplementation();
+            mockLocalforage.setItem.mockImplementation(async (key, value) => {
+                if (key === storage.LocalStorageKey) throw new Error("quota");
+                await write(key, value);
+            });
+            await expect(
+                storage.addCommitDraft("song", { id: "draft", status: "pending" })
+            ).rejects.toThrow("quota");
+            expect(storage.getPendingDraftCount("song")).toBe(0);
+            expect((await storage.get(storage.LocalStorageKey)).Projects.song.commitDrafts).toEqual(
+                []
+            );
+        });
+
+        it("restores history even when its cached commits and draft container are malformed", async () => {
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, {
+                Projects: { song: { cachedCommits: {}, commitDrafts: {} } }
+            });
+            await storage.restore();
+            expect(storage.getCachedCommits("song")).toEqual([]);
+            expect(storage.data.Projects.song.commitDrafts).toEqual([]);
+            expect(
+                (await storage.get(storage.LocalStorageKey)).Projects.song.cachedCommits
+            ).toEqual([]);
+        });
+
+        it("preserves the creation hold across reload and clears it only on a definitive non-send", async () => {
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { pendingRepoCreation: { repoName: "demo", status: "pending" } } }
+            });
+            await storage.restore();
+            const pending = storage.data.Projects.song.pendingRepoCreation;
+            await expect(
+                storage.recordReplayOutcome("song", { ...pending }, { creationUnconfirmed: true })
+            ).resolves.toBe(false);
+            await expect(
+                storage.recordReplayOutcome("song", pending, { creationUnconfirmed: true })
+            ).resolves.toBe(true);
+            const saved = await storage.get(storage.LocalStorageKey);
+            expect(saved.Projects.song.pendingRepoCreation.creationUnconfirmed).toBe(true);
+            expect(storage.data.Projects.song.pendingRepoCreation).toBe(pending);
+            await expect(
+                storage.recordReplayOutcome("song", pending, { creationUnconfirmed: false })
+            ).resolves.toBe(true);
+            expect(pending.creationUnconfirmed).toBeUndefined();
+            expect(
+                (await storage.get(storage.LocalStorageKey)).Projects.song.pendingRepoCreation
+            ).toEqual({ repoName: "demo", status: "pending" });
+        });
+
+        it("can track a new project offline, but cannot replace an already linked repository", async () => {
+            await storage.set(storage.LocalStorageKey, { Projects: {} });
+            await storage.restore();
+            await storage.setPendingRepoCreation("song", { repoName: "pending" });
+            expect(
+                (await storage.get(storage.LocalStorageKey)).Projects.song.pendingRepoCreation
+            ).toEqual({ repoName: "pending", status: "pending" });
+            await storage.addGitRepoData("song", "tracked", "", [], "key");
+            await expect(
+                storage.setPendingRepoCreation("song", { repoName: "replacement" })
+            ).rejects.toThrow("already has a repository");
+            await storage.clearPendingRepoCreation("song");
+            expect((await storage.get(storage.LocalStorageKey)).Projects.song).toMatchObject({
+                GitRepoData: { repoName: "tracked", hashedKey: "key" },
+                pendingRepoCreation: null
+            });
+        });
+
+        it("holds replay across reload until an upload has a definitive outcome", async () => {
+            const entry = { id: "draft", timestamp: 1234, status: "pending", data: "blocks" };
+            await storage.set(storage.LocalStorageKey, {
+                Projects: {
+                    song: {
+                        GitRepoData: { repoName: "repo", hashedKey: "key" },
+                        commitDrafts: [entry]
+                    }
+                }
+            });
+            await storage.restore();
+            const [draft] = storage.data.Projects.song.commitDrafts;
+            await expect(
+                storage.setReplayInFlight("song", "wrong-repo", "key", draft, true)
+            ).resolves.toBe(false);
+            await expect(
+                storage.getPersistedReplayState("song", "repo", "key", draft)
+            ).resolves.toEqual({ status: "pending" });
+            await expect(
+                storage.setReplayInFlight("song", "repo", "key", draft, true)
+            ).resolves.toBe(true);
+            const reopened = new ProjectStorage(mockPlanet);
+            reopened.LocalStorage = mockLocalforage;
+            await reopened.restore();
+            expect(reopened.data.Projects.song.commitDrafts[0].replayUnconfirmed).toBe(true);
+            await expect(
+                reopened.getPersistedReplayState("song", "repo", "key", entry)
+            ).resolves.toBeNull();
+
+            await expect(
+                storage.setReplayInFlight("song", "repo", "key", draft, false)
+            ).resolves.toBe(true);
+            expect(draft.replayUnconfirmed).toBeUndefined();
+            await storage.updateDraftStatus("song", "draft", "synced", "revision");
+            await expect(
+                reopened.getPersistedReplayState("song", "repo", "key", entry)
+            ).resolves.toEqual({ status: "synced", sha: "revision" });
+        });
+
+        it("recovers in-flight operation markers when the primary library is lost", async () => {
+            const draft = { id: "draft", timestamp: 1234, status: "pending", data: "blocks" };
+            await storage.set(storage.LocalStorageKey, {
+                Projects: {
+                    song: {
+                        GitRepoData: { repoName: "repo", hashedKey: "key" },
+                        commitDrafts: [draft]
+                    },
+                    unpublished: {
+                        pendingRepoCreation: { repoName: "new-repo", status: "pending" }
+                    }
+                }
+            });
+            await storage.restore();
+            const { song, unpublished } = storage.data.Projects;
+            await expect(
+                storage.setReplayInFlight("song", "repo", "key", song.commitDrafts[0], true)
+            ).resolves.toBe(true);
+            await expect(
+                storage.recordReplayOutcome("unpublished", unpublished.pendingRepoCreation, {
+                    creationUnconfirmed: true
+                })
+            ).resolves.toBe(true);
+
+            await storage.set(storage.LocalStorageKey, { Projects: [] });
+            await storage.restore();
+
+            expect(storage.data.Projects.song.commitDrafts[0].replayUnconfirmed).toBe(true);
+            expect(storage.data.Projects.unpublished.pendingRepoCreation.creationUnconfirmed).toBe(
+                true
+            );
+        });
+
         it("should store and retrieve data", async () => {
             const testData = { Projects: { 1: { ProjectName: "Test" } } };
             await storage.set("testKey", testData);
@@ -110,6 +262,105 @@ describe("ProjectStorage", () => {
     });
 
     describe("save()", () => {
+        it("backs up a valid legacy string-encoded primary", async () => {
+            const legacy = JSON.stringify({ Projects: { song: { ProjectName: "Saved" } } });
+            await storage.set(storage.LocalStorageKey, legacy);
+            storage.data = { Projects: {} };
+
+            await storage.save();
+
+            expect(await storage.get(storage.BackupStorageKey)).toBe(legacy);
+        });
+
+        it("preserves the backup when a string-encoded primary is malformed", async () => {
+            const backup = { Projects: { song: { ProjectName: "Saved" } } };
+            await storage.set(storage.BackupStorageKey, backup);
+            await storage.set(storage.LocalStorageKey, "invalid json");
+            storage.data = { Projects: {} };
+
+            await storage.save();
+
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
+        it("refuses to overwrite another tab's saved recovery decision", async () => {
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { recoveredPendingOperations: true } }
+            });
+            const otherTab = new ProjectStorage(mockPlanet);
+            otherTab.LocalStorage = mockLocalforage;
+            await storage.restore();
+            await otherTab.restore();
+            delete storage.data.Projects.song.recoveredPendingOperations;
+            await storage.save();
+
+            otherTab.data.Projects.song.ProjectName = "Stale edit";
+            await expect(otherTab.save()).rejects.toThrow("changed in another tab");
+            expect(await storage.get(storage.LocalStorageKey)).toEqual({
+                Projects: { song: {} }
+            });
+        });
+
+        it("keeps the committed baseline when the verification read rejects", async () => {
+            await storage.restore();
+            storage.data = { Projects: { song: { ProjectName: "First" } } };
+            mockLocalforage.getItem
+                .mockResolvedValueOnce(null)
+                .mockRejectedValueOnce(new Error("read unavailable"));
+            await storage.save();
+            storage.data.Projects.song.ProjectName = "Second";
+            await storage.save();
+            expect((await storage.get(storage.LocalStorageKey)).Projects.song.ProjectName).toBe(
+                "Second"
+            );
+        });
+
+        it("records a confirmed draft in the newer library without losing another tab's edit", async () => {
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { commitDrafts: [{ id: "draft", status: "pending" }] } }
+            });
+            await storage.restore();
+            const otherTab = new ProjectStorage(mockPlanet);
+            otherTab.LocalStorage = mockLocalforage;
+            await otherTab.restore();
+            otherTab.data.Projects.other = { ProjectName: "Other tab" };
+            await otherTab.save();
+
+            await storage.updateDraftStatus("song", "draft", "synced", "sha");
+            expect((await storage.get(storage.LocalStorageKey)).Projects).toEqual({
+                song: { commitDrafts: [{ id: "draft", status: "synced", sha: "sha" }] },
+                other: { ProjectName: "Other tab" }
+            });
+        });
+
+        it("links a confirmed creation without overwriting another tab's project", async () => {
+            const pendingRepoCreation = { repoName: "pending", status: "pending", tags: ["music"] };
+            await storage.set(storage.LocalStorageKey, {
+                Projects: { song: { pendingRepoCreation } }
+            });
+            const otherTab = new ProjectStorage(mockPlanet);
+            otherTab.LocalStorage = mockLocalforage;
+            await storage.restore();
+            await otherTab.restore();
+            otherTab.data.Projects.other = { ProjectName: "Other tab" };
+            await otherTab.save();
+
+            await expect(
+                storage.recordReplayOutcome(
+                    "song",
+                    storage.data.Projects.song.pendingRepoCreation,
+                    { repoName: "created", hashedKey: "key" }
+                )
+            ).resolves.toBe(true);
+            const library = await storage.get(storage.LocalStorageKey);
+            expect(library.Projects.song).toMatchObject({
+                GitRepoData: { repoName: "created", hashedKey: "key", tags: ["music"] },
+                pendingRepoCreation: null
+            });
+            expect(library.Projects.other).toEqual({ ProjectName: "Other tab" });
+            expect(await storage.isCurrentLibrary()).toBe(false);
+        });
+
         it("should save data under the primary key", async () => {
             storage.data = { Projects: {}, LikedProjects: {} };
             await storage.save();
@@ -218,6 +469,145 @@ describe("ProjectStorage", () => {
     });
 
     describe("restore()", () => {
+        it("persists a hold on recovered pending drafts and repository creations", async () => {
+            const backup = {
+                Projects: {
+                    a: {
+                        ProjectName: "A",
+                        commitDrafts: [
+                            { id: "d", status: "pending", data: "song", timestamp: 1234 },
+                            { id: "d", status: "pending", data: "duplicate", timestamp: 1234 },
+                            { id: "bad-date", status: "pending", data: "missing timestamp" },
+                            { status: "pending", data: "missing id" }
+                        ]
+                    },
+                    b: {
+                        ProjectName: "B",
+                        pendingRepoCreation: { status: "pending", repoName: "repo" },
+                        GitRepoData: { repoName: "repo", hashedKey: "key" }
+                    },
+                    c: { ProjectName: "C", commitDrafts: [null, { status: "synced" }] },
+                    d: {
+                        ProjectName: "D",
+                        pendingRepoCreation: { status: "pending", repoName: "new" },
+                        GitRepoData: { repoName: "different", hashedKey: "other-key" }
+                    }
+                }
+            };
+            await storage.set(storage.BackupStorageKey, backup);
+            mockLocalforage._store[storage.LocalStorageKey] = "{}";
+            await storage.restore();
+            expect(storage.data.Projects.a.recoveredPendingOperations).toBe(true);
+            expect(storage.data.Projects.a.commitDrafts[0].data).toBe("song");
+            expect(storage.data.Projects.a.commitDrafts).toHaveLength(1);
+            expect(storage.data.Projects.b.pendingRepoCreation).toBeNull();
+            expect(storage.data.Projects.b.GitRepoData.hashedKey).toBe("key");
+            expect(storage.data.Projects.b.recoveredPendingOperations).toBeUndefined();
+            expect(storage.data.Projects.c.recoveredPendingOperations).toBeUndefined();
+            expect(storage.data.Projects.d.recoveredPendingOperations).toBe(true);
+            expect(storage.data.Projects.d.pendingRepoCreation.repoName).toBe("new");
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(storage.data);
+        });
+
+        it("clears the active project when recovery removes its malformed entry", async () => {
+            await storage.set(storage.BackupStorageKey, {
+                CurrentProject: "bad",
+                Projects: { bad: null, good: { ProjectName: "Saved" } }
+            });
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+
+            await storage.restore();
+
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+            expect(storage.data.Projects).toEqual({ good: { ProjectName: "Saved" } });
+        });
+
+        it.each([{ Projects: null }, {}, { Projects: [] }, [], 42])(
+            "recovers a valid backup when primary has an invalid structure: %j",
+            async primary => {
+                jest.spyOn(console, "warn").mockImplementation();
+                const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+                await storage.set(storage.LocalStorageKey, primary);
+                await storage.set(storage.BackupStorageKey, backup);
+
+                await storage.restore();
+                await storage.initialiseStorage();
+
+                expect(storage.data.Projects).toEqual(backup.Projects);
+                expect(await storage.get(storage.LocalStorageKey)).toMatchObject(backup);
+                expect(await storage.get(storage.BackupStorageKey)).toMatchObject(backup);
+            }
+        );
+
+        it("does not overwrite an invalid backup with a structurally invalid primary", async () => {
+            const primary = { Projects: null };
+            const backup = { Projects: null, marker: "keep" };
+            await storage.set(storage.LocalStorageKey, primary);
+            await storage.set(storage.BackupStorageKey, backup);
+
+            await storage.restore();
+            await storage.initialiseStorage();
+            await storage.save();
+
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
+        it("recovers a legacy string-encoded backup", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, JSON.stringify(backup));
+
+            await storage.restore();
+            expect(storage.data).toEqual(backup);
+        });
+
+        it("keeps recovered data in memory when writing the primary fails", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, backup);
+            jest.spyOn(storage, "set").mockRejectedValueOnce(new Error("storage unavailable"));
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backup);
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
+        it("keeps recovered projects and backup after full initialization", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, backup);
+            await storage.set(storage.VersionKey, storage.Version);
+            global.localforage = mockLocalforage;
+
+            await storage.init();
+
+            expect(storage.data.Projects).toEqual(backup.Projects);
+            expect(await storage.get(storage.BackupStorageKey)).toMatchObject(backup);
+        });
+
+        it("keeps recovered projects in memory when the primary write fails", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.BackupStorageKey, backup);
+            await storage.set(storage.VersionKey, storage.Version);
+            mockLocalforage._store[storage.LocalStorageKey] = "corrupt!!!";
+            mockLocalforage.setItem.mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) throw new Error("disk full");
+            });
+            global.localforage = mockLocalforage;
+
+            await expect(storage.init()).resolves.toBeUndefined();
+
+            expect(storage.data.Projects).toEqual(backup.Projects);
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
         it("should restore data from primary storage", async () => {
             const projectData = {
                 Projects: { 123: { ProjectName: "My Song" } },

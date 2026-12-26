@@ -385,6 +385,38 @@ class Publisher {
             //      (repo exists, visible=1, user is re-publishing after an edit)
             // If neither exists, create a fresh repo then publish.
             const projectEntry = this.ProjectTable[id];
+            if (projectEntry.recoveredPendingOperations) {
+                this.afterPublishProject(
+                    {
+                        success: false,
+                        error: _(
+                            "Reopen Music Blocks to review and approve recovered operations before publishing."
+                        )
+                    },
+                    id,
+                    title.value,
+                    published
+                );
+                return;
+            }
+            if (projectEntry.pendingRepoCreation?.status === "pending") {
+                this.afterPublishProject(
+                    {
+                        success: false,
+                        error: projectEntry.pendingRepoCreation.creationUnconfirmed
+                            ? _(
+                                  "Open Track my project to recover the unconfirmed repository setup."
+                              )
+                            : _(
+                                  "Wait for this project's repository setup to finish before publishing."
+                              )
+                    },
+                    id,
+                    title.value,
+                    published
+                );
+                return;
+            }
             const gitRepoData = projectEntry.GitRepoData;
             const existingPublished = projectEntry.PublishedData;
 
@@ -395,7 +427,7 @@ class Publisher {
                       ? existingPublished.repoName
                       : null;
             const existingKey = existingRepoName
-                ? Planet.ServerInterface.getKey(existingRepoName)
+                ? gitRepoData?.hashedKey || Planet.ServerInterface.getKey(existingRepoName)
                 : null;
 
             if (existingRepoName && existingKey) {

@@ -573,6 +573,38 @@ describe("Publisher", () => {
         });
     });
 
+    describe("repository recovery and publishing", () => {
+        beforeEach(() => {
+            document.getElementById("publish-id").value = "proj-1";
+            document.getElementById("publish-title").value = "My Song";
+            document.getElementById("publish-description").value = "Valid project description";
+        });
+
+        it.each([true, false])(
+            "blocks pending repository publication (unconfirmed: %s)",
+            unconfirmed => {
+                mockPlanet.LocalPlanet.ProjectTable["proj-1"].pendingRepoCreation = {
+                    status: "pending",
+                    creationUnconfirmed: unconfirmed
+                };
+                publisher.publishProject();
+                expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+                expect(document.getElementById("publisher-error").textContent).toContain(
+                    unconfirmed ? "Track my project" : "setup to finish"
+                );
+            }
+        );
+
+        it("holds publication while recovered operations await approval", () => {
+            mockPlanet.LocalPlanet.ProjectTable["proj-1"].recoveredPendingOperations = true;
+            publisher.publishProject();
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+            expect(document.getElementById("publisher-error").textContent).toContain(
+                "approve recovered operations"
+            );
+        });
+    });
+
     describe("publishProject validation", () => {
         it("should show error when title is empty", () => {
             document.getElementById("publish-title").value = "";

@@ -352,7 +352,9 @@ class GitDropdownUI {
         const itemCommit = document.getElementById("git-item-commit");
         const itemHistory = document.getElementById("git-item-history");
 
-        if (itemCreate) itemCreate.style.display = hasRepo ? "none" : "list-item";
+        if (itemCreate)
+            itemCreate.style.display =
+                hasRepo && !this._getUnconfirmedSave() ? "none" : "list-item";
         if (itemCommit) itemCommit.style.display = hasRepo ? "list-item" : "none";
         if (itemHistory) itemHistory.style.display = hasRepo ? "list-item" : "none";
 
@@ -445,6 +447,44 @@ class GitDropdownUI {
     }
 
     async _showCreateFlow() {
+        if (this._getProjectGitData()?.recoveredPendingOperations) {
+            this._showToast(
+                _("Reopen Music Blocks to review and approve syncing recovered changes."),
+                "info"
+            );
+            return;
+        }
+        const recovery = this._getUnconfirmedSave();
+        if (recovery) {
+            const { manager, projectId, operation } = recovery;
+            const answer = await window.MBDialog.prompt({
+                title: _("Resolve an unconfirmed save"),
+                message: operation.creationUnconfirmed
+                    ? _(
+                          "The earlier repository may already exist. Enter retry to create a separate repository and keep your local drafts."
+                      )
+                    : _(
+                          "Check the project's online history first. Enter retry to upload the local draft again, or synced if the online history already contains the save."
+                      ),
+                okText: _("Apply"),
+                cancelText: _("Cancel")
+            });
+            if (answer === null || !this._isOpenProject(projectId)) return;
+            try {
+                const changed = await manager.resolveUnconfirmedOperation(
+                    projectId,
+                    operation,
+                    answer.trim().toLowerCase()
+                );
+                if (!changed)
+                    this._showToast(_("The unconfirmed save was left unchanged."), "info");
+                this._syncMenuState();
+            } catch (error) {
+                console.error("[GitDropdownUI] Could not resolve the unconfirmed save:", error);
+                this._showToast(_("Could not save your project. Please try again."), "error");
+            }
+            return;
+        }
         if (this._getRepoName()) {
             await window.MBDialog.alert(
                 _(
@@ -479,6 +519,13 @@ class GitDropdownUI {
         const repoName = /[a-z]/.test(slug) ? slug : this._fallbackRepoName();
 
         await this._doCreate(repoName, rawName.trim(), desc.trim());
+    }
+
+    _getUnconfirmedSave() {
+        const manager = this.activity?.planet?.planet?.OfflineCommitManager;
+        const projectId = this._getProjectGitData()?.projectId;
+        const operation = manager?.getUnconfirmedOperation?.(projectId);
+        return operation ? { manager, projectId, operation } : null;
     }
 
     async _doCreate(repoName, displayName, description) {
@@ -745,21 +792,33 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
-        const projectId = this._getProjectGitData()?.projectId;
+        const gitData = this._getProjectGitData();
+        const projectId = gitData?.projectId;
         const thumbnail = this._getThumbnail();
 
         // ── Step 1: instant offline check ────────────────────────────────────
         // navigator.onLine is updated synchronously by the browser when the
         // OS network interface changes — no fetch needed, no waiting.
         // If the device has no network right now, skip straight to offline draft.
-        if (this._isOffline()) {
-            return this._saveOfflineDraft(
+        const manager = this.activity?.planet?.planet?.OfflineCommitManager;
+        const drafts = manager?.storage?.data?.Projects?.[projectId]?.commitDrafts;
+        const hasPendingDrafts =
+            Array.isArray(drafts) && drafts.some(draft => draft?.status === "pending");
+        const offline = this._isOffline();
+        if (gitData?.recoveredPendingOperations || hasPendingDrafts || offline) {
+            const saved = await this._saveOfflineDraft(
                 repoName,
                 hashedKey,
                 projectData,
                 commitMessage,
                 projectId
             );
+            if (saved && hasPendingDrafts && !offline && !gitData?.recoveredPendingOperations) {
+                manager.triggerSync().catch(error => {
+                    console.warn("[GitDropdownUI] Could not sync saved drafts:", error);
+                });
+            }
+            return saved;
         }
 
         // ── Step 2: attempt the commit, abort instantly if network drops ──────
@@ -881,11 +940,47 @@ class GitDropdownUI {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
                 this.onSaveLocally(projectId);
-                this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
+                if (result.reason === "RECOVERED_OPERATIONS_PAUSED") {
+                    this._showToast(
+                        _(
+                            "Saved locally. Reopen Music Blocks to review and approve syncing recovered changes."
+                        ),
+                        "info"
+                    );
+                } else if (
+                    this.activity?.planet?.planet?.OfflineCommitManager?.getUnconfirmedOperation?.(
+                        projectId
+                    )
+                ) {
+                    this._showToast(
+                        _(
+                            "Saved locally. Open Track my project to resolve the unconfirmed upload."
+                        ),
+                        "info"
+                    );
+                } else {
+                    this._showToast(
+                        _("Saved offline ✔ — will sync when you reconnect."),
+                        "success"
+                    );
+                }
                 return true;
+            } else if (result.error === "PLANET_STORAGE_CONFLICT") {
+                this._showToast(
+                    _(
+                        "Draft not saved. Download a copy of your project before reloading Music Blocks."
+                    ),
+                    "error"
+                );
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
                 this._showToast(
-                    _("You've reached 5 offline saves. Connect to the internet to sync first."),
+                    result.reason === "RECOVERED_OPERATIONS_PAUSED"
+                        ? _(
+                              "You've reached 5 offline saves. Reopen Music Blocks to review and approve syncing recovered changes."
+                          )
+                        : _(
+                              "You've reached 5 offline saves. Connect to the internet to sync first."
+                          ),
                     "error"
                 );
             } else if (result.error === "NO_REPO_WHILE_OFFLINE") {
