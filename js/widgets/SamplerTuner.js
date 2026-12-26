@@ -134,7 +134,9 @@ const SamplerTuner = {
                 const s0 = cmnDiff[x0],
                     s1 = cmnDiff[tau],
                     s2 = cmnDiff[x2];
-                const adjustment = (s0 - s2) / (2 * (s0 - 2 * s1 + s2));
+                const denom = 2 * (s0 - 2 * s1 + s2);
+                if (!Number.isFinite(denom) || denom === 0) return tau;
+                const adjustment = (s0 - s2) / denom;
 
                 return tau + adjustment;
             };
