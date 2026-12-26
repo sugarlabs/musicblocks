@@ -9675,7 +9675,27 @@ class Blocks {
          * @returns {void}
          */
         this.hideBlocks = () => {
-            this.activity.palettes.hide();
+            if (this.activity.palettes) {
+                const { dict } = this.activity.palettes;
+                if (dict) {
+                    for (const name in dict) {
+                        if (
+                            Object.prototype.hasOwnProperty.call(dict, name) &&
+                            dict[name] &&
+                            typeof dict[name].hideMenu === "function"
+                        ) {
+                            dict[name].hideMenu();
+                        }
+                    }
+                }
+                if (typeof this.activity.palettes._clearPendingMenuOpen === "function") {
+                    this.activity.palettes._clearPendingMenuOpen();
+                }
+                if (typeof this.activity.palettes._hideMenus === "function") {
+                    this.activity.palettes._hideMenus();
+                }
+                this.activity.palettes.hide();
+            }
             this.hide();
             this.activity.refreshCanvas();
         };
