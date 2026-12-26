@@ -556,7 +556,7 @@ msgstr "オフライン保存"
 #: js/gitDropdown.js:999
 # Translated by AI
 msgid "You're offline. Connect to the network to view commits for this project."
-msgstr "オフラインです。このプロジェクトの履歴を見るにはネットワークに接続してください。"
+msgstr "オフラインです。コミットを見るにはネットワークに接続してください"
 
 #: js/gitDropdown.js:1000
 # Translated by AI
@@ -566,12 +566,12 @@ msgstr "ネットワーク接続が必要です"
 #: js/gitDropdown.js:1013
 # Translated by AI
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr "まだ保存された時点はありません。「この時点に印をつける」をクリックして最初の一つを保存しましょう！"
+msgstr "まだ時点が保存されていません。「この時点に印をつける」をクリックして、最初の記録を作りましょう"
 
 #: js/gitDropdown.js:1014
 # Translated by AI
 msgid "No Saved Moments Yet"
-msgstr "保存された時点はまだありません"
+msgstr "まだ保存した時点がありません"
 
 #: js/gitDropdown.js:1045
 #: js/gitDropdown.js:1077
@@ -582,13 +582,13 @@ msgstr "タイムトラベル"
 #: js/gitDropdown.js:1080
 # Translated by AI
 msgid "Every save, forever yours"
-msgstr "すべての保存を、いつでも見返せます"
+msgstr "保存したものは、ずっとあなたのもの"
 
 #: js/gitDropdown.js:1217
 #: js/gitDropdown.js:1355
 # Translated by AI
 msgid "YOU ARE HERE"
-msgstr "現在の位置"
+msgstr "いまここ"
 
 #: js/gitDropdown.js:1259
 # Translated by AI
@@ -604,7 +604,7 @@ msgstr "最新"
 #: js/gitDropdown.js:1399
 # Translated by AI
 msgid "Undo my changes"
-msgstr "変更を元に戻す"
+msgstr "変更をもとに戻す"
 
 #: js/gitDropdown.js:1296
 #: js/gitDropdown.js:1413
@@ -616,17 +616,17 @@ msgstr "このバージョンに戻る"
 #: js/gitDropdown.js:1373
 # Translated by AI
 msgid "The very beginning"
-msgstr "いちばん最初"
+msgstr "一番はじめ"
 
 #: js/gitDropdown.js:1377
 # Translated by AI
 msgid "Where your project started"
-msgstr "プロジェクトが始まった時点"
+msgstr "プロジェクトが始まったところ"
 
 #: js/gitDropdown.js:1384
 # Translated by AI
 msgid "Setting Up Tracking"
-msgstr "記録を準備中"
+msgstr "記録の準備中"
 
 #: js/gitDropdown.js:1402
 #: js/gitDropdown.js:1416
@@ -634,27 +634,27 @@ msgstr "記録を準備中"
 #: js/gitDropdown.js:1956
 # Translated by AI
 msgid "Start point"
-msgstr "開始地点"
+msgstr "スタート地点"
 
 #: js/gitDropdown.js:1440
 # Translated by AI
 msgid "no more offline commits can be made"
-msgstr "これ以上オフラインで保存できません"
+msgstr "オフラインでは、もうコミットできません"
 
 #: js/gitDropdown.js:1442
 # Translated by AI
 msgid "1 more commit can be made"
-msgstr "あと1回保存できます"
+msgstr "あと1回コミットできます"
 
 #: js/gitDropdown.js:1443
 # Translated by AI
 msgid "%s more commits can be made"
-msgstr "あと%s回保存できます"
+msgstr "あと%s回コミットできます"
 
 #: js/gitDropdown.js:1458
 # Translated by AI
 msgid "Showing locally saved drafts"
-msgstr "ローカルに保存された下書きを表示しています"
+msgstr "ローカルに保存した下書きを表示しています"
 
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
@@ -763,7 +763,7 @@ msgstr "%2 %1 に保存"
 #: js/gitDropdown.js:2323
 # Translated by AI
 msgid "Just now"
-msgstr "たった今"
+msgstr "たったいま"
 
 #: js/gitDropdown.js:2324
 # Translated by AI
