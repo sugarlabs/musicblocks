@@ -714,6 +714,162 @@ describe("widgetWindows", () => {
                 delete window.ActivityContext;
             }
         });
+
+        test("canReleaseInputLock reconciles chained external editable blurs and restores shortcuts", () => {
+            const bpmInput = document.createElement("input");
+            bpmInput.type = "text";
+            const aiTextarea = document.createElement("textarea");
+            document.body.append(bpmInput, aiTextarea);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                // Moving focus from widget input -> BPM input keeps lock and tracks BPM blur
+                expect(
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, bpmInput, null)
+                ).toBe(false);
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Moving from BPM input -> AI textarea chains tracking and keeps lock
+                aiTextarea.focus();
+                bpmInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: aiTextarea }));
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Leaving AI textarea for canvas/body releases isInputON cleanly
+                document.body.focus();
+                aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                bpmInput.remove();
+                aiTextarea.remove();
+            }
+        });
+
+        test("destroy restoring focus to external input releases isInputON when that input later blurs", () => {
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.appendChild(externalInput);
+
+            const win = createTestWindow();
+            win._previouslyFocused = externalInput;
+            const innerInput = document.createElement("input");
+            win._frame.appendChild(innerInput);
+            innerInput.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = { getActivity: jest.fn(() => mockActivity) };
+
+            try {
+                win.destroy();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+
+                document.body.focus();
+                externalInput.dispatchEvent(
+                    new FocusEvent("blur", { relatedTarget: document.body })
+                );
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+                externalInput.remove();
+            }
+        });
+
+        test("releases activity.isInputON when a tracked external editable is removed without blur", async () => {
+            const container = document.createElement("div");
+            const meterInput = document.createElement("input");
+            meterInput.type = "number";
+            container.appendChild(meterInput);
+            document.body.appendChild(container);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                expect(
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, meterInput, null)
+                ).toBe(false);
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Simulate in-place toolbar clear() / node removal in Firefox (no blur dispatched)
+                container.replaceChildren();
+                await Promise.resolve();
+
+                expect(mockActivity.isInputON).toBe(false);
+                expect(window.widgetWindows._trackedRemovalObserver).toBeNull();
+            } finally {
+                container.remove();
+            }
+        });
+
+        test("keeps activity.isInputON true when a removed tracked input yields to a live editable or lock owner", async () => {
+            const removedInput = document.createElement("input");
+            removedInput.type = "text";
+            const liveInput = document.createElement("textarea");
+            document.body.append(removedInput, liveInput);
+
+            const mockActivity = { isInputON: true };
+            window.widgetWindows.openWindows = {};
+
+            try {
+                // Case 1: live editable still holds focus when tracked input is removed
+                window.widgetWindows.canReleaseInputLock(mockActivity, null, removedInput, null);
+                liveInput.focus();
+                removedInput.remove();
+                await Promise.resolve();
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Leaving the live editable later releases the lock cleanly
+                liveInput.blur();
+                liveInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+
+                // Case 2: lock-owning window remains open when a tracked external input is removed
+                const restoredInput = document.createElement("input");
+                restoredInput.type = "text";
+                document.body.appendChild(restoredInput);
+
+                const lockWin = windowFor({ blockNo: "Debugger" }, "AI Debugger", undefined, true);
+                lockWin._ownsInputLock = true;
+                window.widgetWindows.openWindows[lockWin._key] = lockWin;
+                mockActivity.isInputON = true;
+                window.ActivityContext = { getActivity: jest.fn(() => mockActivity) };
+
+                try {
+                    expect(
+                        window.widgetWindows.canReleaseInputLock(
+                            mockActivity,
+                            null,
+                            restoredInput,
+                            null
+                        )
+                    ).toBe(false);
+                    restoredInput.remove();
+                    await Promise.resolve();
+                    expect(mockActivity.isInputON).toBe(true);
+                    expect(window.widgetWindows._trackedRemovalObserver).toBeNull();
+
+                    // Once the lock-owning window closes and no editable remains, lock clears
+                    lockWin._ownsInputLock = false;
+                    lockWin.destroy();
+                    expect(mockActivity.isInputON).toBe(true); // focus was outside lockWin
+                    window.widgetWindows.canReleaseInputLock(mockActivity, null, null, null);
+                    expect(mockActivity.isInputON).toBe(false);
+                } finally {
+                    restoredInput.remove();
+                    if (window.widgetWindows.openWindows[lockWin._key]) {
+                        lockWin._ownsInputLock = false;
+                        lockWin.destroy();
+                    }
+                }
+            } finally {
+                delete window.ActivityContext;
+                window.widgetWindows.openWindows = {};
+                removedInput.remove();
+                liveInput.remove();
+            }
+        });
     });
 
     describe("widget scroll handling", () => {

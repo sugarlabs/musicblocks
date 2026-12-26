@@ -489,6 +489,124 @@ window.widgetWindows = {
                 win._visible !== false &&
                 (win._ownsInputLock || win._key === "Debugger" || win._key === "reflection")
         );
+    },
+
+    /**
+     * Stops tracking blur/removal for a previously focused external editable and
+     * disconnects the shared MutationObserver once no tracked elements remain.
+     *
+     * @private
+     * @param {Element} targetEl
+     * @returns {void}
+     */
+    _untrackExternalEditable(targetEl) {
+        if (!this._trackedExternalInputs) {
+            return;
+        }
+        const entry = this._trackedExternalInputs.get(targetEl);
+        if (!entry) {
+            return;
+        }
+        this._trackedExternalInputs.delete(targetEl);
+        if (entry.onBlur && typeof targetEl.removeEventListener === "function") {
+            targetEl.removeEventListener("blur", entry.onBlur);
+        }
+        if (this._trackedExternalInputs.size === 0 && this._trackedRemovalObserver) {
+            this._trackedRemovalObserver.disconnect();
+            this._trackedRemovalObserver = null;
+        }
+    },
+
+    /**
+     * Starts a shared MutationObserver while at least one external editable is
+     * tracked, so detached elements that do not emit blur (e.g. Firefox or
+     * in-place toolbar refreshes via clear()) still release activity.isInputON.
+     *
+     * @private
+     * @returns {void}
+     */
+    _ensureTrackedRemovalObserver() {
+        if (this._trackedRemovalObserver || typeof MutationObserver !== "function") {
+            return;
+        }
+        const root =
+            typeof document !== "undefined" ? document.body || document.documentElement : null;
+        if (!root) {
+            return;
+        }
+        this._trackedRemovalObserver = new MutationObserver(() => {
+            if (!this._trackedExternalInputs) {
+                return;
+            }
+            for (const [el, entry] of [...this._trackedExternalInputs.entries()]) {
+                if (entry.wasConnected && !el.isConnected) {
+                    this._untrackExternalEditable(el);
+                    this.canReleaseInputLock(entry.activity, null, null, el);
+                }
+            }
+        });
+        this._trackedRemovalObserver.observe(root, { childList: true, subtree: true });
+    },
+
+    /**
+     * Attaches a single guarded blur listener (and DOM-removal check) on an
+     * external editable element so leaving or removing it later reconciles
+     * activity.isInputON when no widget lock or subsequent editable focus remains.
+     *
+     * @private
+     * @param {Object|null} activity
+     * @param {Element|null} targetEl
+     * @returns {void}
+     */
+    _trackExternalEditableBlur(activity, targetEl) {
+        if (!activity || !targetEl || typeof targetEl.addEventListener !== "function") {
+            return;
+        }
+        this._trackedExternalInputs ??= new Map();
+        this._untrackExternalEditable(targetEl);
+        const onBlur = event => {
+            this._untrackExternalEditable(targetEl);
+            this.canReleaseInputLock(activity, null, event?.relatedTarget || null, targetEl);
+        };
+        this._trackedExternalInputs.set(targetEl, {
+            activity,
+            onBlur,
+            wasConnected: Boolean(targetEl.isConnected)
+        });
+        targetEl.addEventListener("blur", onBlur, { once: true });
+        if (targetEl.isConnected) {
+            this._ensureTrackedRemovalObserver();
+        }
+    },
+
+    /**
+     * Reconciles activity.isInputON when an editable control blurs or closes.
+     * Preserves isInputON if another lock-owning window is active or focus moves
+     * into another editable element (tracking that element's blur for later
+     * release); otherwise sets activity.isInputON = false.
+     *
+     * @param {Object|null} activity
+     * @param {WidgetWindow|null} [excludeWin=null]
+     * @param {Element|null} [nextFocused=null]
+     * @param {Element|null} [excludedEl=null]
+     * @returns {boolean} True when activity.isInputON was released.
+     */
+    canReleaseInputLock(activity, excludeWin = null, nextFocused = null, excludedEl = null) {
+        if (!activity) {
+            return false;
+        }
+        const lockedByOtherWindow = this.hasActiveInputLock(excludeWin);
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        if (candidate && candidate !== excludedEl && this.isEditableElement(candidate)) {
+            this._trackExternalEditableBlur(activity, candidate);
+            return false;
+        }
+        if (lockedByOtherWindow) {
+            return false;
+        }
+        activity.isInputON = false;
+        return true;
     }
 };
 
@@ -1253,6 +1371,9 @@ class WidgetWindow {
                         remainingWindows.length > 0;
                     if (activeIsEditable || remainingLocksInput) {
                         act.isInputON = true;
+                        if (activeIsEditable) {
+                            window.widgetWindows._trackExternalEditableBlur(act, active);
+                        }
                     } else if (
                         remainingWindows.length === 0 ||
                         wasEditableInside ||

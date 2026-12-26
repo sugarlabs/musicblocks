@@ -4257,6 +4257,139 @@ describe("PhraseMaker Widget", () => {
                 window.widgetWindows = previousWidgetWindows;
             }
         });
+        test("preserves activity.isInputON when blurring lyrics input into another lock or editable element", () => {
+            const previousWidgetWindows = global.window.widgetWindows;
+            const frame = document.createElement("div");
+            const widgetBody = document.createElement("div");
+            const otherInput = document.createElement("textarea");
+            frame.append(widgetBody);
+            document.body.append(frame, otherInput);
+
+            const mockActivity = {
+                isInputON: false,
+                turtles: {
+                    ithTurtle: jest.fn(() => ({
+                        singer: {
+                            beatsPerMeasure: 4,
+                            noteValuePerBeat: 4,
+                            keySignature: 0
+                        }
+                    }))
+                },
+                logo: {
+                    tupletRhythms: [["notes", 0, 4]],
+                    synth: {
+                        inTemperament: "equal",
+                        stopSound: jest.fn(),
+                        stop: jest.fn(),
+                        loadSynth: jest.fn()
+                    }
+                },
+                blocks: {
+                    protoBlockDict: {
+                        forward: { staticLabels: ["Forward"] }
+                    }
+                },
+                canvas: { width: 800, height: 600 },
+                getStageScale: jest.fn(() => 1),
+                hideMsgs: jest.fn(),
+                textMsg: jest.fn()
+            };
+
+            phraseMaker._rows = [];
+            phraseMaker._headcols = [];
+            phraseMaker._labelcols = [];
+            phraseMaker._blockMap = {};
+            phraseMaker.blockNo = 0;
+            phraseMaker.rowLabels = ["C", "kick", "forward"];
+            phraseMaker.rowArgs = [4, 4, 100];
+            phraseMaker._deps.getDrumName = jest.fn(name => (name === "kick" ? "kick" : null));
+            phraseMaker.lyricsON = true;
+
+            global.PhraseMakerUtils = {
+                MATRIXGRAPHICS: ["forward"],
+                MATRIXGRAPHICS2: [],
+                MATRIXSYNTHS: []
+            };
+            global.PhraseMakerUI = {
+                calculateNoteWidth: jest.fn(() => 80),
+                resetMatrix: jest.fn()
+            };
+
+            const winMock = {
+                clear: jest.fn(),
+                show: jest.fn(),
+                addButton: jest.fn(() => document.createElement("button")),
+                getWidgetBody: jest.fn(() => widgetBody),
+                getWidgetFrame: jest.fn(() => frame),
+                sendToCenter: jest.fn(),
+                destroy: jest.fn(() => frame.remove())
+            };
+            let lockActive = true;
+            global.window.widgetWindows = {
+                windowFor: jest.fn(() => winMock),
+                hasActiveInputLock: jest.fn(() => lockActive),
+                isEditableElement: jest.fn(el => el === otherInput)
+            };
+
+            try {
+                phraseMaker.init(mockActivity);
+                const lyricsInput = widgetBody.querySelector(".pm-lyrics-input");
+                expect(lyricsInput).not.toBeNull();
+
+                // Case 1: another lock-owning window holds input lock
+                lyricsInput.focus();
+                expect(mockActivity.isInputON).toBe(true);
+                lyricsInput.dispatchEvent(new FocusEvent("blur"));
+                expect(global.window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(
+                    phraseMaker.widgetWindow
+                );
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Case 2: blur moves directly into another editable element (stays true), then to body (clears)
+                lockActive = false;
+                otherInput.focus();
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: otherInput }));
+                expect(mockActivity.isInputON).toBe(true);
+                otherInput.blur();
+                otherInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+
+                // Case 3: blur with null relatedTarget while lock is off and body focused clears lock,
+                // then focusing another widget input restores lock so shortcuts remain disabled while typing
+                const secondWidgetInput = document.createElement("input");
+                secondWidgetInput.addEventListener("focus", () => {
+                    mockActivity.isInputON = true;
+                });
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+                lyricsInput.blur();
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(false);
+                secondWidgetInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+
+                // Case 4: blur with null relatedTarget while another editable already holds activeElement
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+                otherInput.focus();
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(true);
+                otherInput.blur();
+                otherInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+                expect(mockActivity.isInputON).toBe(false);
+
+                // Case 5: blur moves to non-editable element with no other lock
+                lyricsInput.dispatchEvent(new FocusEvent("focus"));
+                expect(mockActivity.isInputON).toBe(true);
+                lyricsInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                frame.remove();
+                otherInput.remove();
+                global.window.widgetWindows = previousWidgetWindows;
+            }
+        });
         test("announces widget closed to screen readers", () => {
             phraseMaker.activity = {
                 logo: {
