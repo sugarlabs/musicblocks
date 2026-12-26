@@ -2640,6 +2640,10 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
                 note6: { name: "note" }
             }
         };
+        let listenerCounter = 0;
+        activityMock.logo.constructListenerName = jest.fn(
+            (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}_${listenerCounter++}`
+        );
         activityMock.logo.setDispatchBlock = jest.fn();
         activityMock.logo.setTurtleListener = jest.fn();
         activityMock.logo.dispatchTurtleSignals = jest.fn();
