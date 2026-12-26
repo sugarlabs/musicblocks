@@ -419,6 +419,8 @@ function setupOrnamentBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
+            // Playback may have consumed some or all of the outer duration.
+            const outerOverride = tur.singer.glide.length > 0 ? tur.singer.glideOverride : 0;
             tur.singer.glide.push(arg);
 
             if (tur.singer.justCounting.length === 0) {
@@ -427,20 +429,22 @@ function setupOrnamentBlocks(activity) {
 
             tur.singer.glideOverride = Singer.noteCounter(logo, turtle, args[1]);
 
-            const listenerName = "_glide_" + turtle;
+            const listenerName = logo.constructListenerName("glide", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => {
+            const __listener = () => {
+                logo.stage.removeEventListener(listenerName, __listener, false);
+                delete tur.listeners[listenerName];
                 if (tur.singer.justCounting.length === 0) {
                     logo.notation.notationEndSlur(turtle);
                 }
 
                 tur.singer.glide.pop();
-                if (tur.singer.glide.length === 0) {
-                    tur.singer.glideOverride = 0;
-                }
+                // Stopping a mouse can dispatch the outer exit before the inner exit.
+                tur.singer.glideOverride = tur.singer.glide.length > 0 ? outerOverride : 0;
             };
 
+            __listener.clampBlock = blk;
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             return [args[1], 1];

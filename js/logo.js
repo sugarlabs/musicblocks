@@ -1199,14 +1199,22 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
-    static dispatchClampSignals(signals, stage) {
+    static dispatchClampSignals(signals, stage, listeners) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
+        let visitedClamps;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
             if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
                 if (finishedDuplicate) break;
                 finishedDuplicate = true;
+            }
+            // Unique names distinguish callbacks. A shared exit visits each block once.
+            const clamp = listeners?.[signal]?.clampBlock;
+            if (clamp !== undefined) {
+                if (!visitedClamps) visitedClamps = new Set();
+                if (visitedClamps.has(clamp)) break;
+                visitedClamps.add(clamp);
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
@@ -2269,6 +2277,8 @@ class Logo {
             }
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
+                turtle.singer.glide = [];
+                turtle.singer.glideOverride = 0;
                 turtle.singer.tie = false;
                 turtle.singer.tieCarryOver = 0;
                 turtle.singer.tieNotePitches = [];
@@ -3314,7 +3324,11 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
+                    Logo.dispatchClampSignals(
+                        tur.endOfClampSignals[blk],
+                        logo.stage,
+                        tur.listeners
+                    );
                 }
             }
 

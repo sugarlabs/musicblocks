@@ -2279,6 +2279,22 @@ describe("Logo doStopTurtles", () => {
         expect(logo._cleanupAfterCompletion).not.toHaveBeenCalled();
     });
 
+    test("global Stop clears interrupted Glides before another mouse can reuse the singer", () => {
+        const other = createMockTurtle();
+        logo.turtles.turtleList = [turtle, other];
+        other.singer.glide = [1 / 16, 1 / 8];
+        other.singer.glideOverride = 3;
+        other.endOfClampSignals = { 20: ["outer", "inner"] };
+        other.listeners = { outer: jest.fn(), inner: jest.fn() };
+
+        logo.doStopTurtles();
+
+        expect(other.singer.glide).toEqual([]);
+        expect(other.singer.glideOverride).toBe(0);
+        expect(other.endOfClampSignals).toEqual({});
+        expect(other.listeners).toEqual({});
+    });
+
     test("multi-turtle cleanup on stop: resets tie state and clamp signals across all turtles", () => {
         const turtleB = createMockTurtle();
         turtleB.singer = {
