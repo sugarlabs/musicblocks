@@ -2407,6 +2407,170 @@ describe("beforeunload warning", () => {
 
         expect(preventDefault).toHaveBeenCalled();
     });
+
+    it("should initialize timeLastSaved from Planet and avoid false warnings before edits", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            planet: {
+                getTimeLastSaved: () => -1
+            }
+        });
+
+        expect(instance.timeLastSaved).toBe(-1);
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+
+        expect(preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("should not trigger beforeunload warning after a successful save marks the workspace clean", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        let planetTime = -1;
+        let currentExport = '[{"name":"start"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => planetTime
+            }
+        });
+
+        // Simulate successful save advancing Planet's TimeLastSaved.
+        planetTime = 1700000000000;
+        instance.markSaved(currentExport);
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+        expect(preventDefault).not.toHaveBeenCalled();
+
+        // Background thumbnail save advancing TimeLastSaved keeps workspace clean.
+        planetTime = 1700000000500;
+        instance.syncTimeLastSaved();
+
+        savedHandler({ preventDefault });
+        expect(preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("should trigger beforeunload warning when workspace changes occur after saving", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        let planetTime = 1000;
+        let currentExport = '[{"name":"start"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => planetTime
+            }
+        });
+
+        instance.markSaved(currentExport);
+        currentExport = '[{"name":"start"},{"name":"forward"}]';
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+
+        expect(preventDefault).toHaveBeenCalled();
+    });
+
+    it("should trigger beforeunload warning when a save fails", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        const currentExport = '[{"name":"start"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => 1000
+            }
+        });
+
+        instance.markSaved(currentExport);
+        instance.markSaveFailed();
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+        expect(preventDefault).toHaveBeenCalled();
+
+        // Subsequent successful save clears the error flag.
+        instance.markSaved(currentExport);
+        const preventDefaultAfterSave = jest.fn();
+        savedHandler({ preventDefault: preventDefaultAfterSave });
+        expect(preventDefaultAfterSave).not.toHaveBeenCalled();
+    });
+
+    it("should keep thumbnail timestamp sync without discarding newer unsaved edits", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        let planetTime = 1000;
+        let currentExport = '[{"name":"start"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => planetTime
+            }
+        });
+
+        instance.markSaved(currentExport);
+        // Edit occurs before async thumbnail write finishes.
+        currentExport = '[{"name":"start"},{"name":"note"}]';
+        planetTime = 1050;
+        instance.syncTimeLastSaved();
+
+        const preventDefault = jest.fn();
+        savedHandler({ preventDefault });
+        expect(preventDefault).toHaveBeenCalled();
+    });
 });
 
 describe("saveLilypond Methods", () => {

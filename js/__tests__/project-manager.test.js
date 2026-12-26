@@ -506,6 +506,36 @@ describe("_loadStart", () => {
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
     });
 
+    it("marks SaveInterface clean after loading a Planet session but not a local crash-recovery session", async () => {
+        const markSaved = jest.fn();
+        const planetActivity = makeActivity({
+            planet: {
+                openCurrentProject: jest.fn(async () => JSON.stringify([{ name: "start" }]))
+            },
+            save: { markSaved }
+        });
+        const pmPlanet = new ProjectManager(planetActivity);
+        await pmPlanet._loadStart(planetActivity);
+        pubsub.emit("finishedLoading");
+        await Promise.resolve();
+        expect(markSaved).toHaveBeenCalledTimes(1);
+
+        markSaved.mockClear();
+        const localActivity = makeActivity({
+            storage: {
+                currentProject: "Test",
+                ["SESSIONTest"]: JSON.stringify([{ name: "start" }]),
+                removeItem: jest.fn()
+            },
+            save: { markSaved }
+        });
+        const pmLocal = new ProjectManager(localActivity);
+        await pmLocal._loadStart(localActivity);
+        pubsub.emit("finishedLoading");
+        await Promise.resolve();
+        expect(markSaved).not.toHaveBeenCalled();
+    });
+
     it("calls justLoadStart when sessionData is 'undefined'", async () => {
         const activity = makeActivity({
             storage: {

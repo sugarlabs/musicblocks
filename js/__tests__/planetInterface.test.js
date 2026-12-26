@@ -2369,4 +2369,181 @@ describe("PlanetInterface", () => {
             expect(mockPlanet.open).toHaveBeenCalledWith(null);
         });
     });
+
+    describe("beforeunload save-state synchronization (#11597)", () => {
+        let SaveInterface;
+        let savedJQuery;
+        let savedTitleString;
+        let savedGuideUrl;
+        let savedTranslator;
+        let beforeUnloadHandler;
+
+        beforeEach(() => {
+            savedJQuery = global.jQuery;
+            savedTitleString = global.TITLESTRING;
+            savedGuideUrl = global.GUIDEURL;
+            savedTranslator = global._;
+            beforeUnloadHandler = null;
+            global._ = jest.fn(str => str);
+            global.TITLESTRING = "Music Blocks";
+            global.GUIDEURL = "Docs/guide/guide.html";
+            global.jQuery = jest.fn(() => ({
+                on: jest.fn((event, handler) => {
+                    if (event === "beforeunload") {
+                        beforeUnloadHandler = handler;
+                    }
+                }),
+                trigger: jest.fn()
+            }));
+            ({ SaveInterface } = require("../SaveInterface"));
+        });
+
+        afterEach(() => {
+            global.jQuery = savedJQuery;
+            global.TITLESTRING = savedTitleString;
+            global.GUIDEURL = savedGuideUrl;
+            global._ = savedTranslator;
+            delete mockActivity.save;
+            delete mockActivity.planet;
+        });
+
+        function setupWiredSave() {
+            let exported = '[{"name":"start"}]';
+            let timeLastSaved = -1;
+            const storage = {
+                getCurrentProjectID: () => "proj-1",
+                get TimeLastSaved() {
+                    return timeLastSaved;
+                },
+                saveLocally: jest.fn(async () => {
+                    timeLastSaved = Date.now();
+                }),
+                saveThumbnail: jest.fn(async () => {
+                    timeLastSaved += 10;
+                })
+            };
+            mockActivity.prepareExport.mockImplementation(() => exported);
+            planetInterface.planet = {
+                ProjectStorage: storage,
+                close: jest.fn(),
+                open: jest.fn()
+            };
+            planetInterface.iframe = { style: { display: "none" } };
+            mockActivity.planet = planetInterface;
+            mockActivity.save = new SaveInterface(mockActivity);
+
+            return {
+                storage,
+                setExport: next => {
+                    exported = next;
+                },
+                setTimeLastSaved: t => {
+                    timeLastSaved = t;
+                },
+                fireBeforeUnload: () => {
+                    const preventDefault = jest.fn();
+                    beforeUnloadHandler({ preventDefault });
+                    return preventDefault;
+                }
+            };
+        }
+
+        test("does not trigger beforeunload warning after successful saveLocally", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport } = setupWiredSave();
+
+            setExport('[{"name":"start"},{"name":"note"}]');
+            await planetInterface.saveLocally();
+
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+        });
+
+        test("triggers beforeunload warning when workspace changes are not yet saved", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport } = setupWiredSave();
+
+            await planetInterface.saveLocally();
+            setExport('[{"name":"start"},{"name":"forward"}]');
+
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("triggers beforeunload warning when Planet persistence fails", async () => {
+            doSVG.mockReturnValue("");
+            global._ = jest.fn(str => str);
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            const { storage, fireBeforeUnload, setExport } = setupWiredSave();
+
+            await planetInterface.saveLocally();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            storage.saveLocally.mockRejectedValueOnce(new Error("storage failure"));
+            setExport('[{"name":"start"},{"name":"tone"}]');
+            const result = await planetInterface.saveLocally();
+            expect(result).toBe(false);
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            storage.saveLocally.mockRejectedValueOnce(new Error("still failing"));
+            await expect(
+                planetInterface.saveLocally({ rejectOnProjectSaveError: true })
+            ).rejects.toThrow("still failing");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            consoleErrorSpy.mockRestore();
+        });
+
+        test("keeps save-state synchronized when switching active Planet project", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport, setTimeLastSaved } = setupWiredSave();
+
+            await planetInterface.saveLocally();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            // Simulate LocalPlanet.openProject advancing TimeLastSaved and loading another project.
+            setTimeLastSaved(999999);
+            const nextProjectData = '[{"name":"project-b"}]';
+            setExport(nextProjectData);
+            planetInterface.loadProjectFromData(nextProjectData, false);
+            global.pubsub.emit("finishedLoading");
+
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            // Subsequent edit to the newly opened project triggers beforeunload warning.
+            setExport('[{"name":"project-b"},{"name":"edit"}]');
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("marks workspace dirty when merging project data into the active project", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport } = setupWiredSave();
+
+            await planetInterface.saveLocally();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            setExport('[{"name":"start"},{"name":"merged"}]');
+            planetInterface.loadProjectFromData('[{"name":"merged"}]', true);
+            global.pubsub.emit("finishedLoading");
+
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("closePlanet syncs timestamp after non-data Planet storage changes without clearing dirty state", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport, setTimeLastSaved } = setupWiredSave();
+
+            await planetInterface.saveLocally();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            // Simulate deleting/renaming another project in Planet advancing TimeLastSaved.
+            setTimeLastSaved(888888);
+            planetInterface.closePlanet();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            // If workspace itself was modified before closing Planet, warning still fires.
+            setExport('[{"name":"unsaved-edit"}]');
+            setTimeLastSaved(999999);
+            planetInterface.closePlanet();
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+    });
 });

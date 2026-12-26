@@ -182,6 +182,13 @@ class PlanetInterface {
         this.closePlanet = () => {
             this.hidePlanet();
             this.showMusicBlocks();
+            if (
+                this.activity &&
+                this.activity.save &&
+                typeof this.activity.save.syncTimeLastSaved === "function"
+            ) {
+                this.activity.save.syncTimeLastSaved();
+            }
         };
 
         /**
@@ -224,6 +231,14 @@ class PlanetInterface {
 
             const __afterLoad = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                if (
+                    !merge &&
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.markSaved === "function"
+                ) {
+                    this.activity.save.markSaved();
+                }
             };
 
             pubsub.on("finishedLoading", __afterLoad);
@@ -250,6 +265,7 @@ class PlanetInterface {
                     }
                 }
             } catch (e) {
+                pubsub.off("finishedLoading", __afterLoad);
                 this.activity.errorMsg(e);
             }
 
@@ -298,6 +314,13 @@ class PlanetInterface {
 
             return initialization.then(projectID => {
                 document.title = this.getCurrentProjectName();
+                if (
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.syncTimeLastSaved === "function"
+                ) {
+                    this.activity.save.syncTimeLastSaved();
+                }
                 return projectID;
             });
         };
@@ -378,7 +401,41 @@ class PlanetInterface {
                 }
                 return false;
             };
+            const markProjectSaved = result => {
+                if (this.activity && this.activity.save) {
+                    if (result === false) {
+                        if (typeof this.activity.save.markSaveFailed === "function") {
+                            this.activity.save.markSaveFailed();
+                        }
+                    } else if (typeof this.activity.save.markSaved === "function") {
+                        this.activity.save.markSaved(data);
+                    }
+                }
+                return result;
+            };
+            const markProjectSaveFailed = () => {
+                if (
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.markSaveFailed === "function"
+                ) {
+                    this.activity.save.markSaveFailed();
+                }
+            };
+            const syncThumbnailSaveTimestamp = result => {
+                if (
+                    result !== false &&
+                    result !== null &&
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.syncTimeLastSaved === "function"
+                ) {
+                    this.activity.save.syncTimeLastSaved();
+                }
+                return result;
+            };
             const handleProjectSaveError = e => {
+                markProjectSaveFailed();
                 const result = reportSaveError(e);
                 if (rejectOnProjectSaveError) throw e;
                 return result;
@@ -443,18 +500,20 @@ class PlanetInterface {
                     return projectStorage.saveLocally(data, image);
                 };
                 if (reuseThumbnail) {
-                    return Promise.resolve(saveProject(cachedThumbnail.url)).catch(
-                        handleProjectSaveError
-                    );
+                    return Promise.resolve(saveProject(cachedThumbnail.url))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                 } else if (svgData === null || svgData === undefined || svgData === "") {
                     // No image to save, so drop any cached thumbnail to avoid
                     // reusing a stale URL on a subsequent save.
                     this._thumbnailCache = { projectId: undefined, url: null, revision: -1 };
-                    return Promise.resolve(saveProject(undefined)).catch(handleProjectSaveError);
+                    return Promise.resolve(saveProject(undefined))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                 } else {
-                    const savePromise = Promise.resolve(saveProject(undefined)).catch(
-                        handleProjectSaveError
-                    );
+                    const savePromise = Promise.resolve(saveProject(undefined))
+                        .then(markProjectSaved)
+                        .catch(handleProjectSaveError);
                     const img = new Image();
                     img.onload = () => {
                         try {
@@ -479,10 +538,13 @@ class PlanetInterface {
                                 return saveThumbnail(thumbUrl);
                             };
                             if (projectId !== undefined) {
-                                Promise.resolve(commitThumbnail()).catch(reportSaveError);
+                                Promise.resolve(commitThumbnail())
+                                    .then(syncThumbnailSaveTimestamp)
+                                    .catch(reportSaveError);
                             } else {
                                 Promise.resolve(savePromise)
                                     .then(commitThumbnail)
+                                    .then(syncThumbnailSaveTimestamp)
                                     .catch(reportSaveError);
                             }
                         } catch (error) {
@@ -493,6 +555,7 @@ class PlanetInterface {
                     return savePromise;
                 }
             } catch (e) {
+                markProjectSaveFailed();
                 if (isQuotaError(e)) {
                     const result = reportSaveError(e);
                     if (rejectOnProjectSaveError) throw e;
