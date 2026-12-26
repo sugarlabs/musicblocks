@@ -324,6 +324,8 @@ const createMockLogo = () => {
             createSynth: jest.fn(),
             startingPitch: null
         },
+        // The real one appends a counter; the old fixed name keeps these lookups readable.
+        constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
         setDispatchBlock: jest.fn(),
         setTurtleListener: jest.fn(),
         runFromBlockNow: jest.fn()
@@ -505,6 +507,24 @@ describe("setupWidgetBlocks", () => {
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
             expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
             expect(logo.setTurtleListener).toHaveBeenCalled();
+        });
+
+        it("gives each run its own listener, which runs once", () => {
+            let count = 0;
+            logo.constructListenerName = (prefix, blk, turtle) =>
+                `_${prefix}_${turtle}_${blk}_${++count}`;
+            const tempo = getBlock("tempo");
+            tempo.flow(["childBlk"], logo, 0, "tempoBlk");
+            tempo.flow(["childBlk"], logo, 0, "tempoBlk");
+            tempo.flow(["childBlk"], logo, 0, "tempoBlk");
+
+            const names = logo.setTurtleListener.mock.calls.map(call => call[1]);
+            expect(new Set(names).size).toBe(names.length);
+
+            const listener = logo.setTurtleListener.mock.calls.at(-1)[2];
+            listener();
+            listener();
+            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
         });
 
         it("starts each run with no recorded turtles", () => {
