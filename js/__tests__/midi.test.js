@@ -339,8 +339,9 @@ describe("transcribeMidi", () => {
     });
 
     it("maps every unique exported program to its Music Blocks instrument", async () => {
-        const expected = Object.entries(MIDI_INSTRUMENTS).filter(
-            ([name, program]) => name !== "default" && program !== 81
+        const voices = Object.entries(MIDI_INSTRUMENTS).filter(([name]) => name !== "default");
+        const expected = voices.filter(
+            ([, program]) => voices.filter(([, other]) => other === program).length === 1
         );
         const midi = {
             header: mockMidi.header,
@@ -359,6 +360,29 @@ describe("transcribeMidi", () => {
                 .filter(block => Array.isArray(block[1]) && block[1][0] === "voicename")
                 .map(block => block[1][1].value)
         ).toEqual(expected.map(([name]) => name));
+    });
+
+    it("exports harmonium and mandolin with their own programs, not piano", () => {
+        expect(MIDI_INSTRUMENTS.harmonium).toBe(20);
+        expect(MIDI_INSTRUMENTS.mandolin).toBe(25);
+    });
+
+    it("still imports the steel guitar program as acoustic guitar", async () => {
+        await transcribeMidi({
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "acoustic guitar (steel)", number: 25, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        });
+
+        const voice = loadNewBlocksSpy.mock.calls[0][0].find(
+            block => Array.isArray(block[1]) && block[1][0] === "voicename"
+        );
+        expect(voice[1][1].value).toBe("acoustic guitar");
     });
 
     it("maps every saxophone program to saxophone", async () => {

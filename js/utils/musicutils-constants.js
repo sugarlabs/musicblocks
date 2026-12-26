@@ -1196,7 +1196,9 @@ var MIDI_INSTRUMENTS = {
     "sawtooth": 81,
     "triangle": 81, // Approximate with Lead 2 (Sawtooth)
     "pluck": 45, // Pizzicato Strings
-    "vibraphone": 11
+    "vibraphone": 11,
+    "harmonium": 20, // Reed Organ
+    "mandolin": 25 // Closest: Steel Guitar
 };
 
 var DRUM_MIDI_MAP = {

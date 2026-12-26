@@ -32,7 +32,8 @@ global._ = jest.fn(str => str);
 global.MIDI_INSTRUMENTS = MIDI_INSTRUMENTS;
 global.VOICENAMES = [
     ["harmonium", "harmonium", "images/voices.svg", "string"],
-    ["mandolin", "mandolin", "images/voices.svg", "string"]
+    ["mandolin", "mandolin", "images/voices.svg", "string"],
+    ["custom", "custom", "images/synth.svg", "electronic"]
 ];
 
 // ---------------------------------------------------------------------------
@@ -5035,23 +5036,24 @@ describe("MusicXML instrument selection and dynamics", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
-    it.each(["harmonium", "mandolin"])(
-        "restores the non-MIDI instrument %s by name",
-        async name => {
-            expect(Object.hasOwn(MIDI_INSTRUMENTS, name)).toBe(false);
+    it.each([
+        ["harmonium", true],
+        ["mandolin", true],
+        ["custom", false]
+    ])("restores the instrument %s by name", async (name, hasProgram) => {
+        expect(Object.hasOwn(MIDI_INSTRUMENTS, name)).toBe(hasProgram);
 
-            const { blocks } = await parseAndCapture(
-                score(`<measure number="1">${note("C", "P1-I1")}</measure>`, name)
-            );
+        const { blocks } = await parseAndCapture(
+            score(`<measure number="1">${note("C", "P1-I1")}</measure>`, name)
+        );
 
-            expect(
-                voiceOf(
-                    blocks,
-                    blocks.find(b => blockName(b) === "settimbre")
-                )
-            ).toBe(name);
-        }
-    );
+        expect(
+            voiceOf(
+                blocks,
+                blocks.find(b => blockName(b) === "settimbre")
+            )
+        ).toBe(name);
+    });
 
     it("applies imported dynamics to the selected violin", async () => {
         const { blocks } = await parseAndCapture(
