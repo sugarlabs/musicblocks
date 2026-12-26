@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction */
+/* global LETTER_SEMITONES, toFraction */
 
 /* exported setupActivityAbcParser */
 
@@ -130,6 +130,71 @@ function _abcToStandardValue(pitchValue) {
     return octave;
 }
 
+// abcjs keeps octave-transposing clefs separate from the written pitches.
+// A -16/+16 suffix transposes by two octaves.
+const _ABC_CLEF_OCTAVES = { "-8": -1, "+8": 1, "-16": -2, "+16": 2 };
+
+function _clefOctaveShift(clef) {
+    return _ABC_CLEF_OCTAVES[clef?.type?.match(/[+-](?:8|16)$/)?.[0]] ?? 0;
+}
+
+/**
+ * The semitones a K: or V: field's transpose= puts between the written and the sounding
+ * notes, such as -2 for a B♭ trumpet. An octave clef wins over it, as in abcjs's own
+ * playback, so treble-8 with transpose=-12 is one octave down and not two.
+ * @param {object} clef - an abcjs clef, which is where abcjs keeps transpose=
+ * @param {number} [current] - the transposition to keep when the clef has none
+ * @returns {number}
+ */
+function _clefTranspose(clef, current = 0) {
+    return _clefOctaveShift(clef) === 0 ? (clef?.transpose ?? current) : 0;
+}
+
+const _ABC_LETTERS = "CDEFGAB";
+const _ABC_SUFFIX_SEMITONES = { "𝄫": -2, "♭": -1, "": 0, "♯": 1, "𝄪": 2 };
+
+/**
+ * How far a transposition moves the notes written in a key, in letters as well as
+ * semitones. Out of the possible spellings, this takes the one with the fewest sharps or
+ * flats in the key signature: C major moved by -2 is B♭ major, not A♯ major.
+ * @param {number} semitones - from _clefTranspose
+ * @param {object} key - the abcjs key the notes are written in
+ * @returns {?{letters: number, semitones: number}} null when nothing moves
+ */
+function _abcTransposeInterval(semitones, key) {
+    if (!semitones) return null;
+    const octaves = Math.trunc(semitones / 12);
+    const rest = semitones % 12;
+    const count = acc => key.accidentals.filter(accidental => accidental.acc === acc).length;
+    // Moving by s semitones and n letters moves a key 7s - 12n places round the circle of
+    // fifths. Whole octaves keep the spelling.
+    const letters = rest === 0 ? 0 : Math.round((7 * rest + count("sharp") - count("flat")) / 12);
+    return { letters: 7 * octaves + letters, semitones };
+}
+
+// Moves a note name such as "F♯" and its octave by an interval from _abcTransposeInterval.
+function _transposeNote(name, octave, interval) {
+    if (interval === null) return { name, octave };
+    const written = octave * 7 + _ABC_LETTERS.indexOf(name[0]);
+    const semitonesOf = position =>
+        Math.floor(position / 7) * 12 + LETTER_SEMITONES[_ABC_LETTERS[((position % 7) + 7) % 7]];
+    const target = semitonesOf(written) + _ABC_SUFFIX_SEMITONES[name.slice(1)] + interval.semitones;
+    let position = written + interval.letters;
+    let alter = target - semitonesOf(position);
+    // A triple sharp or flat has no name, so spell it from the nearest letter that works.
+    while (Math.abs(alter) > 2) {
+        position += Math.sign(alter);
+        alter = target - semitonesOf(position);
+    }
+    const suffix = Object.keys(_ABC_SUFFIX_SEMITONES).find(
+        key => _ABC_SUFFIX_SEMITONES[key] === alter
+    );
+    return {
+        name: _ABC_LETTERS[((position % 7) + 7) % 7] + suffix,
+        octave: Math.floor(position / 7)
+    };
+}
+
 // The abc prefix keeps this apart from mxml-parser's DOM-based _lyricTexts:
 // both files load as browser scripts, so their top-level helpers share a scope.
 //
@@ -167,6 +232,7 @@ function _createPitchBlocks(
     actionBlock,
     inlineAccidentals,
     octaveShift = 0,
+    interval = null,
     lyrics = []
 ) {
     const duration = toFraction(pitchDuration);
@@ -203,11 +269,11 @@ function _createPitchBlocks(
 
     chord.forEach((pitch, i) => {
         const id = contentStartId + 3 * i;
-        const adjustedNote = _adjustPitch(
-            pitch.name,
-            keySignature,
-            inlineAccidentals[i]
-        ).toUpperCase();
+        const { name: adjustedNote, octave } = _transposeNote(
+            _adjustPitch(pitch.name, keySignature, inlineAccidentals[i]).toUpperCase(),
+            _abcToStandardValue(pitch.pitch) + octaveShift,
+            interval
+        );
         const cents = _ABC_QUARTER_TONE_CENTS[inlineAccidentals[i]];
         noteBlocks.push(
             [
@@ -234,13 +300,7 @@ function _createPitchBlocks(
                 0,
                 [id]
             ],
-            [
-                id + 2,
-                ["number", { value: _abcToStandardValue(pitch.pitch) + octaveShift }],
-                0,
-                0,
-                [id]
-            ]
+            [id + 2, ["number", { value: octave }], 0, 0, [id]]
         );
     });
     if (chord.length === 0) {
@@ -513,13 +573,20 @@ function _keyNamesOf(key) {
     };
 }
 
+// The root and mode a key sounds in once transpose= has moved it.
+function _soundingKeyOf(key, transpose) {
+    const { root, mode } = _keyNamesOf(key);
+    return { root: _transposeNote(root, 0, _abcTransposeInterval(transpose, key)).name, mode };
+}
+
 // Makes key the voice's key and adds a setkey2 block to a segment, followed by a
 // hidden block like a note, so it chains into the segment the same way notes do.
 // Meter blocks do the same. Adds nothing when the root and mode are unchanged.
 function _createKeyBlocks(key, blockId, actionBlock, staffRecord) {
-    const previous = _keyNamesOf(staffRecord.keySignature);
+    const previous = staffRecord.soundingKey;
+    const { root, mode } = _soundingKeyOf(key, staffRecord.transpose);
     staffRecord.keySignature = key;
-    const { root, mode } = _keyNamesOf(key);
+    staffRecord.soundingKey = { root, mode };
     if (root === previous.root && mode === previous.mode) {
         return 0;
     }
@@ -565,7 +632,7 @@ function _createAbcTempoBlocks(element, blockId, actionBlock) {
 }
 
 function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo, pickup) {
-    const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
+    const { root: keyRoot, mode: keyMode } = _soundingKeyOf(staff.key, _clefTranspose(staff.clef));
     const meter = _meterOf(staff);
     // After the key come the optional pickup, then the optional tempo, then the timbre.
     const pickupId = blockId + 14;
@@ -715,11 +782,8 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
  */
 function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
     const tuplets = staffRecord.tuplets;
-    // abcjs keeps octave-transposing clefs separate from the written pitches.
-    // A -16/+16 suffix transposes by two octaves.
-    const octaveShifts = { "-8": -1, "+8": 1, "-16": -2, "+16": 2 };
-    const clefShift = clef => octaveShifts[clef?.type?.match(/[+-](?:8|16)$/)?.[0]] ?? 0;
-    let octaveShift = clefShift(staff.clef);
+    let octaveShift = _clefOctaveShift(staff.clef);
+    staffRecord.transpose = _clefTranspose(staff.clef);
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run
     // across staff lines, so the state lives on the staff record per voice.
@@ -762,6 +826,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 return barAccidentals[voiceIdx][pitch.pitch];
             });
 
+            const interval = _abcTransposeInterval(staffRecord.transpose, staffRecord.keySignature);
             const addNote = noteId => {
                 if (!element.sharedTempoSplit) {
                     return _createPitchBlocks(
@@ -772,6 +837,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         actionBlock,
                         accidentals,
                         octaveShift,
+                        interval,
                         _abcLyricTexts(element)
                     );
                 }
@@ -793,6 +859,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         actionBlock,
                         accidentals,
                         octaveShift,
+                        interval,
                         elapsed === 0 ? _abcLyricTexts(element) : undefined
                     );
                     if (tie && elapsed > 0) {
@@ -809,7 +876,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     staffRecord.keySignature,
                     actionBlock,
                     accidentals,
-                    octaveShift
+                    octaveShift,
+                    interval
                 );
                 if (tie) {
                     actionBlock[actionBlock.length - 1][4][1] = null;
@@ -841,7 +909,17 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 _handleRepeatBar(element.type, staffRecord);
             }
         } else if (element.el_type === "clef") {
-            octaveShift = clefShift(element);
+            octaveShift = _clefOctaveShift(element);
+            const transpose = _clefTranspose(element, staffRecord.transpose);
+            if (transpose !== staffRecord.transpose) {
+                staffRecord.transpose = transpose;
+                blockId += _createKeyBlocks(
+                    staffRecord.keySignature,
+                    blockId,
+                    actionBlock,
+                    staffRecord
+                );
+            }
         } else if (element.el_type === "key") {
             blockId += _createKeyBlocks(element, blockId, actionBlock, staffRecord);
         } else if (element.el_type === "meter") {
@@ -1011,6 +1089,8 @@ const setupActivityAbcParser = activityInstance => {
                             meterNum: staffMeter.num,
                             meterDen: staffMeter.den,
                             keySignature: staff.key,
+                            soundingKey: _soundingKeyOf(staff.key, _clefTranspose(staff.clef)),
+                            transpose: _clefTranspose(staff.clef),
                             baseBlocks: [],
                             startBlock,
                             repeatBlock: [],
