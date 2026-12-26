@@ -1176,6 +1176,705 @@ describe("setupMeterActions", () => {
         expect(intervalMs).toBe(500);
     });
 
+    it("should reschedule onEveryBeatDo interval when setBPM changes", () => {
+        const durations = [];
+        let nextId = 100;
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.setBPM(240, 0.25, 0, 1);
+
+        expect(durations).toEqual([500, 250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(100);
+    });
+
+    it("should reschedule onEveryBeatDo interval when setMasterBPM changes", () => {
+        const durations = [];
+        let nextId = 200;
+        const masterOwner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: { ...targetTurtle.singer, bpm: [], noteValuePerBeat: 4 }
+        };
+        const customOwner = {
+            ...targetTurtle,
+            id: 2,
+            companionTurtle: 3,
+            singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+        };
+        const masterCompanion = { ...targetTurtle, id: 1, interval: undefined };
+        const customCompanion = { ...targetTurtle, id: 3, interval: undefined };
+        const byId = [masterOwner, masterCompanion, customOwner, customCompanion];
+        activity.turtles.turtleList = byId;
+        activity.turtles.getTurtle.mockImplementation(i => byId[i]);
+        activity.turtles.ithTurtle.mockImplementation(i => byId[i]);
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+        Singer.masterBPM = 120;
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 2, 1);
+        activity.logo._timerManager.clearInterval.mockClear();
+        durations.length = 0;
+
+        Singer.MeterActions.setMasterBPM(240, 0.25, 1);
+
+        expect(durations).toEqual([250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(200);
+    });
+
+    it("should reschedule onEveryBeatDo interval only when meter beat value changes", () => {
+        const durations = [];
+        let nextId = 300;
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+            durations.push(ms);
+            return nextId++;
+        });
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        Singer.MeterActions.setMeter(3, 0.25, 0);
+        Singer.MeterActions.setMeter(6, 0.125, 0);
+
+        expect(durations).toEqual([500, 250]);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledTimes(1);
+        expect(activity.logo._timerManager.clearInterval).toHaveBeenCalledWith(300);
+    });
+
+    it("should preserve beat progress and avoid starving ticks during rapid tempo changes", () => {
+        jest.useFakeTimers();
+        try {
+            jest.setSystemTime(0);
+            const timers = new Map();
+            let nextId = 1;
+            activity.logo._timerManager = {
+                setGuardedInterval: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setInterval(() => {
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "interval", handle });
+                    return id;
+                },
+                clearInterval: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "interval") {
+                        clearInterval(entry.handle);
+                        timers.delete(id);
+                    }
+                },
+                setGuardedTimeout: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setTimeout(() => {
+                        timers.delete(id);
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "timeout", handle });
+                    return id;
+                },
+                clearTimeout: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "timeout") {
+                        clearTimeout(entry.handle);
+                        timers.delete(id);
+                    }
+                }
+            };
+
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+            };
+            const companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.stage.dispatchEvent.mockClear();
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledTimes(1);
+
+            // Alternate 120 <-> 240 BPM every 100ms (faster than a 250-500ms beat).
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setBPM(240, 0.25, 0, 1);
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setBPM(120, 0.25, 0, 1);
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setBPM(240, 0.25, 0, 1);
+            jest.advanceTimersByTime(100);
+
+            expect(activity.stage.dispatchEvent.mock.calls.length).toBeGreaterThanOrEqual(2);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("should keep the existing beat interval when a meter change produces an out-of-range delay", () => {
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn(() => 400);
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        activity.logo._timerManager.clearInterval.mockClear();
+        activity.logo._timerManager.setGuardedInterval.mockClear();
+
+        // Lower bound: 1e-12 yields 2e-9 ms (< 1 ms).
+        Singer.MeterActions.setMeter(4, 1e-12, 0);
+        // Upper bound: 1e7 yields 20,000,000,000 ms (> 2,147,483,647 ms).
+        Singer.MeterActions.setMeter(4, 1e7, 0);
+
+        expect(activity.logo._timerManager.clearInterval).not.toHaveBeenCalled();
+        expect(activity.logo._timerManager.setGuardedInterval).not.toHaveBeenCalled();
+    });
+
+    it("should preserve beat phase with exact dispatch times when slowing from 120 to 60 BPM mid-beat", () => {
+        jest.useFakeTimers();
+        try {
+            jest.setSystemTime(0);
+            const timers = new Map();
+            const dispatchTimes = [];
+            let nextId = 1;
+            activity.logo._timerManager = {
+                setGuardedInterval: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setInterval(() => {
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "interval", handle });
+                    return id;
+                },
+                clearInterval: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "interval") {
+                        clearInterval(entry.handle);
+                        timers.delete(id);
+                    }
+                },
+                setGuardedTimeout: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setTimeout(() => {
+                        timers.delete(id);
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "timeout", handle });
+                    return id;
+                },
+                clearTimeout: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "timeout") {
+                        clearTimeout(entry.handle);
+                        timers.delete(id);
+                    }
+                }
+            };
+
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+            };
+            const companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.stage.dispatchEvent = jest.fn(() => {
+                dispatchTimes.push(Date.now());
+            });
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            jest.advanceTimersByTime(250);
+            Singer.MeterActions.setBPM(60, 0.25, 0, 1);
+            // Half of the 120 BPM beat elapsed (250/500), so 500 ms of 60 BPM remains -> fires at 750 ms, then 1750 ms.
+            jest.advanceTimersByTime(1500);
+
+            expect(dispatchTimes).toEqual([0, 750, 1750]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("should honor a synchronous BPM change made inside the transition timeout dispatch", () => {
+        jest.useFakeTimers();
+        try {
+            jest.setSystemTime(0);
+            const timers = new Map();
+            const dispatchTimes = [];
+            let nextId = 1;
+            activity.logo._timerManager = {
+                setGuardedInterval: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setInterval(() => {
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "interval", handle });
+                    return id;
+                },
+                clearInterval: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "interval") {
+                        clearInterval(entry.handle);
+                        timers.delete(id);
+                    }
+                },
+                setGuardedTimeout: (cb, ms, guard) => {
+                    const id = nextId++;
+                    const handle = setTimeout(() => {
+                        timers.delete(id);
+                        if (!guard()) cb();
+                    }, ms);
+                    timers.set(id, { type: "timeout", handle });
+                    return id;
+                },
+                clearTimeout: id => {
+                    const entry = timers.get(id);
+                    if (entry && entry.type === "timeout") {
+                        clearTimeout(entry.handle);
+                        timers.delete(id);
+                    }
+                }
+            };
+
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: { ...targetTurtle.singer, bpm: [120], noteValuePerBeat: 4 }
+            };
+            const companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            let changedInsideDispatch = false;
+            activity.stage.dispatchEvent = jest.fn(() => {
+                const now = Date.now();
+                dispatchTimes.push(now);
+                if (now === 300 && !changedInsideDispatch) {
+                    changedInsideDispatch = true;
+                    Singer.MeterActions.setBPM(120, 0.25, 0, 1);
+                }
+            });
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setBPM(240, 0.25, 0, 1);
+            // Remaining beat fires at 300 ms and restores 120 BPM (500 ms), so next tick must be at 800 ms (not 550 ms).
+            jest.advanceTimersByTime(700);
+
+            expect(dispatchTimes).toEqual([0, 300, 800]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("should recover when onEveryBeatDo starts with an out-of-range delay and a later valid meter is set", () => {
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 1e12,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn(() => 500);
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        expect(activity.logo._timerManager.setGuardedInterval).not.toHaveBeenCalled();
+
+        Singer.MeterActions.setMeter(4, 0.25, 0);
+        expect(activity.logo._timerManager.setGuardedInterval).toHaveBeenCalledTimes(1);
+    });
+
+    it("should reset stale beat metadata when reusing a companion across runs", () => {
+        const owner = {
+            ...targetTurtle,
+            id: 0,
+            companionTurtle: 1,
+            singer: {
+                ...targetTurtle.singer,
+                bpm: [120],
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                beatList: [],
+                factorList: []
+            }
+        };
+        const companion = { ...targetTurtle, id: 1, interval: undefined };
+        activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+        activity.logo._timerManager.setGuardedInterval = jest.fn(() => 600);
+        activity.logo._timerManager.clearInterval = jest.fn();
+
+        // First run stores everyBeatDurationMs = 500 ms.
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        expect(companion.everyBeatDurationMs).toBe(500);
+        activity.logo._timerManager.setGuardedInterval.mockClear();
+
+        // Second run starts with an invalid delay; stale 500 ms metadata must be cleared
+        // so recovering to 120 BPM / 4-4 (also 500 ms) still schedules an interval.
+        owner.singer.noteValuePerBeat = 1e12;
+        Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+        expect(activity.logo._timerManager.setGuardedInterval).not.toHaveBeenCalled();
+
+        Singer.MeterActions.setMeter(4, 0.25, 0);
+        expect(activity.logo._timerManager.setGuardedInterval).toHaveBeenCalledTimes(1);
+    });
+
+    it("should defer master BPM resync while a voice is mid-note and apply it on syncBeatInterval", () => {
+        jest.useFakeTimers();
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            let nextId = 1;
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            const companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms) => {
+                durations.push(ms);
+                return nextId++;
+            });
+            activity.logo._timerManager.clearInterval = jest.fn();
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            expect(durations).toEqual([500]);
+
+            // Another voice changes master BPM while owner's 2000 ms note is still active.
+            jest.setSystemTime(500);
+            Singer.MeterActions.setMasterBPM(90, 0.25, 1);
+            expect(durations).toEqual([500]);
+            expect(companion.everyBeatSyncPending).toBe(true);
+
+            // When owner starts its next note at 2000 ms, sync applies the new 90 BPM duration.
+            jest.setSystemTime(2000);
+            owner.singer.activeNoteEndAt = 0;
+            Singer.MeterActions.syncBeatInterval(0);
+            expect(durations).toHaveLength(2);
+            expect(durations[1]).toBeCloseTo((60 / 90) * 1000, 5);
+            expect(companion.everyBeatSyncPending).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("should apply deferred master BPM sync at active note deadline without another note", () => {
+        jest.useFakeTimers();
+        let owner;
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const beatTimes = [];
+            owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.stage.dispatchEvent = jest.fn(() => {
+                beatTimes.push(Date.now());
+            });
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) =>
+                setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            expect(companion.everyBeatSyncPending).toBe(true);
+            expect(companion.everyBeatPendingSyncTimeout).toBeDefined();
+
+            // Advance past the 2000 ms note deadline with no subsequent note.
+            jest.advanceTimersByTime(3000);
+
+            expect(beatTimes).toEqual([0, 500, 1000, 1500, 2000, 3000]);
+            expect(companion.everyBeatSyncPending).toBe(false);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+            expect(companion.everyBeatDurationMs).toBe(1000);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
+    it("should replace, revert, and cancel pending note-end beat sync timeouts cleanly", () => {
+        jest.useFakeTimers();
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) => {
+                durations.push(ms);
+                return setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms);
+            });
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            expect(durations).toEqual([500]);
+
+            // First mid-note change schedules pending sync timeout.
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const firstTimeoutId = companion.everyBeatPendingSyncTimeout;
+            expect(firstTimeoutId).toBeDefined();
+
+            // Reverting master BPM back to 120 clears the pending timeout without waiting for note end.
+            jest.advanceTimersByTime(200);
+            Singer.MeterActions.setMasterBPM(120, 0.25, 1);
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(firstTimeoutId);
+            expect(companion.everyBeatSyncPending).toBe(false);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+
+            // Two consecutive changes mid-note replace the previous pending timeout cleanly.
+            jest.advanceTimersByTime(100);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const secondTimeoutId = companion.everyBeatPendingSyncTimeout;
+            jest.advanceTimersByTime(200);
+            Singer.MeterActions.setMasterBPM(90, 0.25, 1);
+            const thirdTimeoutId = companion.everyBeatPendingSyncTimeout;
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(secondTimeoutId);
+            expect(thirdTimeoutId).toBeDefined();
+            expect(thirdTimeoutId).not.toBe(secondTimeoutId);
+
+            // Stopping execution before deadline prevents any post-deadline resync.
+            companion.everyBeatActive = false;
+            activity.logo.stopTurtle = true;
+            jest.advanceTimersByTime(1500);
+            expect(durations).toEqual([500]);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
+    it("cancels pending note-end timeout on block reuse while other turtles keep running (stopTurtle false)", () => {
+        jest.useFakeTimers();
+        let companion;
+        try {
+            jest.setSystemTime(0);
+            const durations = [];
+            const owner = {
+                ...targetTurtle,
+                id: 0,
+                companionTurtle: 1,
+                singer: {
+                    ...targetTurtle.singer,
+                    bpm: [],
+                    noteValuePerBeat: 4,
+                    activeNoteEndAt: 2000
+                }
+            };
+            companion = { ...targetTurtle, id: 1, interval: undefined };
+            activity.turtles.turtleList = [owner, companion];
+            activity.turtles.getTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.turtles.ithTurtle.mockImplementation(i => (i === 0 ? owner : companion));
+            activity.logo.stopTurtle = false;
+            activity.logo._timerManager.setGuardedInterval = jest.fn((cb, ms, guard) => {
+                durations.push(ms);
+                return setInterval(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms);
+            });
+            activity.logo._timerManager.clearInterval = jest.fn(id => {
+                clearInterval(id);
+                return true;
+            });
+            activity.logo._timerManager.setGuardedTimeout = jest.fn((cb, ms, guard) =>
+                setTimeout(() => {
+                    if (!guard || !guard()) {
+                        cb();
+                    }
+                }, ms)
+            );
+            activity.logo._timerManager.clearTimeout = jest.fn(id => {
+                clearTimeout(id);
+                return true;
+            });
+            Singer.masterBPM = 120;
+
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+            jest.advanceTimersByTime(500);
+            Singer.MeterActions.setMasterBPM(60, 0.25, 1);
+            const pendingId = companion.everyBeatPendingSyncTimeout;
+            expect(pendingId).toBeDefined();
+            expect(companion.everyBeatSyncPending).toBe(true);
+
+            // Re-invoking onEveryBeatDo while another turtle is still active (stopTurtle === false)
+            // resets the pending timeout handle and clears stale state cleanly.
+            owner.singer.activeNoteEndAt = 0;
+            Singer.masterBPM = 120;
+            Singer.MeterActions.onEveryBeatDo("testAction", false, null, 0, 1);
+
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(activity.logo._timerManager.clearTimeout).toHaveBeenCalledWith(pendingId);
+            expect(companion.everyBeatPendingSyncTimeout).toBeUndefined();
+            expect(companion.everyBeatSyncPending).toBe(false);
+
+            jest.advanceTimersByTime(2000);
+            expect(durations).toEqual([500, 500]);
+        } finally {
+            if (companion?.interval !== undefined) {
+                clearInterval(companion.interval);
+            }
+            if (companion?.everyBeatTimeout !== undefined) {
+                clearTimeout(companion.everyBeatTimeout);
+            }
+            if (companion?.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(companion.everyBeatPendingSyncTimeout);
+            }
+            jest.useRealTimers();
+        }
+    });
+
     it("should set listener when Mouse.getMouseFromTurtle returns null", () => {
         global.MusicBlocks = { isRun: true };
         global.Mouse.getMouseFromTurtle = jest.fn(() => null);

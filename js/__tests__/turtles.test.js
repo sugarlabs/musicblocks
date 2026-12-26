@@ -1580,6 +1580,27 @@ describe("TurtlesModel.removeTurtle", () => {
         clearSpy.mockRestore();
     });
 
+    it("clears pending everyBeatTimeout and everyBeatPendingSyncTimeout on removeTurtle", () => {
+        const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+        const turtle = makeTurtle({
+            everyBeatActive: true,
+            everyBeatSyncPending: true,
+            everyBeatTimeout: 1111,
+            everyBeatPendingSyncTimeout: 2222
+        });
+        model._turtleList = [turtle];
+
+        model.removeTurtle(0);
+
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(1111);
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(2222);
+        expect(turtle.everyBeatActive).toBe(false);
+        expect(turtle.everyBeatSyncPending).toBe(false);
+        expect(turtle.everyBeatTimeout).toBeUndefined();
+        expect(turtle.everyBeatPendingSyncTimeout).toBeUndefined();
+        clearTimeoutSpy.mockRestore();
+    });
+
     it("skips children the turtle never had", () => {
         const turtle = makeTurtle({ imageContainer: null, penstrokes: null });
         model._turtleList = [turtle];

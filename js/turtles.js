@@ -564,11 +564,21 @@ Turtles.TurtlesModel = class {
         if (index >= 0 && index < this._turtleList.length) {
             const turtle = this._turtleList[index];
 
-            // Clear any active intervals to prevent memory leaks
+            // Clear any active intervals/timeouts to prevent memory leaks
+            turtle.everyBeatActive = false;
+            turtle.everyBeatSyncPending = false;
             if (turtle.interval !== undefined) {
                 const intervalId = turtle.interval;
                 clearInterval(intervalId);
                 turtle.interval = undefined;
+            }
+            if (turtle.everyBeatTimeout !== undefined) {
+                clearTimeout(turtle.everyBeatTimeout);
+                turtle.everyBeatTimeout = undefined;
+            }
+            if (turtle.everyBeatPendingSyncTimeout !== undefined) {
+                clearTimeout(turtle.everyBeatPendingSyncTimeout);
+                turtle.everyBeatPendingSyncTimeout = undefined;
             }
 
             // addTurtle() attaches three children to the stage for every

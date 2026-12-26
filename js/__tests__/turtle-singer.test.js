@@ -301,6 +301,12 @@ describe("Singer Class", () => {
             singer.reset(false);
             expect(singer.synthVolume).toEqual({ "guitar": [100], "electronic synth": [80] });
         });
+
+        test("should clear activeNoteEndAt on reset()", () => {
+            singer.activeNoteEndAt = Date.now() + 5000;
+            singer.reset(false);
+            expect(singer.activeNoteEndAt).toBe(0);
+        });
     });
 
     test("dropPendingNotes() forgets the notes it had started", () => {
@@ -2585,6 +2591,34 @@ describe("processNote — delayedNotes reset on zero-duration tied notes (#8176)
         // Nested notes only read/consume delayedNotes to compute their "future" offset;
         // clearing is reserved for when the outermost note of the group completes.
         expect(singer.delayedNotes).toEqual([[nestedBlk, 1 / 4]]);
+    });
+
+    test("publishes activeNoteEndAt before calling Singer.MeterActions.syncBeatInterval", () => {
+        jest.useFakeTimers();
+        const prevMeterActions = Singer.MeterActions;
+        try {
+            jest.setSystemTime(1000);
+            const blk = "normalBlk";
+            singer.inNoteBlock = [blk];
+            singer.bpm = [];
+            Singer.masterBPM = 120;
+            Singer.defaultBPMFactor = 2;
+            let observedEndAtDuringSync = null;
+            Singer.MeterActions = {
+                syncBeatInterval: jest.fn(() => {
+                    observedEndAtDuringSync = singer.activeNoteEndAt;
+                })
+            };
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(Singer.MeterActions.syncBeatInterval).toHaveBeenCalledWith(0);
+            expect(observedEndAtDuringSync).toBeGreaterThan(1000);
+            expect(observedEndAtDuringSync).toBe(singer.activeNoteEndAt);
+        } finally {
+            Singer.MeterActions = prevMeterActions;
+            jest.useRealTimers();
+        }
     });
 });
 
