@@ -2868,6 +2868,62 @@ describe("saveLocally additional paths", () => {
         consoleSpy.mockRestore();
     });
 
+    it.each(["same", "separate", "errors"])("keeps thumbnails in save order: %s", scenario => {
+        const separateProjects = scenario === "separate";
+        const originalImage = global.Image;
+        const images = [];
+        global.Image = class {
+            constructor() {
+                this.naturalWidth = 100;
+                this.naturalHeight = 100;
+                images.push(this);
+            }
+        };
+        const originalCreate = document.createElement.bind(document);
+        let drawnImage;
+        const create = jest.spyOn(document, "createElement").mockImplementation(tag =>
+            tag === "canvas"
+                ? {
+                      getContext: () => ({ drawImage: image => (drawnImage = image) }),
+                      toDataURL: () => `thumbnail-${images.indexOf(drawnImage)}`
+                  }
+                : originalCreate(tag)
+        );
+        const storage = { currentProject: "First" };
+        const pm = new ProjectManager(makeActivity({ storage }));
+        pm.prepareExport = jest.fn(() => "[]");
+        try {
+            pm.saveLocally();
+            if (separateProjects) storage.currentProject = "Second";
+            pm.saveLocally();
+            if (scenario !== "errors") {
+                images[1].onload();
+                images[0].onload();
+            } else {
+                images[0].onerror();
+                images[1].onload();
+                expect(storage.SESSIONIMAGEFirst).toBe("thumbnail-1");
+                expect(pm._pendingSessionThumbnails.size).toBe(0);
+                pm.saveLocally();
+                images[2].onerror();
+                expect(pm._pendingSessionThumbnails.size).toBe(0);
+                pm.saveLocally();
+                images[3].onload();
+            }
+            expect(storage.SESSIONIMAGEFirst).toBe(
+                separateProjects
+                    ? "thumbnail-0"
+                    : scenario === "errors"
+                      ? "thumbnail-3"
+                      : "thumbnail-1"
+            );
+            if (separateProjects) expect(storage.SESSIONIMAGESecond).toBe("thumbnail-1");
+        } finally {
+            global.Image = originalImage;
+            create.mockRestore();
+        }
+    });
+
     it("saves thumbnail to storage when Image loads", () => {
         const origImage = global.Image;
         class FakeImage {
