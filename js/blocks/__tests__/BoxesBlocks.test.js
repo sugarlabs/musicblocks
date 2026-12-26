@@ -176,6 +176,21 @@ describe("setupBoxesBlocks", () => {
             expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "mi", "turtle0");
         });
 
+        test.each([
+            ["do", 1, "re"],
+            ["do", -1, "ti"],
+            ["ti", 1, "do"],
+            [4, 2, 6]
+        ])("should add to a box named by a text block: %s plus %s", (stored, step, expected) => {
+            global.SOLFEGENAMES = ["do", "re", "mi", "fa", "sol", "la", "ti"];
+            activity.blocks.blockList[200] = { name: "text", value: "pitch" };
+            logo.boxes.pitch = stored;
+
+            incrementBlock.flow(["pitch", step], logo, "turtle0", blkId);
+
+            expect(logo.boxes.pitch).toBe(expected);
+        });
+
         test("should call blockSetter with default increment if no special case applies", () => {
             activity.blocks.blockList[200] = { name: "other", value: "unused" };
             activity.blocks.blockSetter = jest.fn();
