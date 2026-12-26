@@ -589,13 +589,21 @@ class ProjectManager {
     }
 
     justLoadStart() {
-        this.activity.blocks.loadNewBlocks(DATAOBJS);
+        return this.activity.blocks.loadNewBlocks(DATAOBJS);
     }
 
     async _loadStart(that) {
         if (!that) that = this.activity;
 
-        const __afterLoad = async () => {
+        let requestedLoadToken = null;
+        const __afterLoad = async payload => {
+            if (
+                requestedLoadToken !== null &&
+                requestedLoadToken !== undefined &&
+                payload?.token !== requestedLoadToken
+            ) {
+                return;
+            }
             if (!that.turtles.running()) {
                 /* istanbul ignore next -- _loadStart's __afterLoad runs post-project-load in a browser-only path; inaccessible from Jest */
                 that.stage.update();
@@ -739,7 +747,7 @@ class ProjectManager {
         // justLoadStart() instead).
         const tryParseAndLoad = data => {
             if (data === "undefined" || data === "[]") {
-                that.justLoadStart();
+                requestedLoadToken = that.justLoadStart();
                 return null;
             }
             const parsed = JSON.parse(data);
@@ -754,11 +762,12 @@ class ProjectManager {
                 // literal "[]" case keeps that synchronous emit from
                 // leaving watchForDeferredLoadFailure()'s listeners
                 // stranded (review comment on issue #8855's fix).
-                that.justLoadStart();
+                requestedLoadToken = that.justLoadStart();
                 return null;
             }
             window.loadedSession = data;
-            return that.blocks.loadNewBlocks(parsed);
+            requestedLoadToken = that.blocks.loadNewBlocks(parsed);
+            return requestedLoadToken;
         };
 
         const deleteFromSource = async source => {
@@ -903,7 +912,7 @@ class ProjectManager {
                     ErrorHandler.recoverable(e, { operation: "newProjectAfterLoadFailure" });
                 }
             }
-            that.justLoadStart();
+            requestedLoadToken = that.justLoadStart();
         };
 
         if (that.sessionData) {
@@ -917,7 +926,7 @@ class ProjectManager {
                 await recoverFromLoadFailure(sessionSource, e);
             }
         } else {
-            that.justLoadStart();
+            requestedLoadToken = that.justLoadStart();
         }
 
         that.update = true;
