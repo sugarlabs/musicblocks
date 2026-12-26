@@ -77,8 +77,10 @@ function checkMergeQueue(workflows, extraChecks = []) {
         }
         const { file, on, job } = matches[0];
         const label = `${file} (${name})`;
-        if (!triggers(on, "pull_request", "synchronize")) {
-            errors.push(`${label}: missing pull_request synchronize trigger`);
+        for (const action of ["opened", "synchronize"]) {
+            if (!triggers(on, "pull_request", action)) {
+                errors.push(`${label}: missing pull_request ${action} trigger`);
+            }
         }
         if (!triggers(on, "merge_group", "checks_requested")) {
             errors.push(`${label}: missing merge_group checks_requested trigger`);

@@ -39,7 +39,8 @@ describe("Music Blocks merge queue", () => {
         ["pull_request", "merge_group"],
         [["pull_request", "push"], "merge_group"],
         [{ pull_request: null, merge_group: { types: ["other"] } }, "checks_requested"],
-        [{ pull_request: { types: ["opened"] }, merge_group: null }, "synchronize"]
+        [{ pull_request: { types: ["opened"] }, merge_group: null }, "synchronize"],
+        [{ pull_request: { types: ["synchronize"] }, merge_group: null }, "opened"]
     ])("reports incomplete triggers in %j", (on, reason) => {
         expect(checkMergeQueue(withCI({ on }))).toEqual([
             expect.stringMatching(new RegExp("ci.yml.*" + reason))
