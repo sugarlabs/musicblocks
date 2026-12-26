@@ -1052,7 +1052,11 @@ class SVG {
             "|" +
             (this._porch ? 1 : 0) +
             "|" +
-            (this._tail ? 1 : 0);
+            (this._tail ? 1 : 0) +
+            "|" +
+            this._labelOffset +
+            "|" +
+            this._fontSize;
 
         if (__svgCache.has(cacheKey)) {
             const cached = __svgCache.get(cacheKey);
@@ -1562,7 +1566,11 @@ class SVG {
             "|" +
             (this._tail ? 1 : 0) +
             "|" +
-            (this._cap ? 1 : 0);
+            (this._cap ? 1 : 0) +
+            "|" +
+            this._labelOffset +
+            "|" +
+            this._fontSize;
 
         if (__svgCache.has(cacheKey)) {
             const cached = __svgCache.get(cacheKey);

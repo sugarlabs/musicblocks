@@ -303,6 +303,51 @@ describe("SVG Class", () => {
         });
     });
 
+    // __svgCache survives between tests, so each one draws at its own scale.
+    describe("label offset and font size in the cache keys", () => {
+        const draw = (method, scale, configure) => {
+            const s = new SVG();
+            s.setScale(scale);
+            s.setInnies([true]);
+            configure(s);
+            return s[method]();
+        };
+
+        const clampLabelX = (scale, offset) => {
+            const drawing = draw("basicClamp", scale, s => s.setLabelOffset(offset));
+            return Number(drawing.match(/<tspan x="([^"]+)"/)[1]);
+        };
+
+        const blockFontSize = (scale, size) => {
+            const drawing = draw("basicBlock", scale, s => s.setFontSize(size));
+            return Number(drawing.match(/font-size:([\d.]+)px/)[1]);
+        };
+
+        it("moves a clamp label when the offset grows from 0 to 15", () => {
+            const before = clampLabelX(1.61, 0);
+            const after = clampLabelX(1.61, 15);
+
+            expect(after - before).toBe(15);
+        });
+
+        it("moves a clamp label back when the offset shrinks from 15 to 0", () => {
+            const after = clampLabelX(1.62, 15);
+            const before = clampLabelX(1.62, 0);
+
+            expect(after - before).toBe(15);
+        });
+
+        it("draws each block at its font size, 10 then 14", () => {
+            expect(blockFontSize(1.63, 10)).toBe(10);
+            expect(blockFontSize(1.63, 14)).toBe(14);
+        });
+
+        it("draws each block at its font size, 14 then 10", () => {
+            expect(blockFontSize(1.64, 14)).toBe(14);
+            expect(blockFontSize(1.64, 10)).toBe(10);
+        });
+    });
+
     describe("whole-pixel construction at every block scale", () => {
         it("rounds docks to the nearest pixel, snapping only float error at a half", () => {
             const s = new SVG();
