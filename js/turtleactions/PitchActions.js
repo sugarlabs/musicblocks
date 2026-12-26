@@ -660,7 +660,7 @@ function setupPitchActions(activity) {
          * @returns {void}
          */
         static setRatioTranspose(value, turtle, blk) {
-            if (!Number.isFinite(value)) return;
+            if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return;
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transpositionRatios.push(value);
 

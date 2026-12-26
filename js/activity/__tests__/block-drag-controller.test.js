@@ -1342,6 +1342,310 @@ describe("BlockDragController", () => {
             expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
         });
 
+        it("preserves arguments when inserting into an occupied arg-clamp slot with a later empty slot", async () => {
+            // makeblock (argument-like): [0: parentArg, 1: blockName, 2: arg0, 3: arg1, 4: null (empty)]
+            const target = {
+                name: "makeblock",
+                trash: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "anyout"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"]
+                ],
+                connections: [null, 1, 2, 3, null],
+                argClampSlots: [1, 3, 1],
+                isArgClamp: () => true,
+                isArgumentLikeBlock: () => true,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+
+            const blockName = makeMovingArg({ value: "myBlock" });
+            blockName.connections = [0];
+            blockName.container = { x: 900, y: 900 };
+
+            const firstOccupant = makeMovingArg({ value: "first" });
+            firstOccupant.connections = [0];
+            firstOccupant.container = { x: 1000, y: 1000 };
+
+            const secondOccupant = makeMovingArg({ value: "second" });
+            secondOccupant.connections = [0];
+            secondOccupant.container = { x: 2000, y: 2000 };
+
+            const moving = makeMovingArg({ value: "new" });
+            moving.container = { x: 0, y: 40 };
+
+            const blocks = makeBlocks([target, blockName, firstOccupant, secondOccupant, moving]);
+            blocks._getBlockSize = jest.fn(() => 2);
+
+            await blocks.blockMoved(4);
+
+            expect(target.connections).toEqual([null, 1, 2, 4, 3]);
+            expect(blockName.connections[0]).toBe(0);
+            expect(firstOccupant.connections[0]).toBe(0);
+            expect(secondOccupant.connections[0]).toBe(0);
+            expect(moving.connections[0]).toBe(0);
+
+            expect(target.argClampSlots).toEqual([1, 2, 3]);
+            expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
+        });
+
+        it("shifts occupants into a later empty slot on doArg without disturbing trailing bottomFlow", async () => {
+            // doArg: [0: topFlow, 1: actionName, 2: arg0, 3: arg1, 4: null, 5: bottomFlow]
+            const target = {
+                name: "doArg",
+                trash: false,
+                inCollapsed: false,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "out"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"],
+                    [0, 160, "in"]
+                ],
+                connections: [null, 1, 2, 3, null, 4],
+                argClampSlots: [1, 2, 1],
+                isArgBlock: () => false,
+                isArgumentLikeBlock: () => true,
+                isArgClamp: () => true,
+                isArgFlowClampBlock: () => true,
+                isCollapsible: () => false,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+            const actionName = makeMovingArg({
+                value: "act",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg0 = makeMovingArg({
+                value: "a0",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "a1",
+                extra: { connections: [0], container: { x: 1200, y: 1200 } }
+            });
+            const bottomFlow = makeFlowBlock({
+                x: 0,
+                y: 160,
+                docks: [[0, 0, "out"]],
+                connections: [0]
+            });
+            const moving = makeMovingArg({
+                value: "newArg",
+                extra: { container: { x: 0, y: 40 } }
+            });
+
+            const blocks = makeBlocks([target, actionName, arg0, arg1, bottomFlow, moving]);
+            blocks._newLocalArgBlock = jest.fn();
+            blocks._getBlockSize = jest.fn(() => 4);
+
+            await blocks.blockMoved(5);
+
+            expect(target.connections).toEqual([null, 1, 2, 5, 3, 4]);
+            expect(target.argClampSlots).toEqual([1, 4, 2]);
+            expect(blocks._newLocalArgBlock).not.toHaveBeenCalled();
+            expect(moving.connections[0]).toBe(0);
+            expect(arg0.connections[0]).toBe(0);
+            expect(arg1.connections[0]).toBe(0);
+            expect(bottomFlow.connections[0]).toBe(0);
+            expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
+        });
+
+        it("preserves trailing bottomFlow when growing a full doArg on its last occupied argument slot", async () => {
+            // doArg: [0: topFlow, 1: actionName, 2: arg0, 3: arg1, 4: bottomFlow]
+            const target = {
+                name: "doArg",
+                trash: false,
+                inCollapsed: false,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "out"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "in"]
+                ],
+                connections: [null, 1, 2, 3, 4],
+                argClampSlots: [1, 2],
+                isArgBlock: () => false,
+                isArgumentLikeBlock: () => true,
+                isArgClamp: () => true,
+                isArgFlowClampBlock: () => true,
+                isCollapsible: () => false,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+            const actionName = makeMovingArg({
+                value: "act",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg0 = makeMovingArg({
+                value: "a0",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "a1",
+                extra: { connections: [0], container: { x: 1200, y: 1200 } }
+            });
+            const bottomFlow = makeFlowBlock({
+                x: 0,
+                y: 120,
+                docks: [[0, 0, "out"]],
+                connections: [0]
+            });
+            const moving = makeMovingArg({
+                value: "newArg",
+                extra: { container: { x: 0, y: 80 } }
+            });
+
+            const blocks = makeBlocks([target, actionName, arg0, arg1, bottomFlow, moving]);
+            blocks._newLocalArgBlock = jest.fn();
+            blocks._getBlockSize = jest.fn(() => 3);
+
+            await blocks.blockMoved(5);
+
+            expect(target.connections).toEqual([null, 1, 2, 3, 5, 4]);
+            expect(target.argClampSlots).toEqual([1, 2, 3]);
+            expect(blocks._newLocalArgBlock).toHaveBeenCalledWith(3);
+            expect(moving.connections[0]).toBe(0);
+            expect(bottomFlow.connections[0]).toBe(0);
+            expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
+        });
+
+        it("does not mistake a null trailing bottomFlow on nameddoArg for an empty argument slot", async () => {
+            // nameddoArg: [0: topFlow, 1: arg0, 2: arg1, 3: null (bottomFlow)]
+            const target = {
+                name: "nameddoArg",
+                trash: false,
+                inCollapsed: false,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "out"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "in"]
+                ],
+                connections: [null, 1, 2, null],
+                argClampSlots: [1, 2],
+                isArgBlock: () => false,
+                isArgumentLikeBlock: () => false,
+                isArgClamp: () => true,
+                isArgFlowClampBlock: () => true,
+                isCollapsible: () => false,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+            const arg0 = makeMovingArg({
+                value: "a0",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "a1",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const moving = makeMovingArg({
+                value: "newArg",
+                extra: { container: { x: 0, y: 40 } }
+            });
+
+            const blocks = makeBlocks([target, arg0, arg1, moving]);
+            blocks._newLocalArgBlock = jest.fn();
+            blocks._getBlockSize = jest.fn(() => 3);
+
+            await blocks.blockMoved(3);
+
+            expect(target.connections).toEqual([null, 1, 3, 2, null]);
+            expect(target.argClampSlots).toEqual([1, 3, 2]);
+            expect(blocks._newLocalArgBlock).toHaveBeenCalledWith(3);
+            expect(moving.connections[0]).toBe(0);
+            expect(arg0.connections[0]).toBe(0);
+            expect(arg1.connections[0]).toBe(0);
+            expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
+        });
+
+        it("reorders an argument dragged from a later arg-clamp slot onto an earlier occupied slot", async () => {
+            // makeblock (argument-like): [0: parentArg, 1: blockName, 2: arg0, 3: arg1, 4: arg2]
+            const target = {
+                name: "makeblock",
+                trash: false,
+                inCollapsed: false,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "anyout"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"]
+                ],
+                connections: [null, 1, 2, 3, 4],
+                argClampSlots: [1, 2, 3],
+                isArgBlock: () => false,
+                isArgumentLikeBlock: () => true,
+                isArgClamp: () => true,
+                isArgFlowClampBlock: () => false,
+                isCollapsible: () => false,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+            const nameBlk = makeMovingArg({
+                value: "myBlock",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg0 = makeMovingArg({
+                value: "a0",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "a1",
+                extra: { connections: [0], container: { x: 1200, y: 1200 } }
+            });
+            const arg2 = makeMovingArg({
+                value: "a2",
+                extra: {
+                    connections: [0],
+                    container: { x: 0, y: 40 },
+                    isNoHitBlock: () => false
+                }
+            });
+
+            const blocks = makeBlocks([target, nameBlk, arg0, arg1, arg2]);
+            blocks._getBlockSize = jest.fn(() => 3);
+
+            await blocks.blockMoved(4);
+
+            expect(target.connections).toEqual([null, 1, 2, 4, 3]);
+            expect(target.argClampSlots).toEqual([1, 3, 2]);
+            expect(arg0.connections[0]).toBe(0);
+            expect(arg1.connections[0]).toBe(0);
+            expect(arg2.connections[0]).toBe(0);
+            expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
+        });
+
         it("renames a freshly-attached action block whose value collides with an existing action stack", async () => {
             const otherActionName = {
                 name: "namedbox",

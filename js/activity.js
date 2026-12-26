@@ -113,6 +113,7 @@ let MYDEFINES = [
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
+    "utils/jsEditorLoader",
     "activity/artwork",
     "widgets/HarmonyUtils",
     "widgets/status",
@@ -373,6 +374,9 @@ class Activity {
         this.keyboardEnableFlag;
         this.inTempoWidget = false;
         this.projectID = null;
+        // Goes up each time the workspace is cleared for another project,
+        // so a delayed block load can tell its project is gone.
+        this.workspaceClears = 0;
         try {
             this.storage = localStorage;
         } catch (e) {
@@ -464,8 +468,13 @@ class Activity {
 
         this.beginnerMode = true;
         try {
+            const welcomeTourSeen =
+                this.storage.welcomeTourSeen === "true" || this.storage.welcomeTourSeen === true;
             if (this.storage.beginnerMode === undefined) {
-                this.firstTimeUser = true;
+                // Closing the welcome tour saves welcomeTourSeen (see
+                // HelpWidget), so returning users are not shown it again
+                // even if they never toggled Beginner/Advanced mode.
+                this.firstTimeUser = !welcomeTourSeen;
             } else if (this.storage.beginnerMode !== null) {
                 this.beginnerMode = this.storage.beginnerMode;
                 if (typeof this.beginnerMode === "string") {
@@ -1461,12 +1470,14 @@ class Activity {
             // Remove previous touchend event listener if it exists
             if (this._touchEndHandler) {
                 this.removeEventListener(myCanvas, "touchend", this._touchEndHandler);
+                this.removeEventListener(myCanvas, "touchcancel", this._touchEndHandler);
             }
 
             // Store the handler reference for future cleanup
             this._touchEndHandler = __touchEndHandler;
 
             this.addEventListener(myCanvas, "touchend", __touchEndHandler);
+            this.addEventListener(myCanvas, "touchcancel", __touchEndHandler);
 
             /**
              * Handles wheel event on the canvas.
@@ -2147,6 +2158,7 @@ class Activity {
          * @param {boolean} closeAllWidgets  {if true close all open widgets}
          */
         this.sendAllToTrash = (addStartBlock, doNotSave, closeAllWidgets = true) => {
+            this.workspaceClears += 1;
             // Return to home position after loading new blocks.
             this.blocksContainer.x = 0;
             this.blocksContainer.y = 0;

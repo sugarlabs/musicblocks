@@ -1345,10 +1345,17 @@ function setupPitchBlocks(activity) {
                 }
             }
 
-            if (isNaN(r) || r < 0) {
-                r = 1;
-
-                console.debug("ratio " + r + " must be a number > 0");
+            if (cblk !== null) {
+                if (r === null) {
+                    activity.errorMsg(NOINPUTERRORMSG, blk);
+                    r = 1;
+                } else if (typeof r !== "number" || !Number.isFinite(r)) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                    r = 1;
+                } else if (r <= 0) {
+                    activity.errorMsg(_("Ratio must be greater than 0"), blk);
+                    r = 1;
+                }
             }
             Singer.PitchActions.setRatioTranspose(r, turtle, blk);
             return [args[1], 1];
