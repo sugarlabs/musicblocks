@@ -2405,6 +2405,20 @@ class Blocks {
             }
         };
 
+        const _getBlockIndex = (block, fallbackIndex) =>
+            block.blockIndex !== undefined && block.blockIndex !== -1
+                ? block.blockIndex
+                : fallbackIndex;
+
+        const _trashSilenceBlock = silenceBlock => {
+            const prev = silenceBlock.connections[0] ?? null;
+            const next = silenceBlock.connections[1] ?? null;
+            silenceBlock.hide();
+            silenceBlock.trash = true;
+            silenceBlock.connections = [null, null];
+            return { prev, next };
+        };
+
         /**
          * Remove any pitch blocks from a Note block if Silent block is inserted.
          * Deprecated since we do not allow silence blocks to be dragged.
@@ -2413,10 +2427,15 @@ class Blocks {
          * @returns {void}
          */
         this._deletePitchBlocks = thisBlock => {
+            if (thisBlock === null || thisBlock === undefined || !this.blockList[thisBlock]) {
+                return;
+            }
+
             /** Find the top of the stack */
             let c = this.blockList[thisBlock].connections[0];
-            if (c === null) {
+            if (c === null || c === undefined || !this.blockList[c]) {
                 console.debug("Silence block was not inside a note block");
+                return;
             }
 
             let counter = 0;
@@ -2428,31 +2447,32 @@ class Blocks {
 
                 thisBlock = c;
                 c = this.blockList[c].connections[0];
-                if (c === null) {
+                if (c === null || c === undefined || !this.blockList[c]) {
                     console.debug("Silence block was not inside a note block");
-                    break;
+                    return;
                 }
 
                 counter += 1;
                 if (counter > this.blockList.length) {
                     console.debug("Connection loop???");
-                    break;
+                    return;
                 }
             }
 
             counter = 0;
             while (thisBlock !== null) {
-                if (this.blockList[thisBlock].connections.length < 2) {
+                const blkObj = this.blockList[thisBlock];
+                if (!blkObj || blkObj.connections.length < 2) {
                     console.debug("value block encountered??? " + thisBlock);
                     break;
                 }
 
-                const nextBlock = last(this.blockList[thisBlock].connections);
-                if (this.blockList[thisBlock]?.isSoundSpecifier?.()) {
+                const nextBlock = last(blkObj.connections);
+                if (blkObj?.isSoundSpecifier?.()) {
                     this._extractBlock(thisBlock, false);
-                } else if (["flat", "sharp"].includes(this.blockList[thisBlock].name)) {
+                } else if (["flat", "sharp"].includes(blkObj.name)) {
                     /** The pitch block might be inside a sharp or flat block. */
-                    const b = this.blockList[thisBlock].connections[1];
+                    const b = blkObj.connections[1];
                     if (this._blockInStack(b, blk => blk?.isSoundSpecifier?.())) {
                         this._extractBlock(thisBlock, false);
                     }
@@ -2475,31 +2495,31 @@ class Blocks {
          * @returns {void}
          */
         this.deleteNextDefault = thisBlock => {
-            if (thisBlock === undefined) {
+            if (thisBlock === null || thisBlock === undefined || !this.blockList[thisBlock]) {
                 return;
             }
 
-            let thisBlockobj = this.blockList[thisBlock];
+            let currentIndex = thisBlock;
+            let thisBlockobj = this.blockList[currentIndex];
 
             // Do not remove the silence block if the user places a block just over it.
             if (
-                thisBlockobj?.name === "vspace" &&
+                thisBlockobj.name === "vspace" &&
                 this.blockList[thisBlockobj.connections[1]]?.name === "rest2" &&
                 this.blockList[thisBlockobj.connections[0]]?.name === "vspace"
             ) {
                 return;
             }
 
-            thisBlockobj = this.blockList[thisBlock];
-
             // Do not remove the silence block if only vspace blocks are added before the silence block.
-
             let block = thisBlockobj;
-            while (block?.name === "vspace") {
+            let vspaceGuard = 0;
+            while (block?.name === "vspace" && vspaceGuard < this.blockList.length) {
                 block = this.blockList[block.connections[0]];
-                if (block?.name === "newnote") {
+                if (block?.isNoteContainer?.() || block?.name === "newnote") {
                     return;
                 }
+                vspaceGuard += 1;
             }
 
             if (thisBlockobj.name === "rest2") {
@@ -2509,24 +2529,45 @@ class Blocks {
                  * Remove the Silence block from a Note block if another
                  * block is inserted anywhere above the silence block.
                  */
-                if (thisBlockobj && thisBlockobj.connections.length === 1) {
+                if (thisBlockobj.connections.length <= 1) {
                     console.debug("Value block encountered? " + thisBlockobj.name);
                     return;
                 }
 
-                while (last(thisBlockobj.connections) !== null) {
+                let guard = 0;
+                let removedSilence = false;
+                while (
+                    thisBlockobj.connections.length > 1 &&
+                    last(thisBlockobj.connections) !== null &&
+                    guard < this.blockList.length
+                ) {
                     const lastc = thisBlockobj.connections.length - 1;
                     const i = thisBlockobj.connections[lastc];
-                    if (this.blockList[i].name === "rest2") {
-                        const silenceBlock = i;
-                        const silenceBlockobj = this.blockList[silenceBlock];
-                        silenceBlockobj.hide();
-                        silenceBlockobj.trash = true;
-                        thisBlockobj.connections[lastc] = silenceBlockobj.connections[1];
+                    const nextBlock = this.blockList[i];
+                    if (!nextBlock) {
                         break;
-                    } else {
-                        thisBlockobj = this.blockList[i];
                     }
+                    if (nextBlock.name === "rest2") {
+                        const { next: nextAfterSilence } = _trashSilenceBlock(nextBlock);
+                        const parentIndex = _getBlockIndex(thisBlockobj, currentIndex);
+                        thisBlockobj.connections[lastc] = nextAfterSilence;
+                        if (
+                            nextAfterSilence !== null &&
+                            this.blockList[nextAfterSilence] &&
+                            this.blockList[nextAfterSilence].connections[0] === i
+                        ) {
+                            this.blockList[nextAfterSilence].connections[0] = parentIndex;
+                        }
+                        removedSilence = true;
+                        guard += 1;
+                        continue;
+                    }
+                    if (removedSilence) {
+                        break;
+                    }
+                    currentIndex = i;
+                    thisBlockobj = nextBlock;
+                    guard += 1;
                 }
             }
         };
@@ -2539,12 +2580,17 @@ class Blocks {
          * @returns {void}
          */
         this.deletePreviousDefault = thisBlock => {
-            let thisBlockobj = this.blockList[thisBlock];
+            if (thisBlock === null || thisBlock === undefined || !this.blockList[thisBlock]) {
+                return null;
+            }
+
+            let currentIndex = thisBlock;
+            let thisBlockobj = this.blockList[currentIndex];
 
             // Do not remove the silence block if only a vspace block is inserted after the silence block.
             if (
                 this.blockList[thisBlockobj.connections[0]]?.name === "rest2" &&
-                this.blockList[thisBlock]?.name === "vspace"
+                thisBlockobj.name === "vspace"
             ) {
                 return thisBlockobj.connections[0];
             }
@@ -2553,36 +2599,43 @@ class Blocks {
                 this._deletePitchBlocks(thisBlock);
                 return this.blockList[thisBlock].connections[0];
             } else {
-                while (thisBlockobj.connections[0] !== null) {
+                let guard = 0;
+                let removedSilence = false;
+                while (thisBlockobj.connections[0] !== null && guard < this.blockList.length) {
                     const i = thisBlockobj.connections[0];
-                    if (this.blockList[i].isNoteContainer()) {
+                    const prevBlock = this.blockList[i];
+                    if (!prevBlock) {
                         break;
-                    } else if (this.blockList[i].name === "rest2") {
+                    }
+                    if (prevBlock.isNoteContainer()) {
+                        break;
+                    } else if (prevBlock.name === "rest2") {
                         const silenceBlock = i;
-                        const silenceBlockobj = this.blockList[silenceBlock];
-                        silenceBlockobj.hide();
-                        silenceBlockobj.trash = true;
-
-                        for (
-                            let c = 0;
-                            c < this.blockList[silenceBlockobj.connections[0]].connections.length;
-                            c++
-                        ) {
-                            if (
-                                this.blockList[silenceBlockobj.connections[0]].connections[c] ===
-                                silenceBlock
-                            ) {
-                                this.blockList[silenceBlockobj.connections[0]].connections[c] =
-                                    thisBlockobj.blockIndex;
-                                break;
+                        const { prev: prevBeforeSilence } = _trashSilenceBlock(prevBlock);
+                        const childIndex = _getBlockIndex(thisBlockobj, currentIndex);
+                        const ancestorBlock =
+                            prevBeforeSilence !== null ? this.blockList[prevBeforeSilence] : null;
+                        if (ancestorBlock) {
+                            for (let c = 0; c < ancestorBlock.connections.length; c++) {
+                                if (ancestorBlock.connections[c] === silenceBlock) {
+                                    ancestorBlock.connections[c] = childIndex;
+                                    break;
+                                }
                             }
                         }
 
-                        thisBlockobj.connections[0] = silenceBlockobj.connections[0];
-                        break;
+                        thisBlockobj.connections[0] = prevBeforeSilence;
+                        removedSilence = true;
+                        guard += 1;
+                        continue;
                     } else {
-                        thisBlockobj = this.blockList[i];
+                        if (removedSilence) {
+                            break;
+                        }
+                        currentIndex = i;
+                        thisBlockobj = prevBlock;
                     }
+                    guard += 1;
                 }
 
                 return thisBlockobj.connections[0];
