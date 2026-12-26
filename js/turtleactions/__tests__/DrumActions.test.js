@@ -201,10 +201,15 @@ describe("setupDrumActions", () => {
     });
 
     const actionConfigs = [
-        ["setDrum", blk => "_setdrum_0_" + blk, true],
-        ["mapPitchToDrum", () => "_mapdrum_0", false]
+        ["setDrum", "setdrum", true],
+        ["mapPitchToDrum", "mapdrum", false]
     ];
-    describe.each(actionConfigs)("%s", (actionName, listenerName, resetPitchDrumTable) => {
+    describe.each(actionConfigs)("%s", (actionName, listenerPrefix, resetPitchDrumTable) => {
+        const listenerPattern = blk =>
+            new RegExp(
+                `^_${listenerPrefix}_0_${blk !== undefined && blk !== null ? blk : "none"}_\\d+$`
+            );
+
         beforeEach(() => {
             targetTurtle.singer.drumStyle = [];
             targetTurtle.singer.pitchDrumTable = {};
@@ -217,10 +222,14 @@ describe("setupDrumActions", () => {
         it("sets drum style and listener", () => {
             Singer.DrumActions[actionName]("d1", 0, 1);
             expect(targetTurtle.singer.drumStyle).toContain("drum1");
-            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, listenerName(1));
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                1,
+                0,
+                expect.stringMatching(listenerPattern(1))
+            );
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                listenerName(1),
+                expect.stringMatching(listenerPattern(1)),
                 expect.any(Function)
             );
         });
@@ -231,7 +240,9 @@ describe("setupDrumActions", () => {
             global.Mouse.getMouseFromTurtle.mockReturnValue(mockMouse);
             Singer.DrumActions[actionName]("d1", 0);
             expect(targetTurtle.singer.drumStyle).toContain("drum1");
-            expect(mockMouse.MB.listeners).toContain(listenerName(undefined));
+            expect(mockMouse.MB.listeners).toEqual([
+                expect.stringMatching(listenerPattern(undefined))
+            ]);
         });
 
         it("handles direct drum name input", () => {
@@ -310,7 +321,7 @@ describe("setupDrumActions", () => {
             expect(global.Mouse.getMouseFromTurtle).not.toHaveBeenCalled();
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                 0,
-                listenerName(999),
+                expect.stringMatching(listenerPattern(999)),
                 expect.any(Function)
             );
         });
@@ -324,12 +335,79 @@ describe("setupDrumActions", () => {
                 expect(global.Mouse.getMouseFromTurtle).not.toHaveBeenCalled();
                 expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
                     0,
-                    listenerName(undefined),
+                    expect.stringMatching(listenerPattern(undefined)),
                     expect.any(Function)
                 );
             } finally {
                 global.MusicBlocks = originalMusicBlocks;
             }
+        });
+
+        it("gives nested/recursive clamps unique listener names and cleans up idempotently", () => {
+            targetTurtle.listeners = {};
+            const stageListeners = {};
+            activity.logo.stage = {
+                addEventListener: jest.fn((name, fn) => {
+                    stageListeners[name] = fn;
+                }),
+                removeEventListener: jest.fn(name => {
+                    delete stageListeners[name];
+                })
+            };
+            activity.logo.setTurtleListener = jest.fn((_turtle, name, fn) => {
+                if (name in targetTurtle.listeners) {
+                    activity.logo.stage.removeEventListener(
+                        name,
+                        targetTurtle.listeners[name],
+                        false
+                    );
+                }
+                targetTurtle.listeners[name] = fn;
+                activity.logo.stage.addEventListener(name, fn, false);
+            });
+
+            Singer.DrumActions[actionName]("d1", 0, 1);
+            Singer.DrumActions[actionName]("d2", 0, 1);
+
+            const names = activity.logo.setTurtleListener.mock.calls.map(call => call[1]);
+            expect(names[0]).not.toBe(names[1]);
+            expect(Object.keys(targetTurtle.listeners)).toEqual(names);
+            expect(targetTurtle.singer.drumStyle).toEqual(["drum1", "drum2"]);
+
+            // Trigger inner exit twice to verify idempotency and cleanup, then outer exit.
+            stageListeners[names[1]]();
+            expect(targetTurtle.singer.drumStyle).toEqual(["drum1"]);
+            expect(targetTurtle.listeners[names[1]]).toBeUndefined();
+            expect(activity.logo.stage.removeEventListener).toHaveBeenCalledWith(
+                names[1],
+                expect.any(Function),
+                false
+            );
+
+            activity.logo.setTurtleListener.mock.calls[1][2]();
+            expect(targetTurtle.singer.drumStyle).toEqual(["drum1"]);
+
+            stageListeners[names[0]]();
+            expect(targetTurtle.singer.drumStyle).toEqual([]);
+            expect(targetTurtle.listeners).toEqual({});
+        });
+
+        it("uses activity.logo.constructListenerName when available", () => {
+            activity.logo.constructListenerName = jest.fn(
+                (prefix, blk, turIdx) => `_custom_${prefix}_${turIdx}_${blk}`
+            );
+            Singer.DrumActions[actionName]("d1", 0, 1);
+            expect(activity.logo.constructListenerName).toHaveBeenCalledWith(listenerPrefix, 1, 0);
+            expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(
+                1,
+                0,
+                `_custom_${listenerPrefix}_0_1`
+            );
+            expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                `_custom_${listenerPrefix}_0_1`,
+                expect.any(Function)
+            );
         });
     });
 
@@ -440,6 +518,51 @@ describe("setupDrumActions", () => {
 
             outerClose();
             expect(targetTurtle.singer.pitchDrumTable).toEqual({ preexisting: "drum2" });
+        });
+
+        it("recursive Set Drum clamps dispatched by name do not overwrite each other's pitchDrumTable snapshot", () => {
+            targetTurtle.listeners = {};
+            const stageListeners = {};
+            activity.logo.stage = {
+                addEventListener: jest.fn((name, fn) => {
+                    stageListeners[name] = fn;
+                }),
+                removeEventListener: jest.fn(name => {
+                    delete stageListeners[name];
+                }),
+                dispatchEvent: jest.fn(name => stageListeners[name]?.())
+            };
+            activity.logo.setTurtleListener = jest.fn((_turtle, name, fn) => {
+                if (name in targetTurtle.listeners) {
+                    activity.logo.stage.removeEventListener(
+                        name,
+                        targetTurtle.listeners[name],
+                        false
+                    );
+                }
+                targetTurtle.listeners[name] = fn;
+                activity.logo.stage.addEventListener(name, fn, false);
+            });
+
+            targetTurtle.singer.pitchDrumTable = { preexisting: "drum2" };
+
+            Singer.DrumActions.setDrum("d1", 0, 1);
+            const outerSignal = activity.logo.setDispatchBlock.mock.calls[0][2];
+            targetTurtle.singer.pitchDrumTable.fromOuter = "drum1";
+
+            Singer.DrumActions.setDrum("d2", 0, 1);
+            const innerSignal = activity.logo.setDispatchBlock.mock.calls[1][2];
+            targetTurtle.singer.pitchDrumTable.fromInner = "drum2";
+
+            activity.logo.stage.dispatchEvent(innerSignal);
+            expect(targetTurtle.singer.pitchDrumTable).toEqual({
+                preexisting: "drum2",
+                fromOuter: "drum1"
+            });
+
+            activity.logo.stage.dispatchEvent(outerSignal);
+            expect(targetTurtle.singer.pitchDrumTable).toEqual({ preexisting: "drum2" });
+            expect(targetTurtle.listeners).toEqual({});
         });
     });
 
