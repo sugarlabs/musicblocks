@@ -1,0 +1,544 @@
+/**
+ * @license
+ * MusicBlocks v3.8.0
+ * Copyright (C) 2026 Sugar Labs
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* global describe, it, expect, jest */
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const WORKFLOWS_DIR = path.resolve(__dirname, "../../.github/workflows");
+
+function readWorkflow(filename) {
+    return fs.readFileSync(path.join(WORKFLOWS_DIR, filename), "utf8");
+}
+
+function extractInlineScript(yamlText, stepName) {
+    const lines = yamlText.split(/\r?\n/);
+    const stepPattern = new RegExp(`^\\s*-\\s*name:\\s*${stepName}\\s*$`);
+    const stepIndex = lines.findIndex(line => stepPattern.test(line));
+    if (stepIndex === -1) {
+        throw new Error(`Could not find step "${stepName}"`);
+    }
+
+    let scriptKeyIndex = -1;
+    for (let i = stepIndex + 1; i < lines.length; i++) {
+        if (/^\s*script:\s*\|\s*$/.test(lines[i])) {
+            scriptKeyIndex = i;
+            break;
+        }
+    }
+    if (scriptKeyIndex === -1) {
+        throw new Error(`Could not find script block for step "${stepName}"`);
+    }
+
+    const baseIndent = lines[scriptKeyIndex].match(/^(\s*)/)[1].length;
+    const scriptLines = [];
+    let bodyIndent = null;
+
+    for (let i = scriptKeyIndex + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim() === "") {
+            scriptLines.push("");
+            continue;
+        }
+        const indent = line.match(/^(\s*)/)[1].length;
+        if (indent <= baseIndent) break;
+        if (bodyIndent === null) bodyIndent = indent;
+        scriptLines.push(line.slice(Math.min(bodyIndent, indent)));
+    }
+
+    return scriptLines.join("\n");
+}
+
+async function runWorkflowScript(filename, stepName, mocks) {
+    const yamlText = readWorkflow(filename);
+    const scriptSource = extractInlineScript(yamlText, stepName);
+    const core = {
+        info: jest.fn(),
+        warning: jest.fn(),
+        error: jest.fn(),
+        setFailed: jest.fn(),
+        setOutput: jest.fn(),
+        ...(mocks.core || {})
+    };
+    const sandbox = {
+        Buffer,
+        Date,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        JSON,
+        RegExp,
+        Error,
+        Promise,
+        core,
+        github: mocks.github,
+        context: mocks.context
+    };
+
+    const wrapped = `(async () => {\n${scriptSource}\n})()`;
+    await vm.runInNewContext(wrapped, sandbox, { filename: `${filename}:${stepName}` });
+    return { core };
+}
+
+function encodeJsonContent(obj) {
+    return Buffer.from(JSON.stringify(obj), "utf8").toString("base64");
+}
+
+describe("PR and stale workflow migration", () => {
+    it("removes pull_request_target from all four migrated workflows", () => {
+        for (const file of [
+            "conflict-check.yml",
+            "pr-category-check.yml",
+            "stale.yml",
+            "track-pr-push.yml"
+        ]) {
+            expect(readWorkflow(file)).not.toMatch(/^\s*pull_request_target:/m);
+        }
+    });
+
+    it("configures periodic and manual conflict scans without pull_request_target", () => {
+        const conflictYaml = readWorkflow("conflict-check.yml");
+        expect(conflictYaml).toContain('workflows: ["Auto Rebase PRs"]');
+        expect(conflictYaml).toMatch(/^\s*schedule:/m);
+        expect(conflictYaml).toMatch(/^\s*workflow_dispatch:/m);
+    });
+
+    it("separates read-only pull_request validation from success-gated write label sync", () => {
+        const categoryYaml = readWorkflow("pr-category-check.yml");
+        expect(categoryYaml).toMatch(
+            /check-pr-category:\s*\r?\n\s*if:\s*github\.event_name == 'pull_request'[\s\S]*?permissions:\s*\r?\n\s*contents:\s*read\s*\r?\n\s*pull-requests:\s*read/
+        );
+        expect(categoryYaml).toMatch(
+            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
+        );
+    });
+});
+
+describe("stale.yml decision regressions", () => {
+    const DAY_MS = 86400000;
+
+    function createStaleGithub({
+        prs,
+        fullPrsByNumber,
+        state,
+        timelineEventsByPr,
+        issueEventsByPr
+    }) {
+        const addLabels = jest.fn().mockResolvedValue({});
+        const removeLabel = jest.fn().mockResolvedValue({});
+        const createComment = jest.fn().mockResolvedValue({});
+        const updatePull = jest.fn().mockResolvedValue({});
+
+        const pullsList = jest.fn().mockResolvedValue(prs);
+        const pullsGet = jest.fn().mockImplementation(async ({ pull_number: num }) => ({
+            data: (fullPrsByNumber && fullPrsByNumber[num]) || prs.find(p => p.number === num)
+        }));
+        const getContent = jest.fn().mockResolvedValue({
+            data: { content: encodeJsonContent(state) }
+        });
+        const listEvents = jest.fn().mockImplementation(async ({ issue_number: num }) => {
+            const val = issueEventsByPr && issueEventsByPr[num];
+            if (val instanceof Error) throw val;
+            return val || [];
+        });
+        const listEventsForTimeline = jest
+            .fn()
+            .mockImplementation(async ({ issue_number: num }) => {
+                return (timelineEventsByPr && timelineEventsByPr[num]) || [];
+            });
+        const listComments = jest.fn().mockResolvedValue([]);
+
+        const paginate = jest.fn().mockImplementation(async (method, params) => method(params));
+
+        return {
+            spies: { addLabels, removeLabel, createComment, updatePull, listEvents },
+            github: {
+                paginate,
+                rest: {
+                    pulls: { list: pullsList, get: pullsGet, update: updatePull },
+                    repos: { getContent },
+                    issues: {
+                        listEvents,
+                        listEventsForTimeline,
+                        listComments,
+                        addLabels,
+                        removeLabel,
+                        createComment
+                    }
+                }
+            }
+        };
+    }
+
+    it("skips a bot-only record when head SHA moves away from observedBotSha", async () => {
+        const now = Date.now();
+        const createdAt = new Date(now - 75 * DAY_MS).toISOString();
+        const pr = {
+            number: 501,
+            state: "open",
+            draft: false,
+            created_at: createdAt,
+            updated_at: createdAt,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "human-conflicting-sha" },
+            labels: []
+        };
+        const state = {
+            501: {
+                pushedAt: createdAt,
+                sha: null,
+                actor: null,
+                observedBotSha: "bot-rebase-sha"
+            }
+        };
+        const { github, spies } = createStaleGithub({ prs: [pr], state });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).not.toHaveBeenCalled();
+        expect(spies.createComment).not.toHaveBeenCalled();
+        expect(spies.updatePull).not.toHaveBeenCalled();
+    });
+
+    it("does not skip a bot-only record when head SHA still matches observedBotSha", async () => {
+        const now = Date.now();
+        const createdAt = new Date(now - 75 * DAY_MS).toISOString();
+        const pr = {
+            number: 502,
+            state: "open",
+            draft: false,
+            created_at: createdAt,
+            updated_at: createdAt,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "bot-rebase-sha" },
+            labels: []
+        };
+        const state = {
+            502: {
+                pushedAt: createdAt,
+                sha: null,
+                actor: null,
+                observedBotSha: "bot-rebase-sha"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            timelineEventsByPr: {
+                502: [
+                    {
+                        event: "labeled",
+                        label: { name: "stale" },
+                        created_at: new Date(now).toISOString()
+                    }
+                ]
+            }
+        });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).toHaveBeenCalledWith(
+            expect.objectContaining({ issue_number: 502, labels: ["stale"] })
+        );
+    });
+
+    it("detects a human ready_for_review transition after reconciliation and skips labeling", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 75 * DAY_MS).toISOString();
+        const readyTime = new Date(now - 10 * 60 * 1000).toISOString();
+        const pr = {
+            number: 503,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: readyTime,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "unchanged-head-sha" },
+            labels: []
+        };
+        const state = {
+            503: {
+                pushedAt: oldPush,
+                sha: "unchanged-head-sha",
+                actor: "contributor"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            issueEventsByPr: {
+                503: [
+                    {
+                        event: "ready_for_review",
+                        actor: { login: "contributor", type: "User" },
+                        created_at: readyTime
+                    }
+                ]
+            }
+        });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).not.toHaveBeenCalled();
+        expect(spies.updatePull).not.toHaveBeenCalled();
+    });
+
+    it("skips labeling if ready_for_review events cannot be fetched", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 75 * DAY_MS).toISOString();
+        const updatedAt = new Date(now - 10 * 60 * 1000).toISOString();
+        const pr = {
+            number: 504,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: updatedAt,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "unchanged-head-sha" },
+            labels: []
+        };
+        const state = {
+            504: {
+                pushedAt: oldPush,
+                sha: "unchanged-head-sha",
+                actor: "contributor"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            issueEventsByPr: {
+                504: new Error("API timeout")
+            }
+        });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).not.toHaveBeenCalled();
+    });
+
+    it("removes an existing stale label and skips closure on human ready_for_review", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 75 * DAY_MS).toISOString();
+        const staleAt = new Date(now - 5 * DAY_MS).toISOString();
+        const warningAt = new Date(now - 4 * DAY_MS).toISOString();
+        const readyTime = new Date(now - 10 * 60 * 1000).toISOString();
+        const pr = {
+            number: 505,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: readyTime,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "unchanged-head-sha" },
+            labels: [{ name: "stale" }]
+        };
+        const state = {
+            505: {
+                pushedAt: oldPush,
+                sha: "unchanged-head-sha",
+                actor: "contributor"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            timelineEventsByPr: {
+                505: [{ event: "labeled", label: { name: "stale" }, created_at: staleAt }]
+            },
+            issueEventsByPr: {
+                505: [
+                    {
+                        event: "ready_for_review",
+                        actor: { login: "contributor", type: "User" },
+                        created_at: readyTime
+                    }
+                ]
+            }
+        });
+        github.rest.issues.listComments = jest.fn().mockResolvedValue([
+            {
+                user: { login: "github-actions[bot]" },
+                body: "This PR has had no qualifying human activity for 60 days.",
+                created_at: warningAt
+            }
+        ]);
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.updatePull).not.toHaveBeenCalled();
+        expect(spies.removeLabel).toHaveBeenCalledWith(
+            expect.objectContaining({ issue_number: 505, name: "stale" })
+        );
+    });
+
+    it("ignores bot ready_for_review events when evaluating stale PRs", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 75 * DAY_MS).toISOString();
+        const botReadyTime = new Date(now - 10 * 60 * 1000).toISOString();
+        const pr = {
+            number: 506,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: botReadyTime,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "unchanged-head-sha" },
+            labels: []
+        };
+        const state = {
+            506: {
+                pushedAt: oldPush,
+                sha: "unchanged-head-sha",
+                actor: "contributor"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            timelineEventsByPr: {
+                506: [
+                    {
+                        event: "labeled",
+                        label: { name: "stale" },
+                        created_at: new Date(now).toISOString()
+                    }
+                ]
+            },
+            issueEventsByPr: {
+                506: [
+                    {
+                        event: "ready_for_review",
+                        actor: { login: "helper[bot]", type: "Bot" },
+                        created_at: botReadyTime
+                    }
+                ]
+            }
+        });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).toHaveBeenCalledWith(
+            expect.objectContaining({ issue_number: 506, labels: ["stale"] })
+        );
+    });
+});
+
+describe("track-pr-push.yml reconciliation regressions", () => {
+    const DAY_MS = 86400000;
+
+    it("refreshes pushedAt when transitioning from a bot-only record to a human commit", async () => {
+        const now = Date.now();
+        const createdAt = new Date(now - 80 * DAY_MS).toISOString();
+        const state = {
+            601: {
+                pushedAt: createdAt,
+                sha: null,
+                actor: null,
+                branch: "fix/test",
+                headRepo: "fork/musicblocks",
+                observedBotSha: "bot-sha-1"
+            }
+        };
+
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const github = {
+            paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+            rest: {
+                pulls: {
+                    list: jest.fn().mockResolvedValue([
+                        {
+                            number: 601,
+                            state: "open",
+                            draft: false,
+                            created_at: createdAt,
+                            updated_at: createdAt,
+                            user: { login: "alice", type: "User" },
+                            head: {
+                                sha: "human-sha-2",
+                                ref: "fix/test",
+                                repo: { full_name: "fork/musicblocks" }
+                            }
+                        }
+                    ])
+                },
+                git: {
+                    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref-sha" } } })
+                },
+                repos: {
+                    getContent: jest.fn().mockResolvedValue({
+                        data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                    }),
+                    getCommit: jest.fn().mockResolvedValue({
+                        data: {
+                            author: { login: "alice", type: "User" },
+                            committer: { login: "alice", type: "User" }
+                        }
+                    }),
+                    createOrUpdateFileContents
+                },
+                issues: {
+                    listEvents: jest.fn().mockResolvedValue([])
+                }
+            }
+        };
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = JSON.parse(
+            Buffer.from(createOrUpdateFileContents.mock.calls[0][0].content, "base64").toString(
+                "utf8"
+            )
+        );
+        expect(writtenJson["601"].sha).toBe("human-sha-2");
+        expect(writtenJson["601"].actor).toBe("alice");
+        expect(Date.parse(writtenJson["601"].pushedAt)).toBeGreaterThanOrEqual(now - 5000);
+    });
+});
