@@ -5860,7 +5860,7 @@ class Blocks {
          * @returns {void}
          */
         this.pasteStack = () => {
-            if (this.selectedStack === null) {
+            if (this.selectedStack === null || this.isLoading()) {
                 return;
             }
 
@@ -8557,6 +8557,14 @@ class Blocks {
                 }
 
                 this.blocksToCollapse = [];
+
+                // _expandClamps() and collapseToggle() can update dock offsets
+                // after _cleanupStacks() placed blocks, while regenerateArtwork()
+                // only re-runs adjustDocks() asynchronously. Re-run adjustDocks()
+                // so block positions are final before runAfterLoad() fires.
+                for (let blk = 0; blk < this._adjustTheseDocks.length; blk++) {
+                    this.adjustDocks(this._adjustTheseDocks[blk], true);
+                }
 
                 /** Do a final check on the action and boxes palettes. */
                 let updatePalettes = false;

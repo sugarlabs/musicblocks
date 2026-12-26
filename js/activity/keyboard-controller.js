@@ -213,7 +213,8 @@ class KeyboardController {
             planetIframe.style.display === "" ||
             pasteEl.style.visibility === "visible" ||
             wheelDiv.style.display === "" ||
-            activity.turtles.running();
+            activity.turtles.running() ||
+            activity.blocks?.isLoading?.();
         const disableKeys = searchVisible || disableWorkspaceKeys;
         activity.inTempoWidget = this._isWidgetOpen("tempo");
         if (event.keyCode === RETURN) {
@@ -223,6 +224,10 @@ class KeyboardController {
                 return;
             }
             if (pasteEl.style.visibility === "visible") {
+                if (activity.blocks?.isLoading?.()) {
+                    event.preventDefault();
+                    return;
+                }
                 if (pasteEl.value.length > 0) {
                     activity.pasted();
                 }

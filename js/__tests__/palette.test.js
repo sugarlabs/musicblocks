@@ -1801,6 +1801,60 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("customblk", "__NOARG__");
         });
 
+        test("_makeBlockFromPalette skips single-block creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const callback = jest.fn();
+            let loading = true;
+            mockActivity.blocks.blockList = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.makeBlock = jest.fn(() => 0);
+            global.blockIsMacro = jest.fn(() => false);
+            palettes.pluginMacros = {};
+
+            const blocked = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(blocked).toBeNull();
+            expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
+            expect(callback).not.toHaveBeenCalled();
+
+            loading = false;
+            const created = palette._makeBlockFromPalette({ name: "forward" }, "forward", callback);
+            expect(created).toBe(0);
+            expect(mockActivity.blocks.makeBlock).toHaveBeenCalledWith("forward", "__NOARG__");
+            expect(callback).toHaveBeenCalledWith(0);
+        });
+
+        test("_makeBlockFromProtoblock skips non-macro creation while loading and resumes once idle", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box" };
+            let loading = true;
+
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = {};
+            palette._makeBlockFromPalette = jest.fn(() => 0);
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [{ container: { x: 0, y: 0 } }],
+                isLoading: jest.fn(() => loading),
+                moveBlock: jest.fn(),
+                actionHistory: [],
+                redoActionHistory: [],
+                isUndoingOrRedoing: false,
+                dragStartX: 10,
+                dragStartY: 20
+            };
+
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.moveBlock).not.toHaveBeenCalled();
+
+            loading = false;
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palette._makeBlockFromPalette).toHaveBeenCalledTimes(1);
+            expect(mockActivity.blocks.moveBlock).toHaveBeenCalledTimes(1);
+        });
+
         test("_makeBlockFromProtoblock runs drag-group callback", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
