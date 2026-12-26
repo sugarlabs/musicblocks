@@ -1201,10 +1201,7 @@ class Activity {
                 return;
             }
 
-            // Pass protoList if available
-            const protoList = this.palettes.dict[paletteName]
-                ? this.palettes.dict[paletteName].protoList
-                : undefined;
+            const protoList = this.pluginController.getPaletteBlocks(paletteName);
             const deleted = this.pluginController.deletePluginFromStorage(paletteName, protoList);
 
             if (deleted) {
