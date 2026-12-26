@@ -84,6 +84,7 @@ describe("OfflineCommitManager", () => {
                 };
             }),
             getCachedCommits: jest.fn(id => storage.data.Projects[id]?.cachedCommits || []),
+            matchSyncedDrafts: ProjectStorage.prototype.matchSyncedDrafts,
             setCachedCommits: jest.fn(async (id, commits) => {
                 storage.data.Projects[id].cachedCommits = commits.slice(0, 3);
             }),
@@ -209,6 +210,107 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Offline Repo Creation", () => {
+        test("persists the original creation state when authorizing a replacement fails", async () => {
+            const project = storage.data.Projects.p1;
+            const original = {
+                repoName: "original",
+                status: "pending",
+                creationUnconfirmed: true
+            };
+            project.pendingRepoCreation = original;
+            project.GitRepoData = { repoName: "original", hashedKey: "" };
+            const persisted = [];
+            storage.save.mockImplementation(async () => {
+                persisted.push(JSON.parse(JSON.stringify(project)));
+                if (persisted.length === 1) throw new Error("lost write acknowledgement");
+            });
+            await expect(
+                manager.replaceUnconfirmedCreation("p1", original, "Replacement")
+            ).rejects.toThrow("lost write acknowledgement");
+            expect(persisted).toHaveLength(2);
+            expect(persisted[0].pendingRepoCreation.repoName).not.toBe("original");
+            expect(persisted[1].pendingRepoCreation).toEqual(original);
+            expect(persisted[1].GitRepoData).toEqual({ repoName: "original", hashedKey: "" });
+            expect(server.addProject).not.toHaveBeenCalled();
+        });
+        test("reuses confirmed credentials after a failed library write and a reload", async () => {
+            const original = { repoName: "receipt-example", status: "pending" };
+            const project = storage.data.Projects.p1;
+            project.pendingRepoCreation = { ...original };
+            server.saveKey = jest.fn();
+            server.addProject.mockImplementation((payload, callback) =>
+                callback({ success: true, repository: "confirmed-repo", key: "owner" })
+            );
+            storage.save.mockRejectedValueOnce(new Error("quota"));
+            await expect(
+                manager._createPendingRepo("p1", project.pendingRepoCreation)
+            ).rejects.toThrow("quota");
+            expect(server.saveKey).toHaveBeenCalledWith("confirmed-repo", "owner");
+
+            project.pendingRepoCreation = { ...original };
+            const reopened = new OfflineCommitManager(storage, server);
+            try {
+                jest.spyOn(reopened, "_syncPending").mockResolvedValue({
+                    success: true,
+                    synced: 0
+                });
+                await expect(
+                    reopened._createPendingRepo("p1", project.pendingRepoCreation)
+                ).resolves.toMatchObject({ success: true });
+                expect(server.addProject).toHaveBeenCalledTimes(1);
+                expect(project.GitRepoData).toMatchObject({
+                    repoName: "confirmed-repo",
+                    hashedKey: "owner"
+                });
+                expect(project.pendingRepoCreation).toBeNull();
+            } finally {
+                reopened.destroy();
+            }
+        });
+
+        test("does not repeat a create with an unconfirmed server outcome", async () => {
+            const pending = { repoName: "fixed-name", status: "pending" };
+            storage.data.Projects.p1.pendingRepoCreation = pending;
+            server.addProject.mockImplementation((data, callback) =>
+                callback({ success: false, error: "CREATE_UNCONFIRMED" })
+            );
+            await manager._createPendingRepo("p1", pending);
+            expect(pending.creationUnconfirmed).toBe(true);
+            expect(storage.save).toHaveBeenCalled();
+            await manager._createPendingRepo("p1", pending);
+            expect(server.addProject).toHaveBeenCalledTimes(1);
+        });
+        test("starts a separately named repository only after explicit recovery", async () => {
+            const project = storage.data.Projects.p1;
+            const pending = { repoName: "first-name", status: "pending" };
+            project.pendingRepoCreation = pending;
+            project.GitRepoData = { repoName: "first-name", hashedKey: "" };
+            server.addProject.mockImplementationOnce((data, callback) =>
+                callback({ success: false, error: "CREATE_UNCONFIRMED" })
+            );
+            await manager._createPendingRepo("p1", pending);
+            await manager.saveDraft("p1", "keep this draft", "save");
+            const afterReload = JSON.parse(JSON.stringify(project));
+            storage.data.Projects.p1 = afterReload;
+            await manager.triggerSync();
+            expect(server.addProject).toHaveBeenCalledTimes(1);
+            server.addProject.mockImplementationOnce((data, callback) =>
+                callback({ success: false, error: "OFFLINE_RETRY_REQUIRED" })
+            );
+
+            const repo = await manager.replaceUnconfirmedCreation(
+                "p1",
+                afterReload.pendingRepoCreation,
+                "Replacement"
+            );
+            expect(repo).toMatch(/^Replacement-/);
+            expect(afterReload.pendingRepoCreation).toMatchObject({ repoName: repo });
+            expect(afterReload.commitDrafts[0].data).toBe("keep this draft");
+            const attempted = server.addProject.mock.calls.map(
+                ([payload]) => JSON.parse(payload).repoName
+            );
+            expect(attempted).toEqual(["first-name", repo]);
+        });
         test("queueRepoCreation stores pendingRepoCreation and assigns placeholder GitRepoData", async () => {
             storage.data.Projects.p2 = {
                 ProjectName: "Brand New Track",
@@ -363,6 +465,236 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Automatic On-Reconnect Sync (_onOnline)", () => {
+        test("runs another pass when connectivity recovers during a pending creation", async () => {
+            storage.data.Projects.p1.pendingRepoCreation = { status: "pending", repoName: "song" };
+            jest.spyOn(manager, "_syncPending").mockResolvedValue({ success: true, synced: 0 });
+            let started;
+            const creating = new Promise(resolve => {
+                started = resolve;
+            });
+            server.addProject
+                .mockImplementationOnce((payload, callback) => {
+                    started(callback);
+                })
+                .mockImplementationOnce((payload, callback) =>
+                    callback({ success: true, repository: "song", key: "key" })
+                );
+            const firstPass = manager.triggerSync();
+            const finishFirst = await creating;
+            await manager.triggerSync();
+            finishFirst({ success: false, error: "HTTP_503" });
+            await firstPass;
+            expect(server.addProject).toHaveBeenCalledTimes(2);
+            expect(storage.data.Projects.p1.pendingRepoCreation).toBeNull();
+        });
+
+        test("does not recreate a local project deleted while publishing", async () => {
+            storage.data.Projects.p1.pendingRepoCreation = { status: "pending", repoName: "song" };
+            const creating = new Promise(resolve => {
+                server.addProject.mockImplementation((payload, callback) => resolve(callback));
+            });
+            const syncing = manager.triggerSync();
+            const finish = await creating;
+            delete storage.data.Projects.p1;
+            finish({ success: true, repository: "song", key: "key" });
+            await syncing;
+            expect(storage.addGitRepoData).not.toHaveBeenCalled();
+            expect(storage.data.Projects.p1).toBeUndefined();
+            expect(server.editProject).not.toHaveBeenCalled();
+        });
+
+        test.each([false, true])(
+            "puts the foreground save behind replay and late drafts (pending creation: %s)",
+            async pendingCreation => {
+                const project = storage.data.Projects.p1;
+                const repo = project.GitRepoData.repoName;
+                const key = project.GitRepoData.hashedKey;
+                if (pendingCreation) {
+                    project.pendingRepoCreation = { status: "pending", repoName: repo };
+                    server.addProject.mockImplementation((payload, callback) =>
+                        callback({ success: true, repository: repo, key })
+                    );
+                }
+                const submitted = [];
+                let started;
+                const uploading = new Promise(resolve => {
+                    started = resolve;
+                });
+                server.editProject
+                    .mockImplementationOnce((repo, key, data, message, callback) => {
+                        submitted.push(data);
+                        started(callback);
+                    })
+                    .mockImplementation((repo, key, data, message, callback) => {
+                        submitted.push(data);
+                        callback({ success: true });
+                    });
+                server.getCommitHistory.mockImplementation((repo, callback) =>
+                    callback({ success: true, data: [] })
+                );
+                await manager.saveDraft("p1", "first", "older");
+                const replay = manager.triggerSync();
+                const finish = await uploading;
+                expect(manager._hasPendingRepo("p1")).toBe(false);
+                await manager.saveDraft("p1", "second", "late draft");
+                const saveOffline = jest.fn();
+                const foreground = manager.commitAfterPending(
+                    "p1",
+                    repo,
+                    key,
+                    () => submitted.push("online"),
+                    saveOffline
+                );
+                expect(submitted).toEqual(["first"]);
+                project.GitRepoData = { ...project.GitRepoData, published: false };
+                finish({ success: true });
+                await Promise.all([replay, foreground]);
+                expect(submitted).toEqual(["first", "second", "online"]);
+                expect(saveOffline).not.toHaveBeenCalled();
+                expect(server.getCommitHistory).toHaveBeenCalledWith(repo, expect.any(Function));
+            }
+        );
+
+        test("persists a new offline save while a replay upload is still pending", async () => {
+            const { repoName, hashedKey } = storage.data.Projects.p1.GitRepoData;
+            server.getCommitHistory.mockImplementation((repo, callback) =>
+                callback({ success: true, data: [] })
+            );
+            await manager.saveDraft("p1", "first", "older");
+            let finish;
+            const uploading = new Promise(resolve => {
+                server.editProject.mockImplementationOnce((repo, key, data, message, callback) => {
+                    finish = callback;
+                    resolve();
+                });
+            });
+            const replay = manager.syncPending("p1", repoName, hashedKey);
+            await uploading;
+            jest.spyOn(manager, "isOnline", "get").mockReturnValue(false);
+            const commit = jest.fn();
+            const saveOffline = jest.fn(() => manager.saveDraft("p1", "second", "newer"));
+            try {
+                const saved = manager.commitAfterPending(
+                    "p1",
+                    repoName,
+                    hashedKey,
+                    commit,
+                    saveOffline
+                );
+                expect(saveOffline).toHaveBeenCalledTimes(1);
+                await expect(saved).resolves.toEqual({ saved: true });
+                expect(storage.data.Projects.p1.commitDrafts).toEqual(
+                    expect.arrayContaining([expect.objectContaining({ data: "second" })])
+                );
+                expect(commit).not.toHaveBeenCalled();
+            } finally {
+                finish({ success: true });
+                await replay;
+            }
+        });
+
+        test("does not upload an older queued snapshot after a newer offline save", async () => {
+            const { repoName, hashedKey } = storage.data.Projects.p1.GitRepoData;
+            let release;
+            const gate = new Promise(resolve => {
+                release = resolve;
+            });
+            const replay = manager._queueProjectOperation("p1", () => gate);
+            const commit = jest.fn();
+            const first = manager.commitAfterPending("p1", repoName, hashedKey, commit, jest.fn());
+            const connected = jest.spyOn(manager, "isOnline", "get").mockReturnValue(false);
+            await manager.commitAfterPending("p1", repoName, hashedKey, commit, () =>
+                manager.saveDraft("p1", "newer", "offline")
+            );
+            connected.mockReturnValue(true);
+            release();
+            await replay;
+            await expect(first).resolves.toEqual({ error: "SAVE_SUPERSEDED" });
+            expect(commit).not.toHaveBeenCalled();
+            expect(storage.data.Projects.p1.commitDrafts[0].data).toBe("newer");
+        });
+
+        test("does not resend an edit when the replay response is unconfirmed", async () => {
+            await manager.saveDraft("p1", "first", "save");
+            server.editProject.mockImplementationOnce((repo, key, data, message, callback) =>
+                callback({ success: false, error: "EDIT_UNCONFIRMED" })
+            );
+
+            await expect(manager.syncPending("p1")).resolves.toMatchObject({
+                error: "EDIT_UNCONFIRMED"
+            });
+            expect(storage.data.Projects.p1.commitDrafts[0].replayUnconfirmed).toBe(true);
+            expect(storage.save).toHaveBeenCalled();
+            await expect(manager.syncPending("p1")).resolves.toMatchObject({
+                error: "EDIT_UNCONFIRMED"
+            });
+            expect(server.editProject).toHaveBeenCalledTimes(1);
+            const draft = storage.data.Projects.p1.commitDrafts[0];
+            storage.save.mockRejectedValueOnce(new Error("quota"));
+            await expect(manager.resolveUnconfirmedEdit("p1", draft, "synced")).rejects.toThrow(
+                "quota"
+            );
+            expect(draft.replayUnconfirmed).toBe(true);
+            await expect(manager.resolveUnconfirmedEdit("p1", draft, "synced")).resolves.toBe(true);
+            expect(draft.status).toBe("synced");
+            expect(draft.replayUnconfirmed).toBeUndefined();
+            expect(server.editProject).toHaveBeenCalledTimes(1);
+        });
+
+        test("does not replay a newer offline draft ahead of an older unconfirmed upload", async () => {
+            const older = manager.reserveDraftTimestamp();
+            const newer = manager.reserveDraftTimestamp();
+            await manager.saveDraft("p1", "newer", "new", false, newer);
+            await manager.saveDraft("p1", "older", "old", true, older);
+            await expect(manager.syncPending("p1")).resolves.toMatchObject({
+                error: "EDIT_UNCONFIRMED"
+            });
+            expect(server.editProject).not.toHaveBeenCalled();
+            server.editProject.mockImplementation((repo, key, data, message, callback) =>
+                callback({ success: true })
+            );
+            server.getCommitHistory.mockImplementation((repo, callback) =>
+                callback({ success: true, data: [] })
+            );
+            const first = storage.data.Projects.p1.commitDrafts.find(
+                draft => draft.data === "older"
+            );
+            await expect(manager.resolveUnconfirmedEdit("p1", first, "retry")).resolves.toBe(true);
+            expect(server.editProject.mock.calls.map(call => call[2])).toEqual(["older", "newer"]);
+        });
+
+        test("stops submitting the remaining batch after the project is deleted", async () => {
+            await manager.saveDraft("p1", "first", "older");
+            await manager.saveDraft("p1", "second", "newer");
+            server.editProject.mockImplementationOnce((repo, key, data, message, callback) => {
+                delete storage.data.Projects.p1;
+                callback({ success: true });
+            });
+            await expect(manager.syncPending("p1")).resolves.toMatchObject({
+                success: false,
+                error: "project_changed"
+            });
+            expect(server.editProject).toHaveBeenCalledTimes(1);
+        });
+
+        test("keeps pending creation when the server reports only an offline placeholder", async () => {
+            const pending = { status: "pending", repoName: "song", projectName: "Song" };
+            storage.data.Projects.p1.pendingRepoCreation = pending;
+            server.addProject.mockImplementation((payload, callback) =>
+                callback({ success: true, offline: true, repository: "placeholder" })
+            );
+            const result = await manager._createPendingRepo("p1", pending);
+            expect(result.success).toBe(false);
+            expect(server.addProject).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.any(Function),
+                false,
+                true
+            );
+            expect(storage.clearPendingRepoCreation).not.toHaveBeenCalled();
+            expect(storage.addGitRepoData).not.toHaveBeenCalled();
+        });
+
         test("notifies only after queued commits actually sync", async () => {
             const onSyncComplete = jest.fn();
 
@@ -568,6 +900,34 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Local History & Cached Commits", () => {
+        test("shows a manually acknowledged snapshot once without deleting it or an older draft", async () => {
+            const older = {
+                id: "older",
+                data: "old blocks",
+                status: "synced",
+                message: "save",
+                timestamp: 1000
+            };
+            const newer = {
+                id: "newer",
+                data: "new blocks",
+                status: "synced",
+                message: "save",
+                timestamp: 2000,
+                manuallyAcknowledged: true
+            };
+            const project = storage.data.Projects.p1;
+            project.commitDrafts = [older, newer];
+            project.cachedCommits = [
+                { sha: "remote", message: "save", date: new Date(3000).toISOString() }
+            ];
+            await storage.removeSyncedDrafts("p1", project.cachedCommits);
+            expect(project.commitDrafts).toEqual([older, newer]);
+            expect(manager.getLocalHistory("p1")).toEqual([
+                expect.objectContaining({ sha: "remote", projectData: "new blocks" }),
+                expect.objectContaining({ draftId: "older", projectData: "old blocks" })
+            ]);
+        });
         test("getLocalHistory combines pending drafts and cached commits newest-first", () => {
             storage.data.Projects.p1.commitDrafts = [
                 {

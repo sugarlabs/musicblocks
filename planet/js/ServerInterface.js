@@ -255,9 +255,10 @@ class ServerInterface {
      * @param {Object}         body
      * @param {"POST"|"PUT"}   method
      * @param {boolean}        [withTimeout=false] Apply the request deadline.
+     * @param {Object|null}    [unconfirmedResult=null] Result when the write could have reached the server.
      * @returns {Promise<any|null>}
      */
-    async _post(path, body, method = "POST", withTimeout = false) {
+    async _post(path, body, method = "POST", withTimeout = false, unconfirmedResult = null) {
         const controller = withTimeout ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
         try {
@@ -271,18 +272,24 @@ class ServerInterface {
                 ...(controller ? { signal: controller.signal } : {})
             });
             if (!res.ok) {
+                if (unconfirmedResult && res.status >= 500) return unconfirmedResult;
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
                 try {
-                    return JSON.parse(text);
+                    const data = JSON.parse(text);
+                    return unconfirmedResult?.error === "EDIT_UNCONFIRMED"
+                        ? { error: data?.error || data?.message || `HTTP_${res.status}` }
+                        : data;
                 } catch (_) {
-                    return null;
+                    return unconfirmedResult?.error === "EDIT_UNCONFIRMED"
+                        ? { error: `HTTP_${res.status}` }
+                        : null;
                 }
             }
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
-            return null;
+            return unconfirmedResult;
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -767,13 +774,17 @@ class ServerInterface {
      * @param {string}   serialisedProjectJSON  JSON string from Publisher
      * @param {Function} callback               called with { success, key, repository }
      */
-    async addProject(serialisedProjectJSON, callback) {
+    async addProject(serialisedProjectJSON, callback, allowOfflineQueue = true, replay = false) {
         // ── Offline guard ────────────────────────────────────────────────
         // If we have no internet, queue the repo creation locally.
         // A placeholder repo ID is assigned so offline commits can still be saved.
         // When back online, _createPendingRepo() will replay POST /create
         // and push all pending commits in order.
         if (this.offlineManager && !this.offlineManager.isOnline) {
+            if (!allowOfflineQueue) {
+                callback({ success: false, error: "OFFLINE_RETRY_REQUIRED" });
+                return;
+            }
             let projectObj;
             try {
                 projectObj = JSON.parse(serialisedProjectJSON);
@@ -824,14 +835,16 @@ class ServerInterface {
                 thumbnail: projectObj.thumbnail || projectObj.ProjectImage || ""
             };
 
-            const response = await this._post("/create", body);
+            const response = replay
+                ? await this._post("/create", body, "POST", true, { error: "CREATE_UNCONFIRMED" })
+                : await this._post("/create", body);
 
             if (!response || !response.key || !response.repository) {
                 callback({ success: false, error: response?.error || "CREATE_FAILED" });
                 return;
             }
 
-            this.saveKey(response.repository, response.key);
+            if (!replay) this.saveKey(response.repository, response.key);
 
             callback({ success: true, key: response.key, repository: response.repository });
         } catch (err) {
@@ -927,16 +940,24 @@ class ServerInterface {
      * @param {string}   commitMessage
      * @param {Function} callback
      */
-    async editProject(repoName, key, projectData, commitMessage, callback) {
+    async editProject(repoName, key, projectData, commitMessage, callback, replay = false) {
         try {
             const response = await this._post(
                 "/edit",
                 { repoName, key, projectData, commitMessage },
-                "PUT"
+                "PUT",
+                ...(replay ? [true, { error: "EDIT_UNCONFIRMED" }] : [])
             );
 
-            if (!response || response.error) {
-                callback({ success: false, error: response?.error || "EDIT_FAILED" });
+            if (
+                !response ||
+                response.error ||
+                (replay && response.message !== "Project updated successfully")
+            ) {
+                callback({
+                    success: false,
+                    error: response?.error || (replay ? "EDIT_UNCONFIRMED" : "EDIT_FAILED")
+                });
                 return;
             }
 
@@ -1171,7 +1192,9 @@ class ServerInterface {
         projectData,
         commitMessage,
         callback,
-        forceOffline = false
+        forceOffline = false,
+        replayUnconfirmed = false,
+        capturedAt
     ) {
         const offline = forceOffline || !this.offlineManager?.isOnline;
 
@@ -1224,7 +1247,16 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        const result = await this.offlineManager.saveDraft(
+            projectId,
+            projectData,
+            commitMessage,
+            ...(capturedAt !== undefined
+                ? [replayUnconfirmed, capturedAt]
+                : replayUnconfirmed
+                  ? [true]
+                  : [])
+        );
 
         if (result.saved) {
             callback({ success: true, offline: true });

@@ -103,6 +103,71 @@ describe("NetworkMonitor", () => {
     });
 
     describe("State transitions and callbacks", () => {
+        test("ignores a stale failed probe after a newer successful probe", async () => {
+            let finishOld;
+            mockFetch.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        finishOld = resolve;
+                    })
+            );
+            const onOffline = jest.fn();
+            const monitor = new NetworkMonitor(null, onOffline);
+            expect(await monitor.forceProbe()).toBe(true);
+            finishOld({ ok: false, status: 503 });
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(monitor.isOnline).toBe(true);
+            expect(onOffline).not.toHaveBeenCalled();
+            monitor.destroy();
+        });
+
+        test("does not notify listeners after destruction", async () => {
+            let finish;
+            mockFetch.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        finish = resolve;
+                    })
+            );
+            const offline = jest.fn();
+            const monitor = new NetworkMonitor(null, offline);
+            monitor.destroy();
+            finish({ ok: false, status: 503 });
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(offline).not.toHaveBeenCalled();
+        });
+
+        test.each([404, 405])("stays online when HEAD /health returns HTTP %i", async status => {
+            const onOffline = jest.fn();
+            mockFetch.mockResolvedValue({ ok: false, status });
+            const monitor = new NetworkMonitor(null, onOffline);
+            expect(await monitor.forceProbe()).toBe(true);
+            expect(monitor.isOnline).toBe(true);
+            expect(onOffline).not.toHaveBeenCalled();
+            monitor.destroy();
+        });
+
+        test.each([500, 503])(
+            "treats HTTP %i as offline and reconnects on success",
+            async status => {
+                const onOnline = jest.fn();
+                const onOffline = jest.fn();
+                mockFetch.mockResolvedValueOnce({ ok: false, status });
+                const monitor = new NetworkMonitor(onOnline, onOffline);
+                await Promise.resolve();
+                expect(monitor.isOnline).toBe(false);
+                expect(onOffline).toHaveBeenCalledTimes(1);
+                expect(onOnline).not.toHaveBeenCalled();
+
+                mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
+                await monitor.forceProbe();
+                expect(monitor.isOnline).toBe(true);
+                expect(onOnline).toHaveBeenCalledTimes(1);
+                monitor.destroy();
+            }
+        );
         test("calls onOnline when state transitions from offline to online", async () => {
             setNavigatorOnLine(false);
             const onOnline = jest.fn();
@@ -232,6 +297,25 @@ describe("NetworkMonitor", () => {
     });
 
     describe("forceProbe", () => {
+        test("returns each probe's result while only the latest probe updates connectivity", async () => {
+            const onOffline = jest.fn();
+            const monitor = new NetworkMonitor(jest.fn(), onOffline);
+            let finishFirst;
+            mockFetch.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        finishFirst = resolve;
+                    })
+            );
+            const first = monitor.forceProbe();
+            await expect(monitor.forceProbe()).resolves.toBe(true);
+            finishFirst({ ok: false, status: 503 });
+            await expect(first).resolves.toBe(false);
+            expect(monitor.isOnline).toBe(true);
+            expect(onOffline).not.toHaveBeenCalled();
+            monitor.destroy();
+        });
+
         test("forces a fresh probe and returns the boolean result", async () => {
             const monitor = new NetworkMonitor();
             expect(mockFetch).toHaveBeenCalledTimes(1);

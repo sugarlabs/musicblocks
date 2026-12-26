@@ -573,6 +573,101 @@ describe("Publisher", () => {
         });
     });
 
+    describe("repository recovery and publishing", () => {
+        beforeEach(() => {
+            document.getElementById("publish-id").value = "proj-1";
+            document.getElementById("publish-title").value = "My Song";
+            document.getElementById("publish-description").value = "Valid project description";
+        });
+
+        it.each([true, false])(
+            "blocks pending repository publication (unconfirmed: %s)",
+            unconfirmed => {
+                mockPlanet.LocalPlanet.ProjectTable["proj-1"].pendingRepoCreation = {
+                    status: "pending",
+                    creationUnconfirmed: unconfirmed
+                };
+                publisher.publishProject();
+                expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+                expect(document.getElementById("publisher-error").textContent).toContain(
+                    unconfirmed ? "Track my project" : "setup to finish"
+                );
+            }
+        );
+
+        it("restores ownership before publishing an already tracked project", () => {
+            mockPlanet.LocalPlanet.ProjectTable["proj-1"].GitRepoData = {
+                repoName: "existing-song",
+                hashedKey: "owner"
+            };
+            mockPlanet.ServerInterface.saveKey = jest.fn();
+            mockPlanet.ServerInterface.publishProject = jest.fn((repo, key, callback) =>
+                callback({ success: true })
+            );
+            publisher.publishProject();
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+            expect(mockPlanet.ServerInterface.saveKey).toHaveBeenCalledWith(
+                "existing-song",
+                "owner"
+            );
+            expect(mockPlanet.ServerInterface.publishProject).toHaveBeenCalledWith(
+                "existing-song",
+                "owner",
+                expect.any(Function),
+                "My Song",
+                "Valid project description",
+                expect.any(Array),
+                "song.png"
+            );
+            expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalled();
+        });
+
+        it("requires a retry if repository creation only returned an offline placeholder", () => {
+            mockPlanet.ServerInterface.addProject.mockImplementation((payload, callback) =>
+                callback({ success: true, offline: true })
+            );
+            publisher.publishProject();
+            expect(mockPlanet.ServerInterface.addProject).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.any(Function),
+                false
+            );
+            expect(document.getElementById("publisher-error").textContent).toContain(
+                "OFFLINE_RETRY_REQUIRED"
+            );
+        });
+
+        it("publishes a new repository only after a confirmed creation", async () => {
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
+            mockPlanet._postGitState = jest.fn();
+            mockPlanet.ServerInterface.addProject.mockImplementation((payload, callback) =>
+                callback({ success: true, repository: "created-song", key: "owner" })
+            );
+            mockPlanet.ServerInterface.publishProject = jest.fn((repo, key, callback) =>
+                callback({ success: true })
+            );
+            publisher.publishProject();
+            expect(mockPlanet.ProjectStorage.addGitRepoData).toHaveBeenCalledWith(
+                "proj-1",
+                "created-song",
+                "Valid project description",
+                expect.any(Array),
+                "owner"
+            );
+            expect(mockPlanet.ServerInterface.publishProject).toHaveBeenCalledWith(
+                "created-song",
+                "owner",
+                expect.any(Function),
+                undefined,
+                undefined,
+                undefined,
+                "song.png"
+            );
+            await Promise.resolve();
+            expect(mockPlanet._postGitState).toHaveBeenCalledWith("proj-1");
+        });
+    });
+
     describe("publishProject validation", () => {
         it("should show error when title is empty", () => {
             document.getElementById("publish-title").value = "";
@@ -873,6 +968,7 @@ describe("Publisher", () => {
             expect(content.firstChild).toBe(banner);
             expect(banner.querySelector("svg")).not.toBeNull();
             expect(banner.querySelector("span").textContent).toContain("currently offline");
+            expect(banner.querySelector("span").textContent).toContain("Submit again");
         });
 
         it("treats the translated text as plain text, not markup", () => {
