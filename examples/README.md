@@ -429,6 +429,7 @@ Music Blocks has handy widgets for various musical concepts to create musical co
 | 5-Limit-Just-Intonation-Polyrhythm.html      | Three-turtle polyphonic composition combining 5-limit Just Intonation pure integer ratio harmonies (vibraphone & piano) with 3-against-2 metric subdivisions and acoustic percussion.          |
 | Diwali-rangoli-diyas.html                    | Layered circular rangoli drawn ring by ring in time with a Raag Yaman flute melody, piano, guitar, and percussion, ending with four lit diyas.                                                 |
 | Kalimba.html                                 | A 17-key kalimba with tines sized from their pitch. It plays Ode to Joy, then you can click the tines or retune it to C minor or to Hukwe Zawose's chirimba tuning.                            |
+| Mbira.html                                   | A 24-key mbira dzavadzimu in Nyamaropa tuning with keys sized from their pitch. It plays the kushaura part of Nyamaropa, after Andrew Tracey and Paul Berliner.                                |
 | syntonic-comma-just-intonation-explorer.html | Interactive 2D isomorphic hexagonal Tonnetz explorer with live 5-Limit JI / Pythagorean / 12-EDO switching, 3-note chord hold, movable Sa, Sa-Pa-Sa' drone, and a guided Syntonic Comma demo.  |
 | web-harmonium.html                           | Interactive 25-key Web Harmonium with QWERTY bindings, movable Sa, bilingual Western + Sargam labels, raga presets (Yaman, Bhairav, Kafi, Malkauns, Bhimpalasi), chord hold, and Shruti drone. |
 
