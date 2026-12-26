@@ -2370,3 +2370,78 @@ describe("PlanetInterface", () => {
         });
     });
 });
+
+describe("PlanetInterface when the top button container was never built", () => {
+    const { Planet } = require("../../planet/js/Planet");
+    let planetInterface;
+    let container;
+    let errorSpy;
+
+    beforeEach(() => {
+        container = document.getElementById("buttoncontainerTOP");
+        container.remove();
+        planetInterface = new PlanetInterface(mockActivity);
+        planetInterface.iframe = document.getElementById("planet-iframe");
+        planetInterface.iframe.style.display = "block";
+        mockActivity.planet = { getCurrentProjectName: jest.fn(() => "Target") };
+        mockActivity.sendAllToTrash.mockClear();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+        mockActivity.justLoadStart.mockClear();
+        errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        errorSpy.mockRestore();
+        delete mockActivity.planet;
+        document.body.appendChild(container);
+    });
+
+    const expectLoaded = () => {
+        expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith([[0, "start"]], false);
+    };
+
+    test("clears the workspace and loads the opened project", () => {
+        planetInterface.loadProjectFromData('[[0,"start"]]');
+
+        expectLoaded();
+        expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    test("still loads the project when closing Planet throws", () => {
+        const failure = new Error("close failed");
+        jest.spyOn(planetInterface, "closePlanet").mockImplementation(() => {
+            throw failure;
+        });
+
+        planetInterface.loadProjectFromData('[[0,"start"]]');
+
+        expectLoaded();
+        expect(errorSpy).toHaveBeenCalledWith(expect.any(String), failure);
+    });
+
+    test("New Project starts a project", () => {
+        const initialiseNewProject = jest.fn(() => Promise.resolve("new-id"));
+        planetInterface.planet = { ProjectStorage: { initialiseNewProject } };
+        jest.spyOn(planetInterface, "saveLocally").mockImplementation(() => {});
+
+        planetInterface.newProject();
+
+        expect(initialiseNewProject).toHaveBeenCalled();
+        expect(mockActivity.justLoadStart).toHaveBeenCalled();
+        expect(planetInterface.saveLocally).toHaveBeenCalled();
+    });
+
+    test("the Close button returns to the editor", async () => {
+        const planet = {
+            ProjectStorage: { getCurrentProjectID: () => "open", data: { Projects: { open: {} } } },
+            oldCurrentProjectID: "open",
+            planetClose: planetInterface.closePlanet.bind(planetInterface)
+        };
+
+        await Planet.prototype.closeButton.call(planet);
+
+        expect(planetInterface.iframe.style.display).toBe("none");
+        expect(mockActivity.stage.enableDOMEvents).toHaveBeenLastCalledWith(true);
+    });
+});
