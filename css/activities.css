@@ -747,6 +747,12 @@ div.back:active {
     display: none;
 }
 
+/* A landscape canvas must not widen the mobile viewport during a portrait resize. */
+#canvasContainer,
+#myCanvas {
+    max-width: 100vw;
+}
+
 nav {
     position: fixed;
     top: 0px;
