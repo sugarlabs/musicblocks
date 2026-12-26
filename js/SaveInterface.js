@@ -424,6 +424,7 @@ class SaveInterface {
                 this._lastSavedData = this.activity.prepareExport();
             } catch (e) {
                 this._lastSavedData = undefined;
+                this._hasUnsavedSaveError = true;
             }
         }
         if (this._lastSavedData !== undefined) {
@@ -460,11 +461,10 @@ class SaveInterface {
 
         const baselineData =
             this._lastSavedData !== undefined ? this._lastSavedData : this._baselineData;
-        if (
-            baselineData !== undefined &&
-            this.activity &&
-            typeof this.activity.prepareExport === "function"
-        ) {
+        if (this.activity && typeof this.activity.prepareExport === "function") {
+            if (baselineData === undefined) {
+                return true;
+            }
             try {
                 return this.activity.prepareExport() !== baselineData;
             } catch (e) {
