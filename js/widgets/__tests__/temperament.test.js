@@ -1713,6 +1713,51 @@ describe("TemperamentWidget basic tests", () => {
             });
         });
 
+        test("translates the tooltip and aria label of an edited table cell", () => {
+            global._ = jest.fn(text => `«${text}»`);
+            widget.pitchNumber = 3;
+            widget.cents = [0, 100, 200];
+            widget.frequencies = ["261.63", "277.18", "293.66"];
+            widget.ratios = [1, Math.pow(2, 1 / 12), Math.pow(2, 2 / 12)];
+            widget.notes = [
+                ["C", 4],
+                ["C#", 4],
+                ["D", 4]
+            ];
+            widget.intervals = ["unison", "minor second", "major second"];
+            widget.ratiosNotesPair = [
+                [widget.ratios[0], widget.notes[0]],
+                [widget.ratios[1], widget.notes[1]],
+                [widget.ratios[2], widget.notes[2]]
+            ];
+            widget._visualizerView();
+
+            // Rows are drawn highest pitch first, so rows[1] is pitch 1.
+            const cells = widgetBody.querySelectorAll("tbody tr")[1].children;
+            const edit = td => {
+                td.ondblclick({ stopPropagation: () => {} });
+                return td.querySelector("input");
+            };
+
+            const freqInput = edit(cells[2]);
+            expect(freqInput.title).toMatch(/^«Frequency in Hz» \(/);
+            expect(freqInput.getAttribute("aria-label")).toBe(
+                "«Frequency for pitch 1 in Hz, between neighbors»"
+            );
+
+            const centsInput = edit(cells[3]);
+            expect(centsInput.title).toMatch(/^«Relative cents from 12-EDO» \(/);
+            expect(centsInput.getAttribute("aria-label")).toBe(
+                "«Cents for pitch 1, relative to 12-EDO, between neighbors»"
+            );
+
+            const ratioInput = edit(cells[4]);
+            expect(ratioInput.title).toMatch(/^«Ratio» \(/);
+            expect(ratioInput.getAttribute("aria-label")).toBe(
+                "«Ratio for pitch 1, between neighbors»"
+            );
+        });
+
         test("custom transition resets typeOfEdit so save emits ratio blocks", () => {
             global.getTemperamentKeys = jest.fn(() => ["equal"]);
             widget.activity = { errorMsg: jest.fn() };

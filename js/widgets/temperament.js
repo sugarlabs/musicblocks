@@ -973,8 +973,12 @@ function TemperamentWidget() {
                         step: "0.1",
                         decimals: 1,
                         title: (lo, hi) =>
-                            `Relative cents from 12-EDO (${lo.toFixed(1)} – ${hi.toFixed(1)})`,
-                        aria: j => `Cents for pitch ${j}, relative to 12-EDO, between neighbors`
+                            `${_("Relative cents from 12-EDO")} (${lo.toFixed(1)} – ${hi.toFixed(1)})`,
+                        aria: j =>
+                            _("Cents for pitch %s, relative to 12-EDO, between neighbors").replace(
+                                /%s/g,
+                                j
+                            )
                     },
                     (v, j) => _applyCents(j, _ref12(j) + v)
                 );
@@ -988,8 +992,9 @@ function TemperamentWidget() {
                         eps: 0.01,
                         step: "0.01",
                         decimals: 2,
-                        label: "Frequency in Hz",
-                        aria: j => `Frequency for pitch ${j} in Hz, between neighbors`
+                        label: _("Frequency in Hz"),
+                        aria: j =>
+                            _("Frequency for pitch %s in Hz, between neighbors").replace(/%s/g, j)
                     },
                     (v, j) =>
                         _applyCents(
@@ -1007,8 +1012,8 @@ function TemperamentWidget() {
                         eps: 0.001,
                         step: "0.001",
                         decimals: 3,
-                        label: "Ratio",
-                        aria: j => `Ratio for pitch ${j}, between neighbors`
+                        label: _("Ratio"),
+                        aria: j => _("Ratio for pitch %s, between neighbors").replace(/%s/g, j)
                     },
                     (v, j) => _applyCents(j, ratioToCents(v, that.powerBase))
                 );
