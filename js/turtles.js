@@ -667,16 +667,18 @@ Turtles.TurtlesModel = class {
                     turtle.painter.doSetPensize(infoDict["pensize"]);
                 }
 
+                // Setting the color also sets the shade and grey that go with it, so
+                // restore the color first and the saved grey and shade after it.
+                if ("color" in infoDict) {
+                    turtle.painter.doSetColor(infoDict["color"]);
+                }
+
                 if ("grey" in infoDict) {
                     turtle.painter.doSetChroma(infoDict["grey"]);
                 }
 
                 if ("shade" in infoDict) {
                     turtle.painter.doSetValue(infoDict["shade"]);
-                }
-
-                if ("color" in infoDict) {
-                    turtle.painter.doSetColor(infoDict["color"]);
                 }
 
                 if ("name" in infoDict) {
