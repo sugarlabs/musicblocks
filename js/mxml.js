@@ -20,6 +20,7 @@ const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
 const MXML_VOICE = 8;
+const MXML_TIED_DRUM_DURATION = 9;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -162,6 +163,105 @@ const _markersUntilNextNote = (notes, start) => {
         k += 1 + (MXML_MARKER_ARGUMENTS.get(notes[k]) || 0);
     }
     return markers;
+};
+
+const _MXML_DOT_COUNTS = [0, 1, 2];
+
+const _largestMxmlNoteShape = (targetDur, divisionsPerWholeNote) => {
+    let best = null;
+    for (const noteValue of MXML_NOTE_TYPES.keys()) {
+        for (const dots of _MXML_DOT_COUNTS) {
+            const shapeDur = (divisionsPerWholeNote / noteValue) * (2 - 1 / Math.pow(2, dots));
+            if (
+                Number.isInteger(shapeDur) &&
+                shapeDur > 0 &&
+                shapeDur <= targetDur + DIVISIONS_EPSILON &&
+                (best === null || shapeDur > best.dur)
+            ) {
+                best = { noteValue, dots, dur: shapeDur };
+            }
+        }
+    }
+    return best;
+};
+
+const _buildPercussionTieSegments = (
+    obj,
+    timing,
+    initialSpace,
+    nextMeasureCap,
+    divisionsPerWholeNote,
+    flags
+) => {
+    const canSplit =
+        flags.isPercussion &&
+        Array.isArray(obj[MXML_TIED_DRUM_DURATION]) &&
+        !flags.repeatPending &&
+        timing.timeModification === null &&
+        initialSpace > DIVISIONS_EPSILON &&
+        initialSpace < timing.preciseDur - DIVISIONS_EPSILON;
+    if (!canSplit) {
+        return [
+            {
+                noteObj: obj,
+                ...timing,
+                tieStop: flags.tieStop,
+                tieStart: flags.tieStart,
+                slurStart: flags.slurStart,
+                slurStop: flags.slurStop,
+                attachedWords: flags.attachedWords
+            }
+        ];
+    }
+
+    const segments = [];
+    let remaining = timing.dur;
+    let space = Math.floor(initialSpace + DIVISIONS_EPSILON);
+    const fullMeasure = Math.max(1, Math.floor(nextMeasureCap + DIVISIONS_EPSILON));
+
+    while (remaining > 0) {
+        const target = space > 0 ? Math.min(remaining, space) : Math.min(remaining, fullMeasure);
+        const shape = _largestMxmlNoteShape(target, divisionsPerWholeNote);
+        if (!shape || shape.dur <= 0) {
+            return [
+                {
+                    noteObj: obj,
+                    ...timing,
+                    tieStop: flags.tieStop,
+                    tieStart: flags.tieStart,
+                    slurStart: flags.slurStart,
+                    slurStop: flags.slurStop,
+                    attachedWords: flags.attachedWords
+                }
+            ];
+        }
+
+        const isFirst = segments.length === 0;
+        const nextRemaining = remaining - shape.dur;
+        const isLast = nextRemaining === 0;
+        const segObj = obj.slice();
+        segObj[1] = shape.noteValue;
+        segObj[2] = shape.dots;
+        segments.push({
+            noteObj: segObj,
+            preciseDur: shape.dur,
+            dur: shape.dur,
+            timeModification: null,
+            tieStop: isFirst ? flags.tieStop : true,
+            tieStart: isLast ? flags.tieStart : true,
+            slurStart: isFirst ? flags.slurStart : false,
+            slurStop: isLast ? flags.slurStop : false,
+            attachedWords: isFirst ? flags.attachedWords : []
+        });
+
+        remaining = nextRemaining;
+        space = space - shape.dur;
+        if (space <= 0) {
+            space = fullMeasure;
+        }
+    }
+
+    return segments;
 };
 
 const MXML_CLEFS = {
@@ -961,16 +1061,34 @@ class MusicXMLExporter {
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
             const drumNotes = [];
+            let skipTieForMergedDrum = false;
             for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
                 const entry = notes[i];
-                if (Array.isArray(entry)) {
-                    const drumEntry = entry.slice();
-                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                    drumNotes.push(drumEntry);
-                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
-                    // The pitched part already has the text, so it isn't written twice.
-                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                if (!Array.isArray(entry)) {
+                    if (skipTieForMergedDrum && entry === "tie") {
+                        continue;
+                    }
+                    if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                        // The pitched part already has the text, so it isn't written twice.
+                        drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                    }
+                    continue;
                 }
+                if (entry[MXML_TIED_DRUM_DURATION] === "merged-tied-drum-mid") continue;
+                if (entry[MXML_TIED_DRUM_DURATION] === "merged-tied-drum") {
+                    skipTieForMergedDrum = false;
+                    continue;
+                }
+                const drumEntry = entry.slice();
+                drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                if (Array.isArray(entry[MXML_TIED_DRUM_DURATION])) {
+                    drumEntry[1] = entry[MXML_TIED_DRUM_DURATION][0];
+                    drumEntry[2] = entry[MXML_TIED_DRUM_DURATION][1];
+                    drumEntry[MXML_TUPLETVALUE] = entry[MXML_TIED_DRUM_DURATION][2];
+                    drumEntry[MXML_ROUNDDOWN] = entry[MXML_TIED_DRUM_DURATION][3];
+                    skipTieForMergedDrum = true;
+                }
+                drumNotes.push(drumEntry);
             }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
@@ -1473,127 +1591,151 @@ class MusicXMLExporter {
                     const tieStart = markersAfter.includes("tie");
                     previousNote = i;
 
-                    let isChordNote = false;
                     const isFillerRest = obj[0].length === 0 && !part.isPercussion;
                     const pitches = isFillerRest ? ["R"] : obj[0];
-                    for (const p of pitches) {
-                        const { preciseDur, dur, timeModification } = _noteLength(
-                            obj,
-                            divisionsPerWholeNote
-                        );
-
-                        // A meter change starts a new measure even if the next note
-                        // would still fit in the old one. A forward repeat does too.
-                        if (
-                            (beatsChanged ||
-                                repeatPending ||
-                                divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
-                            !isChordNote
-                        ) {
-                            if (openedMeasureTag) {
-                                writeVoices(writtenPos);
-                                this.add("</measure>");
-                                currMeasure++;
-                                splitMeasure = divisionsLeft >= preciseDur - DIVISIONS_EPSILON;
-                                if (!splitMeasure) divisionsLeft = divisions;
-                                openedMeasureTag = false;
-                            }
+                    const scope = scopes.get(obj);
+                    const timing = _noteLength(obj, divisionsPerWholeNote);
+                    const capacity = beatsChanged ? newDivisions : divisions;
+                    const initialSpace = beatsChanged
+                        ? capacity
+                        : firstMeasure && pickupDivisions > 0 && pickupDivisions < capacity
+                          ? pickupDivisions
+                          : divisionsLeft > DIVISIONS_EPSILON
+                            ? divisionsLeft
+                            : capacity;
+                    const segments = _buildPercussionTieSegments(
+                        obj,
+                        timing,
+                        initialSpace,
+                        capacity,
+                        divisionsPerWholeNote,
+                        {
+                            isPercussion: part.isPercussion,
+                            repeatPending,
+                            tieStop,
+                            tieStart,
+                            slurStart: scope.slurStarts,
+                            slurStop: scope.slurStops,
+                            attachedWords
                         }
-
-                        if (!isChordNote) {
-                            if (!openedMeasureTag) {
-                                // Applying a pending meter here, rather than only on later
-                                // measures, keeps a meter staged before the first note from
-                                // being deferred to the second measure.
-                                if (beatsChanged) {
-                                    beats = newBeats;
-                                    beatType = newBeatType;
-                                    divisions = newDivisions;
-                                    divisionsLeft = divisions;
+                    );
+                    for (const segment of segments) {
+                        let isChordNote = false;
+                        const { noteObj: segObj, preciseDur, dur, timeModification } = segment;
+                        for (const p of pitches) {
+                            // A meter change starts a new measure even if the next note
+                            // would still fit in the old one. A forward repeat does too.
+                            if (
+                                (beatsChanged ||
+                                    repeatPending ||
+                                    divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
+                                !isChordNote
+                            ) {
+                                if (openedMeasureTag) {
+                                    writeVoices(writtenPos);
+                                    this.add("</measure>");
+                                    currMeasure++;
+                                    splitMeasure = divisionsLeft >= preciseDur - DIVISIONS_EPSILON;
+                                    if (!splitMeasure) divisionsLeft = divisions;
+                                    openedMeasureTag = false;
                                 }
-                                if (firstMeasure || beatsChanged) {
-                                    // A pickup shorter than a full measure becomes implicit
-                                    // measure 0, so the first full measure is still numbered 1.
-                                    const isPickup =
-                                        firstMeasure &&
-                                        pickupDivisions > 0 &&
-                                        pickupDivisions < divisions - DIVISIONS_EPSILON;
-                                    if (isPickup) {
-                                        currMeasure = 0;
-                                        divisionsLeft = pickupDivisions;
+                            }
+
+                            if (!isChordNote) {
+                                if (!openedMeasureTag) {
+                                    // Applying a pending meter here, rather than only on later
+                                    // measures, keeps a meter staged before the first note from
+                                    // being deferred to the second measure.
+                                    if (beatsChanged) {
+                                        beats = newBeats;
+                                        beatType = newBeatType;
+                                        divisions = newDivisions;
+                                        divisionsLeft = divisions;
                                     }
-                                    this.addMeasureAttributes(
-                                        currMeasure,
-                                        divisionsPerQuarterNote,
-                                        beats,
-                                        beatType,
-                                        isPickup,
-                                        part.isPercussion,
-                                        fifths,
-                                        keyMode,
-                                        clef
-                                    );
-                                    firstMeasure = false;
-                                    beatsChanged = false;
+                                    if (firstMeasure || beatsChanged) {
+                                        // A pickup shorter than a full measure becomes implicit
+                                        // measure 0, so the first full measure is still numbered 1.
+                                        const isPickup =
+                                            firstMeasure &&
+                                            pickupDivisions > 0 &&
+                                            pickupDivisions < divisions - DIVISIONS_EPSILON;
+                                        if (isPickup) {
+                                            currMeasure = 0;
+                                            divisionsLeft = pickupDivisions;
+                                        }
+                                        this.addMeasureAttributes(
+                                            currMeasure,
+                                            divisionsPerQuarterNote,
+                                            beats,
+                                            beatType,
+                                            isPickup,
+                                            part.isPercussion,
+                                            fifths,
+                                            keyMode,
+                                            clef
+                                        );
+                                        firstMeasure = false;
+                                        beatsChanged = false;
+                                        keyChanged = false;
+                                    } else {
+                                        this.add(
+                                            `<measure number="${currMeasure}"${splitMeasure ? ' implicit="yes"' : ""}>`
+                                        );
+                                    }
+                                    openedMeasureTag = true;
+                                    measureStart = writtenPos;
+                                    splitMeasure = false;
+                                    if (repeatPending) {
+                                        this.addRepeatBarline("left", "heavy-light", "forward");
+                                        repeatPending = false;
+                                    }
+                                }
+
+                                // A measure that opened without new attributes, or one
+                                // already open, still has to carry a key change. The
+                                // percussion clef is written without a key at all.
+                                if (keyChanged) {
+                                    if (!part.isPercussion) this.addKeyAttributes(fifths, keyMode);
                                     keyChanged = false;
-                                } else {
-                                    this.add(
-                                        `<measure number="${currMeasure}"${splitMeasure ? ' implicit="yes"' : ""}>`
+                                }
+
+                                divisionsLeft -= preciseDur;
+                                // The other voices of nested notes start with the outer note.
+                                if (pendingVoices !== null) {
+                                    queueVoices(pendingVoices, writtenPos);
+                                    pendingVoices = null;
+                                }
+                                writtenPos += preciseDur;
+                                elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
+                            }
+
+                            if (!isChordNote) {
+                                flushPendingDirections();
+                                if (!isFillerRest) {
+                                    segment.attachedWords.forEach(([text, placement]) =>
+                                        this.addWords(text, placement)
                                     );
                                 }
-                                openedMeasureTag = true;
-                                measureStart = writtenPos;
-                                splitMeasure = false;
-                                if (repeatPending) {
-                                    this.addRepeatBarline("left", "heavy-light", "forward");
-                                    repeatPending = false;
-                                }
                             }
-
-                            // A measure that opened without new attributes, or one
-                            // already open, still has to carry a key change. The
-                            // percussion clef is written without a key at all.
-                            if (keyChanged) {
-                                if (!part.isPercussion) this.addKeyAttributes(fifths, keyMode);
-                                keyChanged = false;
-                            }
-
-                            divisionsLeft -= preciseDur;
-                            // The other voices of nested notes start with the outer note.
-                            if (pendingVoices !== null) {
-                                queueVoices(pendingVoices, writtenPos);
-                                pendingVoices = null;
-                            }
-                            writtenPos += preciseDur;
-                            elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
+                            this.addNote(
+                                part,
+                                p,
+                                segObj,
+                                dur,
+                                timeModification,
+                                {
+                                    tieStop: segment.tieStop,
+                                    tieStart: segment.tieStart,
+                                    slurStarts: segment.slurStart || [],
+                                    slurStops: segment.slurStop || [],
+                                    accent: scopes.get(obj).accent,
+                                    harmonic: scopes.get(obj).harmonic,
+                                    voice: hasVoices ? 1 : undefined
+                                },
+                                isChordNote
+                            );
+                            isChordNote = true;
                         }
-
-                        if (!isChordNote) {
-                            flushPendingDirections();
-                            if (!isFillerRest) {
-                                attachedWords.forEach(([text, placement]) =>
-                                    this.addWords(text, placement)
-                                );
-                            }
-                        }
-                        this.addNote(
-                            part,
-                            p,
-                            obj,
-                            dur,
-                            timeModification,
-                            {
-                                tieStop,
-                                tieStart,
-                                slurStarts: scopes.get(obj).slurStarts,
-                                slurStops: scopes.get(obj).slurStops,
-                                accent: scopes.get(obj).accent,
-                                harmonic: scopes.get(obj).harmonic,
-                                voice: hasVoices ? 1 : undefined
-                            },
-                            isChordNote
-                        );
-                        isChordNote = true;
                     }
                     // The markup attached to this note has already been written. A note with no
                     // pitches (drum only) writes nothing, so its markup is left for the next note.
