@@ -28,6 +28,8 @@ const MusicKeyboardPlayback = require("../MusicKeyboardPlayback.js");
 const PLAYBACK_METHODS = [
     "stopMetronome",
     "_updatePlayButtonIcon",
+    "_resetKeyColor",
+    "_scheduleKeyColorResets",
     "playAll",
     "playOne",
     "_playChord"
@@ -159,6 +161,136 @@ describe("MusicKeyboardPlayback", () => {
             ["D4", 1],
             ["E4", 0.5]
         ]);
+    });
+
+    describe("highlighting the keys of a chord with unequal durations", () => {
+        const unevenChord = (notes, durations, objIds) => ({
+            ...column(notes, 1 / 4, objIds),
+            duration: durations
+        });
+        const color = id => document.getElementById(id).style.backgroundColor;
+        const addBlackKey = () => {
+            const key = document.createElement("td");
+            key.id = "blackRow0";
+            document.body.append(key);
+        };
+
+        // At 120 bpm a quarter note lasts 500 ms and a half note 1000 ms.
+        test("each key of the first chord goes back to its color when its own tone ends", () => {
+            addBlackKey();
+            const chord = unevenChord(
+                ["C4", "C♯4", "E4"],
+                [1 / 8, 1 / 4, 1 / 2],
+                ["whiteRow0", "blackRow0", "whiteRow1"]
+            );
+            const keyboard = makeKeyboard(() => [chord]);
+
+            keyboard.playAll();
+            jest.advanceTimersByTime(249);
+            expect(color("whiteRow0")).toBe("lightgrey");
+            jest.advanceTimersByTime(1);
+            expect(color("whiteRow0")).toBe("white");
+            expect(color("blackRow0")).toBe("lightgrey");
+
+            jest.advanceTimersByTime(250);
+            expect(color("blackRow0")).toBe("black");
+            expect(color("whiteRow1")).toBe("lightgrey");
+
+            jest.advanceTimersByTime(499);
+            expect(color("whiteRow1")).toBe("lightgrey");
+            expect(keyboard._createKeyboard).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(1);
+            expect(keyboard._createKeyboard).toHaveBeenCalledTimes(1);
+        });
+
+        test("each key of a later chord goes back to its color when its own tone ends", () => {
+            const keyboard = makeKeyboard(() => [
+                column(["C4"], 1 / 4),
+                unevenChord(["D4", "E4"], [1 / 2, 1 / 4], ["whiteRow1", "whiteRow2"])
+            ]);
+
+            keyboard.playAll();
+            jest.advanceTimersByTime(999);
+            expect(color("whiteRow2")).toBe("lightgrey");
+            jest.advanceTimersByTime(1);
+            expect(color("whiteRow2")).toBe("white");
+            expect(color("whiteRow1")).toBe("lightgrey");
+        });
+
+        test.each([
+            ["first", [1 / 8, 1 / 4, 1 / 2]],
+            ["last", [1 / 4, 1 / 8, 1 / 2]]
+        ])(
+            "a key played by two tones, the shorter one %s, stays lit for the longer one",
+            (_order, durations) => {
+                const keyboard = makeKeyboard(() => [
+                    unevenChord(["C4", "C4", "E4"], durations, [
+                        "whiteRow0",
+                        "whiteRow0",
+                        "whiteRow1"
+                    ])
+                ]);
+
+                keyboard.playAll();
+                jest.advanceTimersByTime(499);
+                expect(color("whiteRow0")).toBe("lightgrey");
+                jest.advanceTimersByTime(1);
+                expect(color("whiteRow0")).toBe("white");
+            }
+        );
+
+        test("a key repeated in the next column is lit again for that column", () => {
+            // 500 ms and 500.2 ms: both timers fire in the same millisecond.
+            const chord = unevenChord(["C4", "E4"], [0.25, 0.2501]);
+            const keyboard = makeKeyboard(() => [chord, chord, column(["C4"], 1 / 4)]);
+
+            keyboard.playAll();
+            jest.advanceTimersByTime(500);
+            expect(color("whiteRow0")).toBe("lightgrey");
+            jest.advanceTimersByTime(500);
+            expect(color("whiteRow0")).toBe("lightgrey");
+        });
+
+        test("plays a chord that starts with a rest, which has no key, without throwing", () => {
+            const keyboard = makeKeyboard(() => [
+                unevenChord(["R", "C4"], [1 / 4, 1 / 2], [null, "whiteRow0"])
+            ]);
+
+            keyboard.playAll();
+            expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
+            expect(keyboard.playingNow).toBe(false);
+        });
+
+        test("resets a key when the chord also has a longer rest", () => {
+            const keyboard = makeKeyboard(() => [
+                unevenChord(["C4", "R"], [1 / 4, 1 / 2], ["whiteRow0", null])
+            ]);
+
+            keyboard.playAll();
+            jest.advanceTimersByTime(499);
+            expect(color("whiteRow0")).toBe("lightgrey");
+            jest.advanceTimersByTime(1);
+            expect(color("whiteRow0")).toBe("white");
+        });
+
+        test("leaves a key the user is holding alone when its tone ends", () => {
+            const keyboard = makeKeyboard(() => [unevenChord(["C4", "E4"], [1 / 4, 1 / 2])]);
+
+            keyboard.playAll();
+            document.getElementById("whiteRow0").style.backgroundColor = "orange";
+            jest.advanceTimersByTime(999);
+            expect(color("whiteRow0")).toBe("orange");
+        });
+
+        test("skips keys that are gone when their tone ends", () => {
+            const keyboard = makeKeyboard(() => [unevenChord(["C4", "E4"], [1 / 4, 1 / 2])]);
+
+            keyboard.playAll();
+            document.body.replaceChildren();
+
+            expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
+            expect(keyboard.playingNow).toBe(false);
+        });
     });
 
     test("plays each column for its note value at the tempo", () => {

@@ -3232,6 +3232,44 @@ describe("MusicKeyboard note duration rounding and key handlers", () => {
         expect(keyboard._timerManager.activeTimeoutCount).toBe(0);
     });
 
+    test("Stop cancels the pending highlight resets of an unequal chord", () => {
+        jest.useFakeTimers();
+        const originalPlatformColor = global.platformColor;
+        global.platformColor = {};
+        try {
+            const keyboard = new MusicKeyboard({ logo: { synth: { trigger: jest.fn() } } });
+            const keys = {
+                whiteRow0: document.createElement("td"),
+                whiteRow1: document.createElement("td")
+            };
+            keyboard._mkbEl = id => keys[id] ?? null;
+            keyboard._createKeyboard = jest.fn();
+            keyboard.playButton = document.createElement("div");
+            keyboard.keyboardShown = true;
+            keyboard.bpm = 120;
+            keyboard._notesPlayed = [
+                { noteOctave: "C4", objId: "whiteRow0", duration: 1 / 4 },
+                { noteOctave: "E4", objId: "whiteRow1", duration: 1 / 2 }
+            ].map(note => ({ ...note, startTime: 0, voice: "piano", blockNumber: 1 }));
+            keyboard.processSelected();
+
+            keyboard.playAll();
+            // Two tones, one early highlight reset, and the playOne timer.
+            expect(keyboard._timerManager.activeTimeoutCount).toBe(4);
+
+            keyboard.playAll();
+            expect(keyboard._timerManager.activeTimeoutCount).toBe(0);
+
+            // A key pressed after Stop must not be recolored by the old playback.
+            keys.whiteRow0.style.backgroundColor = "orange";
+            jest.advanceTimersByTime(2000);
+            expect(keys.whiteRow0.style.backgroundColor).toBe("orange");
+        } finally {
+            global.platformColor = originalPlatformColor;
+            jest.useRealTimers();
+        }
+    });
+
     test("shiftOctave shifts octaves up and down within bounds", () => {
         const keyboard = new MusicKeyboard({});
         keyboard.octaves = [4, 4, 4, 5];
