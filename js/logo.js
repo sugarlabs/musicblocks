@@ -336,6 +336,7 @@ class Logo {
         this.modeWidget = null;
         this.Oscilloscope = null;
         this.oscilloscopeTurtles = [];
+        this.coltraneCircle = null;
         this.meterWidget = null;
         this.statusMatrix = null;
         this.legobricks = null;
@@ -2466,8 +2467,9 @@ class Logo {
         // Don't start on a start block in the trash
         const startBlocks = this.blocks.stackList.filter(
             blk =>
-                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
-                !this.blockList[blk].trash
+                ["start", "drum", "status", "oscilloscope", "coltranecircle"].includes(
+                    this.blockList[blk].name
+                ) && !this.blockList[blk].trash
         );
 
         // With no stack to run, there is no need to set up the synths or start the transport.
@@ -2682,27 +2684,32 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            const widgetStartBlocks = ["status", "oscilloscope", "coltranecircle"];
+            const clearedTurtles = new Set();
             // Whether a start or drum stack will be launched after the delay.
             const hasMainStack = startBlocks.some(
                 blk =>
-                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !widgetStartBlocks.includes(this.blockList[blk].name) &&
                     !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
             );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
-                    ["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name) &&
+                    widgetStartBlocks.includes(this.blockList[startBlocks[b]].name) &&
                     !this.blockList[startBlocks[b]].trash
                 ) {
                     const turtle = 0;
                     const tur = this.turtles.ithTurtle(turtle);
 
-                    tur.queue = [];
-                    tur.parentFlowQueue = [];
-                    tur.loopFrames = [];
-                    tur.unhighlightQueue = [];
-                    tur.parameterQueue = [];
-                    tur.actionBoundaries = [];
+                    if (!clearedTurtles.has(turtle)) {
+                        tur.queue = [];
+                        tur.parentFlowQueue = [];
+                        tur.loopFrames = [];
+                        tur.unhighlightQueue = [];
+                        tur.parameterQueue = [];
+                        tur.actionBoundaries = [];
+                        clearedTurtles.add(turtle);
+                    }
 
                     tur.running = true;
                     delayStart = 250;
@@ -2715,7 +2722,7 @@ class Logo {
 
             const turtleGenerations = new Map();
             for (let b = 0; b < startBlocksLength; b++) {
-                if (!["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name)) {
+                if (!widgetStartBlocks.includes(this.blockList[startBlocks[b]].name)) {
                     const turtle = this.blockList[startBlocks[b]].value;
                     if (!turtleGenerations.has(turtle)) {
                         const tur = this.turtles.ithTurtle(turtle);
@@ -2733,11 +2740,7 @@ class Logo {
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
-                        if (
-                            !["status", "oscilloscope"].includes(
-                                this.blockList[startBlocks[b]].name
-                            )
-                        ) {
+                        if (!widgetStartBlocks.includes(this.blockList[startBlocks[b]].name)) {
                             const turtle = this.blockList[startBlocks[b]].value;
                             const tur = this.turtles.ithTurtle(turtle);
                             if (
@@ -2748,12 +2751,15 @@ class Logo {
                                 continue;
                             }
 
-                            tur.queue = [];
-                            tur.parentFlowQueue = [];
-                            tur.loopFrames = [];
-                            tur.unhighlightQueue = [];
-                            tur.parameterQueue = [];
-                            tur.actionBoundaries = [];
+                            if (!clearedTurtles.has(turtle)) {
+                                tur.queue = [];
+                                tur.parentFlowQueue = [];
+                                tur.loopFrames = [];
+                                tur.unhighlightQueue = [];
+                                tur.parameterQueue = [];
+                                tur.actionBoundaries = [];
+                                clearedTurtles.add(turtle);
+                            }
 
                             if (!tur.inTrash) {
                                 if (delayStart !== 0 && !showedStopButton) {
@@ -3600,9 +3606,10 @@ class Logo {
             // Make sure SVG path is closed.
             logo.turtles.getTurtle(turtle).painter.closeSVG();
 
-            // Mark the turtle as not running.
+            // Mark the turtle as not running. Keep Stop available while delayed
+            // start stacks (behind status/oscilloscope/coltranecircle) are pending.
             logo.turtles.getTurtle(turtle).running = false;
-            if (!logo.turtles.running() && queueStart === 0) {
+            if (!logo.turtles.running() && queueStart === 0 && !logo._startBlocksPending) {
                 logo.onStopTurtle();
             }
         } else {

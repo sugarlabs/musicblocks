@@ -3446,6 +3446,68 @@ describe("Logo runLogoCommands", () => {
             expect(global.performanceTracker.startRun).toHaveBeenCalled();
         });
     });
+
+    test("skips coltranecircle (value null) during turtleGenerations lookup when running with a start block", () => {
+        mockActivity.blocks.stackList = [0, 1];
+        logo.blockList = [
+            { name: "coltranecircle", value: null, trash: false, connections: [] },
+            { name: "start", value: 0, trash: false, connections: [] }
+        ];
+        const ithTurtleSpy = jest.spyOn(logo.turtles, "ithTurtle");
+        logo.runFromBlock = jest.fn();
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        expect(ithTurtleSpy).not.toHaveBeenCalledWith(null);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 1, 0, null);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(2);
+    });
+
+    test("preserves pending widget clamp queue on turtle 0 when delayed start block launches", () => {
+        mockActivity.blocks.stackList = [0, 1];
+        logo.blockList = [
+            { name: "coltranecircle", value: null, trash: false, connections: [] },
+            { name: "start", value: 0, trash: false, connections: [] }
+        ];
+        const tur = logo.turtles.ithTurtle(0);
+        const queuedRepeat = { blk: 99, isflow: 1 };
+        logo.runFromBlock = jest.fn((_l, _t, blk) => {
+            if (blk === 0) {
+                tur.queue.push(queuedRepeat);
+                tur.loopFrames.push({ count: 1 });
+            }
+        });
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        expect(tur.queue).toEqual([queuedRepeat]);
+
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(tur.queue).toEqual([queuedRepeat]);
+        expect(tur.loopFrames).toEqual([{ count: 1 }]);
+    });
+
+    test("keeps Stop available in _finishTurtle while delayed start blocks are pending", () => {
+        const onStopSpy = jest.fn();
+        logo.onStopTurtle = onStopSpy;
+        logo._startBlocksPending = true;
+        const tur = logo.turtles.ithTurtle(0);
+        tur.running = true;
+
+        logo._finishTurtle(logo, 0, 0);
+        expect(onStopSpy).not.toHaveBeenCalled();
+
+        logo._startBlocksPending = false;
+        logo._finishTurtle(logo, 0, 0);
+        expect(onStopSpy).toHaveBeenCalledTimes(1);
+    });
 });
 
 // ─── Logo runFromBlock ────────────────────────────────────────────────────────
