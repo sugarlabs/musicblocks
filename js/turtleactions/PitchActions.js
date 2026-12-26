@@ -97,9 +97,10 @@ function setupPitchActions(activity) {
          * @param {Number} cents - semitone offset due to accidentals
          * @param {Number} turtle - Turtle index in turtles.turtleList
          * @param {Number|String} blk - corresponding Block object index in blocks.blockList or custom blockName
+         * @param {boolean} [hasNoteCents] - Whether cents came from the note label.
          */
-        static playPitch(note, octave, cents, turtle, blk) {
-            Singer.processPitch(activity, note, octave, cents, turtle, blk);
+        static playPitch(note, octave, cents, turtle, blk, hasNoteCents = false) {
+            Singer.processPitch(activity, note, octave, cents, turtle, blk, hasNoteCents);
             return;
         }
 

@@ -1508,10 +1508,38 @@ class Singer {
      * @param {Number} cents - semitone offset due to accidentals
      * @param {Object} turtle - Turtle index in turtles.turtleList
      * @param {Object} blk - corresponding Block object index in blocks.blockList
+     * @param {boolean} [hasNoteCents] - Whether cents came from the note label.
      */
-    static processPitch(activity, note, octave, cents, turtle, blk) {
+    static processPitch(activity, note, octave, cents, turtle, blk, hasNoteCents = false) {
         const tur = activity.turtles.ithTurtle(turtle);
         const edo = getCurrentEDO(activity.logo.synth.inTemperament);
+        const getNoteHertz = (pitch, oct, offset) => {
+            if (offset === 0) return 0;
+
+            // Only apply explicit note cents to the custom tuning, as in the preview.
+            // Ratio blocks convert Hz back to a pitch with their own cent remainder.
+            const synth = activity.logo.synth;
+            if (
+                hasNoteCents &&
+                !tur.singer.transpositionRatios.length &&
+                !tur.singer.ratioIntervals.length &&
+                isCustomTemperament(synth.inTemperament)
+            ) {
+                const base = synth.getCustomFrequency?.(pitch + oct, synth.inTemperament);
+                if (Number.isFinite(base) && base > 0) {
+                    return base * 2 ** (offset / 1200);
+                }
+            }
+
+            return getCachedPitchToFrequency(
+                pitch,
+                oct,
+                offset,
+                tur.singer.keySignature,
+                synth.inTemperament
+            );
+        };
+
         let noteObj = Singer.addScalarTransposition(
             activity.logo,
             turtle,
@@ -1968,15 +1996,7 @@ class Singer {
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
                 tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(
-                    cents === 0
-                        ? 0
-                        : getCachedPitchToFrequency(
-                              noteObj[0],
-                              noteObj[1],
-                              cents,
-                              tur.singer.keySignature,
-                              activity.logo.synth.inTemperament
-                          )
+                    getNoteHertz(noteObj[0], noteObj[1], cents)
                 );
 
                 // Return the cents too, so the interval notes can keep them.
@@ -2187,15 +2207,7 @@ class Singer {
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
                 tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(
-                    cents === 0
-                        ? 0
-                        : getCachedPitchToFrequency(
-                              noteObj[0],
-                              noteObj[1],
-                              cents,
-                              tur.singer.keySignature,
-                              activity.logo.synth.inTemperament
-                          )
+                    getNoteHertz(noteObj[0], noteObj[1], cents)
                 );
 
                 return noteObj;

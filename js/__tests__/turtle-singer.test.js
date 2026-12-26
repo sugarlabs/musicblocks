@@ -5235,6 +5235,78 @@ describe("processPitch internal addPitch behavior", () => {
         expect(turtleMock.singer.noteHertz[blk][0]).toBe(440);
     });
 
+    describe("custom note cents", () => {
+        let originalIsCustom;
+        const base = 261.625565;
+
+        beforeEach(() => {
+            originalIsCustom = global.isCustomTemperament;
+            global.isCustomTemperament = musicUtils.isCustomTemperament;
+            activityMock.logo.synth.inTemperament = "testScale";
+            activityMock.logo.synth.getCustomFrequency = jest.fn().mockReturnValue(base);
+        });
+
+        afterEach(() => {
+            global.isCustomTemperament = originalIsCustom;
+        });
+
+        test.each([1, -1])("applies %i cent to the custom frequency inside a Note", cents => {
+            turtleMock.singer.inNoteBlock = ["blk"];
+            Singer.processPitch(activityMock, "C", 4, cents, 0, "blk", true);
+
+            expect(activityMock.logo.synth.getCustomFrequency).toHaveBeenCalledWith(
+                "C4",
+                "testScale"
+            );
+            expect(turtleMock.singer.noteHertz.blk[0]).toBeCloseTo(base * 2 ** (cents / 1200), 6);
+        });
+
+        test("uses the same tuning for a stand-alone Pitch with a custom note", () => {
+            Singer.processPitch(activityMock, "C", 4, 14, 0, "blk", true);
+
+            expect(turtleMock.singer.noteHertz.blk[0]).toBeCloseTo(base * 2 ** (14 / 1200), 6);
+        });
+
+        test.each(["transpositionRatios", "ratioIntervals"])(
+            "preserves the frequency of a 5/4 ratio from %s",
+            key => {
+                const saved = {
+                    getNote: global.getNote,
+                    pitchToFrequency: global.pitchToFrequency,
+                    frequencyToPitch: global.frequencyToPitch
+                };
+                global.getNote = musicUtils.getNote;
+                global.pitchToFrequency = musicUtils.pitchToFrequency;
+                global.frequencyToPitch = realFrequencyToPitch;
+                Singer.clearPitchToFrequencyCache();
+                try {
+                    turtleMock.singer.inNoteBlock = ["blk"];
+                    turtleMock.singer[key] = [5 / 4];
+                    activityMock.logo.synth.getCustomFrequency.mockReturnValue(base * (5 / 4));
+                    Singer.processPitch(activityMock, "C", 4, 0, 0, "blk");
+
+                    expect(turtleMock.singer.noteHertz.blk.at(-1)).toBeCloseTo(base * (5 / 4), 5);
+                } finally {
+                    Object.assign(global, saved);
+                    Singer.clearPitchToFrequencyCache();
+                }
+            }
+        );
+
+        test("falls back when a custom pitch name cannot be resolved", () => {
+            activityMock.logo.synth.getCustomFrequency.mockReturnValue("C");
+            Singer.processPitch(activityMock, "C", 4, 25, 0, "blk", true);
+            expect(turtleMock.singer.noteHertz.blk[0]).toBe(440);
+        });
+
+        test("leaves Hertz inputs on the existing conversion path", () => {
+            activityMock.blocks.blockList.blk = { name: "hertz" };
+            Singer.processPitch(activityMock, "C", 4, 25, 0, "blk");
+            expect(activityMock.logo.synth.getCustomFrequency).not.toHaveBeenCalled();
+            expect(turtleMock.singer.noteHertz.blk[0]).toBe(440);
+        });
+    });
+
     test("should store correct pitch-to-drum mapping", () => {
         const blk = "blk";
         turtleMock.singer.drumStyle = ["snare"];
