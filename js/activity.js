@@ -2634,33 +2634,33 @@ class Activity {
             });
         };
 
-        this.handlePluginFileSelected = file => {
-            const that = this;
-            const reader = new FileReader();
+        this.handlePluginFileSelected = async file => {
+            if (!file) {
+                return;
+            }
+            const label = file.name || "local-file";
+            this.loading = true;
+            document.body.style.cursor = "wait";
 
-            reader.onload = () => {
-                that.loading = true;
-                document.body.style.cursor = "wait";
-
-                setTimeout(async () => {
-                    const source = file.name ? "file:" + file.name : "file:local-file";
-                    await that.pluginController.loadPluginFromFileContent(reader.result, source);
-
-                    that.textMsg(_("Plugin added"));
-
-                    // Refresh the palettes.
+            try {
+                const loaded = await this.pluginController.loadPluginFromFile(file);
+                if (loaded !== false) {
+                    this.textMsg(_("Plugin added"));
                     setTimeout(() => {
-                        if (that.palettes.visible) {
-                            that.palettes.hide();
+                        if (this.palettes.visible) {
+                            this.palettes.hide();
                         }
                     }, 1000);
-
-                    document.body.style.cursor = "default";
-                    that.loading = false;
-                }, 200);
-            };
-
-            reader.readAsText(file);
+                } else {
+                    this.textMsg(_("Could not load plugin: ") + label, 5000);
+                }
+            } catch (error) {
+                ErrorHandler.recoverable(error, { operation: "loadPluginFile" });
+                this.textMsg(_("Could not load plugin: ") + label, 5000);
+            } finally {
+                document.body.style.cursor = "default";
+                this.loading = false;
+            }
         };
 
         // Palette/bottom-toolbar menu construction (_setupPaletteMenu and the

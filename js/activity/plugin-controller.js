@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global debugLog, processPluginData, processRawPluginData, preparePluginExports, updatePluginObj, safeJSONParse */
+/* global debugLog, ErrorHandler, processPluginData, processRawPluginData, preparePluginExports, updatePluginObj, safeJSONParse */
 
 /* exported setupPluginController, PluginController */
 
@@ -84,7 +84,8 @@ class PluginController {
 
     /**
      * Fetches a built-in plugin by name via XHR, processes it, and persists it.
-     * Resolves true on success, false on an HTTP error.
+     * Resolves true when plugin data is loaded and processed, false on HTTP/network
+     * error or invalid/rejected plugin data.
      * Palette refresh is the caller's responsibility (kept in activity.js).
      * @param {string} name - Plugin name (alphanumeric, hyphens, underscores only).
      * @returns {Promise<boolean>}
@@ -96,19 +97,42 @@ class PluginController {
             const xhr = new XMLHttpRequest();
             xhr.open("GET", url, true);
             xhr.onload = async () => {
-                if (xhr.status === 200) {
+                const isLocalFile =
+                    typeof self !== "undefined" &&
+                    self.location &&
+                    self.location.protocol === "file:";
+                const ok =
+                    (xhr.status >= 200 && xhr.status < 300) ||
+                    (isLocalFile && xhr.status === 0 && Boolean(xhr.responseText));
+                if (!ok) {
+                    resolve(false);
+                    return;
+                }
+                try {
                     const obj = await processRawPluginData(activity, xhr.responseText, url);
                     if (obj !== null && obj !== undefined) {
                         activity.storage.plugins = preparePluginExports(activity, obj);
+                        resolve(true);
+                    } else {
+                        resolve(false);
                     }
-                    resolve(true);
-                } else {
+                } catch (error) {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(error, { operation: "loadBuiltInPlugin" });
+                    }
                     resolve(false);
                 }
             };
             xhr.onerror = () => resolve(false);
             xhr.onabort = () => resolve(false);
-            xhr.send();
+            try {
+                xhr.send();
+            } catch (error) {
+                if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                    ErrorHandler.recoverable(error, { operation: "loadBuiltInPlugin" });
+                }
+                resolve(false);
+            }
         });
     }
 
@@ -118,13 +142,48 @@ class PluginController {
      * Palette refresh is the caller's responsibility (kept in activity.js).
      * @param {string} rawContent - Raw plugin JSON string from FileReader.
      * @param {string} source - Descriptive label for error reporting (e.g. "file:weather.json").
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>} True if plugin data was processed and registered; false otherwise.
      */
     async loadPluginFromFileContent(rawContent, source) {
         const obj = await processRawPluginData(this.activity, rawContent, source);
         if (obj !== null && obj !== undefined) {
             this.activity.storage.plugins = preparePluginExports(this.activity, obj);
+            return true;
         }
+        return false;
+    }
+
+    /**
+     * Reads a selected plugin file with FileReader and processes its contents.
+     * Rejects if reading fails or is aborted.
+     * @param {File} file - Selected plugin file.
+     * @returns {Promise<boolean>} True if loaded; false if rejected/invalid.
+     */
+    loadPluginFromFile(file) {
+        if (!file) {
+            return Promise.resolve(false);
+        }
+        const label = file.name || "local-file";
+        const source = "file:" + label;
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => {
+                reject(reader.error || new Error("Failed to read plugin file: " + label));
+            };
+            reader.onabort = () => {
+                reject(new Error("Plugin file read was aborted: " + label));
+            };
+            reader.onload = () => {
+                setTimeout(async () => {
+                    try {
+                        resolve(await this.loadPluginFromFileContent(reader.result, source));
+                    } catch (error) {
+                        reject(error);
+                    }
+                }, 200);
+            };
+            reader.readAsText(file);
+        });
     }
 
     // -------------------------------------------------------------------------
