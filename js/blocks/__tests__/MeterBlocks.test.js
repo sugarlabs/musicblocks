@@ -29,6 +29,8 @@ const tempoInUse = (bpm, beat) => {
     return Math.min(Math.max((bpm * beat) / 0.25, 30), 1000) * (0.25 / beat);
 };
 
+const { Logo } = require("../../logo");
+
 describe("MeterBlocks setup", () => {
     let activity;
     let logo;
@@ -177,6 +179,9 @@ describe("MeterBlocks setup", () => {
             insideMeterWidget: false,
             inMusicKeyboard: false,
             musicKeyboard: {},
+            constructListenerName: jest.fn((prefix, blk, turtle) =>
+                Logo.constructListenerName(prefix, blk, turtle)
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             parseArg: jest.fn().mockReturnValue(0.25)
@@ -651,6 +656,10 @@ describe("MeterBlocks setup", () => {
         activity.turtles.ithTurtle.mockReturnValue(turtle);
 
         const listenerCalls = [];
+        const dispatchedNames = [];
+        logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+            dispatchedNames.push(name);
+        });
         logo.setTurtleListener.mockImplementation((_turtle, _name, handler) => {
             listenerCalls.push(handler);
         });
@@ -668,7 +677,12 @@ describe("MeterBlocks setup", () => {
         response = block.flow([120, 0.5, "next"], logo, 0, "flow");
         expect(turtle.singer.bpm[turtle.singer.bpm.length - 1]).toBe((120 * 0.5) / 0.25);
         expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 120, 0.5);
-        expect(logo.setDispatchBlock).toHaveBeenCalledWith("flow", 0, "_bpm_0_flow");
+        expect(logo.constructListenerName).toHaveBeenCalledTimes(3);
+        expect(logo.constructListenerName).toHaveBeenCalledWith("bpm", "flow", 0);
+        expect(new Set(dispatchedNames).size).toBe(3);
+        dispatchedNames.forEach(name => {
+            expect(name).toMatch(/^_bpm_0_flow_\d+$/);
+        });
         expect(listenerCalls).toHaveLength(3);
         listenerCalls.forEach(handler => handler());
         expect(turtle.singer.bpm).toEqual([]);
@@ -732,6 +746,10 @@ describe("MeterBlocks setup", () => {
         activity.turtles.ithTurtle.mockReturnValue(turtle);
 
         const listeners = [];
+        const dispatchedNames = [];
+        logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+            dispatchedNames.push(name);
+        });
         logo.setTurtleListener.mockImplementation((_turtle, _name, handler) =>
             listeners.push(handler)
         );
@@ -751,7 +769,12 @@ describe("MeterBlocks setup", () => {
 
         const response = block.flow([180, "next"], logo, 0, "legacyBpm");
         expect(response).toEqual(["next", 1]);
-        expect(logo.setDispatchBlock).toHaveBeenCalledWith("legacyBpm", 0, "_bpm_0_legacyBpm");
+        expect(logo.constructListenerName).toHaveBeenCalledTimes(3);
+        expect(logo.constructListenerName).toHaveBeenCalledWith("bpm", "legacyBpm", 0);
+        expect(new Set(dispatchedNames).size).toBe(3);
+        dispatchedNames.forEach(name => {
+            expect(name).toMatch(/^_bpm_0_legacyBpm_\d+$/);
+        });
         listeners.forEach(handler => handler());
         expect(turtle.singer.bpm).toEqual([]);
     });
@@ -1000,115 +1023,225 @@ describe("MeterBlocks setup", () => {
     });
 
     describe("nested tempo clamp isolation", () => {
-        it("nested setbpm2 clamps register distinct block-scoped listeners and pop in order", () => {
-            const block = getBlock("setbpm2");
-            const turtle = { singer: { bpm: [] } };
-            activity.turtles.ithTurtle.mockReturnValue(turtle);
-
-            const callbacks = {};
-            logo.setTurtleListener.mockImplementation((turtleId, name, cb) => {
-                callbacks[name] = cb;
-            });
-
-            // Outer clamp: 60 BPM with 1/4 note value (blk 1)
-            block.flow([60, 0.25, "outerChild"], logo, 0, 1);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_bpm_0_1");
-            expect(logo.setTurtleListener).toHaveBeenCalledWith(
-                0,
-                "_bpm_0_1",
-                expect.any(Function)
-            );
-            expect(turtle.singer.bpm).toEqual([60]);
-
-            // Inner clamp: 120 BPM with 1/4 note value (blk 2)
-            block.flow([120, 0.25, "innerChild"], logo, 0, 2);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(2, 0, "_bpm_0_2");
-            expect(logo.setTurtleListener).toHaveBeenCalledWith(
-                0,
-                "_bpm_0_2",
-                expect.any(Function)
-            );
-            expect(turtle.singer.bpm).toEqual([60, 120]);
-
-            // Inner completes first
-            callbacks["_bpm_0_2"]();
-            expect(turtle.singer.bpm).toEqual([60]);
-
-            // Outer completes
-            callbacks["_bpm_0_1"]();
-            expect(turtle.singer.bpm).toEqual([]);
-        });
-
-        it("nested setbpm legacy clamps register distinct block-scoped listeners and pop in order", () => {
-            const block = getBlock("setbpm");
-            const turtle = { singer: { bpm: [] } };
-            activity.turtles.ithTurtle.mockReturnValue(turtle);
-
-            const callbacks = {};
-            logo.setTurtleListener.mockImplementation((turtleId, name, cb) => {
-                callbacks[name] = cb;
-            });
-
-            // Outer clamp: 80 BPM (blk 10)
-            block.flow([80, "outerChild"], logo, 0, 10);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_bpm_0_10");
-            expect(turtle.singer.bpm).toEqual([80]);
-
-            // Inner clamp: 140 BPM (blk 20)
-            block.flow([140, "innerChild"], logo, 0, 20);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(20, 0, "_bpm_0_20");
-            expect(turtle.singer.bpm).toEqual([80, 140]);
-
-            // Inner completes
-            callbacks["_bpm_0_20"]();
-            expect(turtle.singer.bpm).toEqual([80]);
-
-            // Outer completes
-            callbacks["_bpm_0_10"]();
-            expect(turtle.singer.bpm).toEqual([]);
-        });
-
-        it("nested tempo clamps preserve outer stage event listener with real setTurtleListener", () => {
-            const block = getBlock("setbpm2");
-            const stageListeners = {};
-            activity.stage = {
+        const attachRealStageListeners = () => {
+            const stageListeners = new Map();
+            logo.stage = {
                 addEventListener: jest.fn((name, fn) => {
-                    stageListeners[name] = stageListeners[name] || [];
-                    stageListeners[name].push(fn);
+                    if (!stageListeners.has(name)) {
+                        stageListeners.set(name, []);
+                    }
+                    stageListeners.get(name).push(fn);
                 }),
                 removeEventListener: jest.fn((name, fn) => {
-                    if (stageListeners[name]) {
-                        stageListeners[name] = stageListeners[name].filter(f => f !== fn);
+                    const listeners = stageListeners.get(name);
+                    if (!listeners) return;
+                    const remaining = listeners.filter(f => f !== fn);
+                    if (remaining.length === 0) {
+                        stageListeners.delete(name);
+                    } else {
+                        stageListeners.set(name, remaining);
                     }
+                }),
+                dispatchEvent: jest.fn(name => {
+                    const listeners = [...(stageListeners.get(name) || [])];
+                    listeners.forEach(fn => fn({ type: name }));
                 })
             };
-            const turtle = { singer: { bpm: [] }, listeners: {} };
-            activity.turtles.ithTurtle.mockReturnValue(turtle);
             logo.setTurtleListener = (turtleId, listenerName, listener) => {
                 const tur = activity.turtles.ithTurtle(turtleId);
                 if (listenerName in tur.listeners) {
-                    activity.stage.removeEventListener(
+                    logo.stage.removeEventListener(
                         listenerName,
                         tur.listeners[listenerName],
                         false
                     );
                 }
                 tur.listeners[listenerName] = listener;
-                activity.stage.addEventListener(listenerName, listener, false);
+                logo.stage.addEventListener(listenerName, listener, false);
             };
+            return stageListeners;
+        };
+
+        it("nested setbpm2 clamps register unique listeners and pop in order", () => {
+            const block = getBlock("setbpm2");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+            const callbacks = {};
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((_turtleId, name, cb) => {
+                callbacks[name] = cb;
+            });
+
+            // Outer clamp: 60 BPM with 1/4 note value (blk 1)
+            block.flow([60, 0.25, "outerChild"], logo, 0, 1);
+            const outerName = dispatchedNames[0];
+            expect(outerName).toMatch(/^_bpm_0_1_\d+$/);
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(0, outerName, expect.any(Function));
+            expect(turtle.singer.bpm).toEqual([60]);
+
+            // Inner clamp: 120 BPM with 1/4 note value (blk 2)
+            block.flow([120, 0.25, "innerChild"], logo, 0, 2);
+            const innerName = dispatchedNames[1];
+            expect(innerName).toMatch(/^_bpm_0_2_\d+$/);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(1, "bpm", 1, 0);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(2, "bpm", 2, 0);
+            expect(innerName).not.toBe(outerName);
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(0, innerName, expect.any(Function));
+            expect(turtle.singer.bpm).toEqual([60, 120]);
+
+            // Inner completes first
+            callbacks[innerName]();
+            expect(turtle.singer.bpm).toEqual([60]);
+
+            // Outer completes
+            callbacks[outerName]();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
+
+        it("nested setbpm legacy clamps register unique listeners and pop in order", () => {
+            const block = getBlock("setbpm");
+            const turtle = { singer: { bpm: [] } };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+            const callbacks = {};
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((_turtleId, name, cb) => {
+                callbacks[name] = cb;
+            });
+
+            // Outer clamp: 80 BPM (blk 10)
+            block.flow([80, "outerChild"], logo, 0, 10);
+            const outerName = dispatchedNames[0];
+            expect(outerName).toMatch(/^_bpm_0_10_\d+$/);
+            expect(turtle.singer.bpm).toEqual([80]);
+
+            // Inner clamp: 140 BPM (blk 20)
+            block.flow([140, "innerChild"], logo, 0, 20);
+            const innerName = dispatchedNames[1];
+            expect(innerName).toMatch(/^_bpm_0_20_\d+$/);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(1, "bpm", 10, 0);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(2, "bpm", 20, 0);
+            expect(innerName).not.toBe(outerName);
+            expect(turtle.singer.bpm).toEqual([80, 140]);
+
+            // Inner completes
+            callbacks[innerName]();
+            expect(turtle.singer.bpm).toEqual([80]);
+
+            // Outer completes
+            callbacks[outerName]();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
+
+        it("nested tempo clamps preserve outer stage event listener with real setTurtleListener", () => {
+            const block = getBlock("setbpm2");
+            const stageListeners = attachRealStageListeners();
+            const turtle = { singer: { bpm: [] }, listeners: {} };
+            activity.turtles.ithTurtle.mockReturnValue(turtle);
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((_blk, _turtle, name) => {
+                dispatchedNames.push(name);
+            });
 
             // Outer clamp (blk 1)
             block.flow([60, 0.25, "outerChild"], logo, 0, 1);
-            expect(turtle.listeners["_bpm_0_1"]).toBeDefined();
-            expect(stageListeners["_bpm_0_1"]).toHaveLength(1);
+            const outerName = dispatchedNames[0];
+            expect(turtle.listeners[outerName]).toBeDefined();
+            expect(stageListeners.get(outerName)).toHaveLength(1);
 
             // Inner clamp (blk 2)
             block.flow([120, 0.25, "innerChild"], logo, 0, 2);
-            expect(turtle.listeners["_bpm_0_2"]).toBeDefined();
-            expect(stageListeners["_bpm_0_2"]).toHaveLength(1);
+            const innerName = dispatchedNames[1];
+            expect(innerName).not.toBe(outerName);
+            expect(turtle.listeners[innerName]).toBeDefined();
+            expect(stageListeners.get(innerName)).toHaveLength(1);
 
             // Verify outer stage listener was NOT detached when inner clamp registered
-            expect(stageListeners["_bpm_0_1"]).toHaveLength(1);
+            expect(stageListeners.get(outerName)).toHaveLength(1);
         });
+
+        it.each([
+            ["setbpm2", [60, 0.25, "child"], [180, 0.25, "child"], 60, 180],
+            ["setbpm", [80, "child"], [140, "child"], 80, 140]
+        ])(
+            "recursive %s clamps assign unique listeners and unwind BPM stack",
+            (name, outerArgs, innerArgs, outerBpm, innerBpm) => {
+                const block = getBlock(name);
+                const stageListeners = attachRealStageListeners();
+                const turtle = { singer: { bpm: [] }, listeners: {} };
+                activity.turtles.ithTurtle.mockReturnValue(turtle);
+                const dispatchedNames = [];
+                logo.setDispatchBlock.mockImplementation((_blk, _turtle, listenerName) => {
+                    dispatchedNames.push(listenerName);
+                });
+
+                block.flow(outerArgs, logo, 0, "bpmBlk");
+                block.flow(innerArgs, logo, 0, "bpmBlk");
+
+                expect(logo.constructListenerName).toHaveBeenCalledTimes(2);
+                expect(logo.constructListenerName).toHaveBeenNthCalledWith(1, "bpm", "bpmBlk", 0);
+                expect(logo.constructListenerName).toHaveBeenNthCalledWith(2, "bpm", "bpmBlk", 0);
+                expect(dispatchedNames).toHaveLength(2);
+                expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+                expect(stageListeners.size).toBe(2);
+                expect(Object.keys(turtle.listeners)).toHaveLength(2);
+                expect(turtle.singer.bpm).toEqual([outerBpm, innerBpm]);
+
+                logo.stage.dispatchEvent(dispatchedNames[1]);
+                expect(turtle.singer.bpm).toEqual([outerBpm]);
+                expect(stageListeners.size).toBe(1);
+                expect(stageListeners.has(dispatchedNames[0])).toBe(true);
+
+                logo.stage.dispatchEvent(dispatchedNames[0]);
+                expect(turtle.singer.bpm).toEqual([]);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(turtle.listeners)).toHaveLength(0);
+            }
+        );
+
+        it.each([
+            ["setbpm2", [120, 0.25, "child"]],
+            ["setbpm", [120, "child"]]
+        ])(
+            "%s unregisters listeners after repeated loop iterations and guards duplicate dispatch",
+            (name, args) => {
+                const block = getBlock(name);
+                const stageListeners = attachRealStageListeners();
+                const turtle = { singer: { bpm: [] }, listeners: {} };
+                activity.turtles.ithTurtle.mockReturnValue(turtle);
+                const dispatchedNames = [];
+                logo.setDispatchBlock.mockImplementation((_blk, _turtle, listenerName) => {
+                    dispatchedNames.push(listenerName);
+                });
+
+                for (let i = 0; i < 5; i++) {
+                    block.flow(args, logo, 0, "loopBpm");
+                    expect(stageListeners.size).toBe(1);
+                    expect(Object.keys(turtle.listeners)).toHaveLength(1);
+
+                    const listenerName = dispatchedNames[i];
+                    const listener = turtle.listeners[listenerName];
+                    logo.stage.dispatchEvent(listenerName);
+                    expect(stageListeners.size).toBe(0);
+                    expect(Object.keys(turtle.listeners)).toHaveLength(0);
+                    expect(turtle.singer.bpm).toEqual([]);
+
+                    // Re-invoking the cleaned-up listener must be a no-op
+                    turtle.singer.bpm.push(90);
+                    listener({});
+                    expect(turtle.singer.bpm).toEqual([90]);
+                    turtle.singer.bpm.pop();
+                }
+
+                expect(new Set(dispatchedNames).size).toBe(5);
+            }
+        );
     });
 });
