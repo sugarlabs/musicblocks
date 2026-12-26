@@ -372,4 +372,33 @@ describe("PitchStaircaseLayout", () => {
             expect(psc.activity.logo.synth.trigger).not.toHaveBeenCalled();
         });
     });
+
+    test("passes UTF-8 binary output from base64Encode through window.btoa for non-ASCII SVGs", () => {
+        const originalBase64Encode = global.base64Encode;
+        const unicodeSvg = "<svg><text>♪</text></svg>";
+        const toBinary = str => {
+            const bytes = new TextEncoder().encode(str);
+            let out = "";
+            for (let i = 0; i < bytes.length; i++) {
+                out += String.fromCharCode(bytes[i]);
+            }
+            return out;
+        };
+        const generateSpy = jest.spyOn(psc, "_generateWaveSVG").mockReturnValue(unicodeSvg);
+
+        try {
+            global.base64Encode = toBinary;
+            psc._makeStairs();
+
+            const expectedBinary = toBinary(unicodeSvg);
+            expect(expectedBinary).not.toBe(unicodeSvg);
+            const expectedBase64 = window.btoa(expectedBinary);
+            expect(stepCellOf(0).style.backgroundImage).toBe(
+                `url("data:image/svg+xml;base64,${expectedBase64}")`
+            );
+        } finally {
+            generateSpy.mockRestore();
+            global.base64Encode = originalBase64Encode;
+        }
+    });
 });
