@@ -4045,6 +4045,47 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
+        it("normalizes legacy null and boolean wrapmode values on load while preserving on/off", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                wrapmode: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn(
+                (name, offset, conns, postProcess, args) => {
+                    blocks.blockList[args[0]] = {
+                        name,
+                        value: null,
+                        connections: [null],
+                        container: { x: 0, y: 0 }
+                    };
+                    if (postProcess) {
+                        postProcess(args);
+                    }
+                }
+            );
+
+            blocks.loadNewBlocks([
+                [0, ["wrapmode", { value: null }], 0, 0, [null]],
+                [1, ["wrapmode", { value: true }], 0, 0, [null]],
+                [2, ["wrapmode", { value: false }], 0, 0, [null]],
+                [3, ["wrapmode", { value: "on" }], 0, 0, [null]],
+                [4, ["wrapmode", { value: "off" }], 0, 0, [null]]
+            ]);
+
+            expect(blocks.blockList.map(blk => blk.value)).toEqual([
+                "on",
+                "on",
+                "off",
+                "on",
+                "off"
+            ]);
+            expect(blocks.updateBlockText).toHaveBeenCalledTimes(5);
+        });
+
         it.each([
             { midiMeterContinuation: true },
             { abcTempoContinuation: true },
