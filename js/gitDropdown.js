@@ -418,6 +418,25 @@ class GitDropdownUI {
         }, 0);
     }
 
+    _positionMenu() {
+        const trigger = document.getElementById("gitProjectBtn");
+        const menu = document.getElementById("gitdropdown");
+        if (!trigger?.getBoundingClientRect || !menu?.getBoundingClientRect) return;
+
+        const triggerRect = trigger.getBoundingClientRect();
+        menu.style.maxWidth = `${Math.max(0, window.innerWidth - 16)}px`;
+        const menuRect = menu.getBoundingClientRect();
+        const left = Math.max(
+            8,
+            Math.min(triggerRect.right - menuRect.width, window.innerWidth - menuRect.width - 8)
+        );
+        const top = Math.max(8, Math.min(triggerRect.bottom, window.innerHeight - 80));
+        menu.style.left = `${(parseFloat(menu.style.left) || 0) + left - menuRect.left}px`;
+        menu.style.top = `${(parseFloat(menu.style.top) || 0) + top - menuRect.top}px`;
+        menu.style.maxHeight = `${Math.max(0, window.innerHeight - top - 8)}px`;
+        menu.style.overflowY = "auto";
+    }
+
     _bindButtons() {
         const btn = document.getElementById("gitProjectBtn");
         if (btn) {
@@ -426,8 +445,18 @@ class GitDropdownUI {
             btn.addEventListener("focus", sync);
             // Dismiss the hover tooltip after the dropdown opens.
             // Deferred so it runs after toolbar-ui's own click → _syncMenuState.
-            btn.addEventListener("click", () => this._dismissAllTooltips());
+            btn.addEventListener("click", () => {
+                this._dismissAllTooltips();
+                setTimeout(() => this._positionMenu(), 0);
+            });
         }
+
+        if (this._onMenuResize) window.removeEventListener("resize", this._onMenuResize);
+        this._onMenuResize = () => {
+            const menu = document.getElementById("gitdropdown");
+            if (menu && menu.style.display !== "none") this._positionMenu();
+        };
+        window.addEventListener("resize", this._onMenuResize);
 
         const bind = (id, fn) => {
             const el = document.getElementById(id);
