@@ -827,6 +827,27 @@ function _compareTempoOffsets(a, b) {
     return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
 }
 
+function _readDivisions(attributes) {
+    const value = Number(_text(attributes, "divisions"));
+    return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function _divisionsAt(changes, position, before = false) {
+    return (
+        changes.findLast(change => {
+            const order = _compareTempoOffsets(change.position, position);
+            return order < 0 || (!before && order === 0);
+        }) ?? changes[0]
+    ).divisions;
+}
+
+function _recordDivisions(changes, attributes, position) {
+    const divisions = _readDivisions(attributes);
+    if (divisions === null) return;
+    changes.push({ position, divisions });
+    changes.sort((a, b) => _compareTempoOffsets(a.position, b.position));
+}
+
 /**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
@@ -840,6 +861,7 @@ function _tempoChanges(partEls) {
     partEls.forEach(partEl => {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
+            const divisionChanges = [{ position: 0, divisions }];
             let offset = 0;
             let offsetError = 0;
             const advanceOffset = beats => {
@@ -850,10 +872,15 @@ function _tempoChanges(partEls) {
             };
             for (const child of measureEl.children) {
                 if (child.tagName === "attributes") {
-                    const divisionsText = _text(child, "divisions");
-                    if (divisionsText !== null) divisions = Number(divisionsText);
+                    _recordDivisions(divisionChanges, child, offset);
                     continue;
                 }
+                // At a divisions boundary, backups use the units on the preceding side.
+                const activeDivisions = _divisionsAt(
+                    divisionChanges,
+                    offset,
+                    child.tagName === "backup"
+                );
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -879,8 +906,8 @@ function _tempoChanges(partEls) {
                         changes.push({
                             measureIndex,
                             offset:
-                                Number.isFinite(soundOffset) && divisions > 0
-                                    ? offset + soundOffset / divisions
+                                Number.isFinite(soundOffset) && activeDivisions > 0
+                                    ? offset + soundOffset / activeDivisions
                                     : offset,
                             tempoBpm
                         });
@@ -890,8 +917,8 @@ function _tempoChanges(partEls) {
 
                 if (child.tagName === "forward" || child.tagName === "backup") {
                     const length = Number(_text(child, "duration"));
-                    if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                        const beats = length / divisions;
+                    if (Number.isFinite(length) && length > 0 && activeDivisions > 0) {
+                        const beats = length / activeDivisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
                             if (_compareTempoOffsets(offset, beats) <= 0) {
@@ -899,14 +926,14 @@ function _tempoChanges(partEls) {
                                 offsetError = 0;
                             } else {
                                 // Subtract in the current division units before converting back.
-                                const units = offset * divisions;
+                                const units = offset * activeDivisions;
                                 const nearestUnit = Math.round(units);
                                 const stableUnits =
                                     Math.abs(units - nearestUnit) <=
                                     Number.EPSILON * 2 * Math.abs(units)
                                         ? nearestUnit
                                         : units;
-                                offset = (stableUnits - length) / divisions;
+                                offset = (stableUnits - length) / activeDivisions;
                                 offsetError = 0;
                             }
                         } else {
@@ -920,10 +947,11 @@ function _tempoChanges(partEls) {
                     child.tagName === "note" &&
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
-                    const [numerator, denominator] = _noteDuration(child, divisions);
+                    const [numerator, denominator] = _noteDuration(child, activeDivisions);
                     advanceOffset((numerator * 4) / denominator);
                 }
             }
+            divisions = divisionChanges.at(-1).divisions;
         });
     });
 
@@ -1211,8 +1239,7 @@ function _pickupLength(partEl, timeSignature) {
         if (child.tagName === "backup") break;
         let duration = null;
         if (child.tagName === "attributes") {
-            const divisionsText = _text(child, "divisions");
-            if (divisionsText !== null) divisions = Number(divisionsText);
+            divisions = _readDivisions(child) ?? divisions;
         } else if (child.tagName === "forward") {
             const durationText = _text(child, "duration");
             const forwardLength = durationText?.trim() ? Number(durationText) : NaN;
@@ -1798,6 +1825,7 @@ function _splitPartVoices(partEl) {
     const voices = new Set();
     let divisions = 1;
     const timelines = measures.map(measure => {
+        const divisionChanges = [{ position: 0, divisions }];
         const events = new Map();
         const attributes = [];
         const sectionVoices = [];
@@ -1818,16 +1846,20 @@ function _splitPartVoices(partEl) {
         let order = 0;
         for (const child of measure.children) {
             const eventOrder = order++;
+            const activeDivisions = _divisionsAt(
+                divisionChanges,
+                cursor,
+                child.tagName === "backup"
+            );
             if (child.tagName === "backup") {
-                cursor -= (Number(_text(child, "duration")) || 0) / divisions;
+                cursor -= (Number(_text(child, "duration")) || 0) / activeDivisions;
                 implicitVoice++;
                 lastNoteStart = cursor;
             } else if (child.tagName === "attributes") {
-                const divisionsText = _text(child, "divisions");
-                if (Number(divisionsText) > 0) divisions = Number(divisionsText);
+                _recordDivisions(divisionChanges, child, cursor);
                 attributes.push({ note: child, position: cursor, order: eventOrder });
             } else if (child.tagName === "forward") {
-                cursor += (Number(_text(child, "duration")) || 0) / divisions;
+                cursor += (Number(_text(child, "duration")) || 0) / activeDivisions;
                 measureLength = Math.max(measureLength, cursor);
             } else if (child.tagName === "direction") {
                 const voice =
@@ -1851,18 +1883,23 @@ function _splitPartVoices(partEl) {
                 const grace = child.querySelector(":scope > grace") !== null;
                 const position = chord ? lastNoteStart : cursor;
                 const durationText = _text(child, "duration");
-                const fraction = _noteDuration(child, divisions);
+                const fraction = _noteDuration(child, activeDivisions);
                 const writtenDuration = Number(durationText);
                 const duration = grace
                     ? 0
                     : Number.isFinite(writtenDuration) && writtenDuration > 0
-                      ? writtenDuration / divisions
+                      ? writtenDuration / activeDivisions
                       : (fraction[0] / fraction[1]) * 4;
                 voices.add(voice);
                 if (!events.has(voice)) events.set(voice, []);
-                events
-                    .get(voice)
-                    .push({ note: child, position, duration, chord, divisions, order: eventOrder });
+                events.get(voice).push({
+                    note: child,
+                    position,
+                    duration,
+                    chord,
+                    divisions: activeDivisions,
+                    order: eventOrder
+                });
                 if (!chord) {
                     lastNoteStart = position;
                     cursor += duration;
@@ -1871,6 +1908,7 @@ function _splitPartVoices(partEl) {
             }
         }
 
+        divisions = divisionChanges.at(-1).divisions;
         return { measure, events, attributes, measureLength };
     });
 
@@ -1903,8 +1941,7 @@ function _splitPartVoices(partEl) {
                 }
                 const copy = event.note.cloneNode(true);
                 if (copy.tagName === "attributes") {
-                    const value = Number(_text(copy, "divisions"));
-                    if (value > 0) voiceDivisions = value;
+                    voiceDivisions = _readDivisions(copy) ?? voiceDivisions;
                 } else if (copy.tagName === "note" && event.divisions !== voiceDivisions) {
                     // Shared attributes may sort ahead of a note from another voice.
                     // Express its source duration in the units active in this stream.
@@ -2119,8 +2156,7 @@ function _processPart(
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
-                const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
+                divisions = _readDivisions(child) ?? divisions;
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));
