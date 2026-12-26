@@ -1392,6 +1392,7 @@ body.highcontrast #themedropdown li > a:hover {
 /* Responsive adjustments */
 @media (max-width: 768px) {
     #toolbars .main-nav-container {
+        position: static !important;
         padding: 0 6px !important;
         overflow-x: auto !important;
         overflow-y: hidden !important;
@@ -1400,6 +1401,12 @@ body.highcontrast #themedropdown li > a:hover {
         justify-content: flex-start !important;
         gap: 6px !important;
     }
+
+    /* Allow the Help dropdown to escape toolbar overflow clipping. */
+    #toolbars .toolbar-pill-group > li:has(> [data-activates="helpdropdown"]) {
+        position: static !important;
+    }
+
     #toolbars .main-nav-container::-webkit-scrollbar {
         display: none;
     }
