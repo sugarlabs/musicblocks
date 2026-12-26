@@ -67,7 +67,7 @@ class GlobalCard {
                             )}" id="global-project-merge-{ID}"><i class="material-icons">merge_type</i></a>
                             <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Unpublish project"
-                            )}" id="global-project-unpublish-{ID}" style="display:none;"><i class="material-icons">cloud_off</i></button>
+                            )}" aria-label="${_("Unpublish project")}" id="global-project-unpublish-{ID}" style="display:none;"><i class="material-icons">cloud_off</i></button>
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Like project"
                             )}" id="global-project-like-{ID}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
