@@ -247,7 +247,7 @@ class AlertRenderer {
         img.onload = () => {
             const artwork = new createjs.Bitmap(img);
             container.addChild(artwork);
-            const text = new createjs.Text("", "20px Sans", "#000000");
+            const text = new createjs.Text("", "20px sans-serif", "#000000");
             container.addChild(text);
             text.x = 70;
             text.y = 10;
