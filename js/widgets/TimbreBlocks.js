@@ -986,10 +986,11 @@ class TimbreBlocks {
      * Method pertaining to adjusting block connections
      * @param {number} len
      * @param {number} bottomOfClamp
+     * @param {number|null} [targetIndex=null] - Explicit root block index when already known.
      * @returns {void}
      */
-    async blockConnection(len, bottomOfClamp) {
-        const n = this.activity.blocks.blockList.length - len;
+    async blockConnection(len, bottomOfClamp, targetIndex = null) {
+        const n = targetIndex !== null ? targetIndex : this.activity.blocks.blockList.length - len;
         if (bottomOfClamp === null) {
             this.activity.blocks.blockList[this.blockNo].connections[2] = n;
             this.activity.blocks.blockList[n].connections[0] = this.blockNo;

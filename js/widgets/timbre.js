@@ -196,6 +196,9 @@ class TimbreWidget {
 
         this._undoStack = [];
         this._keyHandlers = new Map();
+        this._creatingBlock = false;
+        this._creatingTab = null;
+        this._sessionId = 0;
 
         this.blockNo = null; // index no. of the timbre widget block
         this.instrumentName = "custom";
@@ -251,6 +254,9 @@ class TimbreWidget {
 
         this._playing = false;
         this._undoStack = [];
+        this._creatingBlock = false;
+        this._creatingTab = null;
+        this._sessionId = (this._sessionId || 0) + 1;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "timbre", "timbre", true);
         announceToScreenReader(_("Timbre Widget opened"));
@@ -311,6 +317,9 @@ class TimbreWidget {
 
         widgetWindow.onclose = () => {
             this._playing = false;
+            this._creatingBlock = false;
+            this._creatingTab = null;
+            this._sessionId = (this._sessionId || 0) + 1;
             this._clearWidgetTimers();
             this._detachKeyHandler(widgetBody);
             // Clean up all event listeners
@@ -378,40 +387,103 @@ class TimbreWidget {
         oscillatorButtonCell.id = "oscillatorButtonCell";
         this.isActive["oscillator"] = false;
 
-        oscillatorButtonCell.onclick = async () => {
-            _unhighlightButtons(oscillatorButtonCell);
-            this._setActiveExclusive("oscillator");
+        const activateTab = (button, tabName) => {
+            _unhighlightButtons(button);
+            this._setActiveExclusive(tabName);
+        };
 
-            if (this.osc.length === 0) {
+        const createOrShowTab = async ({
+            button,
+            tab,
+            items,
+            connectionCount,
+            buildBlockDef,
+            commitState,
+            rollbackState,
+            onCreated,
+            onCreatedBackground,
+            onExisting
+        }) => {
+            if (items.length === 0) {
+                if (this._creatingBlock) {
+                    if (this._creatingTab === tab && !this.isActive[tab]) {
+                        activateTab(button, tab);
+                        if (tab === "filter") {
+                            this._filter();
+                        } else {
+                            this._resetTimbreTable();
+                        }
+                    }
+                    return false;
+                }
                 const targetBlock = this.activity.blocks.blockList[this.blockNo];
                 if (!targetBlock) {
-                    return;
+                    return false;
                 }
+                activateTab(button, tab);
+
                 const topOfClamp = targetBlock.connections[2];
                 const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
+                return await this._runGuardedBlockCreation({
+                    tab,
+                    blockDef: buildBlockDef(),
+                    connectionCount,
+                    bottomOfClamp,
+                    initialDelay: 100,
+                    commitState,
+                    rollbackState,
+                    onComplete: () => {
+                        if (this.isActive[tab]) {
+                            onCreated();
+                        } else if (typeof onCreatedBackground === "function") {
+                            onCreatedBackground();
+                        }
+                    }
+                });
+            }
 
-                const OSCILLATOROBJ = [
+            activateTab(button, tab);
+            onExisting();
+            return true;
+        };
+
+        oscillatorButtonCell.onclick = async () => {
+            let pushedIndex = -1;
+            await createOrShowTab({
+                button: oscillatorButtonCell,
+                tab: "oscillator",
+                items: this.osc,
+                connectionCount: 3,
+                buildBlockDef: () => [
                     [0, ["oscillator", {}], 0, 0, [null, 2, 1, null]],
                     [1, ["number", { value: 6 }], 0, 0, [0]],
                     [2, ["oscillatortype", { value: DEFAULTOSCILLATORTYPE }], 0, 0, [0]]
-                ];
-                this.activity.blocks.loadNewBlocks(OSCILLATOROBJ);
-
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 3;
-                this.osc.push(n);
-                this.oscParams.push(DEFAULTOSCILLATORTYPE);
-                this.oscParams.push(6);
-
-                await delayExecution(500);
-                this.blockConnection(3, bottomOfClamp);
-
-                this._oscillator(true);
-            } else {
-                this._oscillator(false);
-            }
+                ],
+                commitState: startIndex => {
+                    pushedIndex = startIndex;
+                    this.osc.push(startIndex);
+                    this.oscParams.push(DEFAULTOSCILLATORTYPE, 6);
+                },
+                rollbackState: () => {
+                    const idx = this.osc.lastIndexOf(pushedIndex);
+                    if (idx !== -1) {
+                        this.osc.splice(idx, 1);
+                        this.oscParams.splice(idx * 2, 2);
+                    }
+                },
+                onCreated: () => {
+                    this._oscillator(true);
+                },
+                onCreatedBackground: () => {
+                    this._initOscillatorInstrument();
+                },
+                onExisting: () => {
+                    this._oscillator(false);
+                }
+            });
 
             if (
+                this.isActive["oscillator"] &&
                 this.osc.length !== 0 &&
                 (this.AMSynthesizer.length !== 0 ||
                     this.FMSynthesizer.length !== 0 ||
@@ -430,41 +502,41 @@ class TimbreWidget {
         this.isActive["envelope"] = false;
 
         envelopeButtonCell.onclick = async () => {
-            _unhighlightButtons(envelopeButtonCell);
-            this._setActiveExclusive("envelope");
-
-            if (this.env.length === 0) {
-                const targetBlock = this.activity.blocks.blockList[this.blockNo];
-                if (!targetBlock) {
-                    return;
-                }
-                const topOfClamp = targetBlock.connections[2];
-                const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
-
-                const ENVOBJ = [
+            let pushedIndex = -1;
+            await createOrShowTab({
+                button: envelopeButtonCell,
+                tab: "envelope",
+                items: this.env,
+                connectionCount: 5,
+                buildBlockDef: () => [
                     [0, ["envelope", {}], 0, 0, [null, 1, 2, 3, 4, null]],
                     [1, ["number", { value: 1 }], 0, 0, [0]],
                     [2, ["number", { value: 50 }], 0, 0, [0]],
                     [3, ["number", { value: 60 }], 0, 0, [0]],
                     [4, ["number", { value: 1 }], 0, 0, [0]]
-                ];
-                this.activity.blocks.loadNewBlocks(ENVOBJ);
-
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 5;
-                this.env.push(n);
-                this.ENVs.push(1);
-                this.ENVs.push(50);
-                this.ENVs.push(60);
-                this.ENVs.push(1);
-
-                await delayExecution(500);
-                this.blockConnection(5, bottomOfClamp);
-
-                this._envelope(true); // create a new synth instrument
-            } else {
-                this._envelope(false);
-            }
+                ],
+                commitState: startIndex => {
+                    pushedIndex = startIndex;
+                    this.env.push(startIndex);
+                    this.ENVs.push(1, 50, 60, 1);
+                },
+                rollbackState: () => {
+                    const idx = this.env.lastIndexOf(pushedIndex);
+                    if (idx !== -1) {
+                        this.env.splice(idx, 1);
+                        this.ENVs.splice(idx * 4, 4);
+                    }
+                },
+                onCreated: () => {
+                    this._envelope(true); // create a new synth instrument
+                },
+                onCreatedBackground: () => {
+                    this._initEnvelopeInstrument();
+                },
+                onExisting: () => {
+                    this._envelope(false);
+                }
+            });
         };
 
         const effectsButtonCell = widgetWindow.addButton(
@@ -490,48 +562,49 @@ class TimbreWidget {
         this.isActive["filter"] = false;
 
         filterButtonCell.onclick = async () => {
-            _unhighlightButtons(filterButtonCell);
-            this._setActiveExclusive("filter");
-
-            if (this.fil.length === 0) {
-                const targetBlock = this.activity.blocks.blockList[this.blockNo];
-                if (!targetBlock) {
-                    return;
-                }
-                const topOfClamp = targetBlock.connections[2];
-                const bottomOfClamp = this.activity.blocks.findBottomBlock(topOfClamp);
-
-                const FILTEROBJ = [
+            let pushedIndex = -1;
+            let pushedFilterPos = -1;
+            await createOrShowTab({
+                button: filterButtonCell,
+                tab: "filter",
+                items: this.fil,
+                connectionCount: 4,
+                buildBlockDef: () => [
                     [0, ["filter", {}], 0, 0, [null, 3, 1, 2, null]],
                     [1, ["number", { value: -12 }], 0, 0, [0]],
                     [2, ["number", { value: 392 }], 0, 0, [0]],
                     [3, ["filtertype", { value: DEFAULTFILTERTYPE }], 0, 0, [0]]
-                ];
-                this.activity.blocks.loadNewBlocks(FILTEROBJ);
-
-                await delayExecution(100);
-                const n = this.activity.blocks.blockList.length - 4;
-                this.fil.push(n);
-                this.filterParams.push(DEFAULTFILTERTYPE);
-                this.filterParams.push(-12);
-                this.filterParams.push(392);
-
-                await delayExecution(500);
-                this.blockConnection(4, bottomOfClamp);
-            }
-
-            this._filter();
+                ],
+                commitState: startIndex => {
+                    pushedIndex = startIndex;
+                    pushedFilterPos = this.fil.length;
+                    this.fil.push(startIndex);
+                    this.filterParams.push(DEFAULTFILTERTYPE, -12, 392);
+                },
+                rollbackState: () => this._rollbackFilterEntry(pushedIndex),
+                onCreated: () => {
+                    this._registerFilterState(pushedFilterPos, DEFAULTFILTERTYPE, -12, 392);
+                    this._filter();
+                },
+                onCreatedBackground: () => {
+                    this._registerFilterState(pushedFilterPos, DEFAULTFILTERTYPE, -12, 392);
+                },
+                onExisting: () => {
+                    this._filter();
+                }
+            });
         };
 
+        const DISABLED_BUTTON_COLOR = "#808080";
         const addFilterButtonCell = widgetWindow.addButton(
             "filter+.svg",
             TimbreWidget.ICONSIZE,
             _("Add filter")
         );
-        addFilterButtonCell.style.backgroundColor = "#808080";
+        addFilterButtonCell.style.backgroundColor = DISABLED_BUTTON_COLOR;
 
         addFilterButtonCell.onclick = () => {
-            if (this.isActive["filter"]) {
+            if (this.isActive["filter"] && !this._creatingBlock) {
                 this._addFilter();
             }
         };
@@ -554,7 +627,8 @@ class TimbreWidget {
         // };
 
         _unhighlightButtons = button => {
-            addFilterButtonCell.style.backgroundColor = platformColor.widgetButton;
+            addFilterButtonCell.style.backgroundColor =
+                button === filterButtonCell ? platformColor.widgetButton : DISABLED_BUTTON_COLOR;
             synthButtonCell.style.backgroundColor = platformColor.widgetButton;
             oscillatorButtonCell.style.backgroundColor = platformColor.widgetButton;
             envelopeButtonCell.style.backgroundColor = platformColor.widgetButton;
@@ -565,6 +639,226 @@ class TimbreWidget {
 
         activity.textMsg(_("Click on buttons to open the timbre design tools."), 3000);
         widgetWindow.sendToCenter();
+    }
+
+    /**
+     * Completes non-DOM oscillator instrument setup when block creation finishes
+     * while the user is viewing another tab.
+     * @private
+     * @returns {void}
+     */
+    _initOscillatorInstrument() {
+        this.synthVals["oscillator"]["type"] = this.oscParams[0] + this.oscParams[1].toString();
+        this.synthVals["oscillator"]["source"] = this.oscParams[0];
+        if (this.activity?.logo?.synth?.createSynth) {
+            this.activity.logo.synth.createSynth(
+                0,
+                this.instrumentName,
+                this.oscParams[0],
+                this.synthVals
+            );
+        }
+    }
+
+    /**
+     * Completes non-DOM envelope instrument setup when block creation finishes
+     * while the user is viewing another tab.
+     * @private
+     * @returns {void}
+     */
+    _initEnvelopeInstrument() {
+        for (let i = 0; i < 4; i++) {
+            this.synthVals["envelope"][this.adsrMap[i]] = parseFloat(this.ENVs[i]) / 100;
+        }
+        if (this.activity?.logo?.synth?.createSynth) {
+            this.activity.logo.synth.createSynth(
+                0,
+                this.instrumentName,
+                this.synthVals["oscillator"]["source"],
+                this.synthVals
+            );
+        }
+    }
+
+    /**
+     * Registers filter preview audio state in instrumentsFilters independently
+     * of panel DOM rendering.
+     * @private
+     * @param {number} filterIndex
+     * @param {string} filterType
+     * @param {number} [rolloff=-12]
+     * @param {number} [frequency=392]
+     * @returns {void}
+     */
+    _registerFilterState(filterIndex, filterType, rolloff = -12, frequency = 392) {
+        if (!instrumentsFilters[0][this.instrumentName]) {
+            instrumentsFilters[0][this.instrumentName] = [];
+        }
+        if (instrumentsFilters[0][this.instrumentName].length <= filterIndex) {
+            instrumentsFilters[0][this.instrumentName].push({
+                filterType,
+                filterRolloff: rolloff,
+                filterFrequency: frequency
+            });
+        }
+    }
+
+    /**
+     * Removes a filter entry created by an aborted operation without disturbing
+     * entries created by other sessions.
+     * @private
+     * @param {number} pushedIndex
+     * @returns {void}
+     */
+    _rollbackFilterEntry(pushedIndex) {
+        const idx = this.fil.lastIndexOf(pushedIndex);
+        if (idx === -1) {
+            return;
+        }
+        this.fil.splice(idx, 1);
+        this.filterParams.splice(idx * 3, 3);
+        const instFilters = instrumentsFilters[0][this.instrumentName];
+        if (instFilters && instFilters.length > this.fil.length) {
+            instFilters.splice(idx, 1);
+        }
+    }
+
+    /**
+     * Detaches a cancelled stack root from its flow parent and re-bridges any
+     * downstream stack attached by a newer session before trashing only the
+     * cancelled allocation.
+     * @private
+     * @param {Object} blocks
+     * @param {number} startIndex
+     * @returns {void}
+     */
+    _detachAndTrashCancelledStack(blocks, startIndex) {
+        if (
+            !blocks ||
+            !blocks.blockList ||
+            startIndex < 0 ||
+            startIndex >= blocks.blockList.length ||
+            !blocks.blockList[startIndex]
+        ) {
+            return;
+        }
+        const allocatedRoot = blocks.blockList[startIndex];
+        const conns = allocatedRoot.connections;
+        if (Array.isArray(conns) && conns.length >= 2) {
+            const lastDock = conns.length - 1;
+            const parentIdx = conns[0] ?? null;
+            const nextIdx = conns[lastDock] ?? null;
+            if (
+                parentIdx !== null &&
+                blocks.blockList[parentIdx] &&
+                Array.isArray(blocks.blockList[parentIdx].connections)
+            ) {
+                const parentConns = blocks.blockList[parentIdx].connections;
+                for (let k = 0; k < parentConns.length; k++) {
+                    if (parentConns[k] === startIndex) {
+                        parentConns[k] = nextIdx;
+                        break;
+                    }
+                }
+            }
+            if (
+                nextIdx !== null &&
+                blocks.blockList[nextIdx] &&
+                Array.isArray(blocks.blockList[nextIdx].connections)
+            ) {
+                blocks.blockList[nextIdx].connections[0] = parentIdx;
+            }
+            conns[0] = null;
+            conns[lastDock] = null;
+            if (nextIdx !== null && typeof blocks.adjustDocks === "function") {
+                blocks.clampBlocksToCheck?.push([this.blockNo, 0]);
+                blocks.adjustExpandableClampBlock?.();
+                blocks.adjustDocks(this.blockNo, true);
+            }
+        }
+        if (typeof blocks.sendStackToTrash === "function") {
+            blocks.sendStackToTrash(allocatedRoot, false);
+        }
+    }
+
+    /**
+     * Runs an asynchronous block-creation flow under the shared creation lock and
+     * active session ID, rolling back allocated blocks and state if the session is
+     * closed/reopened or an error occurs.
+     * @private
+     * @param {Object} options
+     * @returns {Promise<boolean>} Whether creation completed in the same session.
+     */
+    async _runGuardedBlockCreation({
+        tab,
+        blockDef,
+        connectionCount,
+        bottomOfClamp,
+        initialDelay = 0,
+        commitState,
+        rollbackState,
+        onComplete
+    }) {
+        const blocks = this.activity && this.activity.blocks;
+        const startIndex = blocks && blocks.blockList ? blocks.blockList.length : -1;
+        const sessionId = this._sessionId;
+        let stateCommitted = false;
+
+        this._creatingBlock = true;
+        this._creatingTab = tab;
+
+        const rollback = () => {
+            if (stateCommitted && typeof rollbackState === "function") {
+                rollbackState();
+                stateCommitted = false;
+            }
+            this._detachAndTrashCancelledStack(blocks, startIndex);
+            if (this.activity && typeof this.activity.refreshCanvas === "function") {
+                this.activity.refreshCanvas();
+            }
+        };
+
+        try {
+            blocks.loadNewBlocks(blockDef);
+
+            if (initialDelay > 0) {
+                await delayExecution(initialDelay);
+                if (this._sessionId !== sessionId) {
+                    rollback();
+                    return false;
+                }
+            }
+
+            if (typeof commitState === "function") {
+                commitState(startIndex);
+                stateCommitted = true;
+            }
+
+            await delayExecution(500);
+            if (this._sessionId !== sessionId) {
+                rollback();
+                return false;
+            }
+
+            await this.blockConnection(connectionCount, bottomOfClamp, startIndex);
+            if (this._sessionId !== sessionId) {
+                rollback();
+                return false;
+            }
+
+            if (typeof onComplete === "function") {
+                onComplete();
+            }
+            return true;
+        } catch (error) {
+            rollback();
+            throw error;
+        } finally {
+            if (this._sessionId === sessionId) {
+                this._creatingBlock = false;
+                this._creatingTab = null;
+            }
+        }
     }
 }
 
