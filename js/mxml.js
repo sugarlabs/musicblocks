@@ -364,6 +364,10 @@ const _resolveDivisionsPerWholeNote = notes => {
             if (ratio !== null) {
                 const next = _lcm(scaleFactor, ratio.actualNotes);
                 if (perWholeNote * next <= MAX_DIVISIONS_PER_WHOLE_NOTE) scaleFactor = next;
+                const nextPerWhole = _lcm(perWholeNote, entry[MXML_ROUNDDOWN]);
+                if (nextPerWhole * scaleFactor <= MAX_DIVISIONS_PER_WHOLE_NOTE) {
+                    perWholeNote = nextPerWhole;
+                }
             }
             continue;
         }
