@@ -419,6 +419,7 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    const saveMidiCount = activity.logo._midiData?.[turtle]?.length ?? 0;
                     const bpmFactor =
                         tur.singer.tieNoteExtras[8] ??
                         TONEBPM /
@@ -436,6 +437,7 @@ function setupRhythmActions(activity) {
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
+                    Singer.dropReplayedTieNote(activity.logo, turtle, saveMidiCount);
 
                     tur.singer.inNoteBlock.pop();
 

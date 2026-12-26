@@ -800,11 +800,24 @@ class SaveInterface {
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
                 let globalTime = 0;
+                // The pitched notes the previous entry wrote, by pitch, so the second half of a
+                // tie can hold them longer instead of striking them again. A pitch can have more
+                // than one note when two chord voices round to the same name.
+                let heldNotes = new Map();
+                // The same pitch can be spelled C4 in one entry and C4♮ in the next, when a
+                // courtesy natural is shown, so held notes are matched on one spelling.
+                const pitchKey = pitch => normalizeNoteAccidentals(pitch).replace(/♮/g, "");
 
                 notes.forEach(noteData => {
                     const duration = noteSeconds(noteData);
                     if (duration === null) return;
                     const instrument = noteData.instrument || "default";
+                    const notesNowHeld = new Map();
+                    const holdNote = (pitch, note, track) => {
+                        const key = pitchKey(pitch);
+                        if (!notesNowHeld.has(key)) notesNowHeld.set(key, []);
+                        notesNowHeld.get(key).push({ note, track });
+                    };
 
                     const drums = Array.isArray(noteData.drum)
                         ? noteData.drum
@@ -850,6 +863,32 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
+                            const held = noteData.tied ? heldNotes.get(pitchKey(pitch)) : undefined;
+                            if (held && held.length > 0) {
+                                const { note: tiedNote, track } = held.shift();
+                                tiedNote.duration += duration;
+                                if (track === instrumentTrack) {
+                                    // Playback plays the whole note when this half starts, at
+                                    // this half's volume.
+                                    tiedNote.velocity = noteVelocity(noteData.volume?.note, 0.8);
+                                    holdNote(pitch, tiedNote, track);
+                                    return;
+                                }
+                                // The instrument changed inside the tie. Playback plays the whole
+                                // note with the new one, so move the note to its track.
+                                track.notes.splice(track.notes.indexOf(tiedNote), 1);
+                                instrumentTrack.addNote({
+                                    name: tiedNote.name,
+                                    time: tiedNote.time,
+                                    duration: tiedNote.duration,
+                                    velocity: noteVelocity(noteData.volume?.note, 0.8)
+                                });
+                                const movedNote =
+                                    instrumentTrack.notes[instrumentTrack.notes.length - 1];
+                                holdNote(pitch, movedNote, instrumentTrack);
+                                return;
+                            }
+                            const notesBefore = instrumentTrack.notes.length;
                             let noteName = normalizeNoteAccidentals(pitch);
                             if (noteName.includes("##")) {
                                 noteName = noteName.replace(/##/g, "x");
@@ -930,8 +969,16 @@ class SaveInterface {
                                     // Ignore fallback error
                                 }
                             }
+                            if (instrumentTrack.notes.length > notesBefore) {
+                                holdNote(
+                                    pitch,
+                                    instrumentTrack.notes[notesBefore],
+                                    instrumentTrack
+                                );
+                            }
                         });
                     }
+                    heldNotes = notesNowHeld;
                     globalTime += duration;
                 });
                 globalTime = 0;

@@ -1664,9 +1664,11 @@ class Logo {
      * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
      *     the note's pitches play at, and each of its drums.
      * @param {string} [key] - The key at the time of the note, e.g. "F major".
+     * @param {boolean} [tied] - True when this is the second half of a Tie, so the export
+     *     holds the note from the entry before instead of playing it again.
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key, tied = false) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
@@ -1679,7 +1681,8 @@ class Logo {
             drum: drums,
             meter,
             volume,
-            key
+            key,
+            tied
         });
     }
 

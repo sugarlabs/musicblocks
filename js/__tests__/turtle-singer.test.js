@@ -3732,7 +3732,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             "piano",
             [4, 4],
             { note: 20, drums: {} },
-            "F major"
+            "F major",
+            false
         );
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
     });
@@ -3788,7 +3789,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             "piano",
             [4, 4],
             expect.any(Object),
-            "C major"
+            "C major",
+            false
         );
         // The other notations read frequencies themselves.
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith([450], 4, 0, -1, []);
@@ -3979,7 +3981,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 "piano",
                 [4, 4],
                 { note: 100, drums: {} },
-                "C major"
+                "C major",
+                false
             );
         });
 
@@ -4047,7 +4050,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 "piano",
                 [4, 4],
                 { note: 100, drums: {} },
-                "C major"
+                "C major",
+                false
             );
         });
 
@@ -4077,7 +4081,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 "piano",
                 [4, 4],
                 { note: 100, drums: {} },
-                "C major"
+                "C major",
+                false
             );
         });
     });
@@ -4121,7 +4126,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 "piano",
                 [6, 8],
                 expect.any(Object),
-                "C major"
+                "C major",
+                false
             );
         }
     );
@@ -4183,7 +4189,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             "piano",
             [4, 4],
             { note: 70, drums: { "kick drum": 90, "snare drum": DEFAULTVOLUME } },
-            "C major"
+            "C major",
+            false
         );
     });
 
