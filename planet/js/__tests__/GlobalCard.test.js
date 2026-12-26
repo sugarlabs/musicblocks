@@ -134,6 +134,46 @@ describe("GlobalCard", () => {
     });
 
     describe("render", () => {
+        it("makes the share and copy actions named keyboard buttons without duplicate activation", () => {
+            const before = global.makeKeyboardAccessible;
+            global.makeKeyboardAccessible =
+                require("../../../js/utils/dom-helpers").makeKeyboardAccessible;
+            try {
+                card.init("test-id-1");
+                card.render();
+                const box = document.getElementById("global-sharebox-test-id-1");
+                const share = document.getElementById("global-project-share-test-id-1");
+                const copy = box.querySelector(".copyshareurl");
+                const press = (el, key, repeat = false) =>
+                    el.dispatchEvent(
+                        new KeyboardEvent("keydown", {
+                            key,
+                            repeat,
+                            bubbles: true,
+                            cancelable: true
+                        })
+                    );
+                for (const el of [share, copy]) {
+                    expect(el.getAttribute("role")).toBe("button");
+                    expect(el.tabIndex).toBe(0);
+                    expect(el.getAttribute("aria-label")).toBe(el.getAttribute("data-tooltip"));
+                }
+                press(share, "Enter");
+                expect(box.style.display).not.toBe("none");
+                const copied = jest.fn();
+                copy.addEventListener("click", copied);
+                press(copy, " ");
+                press(copy, " ", true);
+                press(copy, "a");
+                expect(copied).toHaveBeenCalledTimes(1);
+                press(share, " ");
+                expect(box.style.display).toBe("none");
+            } finally {
+                if (before === undefined) delete global.makeKeyboardAccessible;
+                else global.makeKeyboardAccessible = before;
+            }
+        });
+
         it("replaces the old card with fresh metadata without moving its neighbours", () => {
             card.init("test-id-1");
             card.render();
