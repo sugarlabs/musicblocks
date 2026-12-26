@@ -88,6 +88,9 @@ const TEXTWIDTH = 240; // 90
  */
 
 const STRINGLEN = 9;
+// The smallest font used to fit a label on a collapsed block, in pixels at block scale 1. The
+// normal font is 10.
+const MINCOLLAPSEFONTSIZE = 8;
 /**
  * Length of a long touch in milliseconds.
  * @type {number}
@@ -281,6 +284,8 @@ class Block {
         this.collapseBlockBitmap = null;
         this.highlightCollapseBlockBitmap = null;
         this.collapseText = null;
+        this._fullCollapseLabel = null;
+        this._shownCollapseLabel = null;
 
         this.size = 1; // Proto size is copied here.
         this.docks = []; // Proto dock is copied here.
@@ -2036,7 +2041,7 @@ class Block {
                 .replace(/fill_color/g, PALETTEFILLCOLORS[that.protoblock.palette.name])
                 .replace(/stroke_color/g, PALETTESTROKECOLORS[that.protoblock.palette.name])
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(that.collapseText.text));
+                .replace("block_label", safeSVG(that._fullCollapseLabel));
 
             __processExpandButton(that);
         };
@@ -2925,6 +2930,8 @@ class Block {
                 }
             }
 
+            this._fitCollapseLabel(this.protoblock.scale);
+
             // Make sure the text is on top.
             this.container.setChildIndex(this.collapseText, this.container.children.length - 1);
         }
@@ -3485,6 +3492,87 @@ class Block {
         bitmap.x = ((MEDIASAFEAREA[0] - 10) * blockScale) / 2;
         bitmap.y = (MEDIASAFEAREA[1] * blockScale) / 2;
     }
+
+    /**
+     * Keep the collapsed label inside the collapsed block, which has a fixed width. A label that
+     * is too wide, as some translations are, gets a smaller font, and is cut off with "..." if it
+     * still does not fit at the smallest size.
+     * @private
+     * @param {number} blockScale - scale of the block
+     * @returns {void}
+     */
+    _fitCollapseLabel(blockScale) {
+        const label = this.collapseText;
+        // If the text is not what was last shown here, it is a new label.
+        if (label.text !== this._shownCollapseLabel) {
+            this._fullCollapseLabel = label.text;
+        }
+
+        const minFontSize = MINCOLLAPSEFONTSIZE * blockScale;
+        let fontSize = 10 * blockScale;
+        label.text = this._fullCollapseLabel;
+        label.font = fontSize + "px Sans";
+
+        const bitmap = this.collapseBlockBitmap;
+        const bounds = bitmap && bitmap.getBounds ? bitmap.getBounds() : null;
+        if (bounds && label.getMeasuredWidth) {
+            const available = bounds.width * bitmap.scaleX - label.x - 6 * blockScale;
+            while (label.getMeasuredWidth() > available && fontSize > minFontSize) {
+                fontSize = Math.max(fontSize - 1, minFontSize);
+                label.font = fontSize + "px Sans";
+            }
+
+            if (label.getMeasuredWidth() > available) {
+                // Add letters until the next one does not fit. Starting from the front keeps this
+                // quick for very long names.
+                let shown = "";
+                for (const letter of this._splitLetters(String(this._fullCollapseLabel))) {
+                    label.text = (shown + letter).trimEnd() + "...";
+                    if (label.getMeasuredWidth() > available) {
+                        break;
+                    }
+                    shown += letter;
+                }
+                label.text = shown.trimEnd() + "...";
+            }
+        }
+
+        this._shownCollapseLabel = label.text;
+    }
+
+    /**
+     * Split text into letters, keeping symbols made of several characters, such as flags, whole.
+     * @private
+     * @param {string} text - the text to split
+     * @returns {string[]} the letters
+     */
+    _splitLetters(text) {
+        if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+            const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+            return Array.from(segmenter.segment(text), part => part.segment);
+        }
+        // Older browsers: match a flag, or a character with everything that joins onto it:
+        // Korean vowels and final consonants, the next consonant after a virama (the sign that
+        // joins two consonants, in the same Indian scripts Intl.Segmenter joins), marks and emoji.
+        return (
+            text.match(
+                /\p{RI}{2}|\P{M}[\u1160-\u11ff]*(?:[\u094d\u09cd\u0acd\u0b4d\u0c4d\u0d4d]\p{L}|\u200d\P{M}|[\p{M}\p{Emoji_Modifier}])*|\p{M}/gu
+            ) || []
+        );
+    }
+
+    /**
+     * Give the collapsed block a new label, such as a new mouse name, and fit it to the block.
+     * @param {string} text - the full label
+     * @returns {void}
+     */
+    setCollapseLabel(text) {
+        this._fullCollapseLabel = text;
+        this._shownCollapseLabel = text;
+        this.collapseText.text = text;
+        this._fitCollapseLabel(this.protoblock.scale);
+    }
+
     /**
      * Position the label for a collapsed block.
      * @private
@@ -3501,6 +3589,8 @@ class Block {
             this.collapseText.x = Math.floor(((COLLAPSETEXTX + 30) * blockScale) / 2 + 0.5);
             this.collapseText.y = Math.floor((COLLAPSETEXTY * blockScale) / 2 + 0.5);
         }
+
+        this._fitCollapseLabel(blockScale);
 
         // Ensure text is on top.
         const zIndex = this.container.children.length - 1;

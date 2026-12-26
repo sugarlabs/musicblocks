@@ -645,7 +645,7 @@ Turtle.TurtleModel = class {
         if (startBlock !== null && startBlock !== undefined) {
             startBlock.overrideName = this._name;
             if (startBlock.collapseText !== null && startBlock.collapseText !== undefined) {
-                startBlock.collapseText.text = this._name;
+                startBlock.setCollapseLabel(this._name);
             }
             startBlock.regenerateArtwork(false);
             startBlock.value = this._turtles.getIndexOfTurtle(this);
