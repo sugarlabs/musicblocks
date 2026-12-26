@@ -654,8 +654,9 @@ class Activity {
          * The stage only updates when:
          * 1. stageDirty flag is set (something changed)
          * 2. Active tweens are running
-         * 3. GIF animations are playing
-         * This eliminates unnecessary 60fps updates when idle.
+         * 3. User is dragging or selecting on the stage
+         * Animated GIFs render on the separate overlayCanvas via GIFAnimator,
+         * so they do not require redrawing the EaselJS stage at 60fps.
          */
         // Track last container position to avoid per-frame culling recompute.
         this._lastCullContainerX = undefined;
@@ -670,11 +671,10 @@ class Activity {
 
                 if (this.stage) {
                     const hasActiveTweens = createjs.Tween.hasActiveTweens();
-                    const hasActiveGifs = this.gifAnimator && this.gifAnimator.getActiveCount() > 0;
                     const isInteracting =
                         this.selectionController.isDragging || this.selectionController.isSelecting;
 
-                    if (this.stageDirty || hasActiveTweens || hasActiveGifs || isInteracting) {
+                    if (this.stageDirty || hasActiveTweens || isInteracting) {
                         let frameErrored = false;
                         this.stageDirty = false;
                         try {
@@ -705,13 +705,7 @@ class Activity {
                         // On success: continue only if there is still outstanding work.
                         // Clearing stageDirty before stage.update() catches the edge case
                         // where stage.update() itself synchronously re-dirtied the stage.
-                        if (
-                            frameErrored ||
-                            this.stageDirty ||
-                            hasActiveTweens ||
-                            hasActiveGifs ||
-                            isInteracting
-                        ) {
+                        if (frameErrored || this.stageDirty || hasActiveTweens || isInteracting) {
                             this._renderLoopRafId = requestAnimationFrame(renderLoop);
                         } else {
                             // Nothing to render — let the loop go idle
@@ -2430,6 +2424,7 @@ class Activity {
             if (this.update || createjs.Tween.hasActiveTweens()) {
                 this.update = false;
                 this.stageDirty = true;
+                this._startRenderLoop();
             }
         };
 
@@ -2439,6 +2434,7 @@ class Activity {
          */
         this.markStageDirty = () => {
             this.stageDirty = true;
+            this._startRenderLoop();
         };
 
         /*
