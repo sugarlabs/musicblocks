@@ -23,8 +23,9 @@
  *
  * Solution:
  *   A lightweight fetch probe is sent to the backend's /health endpoint
- *   (4-second timeout, no-cors). If it succeeds → online. If it throws
- *   (network error, timeout, CORS block) → offline.
+ *   (4-second timeout). Successful responses indicate online. A 404 or 405
+ *   also indicates reachability when a backend does not support HEAD /health.
+ *   Other HTTP errors and failed requests indicate offline.
  *   Probes fire on construction, on every browser online/offline event,
  *   and every 30 seconds in the background.
  *
@@ -55,6 +56,7 @@ class NetworkMonitor {
 
         // Cached state — start optimistic so the first real probe decides
         this._online = navigator.onLine;
+        this._probeSequence = 0;
 
         // Browser online/offline events — re-probe immediately on change
         this._handleOnline = () => this._probe();
@@ -77,22 +79,25 @@ class NetworkMonitor {
      * @returns {Promise<boolean>}
      */
     async _probe() {
+        const sequence = ++this._probeSequence;
         let nowOnline;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
         try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 4000);
-            await fetch(this._probeUrl, {
+            const response = await fetch(this._probeUrl, {
                 method: "HEAD",
                 cache: "no-store",
                 signal: controller.signal
             });
-            clearTimeout(timer);
-            nowOnline = true;
+            nowOnline = response.ok || response.status === 404 || response.status === 405;
         } catch (_) {
             // fetch throws on network error OR abort (timeout) → offline
             nowOnline = false;
+        } finally {
+            clearTimeout(timer);
         }
 
+        if (sequence !== this._probeSequence) return nowOnline;
         if (nowOnline !== this._online) {
             this._online = nowOnline;
             console.debug(
@@ -133,6 +138,7 @@ class NetworkMonitor {
      * Call when the monitor is no longer needed.
      */
     destroy() {
+        this._probeSequence++;
         window.removeEventListener("online", this._handleOnline);
         window.removeEventListener("offline", this._handleOffline);
         clearInterval(this._pollInterval);

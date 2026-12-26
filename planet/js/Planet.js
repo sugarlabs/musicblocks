@@ -430,7 +430,15 @@ class Planet {
             // Posted by gitDropdown.js when it detects the backend is down.
             // Payload: { type, projectId, repoName, hashedKey, projectData, commitMessage }
             if (e.data.type === "MB_OFFLINE_COMMIT") {
-                const { projectId, repoName, hashedKey, projectData, commitMessage } = e.data;
+                const {
+                    projectId,
+                    repoName,
+                    hashedKey,
+                    projectData,
+                    commitMessage,
+                    replayUnconfirmed,
+                    capturedAt
+                } = e.data;
                 const id = projectId || this.ProjectStorage.getCurrentProjectID();
                 if (!id || !this.ServerInterface) {
                     e.source?.postMessage(
@@ -459,7 +467,12 @@ class Planet {
                             /* cross-origin guard */
                         }
                     },
-                    true // forceOffline = true
+                    true, // forceOffline = true
+                    ...(capturedAt !== undefined
+                        ? [replayUnconfirmed === true, capturedAt]
+                        : replayUnconfirmed === true
+                          ? [true]
+                          : [])
                 );
                 return;
             }

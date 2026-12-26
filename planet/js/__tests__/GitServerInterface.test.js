@@ -62,6 +62,42 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
         server.cacheInitialized = true;
     });
 
+    test("offline create with queuing disabled never changes the current project", async () => {
+        mockOfflineManager.isOnline = false;
+        mockOfflineManager.queueRepoCreation = jest.fn();
+        const callback = jest.fn();
+        await server.addProject(JSON.stringify({ ProjectName: "Other" }), callback, false);
+        expect(callback).toHaveBeenCalledWith({ success: false, error: "OFFLINE_RETRY_REQUIRED" });
+        expect(mockOfflineManager.queueRepoCreation).not.toHaveBeenCalled();
+    });
+
+    test("bounds a replayed create and reports ambiguous completion", async () => {
+        jest.useFakeTimers();
+        const fetchBefore = global.fetch;
+        try {
+            global.fetch = jest.fn(
+                (url, { signal }) =>
+                    new Promise((resolve, reject) => {
+                        signal.addEventListener("abort", () => reject(new Error("deadline")));
+                    })
+            );
+            const callback = jest.fn();
+            const result = server.addProject(
+                JSON.stringify({ repoName: "reserved-name" }),
+                callback,
+                false,
+                true
+            );
+            jest.advanceTimersByTime(server.RequestTimeout);
+            await result;
+            expect(JSON.parse(global.fetch.mock.calls[0][1].body).repoName).toBe("reserved-name");
+            expect(callback).toHaveBeenCalledWith({ success: false, error: "CREATE_UNCONFIRMED" });
+        } finally {
+            global.fetch = fetchBefore;
+            jest.useRealTimers();
+        }
+    });
+
     describe("editProject", () => {
         test("calls PUT /edit and invalidates project cache on success", async () => {
             const mockPost = jest
