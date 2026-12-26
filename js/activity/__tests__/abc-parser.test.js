@@ -2142,6 +2142,32 @@ describe("Test 12: Repeat bars wrap only their own bars", () => {
         expect(playOrder(blocks)).toBe("CDEFCDGA");
     });
 
+    // A :| or :: right after a second ending repeats back to the previous :|,
+    // so the second ending's bars play again. This matches abcjs's own player.
+    test.each([
+        "|: C D |1 E F :|2 G A :: B c :|",
+        "|: C D |1 E F :|2 G A :|",
+        "|: C D |1 E F :|2 G A | B c :|",
+        "|: C D |1 E F :|2 G A || B c :|",
+        "|: C D |1 E F :|2 G A |: B c :|",
+        "|: C D :: E F |1 G A :|2 B c |]",
+        "|: C D |1 E F :|2 G A :: B c |1 d e :|2 f g |]"
+    ])("plays %s in the same order as abcjs", async body => {
+        const abc = `X:1\nM:2/4\nL:1/4\nK:C\n${body}`;
+        const expected = ABCJS.synth
+            .sequence(ABCJS.parseOnly(abc)[0], {})[0]
+            .filter(event => event.el_type === "note" && event.pitches?.length)
+            .map(event => event.pitches[0].name.toUpperCase())
+            .join("");
+
+        const blocks = await parseAndCapture(ABCJS.parseOnly(abc)[0]);
+
+        expect(playOrder(blocks)).toBe(expected);
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+        });
+    });
+
     test("plays notes after the second ending only once", async () => {
         const abc = [
             "X:1",
