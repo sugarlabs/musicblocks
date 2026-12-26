@@ -613,6 +613,34 @@ describe("setupVolumeActions", () => {
             });
         });
 
+        test.each(["relative", "crescendo"])(
+            "restores volume after setSynthVolume inside %s clamp",
+            kind => {
+                if (kind === "relative") relative(25, 1);
+                else crescendo(25, 1);
+                const listenerName = targetTurtle.endOfClampSignals[3][0];
+                Singer.VolumeActions.setSynthVolume(DEFAULTVOICE, 60, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume.default).toHaveLength(2);
+                activity.logo.stage.dispatchEvent(listenerName);
+                expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, DEFAULTVOICE, 50);
+            }
+        );
+
+        test.each(["relative", "crescendo"])(
+            "restores an uninitialized synth after setSynthVolume inside %s clamp",
+            kind => {
+                if (kind === "relative") relative(25, 1);
+                else crescendo(25, 1);
+                const listenerName = targetTurtle.endOfClampSignals[3][0];
+                Singer.VolumeActions.setSynthVolume("piano", 22, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume.piano).toEqual([50, 22]);
+                activity.logo.stage.dispatchEvent(listenerName);
+                expect(targetTurtle.singer.synthVolume.piano).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "piano", 50);
+            }
+        );
+
         test("each nested clamp cleans up only the instruments it changed", () => {
             relative(50);
             // A newly selected timbre inherits the current default voice volume.
