@@ -304,6 +304,9 @@ class LogoDependencies {
             textMsg: msg => activity.textMsg && activity.textMsg(msg),
             markStageDirty: () => {
                 activity.stageDirty = true;
+                if (typeof activity._startRenderLoop === "function") {
+                    activity._startRenderLoop();
+                }
             },
             save: {
                 afterSaveLilypond: () =>

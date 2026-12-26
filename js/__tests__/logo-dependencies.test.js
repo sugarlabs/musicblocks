@@ -485,11 +485,13 @@ describe("LogoDependencies.fromActivity — new dependency delegation", () => {
         expect(activity.textMsg).toHaveBeenCalledWith("hello");
     });
 
-    test("markStageDirty sets activity.stageDirty = true", () => {
-        const activity = createFullMockActivity();
+    test("markStageDirty sets activity.stageDirty = true and wakes render loop", () => {
+        const startRenderLoop = jest.fn();
+        const activity = createFullMockActivity({ _startRenderLoop: startRenderLoop });
         const deps = LogoDependencies.fromActivity(activity);
         deps.markStageDirty();
         expect(activity.stageDirty).toBe(true);
+        expect(startRenderLoop).toHaveBeenCalledTimes(1);
     });
 
     test("save.afterSaveLilypond delegates to activity.save.afterSaveLilypond", () => {

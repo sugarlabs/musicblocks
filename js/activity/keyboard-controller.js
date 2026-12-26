@@ -281,7 +281,11 @@ class KeyboardController {
                     ) {
                         activity.blocksContainer.x +=
                             activity.canvas.width / activity.turtleBlocksScale / 10;
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                     }
                 // fall through
                 case 220:
@@ -292,7 +296,11 @@ class KeyboardController {
                     ) {
                         activity.blocksContainer.x -=
                             activity.canvas.width / activity.turtleBlocksScale / 10;
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                     }
             }
         } else if (
@@ -389,19 +397,31 @@ class KeyboardController {
                         activity.blocksContainer.y =
                             -activity.blocks.bottomMostBlock() +
                             activity.canvas.height / activity.turtleBlocksScale / 2;
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                         break;
                     case PAGE_UP:
                         activity.textMsg("PAGE_UP " + _("Scrolling up."));
                         activity.blocksContainer.y +=
                             activity.canvas.height / activity.turtleBlocksScale / 2;
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                         break;
                     case PAGE_DOWN:
                         activity.textMsg("PAGE_DOWN " + _("Scrolling down."));
                         activity.blocksContainer.y -=
                             activity.canvas.height / activity.turtleBlocksScale / 2;
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                         break;
                     case DEL:
                         activity.textMsg("DEL " + _("Extracting block"));
@@ -428,7 +448,11 @@ class KeyboardController {
                             } else {
                                 activity.blocksContainer.y += 20;
                             }
-                            activity.stageDirty = true;
+                            if (typeof activity.markStageDirty === "function") {
+                                activity.markStageDirty();
+                            } else {
+                                activity.stageDirty = true;
+                            }
                         }
                         break;
                     case KEYCODE_DOWN:
@@ -452,7 +476,11 @@ class KeyboardController {
                             } else {
                                 activity.blocksContainer.y -= 20;
                             }
-                            activity.stageDirty = true;
+                            if (typeof activity.markStageDirty === "function") {
+                                activity.markStageDirty();
+                            } else {
+                                activity.stageDirty = true;
+                            }
                         }
                         break;
                     case KEYCODE_LEFT:
@@ -469,7 +497,11 @@ class KeyboardController {
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x += 20;
                             }
-                            activity.stageDirty = true;
+                            if (typeof activity.markStageDirty === "function") {
+                                activity.markStageDirty();
+                            } else {
+                                activity.stageDirty = true;
+                            }
                         }
                         break;
                     case KEYCODE_RIGHT:
@@ -486,7 +518,11 @@ class KeyboardController {
                             } else if (activity.scrollBlockContainer) {
                                 activity.blocksContainer.x -= 20;
                             }
-                            activity.stageDirty = true;
+                            if (typeof activity.markStageDirty === "function") {
+                                activity.markStageDirty();
+                            } else {
+                                activity.stageDirty = true;
+                            }
                         }
                         break;
                     case HOME:
@@ -501,7 +537,11 @@ class KeyboardController {
                             // Bring all the blocks "home".
                             activity.workspaceLayoutController._findBlocks();
                         }
-                        activity.stageDirty = true;
+                        if (typeof activity.markStageDirty === "function") {
+                            activity.markStageDirty();
+                        } else {
+                            activity.stageDirty = true;
+                        }
                         break;
                     case TAB:
                         break;

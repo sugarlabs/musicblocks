@@ -762,8 +762,8 @@ describe("Activity Toolbar Integration", () => {
             expect(activity._renderLoopRafId).not.toBeNull();
         });
 
-        test("keeps loop running when active GIFs are playing", () => {
-            activity.stageDirty = true;
+        test("transitions to idle between GIF frames when only active GIFs are playing", () => {
+            activity.stageDirty = false;
             activity.gifAnimator = { getActiveCount: () => 2 };
 
             activity._startRenderLoop();
@@ -771,6 +771,26 @@ describe("Activity Toolbar Integration", () => {
 
             flushRaf(firstId);
 
+            expect(activity.stage.update).not.toHaveBeenCalled();
+            expect(activity._renderLoopRunning).toBe(false);
+            expect(activity._renderLoopRafId).toBeNull();
+        });
+
+        test("markStageDirty sets stageDirty and wakes the idle render loop", () => {
+            activity.markStageDirty();
+
+            expect(activity.stageDirty).toBe(true);
+            expect(activity._renderLoopRunning).toBe(true);
+            expect(activity._renderLoopRafId).not.toBeNull();
+        });
+
+        test("__tick sets stageDirty and wakes the idle render loop when update is true", () => {
+            activity.update = true;
+
+            activity.__tick();
+
+            expect(activity.update).toBe(false);
+            expect(activity.stageDirty).toBe(true);
             expect(activity._renderLoopRunning).toBe(true);
             expect(activity._renderLoopRafId).not.toBeNull();
         });
