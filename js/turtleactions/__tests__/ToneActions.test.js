@@ -75,6 +75,10 @@ describe("setupToneActions", () => {
             },
             logo: {
                 setDispatchBlock: jest.fn(_name => {}),
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: jest.fn(
+                    (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`
+                ),
                 setTurtleListener: jest.fn((_, _name, callback) => {
                     listenerCallbacks[_name] = callback;
                 }),
@@ -527,6 +531,30 @@ describe("setupToneActions", () => {
                 listenerCallbacks["_articulation_0_32"]();
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
+        });
+
+        it("should unwind a Set Instrument block that runs inside itself", () => {
+            // An action that calls itself runs the same block again before the first run ends.
+            let count = 0;
+            activity.logo.constructListenerName.mockImplementation(
+                (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}_${++count}`
+            );
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            // Violin is already last, so the inner run pushes nothing and must pop nothing.
+            Singer.ToneActions.setTimbre("violin", 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+
+            // setTurtleListener keeps one listener per name, as the map does.
+            const outerEnd = listenerCallbacks["_settimbre_0_1_1"];
+            const innerEnd = listenerCallbacks["_settimbre_0_1_2"];
+            expect(Object.keys(listenerCallbacks)).toHaveLength(2);
+            expect(typeof outerEnd).toBe("function");
+            expect(typeof innerEnd).toBe("function");
+            innerEnd();
+            expect(targetTurtle.singer.instrumentNames).toEqual(["acoustic-violin"]);
+            outerEnd();
+            expect(targetTurtle.singer.instrumentNames).toEqual([]);
+            expect(targetTurtle.inSetTimbre).toBe(false);
         });
     });
 

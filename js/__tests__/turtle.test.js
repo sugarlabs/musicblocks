@@ -210,6 +210,14 @@ describe("Turtle", () => {
             expect(turtle.embeddedGraphicsGeneration).toBe(generationBefore + 1);
         });
 
+        it("clears the end-of-clamp signals and the blocks that set them", () => {
+            turtle.endOfClampSignals = { 9: ["_settimbre_0_5_1"] };
+            turtle.endOfClampBlocks = { _settimbre_0_5_1: 5 };
+            turtle.initTurtle(false);
+            expect(turtle.endOfClampSignals).toEqual({});
+            expect(turtle.endOfClampBlocks).toEqual({});
+        });
+
         it("should set inSetTimbre to false", () => {
             turtle.inSetTimbre = true;
             turtle.initTurtle(false);
@@ -724,6 +732,7 @@ describe("Turtle.TurtleModel", () => {
 
             expect(model._listeners).toEqual({});
             expect(model.endOfClampSignals).toEqual({});
+            expect(model.endOfClampBlocks).toEqual({});
             expect(model.butNotThese).toEqual({});
             expect(model.delayTimeout).toBeNull();
             expect(model.delayParameters).toEqual({});
