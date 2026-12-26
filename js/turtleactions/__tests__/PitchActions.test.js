@@ -97,6 +97,8 @@ describe("Tests for Singer.PitchActions setup", () => {
             turtles: { ithTurtle: () => turtle },
             blocks: { blockList: { [blkId]: {} } },
             logo: {
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
                 inMatrix: false,
                 inMusicKeyboard: false,
                 inPitchDrumMatrix: false,

@@ -135,6 +135,8 @@ const createActivityMock = turtleMock => {
             }
         },
         logo: {
+            // The real one appends a counter; the old fixed name keeps these lookups readable.
+            constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
             synth: {
                 setMasterVolume: jest.fn(),
                 setVolume: jest.fn(),
@@ -3517,7 +3519,11 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieNotePitches).toEqual([]);
         expect(singer.tieNoteExtras).toEqual([]);
         expect(singer.tieFirstDrums).toEqual([]);
-        expect(activityMock.logo.setDispatchBlock).toHaveBeenCalledWith("outerTie", 0, "_tie_0");
+        expect(activityMock.logo.setDispatchBlock).toHaveBeenCalledWith(
+            "outerTie",
+            0,
+            "_tie_0_outerTie"
+        );
 
         // 2. Create a pending outer note: Note 1 (C4, quarter note: beatValue = 4)
         seedNoteBlock(singer, "note1", "C", 4, 4);
