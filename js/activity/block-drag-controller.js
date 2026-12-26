@@ -1586,6 +1586,16 @@ class BlockDragController {
             blocks._adjustExpandableTwoArgBlock(blocks._checkTwoArgBlocks);
         }
 
+        /**
+         * A note's value may have grown or shrunk, so check the note this
+         * block left and the note it joined. This must run after the two-arg
+         * blocks above have their new sizes.
+         */
+        if (myBlock.isArgumentLikeBlock()) {
+            if (c !== null) blocks._adjustNoteVspaceBlocks(c);
+            if (newBlock !== null) blocks._adjustNoteVspaceBlocks(newBlock);
+        }
+
         /** First, adjust the docks for any blocks that may have had a vspace added. */
         for (let i = 0; i < checkArgBlocks.length; i++) {
             blocks.adjustDocks(checkArgBlocks[i], true);

@@ -10269,6 +10269,89 @@ describe("sendStackToTrash – turtle container guard", () => {
         });
     });
 
+    describe("_adjustNoteVspaceBlocks", () => {
+        let blocks;
+        const vspaces = () => {
+            let count = 0;
+            let next = blocks.blockList[0].connections[2];
+            while (next !== null && blocks.blockList[next].name === "vspace") {
+                count += 1;
+                next = blocks.blockList[next].connections[1];
+            }
+            return count;
+        };
+        const block = (name, connections, size = 1) => ({
+            name,
+            connections,
+            size,
+            isInlineCollapsible: () => false,
+            isArgumentLikeBlock: () => name === "divide",
+            hide: jest.fn()
+        });
+
+        beforeEach(() => {
+            blocks = new Blocks(mockActivity);
+            blocks.blockList = [
+                block("newnote", [null, 1, 2, null]),
+                block("divide", [0, null, null], 2),
+                block("vspace", [0, null])
+            ];
+            blocks.adjustDocks = jest.fn();
+            blocks.adjustExpandableClampBlock = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn((name, index, connections, done) => {
+                blocks.blockList[index] = block(name, connections);
+                done();
+            });
+        });
+
+        it("adds a vspace when the note value grows", () => {
+            blocks.blockList[1].size = 3;
+            blocks._adjustNoteVspaceBlocks(1);
+            expect(vspaces()).toBe(2);
+        });
+
+        it("removes the extra vspace when the note value shrinks", () => {
+            blocks.blockList[1].size = 3;
+            blocks._adjustNoteVspaceBlocks(0);
+            blocks.blockList[1].size = 2;
+            blocks._adjustNoteVspaceBlocks(0);
+            expect(vspaces()).toBe(1);
+        });
+
+        it("resizes every argument block above one removed by undo or redo", async () => {
+            const arg = connections => ({
+                ...block("divide", connections),
+                isTwoArgBlock: () => false,
+                isArgBlock: () => true,
+                isExpandableBlock: () => true,
+                isArgClamp: () => false
+            });
+            // note (0) > divide (1) > divide (3) > the block being removed (4)
+            blocks.blockList[0].isTwoArgBlock = () => false;
+            blocks.blockList[0].isArgBlock = () => false;
+            blocks.blockList[1] = arg([0, 3, null]);
+            blocks.blockList[3] = arg([1, 4, null]);
+            blocks.blockList[4] = block("oneOf", [3]);
+            blocks.insideExpandableBlock = jest.fn(() => null);
+            blocks.addDefaultBlock = jest.fn();
+            blocks.findTopBlock = jest.fn(() => 0);
+            blocks.moveBlock = jest.fn();
+            blocks._dockStack = jest.fn(async () => false);
+            blocks._adjustExpandableTwoArgBlock = jest.fn();
+            blocks._adjustNoteVspaceBlocks = jest.fn();
+
+            await blocks._moveStack({ blockId: 4 }, { parent: null, slot: null }, 0, 0);
+
+            expect(blocks._adjustExpandableTwoArgBlock).toHaveBeenCalledWith([3, 1]);
+        });
+
+        it("never drops below one vspace", () => {
+            blocks.blockList[0].connections[1] = null;
+            blocks._adjustNoteVspaceBlocks(0);
+            expect(vspaces()).toBe(1);
+        });
+    });
+
     describe("insideExpandableBlock", () => {
         let blocksInstance;
         let setxyBlock;
