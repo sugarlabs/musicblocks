@@ -215,7 +215,8 @@ describe("setupEnsembleBlocks", () => {
             screenY2turtleY: jest.fn(y => y),
             turtleX2screenX: jest.fn(x => x),
             turtleY2screenY: jest.fn(y => y),
-            turtleCount: jest.fn(() => 3)
+            turtleCount: jest.fn(() => 3),
+            getActiveTurtles: jest.fn(() => mockTurtles.filter(t => !t.inTrash))
         };
 
         activity = {
@@ -1094,6 +1095,21 @@ describe("setupEnsembleBlocks", () => {
         ])("uses the turtle at the floored one-based index %p", (index, expected) => {
             logo.parseArg.mockReturnValue(index);
             expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe(expected);
+        });
+
+        it("skips mice that are not active", () => {
+            turtles.getTurtle(1).inTrash = true;
+            logo.parseArg.mockReturnValue(2);
+
+            expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe("Turtle2");
+        });
+
+        it("should return error if index is past the active mice", () => {
+            turtles.getTurtle(1).inTrash = true;
+            logo.parseArg.mockReturnValue(3);
+
+            expect(nthTurtleNameBlock.arg(logo, 0, blk, null)).toBe("");
+            expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find turtle");
         });
 
         it("should return error if index is out of range", () => {
