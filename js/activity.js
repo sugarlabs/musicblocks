@@ -840,6 +840,9 @@ class Activity {
                 this.logo.time = 0;
                 this.hideMsgs();
                 this.hideGrids();
+                // Reset active grid state on Clear Screen without clearing it inside
+                // hideGrids(), which __collapse relies on to restore grids on expand.
+                this.turtles.currentGrid = null;
                 this.turtles.setBackgroundColor(-1);
                 this.logo.svgOutput = "";
                 this.logo.notationOutput = "";

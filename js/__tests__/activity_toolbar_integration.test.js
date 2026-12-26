@@ -1241,4 +1241,67 @@ describe("Activity Toolbar Integration", () => {
             expect(mockMyCanvas.height).toBe(900);
         });
     });
+
+    describe("_allClear", () => {
+        test("hides grids and resets turtles.currentGrid to null when clearing", () => {
+            const hideDOMLabel = jest.fn();
+            const requestClear = jest.fn((_act, skipConfirmation, clearCanvasAction) => {
+                if (skipConfirmation) {
+                    clearCanvasAction();
+                }
+            });
+            const { Activity: ClearActivity } = loadActivityClass({
+                hideDOMLabel,
+                requestClear
+            });
+            const clearActivity = new ClearActivity();
+            const doClear = jest.fn();
+            clearActivity.blocks = { activeBlock: "someBlock" };
+            clearActivity.gifAnimator = null;
+            clearActivity.logo = {
+                boxes: { a: 1 },
+                time: 10,
+                svgOutput: "<svg/>",
+                notationOutput: "C4",
+                recordingBuffer: {
+                    hasData: true,
+                    notationOutput: "C4",
+                    notationNotes: { 0: [] },
+                    notationStaging: { 0: [] },
+                    notationDrumStaging: { 0: [] }
+                },
+                turtleHeaps: [[1]],
+                turtleDicts: [{ k: "v" }],
+                notation: {
+                    notationStaging: [["C4"]],
+                    notationDrumStaging: [["kick"]]
+                }
+            };
+            clearActivity.hideMsgs = jest.fn();
+            clearActivity.hideGrids = jest.fn();
+            clearActivity.turtles = {
+                currentGrid: 1,
+                setBackgroundColor: jest.fn(),
+                getTurtleCount: jest.fn(() => 1),
+                getTurtle: jest.fn(() => ({ painter: { doClear } }))
+            };
+            clearActivity.blocksContainer = { x: 10, y: 20 };
+            clearActivity.closeHelpfulWheel = jest.fn(() => false);
+            clearActivity.cleanupIdleWatcher = jest.fn();
+
+            const previousGetElementById = document.getElementById;
+            document.getElementById = jest.fn(() => null);
+            try {
+                clearActivity._allClear(false, true);
+            } finally {
+                document.getElementById = previousGetElementById;
+            }
+
+            expect(requestClear).toHaveBeenCalledWith(clearActivity, true, expect.any(Function));
+            expect(clearActivity.hideGrids).toHaveBeenCalledTimes(1);
+            expect(clearActivity.turtles.currentGrid).toBeNull();
+            expect(clearActivity.turtles.setBackgroundColor).toHaveBeenCalledWith(-1);
+            expect(doClear).toHaveBeenCalledWith(true, true, true);
+        });
+    });
 });
