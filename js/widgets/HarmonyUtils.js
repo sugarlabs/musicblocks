@@ -14,7 +14,7 @@
 
    INTERVALVALUES, CHORDNAMES, CHORDVALUES, pitchToNumber,
    keySignatureToMode, normalizeNoteAccidentals, frequencyToPitch,
-   MAQAMTABLE, _
+   MAQAMTABLE, _, LETTER_SEMITONES
  */
 /*
     Globals location
@@ -475,7 +475,6 @@ const HarmonyUtils = {
             clean = normalizeNoteAccidentals(clean);
         }
 
-        const baseMap = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
         const solfegeMap = {
             DO: 0,
             RE: 2,
@@ -502,8 +501,8 @@ const HarmonyUtils = {
 
         if (pc === null) {
             const letter = upper.charAt(0);
-            if (letter in baseMap) {
-                pc = baseMap[letter];
+            if (letter in LETTER_SEMITONES) {
+                pc = LETTER_SEMITONES[letter];
                 accStart = 1;
             }
         }

@@ -20,7 +20,7 @@
     YSTAFFNOTEHEIGHT, MUSICALMODES, keySignatureToMode, ALLNOTENAMES,
     nthDegreeToPitch, getCurrentEDO, A0, C8, calcOctave, SOLFEGECONVERSIONTABLE,
      NOTESFLAT, NOTESSHARP, NOTESTEP, scaleDegreeToPitchMapping,
-     INTERVALVALUES, CENTSSYMBOL, noteToObj
+     INTERVALVALUES, CENTSSYMBOL, noteToObj, LETTER_SEMITONES
   */
 
 /* exported setupPitchBlocks */
@@ -899,7 +899,7 @@ function setupPitchBlocks(activity) {
                     const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
                     return Array.from(match[2]).reduce(
                         (sum, accidental) => sum + steps[accidental],
-                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                        LETTER_SEMITONES[match[1]]
                     );
                 };
                 if (currentEDO === 12) {
