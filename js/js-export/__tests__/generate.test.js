@@ -1080,7 +1080,7 @@ describe("JSGenerate Class", () => {
 
         expect(JSGenerate.startTrees[0]).toEqual([
             ["nameddoArg_moveAndTurn", [50, 90], null],
-            ["doArg", ["box_dynamicAct", 15], null]
+            ["doArg", [["box", "dynamicAct"], 15], null]
         ]);
     });
 
