@@ -200,6 +200,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "不是有效的推廣名稱"
 
@@ -11086,360 +11088,360 @@ msgstr "水"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "為了複製範例，您必須重新載入小部件，再次匯入範例，然後將其匯出。"
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "為了複製範例，您必須重新載入小部件，再次匯入範例，然後將其匯出。"
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "錯誤：無法儲存，因為本地儲存空​​間不足。嘗試刪除一些已儲存的項目。"
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "錯誤：無法儲存，因為本地儲存空​​間不足。嘗試刪除一些已儲存的項目。"
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "Turtle Blocks 是一款受標誌啟發的烏龜，它可以使用拼合在一起的視覺編程塊繪製彩色圖片。"
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "Turtle Blocks 是一款受標誌啟發的烏龜，它可以使用拼合在一起的視覺編程塊繪製彩色圖片。"
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Music Blocks 是一個以有趣的方式探索基本音樂概念的工具集合。"
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Music Blocks 是一個以有趣的方式探索基本音樂概念的工具集合。"
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "顯示主工具列和輔助工具列的說明訊息、區塊和畫布以及調色板的右鍵單擊上下文功能表。"
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "顯示主工具列和輔助工具列的說明訊息、區塊和畫布以及調色板的右鍵單擊上下文功能表。"
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "按下鍵盤上的 Tab 鍵即可在工作區、工具列和調色盤之間神奇地跳轉！"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "按下鍵盤上的 Tab 鍵即可在工作區、工具列和調色盤之間神奇地跳轉！"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "此工具列包含調色板按鈕，包括節奏、音高、音調操作等。"
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "此工具列包含調色板按鈕，包括節奏、音高、音調操作等。"
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "點擊以顯示區塊的調色板，並將區塊從調色板拖曳到畫布上以使用它們。"
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "點擊以顯示區塊的調色板，並將區塊從調色板拖曳到畫布上以使用它們。"
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks 是用來探索音樂概念的開源工具集合。"
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks 是用來探索音樂概念的開源工具集合。"
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "完整的貢獻者清單可以在 Turtle Blocks GitHub 儲存庫中找到。"
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "完整的貢獻者清單可以在 Turtle Blocks GitHub 儲存庫中找到。"
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Music Blocks 是用來探索音樂概念的開源工具集合。"
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Music Blocks 是用來探索音樂概念的開源工具集合。"
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr ""
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr ""
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "若要執行此項目，請在 Web 瀏覽器中開啟 Music Blocks 並將此檔案拖曳到瀏覽器視窗中。"
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "若要執行此項目，請在 Web 瀏覽器中開啟 Music Blocks 並將此檔案拖曳到瀏覽器視窗中。"
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "在音符值區塊內偵測到永遠循環。可能會發生意想不到的事情。"
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "在音符值區塊內偵測到永遠循環。可能會發生意想不到的事情。"
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "您只能將相同音高的音符連接起來。您的意思是使用誹謗嗎？"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "您只能將相同音高的音符連接起來。您的意思是使用誹謗嗎？"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "合成器無法彈奏和弦。"
+#~ msgid "synth cannot play chords."
+#~ msgstr "合成器無法彈奏和弦。"
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "剪貼簿資料無效。要貼上區塊，請先從音樂區塊畫布中複製它們。若要貼上文本，請在輸入欄位內按一下。"
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "剪貼簿資料無效。要貼上區塊，請先從音樂區塊畫布中複製它們。若要貼上文本，請在輸入欄位內按一下。"
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "該插件包含將在您的瀏覽器中執行的程式碼。它尚未從內建插件目錄加載，可能包含不安全程式碼。"
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "該插件包含將在您的瀏覽器中執行的程式碼。它尚未從內建插件目錄加載，可能包含不安全程式碼。"
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️聲音已停用！\n\n請檢查您的瀏覽器設定（網站設定 > 聲音）以允許音樂區塊使用音訊。"
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️聲音已停用！\n\n請檢查您的瀏覽器設定（網站設定 > 聲音）以允許音樂區塊使用音訊。"
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "如果頂部數字大於底部數字，則大於區塊返回 True。"
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "如果頂部數字大於底部數字，則大於區塊返回 True。"
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "如果頂部數字小於底部數字，則小於區塊返回 True。"
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "如果頂部數字小於底部數字，則小於區塊返回 True。"
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "如果頂部數字小於或等於底部數字，則小於或等於區塊傳回 True。"
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "如果頂部數字小於或等於底部數字，則小於或等於區塊傳回 True。"
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "如果頂部數字大於或等於底部數字，則大於或等於區塊傳回 True。"
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "如果頂部數字大於或等於底部數字，則大於或等於區塊傳回 True。"
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "如果兩個數字不相等，則「不等於」區塊將傳回 True。"
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "如果兩個數字不相等，則「不等於」區塊將傳回 True。"
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "顯示字典區塊在螢幕頂部顯示字典的內容。"
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "顯示字典區塊在螢幕頂部顯示字典的內容。"
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "設定鼓塊將選擇鼓聲來取代任何包含的音符的音高。"
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "設定鼓塊將選擇鼓聲來取代任何包含的音符的音高。"
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "滑鼠索引堆塊傳回堆中指定滑鼠指定位置的值。"
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "滑鼠索引堆塊傳回堆中指定滑鼠指定位置的值。"
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "Turtle 索引堆塊傳回堆中指定海龜指定位置的值。"
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "Turtle 索引堆塊傳回堆中指定海龜指定位置的值。"
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "設定滑鼠區塊發送一堆要由指定滑鼠執行的區塊。"
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "設定滑鼠區塊發送一堆要由指定滑鼠執行的區塊。"
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "設定海龜塊發送一堆由指定海龜運行的塊。"
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "設定海龜塊發送一堆由指定海龜運行的塊。"
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "滑鼠消逝音符方塊傳回指定滑鼠彈奏的音符數。"
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "滑鼠消逝音符方塊傳回指定滑鼠彈奏的音符數。"
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "Turtle 經過音符區塊傳回指定烏龜演奏的音符數。"
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "Turtle 經過音符區塊傳回指定烏龜演奏的音符數。"
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "滑鼠音高塊傳回指定滑鼠正在播放的目前音高編號。"
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "滑鼠音高塊傳回指定滑鼠正在播放的目前音高編號。"
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "Turtle 音高塊傳回指定海龜目前演奏的音高編號。"
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "Turtle 音高塊傳回指定海龜目前演奏的音高編號。"
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "如果可以找到指定的滑鼠，則 Found mouse 區塊將傳回 true。"
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "如果可以找到指定的滑鼠，則 Found mouse 區塊將傳回 true。"
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "如果可以找到指定的海龜，則 Foundturtle 區塊將傳回 true。"
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "如果可以找到指定的海龜，則 Foundturtle 區塊將傳回 true。"
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "Wrap 區塊啟用或停用其中圖形操作的螢幕環繞。"
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "Wrap 區塊啟用或停用其中圖形操作的螢幕環繞。"
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "Show-heap 區塊在螢幕頂部顯示堆疊的內容。"
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "Show-heap 區塊在螢幕頂部顯示堆疊的內容。"
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "節拍因子區塊傳回音符值與節拍音符值的比率。"
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "節拍因子區塊傳回音符值與節拍音符值的比率。"
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11449,173 +11451,173 @@ msgstr "水"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "在圖中，它用於在每個小節的第一個節拍上採取行動。"
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "在圖中，它用於在每個小節的第一個節拍上採取行動。"
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "每分鐘主節拍塊設定每個聲部每分鐘 1/4 音符的數量。"
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "每分鐘主節拍塊設定每個聲部每分鐘 1/4 音符的數量。"
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "拾音器塊用於容納節拍之前出現的任何音符。"
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "拾音器塊用於容納節拍之前出現的任何音符。"
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "音樂的節拍由 Meter 模組決定（預設情況下，每小節 4 1/4 個音符）。"
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "音樂的節拍由 Meter 模組決定（預設情況下，每小節 4 1/4 個音符）。"
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "連線塊可以延長音符的延音，同時保持音符的指定節奏值。"
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "連線塊可以延長音符的延音，同時保持音符的指定節奏值。"
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "Staccato 區塊縮短了實際音符的長度，同時保持了音符的指定節奏值。"
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Staccato 區塊縮短了實際音符的長度，同時保持了音符的指定節奏值。"
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "設定合成器音量塊將改變特定合成器的音量，例如吉他、小提琴、小鼓等。"
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "設定合成器音量塊將改變特定合成器的音量，例如吉他、小提琴、小鼓等。"
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "對於每個演奏的音符，遞減區塊會將所包含音符的音量減少指定的量。"
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "對於每個演奏的音符，遞減區塊會將所包含音符的音量減少指定的量。"
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "例如，如果您有 7 個音符依序包含在值為 5 的 Decrescendo 區塊中，則最終音符將比起始音量小 35%。"
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "例如，如果您有 7 個音符依序包含在值為 5 的 Decrescendo 區塊中，則最終音符將比起始音量小 35%。"
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "對於每個演奏的音符，漸強塊會將所包含音符的音量增加指定的量。"
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "對於每個演奏的音符，漸強塊會將所包含音符的音量增加指定的量。"
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "例如，如果您有 7 個音符依序包含在值為 5 的漸強區塊中，則最終音符將比起始音量高 35%。"
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "例如，如果您有 7 個音符依序包含在值為 5 的漸強區塊中，則最終音符將比起始音量高 35%。"
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "自訂模式區塊開啟一個工具來探索音樂模式（音階中音符的間距）。"
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "自訂模式區塊開啟一個工具來探索音樂模式（音階中音符的間距）。"
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "矩陣中必須至少有 1 個音高塊和 1 個鼓塊。"
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "矩陣中必須至少有 1 個音高塊和 1 個鼓塊。"
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "音樂鍵盤塊打開一個可用於創建音符的鋼琴鍵盤。"
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "音樂鍵盤塊打開一個可用於創建音符的鋼琴鍵盤。"
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "矩陣中必須至少有 1 個音高塊和 1 個節奏塊。"
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "矩陣中必須至少有 1 個音高塊和 1 個節奏塊。"
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "狀態區塊開啟一個工具，用於檢查音樂區塊運行時的狀態。"
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "狀態區塊開啟一個工具，用於檢查音樂區塊運行時的狀態。"
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "音符值區塊是目前正在播放的音符的持續時間值。"
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "音符值區塊是目前正在播放的音符的持續時間值。"
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "毫秒塊與音符塊類似，不同之處在於它使用時間（以毫秒為單位）來指定音符持續時間。"
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "毫秒塊與音符塊類似，不同之處在於它使用時間（以毫秒為單位）來指定音符持續時間。"
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "Swing 模組作用於成對的音符（由音符值指定），為第一個音符添加一些持續時間（由擺動值指定），並從第二個音符中獲得相同的長度。"
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "Swing 模組作用於成對的音符（由音符值指定），為第一個音符添加一些持續時間（由擺動值指定），並從第二個音符中獲得相同的長度。"
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "乘以音符值區塊透過更改音符值來更改音符的持續時間。"
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "乘以音符值區塊透過更改音符值來更改音符的持續時間。"
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "指定音符值持續時間的其餘部分可以使用 Silence 區塊來建構。"
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "指定音符值持續時間的其餘部分可以使用 Silence 區塊來建構。"
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "設定音律塊用於選擇音樂塊使用的調音系統。"
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "設定音律塊用於選擇音樂塊使用的調音系統。"
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "間隔數字區塊傳回目前間隔中的標量步數。"
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "間隔數字區塊傳回目前間隔中的標量步數。"
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "目前間隔區塊傳回目前間隔中標量步長的名稱。"
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "目前間隔區塊傳回目前間隔中標量步長的名稱。"
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "半音間隔塊測量半音中兩個音符之間的距離。"
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "半音間隔塊測量半音中兩個音符之間的距離。"
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "標量間隔區塊測量目前調和模式下兩個音符之間的距離。"
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "標量間隔區塊測量目前調和模式下兩個音符之間的距離。"
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "半音間隔區塊根據半音計算相對間隔。"
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "半音間隔區塊根據半音計算相對間隔。"
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "琶音塊將多次運行每個音符塊，並根據指定的和弦添加變調。"
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "琶音塊將多次運行每個音符塊，並根據指定的和弦添加變調。"
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "標量間隔區塊根據目前模式計算相對間隔，跳過該模式之外的所有音符。"
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "標量間隔區塊根據目前模式計算相對間隔，跳過該模式之外的所有音符。"
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "定義模式區塊可讓您透過指定音高數來定義自訂模式。"
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "定義模式區塊可讓您透過指定音高數來定義自訂模式。"
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "當“可移動 do”為假時，視唱音符名稱始終與特定音高相關聯，例如“do”始終為“C-自然”，當“可移動 do”為真時，視唱音符名稱分配給音階度數“do”始終是大調音階的第一度。"
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "當“可移動 do”為假時，視唱音符名稱始終與特定音高相關聯，例如“do”始終為“C-自然”，當“可移動 do”為真時，視唱音符名稱分配給音階度數“do”始終是大調音階的第一度。"
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "音律長度區塊傳回目前音律系統中的音高數。例如，12 表示標準平均律，31 表示 31 音律。"
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "音律長度區塊傳回目前音律系統中的音高數。例如，12 表示標準平均律，31 表示 31 音律。"
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "此範例的輸出為：Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol。"
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "此範例的輸出為：Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol。"
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11625,268 +11627,268 @@ msgstr "水"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "條件允許您的程式根據條件採取不同的操作。"
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "條件允許您的程式根據條件採取不同的操作。"
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "在此範例中，如果按下滑鼠按鈕，將演奏小鼓，否則將演奏大鼓。"
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "在此範例中，如果按下滑鼠按鈕，將演奏小鼓，否則將演奏大鼓。"
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "在這個簡單鼓機的範例中，大鼓將永遠演奏 1/4 音符。"
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "在這個簡單鼓機的範例中，大鼓將永遠演奏 1/4 音符。"
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "在本例中，滑鼠向右移動，直到到達畫布的右邊緣；然後它重新出現在畫布的左側。"
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "在本例中，滑鼠向右移動，直到到達畫布的右邊緣；然後它重新出現在畫布的左側。"
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "在這個例子中，烏龜向右移動，直到到達畫布的右邊緣；然後它重新出現在畫布的左側。"
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "在這個例子中，烏龜向右移動，直到到達畫布的右邊緣；然後它重新出現在畫布的左側。"
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "在本例中，滑鼠向上移動，直到到達畫布的上緣；然後它重新出現在畫布的底部。"
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "在本例中，滑鼠向上移動，直到到達畫布的上緣；然後它重新出現在畫布的底部。"
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "在此範例中，海龜向上移動，直到到達畫布的上緣；然後它重新出現在畫布的底部。"
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "在此範例中，海龜向上移動，直到到達畫布的上緣；然後它重新出現在畫布的底部。"
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "加權分音塊用於指定與音色相關的分音。"
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "加權分音塊用於指定與音色相關的分音。"
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "速率（第一個參數）控制聲音脈衝的速度（每秒週期）。"
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "速率（第一個參數）控制聲音脈衝的速度（每秒週期）。"
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "深度（第二個參數）控制脈衝效果的強度 (0-100%)。"
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "深度（第二個參數）控制脈衝效果的強度 (0-100%)。"
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "速率（第一個參數）控制合唱調變的速度（每秒週期）。"
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "速率（第一個參數）控制合唱調變的速度（每秒週期）。"
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "延遲（第二個參數）設定合唱聲音之間的時間延遲（毫秒）。"
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "延遲（第二個參數）設定合唱聲音之間的時間延遲（毫秒）。"
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "強度（第一個參數）控制音高變化的程度（半音）。"
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "強度（第一個參數）控制音高變化的程度（半音）。"
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "速率（第二個參數）控制音調變化的速度（每秒週期）。"
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "速率（第二個參數）控制音調變化的速度（每秒週期）。"
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "設定預設樂器區塊將預設樂器從電子合成器變更為您選擇的樂器。"
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "設定預設樂器區塊將預設樂器從電子合成器變更為您選擇的樂器。"
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "設定樂器塊為合成器選擇聲音，例如吉他、鋼琴、小提琴或大提琴。"
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "設定樂器塊為合成器選擇聲音，例如吉他、鋼琴、小提琴或大提琴。"
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "當程式以慢速模式運作時，註解區塊會在螢幕頂部列印註解。"
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "當程式以慢速模式運作時，註解區塊會在螢幕頂部列印註解。"
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "調試塊在程式碼中加入調試點。到達後，執行將暫停，您可以檢查變數。"
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "調試塊在程式碼中加入調試點。到達後，執行將暫停，您可以檢查變數。"
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "Distance 模組傳回兩點之間的距離。例如，滑鼠和螢幕中心之間。"
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "Distance 模組傳回兩點之間的距離。例如，滑鼠和螢幕中心之間。"
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "標量逐步下降區塊返回目前調和模式中下降到前一個音符的半音數。"
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "標量逐步下降區塊返回目前調和模式中下降到前一個音符的半音數。"
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "標量步進區塊返回目前調和模式中直到下一個音符的半音數。"
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "標量步進區塊返回目前調和模式中直到下一個音符的半音數。"
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "音高變化塊是目前播放的音高與上一個播放的音高之間的差異（以半音為單位）。"
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "音高變化塊是目前播放的音高與上一個播放的音高之間的差異（以半音為單位）。"
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "音高數字區塊是目前正在演奏的音符的音高值。"
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "音高數字區塊是目前正在演奏的音符的音高值。"
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "以赫茲為單位的音高塊是目前正在演奏的音符的音高的赫茲值。"
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "以赫茲為單位的音高塊是目前正在演奏的音符的音高的赫茲值。"
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "Current Pitch 模組與 Pitch Converter 模組一起使用。在上面的範例中，目前音高 sol 4 顯示為 392 赫茲。"
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "Current Pitch 模組與 Pitch Converter 模組一起使用。在上面的範例中，目前音高 sol 4 顯示為 392 赫茲。"
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "該區塊將最後演奏的音符的音高值轉換為不同的格式，例如赫茲、字母名稱、音高編號等。"
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "該區塊將最後演奏的音符的音高值轉換為不同的格式，例如赫茲、字母名稱、音高編號等。"
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "設定音高數偏移區塊用於設定將音高數對應到音高和八度的偏移量。"
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "設定音高數偏移區塊用於設定將音高數對應到音高和八度的偏移量。"
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "Y 到音高塊會將五線譜 y 位置轉換為對應的音高符號。"
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "Y 到音高塊會將五線譜 y 位置轉換為對應的音高符號。"
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "臨時選擇器區塊用於在雙升號、升號、自然、降號和雙降號之間進行選擇。"
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "臨時選擇器區塊用於在雙升號、升號、自然、降號和雙降號之間進行選擇。"
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "Register 區塊提供了一種簡單的方法來修改其後面音符的暫存器（八度）。"
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "Register 區塊提供了一種簡單的方法來修改其後面音符的暫存器（八度）。"
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "半音調換位模組會將音符模組內包含的音高向上（或向下）移動半音。"
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "半音調換位模組會將音符模組內包含的音高向上（或向下）移動半音。"
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "Transpose by Ratio 塊將按比率向上（或向下）移動音符塊內包含的音高"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "Transpose by Ratio 塊將按比率向上（或向下）移動音符塊內包含的音高"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "標量變調塊將按音階向上（或向下）移動音符塊內包含的音高。"
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "標量變調塊將按音階向上（或向下）移動音符塊內包含的音高。"
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "Hertz 模組（與 Number 模組組合）將以指定的頻率播放聲音。"
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "Hertz 模組（與 Number 模組組合）將以指定的頻率播放聲音。"
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "音調編號區塊將播放與其編號關聯的音調，例如C 為 0，G 為 7。"
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "音調編號區塊將播放與其編號關聯的音調，例如C 為 0，G 為 7。"
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "nth 模態音高採用調式的半音音高模式，並使每個點成為該調式的一個度數，"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "nth 模態音高採用調式的半音音高模式，並使每個點成為該調式的一個度數，"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "從 1 開始，無論音調框架如何（即八度音階中並不總是有 8 個音符）"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "從 1 開始，無論音調框架如何（即八度音階中並不總是有 8 個音符）"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "Nth Modal Pitch 將一個數字作為輸入，作為給定模式的 n 度。 0 是第一個位置，1 是第二個位置，-1 是第一個位置之前的音符，等等。"
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth Modal Pitch 將一個數字作為輸入，作為給定模式的 n 度。 0 是第一個位置，1 是第二個位置，-1 是第一個位置之前的音符，等等。"
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "音高根據指定的模式而變化，無需重新拼寫。"
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "音高根據指定的模式而變化，無需重新拼寫。"
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "音階程度是音樂中的常見慣例。音階度數在音階中提供了七個可能的位置（1-7），並且可以透過臨時記號進行修改。"
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "音階程度是音樂中的常見慣例。音階度數在音階中提供了七個可能的位置（1-7），並且可以透過臨時記號進行修改。"
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "無論八度如何，音階 1 總是給定音階中的第一個音高。"
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "無論八度如何，音階 1 總是給定音階中的第一個音高。"
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "標量步進區塊（與數字區塊組合）將以音階播放下一個音高，"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "標量步進區塊（與數字區塊組合）將以音階播放下一個音高，"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "音高塊指定音符的音高名稱和八度音程，它們共同決定音符的頻率。"
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "音高塊指定音符的音高名稱和八度音程，它們共同決定音符的頻率。"
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "Run 區塊運行一個區塊。它接受兩種類型的參數：區塊號或區塊名稱。"
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "Run 區塊運行一個區塊。它接受兩種類型的參數：區塊號或區塊名稱。"
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11894,423 +11896,423 @@ msgstr "水"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "請輸入有效的項目 URL（例如：/index.html?id=123&run=true）。"
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "請輸入有效的項目 URL（例如：/index.html?id=123&run=true）。"
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "僅允許 Music Blocks 專案連結（同一網站、musicblocks.sugarlabs.org、musicblocks.net）。"
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "僅允許 Music Blocks 專案連結（同一網站、musicblocks.sugarlabs.org、musicblocks.net）。"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "Tuplet 區塊用於產生在壓縮時間內演奏的一組音符。"
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "Tuplet 區塊用於產生在壓縮時間內演奏的一組音符。"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "使用連音可以輕鬆建立不基於 2 的冪的音符組。"
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "使用連音可以輕鬆建立不基於 2 的冪的音符組。"
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "當遊標移動到滑鼠上時，遊標懸停塊會觸發事件。"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "當遊標移動到滑鼠上時，遊標懸停塊會觸發事件。"
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "當遊標移到海龜上時，遊標懸停塊會觸發一個事件。"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "當遊標移到海龜上時，遊標懸停塊會觸發一個事件。"
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr ""
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "當遊標移離海龜時，遊標移出模組會觸發一個事件。"
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "當遊標移離海龜時，遊標移出模組會觸發一個事件。"
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "當按下滑鼠上的遊標按鈕時，遊標按鈕按下方塊會觸發一個事件。"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "當按下滑鼠上的遊標按鈕時，遊標按鈕按下方塊會觸發一個事件。"
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "當在烏龜上按下遊標按鈕時，遊標按鈕按下區塊會觸發事件。"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "當在烏龜上按下遊標按鈕時，遊標按鈕按下區塊會觸發事件。"
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "當遊標按鈕在滑鼠上方釋放時，遊標按鈕向上方塊會觸發一個事件。"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "當遊標按鈕在滑鼠上方釋放時，遊標按鈕向上方塊會觸發一個事件。"
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "當遊標按鈕在烏龜上方釋放時，遊標按鈕向上塊會觸發事件。"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "當遊標按鈕在烏龜上方釋放時，遊標按鈕向上塊會觸發事件。"
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr ""
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "取得紅色方塊返回滑鼠下方像素的紅色分量。"
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "取得紅色方塊返回滑鼠下方像素的紅色分量。"
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "取得紅色方塊返回海龜下方像素的紅色分量。"
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "取得紅色方塊返回海龜下方像素的紅色分量。"
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "取得綠色區塊返回滑鼠下方像素的綠色分量。"
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "取得綠色區塊返回滑鼠下方像素的綠色分量。"
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "取得綠色區塊返回海龜下方像素的綠色分量。"
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "取得綠色區塊返回海龜下方像素的綠色分量。"
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "取得藍色方塊返回滑鼠下方像素的藍色分量。"
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "取得藍色方塊返回滑鼠下方像素的藍色分量。"
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "取得藍色方塊返回海龜下方像素的藍色分量。"
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "取得藍色方塊返回海龜下方像素的藍色分量。"
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "當按下“播放”按鈕時，所有“開始”區塊都會同時運行。"
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "當按下“播放”按鈕時，所有“開始”區塊都會同時運行。"
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "操作塊用於將塊組合在一起，以便可以多次使用它們。"
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "操作塊用於將塊組合在一起，以便可以多次使用它們。"
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "標量變調等於自訂音律的半音變調。"
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "標量變調等於自訂音律的半音變調。"
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "滴管處於活動狀態 - 將滑鼠懸停在圖像上以預覽顏色，點擊以選擇背景顏色。"
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "滴管處於活動狀態 - 將滑鼠懸停在圖像上以預覽顏色，點擊以選擇背景顏色。"
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI 偵錯器會將您目前的專案資料傳送到外部伺服器進行分析。您的專案區塊和結構將與以下人員共用："
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI 偵錯器會將您目前的專案資料傳送到外部伺服器進行分析。您的專案區塊和結構將與以下人員共用："
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI 偵錯器在此主機上不可用。無法確定後端 URL。"
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI 偵錯器在此主機上不可用。無法確定後端 URL。"
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "樂高積木 - 具有 %s 個音高行的樂句製作者（按頻率、樂器排序）"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "樂高積木 - 具有 %s 個音高行的樂句製作者（按頻率、樂器排序）"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "請先使用設定按鈕（扳手圖示）設定您的 Groq API 金鑰。"
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "請先使用設定按鈕（扳手圖示）設定您的 Groq API 金鑰。"
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "首先從左側面板拖曳一個區塊並將其連接到“開始”區塊。"
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "首先從左側面板拖曳一個區塊並將其連接到“開始”區塊。"
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "JavaScript 區塊轉換不可用，因為其設定檔載入失敗。"
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "JavaScript 區塊轉換不可用，因為其設定檔載入失敗。"
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "感謝您報告此項目。主持人很快就會審查該項目，以核實是否違反了 Sugar Labs 行為準則。"
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "感謝您報告此項目。主持人很快就會審查該項目，以核實是否違反了 Sugar Labs 行為準則。"
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "查看已發佈的項目"
+#~ msgid "View published project"
+#~ msgstr "查看已發佈的項目"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "編輯項目"
+#~ msgid "Edit project"
+#~ msgstr "編輯項目"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "刪除項目"
+#~ msgid "Delete project"
+#~ msgstr "刪除項目"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "下載項目"
+#~ msgid "Download project"
+#~ msgstr "下載項目"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "重複項目"
+#~ msgid "Duplicate project"
+#~ msgstr "重複項目"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "舉報違反 <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 行為準則</a>的項目。"
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "舉報違反 <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 行為準則</a>的項目。"
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "更多詳情"
+#~ msgid "More Details"
+#~ msgstr "更多詳情"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "分享項目"
+#~ msgid "Share project"
+#~ msgstr "分享項目"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "將連結複製到剪貼簿"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "將連結複製到剪貼簿"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "在啟動時運行專案。"
+#~ msgid "Run project on startup."
+#~ msgstr "在啟動時運行專案。"
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "啟動時顯示程式碼區塊。"
+#~ msgid "Show code blocks on startup."
+#~ msgstr "啟動時顯示程式碼區塊。"
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "啟動時折疊程式碼塊。"
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "啟動時折疊程式碼塊。"
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "進階選項"
+#~ msgid "Advanced Options"
+#~ msgstr "進階選項"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "矩陣"
+#~ msgid "matrix"
+#~ msgstr "矩陣"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "無法載入音樂區塊。請刷新頁面。"
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "無法載入音樂區塊。請刷新頁面。"
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "無法初始化 Music Blocks 核心。請刷新頁面。\n\n錯誤：%s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "無法初始化 Music Blocks 核心。請刷新頁面。\n\n錯誤：%s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "輸入您的 Groq API 金鑰：%s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "輸入您的 Groq API 金鑰：%s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "點擊滑桿以建立註釋區塊。"
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "點擊滑桿以建立註釋區塊。"
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "搜尋項目"
+#~ msgid "Search for a project"
+#~ msgstr "搜尋項目"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "最近的"
+#~ msgid "Most recent"
+#~ msgstr "最近的"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "移動活動塊、捲動調色板、調整速度小部件或根據上下文平移工作區。"
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "移動活動塊、捲動調色板、調整速度小部件或根據上下文平移工作區。"
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "快捷方式是上下文相關的。有些僅在相關面板、小部件或模式處於活動狀態時才起作用。 Windows/Linux 和 Mac 等效項一起顯示。"
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "快捷方式是上下文相關的。有些僅在相關面板、小部件或模式處於活動狀態時才起作用。 Windows/Linux 和 Mac 等效項一起顯示。"
 
 #: js/toolbar-ui.js:139
 
@@ -12320,8 +12322,8 @@ msgstr "水"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "尋找並分享項目"
+#~ msgid "Find and share projects"
+#~ msgstr "尋找並分享項目"
 
 #: js/toolbar-ui.js:140
 
@@ -12331,291 +12333,291 @@ msgstr "水"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "離線。共享不可用"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "離線。共享不可用"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "重新啟動後插件將被刪除。"
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "重新啟動後插件將被刪除。"
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "統治者"
+#~ msgid "ruler"
+#~ msgstr "統治者"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "美分調整"
+#~ msgid "Cents Adjustment"
+#~ msgstr "美分調整"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "Speak 模組輸出到文字轉語音合成器"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "Speak 模組輸出到文字轉語音合成器"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "音高鼓映射器"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "音高鼓映射器"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "斷奏值必須非零。"
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "斷奏值必須非零。"
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "連線值必須非零。"
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "連線值必須非零。"
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "輸入內建外掛程式的名稱，或留空上傳外掛程式檔案："
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "輸入內建外掛程式的名稱，或留空上傳外掛程式檔案："
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "分析我的項目"
+#~ msgid "Analyze my project"
+#~ msgstr "分析我的項目"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "AI分析尚未開始。您可以在下面輸入問題，但只有在您同意後才會發送項目資料。"
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "AI分析尚未開始。您可以在下面輸入問題，但只有在您同意後才會發送項目資料。"
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI 載入。這可能需要一些時間，具體取決於曲目中的音符數量"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI 載入。這可能需要一些時間，具體取決於曲目中的音符數量"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "發送訊息失敗。"
+#~ msgid "Failed to send message."
+#~ msgstr "發送訊息失敗。"
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "所有 12 個音高都已在鍵盤中。新增重複項。"
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "所有 12 個音高都已在鍵盤中。新增重複項。"
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "回到 2:1 八度空間"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "回到 2:1 八度空間"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "編輯"
+#~ msgid "edit"
+#~ msgstr "編輯"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "美分"
+#~ msgid "cents"
+#~ msgstr "美分"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "非標量"
+#~ msgid "non scalar"
+#~ msgstr "非標量"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "分區數量太大。"
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "分區數量太大。"
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "桌子"
+#~ msgid "Table"
+#~ msgstr "桌子"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "添加推廣"
+#~ msgid "Add pitches"
+#~ msgstr "添加推廣"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "行星"
+#~ msgid "Planet"
+#~ msgstr "行星"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "顯示更多標籤"
+#~ msgid "Show more tags"
+#~ msgstr "顯示更多標籤"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "得救了！檢查您的下載資料夾。"
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "得救了！檢查您的下載資料夾。"
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "插件名稱無效。僅允許使用字母數字字元、連字符和底線。"
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "插件名稱無效。僅允許使用字母數字字元、連字符和底線。"
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "您可以輸入 d 建立 do 區塊，輸入 r 建立 re 區塊等。"
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "您可以輸入 d 建立 do 區塊，輸入 r 建立 re 區塊等。"
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "修剪"
+#~ msgid "Trim"
+#~ msgstr "修剪"
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr ""
+#~ msgid "beats per minute is"
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to"
-#~msgstr ""
+#~ msgid "Theme switched to"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: %"
-#~msgstr ""
+#~ msgid "Source: %"
+#~ msgstr ""
 
 #: js/activity.js:7597
 
-#~msgid "Copy selected stack"
-#~msgstr ""
+#~ msgid "Copy selected stack"
+#~ msgstr ""
 
 #: js/activity.js:7601
 
-#~msgid "Paste previous stack"
-#~msgstr ""
+#~ msgid "Paste previous stack"
+#~ msgstr ""
 
 #: js/activity.js:7605
 
-#~msgid "Open the JSON paste box"
-#~msgstr ""
+#~ msgid "Open the JSON paste box"
+#~ msgstr ""
 
 #: js/activity.js:7609
 
-#~msgid "Paste JSON when the paste box is focused"
-#~msgstr ""
+#~ msgid "Paste JSON when the paste box is focused"
+#~ msgstr ""
 
 #: js/activity.js:7613
 
-#~msgid "Extract the active block"
-#~msgstr ""
+#~ msgid "Extract the active block"
+#~ msgstr ""
 
 #: js/activity.js:7621
 
-#~msgid "Save block artwork"
-#~msgstr ""
+#~ msgid "Save block artwork"
+#~ msgstr ""
 
 #: js/activity.js:7634
 
-#~msgid "Move focus between the toolbar, palettes, and workspace"
-#~msgstr ""
+#~ msgid "Move focus between the toolbar, palettes, and workspace"
+#~ msgstr ""
 
 #: js/activity.js:7638
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
-#~msgstr ""
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
+#~ msgstr ""
 
 #: js/activity.js:7644
 
-#~msgid "Pan workspace right when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace right when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7648
 
-#~msgid "Pan workspace left when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace left when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7660
 
-#~msgid "Move focus within the current toolbar"
-#~msgstr ""
+#~ msgid "Move focus within the current toolbar"
+#~ msgstr ""
 
 #: js/activity.js:7667
 
-#~msgid "Move focus between main and auxiliary toolbars"
-#~msgstr ""
+#~ msgid "Move focus between main and auxiliary toolbars"
+#~ msgstr ""
 
 #: js/activity.js:7671
 
-#~msgid "Activate the focused toolbar button"
-#~msgstr ""
+#~ msgid "Activate the focused toolbar button"
+#~ msgstr ""
 
 #: js/activity.js:7675
 
-#~msgid "Exit toolbar keyboard navigation"
-#~msgstr ""
+#~ msgid "Exit toolbar keyboard navigation"
+#~ msgstr ""
 
 #: js/activity.js:7684
 
-#~msgid "Close the focused widget window"
-#~msgstr ""
+#~ msgid "Close the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7688
 
-#~msgid "Maximize or restore the focused widget window"
-#~msgstr ""
+#~ msgid "Maximize or restore the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7700
 
-#~msgid "Move between help pages when Help is open"
-#~msgstr ""
+#~ msgid "Move between help pages when Help is open"
+#~ msgstr ""
 
 #: js/activity.js:7704
 
-#~msgid "Adjust pitch by semitone when Pitch Slider is open"
-#~msgstr ""
+#~ msgid "Adjust pitch by semitone when Pitch Slider is open"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed:"
-#~msgstr ""
+#~ msgid "Recording failed:"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source:"
-#~msgstr ""
+#~ msgid "Source:"
+#~ msgstr ""
 
 #: js/blocks/ToneBlocks.js:926
 
 #: js/blocks/ToneBlocks.js:960
 
-#~msgid "eg guitar piano violin or cello."
-#~msgstr ""
+#~ msgid "eg guitar piano violin or cello."
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:531
 
-#~msgid "The Set synth volume block will change the volume of a particular synth,"
-#~msgstr ""
+#~ msgid "The Set synth volume block will change the volume of a particular synth,"
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:533
 
-#~msgid "eg guitar violin snare drum etc."
-#~msgstr ""
+#~ msgid "eg guitar violin snare drum etc."
+#~ msgstr ""
 
 #: js/blocks/IntervalsBlocks.js:1495
 
-#~msgid "eg C Major"
-#~msgstr ""
+#~ msgid "eg C Major"
+#~ msgstr ""
 
 #: js/turtleactions/MeterActions.js:120
 
 #: js/turtleactions/MeterActions.js:158
 
-#~msgid "beats per minute must be greater than"
-#~msgstr ""
+#~ msgid "beats per minute must be greater than"
+#~ msgstr ""
 
 #: js/turtleactions/ToneActions.js:379
 
@@ -12625,85 +12627,85 @@ msgstr "水"
 
 #: js/widgets/timbre.js:815
 
-#~msgid "Unable to use synth due to existing oscillator"
-#~msgstr ""
+#~ msgid "Unable to use synth due to existing oscillator"
+#~ msgstr ""
 
 #: js/turtleactions/DictActions.js:260
 
-#~msgid "Key with this name does not exist in "
-#~msgstr ""
+#~ msgid "Key with this name does not exist in "
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:645
 
-#~msgid "New start block generated"
-#~msgstr ""
+#~ msgid "New start block generated"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error:"
-#~msgstr ""
+#~ msgid "Synth error:"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:713
 
-#~msgid "Generating Audio... (It may take up to 1 minute)"
-#~msgstr ""
+#~ msgid "Generating Audio... (It may take up to 1 minute)"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:716
 
-#~msgid "Generating Audio..."
-#~msgstr ""
+#~ msgid "Generating Audio..."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:731
 
-#~msgid "Failed to generate audio"
-#~msgstr ""
+#~ msgid "Failed to generate audio"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:736
 
-#~msgid "Error occurred"
-#~msgstr ""
+#~ msgid "Error occurred"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:997
 
 #: js/widgets/sampler.js:1190
 
-#~msgid "Tuner stopped"
-#~msgstr ""
+#~ msgid "Tuner stopped"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:1188
 
-#~msgid "Tuner started"
-#~msgstr ""
+#~ msgid "Tuner started"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:334
 
-#~msgid "LEGO Bricks - Phrase Maker with"
-#~msgstr ""
+#~ msgid "LEGO Bricks - Phrase Maker with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with"
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data:"
-#~msgstr ""
+#~ msgid "Exporting phrase data:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied:"
-#~msgstr ""
+#~ msgid "Webcam access denied:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected:"
-#~msgstr ""
+#~ msgid "Background color selected:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1347
 
-#~msgid "Could not sample color - please try clicking on the image"
-#~msgstr ""
+#~ msgid "Could not sample color - please try clicking on the image"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -12711,30 +12713,30 @@ msgstr "水"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to:"
-#~msgstr ""
+#~ msgid "Instrument changed to:"
+#~ msgstr ""
 
 #: js/widgets/reflection.js:375
 
 #: js/widgets/reflection.js:618
 
-#~msgid "Failed to send message"
-#~msgstr ""
+#~ msgid "Failed to send message"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament:"
-#~msgstr ""
+#~ msgid "Invalid temperament:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid "Skipping to next temperament."
-#~msgstr ""
+#~ msgid "Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note"
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note"
+#~ msgstr ""
 
 #: js/SaveInterface.js:614
 
@@ -12742,8 +12744,8 @@ msgstr "水"
 
 #: js/logo.js:2142
 
-#~msgid "Error generating ABC output. "
-#~msgstr ""
+#~ msgid "Error generating ABC output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:844
 
@@ -12751,28 +12753,28 @@ msgstr "水"
 
 #: js/logo.js:2130
 
-#~msgid "Error generating Lilypond output. "
-#~msgstr ""
+#~ msgid "Error generating Lilypond output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:927
 
-#~msgid "The Lilypond code is copied to clipboard. You can paste it here: "
-#~msgstr ""
+#~ msgid "The Lilypond code is copied to clipboard. You can paste it here: "
+#~ msgstr ""
 
 #: js/turtledefs.js:647
 
-#~msgid "To delete a block, right-click on it. Then you will see the delete option"
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. Then you will see the delete option"
+#~ msgstr ""
 
 #: js/turtledefs.js:652
 
-#~msgid "To copy a block, right-click on it. Then you will see the copy option"
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. Then you will see the copy option"
+#~ msgstr ""
 
 #: js/turtledefs.js:657
 
-#~msgid "To extract a block, right-click on it. Then you will see the extract option"
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. Then you will see the extract option"
+#~ msgstr ""
 
 #: js/toolbar.js:146
 
@@ -12782,8 +12784,8 @@ msgstr "水"
 
 #: js/toolbar.js:360
 
-#~msgid "High Contrast Mode"
-#~msgstr ""
+#~ msgid "High Contrast Mode"
+#~ msgstr ""
 
 #: js/toolbar.js:167
 
@@ -12793,8 +12795,8 @@ msgstr "水"
 
 #: js/toolbar.js:375
 
-#~msgid "English (United States)"
-#~msgstr ""
+#~ msgid "English (United States)"
+#~ msgstr ""
 
 #: js/toolbar.js:168
 
@@ -12804,8 +12806,8 @@ msgstr "水"
 
 #: js/toolbar.js:376
 
-#~msgid "English (United Kingdom)"
-#~msgstr ""
+#~ msgid "English (United Kingdom)"
+#~ msgstr ""
 
 #: js/toolbar.js:169
 
@@ -12815,13 +12817,13 @@ msgstr "水"
 
 #: js/toolbar.js:377
 
-#~msgid "日本語"
-#~msgstr ""
+#~ msgid "日本語"
+#~ msgstr ""
 
 #: js/toolbar.js:170
 
-#~msgid "한국어"
-#~msgstr ""
+#~ msgid "한국어"
+#~ msgstr ""
 
 #: js/toolbar.js:171
 
@@ -12831,8 +12833,8 @@ msgstr "水"
 
 #: js/toolbar.js:379
 
-#~msgid "español"
-#~msgstr ""
+#~ msgid "español"
+#~ msgstr ""
 
 #: js/toolbar.js:172
 
@@ -12842,8 +12844,8 @@ msgstr "水"
 
 #: js/toolbar.js:380
 
-#~msgid "português"
-#~msgstr ""
+#~ msgid "português"
+#~ msgstr ""
 
 #: js/toolbar.js:173
 
@@ -12853,8 +12855,8 @@ msgstr "水"
 
 #: js/toolbar.js:381
 
-#~msgid "にほんご"
-#~msgstr ""
+#~ msgid "にほんご"
+#~ msgstr ""
 
 #: js/toolbar.js:174
 
@@ -12864,8 +12866,8 @@ msgstr "水"
 
 #: js/toolbar.js:382
 
-#~msgid "中文"
-#~msgstr ""
+#~ msgid "中文"
+#~ msgstr ""
 
 #: js/toolbar.js:175
 
@@ -12875,8 +12877,8 @@ msgstr "水"
 
 #: js/toolbar.js:383
 
-#~msgid "ภาษาไทย"
-#~msgstr ""
+#~ msgid "ภาษาไทย"
+#~ msgstr ""
 
 #: js/toolbar.js:176
 
@@ -12886,8 +12888,8 @@ msgstr "水"
 
 #: js/toolbar.js:384
 
-#~msgid "Turkish"
-#~msgstr ""
+#~ msgid "Turkish"
+#~ msgstr ""
 
 #: js/toolbar.js:177
 
@@ -12897,8 +12899,8 @@ msgstr "水"
 
 #: js/toolbar.js:385
 
-#~msgid "aymara"
-#~msgstr ""
+#~ msgid "aymara"
+#~ msgstr ""
 
 #: js/toolbar.js:178
 
@@ -12908,8 +12910,8 @@ msgstr "水"
 
 #: js/toolbar.js:386
 
-#~msgid "quechua"
-#~msgstr ""
+#~ msgid "quechua"
+#~ msgstr ""
 
 #: js/toolbar.js:179
 
@@ -12919,8 +12921,8 @@ msgstr "水"
 
 #: js/toolbar.js:387
 
-#~msgid "guarani"
-#~msgstr ""
+#~ msgid "guarani"
+#~ msgstr ""
 
 #: js/toolbar.js:180
 
@@ -12930,8 +12932,8 @@ msgstr "水"
 
 #: js/toolbar.js:388
 
-#~msgid "हिंदी"
-#~msgstr ""
+#~ msgid "हिंदी"
+#~ msgstr ""
 
 #: js/toolbar.js:181
 
@@ -12941,8 +12943,8 @@ msgstr "水"
 
 #: js/toolbar.js:390
 
-#~msgid "igbo"
-#~msgstr ""
+#~ msgid "igbo"
+#~ msgstr ""
 
 #: js/toolbar.js:182
 
@@ -12952,8 +12954,8 @@ msgstr "水"
 
 #: js/toolbar.js:391
 
-#~msgid "عربى"
-#~msgstr ""
+#~ msgid "عربى"
+#~ msgstr ""
 
 #: js/toolbar.js:183
 
@@ -12963,15 +12965,15 @@ msgstr "水"
 
 #: js/toolbar.js:389
 
-#~msgid "తెలుగు"
-#~msgstr ""
+#~ msgid "తెలుగు"
+#~ msgstr ""
 
 #: js/toolbar.js:184
 
 #: js/toolbar.js:326
 
-#~msgid "বাংলা"
-#~msgstr ""
+#~ msgid "বাংলা"
+#~ msgstr ""
 
 #: js/toolbar.js:185
 
@@ -12981,8 +12983,8 @@ msgstr "水"
 
 #: js/toolbar.js:392
 
-#~msgid "עִברִית"
-#~msgstr ""
+#~ msgid "עִברִית"
+#~ msgstr ""
 
 #: js/toolbar.js:186
 
@@ -12992,8 +12994,8 @@ msgstr "水"
 
 #: js/toolbar.js:393
 
-#~msgid "اردو"
-#~msgstr ""
+#~ msgid "اردو"
+#~ msgstr ""
 
 #: js/toolbar.js:248
 
@@ -13001,78 +13003,78 @@ msgstr "水"
 
 #: js/toolbar.js:378
 
-#~msgid "한국인"
-#~msgstr ""
+#~ msgid "한국인"
+#~ msgstr ""
 
 #: js/activity.js:1588
 
-#~msgid "Set the max blocks to generate :"
-#~msgstr ""
+#~ msgid "Set the max blocks to generate :"
+#~ msgstr ""
 
 #: js/activity.js:1647
 
-#~msgid "Clear Workspace"
-#~msgstr ""
+#~ msgid "Clear Workspace"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed: "
-#~msgstr ""
+#~ msgid "Recording failed: "
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to \" + this._theme + \" mode."
-#~msgstr ""
+#~ msgid "Theme switched to \" + this._theme + \" mode."
+#~ msgstr ""
 
 #: js/utils/musicutils.js:1172
 
-#~msgid "harmoiunm"
-#~msgstr ""
+#~ msgid "harmoiunm"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: "
-#~msgstr ""
+#~ msgid "Source: "
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1386
 
-#~msgid "Warning: block argument type unhandled: "
-#~msgstr ""
+#~ msgid "Warning: block argument type unhandled: "
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:2118
 
-#~msgid "Debugger"
-#~msgstr ""
+#~ msgid "Debugger"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error: "
-#~msgstr ""
+#~ msgid "Synth error: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with "
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid " notes"
-#~msgstr ""
+#~ msgid " notes"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data: "
-#~msgstr ""
+#~ msgid "Exporting phrase data: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied: "
-#~msgstr ""
+#~ msgid "Webcam access denied: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected: "
-#~msgstr ""
+#~ msgid "Background color selected: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -13080,128 +13082,128 @@ msgstr "水"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to: "
-#~msgstr ""
+#~ msgid "Instrument changed to: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1922
 
-#~msgid "Electronic Synth"
-#~msgstr ""
+#~ msgid "Electronic Synth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1923
 
-#~msgid "Piano"
-#~msgstr ""
+#~ msgid "Piano"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1924
 
-#~msgid "Guitar"
-#~msgstr ""
+#~ msgid "Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1925
 
-#~msgid "Acoustic Guitar"
-#~msgstr ""
+#~ msgid "Acoustic Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1926
 
-#~msgid "Electric Guitar"
-#~msgstr ""
+#~ msgid "Electric Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1927
 
-#~msgid "Violin"
-#~msgstr ""
+#~ msgid "Violin"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1928
 
-#~msgid "Viola"
-#~msgstr ""
+#~ msgid "Viola"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1929
 
-#~msgid "Cello"
-#~msgstr ""
+#~ msgid "Cello"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1930
 
-#~msgid "Bass"
-#~msgstr ""
+#~ msgid "Bass"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1931
 
-#~msgid "Flute"
-#~msgstr ""
+#~ msgid "Flute"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1932
 
-#~msgid "Clarinet"
-#~msgstr ""
+#~ msgid "Clarinet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1933
 
-#~msgid "Saxophone"
-#~msgstr ""
+#~ msgid "Saxophone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1934
 
-#~msgid "Trumpet"
-#~msgstr ""
+#~ msgid "Trumpet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1935
 
-#~msgid "Trombone"
-#~msgstr ""
+#~ msgid "Trombone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1936
 
-#~msgid "Oboe"
-#~msgstr ""
+#~ msgid "Oboe"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1937
 
-#~msgid "Tuba"
-#~msgstr ""
+#~ msgid "Tuba"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1938
 
-#~msgid "Banjo"
-#~msgstr ""
+#~ msgid "Banjo"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1939
 
-#~msgid "Sine"
-#~msgstr ""
+#~ msgid "Sine"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1940
 
-#~msgid "Square"
-#~msgstr ""
+#~ msgid "Square"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1941
 
-#~msgid "Sawtooth"
-#~msgstr ""
+#~ msgid "Sawtooth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1942
 
-#~msgid "Triangle"
-#~msgstr ""
+#~ msgid "Triangle"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament: "
-#~msgstr ""
+#~ msgid "Invalid temperament: "
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid ". Skipping to next temperament."
-#~msgstr ""
+#~ msgid ". Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note "
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note "
+#~ msgstr ""
 
 #: js/SaveInterface.js:59
 
@@ -13209,18 +13211,18 @@ msgstr "水"
 
 #: js/SaveInterface.js:93
 
-#~msgid "Music Blocks Project"
-#~msgstr ""
+#~ msgid "Music Blocks Project"
+#~ msgstr ""
 
 #: js/activity.js:1598
 
-#~msgid "Click on stop saving"
-#~msgstr ""
+#~ msgid "Click on stop saving"
+#~ msgstr ""
 
 #: js/activity.js:6493
 
-#~msgid "Could not parse JSON input."
-#~msgstr ""
+#~ msgid "Could not parse JSON input."
+#~ msgstr ""
 
 #: js/toolbar.js:52
 
@@ -13238,61 +13240,61 @@ msgstr "水"
 
 #: js/toolbar.js:251
 
-#~msgid "Full screen"
-#~msgstr ""
+#~ msgid "Full screen"
+#~ msgstr ""
 
 #: js/turtledefs.js:703
 
-#~msgid "To delete a block, right-click on it. You will see the delete option."
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. You will see the delete option."
+#~ msgstr ""
 
 #: js/turtledefs.js:709
 
-#~msgid "To copy a block, right-click on it. You will see the copy option."
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. You will see the copy option."
+#~ msgstr ""
 
 #: js/turtledefs.js:715
 
-#~msgid "To extract a block, right-click on it. You will see the extract option."
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. You will see the extract option."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1410
 
-#~msgid "Please enter a valid URL."
-#~msgstr ""
+#~ msgid "Please enter a valid URL."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:682
 
-#~msgid "The Number to pitch block will convert a pitch number to a pich name."
-#~msgstr ""
+#~ msgid "The Number to pitch block will convert a pitch number to a pich name."
+#~ msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:266
 
-#~msgid "Ignoring pitch numbers less than zero or greater than eleven."
-#~msgstr ""
+#~ msgid "Ignoring pitch numbers less than zero or greater than eleven."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:44
 
-#~msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:45
 
-#~msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:65
 
-#~msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas and toolbars"
-#~msgstr "錄製畫布和工具列"
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "錄製畫布和工具列"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas only"
-#~msgstr "僅錄製畫布"
+#~ msgid "Record canvas only"
+#~ msgstr "僅錄製畫布"
 

@@ -603,6 +603,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 #. TRANS: No es un nombre de tono válido.
 msgid "Not a valid pitch name"
 msgstr "Mana allin tono sutichu"
@@ -693,14 +695,17 @@ msgid "Close"
 msgstr "wisq’ay"
 
 #: js/svgAssetSelector.js:83
+#. TRANS:  Imágenes preinstaladas
 msgid " Built-in images"
 msgstr ""
 
 #: js/svgAssetSelector.js:92
+#. TRANS:  Subir del dispositivo
 msgid " Upload from device"
 msgstr ""
 
 #: js/svgAssetSelector.js:156
+#. TRANS:  Elegir archivo
 msgid " Choose file"
 msgstr ""
 
@@ -3945,6 +3950,7 @@ msgid "Plugin added"
 msgstr ""
 
 #: js/activity.js:2632
+#. TRANS: No se pudo cargar el complemento: 
 msgid "Could not load plugin: "
 msgstr ""
 
@@ -8896,6 +8902,7 @@ msgid "50 cents"
 msgstr "50 centavo"
 
 #: js/blocks/PitchBlocks.js:1261
+#. TRANS: En el ejemplo indicado arriba, el sol se desplaza un semitono hacia arriba hasta el sol sostenido.
 msgid "In the example shown above, sol is shifted up to sol#."
 msgstr "wichaypi qhawachisqapi hina, solqa solkama purin"
 
@@ -10397,12 +10404,12 @@ msgid "Tap tempo"
 msgstr ""
 
 #: js/widgets/aidebugger.js:232
-#. TRANS: 
+#. TRANS: Debugger abierto
 msgid "Debugger opened"
 msgstr ""
 
 #: js/widgets/aidebugger.js:242
-#. TRANS: 
+#. TRANS: Debugger cerrado
 msgid "Debugger closed"
 msgstr ""
 
@@ -10941,10 +10948,12 @@ msgid "Start"
 msgstr ""
 
 #: js/widgets/SamplerTuner.js:311
+#. TRANS: Tono detectado: 
 msgid "Detected Pitch: "
 msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
+#. TRANS: Nota: 
 msgid "Note: "
 msgstr ""
 
@@ -11477,11 +11486,13 @@ msgstr ""
 
 #: js/widgets/temperament.js:1729
 #: js/widgets/modewidget.js:1681
+#. TRANS: Fallo al leer el archivo JSON: 
 msgid "Error reading JSON file: "
 msgstr ""
 
 #: js/widgets/temperament.js:1760
 #: js/widgets/modewidget.js:1694
+#. TRANS: Fallo al leer el archivo .scl: 
 msgid "Error reading .scl file: "
 msgstr ""
 
@@ -11507,6 +11518,7 @@ msgid "Invalid temperament: octave ratio out of range."
 msgstr ""
 
 #: js/widgets/temperament.js:1842
+#. TRANS: Temperamento importado: 
 msgid "Temperament imported: "
 msgstr ""
 
@@ -12054,6 +12066,7 @@ msgid "A mode needs at least one note in addition to the tonic."
 msgstr ""
 
 #: js/widgets/modewidget.js:688
+#. TRANS: No es posible sobrescribir el modo nativo: 
 msgid "Cannot overwrite built-in mode: "
 msgstr ""
 
@@ -12068,6 +12081,7 @@ msgid "Please enter a mode name."
 msgstr ""
 
 #: js/widgets/modewidget.js:855
+#. TRANS: Modo guardado: 
 msgid "Mode saved: "
 msgstr ""
 
@@ -12082,6 +12096,7 @@ msgid "Cannot delete a built-in mode."
 msgstr ""
 
 #: js/widgets/modewidget.js:887
+#. TRANS: Modo eliminado: 
 msgid "Mode deleted: "
 msgstr ""
 
@@ -12096,6 +12111,7 @@ msgid "For a ratio-based tuning, import the file in the temperament widget."
 msgstr ""
 
 #: js/widgets/modewidget.js:1733
+#. TRANS: Modo importado: 
 msgid "Mode imported: "
 msgstr ""
 
@@ -12120,298 +12136,369 @@ msgid "Click the Save button to create a note block."
 msgstr ""
 
 #: js/activity/clear-confirmation.js:78
+#. TRANS: Borre el espacio de trabajo
 msgid "Clear workspace"
 msgstr "Llamkana pampata chuya"
 
 #: js/activity/clear-confirmation.js:84
+#. TRANS: ¿Estás segura de que quieres borrar el espacio de trabajo?
 msgid "Are you sure you want to clear the workspace?"
 msgstr "¿Segurochu kanki llamkana pampata chuyanchayta munasqaykimanta?"
 
 #: js/activity/grid-controller.js:57
+#. TRANS: Mostrar Cartesiano
 msgid "show Cartesian"
 msgstr "rikuchiy cartesiano"
 
 #: js/activity/context-menu-controller.js:512
 #: js/activity/trash-controller.js:57
 #: js/activity/trash-controller.js:72
+#. TRANS: La basura está vacía
 msgid "Trash can is empty."
 msgstr "Basura churana cajaqa ch’usaqmi kashan."
 
 #: js/activity/context-menu-controller.js:518
 #: js/activity/trash-controller.js:76
 #: js/activity/trash-controller.js:295
+#. TRANS: Objeto recuperado de la basura.
 msgid "Item restored from the trash."
 msgstr "Basuramanta kutichisqa imapas."
 
 #: js/activity/search-controller.js:81
+#. TRANS: herramientas de producción
 msgid "output tools"
 msgstr "lluqsinanpaq yanapakuykuna"
 
 #: js/activity/search-controller.js:84
+#. TRANS: nota personalizada
 msgid "custom note"
 msgstr "nota personalizada nisqa"
 
 #: js/activity/search-controller.js:87
+#. TRANS: nombre accidental
 msgid "accidental name"
 msgstr "accidental suti"
 
 #: js/activity/search-controller.js:102
+#. TRANS: nombre de acorde
 msgid "chord name"
 msgstr "acorde suti"
 
 #: js/activity/search-controller.js:108
+#. TRANS: tipo de filtro
 msgid "filter type"
 msgstr "filtro nisqa laya"
 
 #: js/activity/search-controller.js:111
+#. TRANS: tipo de oscilador
 msgid "oscillator type"
 msgstr "oscilador nisqa laya"
 
 #: js/activity/search-controller.js:126
+#. TRANS: modo de envoltura
 msgid "wrap mode"
 msgstr "modo de envoltura nisqa"
 
 #: js/activity/search-controller.js:129
+#. TRANS: clave de tortuga
 msgid "turtle key"
 msgstr ""
 
 #: js/activity/search-controller.js:132
+#. TRANS: cargar archivo
 msgid "load file"
 msgstr "archivota cargay"
 
 #: js/activity/search-controller.js:544
 #: js/activity/search-controller.js:895
+#. TRANS: Este bloque está en desuso.
 msgid "This block is deprecated."
 msgstr "Kay bloqueqa manañam llamk'achisqachu."
 
 #: js/activity/search-controller.js:546
 #: js/activity/search-controller.js:897
+#. TRANS: Este bloque no se puede encontrar.
 msgid "Block cannot be found."
 msgstr "Bloqueta mana tariyta atikunmanchu."
 
 #: js/activity/search-controller.js:567
+#. TRANS: Cerrar búsqueda
 msgid "Close search"
 msgstr ""
 
 #: js/activity/keyboard-controller.js:246
+#. TRANS: Guardar ilustraciones de bloques
 msgid "Saving block artwork"
 msgstr "Bloque arte ruwasqakunata waqaychay"
 
 #: js/activity/keyboard-controller.js:254
+#. TRANS: Borrar
 msgid "Erase"
 msgstr "Borrar"
 
 #: js/activity/keyboard-controller.js:269
 #: js/activity/keyboard-controller.js:337
+#. TRANS: Pegar
 msgid "Paste"
 msgstr "K’askachiy"
 
 #: js/activity/keyboard-controller.js:273
+#. TRANS: Guardar ayuda de bloque
 msgid "Save block help"
 msgstr "Bloque yanapakuyta waqaychay"
 
 #: js/activity/keyboard-controller.js:388
+#. TRANS: Saltando al final de la página
 msgid "Jumping to the bottom of the page."
 msgstr "P’anqap urayninman saltaspa."
 
 #: js/activity/keyboard-controller.js:395
+#. TRANS: Desplazarse hacia arriba
 msgid "Scrolling up."
 msgstr "Wichayman kuyurispa."
 
 #: js/activity/keyboard-controller.js:401
+#. TRANS: Desplazarse hacia abajo
 msgid "Scrolling down."
 msgstr "Urayman kuyurispa."
 
 #: js/activity/keyboard-controller.js:407
+#. TRANS: Bloque de extracción
 msgid "Extracting block"
 msgstr "Bloqueta hurquy"
 
 #: js/activity/keyboard-controller.js:418
+#. TRANS: Mover bloque hacia arriba
 msgid "Moving block up."
 msgstr "Bloqueta wichayman kuyuchispa."
 
 #: js/activity/keyboard-controller.js:442
+#. TRANS: Mover bloque hacia abajo
 msgid "Moving block down."
 msgstr "Bloqueta urayman kuyuchispa."
 
 #: js/activity/keyboard-controller.js:461
+#. TRANS: Mover bloque a la izquierda
 msgid "Moving block left."
 msgstr "Kuyukuq bloque lloq’eman."
 
 #: js/activity/keyboard-controller.js:478
+#. TRANS: Mover bloque a la derecha
 msgid "Moving block right."
 msgstr "Kuyukuq bloque derecha."
 
 #: js/activity/keyboard-controller.js:493
+#. TRANS: Saltar a la posición inicial
 msgid "Jump to home position."
 msgstr "Wasi posiciónman saltay."
 
 #: js/activity/mxml-parser.js:2555
+#. TRANS: No se ha podido procesar el archivo MusicXML: 
 msgid "Could not parse the MusicXML file:"
 msgstr ""
 
 #: js/activity/mxml-parser.js:2561
+#. TRANS: No se encontró ninguna sección para importar en este archivo MusicXML.
 msgid "Could not find a part to import in this MusicXML file."
 msgstr ""
 
 #: js/activity/recorder.js:296
 #: js/activity/recorder.js:387
+#. TRANS: Guardar grabación
 msgid "Save recording"
 msgstr "Grabacionta waqaychay"
 
 #: js/activity/recorder.js:320
 #: js/activity/recorder.js:335
+#. TRANS: El archivo grabado está vacío. El archivo no se ha guardado.
 msgid "Recorded file is empty. File not saved."
 msgstr "Grabasqa willañiqiqa ch'usaqmi. Willañiqiqa manam waqaychasqachu."
 
 #: js/activity/recorder.js:347
+#. TRANS: Se canceló el guardado del archivo
 msgid "File save canceled"
 msgstr "Archivo waqaychay cancelasqa"
 
 #: js/activity/recorder.js:361
+#. TRANS: Grabación detenida. Archivo guardado.
 msgid "Recording stopped. File saved."
 msgstr "Grabacionqa sayarurqam. Waqaychasqa willañiqi."
 
 #: js/activity/recorder.js:366
+#. TRANS: Error al guardar la grabación.
 msgid "Could not save recording."
 msgstr ""
 
 #: js/activity/recorder.js:389
+#. TRANS: grabando
 msgid "recording"
 msgstr "grabacionta ruwaspa"
 
 #: js/activity/recorder.js:398
+#. TRANS: Introduzca el nombre del archivo
 msgid "Enter file name"
 msgstr "Willañiqi sutita qillqay"
 
 #: js/activity/recorder.js:435
+#. TRANS: La grabación ha comenzado. Haz clic en detener para finalizar.
 msgid "Recording started. Click stop to finish."
 msgstr "Grabacionta qallarirqan. Tukunaykipaq sayachiy ñit’iy."
 
 #: js/activity/recorder.js:509
+#. TRANS: La grabación falló: %s
 msgid "Recording failed: %s"
 msgstr "Grabacionqa manam atisqachu: %s"
 
 #: js/activity/trash-controller.js:349
 #: js/activity/trash-controller.js:378
+#. TRANS: Restaurar el último elemento
 msgid "Restore last item"
 msgstr "Qhipa kaq imata kutichiy"
 
 #: js/activity/trash-controller.js:366
 #: js/activity/trash-controller.js:379
+#. TRANS: Restaurar todos los elementos
 msgid "Restore all items"
 msgstr "Tukuy imakunatapas kutichiy"
 
 #: js/activity/block-drag-controller.js:1169
+#. TRANS: Considera dividir esta pila en partes.
 msgid "Consider breaking this stack into parts."
 msgstr "Kay pilata t’aqaman t’aqaypi yuyaykuy."
 
 #: js/activity/block-drag-controller.js:1186
+#. TRANS: conectado
 msgid "connected"
 msgstr ""
 
 #: js/activity/help-controller.js:145
+#. TRANS: Windows/Linux
 msgid "Windows/Linux"
 msgstr "Windows/Linux nisqa"
 
 #: js/activity/help-controller.js:145
+#. TRANS: Mac
 msgid "Mac"
 msgstr "Mac"
 
 #: js/activity/help-controller.js:149
+#. TRANS: Espacio de trabajo
 msgid "Workspace"
 msgstr "Llamkana pampa"
 
 #: js/activity/help-controller.js:161
+#. TRANS: Reproducir o detener, según el estado actual.
 msgid "Play or stop depending on the current state"
 msgstr "Pukllay utaq sayachiy kunan kasqanman hina"
 
 #: js/activity/help-controller.js:165
+#. TRANS: Reproducir o detener cuando no haya entrada de texto ni widgets activos.
 msgid "Play or stop when no text input or widget is active"
 msgstr "Pukllay utaq sayachiy mana qillqa yaykuy utaq widget ruwasqa kaptin"
 
 #: js/activity/help-controller.js:169
+#. TRANS: Alternar escala del escenario
 msgid "Toggle stage scale"
 msgstr "Escala de etapa nisqapi tikray"
 
 #: js/activity/help-controller.js:173
+#. TRANS: Saltar a la posición de inicio
 msgid "Jump to home position"
 msgstr "Wasi posiciónman saltay"
 
 #: js/activity/help-controller.js:177
+#. TRANS: Saltar a la parte inferior del espacio de trabajo
 msgid "Jump to the bottom of the workspace"
 msgstr "Llamkana pampapa urayninman saltay"
 
 #: js/activity/help-controller.js:181
+#. TRANS: Desplazar el espacio de trabajo hacia arriba
 msgid "Scroll workspace up"
 msgstr "Llamkana pampata wichayman puriy"
 
 #: js/activity/help-controller.js:185
+#. TRANS: Desplazar el espacio de trabajo hacia abajo
 msgid "Scroll workspace down"
 msgstr "Llamkana pampata urayman puriy"
 
 #: js/activity/help-controller.js:189
+#. TRANS: Ocultar la búsqueda de bloques cuando esté abierta.
 msgid "Hide block search when it is open"
 msgstr "Kichasqa kaptin bloque maskana pakay"
 
 #: js/activity/help-controller.js:194
+#. TRANS: Editando
 msgid "Editing"
 msgstr "Llamk'apuy"
 
 #: js/activity/help-controller.js:198
+#. TRANS: Copiar pila seleccionada.
 msgid "Copy selected stack."
 msgstr "Akllasqa pilata copiay."
 
 #: js/activity/help-controller.js:202
+#. TRANS: Pegar la pila anterior.
 msgid "Paste previous stack."
 msgstr "Ñawpaq pilata k’askachiy."
 
 #: js/activity/help-controller.js:206
+#. TRANS: Abre el cuadro para pegar JSON.
 msgid "Open the JSON paste box."
 msgstr "JSON k'askachiy qututa kichay."
 
 #: js/activity/help-controller.js:210
+#. TRANS: Pegar JSON cuando el cuadro de pegado esté enfocado.
 msgid "Paste JSON when the paste box is focused."
 msgstr "JSON k'askachiy mayk'aq k'askachiy caja enfocadu kachkan."
 
 #: js/activity/help-controller.js:214
+#. TRANS: Extraer el bloque activo.
 msgid "Extract the active block."
 msgstr "Bloque activo nisqamanta hurquy."
 
 #: js/activity/help-controller.js:218
+#. TRANS: Despejar el espacio de trabajo.
 msgid "Clear workspace."
 msgstr "Llamkana pampata chuya."
 
 #: js/activity/help-controller.js:222
+#. TRANS: Guardar el diseño del bloque.
 msgid "Save block artwork."
 msgstr "Bloque arte ruwasqakunata waqaychay."
 
 #: js/activity/help-controller.js:226
+#. TRANS: Ayuda para guardar bloques.
 msgid "Save block help."
 msgstr "Bloque yanapakuyta waqaychay."
 
 #: js/activity/help-controller.js:231
+#. TRANS: Navegación
 msgid "Navigation"
 msgstr "Navegación nisqa"
 
 #: js/activity/help-controller.js:235
+#. TRANS: Mover el foco entre la barra de herramientas, las paletas y el espacio de trabajo.
 msgid "Move focus between the toolbar, palettes, and workspace."
 msgstr "Enfoqueta kuyuchiy llamkanakuna barra, paletakuna chaymanta llamkana pampa chawpipi."
 
 #: js/activity/help-controller.js:238
 #: js/activity/help-controller.js:308
+#. TRANS: Teclas de flecha
 msgid "Arrow keys"
 msgstr "Flechakuna"
 
 #: js/activity/help-controller.js:245
+#. TRANS: Desplazar el espacio de trabajo hacia la derecha cuando el desplazamiento horizontal está habilitado.
 msgid "Pan workspace right when horizontal scrolling is enabled."
 msgstr "Llamkana pampata paña maypachachus horizontal kuyuy atichisqa kachkan."
 
 #: js/activity/help-controller.js:249
+#. TRANS: Desplazar el espacio de trabajo hacia la izquierda cuando el desplazamiento horizontal está habilitado.
 msgid "Pan workspace left when horizontal scrolling is enabled."
 msgstr "Pan llamkana pampa saqisqa mayk'aq horizontal kuyuy atichisqa."
 
 #: js/activity/help-controller.js:254
+#. TRANS: Barra de herramientas
 msgid "Toolbar"
 msgstr "Llamkanakuna"
 
@@ -12419,108 +12506,133 @@ msgstr "Llamkanakuna"
 #: js/activity/help-controller.js:259
 #: js/activity/help-controller.js:302
 #: js/activity/help-controller.js:303
+#. TRANS: Flecha izquierda / Flecha derecha
 msgid "Arrow Left / Arrow Right"
 msgstr "Flecha Lloq’e / Flecha Paña"
 
 #: js/activity/help-controller.js:261
+#. TRANS: Mover el foco dentro de la barra de herramientas actual.
 msgid "Move focus within the current toolbar."
 msgstr "Kunan llamkanakunap llikan ukhupi enfoqueta kuyuchiy."
 
 #: js/activity/help-controller.js:264
+#. TRANS: Flecha arriba / Flecha abajo
 msgid "Arrow Up / Arrow Down"
 msgstr "Flecha Wichayman / Flecha Urayman"
 
 #: js/activity/help-controller.js:265
+#. TRANS: Mover el foco entre las barras de herramientas principal y auxiliar.
 msgid "Move focus between main and auxiliary toolbars."
 msgstr "Enfoqueta kuyuchiy hatun chaymanta yanapaq llamkanakunapura."
 
 #: js/activity/help-controller.js:269
+#. TRANS: Active el botón de la barra de herramientas enfocado.
 msgid "Activate the focused toolbar button."
 msgstr "Enfocado nisqa barra de herramientas nisqa botonta llamk’achiy."
 
 #: js/activity/help-controller.js:273
+#. TRANS: Salir de la navegación por teclado de la barra de herramientas.
 msgid "Exit toolbar keyboard navigation."
 msgstr "Lluqsiy barra de herramientas teclado puriymanta."
 
 #: js/activity/help-controller.js:278
+#. TRANS: Ventanas de widgets
 msgid "Widget Windows"
 msgstr "Widget Windows kaqmanta"
 
 #: js/activity/help-controller.js:282
+#. TRANS: Cerrar la ventana del widget enfocado.
 msgid "Close the focused widget window."
 msgstr "Enfocado widget ventanata wichqay."
 
 #: js/activity/help-controller.js:286
+#. TRANS: Maximizar o restaurar la ventana del widget enfocado.
 msgid "Maximize or restore the focused widget window."
 msgstr "Aswan hatun utaq kutichiy enfocado widget ventanata."
 
 #: js/activity/help-controller.js:290
 #: js/activity/help-controller.js:291
+#. TRANS: Mayús + Flecha arriba / Flecha abajo
 msgid "Shift + Arrow Up / Arrow Down"
 msgstr ""
 
 #: js/activity/help-controller.js:293
+#. TRANS: Sube o baja la octava del teclado en el widget de Teclado musical.
 msgid "Shift keyboard octave up or down in Music Keyboard widget."
 msgstr ""
 
 #: js/activity/help-controller.js:298
+#. TRANS: Ayuda y deslizador de tono
 msgid "Help and Pitch Slider"
 msgstr "Yanapakuy hinaspa Pitch Slider"
 
 #: js/activity/help-controller.js:305
+#. TRANS: Desplácese entre las páginas de ayuda cuando la Ayuda esté abierta.
 msgid "Move between help pages when Help is open."
 msgstr "Yanapakuy kichasqa kaptin yanapakuy p'anqakunapura kuyuy."
 
 #: js/activity/help-controller.js:309
+#. TRANS: Ajusta el tono por semitonos cuando el deslizador de tono esté abierto.
 msgid "Adjust pitch by semitone when Pitch Slider is open."
 msgstr "Pitch Slider kichasqa kaptin, tonomanta kuska tonoman allichay."
 
 #: js/activity/selection-controller.js:394
+#. TRANS: Seleccionar está habilitado.
 msgid "Select is enabled."
 msgstr "Akllay atichisqa kachkan."
 
 #: js/activity/selection-controller.js:395
+#. TRANS: Seleccionar está deshabilitado.
 msgid "Select is disabled."
 msgstr "Akllay mana llamk’achisqa kachkan."
 
 #: js/palette/palette-loader.js:123
+#. TRANS: Error al regenerar las paletas. Actualice la página.
 msgid "Error regenerating palettes. Please refresh the page."
 msgstr "Paletakunata musuqmanta paqarichispa pantasqa. Ama hina kaspa, p'anqata musuqchay."
 
 #: js/practiceLessons/practiceManager.js:62
 #: js/practiceLessons/practiceManager.js:284
 #: js/practiceLessons/practiceManager.js:319
+#. TRANS: Nota sin título
 msgid "Untitled Note"
 msgstr ""
 
 #: js/practiceLessons/practiceManager.js:298
 #: js/practiceLessons/practiceManager.js:339
+#. TRANS: Mi idea
 msgid "My thought"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:132
 #: js/practiceLessons/practiceUI.js:213
+#. TRANS: Contraer los planes de lección
 msgid "Collapse Lesson Plans"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:132
 #: js/practiceLessons/practiceUI.js:214
+#. TRANS: Contraer el diario del explorador
 msgid "Collapse Explorer Journal"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:210
+#. TRANS: Expandir los planes de lección
 msgid "Expand Lesson Plans"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:211
+#. TRANS: Expandir el diario del explorador
 msgid "Expand Explorer Journal"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:425
+#. TRANS: Las lecciones de práctica no están listas
 msgid "Practice Lessons Not Ready"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:451
+#. TRANS: Práctica
 msgid "Practice"
 msgstr ""
 
@@ -12528,66 +12640,82 @@ msgstr ""
 #: js/practiceLessons/practiceUI.js:563
 #: js/practiceLessons/practiceUI.js:574
 #: js/practiceLessons/practiceUI.js:1142
+#. TRANS: Nivel
 msgid "Level"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:539
+#. TRANS: Al abrir esta lección se limpiará tu lienzo. ¿Continuar?
 msgid "Opening this lesson will clear the blocks on your canvas. Continue?"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:561
+#. TRANS: Atrás
 msgid "Back"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:569
+#. TRANS: Comprobar mi trabajo
 msgid "Check My Work"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:573
+#. TRANS: Siguiente lección
 msgid "Next Lesson"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:724
+#. TRANS: Recompensas de la misión
 msgid "Quest Rewards"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:739
+#. TRANS: Descubrimientos
 msgid "Discoveries"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:767
+#. TRANS: La canción de la lección brilla y la isla responde.
 msgid "The lesson song shines, and the island answers."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:768
+#. TRANS: Fragmento de melodía recuperado. Página del diario del capitán encontrada.
 msgid "Melody Fragment restored. Captain's Journal Page found."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:774
+#. TRANS: La canción del puente sigue brillando.
 msgid "The bridge song is still shining."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:778
+#. TRANS: Lección completada
 msgid "Lesson Complete"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:787
+#. TRANS: Descubrimiento ya guardado
 msgid "Discovery Already Saved"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:788
+#. TRANS: Lyra ya tiene esta marca en su mapa. Sigue explorando la isla para hallar otro secreto.
 msgid "Lyra has this mark in her map. Keep exploring the island for another secret."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:795
+#. TRANS: Descubrimiento oculto
 msgid "Hidden Discovery"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:803
+#. TRANS: El puente sigue dormido
 msgid "The Bridge Is Still Sleeping"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:878
+#. TRANS: Insignia de descubrimiento
 msgid "Discovery badge"
 msgstr ""
 
@@ -12595,249 +12723,308 @@ msgstr ""
 #: js/practiceLessons/practiceUI.js:1012
 #: js/practiceLessons/practiceUI.js:1067
 #: js/practiceLessons/practiceUI.js:1139
+#. TRANS: Mi libro de exploradora
 msgid "My Explorer Book"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:939
+#. TRANS: Recuerdos de cada isla que has ayudado a despertar.
 msgid "Memories from every island you have helped wake up."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:945
+#. TRANS: Páginas de las islas
 msgid "Island Pages"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:954
+#. TRANS: Mis notas
 msgid "My Notes"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:960
+#. TRANS: Guarda aquí tus propias ideas, dibujos con palabras o pensamientos musicales.
 msgid "Save your own ideas, drawings-in-words, or music thoughts here."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:964
+#. TRANS: Añadir una nota nueva
 msgid "Add new note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:965
+#. TRANS: + Nota nueva
 msgid "+ New Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:985
+#. TRANS: Página
 msgid "Page"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:988
+#. TRANS: Notas
 msgid "Notes"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:998
 #: js/practiceLessons/practiceUI.js:1070
+#. TRANS: Mi nota
 msgid "My Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1001
+#. TRANS: Entradas
 msgid "Entries"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1014
+#. TRANS: Nota nueva
 msgid "New Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1015
 #: js/practiceLessons/practiceUI.js:1073
+#. TRANS: Título
 msgid "Title"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1020
+#. TRANS: Ponle un nombre a tu nota...
 msgid "Give your note a name..."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1021
+#. TRANS: Primera idea
 msgid "First thought"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1025
+#. TRANS: Escribe cualquier cosa que quieras recordar...
 msgid "Write anything you want to remember..."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1027
+#. TRANS: Guardar nota
 msgid "Save Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1041
 #: js/practiceLessons/practiceUI.js:1233
 #: js/practiceLessons/practiceUI.js:1270
+#. TRANS: Una página en blanco espera
 msgid "Blank Page Waiting"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1042
+#. TRANS: Primero añade un título o una idea, o vuelve cuando estés listo.
 msgid "Add a title or a thought first, or come back when you are ready."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1050
+#. TRANS: Nota guardada
 msgid "Note Saved"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1051
+#. TRANS: Tu nota personal está guardada a salvo en Mis notas.
 msgid "Your personal note is tucked safely in My Notes."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1084
+#. TRANS: Añadir otra idea
 msgid "Add another thought"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1090
+#. TRANS: Escribe más aquí...
 msgid "Write more here..."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1093
+#. TRANS: Añadir entrada
 msgid "Add Entry"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1096
+#. TRANS: Borrar nota
 msgid "Delete Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1117
 #: js/practiceLessons/practiceUI.js:1187
 #: js/practiceLessons/practiceUI.js:1257
+#. TRANS: Nota borrada
 msgid "Note Removed"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1118
+#. TRANS: Esa nota personal se ha borrado de tu libro.
 msgid "That personal note has been cleared from your book."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1124
+#. TRANS: Entrada añadida
 msgid "Entry Added"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1125
+#. TRANS: Se ha añadido otra idea a tu nota.
 msgid "Another thought has been added to your note."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1126
+#. TRANS: Entrada borrada
 msgid "Entry Removed"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1127
+#. TRANS: Esa entrada se ha borrado de tu nota.
 msgid "That entry has been removed from your note."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1147
+#. TRANS: Cosas que aprendí
 msgid "Things I learned"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1157
+#. TRANS: Añadir un recuerdo nuevo
 msgid "Add a new memory"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1163
+#. TRANS: Hoy descubrí...
 msgid "Today I discovered..."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1164
+#. TRANS: Añadir nota
 msgid "Add Note"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1185
 #: js/practiceLessons/practiceUI.js:1280
+#. TRANS: Nota añadida
 msgid "Note Added"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1186
 #: js/practiceLessons/practiceUI.js:1281
+#. TRANS: Un recuerdo nuevo se ha guardado en esta página.
 msgid "A new memory has been tucked into this page."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1188
+#. TRANS: Ese recuerdo se ha borrado de esta página.
 msgid "That memory has been removed from this page."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1189
 #: js/practiceLessons/practiceUI.js:1243
+#. TRANS: Nota actualizada
 msgid "Note Updated"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1190
 #: js/practiceLessons/practiceUI.js:1244
+#. TRANS: Tu libro de exploradora recuerda la versión nueva.
 msgid "Your Explorer Book remembers the new version."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1218
+#. TRANS: Título actualizado
 msgid "Title Updated"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1219
+#. TRANS: Se ha guardado el título de tu nota.
 msgid "Your note title has been saved."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1234
 #: js/practiceLessons/practiceUI.js:1271
+#. TRANS: Escribe primero un recuerdo pequeño, o vuelve cuando estés listo.
 msgid "Write a small memory first, or come back when you are ready."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1258
+#. TRANS: Ese recuerdo se ha borrado.
 msgid "That memory has been removed."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1297
+#. TRANS: Todavía no hay notas
 msgid "No notes yet"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1298
+#. TRANS: Esta página está lista para cuando quieras escribir.
 msgid "This page is ready whenever you want to write."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1313
+#. TRANS: Guardar cambios
 msgid "Save Edit"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1328
+#. TRANS: Tu libro está esperando
 msgid "Your book is waiting"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1329
+#. TRANS: Completa un nivel de práctica y el capitán Cadence te dará la primera página.
 msgid "Complete a practice level and Captain Cadence will share the first page."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1342
+#. TRANS: Cerrar el aviso del diario del explorador
 msgid "Close Explorer Journal prompt"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1343
+#. TRANS: Diario del capitán
 msgid "Captain's Journal"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1346
+#. TRANS: Cada explorador se fija en algo distinto. Antes de zarpar, guarda un recuerdo pequeñito de hoy.
 msgid "Every explorer notices something different. Before you sail onward, save one tiny memory from today."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1348
+#. TRANS: ¿Qué te sorprendió hoy?
 msgid "What surprised you today?"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1352
+#. TRANS: Descubrí...
 msgid "I discovered..."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1355
+#. TRANS: Omitir
 msgid "Skip"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1373
+#. TRANS: Libro de exploradora actualizado
 msgid "Explorer Book Updated"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1386
+#. TRANS: Página guardada para después
 msgid "Page Saved For Later"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1387
+#. TRANS: El libro de exploradora guarda una página en blanco para cuando quieras escribir.
 msgid "The Explorer Book keeps a blank page ready whenever you want to write."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:1410
+#. TRANS: Guardado en tu diario
 msgid "Saved in your journal"
 msgstr ""
 
@@ -13544,431 +13731,383 @@ msgstr "agua"
 
 #: js/svgAssetSelector.js:83
 
-#. TRANS: Imágenes incorporadas
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#. TRANS: Cargar archivo
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#. TRANS: Seleccionar archivo
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#. TRANS: Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas.
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "Huk muestrata copianaykipaqqa, widgetta wakmanta karganayki tiyan, muestrata wakmanta apamunayki tiyan, chanta hawaman apachinayki tiyan."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "Huk muestrata copianaykipaqqa, widgetta wakmanta karganayki tiyan, muestrata wakmanta apamunayki tiyan, chanta hawaman apachinayki tiyan."
 
 #: js/gitDropdown.js:450
 
-#. TRANS: Ya estás siguiendo un proyecto llamado «%s».\n\nPara seguir un proyecto nuevo, utiliza primero Nuevo proyecto (el icono +) para empezar de cero y vuelve a intentarlo.
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#. TRANS: Ese nombre ya está cogido. Prueba a añadir una palabra o un número para que sea único (ej. «%s 2»).
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#. TRANS: Primero empieza a rastrear tu proyecto (con conexión), y luego podrás guardarlo sin conexión.
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#. TRANS: ¿Qué cambiaste o agregaste? Guardando un momento justo antes de viajar en el tiempo.
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#. TRANS: Esto va a deshacer tus últimos cambios y te regresará a «%s». ¿Quieres guardar este momento antes?
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#. TRANS: Volver reemplazará tu progreso actual. ¿Qué te gustaría hacer?
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#. TRANS: Error: No se pudo guardar porque se agotó el almacenamiento local. Intente eliminar algunos proyectos guardados.
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "Pantasqa: Mana waqaychayta atispa, kitipi waqaychasqa tukukusqanrayku. Wakin waqaychasqa llamk'aykunata qulluyta kallpachakuy."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "Pantasqa: Mana waqaychayta atispa, kitipi waqaychasqa tukukusqanrayku. Wakin waqaychasqa llamk'aykunata qulluyta kallpachakuy."
 
 #: js/turtledefs.js:450
 
-#. TRANS: TortuBloques es una tortuga basada en Logo que dibuja imágenes coloridas programable de una forma visual con bloques encastrables.
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "Tortuga Bloques nisqaqa Logotipomanta yuyaychasqa tortuga , llimp'iyuq siq'ikunata siq'in, snap-together rikuy-programación bloquekunawan."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "Tortuga Bloques nisqaqa Logotipomanta yuyaychasqa tortuga , llimp'iyuq siq'ikunata siq'in, snap-together rikuy-programación bloquekunawan."
 
 #: js/turtledefs.js:470
 
-#. TRANS: Bloques de Música es una colección de herramientas de manipulación para explorar conceptos musicales fundamentales de una manera integradora y divertido.
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Music Blocks nisqaqa huk huñusqa yanapakuykunam , musiku fundamental nisqa hamut'aykunata kusikuywan maskanapaq."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Music Blocks nisqaqa huk huñusqa yanapakuykunam , musiku fundamental nisqa hamut'aykunata kusikuywan maskanapaq."
 
 #: js/turtledefs.js:580
 
-#. TRANS: Muestra mensajes de ayuda para la barra de herramientas principal y auxiliar, el menú contextual del botón derecho para bloques y lienzos, y paletas.
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "Yanapakuy willakuykunata hatun chaymanta yanapaq llamkanakuna barra kaqpaq rikuchin, paña ñit'iy contextual menú bloquekunapaq chaymanta lona kaqpaq chaymanta paletakuna kaqpaq."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "Yanapakuy willakuykunata hatun chaymanta yanapaq llamkanakuna barra kaqpaq rikuchin, paña ñit'iy contextual menú bloquekunapaq chaymanta lona kaqpaq chaymanta paletakuna kaqpaq."
 
 #: js/turtledefs.js:682
 
-#. TRANS: ¡Presiona la tecla Tab de tu teclado para saltar mágicamente entre el espacio de trabajo, la barra de herramientas y la paleta!
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "¡Tecladoykipi Tab tecla ñit’iy, llamk’ana espacio, barra de herramientas, paleta ima magiawan saltanaykipaq!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "¡Tecladoykipi Tab tecla ñit’iy, llamk’ana espacio, barra de herramientas, paleta ima magiawan saltanaykipaq!"
 
 #: js/turtledefs.js:761
 
-#. TRANS: Esta barra de herramientas contiene los botones de la paleta de Ritmo, Tono, Tortuga, y más.
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "Kay llamkanakunap llikan paleta botones kaqwan kachkan chaymanta Ritmo Tono Tono Ruway chaymanta aswan."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "Kay llamkanakunap llikan paleta botones kaqwan kachkan chaymanta Ritmo Tono Tono Ruway chaymanta aswan."
 
 #: js/turtledefs.js:765
 
-#. TRANS: Haga clic para mostrar las paletas de bloques y bloques de arrastre de las gamas de colores en el lienzo para usarlos.
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "Bloquekunapa paletakunata qawachinaykipaq ñitiy hinaspa paletakunamanta bloquekunata lonaman aysay chaykunata servichikunaykipaq."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "Bloquekunapa paletakunata qawachinaykipaq ñitiy hinaspa paletakunamanta bloquekunata lonaman aysay chaykunata servichikunaykipaq."
 
 #: js/turtledefs.js:781
 
-#. TRANS: TortuBloques es una colección de herramientas de Software Libre para explorar conceptos musicales. 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks nisqaqa musiku hamut'aykunata maskanapaq kichasqa qullqi huñusqa yanapakuykunam."
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks nisqaqa musiku hamut'aykunata maskanapaq kichasqa qullqi huñusqa yanapakuykunam."
 
 #: js/turtledefs.js:785
 
-#. TRANS: Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de TortuBloques.
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "Yanapakuqkunamanta hunt'asqa lista Turtle Blocks GitHub waqaychasqapi tarikunman."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "Yanapakuqkunamanta hunt'asqa lista Turtle Blocks GitHub waqaychasqapi tarikunman."
 
 #: js/turtledefs.js:806
 
-#. TRANS: Bloques de Música es una colección de herramientas de Software Libre para explorar conceptos musicales.
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Music Blocks nisqaqa musiku hamut'aykunata maskanapaq kichasqa qullqi huñusqa yanapakuykunam."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Music Blocks nisqaqa musiku hamut'aykunata maskanapaq kichasqa qullqi huñusqa yanapakuykunam."
 
 #: js/turtledefs.js:810
 
-#. TRANS: Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de Bloques de Música.
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "Huk hunt'asqa lista yanapakuqkunamanta tarikunman Music Blocks GitHub waqaychasqapi."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "Huk hunt'asqa lista yanapakuqkunamanta tarikunman Music Blocks GitHub waqaychasqapi."
 
 #: js/SaveInterface.js:306
 
-#. TRANS: Para ejecutar este proyecto, abre Bloques de Música en un navegador web y arrastra y suelta este archivo en la ventana del navegador.
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "Kay llamk'ayta purichinapaq, huk web maskaqpi Music Blocks kichay chaymanta kay willañiqita maskaqpa ventananta aysay chaymanta urmachiy."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "Kay llamk'ayta purichinapaq, huk web maskaqpi Music Blocks kichay chaymanta kay willañiqita maskaqpa ventananta aysay chaymanta urmachiy."
 
 #: js/SaveInterface.js:1163
 
-#. TRANS: La exportación a ABC redondea una o más frecuencias (en hercios) a la nota más cercana.
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#. TRANS: Has tomado %s. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar.
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#. TRANS: Recogido %s y 1 bloque debajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar.
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#. TRANS: Recogí los bloques %s y %s de abajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar.
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#. TRANS: Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas.
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "Wiñaypaq llimp'i tarisqa huk nota chani bloque ukhupi. Mana suyasqanchikmi imapas pasanman."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "Wiñaypaq llimp'i tarisqa huk nota chani bloque ukhupi. Mana suyasqanchikmi imapas pasanman."
 
 #: js/blocks.js:8603
 
-#. TRANS: Algunos bloques de este proyecto no son compatibles y han sido sustituidos por marcadores de posición: %s
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#. TRANS: Cuando estés listo, puedes compartir tu proyecto con otras personas y trabajar en él juntos.
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#. TRANS: Basta con hacer esto una vez por proyecto. ¡Luego, todo el tiempo que ahorres lo tendrás para siempre!
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#. TRANS: ¿Te gusta lo que has creado? Pulsa %s para guardar una copia de tu proyecto en este momento.
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#. TRANS: Escribe una nota rápida de lo que hiciste. Te servirá para recordar los cambios y saber qué falló si algo se rompe después. ¡Así es como los programadores arreglan los errores!
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#. TRANS: Haz clic en %s para ver todos los momentos que has guardado, del más reciente al más antiguo.
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#. TRANS: ¿Ves una versión a la que te gustaría regresar? Haz clic en %s y tu proyecto volverá a ese instante.
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#. TRANS: Así es como los programadores detectan y arreglan fallos: ¡retroceden en el tiempo para ver qué se modificó!
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#. TRANS: Todos los momentos guardados se almacenan. ¡Regresa, compara y averigua qué cambió y por qué!
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#. TRANS: ¿Has visto un proyecto interesante en Planet? Haz clic en %s en cualquier tarjeta para obtener tu propia copia.
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#. TRANS: Estudia cómo lo hicieron. Combínalo con tus propias ideas. Cambia la melodía, añade nuevos instrumentos, llévalo a un nuevo nivel. Así es como colaboran los programadores: ¡aprenden entre ellos y construyen algo todavía mejor!
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#. TRANS: El proyecto original no corre peligro. ¡Vuelve a compartir lo que hagas en Planet para que los demás también aprendan de ti!
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#. TRANS: Solo puedes ligar notas de la misma altura. ¿Querías usar una ligadura de expresión?
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "Huk tonoyuq notakunallatam watayta atinki. ¿Qamqa rimaytachu munarqanki?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "Huk tonoyuq notakunallatam watayta atinki. ¿Qamqa rimaytachu munarqanki?"
 
 #: js/turtle-singer.js:3393
 
-#. TRANS: Synth no puede tocar acordes.
-#~msgid "synth cannot play chords."
-#~msgstr "synth mana acordes nisqakunata tocayta atinchu."
+#~ msgid "synth cannot play chords."
+#~ msgstr "synth mana acordes nisqakunata tocayta atinchu."
 
 #: js/activity.js:1852
 
-#. TRANS: El rendimiento de Firefox podría verse afectado debido a que el lienzo es inusualmente grande. Para obtener la mejor experiencia, considera restablecer el zoom del navegador al 100 %.
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#. TRANS: No se ha podido cargar el plugin
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#. TRANS: Datos del portapapeles no válidos. Para pegar bloques, cópielos primero desde el lienzo de Bloques de Música. Para pegar texto, haga clic dentro de un campo de entrada.
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "Mana allin portapapeles nisqamanta willakuy. Bloquekunata k’askachinaykipaqqa ñawpaqtaqa Bloques de Música nisqa lonamanta copiay. Qillqata k’askachinaykipaqqa, yaykuna pampa ukhupi ñit’iy."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "Mana allin portapapeles nisqamanta willakuy. Bloquekunata k’askachinaykipaqqa ñawpaqtaqa Bloques de Música nisqa lonamanta copiay. Qillqata k’askachinaykipaqqa, yaykuna pampa ukhupi ñit’iy."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#. TRANS: La aceptación se aplica a todas las herramientas de IA hasta que recargues la página.
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#. TRANS: Modo de reproducción únicamente activado. Para vivir la experiencia completa de Bloques de Música, usa una pantalla más grande.
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#. TRANS: Este complemento contiene código que se ejecutará en su navegador. No se ha cargado desde el directorio de complementos integrados y podría contener código inseguro.
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "Kay plugin nisqapiqa codigo kachkan, chaymi navegadornikipi ruwasqa kanqa. Mana ruwasqa plugins directoriomanta kargasqachu chaymanta mana waqaychasqa codigoyuq kanman."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "Kay plugin nisqapiqa codigo kachkan, chaymi navegadornikipi ruwasqa kanqa. Mana ruwasqa plugins directoriomanta kargasqachu chaymanta mana waqaychasqa codigoyuq kanman."
 
 #: js/utils/synthutils.js:2826
 
-#. TRANS: ⚠️ ¡El sonido está desactivado
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ ¡Sonido es desactivado!\n\nAma hina kaspa, navegadorniykipa churayninta qhaway (Sitiopaq churanakuna > T'uqyay) Musiku Bloquekunapaq uyariyta saqinanpaq."
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ ¡Sonido es desactivado!\n\nAma hina kaspa, navegadorniykipa churayninta qhaway (Sitiopaq churanakuna > T'uqyay) Musiku Bloquekunapaq uyariyta saqinanpaq."
 
 #: js/blocks/BooleanBlocks.js:391
 
 #. TRANS: El bloque «Mayor que» devuelve True si el número superior es mayor que el número inferior.
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "Aswan hatun bloqueqa Chiqaptam kutichin, hanaq yupay uray yupaymanta aswan hatun kaptinqa."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "Aswan hatun bloqueqa Chiqaptam kutichin, hanaq yupay uray yupaymanta aswan hatun kaptinqa."
 
 #: js/blocks/BooleanBlocks.js:496
 
 #. TRANS: El bloque «Menor que» devuelve Verdadero si el número superior es menor que el número inferior.
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "Aswan pisi hark'ayqa Chiqaptam kutichin, hanaq yupay uray yupaymanta pisi kaptinqa."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "Aswan pisi hark'ayqa Chiqaptam kutichin, hanaq yupay uray yupaymanta pisi kaptinqa."
 
 #: js/blocks/BooleanBlocks.js:596
 
 #. TRANS: El bloque «Menor o igual que» devuelve Verdadero si el número superior es menor o igual que el número inferior.
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "Aswan pisi-utaq-hinalla-kaq hark'aqa Chiqapmi kutichin, hanaq yupay uray yupaymanta pisi icha kaqlla kaptin."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "Aswan pisi-utaq-hinalla-kaq hark'aqa Chiqapmi kutichin, hanaq yupay uray yupaymanta pisi icha kaqlla kaptin."
 
 #: js/blocks/BooleanBlocks.js:696
 
 #. TRANS: El bloque «Mayor o igual que» devuelve Verdadero si el número superior es mayor o igual que el número inferior.
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "Hatun-utaq-hinalla-kaq hark'aqa Chiqaptam kutichin, hanaq yupay uray yupaymanta aswan hatun icha kaqlla kaptinqa."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "Hatun-utaq-hinalla-kaq hark'aqa Chiqaptam kutichin, hanaq yupay uray yupaymanta aswan hatun icha kaqlla kaptinqa."
 
 #: js/blocks/BooleanBlocks.js:901
 
 #. TRANS: El bloque «No igual a» devuelve Verdadero si los dos números no son iguales entre sí.
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "Mana kaqlla-kaq bloqueqa Chiqaptam kutichin, iskaynin yupaykuna mana kaqlla kaptinqa."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "Mana kaqlla-kaq bloqueqa Chiqaptam kutichin, iskaynin yupaykuna mana kaqlla kaptinqa."
 
 #: js/blocks/DictBlocks.js:62
 
 #. TRANS: El bloque «Mostrar Diccionario» muestra el contenido del diccionario en la parte superior de la pantalla.
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "Show-dictionary bloque nisqapiqa pantallapa hawanpim diccionariopa kaqninkunata qawachin."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "Show-dictionary bloque nisqapiqa pantallapa hawanpim diccionariopa kaqninkunata qawachin."
 
 #: js/blocks/DictBlocks.js:468
 
 #. TRANS: El bloque de clave «tortuga» selecciona una clave en el diccionario de la tortuga, como el grosor de la pluma o la orientación.
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
 #. TRANS: El bloque «Set drum» seleccionará un sonido de batería para reemplazar el tono de cualquier nota contenida.
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "Set tambor bloqueqa tamborpa uyariynintam akllanqa, mayqin notakunapas chaypi kaq notakunapa tononta tikrananpaq."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "Set tambor bloqueqa tamborpa uyariynintam akllanqa, mayqin notakunapas chaypi kaq notakunapa tononta tikrananpaq."
 
 #: js/blocks/EnsembleBlocks.js:104
 
 #. TRANS: El bloque «Valor en la pila de ratón» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico.
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "Mouse indis montón bloqueqa huk chanita kutichin montón kaqpi huk nisqa kitipi huk nisqa sillupaq."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "Mouse indis montón bloqueqa huk chanita kutichin montón kaqpi huk nisqa kitipi huk nisqa sillupaq."
 
 #: js/blocks/EnsembleBlocks.js:111
 
 #. TRANS: El bloque «Valor en la pila de tortuga» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico.
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "Tortuga indis montón bloqueqa huk nisqa tortugapaq huk nisqa kitipi montón nisqapi chanita kutichin."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "Tortuga indis montón bloqueqa huk nisqa tortugapaq huk nisqa kitipi montón nisqapi chanita kutichin."
 
 #: js/blocks/EnsembleBlocks.js:433
 
 #. TRANS: El bloque «establecer ratón» coloca el ratón indicado en unas coordenadas x e y específicas.
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
 #. TRANS: El bloque «Set turtle» coloca la tortuga especificada en una coordenada x e y determinada.
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
 #. TRANS: El bloque «Fijar ratón» envía una pila de bloques para que los ejecute el ratón especificado.
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "Set mouse bloqueqa huk pila bloquekunatam kachan, chaytam nisqa silluwan purichinapaq."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "Set mouse bloqueqa huk pila bloquekunatam kachan, chaytam nisqa silluwan purichinapaq."
 
 #: js/blocks/EnsembleBlocks.js:512
 
 #. TRANS: El bloque «Fijar tortuga» envía una pila de bloques para que los ejecute el tortuga especificado.
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "Set tortuga bloqueqa huk pila bloquekunatam kachan chay nisqa tortuga purichinanpaq."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "Set tortuga bloqueqa huk pila bloquekunatam kachan chay nisqa tortuga purichinanpaq."
 
 #: js/blocks/EnsembleBlocks.js:646
 
 #. TRANS: El bloque «Notas jugadas del ratón» devuelve el número de notas tocadas por el ratón especificado.
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "Mouse elapse notes bloqueqa kutichin hayk'a notakuna tocasqan siqi."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "Mouse elapse notes bloqueqa kutichin hayk'a notakuna tocasqan siqi."
 
 #: js/blocks/EnsembleBlocks.js:662
 
 #. TRANS: El bloque «Notas jugadas de la tortuga» devuelve el número de notas tocadas por la tortuga especificado.
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "Tortuga pasay notakuna bloqueqa kutichin hayk'a notakuna nisqa tortuga tocasqan."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "Tortuga pasay notakuna bloqueqa kutichin hayk'a notakuna nisqa tortuga tocasqan."
 
 #: js/blocks/EnsembleBlocks.js:700
 
 #. TRANS: El bloque «Tono del ratón» devuelve el número de tono actual que está reproduciendo el ratón especificado.
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "Mouse pitch bloqueqa kunan pitch yupayta kutichin, mayqinkunatachus nisqa silluwan pukllachkan."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "Mouse pitch bloqueqa kunan pitch yupayta kutichin, mayqinkunatachus nisqa silluwan pukllachkan."
 
 #: js/blocks/EnsembleBlocks.js:716
 
 #. TRANS: El bloque «Tono de la tortuga» devuelve el número de tono actual que está reproduciendo la tortuga especificado.
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "Tortuga lanzamiento bloqueqa kunan pitch yupayta kutichin, chaytataq nisqa tortuga pukllachkan."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "Tortuga lanzamiento bloqueqa kunan pitch yupayta kutichin, chaytataq nisqa tortuga pukllachkan."
 
 #: js/blocks/EnsembleBlocks.js:970
 
 #. TRANS: El bloque «Ratón encontrado» devolverá verdadero si se puede encontrar el ratón especificado.
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "Tarisqa sillu bloqueqa chiqapmi kutichinqa, sichus nisqa sillu tariyta atikunman."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "Tarisqa sillu bloqueqa chiqapmi kutichinqa, sichus nisqa sillu tariyta atikunman."
 
 #: js/blocks/EnsembleBlocks.js:988
 
 #. TRANS: El bloque «Tortuga encontrado» devolverá verdadero si se puede encontrar el tortuga especificado.
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "Tarisqa tortuga bloque chiqap kutimunqa sichus nisqa tortuga tariyta atikunman."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "Tarisqa tortuga bloque chiqap kutimunqa sichus nisqa tortuga tariyta atikunman."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
 #. TRANS: El bloque «Envolver» habilita o deshabilita el ajuste de pantalla para las acciones gráficas contenidas en su interior.
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "Wrap bloqueqa pantalla p'istuyta atichin utaq mana atichinchu chay ukhupi siq'i ruwaykunapaq."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "Wrap bloqueqa pantalla p'istuyta atichin utaq mana atichinchu chay ukhupi siq'i ruwaykunapaq."
 
 #: js/blocks/HeapBlocks.js:127
 
 #. TRANS: El bloque «Mostrar pila» muestra el contenido del heap en la parte superior de la pantalla.
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "Show-heap bloqueqa pantallapa hawanpi montón nisqapa kaqninkunatam qawachin."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "Show-heap bloqueqa pantallapa hawanpi montón nisqapa kaqninkunatam qawachin."
 
 #: js/blocks/MeterBlocks.js:117
 
 #. TRANS: El bloque «Factor de pulsación» devuelve la relación entre el valor de la nota y el valor de la nota del compás.
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "Beat factor bloqueqa nota chanipa mitru nota chaniwan ratio nisqatam kutichin."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "Beat factor bloqueqa nota chanipa mitru nota chaniwan ratio nisqatam kutichin."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -13979,206 +14118,206 @@ msgstr "agua"
 #: js/blocks/MeterBlocks.js:633
 
 #. TRANS: En la figura, se utiliza para realizar una acción en el primer tiempo de cada compás.
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "Siqipiqa sapa tupuypa ñawpaq kutinpi huk ruwayta ruwanapaqmi churakun."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "Siqipiqa sapa tupuypa ñawpaq kutinpi huk ruwayta ruwanapaqmi churakun."
 
 #: js/blocks/MeterBlocks.js:996
 
 #. TRANS: El bloque «Latidos por minuto (LPM) maestro» establece el número de negras por minuto para cada voz.
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "Master beats por minuto bloqueqa sapa kunkapaq 1/4 notakuna sapa minutopi churan."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "Master beats por minuto bloqueqa sapa kunkapaq 1/4 notakuna sapa minutopi churan."
 
 #: js/blocks/MeterBlocks.js:1384
 
 #. TRANS: El bloque «Anacrusa» se utiliza para acomodar cualquier nota que entre antes del tiempo.
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "Bloque Pickup nisqawanmi ima notakuna manaraq takiy kachkaptin yaykumuptinku."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "Bloque Pickup nisqawanmi ima notakuna manaraq takiy kachkaptin yaykumuptinku."
 
 #: js/blocks/MeterBlocks.js:1454
 
 #. TRANS: El pulso de la música está determinado por el bloque de Compás (por defecto, 4 1/4 por compás).
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "Musikupa kuyuriyninqa Mitru bloque nisqawanmi kamachikun (ñawpaqmanta, 4 1/4 notakuna sapa tupuypi)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "Musikupa kuyuriyninqa Mitru bloque nisqawanmi kamachikun (ñawpaqmanta, 4 1/4 notakuna sapa tupuypi)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
 #. TRANS: El bloque «Legato» prolonga el sustain de las notas, manteniendo al mismo tiempo su valor rítmico especificado.
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "Bloque Slur nisqa notakunap sustentayninta largoyachin, chaywanpas notakunap nisqa valor rítmico nisqatam waqaychan."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Bloque Slur nisqa notakunap sustentayninta largoyachin, chaywanpas notakunap nisqa valor rítmico nisqatam waqaychan."
 
 #: js/blocks/OrnamentBlocks.js:696
 
 #. TRANS: El bloque «Staccato» acorta la duración de la nota real, manteniendo al mismo tiempo el valor rítmico especificado de las notas.
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "Bloque Staccato nisqa chiqap notapa largonta pisiyachin, chaywanpas notakunapa nisqa valor rítmico nisqatam waqaychan."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Bloque Staccato nisqa chiqap notapa largonta pisiyachin, chaywanpas notakunapa nisqa valor rítmico nisqatam waqaychan."
 
 #: js/blocks/VolumeBlocks.js:568
 
 #. TRANS: El bloque «Establecer volumen del sintetizado» cambiará el volumen de un sintetizador específico, por ejemplo: guitarra, violín, caja, etc.
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "Set synth volumen bloqueqa huk sintetizador nisqap volumen nisqatam tikranqa, ahinataq guitarra violin snare drum etc."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "Set synth volumen bloqueqa huk sintetizador nisqap volumen nisqatam tikranqa, ahinataq guitarra violin snare drum etc."
 
 #: js/blocks/VolumeBlocks.js:880
 
 #. TRANS: El bloque «Decrescendo» disminuirá el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida.
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Decrescendo bloqueqa sapa nota tocasqamanta huk nisqa qullqiwanmi chaypi kaq notakunapa volumenninta pisiyachinqa."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Decrescendo bloqueqa sapa nota tocasqamanta huk nisqa qullqiwanmi chaypi kaq notakunapa volumenninta pisiyachinqa."
 
 #: js/blocks/VolumeBlocks.js:884
 
 #. TRANS: Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Decrescendo con un valor de 5, la nota final tendrá un volumen un 35% inferior al volumen inicial.
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "Ejemplopaq sichus 7 notakuna qatiqninpi kanki huk bloque Decrescendo kaqpi 5 chaniyuq kaqwan qhipa nota 35% aswan pisi qallariy volúmen kaqmanta kanqa."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "Ejemplopaq sichus 7 notakuna qatiqninpi kanki huk bloque Decrescendo kaqpi 5 chaniyuq kaqwan qhipa nota 35% aswan pisi qallariy volúmen kaqmanta kanqa."
 
 #: js/blocks/VolumeBlocks.js:947
 
 #. TRANS: El bloque «Crescendo» aumentará el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida.
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Crescendo bloqueqa sapa nota tocasqamanta huk nisqa qullqiwanmi chaypi kaq notakunapa volumenninta yapanqa."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Crescendo bloqueqa sapa nota tocasqamanta huk nisqa qullqiwanmi chaypi kaq notakunapa volumenninta yapanqa."
 
 #: js/blocks/VolumeBlocks.js:951
 
 #. TRANS: Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Crescendo con un valor de 5, la nota final tendrá un volumen un 35% superior al volumen inicial.
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "Ejemplopaq sichus 7 notakuna qatiqninpi kanki huk bloque Crescendo kaqpi 5 chaniyuq kaqwan qhipa nota 35% aswan qallariy volúmen kaqmanta kanqa."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "Ejemplopaq sichus 7 notakuna qatiqninpi kanki huk bloque Crescendo kaqpi 5 chaniyuq kaqwan qhipa nota 35% aswan qallariy volúmen kaqmanta kanqa."
 
 #: js/blocks/WidgetBlocks.js:939
 
 #. TRANS: El bloque «Modo personalizado» abre una herramienta para explorar el modo musical (el espaciado de las notas en una escala).
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "Modo personalizado bloque huk yanapakuyta kichan modo musical (huk escalapi notakuna espaciamiento) maskanapaq."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "Modo personalizado bloque huk yanapakuyta kichan modo musical (huk escalapi notakuna espaciamiento) maskanapaq."
 
 #: js/blocks/WidgetBlocks.js:1014
 
 #. TRANS: El bloque de progresión de acordes abre una herramienta para explorar acordes diatónicos y construir progresiones musicales.
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
 #. TRANS: Debe tener al menos un bloque de tono y un bloque de tambor en la matriz.
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "Matrizpiqa huk bloque de tono nisqatapas, huk bloque de tambor nisqatapas hap’inayki tiyan."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "Matrizpiqa huk bloque de tono nisqatapas, huk bloque de tambor nisqatapas hap’inayki tiyan."
 
 #: js/blocks/WidgetBlocks.js:1541
 
 #. TRANS: El bloque «Teclado de música» abre un teclado de piano que puede usarse para crear notas.
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "Musiku teclado bloqueqa piano teclado nisqatam kichan, chaywanmi notakunata ruwayta atikun."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "Musiku teclado bloqueqa piano teclado nisqatam kichan, chaywanmi notakunata ruwayta atikun."
 
 #: js/blocks/WidgetBlocks.js:2090
 
 #. TRANS: Debe tener al menos un bloque de tono y un bloque de ritmo en la matriz.
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "Matrizpiqa huk bloque de tono nisqallapas, huk bloque de ritmo nisqatapas hap’inayki tiyan."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "Matrizpiqa huk bloque de tono nisqallapas, huk bloque de ritmo nisqatapas hap’inayki tiyan."
 
 #: js/blocks/WidgetBlocks.js:2152
 
 #. TRANS: El bloque «Estado» abre una herramienta para inspeccionar el estado de Bloques de Música mientras se ejecuta.
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "Estado bloqueqa huk yanapakuyta kichan, Musiku Bloquekuna imayna kayninta qhawanapaq, purichkaptin."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "Estado bloqueqa huk yanapakuyta kichan, Musiku Bloquekuna imayna kayninta qhawanapaq, purichkaptin."
 
 #: js/blocks/RhythmBlocks.js:62
 
 #. TRANS: El bloque «Valor de nota» es el valor de la duración de la nota que se está reproduciendo actualmente.
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "Nota chani bloqueqa kunan tocasqa notapa unayniyuq kayninpa chaninmi."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "Nota chani bloqueqa kunan tocasqa notapa unayniyuq kayninpa chaninmi."
 
 #: js/blocks/RhythmBlocks.js:174
 
 #. TRANS: El bloque «Milisegundos» es similar a un bloque de notas, excepto que utiliza el tiempo (en ms) para especificar la duración de la nota.
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "Milisegundo bloqueqa huk Nota bloqueman rikch'akun ichaqa pachata (MS kaqpi) llamk'achin nota unayniyuq kayninta willanapaq."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "Milisegundo bloqueqa huk Nota bloqueman rikch'akun ichaqa pachata (MS kaqpi) llamk'achin nota unayniyuq kayninta willanapaq."
 
 #: js/blocks/RhythmBlocks.js:365
 
 #. TRANS: El bloque «Swing» opera sobre pares de notas (especificados por su valor), añadiendo cierta duración (especificada por el valor de swing) a la primera nota y restando esa misma cantidad a la segunda.
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "Swing bloqueqa iskay iskay notakunapi llamkan (nota chaninwan nisqa), wakin unayniyuqta (swing chaninwan nisqa) ñawpaq notaman yapaspa chaymanta iskay kaq notamanta kikin qullqita hapispa."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "Swing bloqueqa iskay iskay notakunapi llamkan (nota chaninwan nisqa), wakin unayniyuqta (swing chaninwan nisqa) ñawpaq notaman yapaspa chaymanta iskay kaq notamanta kikin qullqita hapispa."
 
 #: js/blocks/RhythmBlocks.js:550
 
 #. TRANS: El bloque «Multiplicar valor de nota» modifica la duración de las notas cambiando sus valores de nota.
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "Nota chani mirachiy bloqueqa notakunap unayniyuq kayninta tikran, nota chaninkunata tikraspa."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "Nota chani mirachiy bloqueqa notakunap unayniyuq kayninta tikran, nota chaninkunata tikraspa."
 
 #: js/blocks/RhythmBlocks.js:789
 
 #. TRANS: Se puede construir un silencio de la duración especificada mediante un bloque de silencio.
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "Huk puchuq nisqa nota chani unayniyuqta ruwayta atikunman huk Silencio bloquewan."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "Huk puchuq nisqa nota chani unayniyuqta ruwayta atikunman huk Silencio bloquewan."
 
 #: js/blocks/IntervalsBlocks.js:55
 
 #. TRANS: El bloque «Fijar temperamento» se utiliza para elegir el sistema de afinación utilizado por Bloques de Música.
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "Bloque de temperamento Set nisqawanqa, Bloques de Música nisqap llamk'achisqan sistema de afinación nisqa akllanapaqmi."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "Bloque de temperamento Set nisqawanqa, Bloques de Música nisqap llamk'achisqan sistema de afinación nisqa akllanapaqmi."
 
 #: js/blocks/IntervalsBlocks.js:281
 
 #. TRANS: El bloque de «Número de intervalo» devuelve el número de pasos escalares en el intervalo actual.
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "Intervalo yupay bloqueqa kunan chawpi kaqpi escalar llamkanakuna yupayta kutichin."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "Intervalo yupay bloqueqa kunan chawpi kaqpi escalar llamkanakuna yupayta kutichin."
 
 #: js/blocks/IntervalsBlocks.js:339
 
 #. TRANS: El bloque «Intervalo actua» devuelve el nombre de los pasos escalares en el intervalo actual.
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "Kunan chawpi bloqueqa kunan chawpi kaqpi escalar llamkanakunap sutinta kutichin."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "Kunan chawpi bloqueqa kunan chawpi kaqpi escalar llamkanakunap sutinta kutichin."
 
 #: js/blocks/IntervalsBlocks.js:397
 
 #. TRANS: El bloque «Intervalo de semitono» mide la distancia entre dos notas en semitonos.
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "Yaqa tono chawpi bloqueqa iskay notakuna kuska tonokunapi karu kaynintam tupun."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "Yaqa tono chawpi bloqueqa iskay notakuna kuska tonokunapi karu kaynintam tupun."
 
 #: js/blocks/IntervalsBlocks.js:540
 
 #. TRANS: El bloque «Intervalo escalar» mide la distancia entre dos notas en la clave y el modo actuales.
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "Bloque intervalo escalar nisqa iskay notakuna karu kayninta tupun kunan llavepi chaymanta modopi."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "Bloque intervalo escalar nisqa iskay notakuna karu kayninta tupun kunan llavepi chaymanta modopi."
 
 #: js/blocks/IntervalsBlocks.js:748
 
 #. TRANS: El bloque «Intervalo de semitono» calcula un intervalo relativo basado en semitonos.
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "Bloque de intervalo Semi-tono nisqa yupan huk intervalo relativo nisqatam kuskan llamkaykunapi hapipakuspa."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "Bloque de intervalo Semi-tono nisqa yupan huk intervalo relativo nisqatam kuskan llamkaykunapi hapipakuspa."
 
 #: js/blocks/IntervalsBlocks.js:803
 
 #. TRANS: El bloque «Arpegio» ejecutará cada bloque de nota múltiples veces, añadiendo una transposición basada en el acorde especificado.
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "Arpeggio bloqueqa sapa nota bloqueta achka kutita purichinqa, huk transposición nisqa yapaspa, nisqa acorde nisqapi hapipakuspa."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "Arpeggio bloqueqa sapa nota bloqueta achka kutita purichinqa, huk transposición nisqa yapaspa, nisqa acorde nisqapi hapipakuspa."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
 #. TRANS: El bloque «Intervalo escalar» calcula un intervalo relativo basado en el modo actual, omitiendo todas las notas que se encuentren fuera del modo.
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "Escalar chawpi bloqueqa kunan kaq modoman hina huk relativo intervalota yupan, llapa notakunata modo hawapi saltaspa."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "Escalar chawpi bloqueqa kunan kaq modoman hina huk relativo intervalota yupan, llapa notakunata modo hawapi saltaspa."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
 #. TRANS: El bloque «Definir el modo» te permite definir un modo personalizado especificando números de tono.
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "Modo nisqamanta sut'inchay bloqueqa, sapanchasqa modo nisqatam riqsichiyta atinki, tono yupaykunata nispa."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "Modo nisqamanta sut'inchay bloqueqa, sapanchasqa modo nisqatam riqsichiyta atinki, tono yupaykunata nispa."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
 #. TRANS: Cuando se utiliza el sistema de «Do fijo», los nombres de las notas del solfeo están siempre vinculados a alturas específicas (por ejemplo, «Do» es siempre «Do natural»); cuando se utiliza el sistema de «Do móvil», los nombres de las notas se asignan a los grados de la escala (por ejemplo, «Do» es siempre el primer grado de la escala mayor).
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "Movable do llulla kaqtin, solfege nota sutikuna sapa kuti watasqa kanku específico tonokunaman, p.h. \"ruray\" sapa kuti \"C-natural\" kan Movable do chiqa kaqtin, solfege nota sutikuna escala gradokunaman churasqa kanku \"ruray\" sapa kuti hatun escalap ñawpaq grado kaqnin."
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "Movable do llulla kaqtin, solfege nota sutikuna sapa kuti watasqa kanku específico tonokunaman, p.h. \"ruray\" sapa kuti \"C-natural\" kan Movable do chiqa kaqtin, solfege nota sutikuna escala gradokunaman churasqa kanku \"ruray\" sapa kuti hatun escalap ñawpaq grado kaqnin."
 
 #: js/blocks/IntervalsBlocks.js:1602
 
 #. TRANS: El bloque «Longitud del temperamento» devuelve el número de alturas del sistema de temperamento actual. Por ejemplo, 12 para el temperamento igual estándar o 31 para un temperamento de 31 tonos.
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "Temperamento largo bloqueqa kunan temperamento sistemapi hayka pitchkuna kasqanmanta kutichin. Ejemplopaq, 12 temperamento igual estándarpaq otaq 31 temperamento 31 tonopaq."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "Temperamento largo bloqueqa kunan temperamento sistemapi hayka pitchkuna kasqanmanta kutichin. Ejemplopaq, 12 temperamento igual estándarpaq otaq 31 temperamento 31 tonopaq."
 
 #: js/blocks/FlowBlocks.js:132
 
 #. TRANS: La salida del ejemplo es: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol.
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "Ejemplopa lluqsiyninqa: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "Ejemplopa lluqsiyninqa: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -14189,318 +14328,318 @@ msgstr "agua"
 #: js/blocks/FlowBlocks.js:1010
 
 #. TRANS: Los condicionales permiten que tu programa realice diferentes acciones dependiendo de la condición.
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "Condicionales programaykita hukniray ruwaykunata ruwayta saqin condicionmanta."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "Condicionales programaykita hukniray ruwaykunata ruwayta saqin condicionmanta."
 
 #: js/blocks/FlowBlocks.js:949
 
 #. TRANS: En este ejemplo, si se presiona el botón del ratón, sonará una caja; de lo contrario, sonará un bombo.
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "Kay ejemplopi sichus mouse ñit’isqa kanqa chayqa huk trampa tambor tocanqa, mana chayqa huk kick tambor tocanqa."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "Kay ejemplopi sichus mouse ñit’isqa kanqa chayqa huk trampa tambor tocanqa, mana chayqa huk kick tambor tocanqa."
 
 #: js/blocks/FlowBlocks.js:1117
 
 #. TRANS: En este ejemplo de una caja de ritmos sencilla, un bombo reproducirá negras indefinidamente.
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "Kay ejemplopi huk sanu tambor makinapiqa huk kick tambor 1/4 notakunata wiñaypaq tocanqa."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "Kay ejemplopi huk sanu tambor makinapiqa huk kick tambor 1/4 notakunata wiñaypaq tocanqa."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
 #. TRANS: En este ejemplo, el ratón se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo.
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "Kay rikch'anapiqa, silluqa paña kantuman chayanankamam kuyurin; chaymantataqmi yapamanta rikurin chay lonapa lluqi lawninpi."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "Kay rikch'anapiqa, silluqa paña kantuman chayanankamam kuyurin; chaymantataqmi yapamanta rikurin chay lonapa lluqi lawninpi."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
 #. TRANS: En este ejemplo, la tortuga se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo.
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "Kay rikch’anachiypiqa, tortugaqa chiqanman kuyukun, lonapa paña kantunkama chayanankama; chaymantataqmi yapamanta rikurin chay lonapa lluqi lawninpi."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "Kay rikch’anachiypiqa, tortugaqa chiqanman kuyukun, lonapa paña kantunkama chayanankama; chaymantataqmi yapamanta rikurin chay lonapa lluqi lawninpi."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
 #. TRANS: En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo.
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "Kay rikch’anachiypiqa, silluqa wichayman purin, lona pata kantuman chayanankama; chaymantataqmi yapamanta rikurin chay lonapa uranpi."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "Kay rikch’anachiypiqa, silluqa wichayman purin, lona pata kantuman chayanankama; chaymantataqmi yapamanta rikurin chay lonapa uranpi."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
 #. TRANS: En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo.
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "Kay rikch’anachiypiqa, tortugaqa wichayman purin, lona pata kantuman chayanankama; chaymantataqmi yapamanta rikurin chay lonapa uranpi."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "Kay rikch’anachiypiqa, tortugaqa wichayman purin, lona pata kantuman chayanankama; chaymantataqmi yapamanta rikurin chay lonapa uranpi."
 
 #: js/blocks/ToneBlocks.js:331
 
 #. TRANS: El bloque de parciales ponderados se utiliza para especificar los parciales asociados a un timbre.
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "Bloque de parciales ponderados nisqaqa huk timbrewan tinkisqa parcialkunata riqsichinapaqmi."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "Bloque de parciales ponderados nisqaqa huk timbrewan tinkisqa parcialkunata riqsichinapaqmi."
 
 #: js/blocks/ToneBlocks.js:514
 
 #. TRANS: La tasa (primer argumento) controla la rapidez con la que pulsa el sonido (ciclos por segundo).
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "Chay ritmo (primer argumento) nisqataqmi kamachin hayk'a utqaylla t'uqyaypa pulsan (ciclos por segundo)."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "Chay ritmo (primer argumento) nisqataqmi kamachin hayk'a utqaylla t'uqyaypa pulsan (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:518
 
 #. TRANS: La profundidad (segundo argumento) controla la intensidad del efecto de pulsación (0-100%).
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "Ukhun (iskay kaq argumento) controlan kallpata chay pulsación efectota (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "Ukhun (iskay kaq argumento) controlan kallpata chay pulsación efectota (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
 #. TRANS: La tasa (primer argumento) controla la velocidad de la modulación del coro (ciclos por segundo).
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "Tasa (primer argumento) nisqa coro modulación nisqap utqaylla kaynintam kamachin (ciclos por segundo)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "Tasa (primer argumento) nisqa coro modulación nisqap utqaylla kaynintam kamachin (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:667
 
 #. TRANS: El retardo (segundo argumento) establece el intervalo de tiempo entre las voces del coro (en milisegundos).
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "Tardanza (iskay kaq argumento) nisqaqa coro kunkakunapura pacha tardaynintam churan (milisegundos)."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "Tardanza (iskay kaq argumento) nisqaqa coro kunkakunapura pacha tardaynintam churan (milisegundos)."
 
 #: js/blocks/ToneBlocks.js:741
 
 #. TRANS: La intensidad (primer argumento) controla cuánto varía el tono (semitonos).
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "Intensidad (primer argumento) nisqa kamachin hayk'a t'uqyaypa hukniray kayninta (semitones)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "Intensidad (primer argumento) nisqa kamachin hayk'a t'uqyaypa hukniray kayninta (semitones)."
 
 #: js/blocks/ToneBlocks.js:745
 
 #. TRANS: La tasa (segundo argumento) controla la velocidad de la variación del tono (ciclos por segundo).
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "Tasa (iskay kaq argumento) nisqa, tonop t'ikrakuyninpa utqaylla kaynintam kamachin (ciclos por segundo)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "Tasa (iskay kaq argumento) nisqa, tonop t'ikrakuyninpa utqaylla kaynintam kamachin (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:938
 
 #. TRANS: El bloque «Establecer instrumento predeterminado» cambia el instrumento predeterminado de sintetizador electrónico al instrumento de tu elección.
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "Huñusqa ñawpaqmanta instrumentu bloqueqa ñawpaqmanta churasqa instrumentota sintetizador electrónico kaqmanta akllasqayki instrumentuman tikran."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "Huñusqa ñawpaqmanta instrumentu bloqueqa ñawpaqmanta churasqa instrumentota sintetizador electrónico kaqmanta akllasqayki instrumentuman tikran."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
 #. TRANS: El bloque «Fijar instrumento» una voz para el sintetizador, por ejemplo: guitarra, piano, violín o violonchelo.
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "Set instrumentu bloqueqa sintetizadorpaq huk kunkata akllan, ahinataq guitarra piano violin icha violonchelo."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "Set instrumentu bloqueqa sintetizadorpaq huk kunkata akllan, ahinataq guitarra piano violin icha violonchelo."
 
 #: js/blocks/ExtrasBlocks.js:92
 
 #. TRANS: El bloque de «Registrar notación» captura la música a medida que suena, de modo que pueda guardarse como partitura.
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
 #. TRANS: El bloque «Guardar como ABC» guarda las notas registradas con el bloque «Registrar notación» como un archivo ABC.
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
 #. TRANS: El bloque «Guardar como LilyPond» guarda las notas registradas con el bloque «Registrar notación» como un archivo LilyPond.
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
 #. TRANS: El bloque «Guardar como MusicXML» guarda las notas registradas con el bloque «Registrar notación» como un archivo MusicXML.
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
 #. TRANS: El bloque de «Comentar» imprime un comentario en la parte superior de la pantalla cuando el programa se ejecuta en modo lento.
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "Comentario bloqueqa pantallapa hawanpi huk comentariota imprimin, programa lento modopi purichkaptin."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "Comentario bloqueqa pantallapa hawanpi huk comentariota imprimin, programa lento modopi purichkaptin."
 
 #: js/blocks/ExtrasBlocks.js:953
 
 #. TRANS: El bloque «Depurador» añade un punto de depuración en tu código. Al alcanzarlo, la ejecución se pausará y podrás inspeccionar las variables.
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "Debug bloqueqa huk pantasqa allichay puntota codigoykipi yapan. Chayasqa kaptin, ruwayqa sayanqa chaymanta tikraqkunata qhawayta atikunki."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "Debug bloqueqa huk pantasqa allichay puntota codigoykipi yapan. Chayasqa kaptin, ruwayqa sayanqa chaymanta tikraqkunata qhawayta atikunki."
 
 #: js/blocks/NumberBlocks.js:375
 
 #. TRANS: El bloque «Distancia» devuelve la distancia entre dos puntos. Por ejemplo, entre el ratón y el centro de la pantalla.
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "Karu bloqueqa iskay chirukunapura karu kaynintam kutichin. Ejemplopaq, mousewan pantallapa chawpinwan chawpinpi."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "Karu bloqueqa iskay chirukunapura karu kaynintam kutichin. Ejemplopaq, mousewan pantallapa chawpinwan chawpinpi."
 
 #: js/blocks/NumberBlocks.js:966
 
 #. TRANS: El bloque «Clamp» restringe un número para que se mantenga dentro de un rango mínimo y máximo.
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
 #. TRANS: El bloque «Escalar bajar» devuelve el número de semitonos a la nota anterior en la tecla y modo actuales.
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "Escalar urayman bloqueqa kutichin yupayta kuska tonokuna urayman ñawpaq notaman kunan llave kaqpi chaymanta modo kaqpi."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "Escalar urayman bloqueqa kutichin yupayta kuska tonokuna urayman ñawpaq notaman kunan llave kaqpi chaymanta modo kaqpi."
 
 #: js/blocks/PitchBlocks.js:202
 
 #. TRANS: El bloque «Escalar aumentar» devuelve el número de semitonos hasta la siguiente nota en la tecla y modo actuales.
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "Escalar pataman bloqueqa kutichin yupayta kuska tonokuna qatiq notakama kunan llavepi chaymanta modopi."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "Escalar pataman bloqueqa kutichin yupayta kuska tonokuna qatiq notakama kunan llavepi chaymanta modopi."
 
 #: js/blocks/PitchBlocks.js:226
 
 #. TRANS: El bloque «Cambio en de tono» es la diferencia (en medio pasos) entre el tono actual que se está reproduciendo y el tono anterior.
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "Tikray in pitch bloque nisqaqa kunan pukllasqa kanchawan ñawpaq pukllasqa pitchwan chikan kayninmi (kuskan llamk'aypi)."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "Tikray in pitch bloque nisqaqa kunan pukllasqa kanchawan ñawpaq pukllasqa pitchwan chikan kayninmi (kuskan llamk'aypi)."
 
 #: js/blocks/PitchBlocks.js:261
 
 #. TRANS: El bloque «Cambio escalar de tono» representa la diferencia (en grados de la escala) entre el tono que se está reproduciendo actualmente y el tono que se reprodujo anteriormente.
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
 #. TRANS: El bloque «Número de tono» es el valor del tono de la nota que se está reproduciendo actualmente.
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "Pitch yupay bloque nisqaqa kunan tocasqa notapa pitch nisqap chaninmi."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "Pitch yupay bloque nisqaqa kunan tocasqa notapa pitch nisqap chaninmi."
 
 #: js/blocks/PitchBlocks.js:377
 
 #. TRANS: El bloque «Tono en hertz» es el valor en hercios del tono de la nota que se está reproduciendo actualmente.
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "Pitch in Hertz bloque nisqaqa Hertz nisqapi kunan tocasqa notapa pitch nisqap chaninmi."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "Pitch in Hertz bloque nisqaqa Hertz nisqapi kunan tocasqa notapa pitch nisqap chaninmi."
 
 #: js/blocks/PitchBlocks.js:422
 
 #. TRANS: El bloque «Tono actual» se utiliza con el bloque convertidor de tono. En el ejemplo anterior, el tono actual, sol 4, se muestra como 392 hercios.
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "Kunan Pitch bloqueqa Pitch Converter bloquewanmi llamk'achisqa. Hawa ejemplopiqa, kunan kaq tono, sol 4, 392 hertz hinam qawachikun."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "Kunan Pitch bloqueqa Pitch Converter bloquewanmi llamk'achisqa. Hawa ejemplopiqa, kunan kaq tono, sol 4, 392 hertz hinam qawachikun."
 
 #: js/blocks/PitchBlocks.js:468
 
 #. TRANS: Este bloque convierte el valor de tono de la última nota tocada en diferentes formatos como hertz, nombre de letra, número de tono, etc.
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "Kay bloqueqa qhipa kaq nota tocasqapa tono valorninta hukniray formatokunaman tikran hertz, carta suti, tono yupay, et al."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "Kay bloqueqa qhipa kaq nota tocasqapa tono valorninta hukniray formatokunaman tikran hertz, carta suti, tono yupay, et al."
 
 #: js/blocks/PitchBlocks.js:729
 
 #. TRANS: El bloque «Fijar del número de tono» establecido se usa para establecer el desplazamiento para asignar números de tono a tono y octava.
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "Set pitch number offset bloque nisqawanmi offset nisqa churakun, pitch yupaykunata pitch nisqaman, octava nisqamanpas mapananpaq."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "Set pitch number offset bloque nisqawanmi offset nisqa churakun, pitch yupaykunata pitch nisqaman, octava nisqamanpas mapananpaq."
 
 #: js/blocks/PitchBlocks.js:825
 
 #. TRANS: El bloque «Y a tono» convertirá una posición de pentagrama y a la notación de tono correspondiente.
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "Ymanta bloque de tonomanqa huk staff y posición nisqatam tikranqa tupaqnin notación de tono nisqaman."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "Ymanta bloque de tonomanqa huk staff y posición nisqatam tikranqa tupaqnin notación de tono nisqaman."
 
 #: js/blocks/PitchBlocks.js:1001
 
 #. TRANS: El bloque «Selector de accidental» se usa para elegir entre doble filo, agudo, natural, plano y doble plano.
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "Bloque selector Accidental nisqawanmi iskay filoyuq, filoyuq, natural, llañu, iskay llañu nisqamanta akllanapaq."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "Bloque selector Accidental nisqawanmi iskay filoyuq, filoyuq, natural, llañu, iskay llañu nisqamanta akllanapaq."
 
 #: js/blocks/PitchBlocks.js:1203
 
 #. TRANS: El bloque «Registro» proporciona una manera fácil de modificar el registro (octava) de las notas que lo siguen.
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "Bloque Registro nisqa huk facil ñanta qun chaymanta registro (octava) nisqata tikranapaq, chaymanta qatiq notakuna."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "Bloque Registro nisqa huk facil ñanta qun chaymanta registro (octava) nisqata tikranapaq, chaymanta qatiq notakuna."
 
 #: js/blocks/PitchBlocks.js:1257
 
 #. TRANS: El bloque «Transposición de semitono» desplazará los pasos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) medio pasos.
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "Bloque de transposición de Semi-tono nisqa, Nota bloquekuna ukhupi kaq tonokunata wichayman (utaq urayman) kuskan llamk'aywan tikranqa."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "Bloque de transposición de Semi-tono nisqa, Nota bloquekuna ukhupi kaq tonokunata wichayman (utaq urayman) kuskan llamk'aywan tikranqa."
 
 #: js/blocks/PitchBlocks.js:1307
 
 #. TRANS: El bloque «Transponer por razón» cambiará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) en una proporción
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "Transponer por Ratio bloqueqa Nota bloquekuna ukhupi kaq pitchkunata huk ratiowan wichayman (utaq urayman) tikranqa"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "Transponer por Ratio bloqueqa Nota bloquekuna ukhupi kaq pitchkunata huk ratiowan wichayman (utaq urayman) tikranqa"
 
 #: js/blocks/PitchBlocks.js:1588
 
 #. TRANS: El bloque «Transposición escalar» desplazará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) de la escala.
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "Bloque de transposición Scalar nisqa Nota bloquekuna ukhupi kaq tonokunata escala pataman (utaq urayman) tikranqa."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "Bloque de transposición Scalar nisqa Nota bloquekuna ukhupi kaq tonokunata escala pataman (utaq urayman) tikranqa."
 
 #: js/blocks/PitchBlocks.js:1764
 
 #. TRANS: El bloque «Hertz» (en combinación con un bloque numérico) reproducirá un sonido a la frecuencia especificada.
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "Hertz bloque (huk Yupay bloquewan kuskachasqa) huk t'uqyayta tocanqa chay nisqa frecuenciapi."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "Hertz bloque (huk Yupay bloquewan kuskachasqa) huk t'uqyayta tocanqa chay nisqa frecuenciapi."
 
 #: js/blocks/PitchBlocks.js:1867
 
 #. TRANS: El bloque «Número de tono» reproducirá un tono asociado por su número, p. 0 para C y 7 para G.
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "Pitch Number bloqueqa yupayninwan tinkisqa pitch nisqatam pukllanqa, p.h. 0 Cpaq, 7taq Gpaq."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "Pitch Number bloqueqa yupayninwan tinkisqa pitch nisqatam pukllanqa, p.h. 0 Cpaq, 7taq Gpaq."
 
 #: js/blocks/PitchBlocks.js:1904
 
 #. TRANS: Nth tono modal toma el patrón de tonos en semitonos para un modo y hace que cada punto sea un grado del modo,
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "n kaq Pitch Modal Pitch nisqaqa huk modopaq semitono nisqapi tonokunap patrón nisqatam hapin, sapa puntotataq modo nisqap grado nisqaman tukuchin,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "n kaq Pitch Modal Pitch nisqaqa huk modopaq semitono nisqapi tonokunap patrón nisqatam hapin, sapa puntotataq modo nisqap grado nisqaman tukuchin,"
 
 #: js/blocks/PitchBlocks.js:1908
 
 #. TRANS: comenzando desde 1 e independientemente del marco tonal (es decir, no siempre 8 notas en la octava)
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1manta qallarispa hinaspa marco tonal nisqamanta mana imapas kaptin (i.e. mana sapa kutichu 8 notakuna octavapi)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1manta qallarispa hinaspa marco tonal nisqamanta mana imapas kaptin (i.e. mana sapa kutichu 8 notakuna octavapi)"
 
 #: js/blocks/PitchBlocks.js:1952
 
 #. TRANS: Nth modal tono un número como entrada como el nth grado para el modo dado. 0 es la primera posición, 1 es la segunda, -1 es la nota anterior a la primera, etc.
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "N kaq Modal Pitch huk yupayta hapin huk yaykuy hina n kaq grado hina qusqa modopaq. 0 ñawpaq kaq posición, 1 iskay kaq, -1 ñawpaq kaq ñawpaq kaq nota etc."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "N kaq Modal Pitch huk yupayta hapin huk yaykuy hina n kaq grado hina qusqa modopaq. 0 ñawpaq kaq posición, 1 iskay kaq, -1 ñawpaq kaq ñawpaq kaq nota etc."
 
 #: js/blocks/PitchBlocks.js:1956
 
 #. TRANS: Los tonos cambian según el modo especificado sin necesidad de grafías.
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "Chay tonokunaqa cambianmi chay modo nisqaman hina mana ima respelling nisqatapas necesitaspa."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "Chay tonokunaqa cambianmi chay modo nisqaman hina mana ima respelling nisqatapas necesitaspa."
 
 #: js/blocks/PitchBlocks.js:1999
 
 #. TRANS: El grado de escala es una convención común en la música. El grado de ecala ofrece siete posiciones posibles en la escala (1-7) y puede modificarse mediante alteraciones.
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "Grado de Escala nisqaqa musikupi ancha riqsisqa hatun huñunakuymi. Grado de Escala qanchis atikuq posiciónkunata escalapi (1-7) qun, chaymanta accidentales nisqawan tikrakunman."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "Grado de Escala nisqaqa musikupi ancha riqsisqa hatun huñunakuymi. Grado de Escala qanchis atikuq posiciónkunata escalapi (1-7) qun, chaymanta accidentales nisqawan tikrakunman."
 
 #: js/blocks/PitchBlocks.js:2003
 
 #. TRANS: El grado de la escala de 1 es siempre el primer tono de una escala determinada, independientemente de la octava.
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "Escala Grado 1 nisqaqa sapa kutim huk qusqa escalapi ñawpaq kaq tono, octava nisqamanta mana imapas kaptin."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "Escala Grado 1 nisqaqa sapa kutim huk qusqa escalapi ñawpaq kaq tono, octava nisqamanta mana imapas kaptin."
 
 #: js/blocks/PitchBlocks.js:2033
 
 #. TRANS: El bloque «Paso escalar» (en combinación con un bloque numérico) reproducirá el siguiente tono en una escala,
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "Escalar Paso bloque (huk Yupay bloquewan kuskachasqa) qatiqnin tonota huk escalapi pukllanqa,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "Escalar Paso bloque (huk Yupay bloquewan kuskachasqa) qatiqnin tonota huk escalapi pukllanqa,"
 
 #: js/blocks/PitchBlocks.js:2074
 
 #. TRANS: El bloque «Tono» especifica el nombre de la nota y la octava, los cuales, en conjunto, determinan la frecuencia de la nota.
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "Bloque Pitch nisqaqa huk notapa tono sutinta, octava nisqatam willan, chaykunam kuska notapa sapa kuti kayninta kamachin."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "Bloque Pitch nisqaqa huk notapa tono sutinta, octava nisqatam willan, chaykunam kuska notapa sapa kuti kayninta kamachin."
 
 #: js/blocks/PitchBlocks.js:2078
 
 #. TRANS: Cambiar el número de octava mantiene el nombre de la nota, pero hace que suene más aguda o más grave.
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
 #. TRANS: El bloque «Run block» ejecuta un bloque. Acepta dos tipos de argumentos: el número del bloque o el nombre del bloque.
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "Run bloque bloqueqa huk bloquetam purichin. Iskay laya argumentokunatam chaskikun: bloque yupay icha bloque suti."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "Run bloque bloqueqa huk bloquetam purichin. Iskay laya argumentokunatam chaskikun: bloque yupay icha bloque suti."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -14509,494 +14648,504 @@ msgstr "agua"
 #: js/blocks/ProgramBlocks.js:1761
 
 #. TRANS: Por favor, introduzca una URL de proyecto válida (por ejemplo: /index.html?id=123&run=true).
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "Ama hina kaspa, allin llamk'ana URL nisqatam qillqay (kayhina: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "Ama hina kaspa, allin llamk'ana URL nisqatam qillqay (kayhina: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
 #. TRANS: Solo se permiten enlaces a proyectos de Bloques de Música (del mismo sitio: musicblocks.sugarlabs.org, musicblocks.net).
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "Music Blocks proyecto t'inkikunalla saqisqa (kikillan sitio, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "Music Blocks proyecto t'inkikunalla saqisqa (kikillan sitio, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
 #. TRANS: El bloque «Tuplet» se utiliza para generar un grupo de notas interpretadas en un lapso de tiempo condensado.
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "Tuplet bloque nisqaqa huk huñu notakunata paqarichinanpaqmi, chaytaqa huk huñusqa pachallapim tocakun."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "Tuplet bloque nisqaqa huk huñu notakunata paqarichinanpaqmi, chaytaqa huk huñusqa pachallapim tocakun."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
 #. TRANS: El uso de grupos irregulares facilita la creación de grupos de notas que no se basan en una potencia de 2.
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "Tupletokunata llamk'achispaqa mana 2 kallpapi sayasqa qutu notakuna ruwayqa mana sasachu."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "Tupletokunata llamk'achispaqa mana 2 kallpapi sayasqa qutu notakuna ruwayqa mana sasachu."
 
 #: js/blocks/SensorsBlocks.js:200
 
 #. TRANS: El bloque de tono devuelve la frecuencia más alta, en hercios, detectada por el micrófono.
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
 #. TRANS: El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre el ratón.
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "Kursorpa hawanpi bloqueqa huk ruwayta qallarichin, kursuta huk sillu patapi kuyuchisqa kaptin."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "Kursorpa hawanpi bloqueqa huk ruwayta qallarichin, kursuta huk sillu patapi kuyuchisqa kaptin."
 
 #: js/blocks/SensorsBlocks.js:381
 
 #. TRANS: El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre una tortuga.
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "Kursorpa hawanpi bloqueqa huk ruwayta qallarichin, kursuta huk tortuga patapi kuyuchisqa kaptin."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "Kursorpa hawanpi bloqueqa huk ruwayta qallarichin, kursuta huk tortuga patapi kuyuchisqa kaptin."
 
 #: js/blocks/SensorsBlocks.js:418
 
 #. TRANS: El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área del ratón.
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "Cursor hawa bloqueqa huk ruwayta qallarichin, kursuta huk sillumanta kuyuchisqa kaptin."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "Cursor hawa bloqueqa huk ruwayta qallarichin, kursuta huk sillumanta kuyuchisqa kaptin."
 
 #: js/blocks/SensorsBlocks.js:428
 
 #. TRANS: El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área de la tortuga.
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "Cursor hawa bloqueqa huk ruwayta qallarichin, kursuta huk tortugamanta kuyuchisqa kaptin."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "Cursor hawa bloqueqa huk ruwayta qallarichin, kursuta huk tortugamanta kuyuchisqa kaptin."
 
 #: js/blocks/SensorsBlocks.js:463
 
 #. TRANS: El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en un ratón.
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "Cursor ñit'ina uray bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina huk mouse kaqpi."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "Cursor ñit'ina uray bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina huk mouse kaqpi."
 
 #: js/blocks/SensorsBlocks.js:472
 
 #. TRANS: El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en una tortuga.
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "Cursor ñit'ina uray bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina huk tortuga kaqpi."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "Cursor ñit'ina uray bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina huk tortuga kaqpi."
 
 #: js/blocks/SensorsBlocks.js:507
 
 #. TRANS: El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre un ratón.
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "Kursor ñit'ina wichay bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina kacharisqa huk sillu patapi kachkaptin."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "Kursor ñit'ina wichay bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina kacharisqa huk sillu patapi kachkaptin."
 
 #: js/blocks/SensorsBlocks.js:516
 
 #. TRANS: El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre una tortuga.
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "Kursor ñit'ina wichay bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina kacharisqa huk tortuga patapi kachkaptin."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "Kursor ñit'ina wichay bloque huk ruwayta qallarichin mayk'aq kursor ñit'ina kacharisqa huk tortuga patapi kachkaptin."
 
 #: js/blocks/SensorsBlocks.js:766
 
 #. TRANS: El bloque «Tiempo» devuelve el número de segundos que el programa ha estado en ejecución.
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "Tiempo bloqueqa hayk'a segundos programa purichisqanmanta kutichin."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "Tiempo bloqueqa hayk'a segundos programa purichisqanmanta kutichin."
 
 #: js/blocks/SensorsBlocks.js:1050
 
 #. TRANS: El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo del ratón.
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "Get puka bloqueqa pixelpa puka componententam kutichin, sillupa uranpi."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "Get puka bloqueqa pixelpa puka componententam kutichin, sillupa uranpi."
 
 #: js/blocks/SensorsBlocks.js:1053
 
 #. TRANS: El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo de la tortuga.
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "Get puka bloqueqa tortuga urapi pixelpa puka componententa kutichin."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "Get puka bloqueqa tortuga urapi pixelpa puka componententa kutichin."
 
 #: js/blocks/SensorsBlocks.js:1061
 
 #. TRANS: El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo el ratón.
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "Get verde bloqueqa pixel nisqap verde componente nisqatam kutichin, sillu urapi."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "Get verde bloqueqa pixel nisqap verde componente nisqatam kutichin, sillu urapi."
 
 #: js/blocks/SensorsBlocks.js:1064
 
 #. TRANS: El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo la tortuga.
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "Get verde bloqueqa tortuga urapi pixel nisqap verde componente nisqatam kutichin."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "Get verde bloqueqa tortuga urapi pixel nisqap verde componente nisqatam kutichin."
 
 #: js/blocks/SensorsBlocks.js:1072
 
 #. TRANS: El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo el ratón.
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "Azul bloqueqa Get blue nisqa pixel nisqap azul componente nisqatam kutichin, sillu urapi."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "Azul bloqueqa Get blue nisqa pixel nisqap azul componente nisqatam kutichin, sillu urapi."
 
 #: js/blocks/SensorsBlocks.js:1075
 
 #. TRANS: El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo la tortuga.
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "Get blue bloqueqa tortuga urapi pixel nisqap azul componente nisqatam kutichin."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "Get blue bloqueqa tortuga urapi pixel nisqap azul componente nisqatam kutichin."
 
 #: js/blocks/ActionBlocks.js:1232
 
 #. TRANS: Todos los bloques de inicio se ejecutan simultáneamente cuando se presiona el botón de reproducción.
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "Llapan Qallariy bloquekuna huk pachallapi purinku mayk'aq Pukllay ñit'isqa."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "Llapan Qallariy bloquekuna huk pachallapi purinku mayk'aq Pukllay ñit'isqa."
 
 #: js/blocks/ActionBlocks.js:1323
 
 #. TRANS: El bloque «Acción» se utiliza para agrupar bloques, de modo que puedan utilizarse más de una vez.
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "Ruway bloqueqa bloquekunata huñunapaqmi, chaynapi aswan huk kuti llamk'achinapaq."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "Ruway bloqueqa bloquekunata huñunapaqmi, chaynapi aswan huk kuti llamk'achinapaq."
 
 #: js/turtleactions/PitchActions.js:368
 
 #. TRANS: Las transposiciones escalares son equivalentes a las transposiciones por semitonos para un temperamento personalizado.
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "Transposiciones escalares nisqakunaqa Semitona transposiciones nisqawanmi kaqlla kanku, temperamento personalizado nisqapaq."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "Transposiciones escalares nisqakunaqa Semitona transposiciones nisqawanmi kaqlla kanku, temperamento personalizado nisqapaq."
 
 #: js/turtleactions/RhythmActions.js:100
 
 #. TRANS: Esta nota es muy larga para sonar. Prueba con menos milisegundos o usa un número más pequeño en el bloque de multiplicar el valor de la nota.
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
 #. TRANS: Esta nota es muy larga para sonar. Prueba con una nota más corta o usa un número más grande en el bloque de multiplicar el valor de la nota.
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
 #. TRANS: El valor de la nota auxiliar es demasiado grande para la duración de la nota actual.
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
 #. TRANS: El número del bloque de valor de nota de Multiplicar es muy pequeño. Intenta con un número más grande.
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
 #. TRANS: Cuentagotas activo: pase el cursor sobre la imagen para previsualizar los colores; haga clic para seleccionar el color de fondo.
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "Ñawi gota ruwaq - siq'i patapi llimp'ikunata ñawpaq qhawaypaq ñit'iy, qhipa llimp'ita akllanapaq ñit'iy."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "Ñawi gota ruwaq - siq'i patapi llimp'ikunata ñawpaq qhawaypaq ñit'iy, qhipa llimp'ita akllanapaq ñit'iy."
 
 #: js/widgets/ReflectionBackend.js:48
 
 #. TRANS: La función de reflexión no está disponible en este equipo. No se ha podido identificar la URL del backend.
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
 #. TRANS: Reflection enviará los datos de tu proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de tu proyecto se compartirán con:
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
 #. TRANS: ¡Te damos la bienvenida a Bloques de Música Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo.
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
 #. TRANS: ¡Te damos la bienvenida a TortuBloques Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo.
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
 #. TRANS: No se pudo conectar con el asistente de IA. Comprueba tu conexión y vuelve a intentarlo.
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
 #. TRANS: El depurador de IA enviará los datos de su proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de su proyecto se compartirán con:
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI Debugger kunan proyecto willayta hawa sirwiqman apachinqa t'aqwiypaq. Proyectoykipa bloquenkuna chaymanta estructuraykiqa kaykunawanmi rakisqa kanqa:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI Debugger kunan proyecto willayta hawa sirwiqman apachinqa t'aqwiypaq. Proyectoykipa bloquenkuna chaymanta estructuraykiqa kaykunawanmi rakisqa kanqa:"
 
 #: js/widgets/aidebugger.js:1216
 
 #. TRANS: IA Debugger no está disponible en este host. No se pudo determinar la URL del backend.
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI Debugger nisqaqa manam kay qutupi kanchu. Qhipa URL nisqataqa manam tariyta atirqankuchu."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI Debugger nisqaqa manam kay qutupi kanchu. Qhipa URL nisqataqa manam tariyta atirqankuchu."
 
 #: js/widgets/legobricks.js:224
 
 #. TRANS: Ladrillos LEGO — Creador de frases con %s filas de tonos (ordenadas por frecuencia, instrumento)
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "LEGO Bricks - Frase Maker %s pitch filas nisqawan (frecuencia nisqaman hina t'aqasqa, Instrumento)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "LEGO Bricks - Frase Maker %s pitch filas nisqawan (frecuencia nisqaman hina t'aqasqa, Instrumento)"
 
 #: js/widgets/SamplerTuner.js:311
 
 #. TRANS: tono detectado
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
 #. TRANS: Nota:
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
 #. TRANS: Por favor, configure primero su clave de API de Groq utilizando el botón de configuración (icono de llave inglesa).
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "Ama hina kaspa, Groq API Llaveykita churay ñawpaqta churanakuna ñit'inata (llave icono) llamk'achispa."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "Ama hina kaspa, Groq API Llaveykita churay ñawpaqta churanakuna ñit'inata (llave icono) llamk'achispa."
 
 #: js/widgets/phrasemaker.js:3028
 
 #. TRANS: No se pudo abrir la ventana de exportación. Generalmente se debe a que el navegador está bloqueando las ventanas emergentes; revisa tus ajustes y vuelve a intentarlo.
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
 #. TRANS: Fallo al leer el archivo JSON
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
 #. TRANS: Fallo al leer el archivo .scl
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
 #. TRANS: Temperamento importado:
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
 #. TRANS: Comienza arrastrando un bloque desde el panel izquierdo y conéctalo al bloque de inicio.
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "Paña panelmanta huk bloqueta aysaspa qallariy hinaspa Qallariy bloquewan tinkuchiy."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "Paña panelmanta huk bloqueta aysaspa qallariy hinaspa Qallariy bloquewan tinkuchiy."
 
 #: js/widgets/jseditor.js:1204
 
 #. TRANS: La conversión de bloques de JavaScript no está disponible debido a que no se pudo cargar su archivo de configuración.
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "JavaScript hark'ay tikrayqa manam kanchu, wakichisqa willañiqin mana kargayta atisqanrayku."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "JavaScript hark'ay tikrayqa manam kanchu, wakichisqa willañiqin mana kargayta atisqanrayku."
 
 #: js/widgets/jseditor.js:1224
 
 #. TRANS: Los bloques han cambiado después de hacer este código. Haz clic en Restablecer código para hacerlo de nuevo.
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
 #. TRANS: Imposible añadir breakpoint en la línea %s. Solo se admiten breakpoints después de líneas que acaben en '{' o ';'.
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
 #. TRANS: Imposible colocar punto de interrupción en la línea %s: ya existe uno en una línea contigua.
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
 #. TRANS: Temperamento no EDO: los modos utilizan su recuento de alturas; al cambiar la afinación se sustituye el temperamento.
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
 #. TRANS: No se puede modificar el modo nativo:
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
 #. TRANS: Modo guardado:
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
 #. TRANS: Modo eliminado:
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
 #. TRANS: Ese modo EDO no sirve. Para importar necesitas que la octava esté dividida en partes iguales.
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
 #. TRANS: Modo importado:
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
 #. TRANS: Gracias por reportar este proyecto. Un moderador revisará el proyecto en breve para verificar la violación del Código de conducta de Sugar Labs.
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "Añay kay hatun llamk’aymanta willawasqaykimanta. Pisillamantan huk allipunaq hatun llamk’anata qhawanqa, Sugar labspa riqsichinanta qhillichasqanta qhawananpaq"
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "Añay kay hatun llamk’aymanta willawasqaykimanta. Pisillamantan huk allipunaq hatun llamk’anata qhawanqa, Sugar labspa riqsichinanta qhillichasqanta qhawananpaq"
 
 #: planet/js/LocalCard.js:37
 
 #. TRANS: Ver proyecto publicado
-#~msgid "View published project"
-#~msgstr "Ver proyecto publicado"
+#~ msgid "View published project"
+#~ msgstr "Ver proyecto publicado"
 
 #: planet/js/LocalCard.js:42
 
 #. TRANS: Siendo rastreado
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
 #. TRANS: Nombre de proyecto
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
 #. TRANS: Editar proyecto
-#~msgid "Edit project"
-#~msgstr "Editar proyecto"
+#~ msgid "Edit project"
+#~ msgstr "Editar proyecto"
 
 #: planet/js/LocalCard.js:73
 
 #. TRANS: Borrar proyecto
-#~msgid "Delete project"
-#~msgstr "Borrar proyecto"
+#~ msgid "Delete project"
+#~ msgstr "Borrar proyecto"
 
 #: planet/js/LocalCard.js:76
 
 #. TRANS: Descargar proyecto
-#~msgid "Download project"
-#~msgstr "Descargar proyecto"
+#~ msgid "Download project"
+#~ msgstr "Descargar proyecto"
 
 #: planet/js/LocalCard.js:82
 
 #. TRANS: Duplucar proyecto
-#~msgid "Duplicate project"
-#~msgstr "Duplucar proyecto"
+#~ msgid "Duplicate project"
+#~ msgstr "Duplucar proyecto"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
 #. TRANS: No se pudo importar el archivo de respaldo. Selecciona un archivo de respaldo de Music Blocks (.zip o .json).
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
 #. TRANS: Estás sin conexión. Puedes rellenar los datos; tu proyecto se pondrá en la cola y se publicará automáticamente cuando te reconectes.
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
 #. TRANS: Reporte los proyectos que infrinjan el <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Código de Conducta</a>.
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "Willay proyectokunamanta mayqinkunachus <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Código de Conducta</a> kaqmanta sarunchanku."
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "Willay proyectokunamanta mayqinkunachus <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Código de Conducta</a> kaqmanta sarunchanku."
 
 #: planet/js/GlobalCard.js:56
 
 #. TRANS: Más detalles
-#~msgid "More Details"
-#~msgstr "Astawan Detalles"
+#~ msgid "More Details"
+#~ msgstr "Astawan Detalles"
 
 #: planet/js/GlobalCard.js:73
 
 #. TRANS: Compartir proyecto
-#~msgid "Share project"
-#~msgstr "Compartir proyecto"
+#~ msgid "Share project"
+#~ msgstr "Compartir proyecto"
 
 #: planet/js/GlobalCard.js:81
 
 #. TRANS: Copiar enlace al portapapeles
-#~msgid "Copy link to clipboard"
-#~msgstr "T'inkitaqa portapapeles nisqaman copiay"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "T'inkitaqa portapapeles nisqaman copiay"
 
 #: planet/js/GlobalCard.js:86
 
 #. TRANS: Ejecutar el proyecto al inicio.
-#~msgid "Run project on startup."
-#~msgstr "Proyectota qallariypi purichiy."
+#~ msgid "Run project on startup."
+#~ msgstr "Proyectota qallariypi purichiy."
 
 #: planet/js/GlobalCard.js:89
 
 #. TRANS: Mostrar bloques de código al iniciar.
-#~msgid "Show code blocks on startup."
-#~msgstr "Qallariypi codigo bloquekunata rikuchiy."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "Qallariypi codigo bloquekunata rikuchiy."
 
 #: planet/js/GlobalCard.js:92
 
 #. TRANS: Contraer bloques de código al iniciar.
-#~msgid "Collapse code blocks on startup."
-#~msgstr "Qallariypi codigo bloquekunata thuñiy."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "Qallariypi codigo bloquekunata thuñiy."
 
 #: planet/js/GlobalCard.js:99
 
 #. TRANS: Opciones avanzadas
-#~msgid "Advanced Options"
-#~msgstr "Ñawpaqman puriq Akllanakuna"
+#~ msgid "Advanced Options"
+#~ msgstr "Ñawpaqman puriq Akllanakuna"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "matriz nisqa"
+#. TRANS: matriz
+#~ msgid "matrix"
+#~ msgstr "matriz nisqa"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "Mana Musiku Bloques nisqakunata kargayta atirqanchu. Ama hina kaspa, p'anqata musuqchay."
+#. TRANS: No se pudo cargar Bloques de Música. Por favor, actualice la página.
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "Mana Musiku Bloques nisqakunata kargayta atirqanchu. Ama hina kaspa, p'anqata musuqchay."
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "Mana Music Blocks core nisqa qallariyta atirqanchu. Ama hina kaspa, p'anqata musuqchay.\n\nPantasqa: %s"
+#. TRANS: No se pudo inicializar el núcleo de Bloques de Música. Por favor, actualice la página.\n\nError: %s
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "Mana Music Blocks core nisqa qallariyta atirqanchu. Ama hina kaspa, p'anqata musuqchay.\n\nPantasqa: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#. TRANS: No se encuentran datos del proyecto en este archivo HTML.
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "Groq API Llaveykita qillqay: %s"
+#. TRANS: Introduce tu clave de API de Groq: %s
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "Groq API Llaveykita qillqay: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "Haga clic en el control deslizante para crear un bloque de notas."
+#. TRANS: Haga clic en el control deslizante para crear un bloque de notas.
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "Haga clic en el control deslizante para crear un bloque de notas."
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "Buscar un proyecto"
+#. TRANS: Buscar un proyecto
+#~ msgid "Search for a project"
+#~ msgstr "Buscar un proyecto"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "Más reciente"
+#. TRANS: Más reciente
+#~ msgid "Most recent"
+#~ msgstr "Más reciente"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "Ruwasqa bloqueta kuyuchiy, paletakuna puriy, tempo widgetta allichay utaq llamkana pampata panchay contextoman hina."
+#. TRANS: Mueve el bloque activo, desplaza las paletas, ajusta el widget de tempo o desplaza el espacio de trabajo, según el contexto.
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "Ruwasqa bloqueta kuyuchiy, paletakuna puriy, tempo widgetta allichay utaq llamkana pampata panchay contextoman hina."
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "Pisi ñankunaqa contexto nisqaman hinam. Wakinqa llamk'anku huk tupaq panel, widget utaq modo ruwaq kaptinlla. Windows/Linux chaymanta Mac kaqwan tupaqkuna kuska rikuchisqa kanku."
+#. TRANS: Los atajos son sensibles al contexto. Algunos solo funcionan cuando un panel, widget o modo relacionado está activo. Los equivalentes para Windows/Linux y Mac se muestran conjuntamente.
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "Pisi ñankunaqa contexto nisqaman hinam. Wakinqa llamk'anku huk tupaq panel, widget utaq modo ruwaq kaptinlla. Windows/Linux chaymanta Mac kaqwan tupaqkuna kuska rikuchisqa kanku."
 
 #: js/toolbar-ui.js:139
 
@@ -15006,8 +15155,9 @@ msgstr "agua"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "Proyectokunata maskay hinaspa rakinakuy"
+#. TRANS: Encuentra y comparte proyectos
+#~ msgid "Find and share projects"
+#~ msgstr "Proyectokunata maskay hinaspa rakinakuy"
 
 #: js/toolbar-ui.js:140
 
@@ -15017,291 +15167,318 @@ msgstr "agua"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "Mana internetpichu. Compartir mana kanchu"
+#. TRANS: Desconectado. Compartir no está disponible.
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "Mana internetpichu. Compartir mana kanchu"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "plugins nisqakuna musuqmanta qallariptin hurqusqa kanqa."
+#. TRANS: los plugins se eliminarán al reiniciar.
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "plugins nisqakuna musuqmanta qallariptin hurqusqa kanqa."
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "tupuna"
+#. TRANS: regla
+#~ msgid "ruler"
+#~ msgstr "tupuna"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "Cents Ajuste nisqa"
+#. TRANS: Ajuste de centavos
+#~ msgid "Cents Adjustment"
+#~ msgstr "Cents Ajuste nisqa"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "Rimay chiqasqa kunkawan rimasqa pisiyachisqanmanta riman "
+#. TRANS: El bloque «Habla» emite al sintetizador de texto a voz.
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "Rimay chiqasqa kunkawan rimasqa pisiyachisqanmanta riman "
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "taki purihiq"
+#. TRANS: matriz de tono en tambor
+#~ msgid "pitch-drum mapper"
+#~ msgstr "taki purihiq"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "Staccato chaniqa mana cerochu kanan tiyan."
+#. TRANS: El valor de staccato debe ser distinto de cero.
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "Staccato chaniqa mana cerochu kanan tiyan."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "Slur chaniqa mana cerochu kanan tiyan."
+#. TRANS: El valor de la ligadura debe ser distinto de cero.
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "Slur chaniqa mana cerochu kanan tiyan."
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "Huk ruwasqa pluginpa sutinta qillqay, icha ch'usaq saqiy huk plugin willañiqita yapanaykipaq:"
+#. TRANS: Introduzca el nombre de un plugin integrado, o déjelo en blanco para subir un archivo de plugin:
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "Huk ruwasqa pluginpa sutinta qillqay, icha ch'usaq saqiy huk plugin willañiqita yapanaykipaq:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "Proyectoyta t’aqwiriy"
+#. TRANS: Analiza mi proyecto
+#~ msgid "Analyze my project"
+#~ msgstr "Proyectoyta t’aqwiriy"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "Análisis AI nisqa mana qallarisqachu. Uraypi tapuyta qillqayta atinki, ichaqa proyectomanta willayta mana apachisqachu kanqa ari ninaykikama."
+#. TRANS: El análisis de IA no se ha iniciado. Puede escribir una pregunta a continuación, pero los datos del proyecto no se enviarán hasta que acepte.
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "Análisis AI nisqa mana qallarisqachu. Uraypi tapuyta qillqayta atinki, ichaqa proyectomanta willayta mana apachisqachu kanqa ari ninaykikama."
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI nisqa carga. Chaypaqqa huk tiempon kanman pistapi hayk’a notakuna kasqanman hina"
+#. TRANS: Carga MIDI. Esto puede tardar un tiempo dependiendo de la cantidad de notas en la pista.
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI nisqa carga. Chaypaqqa huk tiempon kanman pistapi hayk’a notakuna kasqanman hina"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "Mana willayta apachiyta atisqachu."
+#. TRANS: No se pudo enviar el mensaje.
+#~ msgid "Failed to send message."
+#~ msgstr "Mana willayta apachiyta atisqachu."
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "Llapan 12 tonokuna tecladopiñam kachkan. Iskay kutita yapay."
+#. TRANS: Los 12 tonos ya están en el teclado. Añadiendo duplicado.
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "Llapan 12 tonokuna tecladopiñam kachkan. Iskay kutita yapay."
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "kutiy 2:1 octava nisqa espacioman"
+#. TRANS: volver al espacio de octava 2: 1
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "kutiy 2:1 octava nisqa espacioman"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "ruwapay"
+#. TRANS: editar
+#~ msgid "edit"
+#~ msgstr "ruwapay"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "centavos nisqa qullqita"
+#. TRANS: centavos
+#~ msgid "cents"
+#~ msgstr "centavos nisqa qullqita"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "mana escalar nisqa"
+#. TRANS: no escalar
+#~ msgid "non scalar"
+#~ msgstr "mana escalar nisqa"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "Chay Yupay rakinakuykunaqa ancha hatunmi."
+#. TRANS: El número de divisiones es demasiado grande.
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "Chay Yupay rakinakuykunaqa ancha hatunmi."
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "tawla"
+#. TRANS: Tabla
+#~ msgid "Table"
+#~ msgstr "tawla"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "kunkakuna yapay"
+#. TRANS: añadir tonos
+#~ msgid "Add pitches"
+#~ msgstr "kunkakuna yapay"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "Planeta"
+#. TRANS: Planeta
+#~ msgid "Planet"
+#~ msgstr "Planeta"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "Mostrar más etiquetas"
+#. TRANS: Mostrar más etiquetas
+#~ msgid "Show more tags"
+#~ msgstr "Mostrar más etiquetas"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "¡Qhispichisqa! Descargas nisqa carpetaykipi qhaway."
+#. TRANS: ¡Guardado! Revisa tu carpeta de descargas.
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "¡Qhispichisqa! Descargas nisqa carpetaykipi qhaway."
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "Mana allin plugin suti. Alfanumérico nisqa qillqakunalla, guionkuna, subrayado nisqakunallam saqisqa."
+#. TRANS: Nombre de plugin no válido. Solo se permiten caracteres alfanuméricos, guiones y guiones bajos.
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "Mana allin plugin suti. Alfanumérico nisqa qillqakunalla, guionkuna, subrayado nisqakunallam saqisqa."
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "d nisqatam qillqawaq do bloqueta ruwanaykipaq, r nisqatapas re bloqueta ruwanaykipaq etc."
+#. TRANS: Puede escribir 'd' para crear un bloque 'do', 'r' para crear un bloque 're', etc.
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "d nisqatam qillqawaq do bloqueta ruwanaykipaq, r nisqatapas re bloqueta ruwanaykipaq etc."
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "Kuchupay"
+#. TRANS: Recortar
+#~ msgid "Trim"
+#~ msgstr "Kuchupay"
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr "minutupi p’ullpuqiyninqa"
+#~ msgid "beats per minute is"
+#~ msgstr "minutupi p’ullpuqiyninqa"
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to"
-#~msgstr ""
+#~ msgid "Theme switched to"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: %"
-#~msgstr ""
+#~ msgid "Source: %"
+#~ msgstr ""
 
 #: js/activity.js:7597
 
-#~msgid "Copy selected stack"
-#~msgstr ""
+#~ msgid "Copy selected stack"
+#~ msgstr ""
 
 #: js/activity.js:7601
 
-#~msgid "Paste previous stack"
-#~msgstr ""
+#~ msgid "Paste previous stack"
+#~ msgstr ""
 
 #: js/activity.js:7605
 
-#~msgid "Open the JSON paste box"
-#~msgstr ""
+#~ msgid "Open the JSON paste box"
+#~ msgstr ""
 
 #: js/activity.js:7609
 
-#~msgid "Paste JSON when the paste box is focused"
-#~msgstr ""
+#~ msgid "Paste JSON when the paste box is focused"
+#~ msgstr ""
 
 #: js/activity.js:7613
 
-#~msgid "Extract the active block"
-#~msgstr ""
+#~ msgid "Extract the active block"
+#~ msgstr ""
 
 #: js/activity.js:7621
 
-#~msgid "Save block artwork"
-#~msgstr ""
+#~ msgid "Save block artwork"
+#~ msgstr ""
 
 #: js/activity.js:7634
 
-#~msgid "Move focus between the toolbar, palettes, and workspace"
-#~msgstr ""
+#~ msgid "Move focus between the toolbar, palettes, and workspace"
+#~ msgstr ""
 
 #: js/activity.js:7638
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
-#~msgstr ""
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
+#~ msgstr ""
 
 #: js/activity.js:7644
 
-#~msgid "Pan workspace right when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace right when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7648
 
-#~msgid "Pan workspace left when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace left when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7660
 
-#~msgid "Move focus within the current toolbar"
-#~msgstr ""
+#~ msgid "Move focus within the current toolbar"
+#~ msgstr ""
 
 #: js/activity.js:7667
 
-#~msgid "Move focus between main and auxiliary toolbars"
-#~msgstr ""
+#~ msgid "Move focus between main and auxiliary toolbars"
+#~ msgstr ""
 
 #: js/activity.js:7671
 
-#~msgid "Activate the focused toolbar button"
-#~msgstr ""
+#~ msgid "Activate the focused toolbar button"
+#~ msgstr ""
 
 #: js/activity.js:7675
 
-#~msgid "Exit toolbar keyboard navigation"
-#~msgstr ""
+#~ msgid "Exit toolbar keyboard navigation"
+#~ msgstr ""
 
 #: js/activity.js:7684
 
-#~msgid "Close the focused widget window"
-#~msgstr ""
+#~ msgid "Close the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7688
 
-#~msgid "Maximize or restore the focused widget window"
-#~msgstr ""
+#~ msgid "Maximize or restore the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7700
 
-#~msgid "Move between help pages when Help is open"
-#~msgstr ""
+#~ msgid "Move between help pages when Help is open"
+#~ msgstr ""
 
 #: js/activity.js:7704
 
-#~msgid "Adjust pitch by semitone when Pitch Slider is open"
-#~msgstr ""
+#~ msgid "Adjust pitch by semitone when Pitch Slider is open"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed:"
-#~msgstr ""
+#~ msgid "Recording failed:"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source:"
-#~msgstr ""
+#~ msgid "Source:"
+#~ msgstr ""
 
 #: js/blocks/ToneBlocks.js:926
 
 #: js/blocks/ToneBlocks.js:960
 
-#~msgid "eg guitar piano violin or cello."
-#~msgstr "kitara, piyanu, wiyulin kallamanta wiyula hina"
+#~ msgid "eg guitar piano violin or cello."
+#~ msgstr "kitara, piyanu, wiyulin kallamanta wiyula hina"
 
 #: js/blocks/VolumeBlocks.js:531
 
-#~msgid "The Set synth volume block will change the volume of a particular synth,"
-#~msgstr ""
+#~ msgid "The Set synth volume block will change the volume of a particular synth,"
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:533
 
-#~msgid "eg guitar violin snare drum etc."
-#~msgstr "por ejemplo, guitarra, violín, tambor"
+#~ msgid "eg guitar violin snare drum etc."
+#~ msgstr "por ejemplo, guitarra, violín, tambor"
 
 #: js/blocks/IntervalsBlocks.js:1495
 
-#~msgid "eg C Major"
-#~msgstr "C kuraq"
+#~ msgid "eg C Major"
+#~ msgstr "C kuraq"
 
 #: js/turtleactions/MeterActions.js:120
 
 #: js/turtleactions/MeterActions.js:158
 
-#~msgid "beats per minute must be greater than"
-#~msgstr "minutupi p’ullpuqiyqa kurak kanan"
+#~ msgid "beats per minute must be greater than"
+#~ msgstr "minutupi p’ullpuqiyqa kurak kanan"
 
 #: js/turtleactions/ToneActions.js:379
 
@@ -15311,85 +15488,85 @@ msgstr "agua"
 
 #: js/widgets/timbre.js:815
 
-#~msgid "Unable to use synth due to existing oscillator"
-#~msgstr "Manam pisiyachiqta hap’ikunmanchu imaraykuchus maymikuq hark’asqa kaptin"
+#~ msgid "Unable to use synth due to existing oscillator"
+#~ msgstr "Manam pisiyachiqta hap’ikunmanchu imaraykuchus maymikuq hark’asqa kaptin"
 
 #: js/turtleactions/DictActions.js:260
 
-#~msgid "Key with this name does not exist in "
-#~msgstr ""
+#~ msgid "Key with this name does not exist in "
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:645
 
-#~msgid "New start block generated"
-#~msgstr ""
+#~ msgid "New start block generated"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error:"
-#~msgstr ""
+#~ msgid "Synth error:"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:713
 
-#~msgid "Generating Audio... (It may take up to 1 minute)"
-#~msgstr ""
+#~ msgid "Generating Audio... (It may take up to 1 minute)"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:716
 
-#~msgid "Generating Audio..."
-#~msgstr ""
+#~ msgid "Generating Audio..."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:731
 
-#~msgid "Failed to generate audio"
-#~msgstr ""
+#~ msgid "Failed to generate audio"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:736
 
-#~msgid "Error occurred"
-#~msgstr ""
+#~ msgid "Error occurred"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:997
 
 #: js/widgets/sampler.js:1190
 
-#~msgid "Tuner stopped"
-#~msgstr ""
+#~ msgid "Tuner stopped"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:1188
 
-#~msgid "Tuner started"
-#~msgstr ""
+#~ msgid "Tuner started"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:334
 
-#~msgid "LEGO Bricks - Phrase Maker with"
-#~msgstr ""
+#~ msgid "LEGO Bricks - Phrase Maker with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with"
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data:"
-#~msgstr ""
+#~ msgid "Exporting phrase data:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied:"
-#~msgstr ""
+#~ msgid "Webcam access denied:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected:"
-#~msgstr ""
+#~ msgid "Background color selected:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1347
 
-#~msgid "Could not sample color - please try clicking on the image"
-#~msgstr ""
+#~ msgid "Could not sample color - please try clicking on the image"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -15397,30 +15574,30 @@ msgstr "agua"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to:"
-#~msgstr ""
+#~ msgid "Instrument changed to:"
+#~ msgstr ""
 
 #: js/widgets/reflection.js:375
 
 #: js/widgets/reflection.js:618
 
-#~msgid "Failed to send message"
-#~msgstr ""
+#~ msgid "Failed to send message"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament:"
-#~msgstr ""
+#~ msgid "Invalid temperament:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid "Skipping to next temperament."
-#~msgstr ""
+#~ msgid "Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note"
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note"
+#~ msgstr ""
 
 #: js/SaveInterface.js:614
 
@@ -15428,8 +15605,8 @@ msgstr "agua"
 
 #: js/logo.js:2142
 
-#~msgid "Error generating ABC output. "
-#~msgstr ""
+#~ msgid "Error generating ABC output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:844
 
@@ -15437,28 +15614,28 @@ msgstr "agua"
 
 #: js/logo.js:2130
 
-#~msgid "Error generating Lilypond output. "
-#~msgstr ""
+#~ msgid "Error generating Lilypond output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:927
 
-#~msgid "The Lilypond code is copied to clipboard. You can paste it here: "
-#~msgstr ""
+#~ msgid "The Lilypond code is copied to clipboard. You can paste it here: "
+#~ msgstr ""
 
 #: js/turtledefs.js:647
 
-#~msgid "To delete a block, right-click on it. Then you will see the delete option"
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. Then you will see the delete option"
+#~ msgstr ""
 
 #: js/turtledefs.js:652
 
-#~msgid "To copy a block, right-click on it. Then you will see the copy option"
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. Then you will see the copy option"
+#~ msgstr ""
 
 #: js/turtledefs.js:657
 
-#~msgid "To extract a block, right-click on it. Then you will see the extract option"
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. Then you will see the extract option"
+#~ msgstr ""
 
 #: js/toolbar.js:146
 
@@ -15468,8 +15645,8 @@ msgstr "agua"
 
 #: js/toolbar.js:360
 
-#~msgid "High Contrast Mode"
-#~msgstr ""
+#~ msgid "High Contrast Mode"
+#~ msgstr ""
 
 #: js/toolbar.js:167
 
@@ -15479,8 +15656,8 @@ msgstr "agua"
 
 #: js/toolbar.js:375
 
-#~msgid "English (United States)"
-#~msgstr ""
+#~ msgid "English (United States)"
+#~ msgstr ""
 
 #: js/toolbar.js:168
 
@@ -15490,8 +15667,8 @@ msgstr "agua"
 
 #: js/toolbar.js:376
 
-#~msgid "English (United Kingdom)"
-#~msgstr ""
+#~ msgid "English (United Kingdom)"
+#~ msgstr ""
 
 #: js/toolbar.js:169
 
@@ -15501,13 +15678,13 @@ msgstr "agua"
 
 #: js/toolbar.js:377
 
-#~msgid "日本語"
-#~msgstr ""
+#~ msgid "日本語"
+#~ msgstr ""
 
 #: js/toolbar.js:170
 
-#~msgid "한국어"
-#~msgstr ""
+#~ msgid "한국어"
+#~ msgstr ""
 
 #: js/toolbar.js:171
 
@@ -15517,8 +15694,8 @@ msgstr "agua"
 
 #: js/toolbar.js:379
 
-#~msgid "español"
-#~msgstr ""
+#~ msgid "español"
+#~ msgstr ""
 
 #: js/toolbar.js:172
 
@@ -15528,8 +15705,8 @@ msgstr "agua"
 
 #: js/toolbar.js:380
 
-#~msgid "português"
-#~msgstr ""
+#~ msgid "português"
+#~ msgstr ""
 
 #: js/toolbar.js:173
 
@@ -15539,8 +15716,8 @@ msgstr "agua"
 
 #: js/toolbar.js:381
 
-#~msgid "にほんご"
-#~msgstr ""
+#~ msgid "にほんご"
+#~ msgstr ""
 
 #: js/toolbar.js:174
 
@@ -15550,8 +15727,8 @@ msgstr "agua"
 
 #: js/toolbar.js:382
 
-#~msgid "中文"
-#~msgstr ""
+#~ msgid "中文"
+#~ msgstr ""
 
 #: js/toolbar.js:175
 
@@ -15561,8 +15738,8 @@ msgstr "agua"
 
 #: js/toolbar.js:383
 
-#~msgid "ภาษาไทย"
-#~msgstr ""
+#~ msgid "ภาษาไทย"
+#~ msgstr ""
 
 #: js/toolbar.js:176
 
@@ -15572,8 +15749,8 @@ msgstr "agua"
 
 #: js/toolbar.js:384
 
-#~msgid "Turkish"
-#~msgstr ""
+#~ msgid "Turkish"
+#~ msgstr ""
 
 #: js/toolbar.js:177
 
@@ -15583,8 +15760,8 @@ msgstr "agua"
 
 #: js/toolbar.js:385
 
-#~msgid "aymara"
-#~msgstr ""
+#~ msgid "aymara"
+#~ msgstr ""
 
 #: js/toolbar.js:178
 
@@ -15594,8 +15771,8 @@ msgstr "agua"
 
 #: js/toolbar.js:386
 
-#~msgid "quechua"
-#~msgstr ""
+#~ msgid "quechua"
+#~ msgstr ""
 
 #: js/toolbar.js:179
 
@@ -15605,8 +15782,8 @@ msgstr "agua"
 
 #: js/toolbar.js:387
 
-#~msgid "guarani"
-#~msgstr ""
+#~ msgid "guarani"
+#~ msgstr ""
 
 #: js/toolbar.js:180
 
@@ -15616,8 +15793,8 @@ msgstr "agua"
 
 #: js/toolbar.js:388
 
-#~msgid "हिंदी"
-#~msgstr ""
+#~ msgid "हिंदी"
+#~ msgstr ""
 
 #: js/toolbar.js:181
 
@@ -15627,8 +15804,8 @@ msgstr "agua"
 
 #: js/toolbar.js:390
 
-#~msgid "igbo"
-#~msgstr ""
+#~ msgid "igbo"
+#~ msgstr ""
 
 #: js/toolbar.js:182
 
@@ -15638,8 +15815,8 @@ msgstr "agua"
 
 #: js/toolbar.js:391
 
-#~msgid "عربى"
-#~msgstr ""
+#~ msgid "عربى"
+#~ msgstr ""
 
 #: js/toolbar.js:183
 
@@ -15649,15 +15826,15 @@ msgstr "agua"
 
 #: js/toolbar.js:389
 
-#~msgid "తెలుగు"
-#~msgstr ""
+#~ msgid "తెలుగు"
+#~ msgstr ""
 
 #: js/toolbar.js:184
 
 #: js/toolbar.js:326
 
-#~msgid "বাংলা"
-#~msgstr ""
+#~ msgid "বাংলা"
+#~ msgstr ""
 
 #: js/toolbar.js:185
 
@@ -15667,8 +15844,8 @@ msgstr "agua"
 
 #: js/toolbar.js:392
 
-#~msgid "עִברִית"
-#~msgstr ""
+#~ msgid "עִברִית"
+#~ msgstr ""
 
 #: js/toolbar.js:186
 
@@ -15678,8 +15855,8 @@ msgstr "agua"
 
 #: js/toolbar.js:393
 
-#~msgid "اردو"
-#~msgstr ""
+#~ msgid "اردو"
+#~ msgstr ""
 
 #: js/toolbar.js:248
 
@@ -15687,78 +15864,78 @@ msgstr "agua"
 
 #: js/toolbar.js:378
 
-#~msgid "한국인"
-#~msgstr ""
+#~ msgid "한국인"
+#~ msgstr ""
 
 #: js/activity.js:1588
 
-#~msgid "Set the max blocks to generate :"
-#~msgstr ""
+#~ msgid "Set the max blocks to generate :"
+#~ msgstr ""
 
 #: js/activity.js:1647
 
-#~msgid "Clear Workspace"
-#~msgstr ""
+#~ msgid "Clear Workspace"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed: "
-#~msgstr ""
+#~ msgid "Recording failed: "
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to \" + this._theme + \" mode."
-#~msgstr ""
+#~ msgid "Theme switched to \" + this._theme + \" mode."
+#~ msgstr ""
 
 #: js/utils/musicutils.js:1172
 
-#~msgid "harmoiunm"
-#~msgstr ""
+#~ msgid "harmoiunm"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: "
-#~msgstr ""
+#~ msgid "Source: "
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1386
 
-#~msgid "Warning: block argument type unhandled: "
-#~msgstr ""
+#~ msgid "Warning: block argument type unhandled: "
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:2118
 
-#~msgid "Debugger"
-#~msgstr ""
+#~ msgid "Debugger"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error: "
-#~msgstr ""
+#~ msgid "Synth error: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with "
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid " notes"
-#~msgstr ""
+#~ msgid " notes"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data: "
-#~msgstr ""
+#~ msgid "Exporting phrase data: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied: "
-#~msgstr ""
+#~ msgid "Webcam access denied: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected: "
-#~msgstr ""
+#~ msgid "Background color selected: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -15766,128 +15943,128 @@ msgstr "agua"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to: "
-#~msgstr ""
+#~ msgid "Instrument changed to: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1922
 
-#~msgid "Electronic Synth"
-#~msgstr ""
+#~ msgid "Electronic Synth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1923
 
-#~msgid "Piano"
-#~msgstr ""
+#~ msgid "Piano"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1924
 
-#~msgid "Guitar"
-#~msgstr ""
+#~ msgid "Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1925
 
-#~msgid "Acoustic Guitar"
-#~msgstr ""
+#~ msgid "Acoustic Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1926
 
-#~msgid "Electric Guitar"
-#~msgstr ""
+#~ msgid "Electric Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1927
 
-#~msgid "Violin"
-#~msgstr ""
+#~ msgid "Violin"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1928
 
-#~msgid "Viola"
-#~msgstr ""
+#~ msgid "Viola"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1929
 
-#~msgid "Cello"
-#~msgstr ""
+#~ msgid "Cello"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1930
 
-#~msgid "Bass"
-#~msgstr ""
+#~ msgid "Bass"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1931
 
-#~msgid "Flute"
-#~msgstr ""
+#~ msgid "Flute"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1932
 
-#~msgid "Clarinet"
-#~msgstr ""
+#~ msgid "Clarinet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1933
 
-#~msgid "Saxophone"
-#~msgstr ""
+#~ msgid "Saxophone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1934
 
-#~msgid "Trumpet"
-#~msgstr ""
+#~ msgid "Trumpet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1935
 
-#~msgid "Trombone"
-#~msgstr ""
+#~ msgid "Trombone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1936
 
-#~msgid "Oboe"
-#~msgstr ""
+#~ msgid "Oboe"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1937
 
-#~msgid "Tuba"
-#~msgstr ""
+#~ msgid "Tuba"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1938
 
-#~msgid "Banjo"
-#~msgstr ""
+#~ msgid "Banjo"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1939
 
-#~msgid "Sine"
-#~msgstr ""
+#~ msgid "Sine"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1940
 
-#~msgid "Square"
-#~msgstr ""
+#~ msgid "Square"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1941
 
-#~msgid "Sawtooth"
-#~msgstr ""
+#~ msgid "Sawtooth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1942
 
-#~msgid "Triangle"
-#~msgstr ""
+#~ msgid "Triangle"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament: "
-#~msgstr ""
+#~ msgid "Invalid temperament: "
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid ". Skipping to next temperament."
-#~msgstr ""
+#~ msgid ". Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note "
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note "
+#~ msgstr ""
 
 #: js/SaveInterface.js:59
 
@@ -15895,18 +16072,18 @@ msgstr "agua"
 
 #: js/SaveInterface.js:93
 
-#~msgid "Music Blocks Project"
-#~msgstr ""
+#~ msgid "Music Blocks Project"
+#~ msgstr ""
 
 #: js/activity.js:1598
 
-#~msgid "Click on stop saving"
-#~msgstr ""
+#~ msgid "Click on stop saving"
+#~ msgstr ""
 
 #: js/activity.js:6493
 
-#~msgid "Could not parse JSON input."
-#~msgstr ""
+#~ msgid "Could not parse JSON input."
+#~ msgstr ""
 
 #: js/toolbar.js:52
 
@@ -15924,61 +16101,63 @@ msgstr "agua"
 
 #: js/toolbar.js:251
 
-#~msgid "Full screen"
-#~msgstr ""
+#~ msgid "Full screen"
+#~ msgstr ""
 
 #: js/turtledefs.js:703
 
-#~msgid "To delete a block, right-click on it. You will see the delete option."
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. You will see the delete option."
+#~ msgstr ""
 
 #: js/turtledefs.js:709
 
-#~msgid "To copy a block, right-click on it. You will see the copy option."
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. You will see the copy option."
+#~ msgstr ""
 
 #: js/turtledefs.js:715
 
-#~msgid "To extract a block, right-click on it. You will see the extract option."
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. You will see the extract option."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1410
 
-#~msgid "Please enter a valid URL."
-#~msgstr "Ama hina waliq URLta haykuchiy"
+#~ msgid "Please enter a valid URL."
+#~ msgstr "Ama hina waliq URLta haykuchiy"
 
 #: js/blocks/PitchBlocks.js:682
 
-#~msgid "The Number to pitch block will convert a pitch number to a pich name."
-#~msgstr ""
+#~ msgid "The Number to pitch block will convert a pitch number to a pich name."
+#~ msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:266
 
-#~msgid "Ignoring pitch numbers less than zero or greater than eleven."
-#~msgstr ""
+#~ msgid "Ignoring pitch numbers less than zero or greater than eleven."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:44
 
-#~msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
-#~msgstr "Borrar \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgstr "Borrar \\"<span id=\\"deleter-title\\"></span>\\"?"
 
 #: planet/js/StringHelper.js:45
 
-#~msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
-#~msgstr "Eliminar permanentemente el proyecto \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgstr "Eliminar permanentemente el proyecto \\"<span id=\\"deleter-name\\"></span>\\"?"
 
 #: planet/js/StringHelper.js:65
 
-#~msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
-#~msgstr " hatun llamk’aymanta willakuy may llik'iy"
+#~ msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
+#~ msgstr " hatun llamk’aymanta willakuy may llik'iy"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas and toolbars"
-#~msgstr "Lonata llamk'anakunatawan hapichiy"
+#. TRANS: Grabar lienzo y barras de herramientas
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "Lonata llamk'anakunatawan hapichiy"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas only"
-#~msgstr "Lonallata hapichiy"
+#. TRANS: Grabar solo el lienzo
+#~ msgid "Record canvas only"
+#~ msgstr "Lonallata hapichiy"
 

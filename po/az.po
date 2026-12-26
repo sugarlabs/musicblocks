@@ -67,6 +67,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "Səsin yüksəkliyinin adı düzgün deyil"
 
@@ -10953,360 +10955,360 @@ msgstr "su"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr "Daxili şəkillər"
+#~ msgid "Built-in images"
+#~ msgstr "Daxili şəkillər"
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr "Cihazdan yüklə"
+#~ msgid "Upload from device"
+#~ msgstr "Cihazdan yüklə"
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr "Fayl seç"
+#~ msgid "Choose file"
+#~ msgstr "Fayl seç"
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "Səs nümunəsini kopyalamaq üçün vidceti yenidən yükləməli, nümunəni yenidən idxal etməli və ixrac etməlisən."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "Səs nümunəsini kopyalamaq üçün vidceti yenidən yükləməli, nümunəni yenidən idxal etməli və ixrac etməlisən."
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "Xəta: lokal yaddaşda yer qalmadığı üçün yadda saxlamaq mümkün deyil. Yadda saxlanılmış bəzi layihələri silməyə cəhd et."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "Xəta: lokal yaddaşda yer qalmadığı üçün yadda saxlamaq mümkün deyil. Yadda saxlanılmış bəzi layihələri silməyə cəhd et."
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "Turtle Blocks, Logo əsasında yaradılmış, bir-birinə birləşən vizual proqramlaşdırma blokları ilə rəngli şəkillər çəkən tısbağadır."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "Turtle Blocks, Logo əsasında yaradılmış, bir-birinə birləşən vizual proqramlaşdırma blokları ilə rəngli şəkillər çəkən tısbağadır."
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Music Blocks əsas musiqi anlayışlarını əyləncəli şəkildə öyrənmək üçün alətlər toplusudur."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Music Blocks əsas musiqi anlayışlarını əyləncəli şəkildə öyrənmək üçün alətlər toplusudur."
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "Əsas və köməkçi alətlər paneli, bloklar və rəsm sahəsi üçün sağ kliklə açılan kontekst menyusu, həmçinin palitralar haqqında kömək mətnlərini göstərir."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "Əsas və köməkçi alətlər paneli, bloklar və rəsm sahəsi üçün sağ kliklə açılan kontekst menyusu, həmçinin palitralar haqqında kömək mətnlərini göstərir."
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "İş sahəsi, alətlər paneli və palitra arasında sehrli keçid etmək üçün klaviaturada Tab düyməsini bas!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "İş sahəsi, alətlər paneli və palitra arasında sehrli keçid etmək üçün klaviaturada Tab düyməsini bas!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "Bu alətlər panelində ritm, səsin yüksəkliyi, ton, əməliyyat və digər palitra düymələri var."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "Bu alətlər panelində ritm, səsin yüksəkliyi, ton, əməliyyat və digər palitra düymələri var."
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "Blok palitralarını göstərmək üçün kliklə və bloklardan istifadə etmək üçün onları palitralardan rəsm sahəsinə sürüklə."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "Blok palitralarını göstərmək üçün kliklə və bloklardan istifadə etmək üçün onları palitralardan rəsm sahəsinə sürüklə."
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks musiqi anlayışlarını araşdırmaq üçün açıq mənbəli alətlər toplusudur."
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks musiqi anlayışlarını araşdırmaq üçün açıq mənbəli alətlər toplusudur."
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "Əməkdaşların tam siyahısını Turtle Blocks layihəsinin GitHub repozitoriyasında tapa bilərsən."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "Əməkdaşların tam siyahısını Turtle Blocks layihəsinin GitHub repozitoriyasında tapa bilərsən."
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Music Blocks musiqi anlayışlarını araşdırmaq üçün açıq mənbəli alətlər toplusudur."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Music Blocks musiqi anlayışlarını araşdırmaq üçün açıq mənbəli alətlər toplusudur."
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "Əməkdaşların tam siyahısını Music Blocks layihəsinin GitHub repozitoriyasında tapa bilərsən."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "Əməkdaşların tam siyahısını Music Blocks layihəsinin GitHub repozitoriyasında tapa bilərsən."
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "Bu layihəni icra etmək üçün Music Blocks tətbiqini veb brauzerdə aç və bu faylı brauzer pəncərəsinə sürükləyib burax."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "Bu layihəni icra etmək üçün Music Blocks tətbiqini veb brauzerdə aç və bu faylı brauzer pəncərəsinə sürükləyib burax."
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "Nota dəyəri blokunun daxilində sonsuz dövr aşkarlandı. Gözlənilməz hallar baş verə bilər."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "Nota dəyəri blokunun daxilində sonsuz dövr aşkarlandı. Gözlənilməz hallar baş verə bilər."
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "Yalnız səsin yüksəkliyi eyni olan notaları birləşdirə bilərsən. İfadə liqasından istifadə etmək istəyirdin?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "Yalnız səsin yüksəkliyi eyni olan notaları birləşdirə bilərsən. İfadə liqasından istifadə etmək istəyirdin?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "sintezator akkordları səsləndirə bilmir."
+#~ msgid "synth cannot play chords."
+#~ msgstr "sintezator akkordları səsləndirə bilmir."
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr "Rəsm sahəsi həddindən artıq böyük olduğundan Firefox brauzerinin performansı zəifləyə bilər. Daha rahat istifadə üçün brauzerin miqyasını 100% səviyyəsinə qaytarmağı nəzərdən keçir."
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr "Rəsm sahəsi həddindən artıq böyük olduğundan Firefox brauzerinin performansı zəifləyə bilər. Daha rahat istifadə üçün brauzerin miqyasını 100% səviyyəsinə qaytarmağı nəzərdən keçir."
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "Mübadilə buferindəki məlumatlar yanlışdır. Blokları yapışdırmaq üçün əvvəlcə onları Music Blocks rəsm sahəsindən kopyala. Mətn yapışdırmaq üçün daxiletmə sahəsinin içinə kliklə."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "Mübadilə buferindəki məlumatlar yanlışdır. Blokları yapışdırmaq üçün əvvəlcə onları Music Blocks rəsm sahəsindən kopyala. Mətn yapışdırmaq üçün daxiletmə sahəsinin içinə kliklə."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "Bu qoşmada brauzerində icra ediləcək kod var. O, daxili qoşmalar qovluğundan yüklənməyib və təhlükəli kod ehtiva edə bilər."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "Bu qoşmada brauzerində icra ediləcək kod var. O, daxili qoşmalar qovluğundan yüklənməyib və təhlükəli kod ehtiva edə bilər."
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ Səs deaktivdir!\n\nMusic Blocks üçün səsə icazə vermək məqsədilə brauzerin parametrlərini (Sayt parametrləri > Səs) yoxla."
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ Səs deaktivdir!\n\nMusic Blocks üçün səsə icazə vermək məqsədilə brauzerin parametrlərini (Sayt parametrləri > Səs) yoxla."
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "«Böyükdür» bloku yuxarıdakı ədəd aşağıdakı ədəddən böyükdürsə, «doğru» qiymətini qaytarır."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "«Böyükdür» bloku yuxarıdakı ədəd aşağıdakı ədəddən böyükdürsə, «doğru» qiymətini qaytarır."
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "«Kiçikdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən kiçikdirsə, «doğru» qiymətini qaytarır."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "«Kiçikdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən kiçikdirsə, «doğru» qiymətini qaytarır."
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "«Kiçikdir və ya bərabərdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən kiçikdirsə və ya ona bərabərdirsə, «doğru» qiymətini qaytarır."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "«Kiçikdir və ya bərabərdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən kiçikdirsə və ya ona bərabərdirsə, «doğru» qiymətini qaytarır."
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "«Böyükdür və ya bərabərdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən böyükdürsə və ya ona bərabərdirsə, «doğru» qiymətini qaytarır."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "«Böyükdür və ya bərabərdir» bloku yuxarıdakı ədəd aşağıdakı ədəddən böyükdürsə və ya ona bərabərdirsə, «doğru» qiymətini qaytarır."
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "«Bərabər deyil» bloku iki ədəd bir-birinə bərabər deyilsə, «doğru» qiymətini qaytarır."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "«Bərabər deyil» bloku iki ədəd bir-birinə bərabər deyilsə, «doğru» qiymətini qaytarır."
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "«Lüğəti göstər» bloku lüğətin məzmununu ekranın yuxarı hissəsində göstərir."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "«Lüğəti göstər» bloku lüğətin məzmununu ekranın yuxarı hissəsində göstərir."
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "«Təbili təyin et» bloku daxilindəki bütün notaların səsinin yüksəkliyini əvəz etmək üçün təbil səsi seçir."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "«Təbili təyin et» bloku daxilindəki bütün notaların səsinin yüksəkliyini əvəz etmək üçün təbil səsi seçir."
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "«Siçanın yığınından indekslə al» bloku verilmiş siçanın yığınının verilmiş mövqeyindəki qiyməti qaytarır."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "«Siçanın yığınından indekslə al» bloku verilmiş siçanın yığınının verilmiş mövqeyindəki qiyməti qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "«Tısbağanın yığınından indekslə al» bloku verilmiş tısbağanın yığınının verilmiş mövqeyindəki qiyməti qaytarır."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "«Tısbağanın yığınından indekslə al» bloku verilmiş tısbağanın yığınının verilmiş mövqeyindəki qiyməti qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "«Siçanı təyin et» bloku verilmiş siçanın icra etməsi üçün bloklar yığını göndərir."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "«Siçanı təyin et» bloku verilmiş siçanın icra etməsi üçün bloklar yığını göndərir."
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "«Tısbağanı təyin et» bloku verilmiş tısbağanın icra etməsi üçün bloklar yığını göndərir."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "«Tısbağanı təyin et» bloku verilmiş tısbağanın icra etməsi üçün bloklar yığını göndərir."
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "«Siçanın çaldığı notalar» bloku verilmiş siçanın çaldığı notaların sayını qaytarır."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "«Siçanın çaldığı notalar» bloku verilmiş siçanın çaldığı notaların sayını qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "«Tısbağanın çaldığı notalar» bloku verilmiş tısbağanın çaldığı notaların sayını qaytarır."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "«Tısbağanın çaldığı notalar» bloku verilmiş tısbağanın çaldığı notaların sayını qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "«Siçanın səsinin yüksəkliyi» bloku verilmiş siçanın hazırda çaldığı səsin yüksəkliyinin nömrəsini qaytarır."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "«Siçanın səsinin yüksəkliyi» bloku verilmiş siçanın hazırda çaldığı səsin yüksəkliyinin nömrəsini qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "«Tısbağanın səsinin yüksəkliyi» bloku verilmiş tısbağanın hazırda çaldığı səsin yüksəkliyinin nömrəsini qaytarır."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "«Tısbağanın səsinin yüksəkliyi» bloku verilmiş tısbağanın hazırda çaldığı səsin yüksəkliyinin nömrəsini qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "«Siçan tapıldı?» bloku verilmiş siçan tapılarsa, doğru qiymətini qaytarır."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "«Siçan tapıldı?» bloku verilmiş siçan tapılarsa, doğru qiymətini qaytarır."
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "«Tısbağa tapıldı?» bloku verilmiş tısbağa tapılarsa, doğru qiymətini qaytarır."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "«Tısbağa tapıldı?» bloku verilmiş tısbağa tapılarsa, doğru qiymətini qaytarır."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "Ekran sərhədindən keçid bloku daxilindəki qrafik əməliyyatlar üçün ekranın bir kənarından çıxıb əks kənarından daxil olmağı aktivləşdirir və ya söndürür."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "Ekran sərhədindən keçid bloku daxilindəki qrafik əməliyyatlar üçün ekranın bir kənarından çıxıb əks kənarından daxil olmağı aktivləşdirir və ya söndürür."
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "«Yığını göstər» bloku yığının məzmununu ekranın yuxarı hissəsində göstərir."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "«Yığını göstər» bloku yığının məzmununu ekranın yuxarı hissəsində göstərir."
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "«Zərb əmsalı» bloku nota dəyərinin metrin nota dəyərinə nisbətini qaytarır."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "«Zərb əmsalı» bloku nota dəyərinin metrin nota dəyərinə nisbətini qaytarır."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11316,173 +11318,173 @@ msgstr "su"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "Şəkildə bu blok hər xanənin ilk zərbində əməliyyat yerinə yetirmək üçün istifadə olunur."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "Şəkildə bu blok hər xanənin ilk zərbində əməliyyat yerinə yetirmək üçün istifadə olunur."
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "«Ümumi dəqiqədə zərb sayı» bloku hər səs üçün dəqiqədəki 1/4 notaların sayını təyin edir."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "«Ümumi dəqiqədə zərb sayı» bloku hər səs üçün dəqiqədəki 1/4 notaların sayını təyin edir."
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "«Xanəönü» bloku zərbdən əvvəl gələn notaları yerləşdirmək üçün istifadə olunur."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "«Xanəönü» bloku zərbdən əvvəl gələn notaları yerləşdirmək üçün istifadə olunur."
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "Musiqinin zərbi «Metr» bloku ilə müəyyən edilir (standart olaraq hər xanədə 4 ədəd 1/4 nota)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "Musiqinin zərbi «Metr» bloku ilə müəyyən edilir (standart olaraq hər xanədə 4 ədəd 1/4 nota)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "«Bağlı ifa» bloku notaların verilmiş ritmik dəyərini saxlayaraq səslənmə müddətini uzadır."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "«Bağlı ifa» bloku notaların verilmiş ritmik dəyərini saxlayaraq səslənmə müddətini uzadır."
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "«Staccato» bloku notaların verilmiş ritmik dəyərini saxlayaraq notanın faktiki səslənmə müddətini qısaldır."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "«Staccato» bloku notaların verilmiş ritmik dəyərini saxlayaraq notanın faktiki səslənmə müddətini qısaldır."
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "«Sintezatorun səs səviyyəsini təyin et» bloku müəyyən sintezatorun, məsələn, gitara, skripka, kiçik təbil və s. səs səviyyəsini dəyişir."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "«Sintezatorun səs səviyyəsini təyin et» bloku müəyyən sintezatorun, məsələn, gitara, skripka, kiçik təbil və s. səs səviyyəsini dəyişir."
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "«Səsi tədricən azalt» bloku daxilindəki notaların səs səviyyəsini hər nota çalındıqda göstərilən qədər azaldır."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "«Səsi tədricən azalt» bloku daxilindəki notaların səs səviyyəsini hər nota çalındıqda göstərilən qədər azaldır."
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "Məsələn, qiyməti 5 olan «Səsi tədricən azalt» blokunda ardıcıl 7 nota varsa, son notanın səs səviyyəsi başlanğıc səs səviyyəsindən 35% aşağı olacaq."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "Məsələn, qiyməti 5 olan «Səsi tədricən azalt» blokunda ardıcıl 7 nota varsa, son notanın səs səviyyəsi başlanğıc səs səviyyəsindən 35% aşağı olacaq."
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "«crescendo» bloku daxilindəki notaların səs səviyyəsini hər nota çalındıqda göstərilən qədər artırır."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "«crescendo» bloku daxilindəki notaların səs səviyyəsini hər nota çalındıqda göstərilən qədər artırır."
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "Məsələn, qiyməti 5 olan «crescendo» blokunda ardıcıl 7 nota varsa, son notanın səs səviyyəsi başlanğıc səs səviyyəsindən 35% yuxarı olacaq."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "Məsələn, qiyməti 5 olan «crescendo» blokunda ardıcıl 7 nota varsa, son notanın səs səviyyəsi başlanğıc səs səviyyəsindən 35% yuxarı olacaq."
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "«Fərdi lad» bloku musiqi ladını (qammadakı notalar arasındakı məsafələri) araşdırmaq üçün alət açır."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "«Fərdi lad» bloku musiqi ladını (qammadakı notalar arasındakı məsafələri) araşdırmaq üçün alət açır."
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "Matrisdə ən azı bir «Səsin yüksəkliyi» bloku və bir «Təbil» bloku olmalıdır."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "Matrisdə ən azı bir «Səsin yüksəkliyi» bloku və bir «Təbil» bloku olmalıdır."
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "«Musiqi klaviaturası» bloku notalar yaratmaq üçün istifadə edilən pianino klaviaturası açır."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "«Musiqi klaviaturası» bloku notalar yaratmaq üçün istifadə edilən pianino klaviaturası açır."
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "Matrisdə ən azı bir «Səsin yüksəkliyi» bloku və bir «Ritm» bloku olmalıdır."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "Matrisdə ən azı bir «Səsin yüksəkliyi» bloku və bir «Ritm» bloku olmalıdır."
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "«Vəziyyət» bloku Music Blocks işləyərkən onun vəziyyətini yoxlamaq üçün alət açır."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "«Vəziyyət» bloku Music Blocks işləyərkən onun vəziyyətini yoxlamaq üçün alət açır."
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "Nota dəyəri bloku hazırda səsləndirilən notanın müddətinin dəyərini qaytarır."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "Nota dəyəri bloku hazırda səsləndirilən notanın müddətinin dəyərini qaytarır."
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "Millisaniyə bloku Nota blokuna bənzəyir, lakin notanın müddətini təyin etmək üçün vaxtdan (millisaniyə ilə) istifadə edir."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "Millisaniyə bloku Nota blokuna bənzəyir, lakin notanın müddətini təyin etmək üçün vaxtdan (millisaniyə ilə) istifadə edir."
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "Svinq bloku nota cütləri ilə işləyir (nota dəyəri ilə təyin olunur), birinci notaya müəyyən müddət (svinq dəyəri ilə təyin olunur) əlavə edir və ikinci notadan eyni müddəti çıxır."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "Svinq bloku nota cütləri ilə işləyir (nota dəyəri ilə təyin olunur), birinci notaya müəyyən müddət (svinq dəyəri ilə təyin olunur) əlavə edir və ikinci notadan eyni müddəti çıxır."
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "Nota dəyərini vur bloku notaların dəyərlərini dəyişməklə onların müddətini dəyişir."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "Nota dəyərini vur bloku notaların dəyərlərini dəyişməklə onların müddətini dəyişir."
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "Sükut bloku ilə verilmiş nota dəyərinin müddəti qədər fasilə yaratmaq olar."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "Sükut bloku ilə verilmiş nota dəyərinin müddəti qədər fasilə yaratmaq olar."
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "«Kök sistemini təyin et» bloku Music Blocks tərəfindən istifadə olunan kökləmə sistemini seçmək üçün istifadə olunur."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "«Kök sistemini təyin et» bloku Music Blocks tərəfindən istifadə olunan kökləmə sistemini seçmək üçün istifadə olunur."
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "«İntervalın nömrəsi» bloku cari intervaldakı qamma addımlarının sayını qaytarır."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "«İntervalın nömrəsi» bloku cari intervaldakı qamma addımlarının sayını qaytarır."
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "«Cari interval» bloku cari intervaldakı qamma addımlarının adını qaytarır."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "«Cari interval» bloku cari intervaldakı qamma addımlarının adını qaytarır."
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "«Yarım ton intervalı» bloku iki nota arasındakı məsafəni yarım tonlarla ölçür."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "«Yarım ton intervalı» bloku iki nota arasındakı məsafəni yarım tonlarla ölçür."
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "«Qamma intervalı» bloku cari tonallıq və laddakı iki nota arasındakı məsafəni ölçür."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "«Qamma intervalı» bloku cari tonallıq və laddakı iki nota arasındakı məsafəni ölçür."
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "«Yarım ton intervalı» bloku yarım addımlara əsasən nisbi interval hesablayır."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "«Yarım ton intervalı» bloku yarım addımlara əsasən nisbi interval hesablayır."
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "«Arpecio» bloku göstərilən akkorda əsaslanan transpozisiya əlavə edərək hər nota blokunu bir neçə dəfə icra edir."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "«Arpecio» bloku göstərilən akkorda əsaslanan transpozisiya əlavə edərək hər nota blokunu bir neçə dəfə icra edir."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "«Qamma intervalı» bloku laddan kənar bütün notaları ötürərək cari lada əsasən nisbi interval hesablayır."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "«Qamma intervalı» bloku laddan kənar bütün notaları ötürərək cari lada əsasən nisbi interval hesablayır."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "«Ladı müəyyən et» bloku səsin yüksəkliyi nömrələrini göstərməklə fərdi lad müəyyən etməyə imkan verir."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "«Ladı müəyyən et» bloku səsin yüksəkliyi nömrələrini göstərməklə fərdi lad müəyyən etməyə imkan verir."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr ""
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr ""
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "«Kök sisteminin uzunluğu» bloku cari kök sistemindəki səsin yüksəkliklərinin sayını qaytarır. Məsələn, standart bərabər kök sistemi üçün 12, 31 tonlu kök sistemi üçün isə 31."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "«Kök sisteminin uzunluğu» bloku cari kök sistemindəki səsin yüksəkliklərinin sayını qaytarır. Məsələn, standart bərabər kök sistemi üçün 12, 31 tonlu kök sistemi üçün isə 31."
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "Nümunənin nəticəsi: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "Nümunənin nəticəsi: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11492,268 +11494,268 @@ msgstr "su"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "Şərti bloklar proqrama şərtdən asılı olaraq fərqli əməliyyatlar yerinə yetirməyə imkan verir."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "Şərti bloklar proqrama şərtdən asılı olaraq fərqli əməliyyatlar yerinə yetirməyə imkan verir."
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "Bu nümunədə siçan düyməsi basıldıqda kiçik təbil, əks halda pedallı təbil səslənir."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "Bu nümunədə siçan düyməsi basıldıqda kiçik təbil, əks halda pedallı təbil səslənir."
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "Sadə təbil maşınının bu nümunəsində pedallı təbil 1/4 notaları sonsuz çalır."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "Sadə təbil maşınının bu nümunəsində pedallı təbil 1/4 notaları sonsuz çalır."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "Bu nümunədə siçan rəsm sahəsinin sağ kənarına çatana qədər sağa hərəkət edir, sonra rəsm sahəsinin sol tərəfində yenidən görünür."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "Bu nümunədə siçan rəsm sahəsinin sağ kənarına çatana qədər sağa hərəkət edir, sonra rəsm sahəsinin sol tərəfində yenidən görünür."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "Bu nümunədə tısbağa rəsm sahəsinin sağ kənarına çatana qədər sağa hərəkət edir, sonra rəsm sahəsinin sol tərəfində yenidən görünür."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "Bu nümunədə tısbağa rəsm sahəsinin sağ kənarına çatana qədər sağa hərəkət edir, sonra rəsm sahəsinin sol tərəfində yenidən görünür."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "Bu nümunədə siçan rəsm sahəsinin yuxarı kənarına çatana qədər yuxarı hərəkət edir, sonra rəsm sahəsinin aşağı hissəsində yenidən görünür."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "Bu nümunədə siçan rəsm sahəsinin yuxarı kənarına çatana qədər yuxarı hərəkət edir, sonra rəsm sahəsinin aşağı hissəsində yenidən görünür."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "Bu nümunədə tısbağa rəsm sahəsinin yuxarı kənarına çatana qədər yuxarı hərəkət edir, sonra rəsm sahəsinin aşağı hissəsində yenidən görünür."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "Bu nümunədə tısbağa rəsm sahəsinin yuxarı kənarına çatana qədər yuxarı hərəkət edir, sonra rəsm sahəsinin aşağı hissəsində yenidən görünür."
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "Çəkili tərkib tonları bloku tembrlə əlaqəli tərkib tonlarını təyin etmək üçün istifadə olunur."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "Çəkili tərkib tonları bloku tembrlə əlaqəli tərkib tonlarını təyin etmək üçün istifadə olunur."
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "Tezlik (birinci arqument) səsin nə qədər sürətlə döyündüyünü idarə edir (saniyədə dövrlərin sayı)."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "Tezlik (birinci arqument) səsin nə qədər sürətlə döyündüyünü idarə edir (saniyədə dövrlərin sayı)."
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "Dərinlik (ikinci arqument) döyünmə effektinin gücünü idarə edir (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "Dərinlik (ikinci arqument) döyünmə effektinin gücünü idarə edir (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "Tezlik (birinci arqument) xor modulyasiyasının sürətini idarə edir (saniyədə dövrlərin sayı)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "Tezlik (birinci arqument) xor modulyasiyasının sürətini idarə edir (saniyədə dövrlərin sayı)."
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "Gecikmə (ikinci arqument) xor səsləri arasındakı vaxt gecikməsini təyin edir (millisaniyə)."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "Gecikmə (ikinci arqument) xor səsləri arasındakı vaxt gecikməsini təyin edir (millisaniyə)."
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "İntensivlik (birinci arqument) səsin yüksəkliyinin nə qədər dəyişdiyini idarə edir (yarımtonlarla)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "İntensivlik (birinci arqument) səsin yüksəkliyinin nə qədər dəyişdiyini idarə edir (yarımtonlarla)."
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "Tezlik (ikinci arqument) səsin yüksəkliyinin dəyişmə sürətini idarə edir (saniyədə dövrlərin sayı)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "Tezlik (ikinci arqument) səsin yüksəkliyinin dəyişmə sürətini idarə edir (saniyədə dövrlərin sayı)."
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "Standart musiqi alətini təyin et bloku standart musiqi alətini elektron sintezatordan seçdiyiniz musiqi alətinə dəyişir."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "Standart musiqi alətini təyin et bloku standart musiqi alətini elektron sintezatordan seçdiyiniz musiqi alətinə dəyişir."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "Musiqi alətini təyin et bloku sintezator üçün səs seçir, məsələn, gitara, pianino, skripka və ya violonçel."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "Musiqi alətini təyin et bloku sintezator üçün səs seçir, məsələn, gitara, pianino, skripka və ya violonçel."
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "«Şərh» bloku proqram yavaş rejimdə işləyərkən ekranın yuxarısında şərh göstərir."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "«Şərh» bloku proqram yavaş rejimdə işləyərkən ekranın yuxarısında şərh göstərir."
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "«Sazla» bloku kodunuza sazlama nöqtəsi əlavə edir. Bu nöqtəyə çatdıqda icra dayanır və dəyişənləri yoxlaya bilərsiniz."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "«Sazla» bloku kodunuza sazlama nöqtəsi əlavə edir. Bu nöqtəyə çatdıqda icra dayanır və dəyişənləri yoxlaya bilərsiniz."
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "«Məsafə» bloku iki nöqtə arasındakı məsafəni qaytarır. Məsələn, siçanla ekranın mərkəzi arasındakı məsafəni."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "«Məsafə» bloku iki nöqtə arasındakı məsafəni qaytarır. Məsələn, siçanla ekranın mərkəzi arasındakı məsafəni."
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "«Qamma üzrə aşağı addım» bloku cari tonallıq və laddakı əvvəlki notaya qədər aşağı istiqamətdə yarım tonların sayını qaytarır."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "«Qamma üzrə aşağı addım» bloku cari tonallıq və laddakı əvvəlki notaya qədər aşağı istiqamətdə yarım tonların sayını qaytarır."
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "«Qamma üzrə yuxarı addım» bloku cari tonallıq və laddakı növbəti notaya qədər yuxarı istiqamətdə yarım tonların sayını qaytarır."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "«Qamma üzrə yuxarı addım» bloku cari tonallıq və laddakı növbəti notaya qədər yuxarı istiqamətdə yarım tonların sayını qaytarır."
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "«Səsin yüksəkliyinin dəyişməsi» bloku hazırda çalınan səsin yüksəkliyi ilə əvvəl çalınmış səsin yüksəkliyi arasındakı fərqdir (yarım addımlarla)."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "«Səsin yüksəkliyinin dəyişməsi» bloku hazırda çalınan səsin yüksəkliyi ilə əvvəl çalınmış səsin yüksəkliyi arasındakı fərqdir (yarım addımlarla)."
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "«Səsin yüksəkliyi nömrəsi» bloku hazırda çalınan notanın səsinin yüksəkliyinin qiymətidir."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "«Səsin yüksəkliyi nömrəsi» bloku hazırda çalınan notanın səsinin yüksəkliyinin qiymətidir."
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "«Səsin yüksəkliyi herslə» bloku hazırda çalınan notanın səsinin yüksəkliyinin herslə qiymətidir."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "«Səsin yüksəkliyi herslə» bloku hazırda çalınan notanın səsinin yüksəkliyinin herslə qiymətidir."
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "«Cari səsin yüksəkliyi» bloku «Səsin yüksəkliyi çeviricisi» bloku ilə istifadə olunur. Yuxarıdakı nümunədə cari səsin yüksəkliyi olan sol 4, 392 hers kimi göstərilir."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "«Cari səsin yüksəkliyi» bloku «Səsin yüksəkliyi çeviricisi» bloku ilə istifadə olunur. Yuxarıdakı nümunədə cari səsin yüksəkliyi olan sol 4, 392 hers kimi göstərilir."
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "Bu blok son çalınan notanın səsinin yüksəkliyinin qiymətini hers, hərf adı, səsin yüksəkliyi nömrəsi və s. kimi müxtəlif formatlara çevirir."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "Bu blok son çalınan notanın səsinin yüksəkliyinin qiymətini hers, hərf adı, səsin yüksəkliyi nömrəsi və s. kimi müxtəlif formatlara çevirir."
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "«Səsin yüksəkliyi nömrəsinin sürüşməsini təyin et» bloku səsin yüksəkliyi nömrələrini səsin yüksəkliyinə və oktavaya uyğunlaşdırmaq üçün sürüşməni təyin edir."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "«Səsin yüksəkliyi nömrəsinin sürüşməsini təyin et» bloku səsin yüksəkliyi nömrələrini səsin yüksəkliyinə və oktavaya uyğunlaşdırmaq üçün sürüşməni təyin edir."
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "«y koordinatını səsin yüksəkliyinə çevir» bloku nota sətrindəki y mövqeyini müvafiq səsin yüksəkliyi yazılışına çevirir."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "«y koordinatını səsin yüksəkliyinə çevir» bloku nota sətrindəki y mövqeyini müvafiq səsin yüksəkliyi yazılışına çevirir."
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "«Alterasiya işarəsi seçicisi» bloku ikiqat diyez, diyez, bekar, bemol və ikiqat bemol arasında seçim etmək üçün istifadə olunur."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "«Alterasiya işarəsi seçicisi» bloku ikiqat diyez, diyez, bekar, bemol və ikiqat bemol arasında seçim etmək üçün istifadə olunur."
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "«Registr» bloku özündən sonra gələn notaların registrini (oktavasını) asanlıqla dəyişməyə imkan verir."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "«Registr» bloku özündən sonra gələn notaların registrini (oktavasını) asanlıqla dəyişməyə imkan verir."
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "«Yarım ton transpozisiyası» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini yarım addımlarla yuxarı (və ya aşağı) sürüşdürür."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "«Yarım ton transpozisiyası» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini yarım addımlarla yuxarı (və ya aşağı) sürüşdürür."
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "«Nisbətlə transpozisiya et» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini nisbətə əsasən yuxarı (və ya aşağı) sürüşdürür"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "«Nisbətlə transpozisiya et» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini nisbətə əsasən yuxarı (və ya aşağı) sürüşdürür"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "«Qamma üzrə transpozisiya» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini qamma üzrə yuxarı (və ya aşağı) sürüşdürür."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "«Qamma üzrə transpozisiya» bloku «Nota» bloklarının daxilindəki səsin yüksəkliklərini qamma üzrə yuxarı (və ya aşağı) sürüşdürür."
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "«Hers» bloku («Ədəd» bloku ilə birlikdə) göstərilən tezlikdə səs çalır."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "«Hers» bloku («Ədəd» bloku ilə birlikdə) göstərilən tezlikdə səs çalır."
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "«Səsin yüksəkliyi nömrəsi» bloku nömrəsi ilə əlaqəli səsin yüksəkliyini çalır, məsələn, C üçün 0 və G üçün 7."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "«Səsin yüksəkliyi nömrəsi» bloku nömrəsi ilə əlaqəli səsin yüksəkliyini çalır, məsələn, C üçün 0 və G üçün 7."
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "«Ladın n-ci səsinin yüksəkliyi» lad üçün yarım tonlarla səsin yüksəklikləri ardıcıllığını götürür və hər nöqtəni ladın bir pilləsinə çevirir,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "«Ladın n-ci səsinin yüksəkliyi» lad üçün yarım tonlarla səsin yüksəklikləri ardıcıllığını götürür və hər nöqtəni ladın bir pilləsinə çevirir,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1-dən başlayaraq və tonal quruluşdan asılı olmayaraq (yəni oktavada həmişə 8 nota olmur)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1-dən başlayaraq və tonal quruluşdan asılı olmayaraq (yəni oktavada həmişə 8 nota olmur)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "«Ladın n-ci səsinin yüksəkliyi» verilmiş lad üçün n-ci pillə kimi bir ədəd qəbul edir. 0 birinci mövqe, 1 ikinci mövqe, -1 birinci mövqedən əvvəlki nota və s. deməkdir."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "«Ladın n-ci səsinin yüksəkliyi» verilmiş lad üçün n-ci pillə kimi bir ədəd qəbul edir. 0 birinci mövqe, 1 ikinci mövqe, -1 birinci mövqedən əvvəlki nota və s. deməkdir."
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "Səsin yüksəklikləri yazılışı dəyişməyə ehtiyac olmadan göstərilən lada uyğun dəyişir."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "Səsin yüksəklikləri yazılışı dəyişməyə ehtiyac olmadan göstərilən lada uyğun dəyişir."
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "Qamma pilləsi musiqidə geniş yayılmış anlayışdır. Qamma pilləsi qammada yeddi mümkün mövqe (1-7) təqdim edir və alterasiya işarələri ilə dəyişdirilə bilər."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "Qamma pilləsi musiqidə geniş yayılmış anlayışdır. Qamma pilləsi qammada yeddi mümkün mövqe (1-7) təqdim edir və alterasiya işarələri ilə dəyişdirilə bilər."
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "1-ci qamma pilləsi oktavadan asılı olmayaraq həmişə verilmiş qammadakı ilk səsin yüksəkliyidir."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "1-ci qamma pilləsi oktavadan asılı olmayaraq həmişə verilmiş qammadakı ilk səsin yüksəkliyidir."
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "«Qamma addımı» bloku («Ədəd» bloku ilə birlikdə) qammadakı növbəti səsin yüksəkliyini çalır,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "«Qamma addımı» bloku («Ədəd» bloku ilə birlikdə) qammadakı növbəti səsin yüksəkliyini çalır,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "«Səsin yüksəkliyi» bloku notanın tezliyini birlikdə müəyyən edən səsin yüksəkliyinin adını və oktavanı təyin edir."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "«Səsin yüksəkliyi» bloku notanın tezliyini birlikdə müəyyən edən səsin yüksəkliyinin adını və oktavanı təyin edir."
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "«Bloku işə sal» bloku bloku işə salır. İki növ arqument qəbul edir: blokun nömrəsi və ya blokun adı."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "«Bloku işə sal» bloku bloku işə salır. İki növ arqument qəbul edir: blokun nömrəsi və ya blokun adı."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11761,388 +11763,388 @@ msgstr "su"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "Etibarlı layihə URL-i daxil edin (məsələn: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "Etibarlı layihə URL-i daxil edin (məsələn: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "Yalnız Music Blocks layihə keçidlərinə icazə verilir (eyni sayt, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "Yalnız Music Blocks layihə keçidlərinə icazə verilir (eyni sayt, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "«Xüsusi ritmik bölgü» bloku daha qısa müddətdə çalınan notalar qrupu yaratmaq üçün istifadə olunur."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "«Xüsusi ritmik bölgü» bloku daha qısa müddətdə çalınan notalar qrupu yaratmaq üçün istifadə olunur."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "Xüsusi ritmik bölgülərdən istifadə 2-nin qüvvətinə əsaslanmayan nota qrupları yaratmağı asanlaşdırır."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "Xüsusi ritmik bölgülərdən istifadə 2-nin qüvvətinə əsaslanmayan nota qrupları yaratmağı asanlaşdırır."
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "«Kursor üzərindədir» bloku kursor siçanın üzərinə gətirildikdə hadisə yaradır."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "«Kursor üzərindədir» bloku kursor siçanın üzərinə gətirildikdə hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "«Kursor üzərindədir» bloku kursor tısbağanın üzərinə gətirildikdə hadisə yaradır."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "«Kursor üzərindədir» bloku kursor tısbağanın üzərinə gətirildikdə hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "«Kursor kənardadır» bloku kursor siçanın üzərindən kənara çəkildikdə hadisə yaradır."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "«Kursor kənardadır» bloku kursor siçanın üzərindən kənara çəkildikdə hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "«Kursor kənardadır» bloku kursor tısbağanın üzərindən kənara çəkildikdə hadisə yaradır."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "«Kursor kənardadır» bloku kursor tısbağanın üzərindən kənara çəkildikdə hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "«Kursor düyməsi basılıb» bloku siçanın üzərində kursor düyməsi basıldıqda hadisə yaradır."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "«Kursor düyməsi basılıb» bloku siçanın üzərində kursor düyməsi basıldıqda hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "«Kursor düyməsi basılıb» bloku tısbağanın üzərində kursor düyməsi basıldıqda hadisə yaradır."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "«Kursor düyməsi basılıb» bloku tısbağanın üzərində kursor düyməsi basıldıqda hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "«Kursor düyməsi buraxılıb» bloku siçanın üzərində kursor düyməsi buraxıldıqda hadisə yaradır."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "«Kursor düyməsi buraxılıb» bloku siçanın üzərində kursor düyməsi buraxıldıqda hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "«Kursor düyməsi buraxılıb» bloku tısbağanın üzərində kursor düyməsi buraxıldıqda hadisə yaradır."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "«Kursor düyməsi buraxılıb» bloku tısbağanın üzərində kursor düyməsi buraxıldıqda hadisə yaradır."
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "«Vaxt» bloku proqramın işlədiyi saniyələrin sayını qaytarır."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "«Vaxt» bloku proqramın işlədiyi saniyələrin sayını qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "«Qırmızını al» bloku siçanın altındakı pikselin qırmızı tərkib hissəsini qaytarır."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "«Qırmızını al» bloku siçanın altındakı pikselin qırmızı tərkib hissəsini qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "«Qırmızını al» bloku tısbağanın altındakı pikselin qırmızı tərkib hissəsini qaytarır."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "«Qırmızını al» bloku tısbağanın altındakı pikselin qırmızı tərkib hissəsini qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "«Yaşılı al» bloku siçanın altındakı pikselin yaşıl tərkib hissəsini qaytarır."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "«Yaşılı al» bloku siçanın altındakı pikselin yaşıl tərkib hissəsini qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "«Yaşılı al» bloku tısbağanın altındakı pikselin yaşıl tərkib hissəsini qaytarır."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "«Yaşılı al» bloku tısbağanın altındakı pikselin yaşıl tərkib hissəsini qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "«Göyü al» bloku siçanın altındakı pikselin göy tərkib hissəsini qaytarır."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "«Göyü al» bloku siçanın altındakı pikselin göy tərkib hissəsini qaytarır."
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "«Göyü al» bloku tısbağanın altındakı pikselin göy tərkib hissəsini qaytarır."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "«Göyü al» bloku tısbağanın altındakı pikselin göy tərkib hissəsini qaytarır."
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "«Çal» düyməsi basıldıqda bütün «Başlat» blokları eyni vaxtda işləyir."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "«Çal» düyməsi basıldıqda bütün «Başlat» blokları eyni vaxtda işləyir."
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "«Əməliyyat» bloku blokları bir neçə dəfə istifadə etmək üçün qruplaşdırır."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "«Əməliyyat» bloku blokları bir neçə dəfə istifadə etmək üçün qruplaşdırır."
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "Fərdi temperasiya üçün qamma üzrə transpozisiyalar yarımton üzrə transpozisiyalara bərabərdir."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "Fərdi temperasiya üçün qamma üzrə transpozisiyalar yarımton üzrə transpozisiyalara bərabərdir."
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr "Qonşu notanın dəyəri cari notanın müddəti üçün çox böyükdür."
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr "Qonşu notanın dəyəri cari notanın müddəti üçün çox böyükdür."
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "Rəng seçici aktivdir. Rənglərin önbaxışı üçün göstəricini şəklin üzərinə gətir, fon rəngini seçmək üçün kliklə."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "Rəng seçici aktivdir. Rənglərin önbaxışı üçün göstəricini şəklin üzərinə gətir, fon rəngini seçmək üçün kliklə."
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr "Süni intellekt köməkçisi ilə əlaqə yaratmaq mümkün olmadı. Əlaqəni yoxla və yenidən cəhd et."
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr "Süni intellekt köməkçisi ilə əlaqə yaratmaq mümkün olmadı. Əlaqəni yoxla və yenidən cəhd et."
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "Süni intellekt sazlayıcısı cari layihənin məlumatlarını təhlil üçün xarici serverə göndərəcək. Layihənin blokları və quruluşu aşağıdakı ünvanla paylaşılacaq:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "Süni intellekt sazlayıcısı cari layihənin məlumatlarını təhlil üçün xarici serverə göndərəcək. Layihənin blokları və quruluşu aşağıdakı ünvanla paylaşılacaq:"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "Süni intellekt sazlayıcısı bu serverdə əlçatan deyil. Server tərəfinin URL ünvanını müəyyən etmək mümkün olmadı."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "Süni intellekt sazlayıcısı bu serverdə əlçatan deyil. Server tərəfinin URL ünvanını müəyyən etmək mümkün olmadı."
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "LEGO kərpicləri: %s səsin yüksəkliyi sətri olan musiqi ifadəsi qurucusu (tezliyə, musiqi alətinə görə sıralanıb)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "LEGO kərpicləri: %s səsin yüksəkliyi sətri olan musiqi ifadəsi qurucusu (tezliyə, musiqi alətinə görə sıralanıb)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr "Aşkarlanan səsin yüksəkliyi:"
+#~ msgid "Detected Pitch:"
+#~ msgstr "Aşkarlanan səsin yüksəkliyi:"
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr "Nota:"
+#~ msgid "Note:"
+#~ msgstr "Nota:"
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "Əvvəlcə parametrlər düyməsi (qayka açarı işarəsi) ilə Groq API açarını təyin et."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "Əvvəlcə parametrlər düyməsi (qayka açarı işarəsi) ilə Groq API açarını təyin et."
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "Başlamaq üçün sol paneldən bir bloku sürüklə və Başlat blokuna birləşdir."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "Başlamaq üçün sol paneldən bir bloku sürüklə və Başlat blokuna birləşdir."
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "Konfiqurasiya faylı yüklənmədiyi üçün JavaScript kodunu bloklara çevirmək mümkün deyil."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "Konfiqurasiya faylı yüklənmədiyi üçün JavaScript kodunu bloklara çevirmək mümkün deyil."
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "Bu layihə barədə şikayət etdiyiniz üçün təşəkkür edirik. Sugar Labs Davranış kodeksinin pozulub-pozulmadığını yoxlamaq üçün moderator tezliklə layihəni nəzərdən keçirəcək."
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "Bu layihə barədə şikayət etdiyiniz üçün təşəkkür edirik. Sugar Labs Davranış kodeksinin pozulub-pozulmadığını yoxlamaq üçün moderator tezliklə layihəni nəzərdən keçirəcək."
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "Dərc edilmiş layihəyə bax"
+#~ msgid "View published project"
+#~ msgstr "Dərc edilmiş layihəyə bax"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "Layihəni redaktə et"
+#~ msgid "Edit project"
+#~ msgstr "Layihəni redaktə et"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "Layihəni sil"
+#~ msgid "Delete project"
+#~ msgstr "Layihəni sil"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "Layihəni endir"
+#~ msgid "Download project"
+#~ msgstr "Layihəni endir"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "Layihənin surətini yarat"
+#~ msgid "Duplicate project"
+#~ msgstr "Layihənin surətini yarat"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "Daha ətraflı"
+#~ msgid "More Details"
+#~ msgstr "Daha ətraflı"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "Layihəni paylaş"
+#~ msgid "Share project"
+#~ msgstr "Layihəni paylaş"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "Keçidi mübadilə buferinə kopyala"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "Keçidi mübadilə buferinə kopyala"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "Açılışda layihəni işə sal."
+#~ msgid "Run project on startup."
+#~ msgstr "Açılışda layihəni işə sal."
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "Açılışda kod bloklarını göstər."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "Açılışda kod bloklarını göstər."
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "Açılışda kod bloklarını yığ."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "Açılışda kod bloklarını yığ."
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "Genişləndirilmiş seçimlər"
+#~ msgid "Advanced Options"
+#~ msgstr "Genişləndirilmiş seçimlər"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "Kontekstdən asılı olaraq aktiv bloku köçür, palitraları sürüşdür, temp vidcetini tənzimlə və ya iş sahəsini sürüşdür."
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "Kontekstdən asılı olaraq aktiv bloku köçür, palitraları sürüşdür, temp vidcetini tənzimlə və ya iş sahəsini sürüşdür."
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "Qısayollar kontekstdən asılıdır. Bəziləri yalnız uyğun panel, vidcet və ya rejim aktiv olduqda işləyir. Windows/Linux və Mac üçün uyğun düymələr birlikdə göstərilir."
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "Qısayollar kontekstdən asılıdır. Bəziləri yalnız uyğun panel, vidcet və ya rejim aktiv olduqda işləyir. Windows/Linux və Mac üçün uyğun düymələr birlikdə göstərilir."
 
 #: js/project-manager.js:787
 
 #: js/project-manager.js:902
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr "Bu HTML faylında layihə məlumatları tapılmadı."
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr "Bu HTML faylında layihə məlumatları tapılmadı."
 
 #: js/toolbar-ui.js:139
 
@@ -12152,8 +12154,8 @@ msgstr "su"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "Layihələri tap və paylaş"
+#~ msgid "Find and share projects"
+#~ msgstr "Layihələri tap və paylaş"
 
 #: js/toolbar-ui.js:140
 
@@ -12163,175 +12165,175 @@ msgstr "su"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "İnternetə qoşulmayıb. Paylaşmaq mümkün deyil"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "İnternetə qoşulmayıb. Paylaşmaq mümkün deyil"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "Yenidən başladıldıqda qoşmalar çıxarılacaq."
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "Yenidən başladıldıqda qoşmalar çıxarılacaq."
 
 #: js/block.js:1688
 
-#~msgid "matrix"
-#~msgstr "matris"
+#~ msgid "matrix"
+#~ msgstr "matris"
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "xətkeş"
+#~ msgid "ruler"
+#~ msgstr "xətkeş"
 
 #: js/loader.js:558
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "Music Blocks yüklənmədi. Səhifəni yenilə."
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "Music Blocks yüklənmədi. Səhifəni yenilə."
 
 #: js/loader.js:565
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "Music Blocks nüvəsini başlatmaq alınmadı. Səhifəni yenilə.\n\nXəta: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "Music Blocks nüvəsini başlatmaq alınmadı. Səhifəni yenilə.\n\nXəta: %s"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "Sentlə tənzimləmə"
+#~ msgid "Cents Adjustment"
+#~ msgstr "Sentlə tənzimləmə"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "«Danış» bloku mətni səsə çevirən sintezatora çıxış verir"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "«Danış» bloku mətni səsə çevirən sintezatora çıxış verir"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "səsin yüksəkliyini təbilə uyğunlaşdıran alət"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "səsin yüksəkliyini təbilə uyğunlaşdıran alət"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "Staccato dəyəri sıfırdan fərqli olmalıdır."
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "Staccato dəyəri sıfırdan fərqli olmalıdır."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "Leqato dəyəri sıfırdan fərqli olmalıdır."
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "Leqato dəyəri sıfırdan fərqli olmalıdır."
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "Daxili qoşmanın adını daxil et və ya qoşma faylı yükləmək üçün boş saxla:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "Daxili qoşmanın adını daxil et və ya qoşma faylı yükləmək üçün boş saxla:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "Layihəmi təhlil et"
+#~ msgid "Analyze my project"
+#~ msgstr "Layihəmi təhlil et"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "Süni intellekt təhlili başlamadı. Aşağıda sual yaza bilərsən, lakin razılıq verənədək layihə məlumatları göndərilməyəcək."
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "Süni intellekt təhlili başlamadı. Aşağıda sual yaza bilərsən, lakin razılıq verənədək layihə məlumatları göndərilməyəcək."
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI yüklənir. Bu, səs yolundakı notaların sayından asılı olaraq bir qədər vaxt apara bilər"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI yüklənir. Bu, səs yolundakı notaların sayından asılı olaraq bir qədər vaxt apara bilər"
 
 #: js/widgets/aiwidget.js:807
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "Groq API açarını daxil et: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "Groq API açarını daxil et: %s"
 
 #: js/widgets/pitchslider.js:196
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "Nota bloku yaratmaq üçün sürüşdürücüyə kliklə."
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "Nota bloku yaratmaq üçün sürüşdürücüyə kliklə."
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "Mesajı göndərmək mümkün olmadı."
+#~ msgid "Failed to send message."
+#~ msgstr "Mesajı göndərmək mümkün olmadı."
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "Bütün 12 səsin yüksəkliyi artıq klaviaturadadır. Təkrar nüsxə əlavə olunur."
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "Bütün 12 səsin yüksəkliyi artıq klaviaturadadır. Təkrar nüsxə əlavə olunur."
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "2:1 oktava sahəsinə qayıt"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "2:1 oktava sahəsinə qayıt"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "Redaktə et"
+#~ msgid "edit"
+#~ msgstr "Redaktə et"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "sentlər"
+#~ msgid "cents"
+#~ msgstr "sentlər"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "qamma üzrə olmayan"
+#~ msgid "non scalar"
+#~ msgstr "qamma üzrə olmayan"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "Bölgülərin sayı çox böyükdür."
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "Bölgülərin sayı çox böyükdür."
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "Cədvəl"
+#~ msgid "Table"
+#~ msgstr "Cədvəl"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "Səsin yüksəkliklərini əlavə et"
+#~ msgid "Add pitches"
+#~ msgstr "Səsin yüksəkliklərini əlavə et"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "Planet"
+#~ msgid "Planet"
+#~ msgstr "Planet"
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "Layihə axtar"
+#~ msgid "Search for a project"
+#~ msgstr "Layihə axtar"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "Daha çox etiket göstər"
+#~ msgid "Show more tags"
+#~ msgstr "Daha çox etiket göstər"
 
 #: planet/js/StringHelper.js:52
 
-#~msgid "Most recent"
-#~msgstr "Ən yeni"
+#~ msgid "Most recent"
+#~ msgstr "Ən yeni"
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr ""
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr ""
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr ""
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr ""
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr ""
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr ""
+#~ msgid "Trim"
+#~ msgstr ""
 

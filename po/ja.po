@@ -52,6 +52,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "選ばれた音名が適切ではありません。"
 
@@ -136,16 +138,19 @@ msgid "Close"
 msgstr "閉じる"
 
 #: js/svgAssetSelector.js:83
+# Translated by AI
 msgid " Built-in images"
-msgstr ""
+msgstr " 組み込み画像"
 
 #: js/svgAssetSelector.js:92
+# Translated by AI
 msgid " Upload from device"
-msgstr ""
+msgstr " デバイスからアップロード"
 
 #: js/svgAssetSelector.js:156
+# Translated by AI
 msgid " Choose file"
-msgstr ""
+msgstr " ファイルを選択"
 
 #: js/svgAssetSelector.js:160
 msgid "Supports PNG, JPG, SVG, GIF, and other image formats"
@@ -213,21 +218,25 @@ msgstr "説明"
 
 #: js/piemenu-block-context.js:166
 #. TRANS: play this mouse silently, or hear it again
+# Translated by AI
 msgid "Unmute"
-msgstr ""
+msgstr "ミュート解除"
 
 #: js/piemenu-block-context.js:166
+# Translated by AI
 msgid "Mute"
-msgstr ""
+msgstr "ミュート"
 
 #: js/piemenu-block-context.js:170
 #. TRANS: hear only this mouse, or hear all the mice again
+# Translated by AI
 msgid "Unsolo"
-msgstr ""
+msgstr "ソロ解除"
 
 #: js/piemenu-block-context.js:170
+# Translated by AI
 msgid "Solo"
-msgstr ""
+msgstr "ソロ"
 
 #: js/piemenu-block-context.js:228
 msgid "You can restore deleted blocks from the trash with the Restore From Trash button."
@@ -328,41 +337,50 @@ msgid "No results found for %s"
 msgstr "%s の検索結果は見つかりませんでした"
 
 #: js/gitDropdown.js:157
+# Translated by AI
 msgid "1 offline save synced to GitHub"
-msgstr ""
+msgstr "1件のオフライン保存をGitHubに同期しました"
 
 #: js/gitDropdown.js:158
+# Translated by AI
 msgid "%s offline saves synced to GitHub"
-msgstr ""
+msgstr "%s件のオフライン保存をGitHubに同期しました"
 
 #: js/gitDropdown.js:240
+# Translated by AI
 msgid "Remixed from %s"
-msgstr ""
+msgstr "%s からリミックス"
 
 #: js/gitDropdown.js:339
 #: js/gitDropdown.js:981
+# Translated by AI
 msgid "Saved moment"
-msgstr ""
+msgstr "保存した時点"
 
 #: js/gitDropdown.js:362
+# Translated by AI
 msgid "My project: %s"
-msgstr ""
+msgstr "自分のプロジェクト: %s"
 
 #: js/gitDropdown.js:363
+# Translated by AI
 msgid "Start tracking my project"
-msgstr ""
+msgstr "プロジェクトの記録を始める"
 
 #: js/gitDropdown.js:453
+# Translated by AI
 msgid "Your Project is Tracked"
-msgstr ""
+msgstr "プロジェクトは記録されています"
 
 #: js/gitDropdown.js:459
+# Translated by AI
 msgid "Track My Project"
-msgstr ""
+msgstr "プロジェクトを記録する"
 
 #: js/gitDropdown.js:460
+# Translated by AI
 msgid "Give your project a name so you can find it later!"
-msgstr ""
+msgstr "あとで見つけやすいように、プロジェクトに名前をつけましょう！"
 
 #: js/gitDropdown.js:462
 #: js/gitTutorial.js:383
@@ -378,337 +396,414 @@ msgid "Next"
 msgstr "次"
 
 #: js/gitDropdown.js:468
+# Translated by AI
 msgid "About Your Project"
-msgstr ""
+msgstr "プロジェクトについて"
 
 #: js/gitDropdown.js:469
+# Translated by AI
 msgid "Write a short description of your project"
-msgstr ""
+msgstr "プロジェクトのかんたんな説明を書いてください"
 
 #: js/gitDropdown.js:471
+# Translated by AI
 msgid "Start Tracking"
-msgstr ""
+msgstr "記録を始める"
 
 #: js/gitDropdown.js:492
 #: js/gitDropdown.js:496
+# Translated by AI
 msgid "Could not save your project. Please try again."
-msgstr ""
+msgstr "プロジェクトを保存できませんでした。もう一度お試しください。"
 
 #: js/gitDropdown.js:506
 #: js/gitDropdown.js:664
+# Translated by AI
 msgid "You are offline. Your project will start tracking when you reconnect…"
-msgstr ""
+msgstr "オフラインです。再接続するとプロジェクトの記録が始まります…"
 
 #: js/gitDropdown.js:511
 #: js/gitDropdown.js:670
+# Translated by AI
 msgid "Could not start tracking — planet frame unavailable."
-msgstr ""
+msgstr "記録を開始できませんでした — プラネットのフレームが利用できません。"
 
 #: js/gitDropdown.js:539
 #: js/gitDropdown.js:697
+# Translated by AI
 msgid "Got it! We will set up tracking when you are back online."
-msgstr ""
+msgstr "了解しました！オンラインに戻ったら記録を設定します。"
 
 #: js/gitDropdown.js:544
 #: js/gitDropdown.js:702
+# Translated by AI
 msgid "Could not start tracking — %s"
-msgstr ""
+msgstr "記録を開始できませんでした — %s"
 
 #: js/gitDropdown.js:546
 #: js/gitDropdown.js:704
 #: js/gitDropdown.js:902
+# Translated by AI
 msgid "unknown error"
-msgstr ""
+msgstr "不明なエラー"
 
 #: js/gitDropdown.js:553
 #: js/gitDropdown.js:710
+# Translated by AI
 msgid "Offline setup timed out — please try again."
-msgstr ""
+msgstr "オフライン設定がタイムアウトしました — もう一度お試しください。"
 
 #: js/gitDropdown.js:585
+# Translated by AI
 msgid "Setting up tracking…"
-msgstr ""
+msgstr "記録を準備中…"
 
 #: js/gitDropdown.js:607
+# Translated by AI
 msgid "Name Already Taken"
-msgstr ""
+msgstr "その名前はすでに使われています"
 
 #: js/gitDropdown.js:651
+# Translated by AI
 msgid "Tracking started! Every moment you save will be remembered."
-msgstr ""
+msgstr "記録を始めました！保存した時点はすべて記録されます。"
 
 #: js/gitDropdown.js:716
+# Translated by AI
 msgid "Could not start tracking — the server returned an error."
-msgstr ""
+msgstr "記録を開始できませんでした — サーバーからエラーが返されました。"
 
 #: js/gitDropdown.js:727
 #: js/gitDropdown.js:918
+# Translated by AI
 msgid "Start tracking your project first by clicking \"Track my project\"."
-msgstr ""
+msgstr "最初に「プロジェクトを記録する」をクリックして記録を始めてください。"
 
 #: js/gitDropdown.js:728
 #: js/gitDropdown.js:919
+# Translated by AI
 msgid "Not Tracking Yet"
-msgstr ""
+msgstr "まだ記録していません"
 
 #: js/gitDropdown.js:735
 #: js/gitDropdown.js:738
 #: js/gitDropdown.js:1651
 #: js/gitDropdown.js:1716
+# Translated by AI
 msgid "Mark This Moment"
-msgstr ""
+msgstr "この時点に印をつける"
 
 #: js/gitDropdown.js:736
+# Translated by AI
 msgid "What did you change or add?"
-msgstr ""
+msgstr "何を変更、または追加しましたか？"
 
 #: js/gitDropdown.js:779
+# Translated by AI
 msgid "Saving this moment…"
-msgstr ""
+msgstr "この時点を保存中…"
 
 #: js/gitDropdown.js:793
+# Translated by AI
 msgid "You don't have permission to save this project."
-msgstr ""
+msgstr "このプロジェクトを保存する権限がありません。"
 
 #: js/gitDropdown.js:809
+# Translated by AI
 msgid "Moment saved!"
-msgstr ""
+msgstr "この時点を保存しました！"
 
 #: js/gitDropdown.js:837
+# Translated by AI
 msgid "Could not save this moment — the server returned an error."
-msgstr ""
+msgstr "この時点を保存できませんでした — サーバーからエラーが返されました。"
 
 #: js/gitDropdown.js:857
+# Translated by AI
 msgid "Saving offline draft…"
-msgstr ""
+msgstr "オフラインの下書きを保存中…"
 
 #: js/gitDropdown.js:861
+# Translated by AI
 msgid "Could not save offline — planet frame unavailable."
-msgstr ""
+msgstr "オフラインで保存できませんでした — プラネットのフレームが利用できません。"
 
 #: js/gitDropdown.js:884
+# Translated by AI
 msgid "Saved offline ✔ — will sync when you reconnect."
-msgstr ""
+msgstr "オフラインで保存しました ✔ — 再接続すると同期されます。"
 
 #: js/gitDropdown.js:888
+# Translated by AI
 msgid "You've reached 5 offline saves. Connect to the internet to sync first."
-msgstr ""
+msgstr "オフライン保存の上限（5件）に達しました。先にインターネットに接続して同期してください。"
 
 #: js/gitDropdown.js:900
+# Translated by AI
 msgid "Offline save failed — %s"
-msgstr ""
+msgstr "オフライン保存に失敗しました — %s"
 
 #: js/gitDropdown.js:909
+# Translated by AI
 msgid "Offline save timed out — please try again."
-msgstr ""
+msgstr "オフライン保存がタイムアウトしました — もう一度お試しください。"
 
 #: js/gitDropdown.js:959
+# Translated by AI
 msgid "Offline save"
-msgstr ""
+msgstr "オフライン保存"
 
 #: js/gitDropdown.js:999
+# Translated by AI
 msgid "You're offline. Connect to the network to view commits for this project."
-msgstr ""
+msgstr "オフラインです。このプロジェクトの履歴を見るにはネットワークに接続してください。"
 
 #: js/gitDropdown.js:1000
+# Translated by AI
 msgid "Network Connection Required"
-msgstr ""
+msgstr "ネットワーク接続が必要です"
 
 #: js/gitDropdown.js:1013
+# Translated by AI
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr ""
+msgstr "まだ保存された時点はありません。「この時点に印をつける」をクリックして最初の一つを保存しましょう！"
 
 #: js/gitDropdown.js:1014
+# Translated by AI
 msgid "No Saved Moments Yet"
-msgstr ""
+msgstr "保存された時点はまだありません"
 
 #: js/gitDropdown.js:1045
 #: js/gitDropdown.js:1077
+# Translated by AI
 msgid "Time Travel"
-msgstr ""
+msgstr "タイムトラベル"
 
 #: js/gitDropdown.js:1080
+# Translated by AI
 msgid "Every save, forever yours"
-msgstr ""
+msgstr "すべての保存を、いつでも見返せます"
 
 #: js/gitDropdown.js:1217
 #: js/gitDropdown.js:1355
+# Translated by AI
 msgid "YOU ARE HERE"
-msgstr ""
+msgstr "現在の位置"
 
 #: js/gitDropdown.js:1259
+# Translated by AI
 msgid "Sync Pending"
-msgstr ""
+msgstr "同期待ち"
 
 #: js/gitDropdown.js:1265
+# Translated by AI
 msgid "Latest"
-msgstr ""
+msgstr "最新"
 
 #: js/gitDropdown.js:1282
 #: js/gitDropdown.js:1399
+# Translated by AI
 msgid "Undo my changes"
-msgstr ""
+msgstr "変更を元に戻す"
 
 #: js/gitDropdown.js:1296
 #: js/gitDropdown.js:1413
 #: js/gitTutorial.js:204
+# Translated by AI
 msgid "Go back to this version"
-msgstr ""
+msgstr "このバージョンに戻る"
 
 #: js/gitDropdown.js:1373
+# Translated by AI
 msgid "The very beginning"
-msgstr ""
+msgstr "いちばん最初"
 
 #: js/gitDropdown.js:1377
+# Translated by AI
 msgid "Where your project started"
-msgstr ""
+msgstr "プロジェクトが始まった時点"
 
 #: js/gitDropdown.js:1384
+# Translated by AI
 msgid "Setting Up Tracking"
-msgstr ""
+msgstr "記録を準備中"
 
 #: js/gitDropdown.js:1402
 #: js/gitDropdown.js:1416
 #: js/gitDropdown.js:1685
 #: js/gitDropdown.js:1956
+# Translated by AI
 msgid "Start point"
-msgstr ""
+msgstr "開始地点"
 
 #: js/gitDropdown.js:1440
+# Translated by AI
 msgid "no more offline commits can be made"
-msgstr ""
+msgstr "これ以上オフラインで保存できません"
 
 #: js/gitDropdown.js:1442
+# Translated by AI
 msgid "1 more commit can be made"
-msgstr ""
+msgstr "あと1回保存できます"
 
 #: js/gitDropdown.js:1443
+# Translated by AI
 msgid "%s more commits can be made"
-msgstr ""
+msgstr "あと%s回保存できます"
 
 #: js/gitDropdown.js:1458
+# Translated by AI
 msgid "Showing locally saved drafts"
-msgstr ""
+msgstr "ローカルに保存された下書きを表示しています"
 
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
+# Translated by AI
 msgid "Mark & Go Back"
-msgstr ""
+msgstr "印をつけて戻る"
 
 #: js/gitDropdown.js:1676
+# Translated by AI
 msgid "Undo Your Changes"
-msgstr ""
+msgstr "変更を元に戻す"
 
 #: js/gitDropdown.js:1701
 #: js/gitDropdown.js:1988
+# Translated by AI
 msgid "Mark a moment first, then go back"
-msgstr ""
+msgstr "先にこの時点に印をつけてから戻る"
 
 #: js/gitDropdown.js:1704
+# Translated by AI
 msgid "Discard changes — I don't need them"
-msgstr ""
+msgstr "変更を破棄する（必要ありません）"
 
 #: js/gitDropdown.js:1706
 #: js/gitDropdown.js:1993
+# Translated by AI
 msgid "Keep editing"
-msgstr ""
+msgstr "編集を続ける"
 
 #: js/gitDropdown.js:1717
+# Translated by AI
 msgid "Describe your changes before going back:"
-msgstr ""
+msgstr "戻る前に変更内容を入力してください:"
 
 #: js/gitDropdown.js:1889
+# Translated by AI
 msgid "Travelling back in time…"
-msgstr ""
+msgstr "過去のバージョンに戻っています…"
 
 #: js/gitDropdown.js:1959
+# Translated by AI
 msgid "Traveled back to: \"%s\""
-msgstr ""
+msgstr "「%s」に戻りました"
 
 #: js/gitDropdown.js:1964
+# Translated by AI
 msgid "Could not travel back to that version. Try again."
-msgstr ""
+msgstr "そのバージョンに戻れませんでした。もう一度お試しください。"
 
 #: js/gitDropdown.js:1969
+# Translated by AI
 msgid "You Have Unsaved Changes"
-msgstr ""
+msgstr "保存されていない変更があります"
 
 #: js/gitDropdown.js:1991
+# Translated by AI
 msgid "Go back without saving changes"
-msgstr ""
+msgstr "変更を保存せずに戻る"
 
 #: js/gitDropdown.js:2210
+# Translated by AI
 msgid "+1 block"
-msgstr ""
+msgstr "+1 ブロック"
 
 #: js/gitDropdown.js:2211
+# Translated by AI
 msgid "+%s blocks"
-msgstr ""
+msgstr "+%s ブロック"
 
 #: js/gitDropdown.js:2212
+# Translated by AI
 msgid "-1 block"
-msgstr ""
+msgstr "-1 ブロック"
 
 #: js/gitDropdown.js:2213
+# Translated by AI
 msgid "-%s blocks"
-msgstr ""
+msgstr "-%s ブロック"
 
 #: js/gitDropdown.js:2214
+# Translated by AI
 msgid "new action: %s"
-msgstr ""
+msgstr "新しいアクション: %s"
 
 #: js/gitDropdown.js:2215
+# Translated by AI
 msgid "removed action: %s"
-msgstr ""
+msgstr "削除したアクション: %s"
 
 #: js/gitDropdown.js:2216
+# Translated by AI
 msgid "changed some blocks"
-msgstr ""
+msgstr "いくつかのブロックを変更"
 
 #: js/gitDropdown.js:2271
+# Translated by AI
 msgid "My Music Project"
-msgstr ""
+msgstr "自分の音楽プロジェクト"
 
 #: js/gitDropdown.js:2314
 #. TRANS: default name for a saved moment, e.g. "Saved at 03:11 PM on Dec 20, 2026". %1 is the time, %2 is the date; they can be reordered.
+# Translated by AI
 msgid "Saved at %1 on %2"
-msgstr ""
+msgstr "%2 %1 に保存"
 
 #: js/gitDropdown.js:2323
+# Translated by AI
 msgid "Just now"
-msgstr ""
+msgstr "たった今"
 
 #: js/gitDropdown.js:2324
+# Translated by AI
 msgid "1 minute ago"
-msgstr ""
+msgstr "1分前"
 
 #: js/gitDropdown.js:2324
+# Translated by AI
 msgid "%s minutes ago"
-msgstr ""
+msgstr "%s分前"
 
 #: js/gitDropdown.js:2326
+# Translated by AI
 msgid "1 hour ago"
-msgstr ""
+msgstr "1時間前"
 
 #: js/gitDropdown.js:2326
+# Translated by AI
 msgid "%s hours ago"
-msgstr ""
+msgstr "%s時間前"
 
 #: js/gitDropdown.js:2328
+# Translated by AI
 msgid "1 day ago"
-msgstr ""
+msgstr "1日前"
 
 #: js/gitDropdown.js:2328
+# Translated by AI
 msgid "%s days ago"
-msgstr ""
+msgstr "%s日前"
 
 #: js/gitDropdown.js:2330
+# Translated by AI
 msgid "1 month ago"
-msgstr ""
+msgstr "1か月前"
 
 #: js/gitDropdown.js:2330
+# Translated by AI
 msgid "%s months ago"
-msgstr ""
+msgstr "%sか月前"
 
 #: js/languagebox.js:340
 msgid "Refresh your browser to change your language preference."
@@ -719,8 +814,9 @@ msgid "Music Blocks is already set to this language."
 msgstr " Music Blocksは既にこの言語に設定されています。"
 
 #: js/languagebox.js:391
+# Translated by AI
 msgid "Could not save language preference."
-msgstr ""
+msgstr "言語の設定を保存できませんでした。"
 
 #: js/lilypond.js:845
 msgid "brown rat"
@@ -799,12 +895,14 @@ msgid "start drum"
 msgstr "ドラム・スタート"
 
 #: js/palette.js:920
+# Translated by AI
 msgid "Added %s, after %s"
-msgstr ""
+msgstr "%s を %s の後ろに追加しました"
 
 #: js/palette.js:921
+# Translated by AI
 msgid "Added %s on its own"
-msgstr ""
+msgstr "%s を単独で追加しました"
 
 #: js/palette.js:975
 msgid "Block Palettes"
@@ -1155,13 +1253,15 @@ msgstr "プロジェクトを読みこめません。ファイルの種類をか
 
 #: js/project-manager.js:1803
 #: js/project-manager.js:2010
+# Translated by AI
 msgid "Cannot find project data in this file."
-msgstr ""
+msgstr "このファイル内にプロジェクトデータが見つかりません。"
 
 #: js/project-manager.js:1869
 #: js/project-manager.js:2060
+# Translated by AI
 msgid "Choose an ABC file containing at least one note."
-msgstr ""
+msgstr "音符を1つ以上含むABCファイルを選んでください。"
 
 #: js/project-manager.js:2189
 #: js/project-manager.js:2246
@@ -1480,8 +1580,9 @@ msgstr "JavaScript エディタ"
 
 #: js/toolbar-ui.js:162
 #: js/toolbar-ui.js:245
+# Translated by AI
 msgid "Code Map"
-msgstr ""
+msgstr "コードマップ"
 
 #: js/toolbar-ui.js:163
 #: js/toolbar-ui.js:246
@@ -2326,8 +2427,9 @@ msgstr "Lilypond を PDF に変換できませんでした。代わりに .ly �
 
 #: js/SaveInterface.js:1587
 #: js/logo.js:3696
+# Translated by AI
 msgid "Error generating MusicXML output."
-msgstr ""
+msgstr "MusicXML 出力の生成中にエラーが発生しました。"
 
 #: js/block.js:1900
 #: js/blocks/WidgetBlocks.js:1922
@@ -2572,78 +2674,94 @@ msgid "Numbers can have at most 10 digits."
 msgstr "数字は最大１０桁までです。"
 
 #: js/block.js:5698
+# Translated by AI
 msgid "Workspace Blocks"
-msgstr ""
+msgstr "ワークスペースのブロック"
 
 #: js/block.js:5791
+# Translated by AI
 msgid "where it is now"
-msgstr ""
+msgstr "現在の場所"
 
 #: js/block.js:5794
+# Translated by AI
 msgid "on its own, as a new stack"
-msgstr ""
+msgstr "新しいスタックとして単独で"
 
 #: js/block.js:5845
 #. TRANS: where a moved block will go, e.g., after note block
+# Translated by AI
 msgid "after %s"
-msgstr ""
+msgstr "%s の後ろ"
 
 #: js/block.js:5861
 #. TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
+# Translated by AI
 msgid "inside %s, section %s, at the start"
-msgstr ""
+msgstr "%s の中、セクション %s の先頭"
 
 #: js/block.js:5867
 #. TRANS: where a moved block will go, e.g., inside repeat block, at the start
+# Translated by AI
 msgid "inside %s, at the start"
-msgstr ""
+msgstr "%s の中、先頭"
 
 #: js/block.js:5905
 #. TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
+# Translated by AI
 msgid "argument %s of %s, below %s"
-msgstr ""
+msgstr "%s の引数 %s、%s の下"
 
 #: js/block.js:5913
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
+# Translated by AI
 msgid "argument %s of %s, replacing %s"
-msgstr ""
+msgstr "%s の引数 %s、%s と置き換え"
 
 #: js/block.js:5920
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block
+# Translated by AI
 msgid "argument %s of %s"
-msgstr ""
+msgstr "%s の引数 %s"
 
 #: js/block.js:5962
+# Translated by AI
 msgid "Nowhere to move this block."
-msgstr ""
+msgstr "このブロックを移動できる場所がありません。"
 
 #: js/block.js:6018
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
+# Translated by AI
 msgid "Move cancelled."
-msgstr ""
+msgstr "移動をキャンセルしました。"
 
 #: js/block.js:6045
+# Translated by AI
 msgid "That place is no longer available. Move cancelled."
-msgstr ""
+msgstr "その場所はもう利用できません。移動をキャンセルしました。"
 
 #: js/block.js:6049
+# Translated by AI
 msgid "Left where it was."
-msgstr ""
+msgstr "元の場所に残しました。"
 
 #: js/block.js:6051
+# Translated by AI
 msgid "Moved to its own stack."
-msgstr ""
+msgstr "新しいスタックに移動しました。"
 
 #: js/block.js:6055
 #. TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
+# Translated by AI
 msgid "Dropped %s: %s."
-msgstr ""
+msgstr "%s を配置しました: %s。"
 
 #: js/block.js:6149
+# Translated by AI
 msgid "Could not move the block."
-msgstr ""
+msgstr "ブロックを移動できませんでした。"
 
 #: js/blocks.js:2873
 #: js/blocks.js:2877
@@ -2759,73 +2877,89 @@ msgid "block sent to trash"
 msgstr "ブロックがゴミ箱に送られる"
 
 #: js/focus-cycle-manager.js:458
+# Translated by AI
 msgid "Workspace active"
-msgstr ""
+msgstr "ワークスペースがアクティブ"
 
 #: js/focus-cycle-manager.js:477
+# Translated by AI
 msgid "Toolbar active"
-msgstr ""
+msgstr "ツールバーがアクティブ"
 
 #: js/focus-cycle-manager.js:520
+# Translated by AI
 msgid "Palette active"
-msgstr ""
+msgstr "パレットがアクティブ"
 
 #: js/focus-cycle-manager.js:530
+# Translated by AI
 msgid "Canvas controls active"
-msgstr ""
+msgstr "キャンバス操作がアクティブ"
 
 #: js/gitTutorial.js:138
+# Translated by AI
 msgid "Save your project!"
-msgstr ""
+msgstr "プロジェクトを保存しよう！"
 
 #: js/gitTutorial.js:142
+# Translated by AI
 msgid "Click %s in the Git menu to save your project."
-msgstr ""
+msgstr "Gitメニューの %s をクリックしてプロジェクトを保存しましょう。"
 
 #: js/gitTutorial.js:147
+# Translated by AI
 msgid "Think of it like a %s that remembers everything you do."
-msgstr ""
+msgstr "やったことをすべて覚えておいてくれる %s のようなものだと思ってください。"
 
 #: js/gitTutorial.js:148
+# Translated by AI
 msgid "scrapbook"
-msgstr ""
+msgstr "スクラップブック"
 
 #: js/gitTutorial.js:152
+# Translated by AI
 msgid "Each time you save a moment, it is kept forever."
-msgstr ""
+msgstr "保存した時点は、ずっと残ります。"
 
 #: js/gitTutorial.js:167
+# Translated by AI
 msgid "Take a snapshot of your project right now!"
-msgstr ""
+msgstr "今のプロジェクトの状態を保存しましょう！"
 
 #: js/gitTutorial.js:183
+# Translated by AI
 msgid "Type a short note like \"added drums\" so you remember what you changed!"
-msgstr ""
+msgstr "「ドラムを追加」のように、何を変えたか思い出せる短いメモを書いてみましょう！"
 
 #: js/gitTutorial.js:189
+# Translated by AI
 msgid "Travel back to any saved moment of your project!"
-msgstr ""
+msgstr "プロジェクトの保存したどの時点にも戻れます！"
 
 #: js/gitTutorial.js:219
 #: js/gitTutorial.js:239
+# Translated by AI
 msgid "Remix from Planet"
-msgstr ""
+msgstr "プラネットからリミックス"
 
 #: js/gitTutorial.js:220
+# Translated by AI
 msgid "Learn from others. Build something new together."
-msgstr ""
+msgstr "他の人の作品から学び、いっしょに新しいものを作ろう。"
 
 #: js/gitTutorial.js:227
 msgid "Remix project"
 msgstr "プロジェクトをリミックス"
 
 #: js/gitTutorial.js:252
+# Translated by AI
 msgid "Step %s of %s"
-msgstr ""
+msgstr "ステップ %s / %s"
 
 #: js/gitTutorial.js:340
+# Translated by AI
 msgid "Git Tutorial"
-msgstr ""
+msgstr "Git チュートリアル"
 
 #: js/gitTutorial.js:377
 #: js/widgets/help.js:289
@@ -2838,24 +2972,29 @@ msgid "Previous"
 msgstr "前の"
 
 #: js/gitTutorial.js:441
+# Translated by AI
 msgid "Play / Pause"
-msgstr ""
+msgstr "再生 / 一時停止"
 
 #: js/gitTutorial.js:451
+# Translated by AI
 msgid "Video timeline"
-msgstr ""
+msgstr "動画のタイムライン"
 
 #: js/gitTutorial.js:506
+# Translated by AI
 msgid "Ready! Click %s in the Git menu to save your project!"
-msgstr ""
+msgstr "準備完了！Gitメニューの %s をクリックしてプロジェクトを保存しましょう！"
 
 #: js/gitTutorial.js:787
+# Translated by AI
 msgid "Done"
-msgstr ""
+msgstr "完了"
 
 #: js/turtle-singer.js:2285
+# Translated by AI
 msgid "Invalid duration in Milliseconds block."
-msgstr ""
+msgstr "ミリ秒ブロックの長さが無効です。"
 
 #: js/turtle-singer.js:2334
 #. TRANS: partials are weighted components in a harmonic series
@@ -2901,8 +3040,9 @@ msgid "Plugin added"
 msgstr "プラグインを追加しました"
 
 #: js/activity.js:2632
+# Translated by AI
 msgid "Could not load plugin: "
-msgstr ""
+msgstr "プラグインを読み込めませんでした: "
 
 #: js/loader.js:864
 msgid "Failed to load EaselJS. Please refresh the page."
@@ -2919,8 +3059,9 @@ msgid "You must select a file."
 msgstr "ファイルをえらんでください。"
 
 #: js/logo.js:2781
+# Translated by AI
 msgid "There is nothing to run. Add a Start block."
-msgstr ""
+msgstr "実行するものがありません。「スタート」ブロックを追加してください。"
 
 #: js/logo.js:3043
 msgid "Infinite loop detected. Execution stopped to prevent browser freeze."
@@ -3006,8 +3147,9 @@ msgid "Agree and continue"
 msgstr "同意して続ける"
 
 #: js/utils/fullscreen-toggle.js:79
+# Translated by AI
 msgid "Exit Fullscreen"
-msgstr ""
+msgstr "全画面表示を終了"
 
 #: js/utils/musicutils-i18n.js:61
 #: js/utils/musicutils-i18n.js:104
@@ -3399,8 +3541,9 @@ msgstr "ホールトーン音階"
 
 #: js/utils/musicutils-i18n.js:214
 #. TRANS: Prometheus scale for music, named after a work by Scriabin
+# Translated by AI
 msgid "prometheus"
-msgstr ""
+msgstr "プロメテウス音階"
 
 #: js/utils/musicutils-i18n.js:216
 #. TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
@@ -4157,12 +4300,14 @@ msgid "Note calculation failed: zero denominator"
 msgstr "ノートの計算が失敗しました: 分母がゼロです"
 
 #: js/utils/camera-utils.js:207
+# Translated by AI
 msgid "Your browser does not support the webcam"
-msgstr ""
+msgstr "お使いのブラウザはウェブカメラに対応していません"
 
 #: js/utils/camera-utils.js:235
+# Translated by AI
 msgid "Could not connect to camera"
-msgstr ""
+msgstr "カメラに接続できませんでした"
 
 #: js/utils/musicutils-pitch.js:625
 #: js/utils/musicutils-pitch.js:666
@@ -4522,8 +4667,9 @@ msgstr "<h2>数の箱（あたいを入れる）</h2><br>指定した箱に、�
 
 #: js/blocks/BoxesBlocks.js:570
 #: js/blocks/BoxesBlocks.js:651
+# Translated by AI
 msgid "The box name is reserved."
-msgstr ""
+msgstr "この箱の名前は予約されています。"
 
 #: js/blocks/BoxesBlocks.js:626
 #: js/blocks/EnsembleBlocks.js:444
@@ -5516,8 +5662,9 @@ msgid "pickup"
 msgstr "ピックアップ"
 
 #: js/blocks/MeterBlocks.js:1425
+# Translated by AI
 msgid "Pickup value cannot be negative."
-msgstr ""
+msgstr "ピックアップの値はマイナスにできません。"
 
 #: js/blocks/MeterBlocks.js:1469
 msgid "number of beats"
@@ -5900,8 +6047,9 @@ msgid "swing value"
 msgstr "スイングの数値"
 
 #: js/blocks/RhythmBlocks.js:420
+# Translated by AI
 msgid "Swing value must be greater than 0."
-msgstr ""
+msgstr "スイングの値は0より大きくしてください。"
 
 #: js/blocks/RhythmBlocks.js:446
 msgid "The Skip notes block will cause notes to be skipped."
@@ -6154,8 +6302,9 @@ msgid "The Duplicate block will run each block multiple times."
 msgstr "Duplicateブロックは各ブロックを複数回実行します。"
 
 #: js/blocks/FlowBlocks.js:172
+# Translated by AI
 msgid "Duplicate value must be at least 1."
-msgstr ""
+msgstr "複製の値は1以上にしてください。"
 
 #: js/blocks/FlowBlocks.js:341
 msgid "The Default block is used inside of a Switch to define the default action."
@@ -7029,8 +7178,9 @@ msgid "transpose by ratio"
 msgstr "比で移動"
 
 #: js/blocks/PitchBlocks.js:1356
+# Translated by AI
 msgid "Ratio must be greater than 0"
-msgstr ""
+msgstr "比率は0より大きくしてください"
 
 #: js/blocks/PitchBlocks.js:1413
 #. TRANS: down sixth means the note is five scale degrees below current note
@@ -7288,8 +7438,9 @@ msgid "connection number"
 msgstr "接続の番号"
 
 #: js/blocks/ProgramBlocks.js:1313
+# Translated by AI
 msgid "Cannot connect a block to its own ancestor."
-msgstr ""
+msgstr "ブロックをそれ自身の親ブロックに接続することはできません。"
 
 #: js/blocks/ProgramBlocks.js:1403
 msgid "The Make block block creates a new block."
@@ -7331,8 +7482,9 @@ msgid "Please allow popups for this site"
 msgstr "このサイトのポップアップを許可してください"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:44
+# Translated by AI
 msgid "Number of notes must be at least 1."
-msgstr ""
+msgstr "音符の数は1以上にしてください。"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:50
 msgid "Maximum number of notes is %s."
@@ -7788,12 +7940,14 @@ msgid "Vibrato rate must be greater than 0."
 msgstr "ビブラートのはやさは、0より大きいあたいをせっていしてください。"
 
 #: js/turtleactions/ToneActions.js:265
+# Translated by AI
 msgid "Chorus rate must be greater than 0."
-msgstr ""
+msgstr "コーラスのはやさは0より大きくしてください。"
 
 #: js/turtleactions/ToneActions.js:272
+# Translated by AI
 msgid "Chorus delay time must be greater than or equal to 0."
-msgstr ""
+msgstr "コーラスのディレイ時間は0以上にしてください。"
 
 #: js/turtleactions/ToneActions.js:279
 #: js/turtleactions/ToneActions.js:437
@@ -7802,20 +7956,24 @@ msgid "Depth is out of range."
 msgstr "（エフェクタの）深さの数字が変域外です。"
 
 #: js/turtleactions/ToneActions.js:358
+# Translated by AI
 msgid "Phaser rate must be greater than 0."
-msgstr ""
+msgstr "フェーザーのはやさは0より大きくしてください。"
 
 #: js/turtleactions/ToneActions.js:365
+# Translated by AI
 msgid "Phaser octaves must be greater than or equal to 0."
-msgstr ""
+msgstr "フェーザーのオクターブは0以上にしてください。"
 
 #: js/turtleactions/ToneActions.js:372
+# Translated by AI
 msgid "Phaser base frequency must be greater than 0."
-msgstr ""
+msgstr "フェーザーの基本周波数は0より大きくしてください。"
 
 #: js/turtleactions/ToneActions.js:429
+# Translated by AI
 msgid "Tremolo frequency must be greater than 0."
-msgstr ""
+msgstr "トレモロの周波数は0より大きくしてください。"
 
 #: js/turtleactions/ToneActions.js:489
 msgid "Distortion must be from 0 to 100."
@@ -7831,8 +7989,9 @@ msgid "Partial must be less than or equal to %s."
 msgstr "倍音は %s 以下でなければなりません。"
 
 #: js/turtleactions/ToneActions.js:536
+# Translated by AI
 msgid "Partial must be a whole number."
-msgstr ""
+msgstr "倍音は整数にしてください。"
 
 #: js/turtleactions/ToneActions.js:582
 #: js/turtleactions/ToneActions.js:614
@@ -7898,12 +8057,14 @@ msgid "Click on a note to create a new step."
 msgstr "ピッチをクリックすると新しい段が作れますよ。"
 
 #: js/widgets/LegoBricksLayout.js:51
+# Translated by AI
 msgid "LEGO Bricks opened"
-msgstr ""
+msgstr "レゴブロックを開きました"
 
 #: js/widgets/LegoBricksLayout.js:56
+# Translated by AI
 msgid "LEGO Bricks closed"
-msgstr ""
+msgstr "レゴブロックを閉じました"
 
 #: js/widgets/LegoBricksLayout.js:98
 #: js/widgets/phrasemaker.js:785
@@ -7920,32 +8081,39 @@ msgid "Webcam"
 msgstr "ウェブカメラ"
 
 #: js/widgets/LegoBricksLayout.js:190
+# Translated by AI
 msgid "Click upload button to add an image"
-msgstr ""
+msgstr "アップロードボタンを押して画像を追加してください"
 
 #: js/widgets/LegoBricksLayout.js:236
+# Translated by AI
 msgid "Instrument:"
-msgstr ""
+msgstr "楽器:"
 
 #: js/widgets/LegoBricksLayout.js:262
+# Translated by AI
 msgid "Zoom:"
-msgstr ""
+msgstr "ズーム:"
 
 #: js/widgets/LegoBricksLayout.js:297
+# Translated by AI
 msgid "Column Spacing:"
-msgstr ""
+msgstr "列の間隔:"
 
 #: js/widgets/LegoBricksLayout.js:332
+# Translated by AI
 msgid "Eye Dropper:"
-msgstr ""
+msgstr "スポイト:"
 
 #: js/widgets/LegoBricksLayout.js:344
+# Translated by AI
 msgid "Click to activate eye dropper mode"
-msgstr ""
+msgstr "クリックしてスポイトモードを有効にする"
 
 #: js/widgets/LegoBricksLayout.js:357
+# Translated by AI
 msgid "Background:"
-msgstr ""
+msgstr "背景:"
 
 #: js/widgets/LegoBricksMedia.js:83
 msgid "Image uploaded successfully"
@@ -7964,16 +8132,19 @@ msgid "Webcam access denied: %s"
 msgstr "ウェブカメラへのアクセスが拒否されました: %s"
 
 #: js/widgets/LegoBricksVisualization.js:233
+# Translated by AI
 msgid "No colors were detected"
-msgstr ""
+msgstr "色が検出されませんでした"
 
 #: js/widgets/LegoBricksVisualization.js:256
+# Translated by AI
 msgid "Color Detection Visualization"
-msgstr ""
+msgstr "色検出の表示"
 
 #: js/widgets/MeterWidgetWindow.js:57
+# Translated by AI
 msgid "Meter closed"
-msgstr ""
+msgstr "拍子ウィジェットを閉じました"
 
 #: js/widgets/MeterWidgetWindow.js:166
 msgid "Number of beats"
@@ -7989,8 +8160,9 @@ msgid "Click in the grid to map notes to drums."
 msgstr "グラフにクリックして音符をどちらのドラムに変えるか決めることができます。"
 
 #: js/widgets/PitchDrumMatrixWindow.js:103
+# Translated by AI
 msgid "Pitch Drum Matrix closed"
-msgstr ""
+msgstr "ドラム・ピッチ行列を閉じました"
 
 #: js/widgets/PitchStaircaseLayout.js:383
 msgid "Frequency ratio exceeds displayable range"
@@ -8001,8 +8173,9 @@ msgid "Frequency is outside supported range (27.5 Hz - 16744.04 Hz)."
 msgstr "周波数が対応範囲（27.5 Hz 〜 16744.04 Hz）の外です。"
 
 #: js/widgets/PitchStaircaseSteps.js:256
+# Translated by AI
 msgid "Ratio exceeds maximum supported precision."
-msgstr ""
+msgstr "比率が対応できる最大精度を超えています。"
 
 #: js/widgets/ReflectionChatLog.js:53
 msgid "Thinking"
@@ -8056,8 +8229,9 @@ msgid "Send"
 msgstr "送信"
 
 #: js/widgets/ReflectionWindow.js:176
+# Translated by AI
 msgid "Reflection closed"
-msgstr ""
+msgstr "振り返りを閉じました"
 
 #: js/widgets/RhythmRulerPlayback.js:52
 #: js/widgets/RhythmRulerPlayback.js:53
@@ -8125,20 +8299,24 @@ msgid "Warning: Your sample cannot be loaded because it is >1MB."
 msgstr "ワーニング：音色サンプルは> 1MBであるため 読み込むことができません。"
 
 #: js/widgets/SamplerFiles.js:210
+# Translated by AI
 msgid "Upload failed: Could not read the sample file."
-msgstr ""
+msgstr "アップロード失敗: サンプルファイルを読み込めませんでした。"
 
 #: js/widgets/SamplerFiles.js:220
+# Translated by AI
 msgid "Upload failed: Reading the sample file was aborted."
-msgstr ""
+msgstr "アップロード失敗: サンプルファイルの読み込みが中断されました。"
 
 #: js/widgets/SamplerUI.js:92
+# Translated by AI
 msgid "Sampler opened"
-msgstr ""
+msgstr "サンプラーを開きました"
 
 #: js/widgets/SamplerUI.js:249
+# Translated by AI
 msgid "Sampler closed"
-msgstr ""
+msgstr "サンプラーを閉じました"
 
 #: js/widgets/SamplerUI.js:259
 #: js/widgets/SamplerUI.js:853
@@ -8246,12 +8424,14 @@ msgid "Tap tempo"
 msgstr "テンポをタップする"
 
 #: js/widgets/aidebugger.js:232
+# Translated by AI
 msgid "Debugger opened"
-msgstr ""
+msgstr "デバッガを開きました"
 
 #: js/widgets/aidebugger.js:242
+# Translated by AI
 msgid "Debugger closed"
-msgstr ""
+msgstr "デバッガを閉じました"
 
 #: js/widgets/aidebugger.js:263
 msgid "Reset conversation"
@@ -8271,8 +8451,9 @@ msgid "Debugger initialized"
 msgstr "デバッガが初期化されました"
 
 #: js/widgets/aidebugger.js:378
+# Translated by AI
 msgid "AI Debugger conversation"
-msgstr ""
+msgstr "AI デバッガーの会話"
 
 #: js/widgets/aidebugger.js:418
 msgid "Remove"
@@ -8460,8 +8641,9 @@ msgid "Chat cleared."
 msgstr "チャットがクリアされました。"
 
 #: js/widgets/arpeggio.js:127
+# Translated by AI
 msgid "Arpeggio opened"
-msgstr ""
+msgstr "アルペジオを開きました"
 
 #: js/widgets/arpeggio.js:156
 #: js/widgets/pitchslider.js:303
@@ -8474,24 +8656,27 @@ msgid "Move down"
 msgstr "下げる"
 
 #: js/widgets/arpeggio.js:208
+# Translated by AI
 msgid "Arpeggio closed"
-msgstr ""
+msgstr "アルペジオを閉じました"
 
 #: js/widgets/arpeggio.js:404
 msgid "Click in the grid to add steps to the arpeggio."
 msgstr "テーブルを クリックでアルペジオのピッチを加える。"
 
 #: js/widgets/meterwidget.js:249
+# Translated by AI
 msgid "Meter opened"
-msgstr ""
+msgstr "拍子ウィジェットを開きました"
 
 #: js/widgets/meterwidget.js:300
 msgid "Click in the circle to select strong beats for the meter."
 msgstr "クリックで強い拍の位置を選べます。"
 
 #: js/widgets/pitchdrummatrix.js:214
+# Translated by AI
 msgid "Pitch Drum Matrix opened"
-msgstr ""
+msgstr "ドラム・ピッチ行列を開きました"
 
 #: js/widgets/plugin-dialog.js:210
 msgid "Load Plugin"
@@ -8531,12 +8716,14 @@ msgid "OK"
 msgstr "OK"
 
 #: js/widgets/reflection.js:334
+# Translated by AI
 msgid "Reflection opened"
-msgstr ""
+msgstr "振り返りを開きました"
 
 #: js/widgets/reflection.js:358
+# Translated by AI
 msgid "Reflection conversation"
-msgstr ""
+msgstr "振り返りの会話"
 
 #: js/widgets/reflection.js:370
 msgid "Reflect on your project."
@@ -8547,20 +8734,24 @@ msgid "Click on the ruler to divide it."
 msgstr "クリックするとリズムをわけることができます。"
 
 #: js/widgets/statistics.js:35
+# Translated by AI
 msgid "Statistics opened"
-msgstr ""
+msgstr "統計を開きました"
 
 #: js/widgets/statistics.js:48
+# Translated by AI
 msgid "Statistics closed"
-msgstr ""
+msgstr "統計を閉じました"
 
 #: js/widgets/status.js:56
+# Translated by AI
 msgid "Status opened"
-msgstr ""
+msgstr "実行じょうきょうを開きました"
 
 #: js/widgets/status.js:66
+# Translated by AI
 msgid "Status closed"
-msgstr ""
+msgstr "実行じょうきょうを閉じました"
 
 #: js/widgets/status.js:267
 msgid "harmony"
@@ -8630,8 +8821,9 @@ msgid "hidden octaves"
 msgstr "隠伏8度"
 
 #: js/widgets/tempo.js:174
+# Translated by AI
 msgid "Tempo opened"
-msgstr ""
+msgstr "メトロノームを開きました"
 
 #: js/widgets/tempo.js:190
 msgid "Adjust the tempo with the buttons."
@@ -8655,8 +8847,9 @@ msgstr "目標ピッチモード"
 
 #: js/widgets/HarmonyUtils.js:828
 #. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
+# Translated by AI
 msgid "%1 in %2"
-msgstr ""
+msgstr "%2 の %1"
 
 #: js/widgets/MusicKeyboardInput.js:462
 #: js/widgets/MusicKeyboardInput.js:474
@@ -8686,16 +8879,19 @@ msgid "Start"
 msgstr "スタート"
 
 #: js/widgets/SamplerTuner.js:311
+# Translated by AI
 msgid "Detected Pitch: "
-msgstr ""
+msgstr "検出されたピッチ: "
 
 #: js/widgets/SamplerTuner.js:320
+# Translated by AI
 msgid "Note: "
-msgstr ""
+msgstr "音符: "
 
 #: js/widgets/TempoWindow.js:73
+# Translated by AI
 msgid "Tempo closed"
-msgstr ""
+msgstr "メトロノームを閉じました"
 
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
@@ -8720,20 +8916,24 @@ msgid "vibrato amount"
 msgstr "ビブラートの速さ"
 
 #: js/widgets/TimbrePanels.js:628
+# Translated by AI
 msgid "Attack"
-msgstr ""
+msgstr "アタック"
 
 #: js/widgets/TimbrePanels.js:628
+# Translated by AI
 msgid "Decay"
-msgstr ""
+msgstr "ディケイ"
 
 #: js/widgets/TimbrePanels.js:628
+# Translated by AI
 msgid "Sustain"
-msgstr ""
+msgstr "サステイン"
 
 #: js/widgets/TimbrePanels.js:628
+# Translated by AI
 msgid "Release"
-msgstr ""
+msgstr "リリース"
 
 #: js/widgets/TimbrePanels.js:942
 msgid "Filter already present."
@@ -8763,12 +8963,14 @@ msgid "Unable to generate blocks."
 msgstr "ブロックを生成できません。"
 
 #: js/widgets/aiwidget.js:312
+# Translated by AI
 msgid "AI opened"
-msgstr ""
+msgstr "AIを開きました"
 
 #: js/widgets/aiwidget.js:340
+# Translated by AI
 msgid "AI closed"
-msgstr ""
+msgstr "AIを閉じました"
 
 #: js/widgets/aiwidget.js:360
 msgid "Generate blocks"
@@ -8794,8 +8996,9 @@ msgid "Synth error: %s"
 msgstr "シンセのエラー: %s"
 
 #: js/widgets/aiwidget.js:680
+# Translated by AI
 msgid "Enter text here"
-msgstr ""
+msgstr "ここにテキストを入力"
 
 #: js/widgets/aiwidget.js:692
 #: planet/js/StringHelper.js:68
@@ -8804,8 +9007,9 @@ msgid "Submit"
 msgstr "確認"
 
 #: js/widgets/oscilloscope.js:77
+# Translated by AI
 msgid "Oscilloscope opened"
-msgstr ""
+msgstr "オシロスコープを開きました"
 
 #: js/widgets/oscilloscope.js:89
 msgid "Zoom In"
@@ -8820,8 +9024,9 @@ msgid "Resume"
 msgstr "再開"
 
 #: js/widgets/oscilloscope.js:255
+# Translated by AI
 msgid "Oscilloscope closed"
-msgstr ""
+msgstr "オシロスコープを閉じました"
 
 #: js/widgets/timbre.js:256
 msgid "Timbre Widget opened"
@@ -8949,8 +9154,9 @@ msgid "Sort"
 msgstr "ならべなおす"
 
 #: js/widgets/phrasemaker.js:1179
+# Translated by AI
 msgid "Lyrics"
-msgstr ""
+msgstr "歌詞"
 
 #: js/widgets/phrasemaker.js:1298
 msgid "Click on the table to add notes."
@@ -8962,8 +9168,9 @@ msgstr "フレーズメーカーを閉じました"
 
 #: js/widgets/phrasemaker.js:3037
 #: js/widgets/phrasemaker.js:3041
+# Translated by AI
 msgid "Music Matrix"
-msgstr ""
+msgstr "ミュージック・マトリックス"
 
 #: js/widgets/phrasemaker.js:3157
 #: js/widgets/phrasemaker.js:3314
@@ -8971,8 +9178,9 @@ msgid "tuplet value"
 msgstr "何連符価"
 
 #: js/widgets/phrasemaker.js:3211
+# Translated by AI
 msgid "Download Matrix"
-msgstr ""
+msgstr "マトリックスをダウンロード"
 
 #: js/widgets/TemperamentUI.js:70
 #: js/widgets/TemperamentUI.js:858
@@ -9124,13 +9332,15 @@ msgstr "無効な.sclファイルです: ピッチは1/1より上で、厳密に
 
 #: js/widgets/temperament.js:1729
 #: js/widgets/modewidget.js:1681
+# Translated by AI
 msgid "Error reading JSON file: "
-msgstr ""
+msgstr "JSONファイルの読み込みエラー: "
 
 #: js/widgets/temperament.js:1760
 #: js/widgets/modewidget.js:1694
+# Translated by AI
 msgid "Error reading .scl file: "
-msgstr ""
+msgstr ".sclファイルの読み込みエラー: "
 
 #: js/widgets/temperament.js:1775
 #: js/widgets/modewidget.js:1717
@@ -9150,8 +9360,9 @@ msgid "Invalid temperament: octave ratio out of range."
 msgstr "無効な音律です: オクターブ比が範囲外です。"
 
 #: js/widgets/temperament.js:1842
+# Translated by AI
 msgid "Temperament imported: "
-msgstr ""
+msgstr "音律を読み込みました: "
 
 #: js/widgets/temperament.js:1856
 #: js/widgets/modewidget.js:1560
@@ -9170,12 +9381,14 @@ msgid "Import"
 msgstr "読み込む"
 
 #: js/widgets/temperament.js:2235
+# Translated by AI
 msgid "Temperament opened"
-msgstr ""
+msgstr "音律を開きました"
 
 #: js/widgets/temperament.js:2265
+# Translated by AI
 msgid "Temperament closed"
-msgstr ""
+msgstr "音律を閉じました"
 
 #: js/widgets/temperament.js:2277
 msgid "Play all pitches"
@@ -9278,28 +9491,33 @@ msgid "Octave 1 (Shift+↑/↓ to shift octaves)"
 msgstr "オクターブ1（Shift+↑/↓でオクターブを移動）"
 
 #: js/widgets/MusicKeyboardRendering.js:227
+# Translated by AI
 msgid "note duration"
-msgstr ""
+msgstr "音の長さ"
 
 #: js/widgets/MusicKeyboardRendering.js:299
+# Translated by AI
 msgid "column"
-msgstr ""
+msgstr "列"
 
 #: js/widgets/MusicKeyboardRendering.js:301
+# Translated by AI
 msgid "duration"
-msgstr ""
+msgstr "長さ"
 
 #: js/widgets/MusicKeyboardRendering.js:575
 msgid "Note value"
 msgstr "ノートの値"
 
 #: js/widgets/TempoControls.js:109
+# Translated by AI
 msgid "maximum %1 beats per minute is %2"
-msgstr ""
+msgstr "1分あたりの %1 の拍数は最大 %2 です"
 
 #: js/widgets/TempoControls.js:110
+# Translated by AI
 msgid "%1 beats per minute must be greater than %2"
-msgstr ""
+msgstr "1分あたりの %1 の拍数は %2 より大きくしてください"
 
 #: js/widgets/TempoControls.js:189
 msgid "Please enter a number between 30 and 1000"
@@ -9321,28 +9539,34 @@ msgid "The beats per minute must be above 30"
 msgstr "１分あたりの拍の数には、３０より大きいあたいをせっていしてください。"
 
 #: js/widgets/chordbuilder.js:99
+# Translated by AI
 msgid "Pop"
-msgstr ""
+msgstr "ポップ"
 
 #: js/widgets/chordbuilder.js:105
+# Translated by AI
 msgid "Jazz"
-msgstr ""
+msgstr "ジャズ"
 
 #: js/widgets/chordbuilder.js:111
+# Translated by AI
 msgid "50s Progression"
-msgstr ""
+msgstr "50年代進行"
 
 #: js/widgets/chordbuilder.js:117
+# Translated by AI
 msgid "Blues Cadence"
-msgstr ""
+msgstr "ブルース・ケイデンス"
 
 #: js/widgets/chordbuilder.js:123
+# Translated by AI
 msgid "Canon"
-msgstr ""
+msgstr "カノン進行"
 
 #: js/widgets/chordbuilder.js:129
+# Translated by AI
 msgid "Modal Cadence"
-msgstr ""
+msgstr "モーダル・ケイデンス"
 
 #: js/widgets/chordbuilder.js:370
 #: js/widgets/chordbuilder.js:404
@@ -9439,12 +9663,14 @@ msgid "pick"
 msgstr "選ぶ"
 
 #: js/widgets/help.js:69
+# Translated by AI
 msgid "Help opened"
-msgstr ""
+msgstr "ヘルプを開きました"
 
 #: js/widgets/help.js:82
+# Translated by AI
 msgid "Help closed"
-msgstr ""
+msgstr "ヘルプを閉じました"
 
 #: js/widgets/help.js:313
 #: js/widgets/help.js:340
@@ -9487,16 +9713,18 @@ msgid "This block is only available in advance mode."
 msgstr "このブロックはアドバンスモードでのみ使用できます。"
 
 #: js/widgets/jseditor.js:48
+# Translated by AI
 msgid "JavaScript Editor opened"
-msgstr ""
+msgstr "JavaScript エディタを開きました"
 
 #: js/widgets/jseditor.js:206
 msgid "Syntax Error at position %s:"
 msgstr "%s 文字目に構文エラーがあります:"
 
 #: js/widgets/jseditor.js:367
+# Translated by AI
 msgid "JavaScript Editor closed"
-msgstr ""
+msgstr "JavaScript エディタを閉じました"
 
 #: js/widgets/jseditor.js:471
 msgid "Reset Code"
@@ -9539,8 +9767,9 @@ msgid "No valid blocks could be generated from the code."
 msgstr "コードから有効なブロックを生成できませんでした。"
 
 #: js/widgets/jseditor.js:1331
+# Translated by AI
 msgid "Kept as blocks, not in the code:"
-msgstr ""
+msgstr "コードには含めず、ブロックとして残したもの:"
 
 #: js/widgets/jseditor.js:1584
 msgid "Debugger added to line %s"
@@ -9559,12 +9788,14 @@ msgid "Status window opened."
 msgstr "ステータスウィンドウを開きました。"
 
 #: js/widgets/modewidget.js:103
+# Translated by AI
 msgid "Mode opened"
-msgstr ""
+msgstr "モードを開きました"
 
 #: js/widgets/modewidget.js:160
+# Translated by AI
 msgid "Mode closed"
-msgstr ""
+msgstr "モードを閉じました"
 
 #: js/widgets/modewidget.js:189
 msgid "Rotate counter clockwise"
@@ -9588,12 +9819,14 @@ msgstr "モードに対して無効な平均律です。"
 
 #: js/widgets/modewidget.js:673
 #: js/widgets/modewidget.js:1616
+# Translated by AI
 msgid "A mode needs at least one note in addition to the tonic."
-msgstr ""
+msgstr "モードには主音（トニック）のほかに、少なくとも1つの音が必要です。"
 
 #: js/widgets/modewidget.js:688
+# Translated by AI
 msgid "Cannot overwrite built-in mode: "
-msgstr ""
+msgstr "組み込みのモードは上書きできません: "
 
 #: js/widgets/modewidget.js:835
 msgid "Mode name"
@@ -9604,8 +9837,9 @@ msgid "Please enter a mode name."
 msgstr "モード名を入力してください。"
 
 #: js/widgets/modewidget.js:855
+# Translated by AI
 msgid "Mode saved: "
-msgstr ""
+msgstr "モードを保存しました: "
 
 #: js/widgets/modewidget.js:862
 msgid "No mode selected."
@@ -9616,20 +9850,23 @@ msgid "Cannot delete a built-in mode."
 msgstr "組み込みのモードは削除できません。"
 
 #: js/widgets/modewidget.js:887
+# Translated by AI
 msgid "Mode deleted: "
-msgstr ""
+msgstr "モードを削除しました: "
 
 #: js/widgets/modewidget.js:1610
 msgid "No mode to export."
 msgstr "書き出すモードがありません。"
 
 #: js/widgets/modewidget.js:1707
+# Translated by AI
 msgid "For a ratio-based tuning, import the file in the temperament widget."
-msgstr ""
+msgstr "比率に基づく調律の場合は、音律ウィジェットでファイルを読み込んでください。"
 
 #: js/widgets/modewidget.js:1733
+# Translated by AI
 msgid "Mode imported: "
-msgstr ""
+msgstr "モードを読み込みました: "
 
 #: js/widgets/pitchslider.js:120
 msgid "Pitch Slider opened"
@@ -9644,8 +9881,9 @@ msgid "Use the up/down buttons or arrow keys to change pitch."
 msgstr "ピッチを変更するには、上下ボタンまたは矢印キーを使用します。"
 
 #: js/widgets/pitchslider.js:354
+# Translated by AI
 msgid "Click the Save button to create a note block."
-msgstr ""
+msgstr "「保存する」ボタンをクリックして音符ブロックを作成します。"
 
 #: js/activity/clear-confirmation.js:78
 msgid "Clear workspace"
@@ -9700,8 +9938,9 @@ msgid "wrap mode"
 msgstr "ラップモード"
 
 #: js/activity/search-controller.js:129
+# Translated by AI
 msgid "turtle key"
-msgstr ""
+msgstr "タートルのキー"
 
 #: js/activity/search-controller.js:132
 msgid "load file"
@@ -9718,8 +9957,9 @@ msgid "Block cannot be found."
 msgstr "ブロックが見つかりません。"
 
 #: js/activity/search-controller.js:567
+# Translated by AI
 msgid "Close search"
-msgstr ""
+msgstr "検索を閉じる"
 
 #: js/activity/keyboard-controller.js:246
 msgid "Saving block artwork"
@@ -9775,12 +10015,14 @@ msgid "Jump to home position."
 msgstr "まんなかにジャンプする"
 
 #: js/activity/mxml-parser.js:2555
+# Translated by AI
 msgid "Could not parse the MusicXML file:"
-msgstr ""
+msgstr "MusicXML ファイルを解析できませんでした:"
 
 #: js/activity/mxml-parser.js:2561
+# Translated by AI
 msgid "Could not find a part to import in this MusicXML file."
-msgstr ""
+msgstr "この MusicXML ファイル内に読み込めるパートが見つかりませんでした。"
 
 #: js/activity/recorder.js:296
 #: js/activity/recorder.js:387
@@ -9801,8 +10043,9 @@ msgid "Recording stopped. File saved."
 msgstr "録音が停止されました。ファイルが保存されました。"
 
 #: js/activity/recorder.js:366
+# Translated by AI
 msgid "Could not save recording."
-msgstr ""
+msgstr "録音を保存できませんでした。"
 
 #: js/activity/recorder.js:389
 msgid "recording"
@@ -9835,8 +10078,9 @@ msgid "Consider breaking this stack into parts."
 msgstr "アクションブロックを使ってプログラムをまとめませんか"
 
 #: js/activity/block-drag-controller.js:1186
+# Translated by AI
 msgid "connected"
-msgstr ""
+msgstr "接続しました"
 
 #: js/activity/help-controller.js:145
 msgid "Windows/Linux"
@@ -9984,12 +10228,14 @@ msgstr "フォーカスされたウィジェット・ウィンドウを最大化
 
 #: js/activity/help-controller.js:290
 #: js/activity/help-controller.js:291
+# Translated by AI
 msgid "Shift + Arrow Up / Arrow Down"
-msgstr ""
+msgstr "Shift + 上矢印 / 下矢印"
 
 #: js/activity/help-controller.js:293
+# Translated by AI
 msgid "Shift keyboard octave up or down in Music Keyboard widget."
-msgstr ""
+msgstr "ミュージックキーボードのウィジェットでオクターブを上下に移動します。"
 
 #: js/activity/help-controller.js:298
 msgid "Help and Pitch Slider"
@@ -10060,8 +10306,9 @@ msgid "Level"
 msgstr "レベル"
 
 #: js/practiceLessons/practiceUI.js:539
+# Translated by AI
 msgid "Opening this lesson will clear the blocks on your canvas. Continue?"
-msgstr ""
+msgstr "このレッスンを開くと、キャンバス上のブロックが消えます。続けますか？"
 
 #: js/practiceLessons/practiceUI.js:561
 msgid "Back"
@@ -10444,24 +10691,29 @@ msgid "Project thumbnail"
 msgstr "プロジェクトのサムネイル"
 
 #: planet/js/LocalCard.js:138
+# Translated by AI
 msgid "You do not have permission to unpublish this project from this browser."
-msgstr ""
+msgstr "このブラウザからは、このプロジェクトの公開を取り消す権限がありません。"
 
 #: planet/js/LocalCard.js:149
+# Translated by AI
 msgid "Could not unpublish project. Please try again."
-msgstr ""
+msgstr "プロジェクトの公開を取り消せませんでした。もう一度お試しください。"
 
 #: planet/js/LocalCard.js:180
+# Translated by AI
 msgid "Project unpublished."
-msgstr ""
+msgstr "プロジェクトの公開を取り消しました。"
 
 #: planet/js/LocalCard.js:184
+# Translated by AI
 msgid "Project unpublished, but the change could not be saved on this device."
-msgstr ""
+msgstr "プロジェクトの公開を取り消しましたが、このデバイスに変更を保存できませんでした。"
 
 #: planet/js/LocalCard.js:270
+# Translated by AI
 msgid "Unpublish project"
-msgstr ""
+msgstr "プロジェクトの公開を取り消す"
 
 #: planet/js/SaveInterface.js:34
 msgid "Open in Music Blocks"
@@ -10504,36 +10756,44 @@ msgid "Explore Projects"
 msgstr "プロジェクトを探す"
 
 #: planet/js/LocalPlanet.js:169
+# Translated by AI
 msgid "Project opened, but the current selection could not be saved."
-msgstr ""
+msgstr "プロジェクトを開きましたが、現在の選択状態を保存できませんでした。"
 
 #: planet/js/LocalPlanet.js:327
+# Translated by AI
 msgid "No local projects to export."
-msgstr ""
+msgstr "書き出すローカルプロジェクトがありません。"
 
 #: planet/js/LocalPlanet.js:379
+# Translated by AI
 msgid "Exported {n} project(s)."
-msgstr ""
+msgstr "{n}件のプロジェクトを書き出しました。"
 
 #: planet/js/LocalPlanet.js:384
+# Translated by AI
 msgid "Failed to export backup."
-msgstr ""
+msgstr "バックアップの書き出しに失敗しました。"
 
 #: planet/js/LocalPlanet.js:417
+# Translated by AI
 msgid "Imported {n} project(s) ({s} skipped)."
-msgstr ""
+msgstr "{n}件のプロジェクトを読み込みました（{s}件をスキップ）。"
 
 #: planet/js/LocalPlanet.js:420
+# Translated by AI
 msgid "Imported {n} project(s)."
-msgstr ""
+msgstr "{n}件のプロジェクトを読み込みました。"
 
 #: planet/js/LocalPlanet.js:423
+# Translated by AI
 msgid "No valid projects found in backup."
-msgstr ""
+msgstr "バックアップ内に有効なプロジェクトが見つかりませんでした。"
 
 #: planet/js/LocalPlanet.js:433
+# Translated by AI
 msgid "Failed to save imported projects. Storage may be full."
-msgstr ""
+msgstr "読み込んだプロジェクトを保存できませんでした。ストレージがいっぱいの可能性があります。"
 
 #: planet/js/Planet.js:202
 msgid "New Project"
@@ -10601,26 +10861,31 @@ msgstr "グローバル"
 #: planet/js/StringHelper.js:36
 #: planet/js/StringHelper.js:37
 #: planet/js/StringHelper.js:38
+# Translated by AI
 msgid "Search for projects"
-msgstr ""
+msgstr "プロジェクトを検索"
 
 #: planet/js/StringHelper.js:39
+# Translated by AI
 msgid "Clear search"
-msgstr ""
+msgstr "検索をクリア"
 
 #: planet/js/StringHelper.js:40
+# Translated by AI
 msgid "No projects match your search."
-msgstr ""
+msgstr "検索条件に一致するプロジェクトはありません。"
 
 #: planet/js/StringHelper.js:46
 #: planet/js/StringHelper.js:56
+# Translated by AI
 msgid "Export all local projects as a backup (.zip)"
-msgstr ""
+msgstr "すべてのローカルプロジェクトをバックアップ(.zip)として書き出す"
 
 #: planet/js/StringHelper.js:51
 #: planet/js/StringHelper.js:61
+# Translated by AI
 msgid "Import a Music Blocks backup (.zip or .json)"
-msgstr ""
+msgstr "Music Blocksのバックアップ(.zip または .json)を読み込む"
 
 #: planet/js/StringHelper.js:66
 msgid "Tags (max 5)"
@@ -10640,24 +10905,29 @@ msgid "Permanently delete project \"<span id=\"deleter-name\"></span>\"?"
 msgstr "プロジェクト「<span id=\"deleter-name\"></span>」を完全に削除しますか?"
 
 #: planet/js/StringHelper.js:77
+# Translated by AI
 msgid "Unpublish project?"
-msgstr ""
+msgstr "プロジェクトの公開を取り消しますか？"
 
 #: planet/js/StringHelper.js:78
+# Translated by AI
 msgid "This project will no longer appear in public listings."
-msgstr ""
+msgstr "このプロジェクトは公開リストに表示されなくなります。"
 
 #: planet/js/StringHelper.js:79
+# Translated by AI
 msgid "Unpublish"
-msgstr ""
+msgstr "公開を取り消す"
 
 #: planet/js/StringHelper.js:83
+# Translated by AI
 msgid "Recently updated"
-msgstr ""
+msgstr "最近の更新"
 
 #: planet/js/StringHelper.js:84
+# Translated by AI
 msgid "Recently created"
-msgstr ""
+msgstr "最近の作成"
 
 #: planet/js/StringHelper.js:85
 msgid "Most liked"
@@ -10938,360 +11208,360 @@ msgstr "水"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr "内蔵イメージ"
+#~ msgid "Built-in images"
+#~ msgstr "内蔵イメージ"
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr "デバイスからアップロード"
+#~ msgid "Upload from device"
+#~ msgstr "デバイスからアップロード"
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr "ファイルを選択してください"
+#~ msgid "Choose file"
+#~ msgstr "ファイルを選択してください"
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "サンプルをコピーするため、ツールを再度試して、またサンプルをロード読み込で、保存することが必要です。"
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "サンプルをコピーするため、ツールを再度試して、またサンプルをロード読み込で、保存することが必要です。"
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "エラー: ローカル ストレージが不足しているため、保存できません。保存されているプロジェクトをいくつか削除してみてください。"
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "エラー: ローカル ストレージが不足しているため、保存できません。保存されているプロジェクトをいくつか削除してみてください。"
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "タートル・ブロックスはアートと数学を求めるビジュアル・プログラミング言語だ。"
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "タートル・ブロックスはアートと数学を求めるビジュアル・プログラミング言語だ。"
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "音楽と算数とプログラミングをむすびつけ、深く楽しむことができるツール。それが、ミュージック・ブロックスだ。"
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "音楽と算数とプログラミングをむすびつけ、深く楽しむことができるツール。それが、ミュージック・ブロックスだ。"
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "メインおよび補助ツールバー、ブロックとキャンバスの右クリックコンテキストメニュー、パレットのヘルプメッセージを表示します。"
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "メインおよび補助ツールバー、ブロックとキャンバスの右クリックコンテキストメニュー、パレットのヘルプメッセージを表示します。"
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "キーボードの Tab キーを押すと、ワークスペース、ツールバー、パレットからを魔法のようにジャンプできます。"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "キーボードの Tab キーを押すと、ワークスペース、ツールバー、パレットからを魔法のようにジャンプできます。"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "ミュージック・ブロックスの左側には、プログラミングに使うさまざまなブロックをグループ分けした「パレットボタン」がある。"
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "ミュージック・ブロックスの左側には、プログラミングに使うさまざまなブロックをグループ分けした「パレットボタン」がある。"
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "それぞれのパレットボタンをクリックし、「音符（おんぷ）」「アクション」「ペン」などから好きなブロックを選んで、カンバス上にドラッグして置いてみよう。"
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "それぞれのパレットボタンをクリックし、「音符（おんぷ）」「アクション」「ペン」などから好きなブロックを選んで、カンバス上にドラッグして置いてみよう。"
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。"
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。"
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。"
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。"
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。"
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。"
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。"
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。"
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "このプロジェクトを実行するには、ブラウザでミュージック・ブロックスを開き、このファイルをブラウザ・ウィンドウにドラッグ・アンド・ドロップします。"
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "このプロジェクトを実行するには、ブラウザでミュージック・ブロックスを開き、このファイルをブラウザ・ウィンドウにドラッグ・アンド・ドロップします。"
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr "ABC のフォーマットへ の書き出しで、1つ以上のヘルツ指定のピッチが最も近い音に丸められました。"
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr "ABC のフォーマットへ の書き出しで、1つ以上のヘルツ指定のピッチが最も近い音に丸められました。"
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "「ずっとくり返す」状態が「音符」の中にある。"
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "「ずっとくり返す」状態が「音符」の中にある。"
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr "このプロジェクトの一部のブロックは未対応のため、プレースホルダーに置き換えられました: %s"
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr "このプロジェクトの一部のブロックは未対応のため、プレースホルダーに置き換えられました: %s"
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "同じピッチの音符のみを結ぶことができます。スラーを使うつもりでしたか？"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "同じピッチの音符のみを結ぶことができます。スラーを使うつもりでしたか？"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "このシンセでは和音ができません"
+#~ msgid "synth cannot play chords."
+#~ msgstr "このシンセでは和音ができません"
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr "キャンバスが異常に大きいため、Firefox のパフォーマンスが影響を受ける可能性があります。最高のエクスペリエンスを得るには、ブラウザーのズームを 100% にリセットすることを検討してください。"
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr "キャンバスが異常に大きいため、Firefox のパフォーマンスが影響を受ける可能性があります。最高のエクスペリエンスを得るには、ブラウザーのズームを 100% にリセットすることを検討してください。"
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr "プラグインを読み込めませんでした:"
+#~ msgid "Could not load plugin:"
+#~ msgstr "プラグインを読み込めませんでした:"
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "クリップボードデータが無効です。ブロックを貼り付けるには、まずミュージック・ブロックスのキャンバスからブロックをコピーします。テキストを貼り付けるには、入力フィールド内をクリックします。"
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "クリップボードデータが無効です。ブロックを貼り付けるには、まずミュージック・ブロックスのキャンバスからブロックをコピーします。テキストを貼り付けるには、入力フィールド内をクリックします。"
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr "同意は、ページを再読み込みするまで、すべてのAIツールに適用されます。"
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr "同意は、ページを再読み込みするまで、すべてのAIツールに適用されます。"
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "このプラグインには、ブラウザで実行されるコードが含まれています。組み込みのプラグイン ディレクトリからロードされていないため、安全でないコードが含まれている可能性があります。"
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "このプラグインには、ブラウザで実行されるコードが含まれています。組み込みのプラグイン ディレクトリからロードされていないため、安全でないコードが含まれている可能性があります。"
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ サウンドは無効になっています。\n\nブラウザの設定 (サイト設定 > サウンド) を確認して、ミュージック・ブロックスの音声を許可してください。"
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ サウンドは無効になっています。\n\nブラウザの設定 (サイト設定 > サウンド) を確認して、ミュージック・ブロックスの音声を許可してください。"
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "「＞」ブロックは、上の数値が下の数値より大きい場合に True を返します。"
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "「＞」ブロックは、上の数値が下の数値より大きい場合に True を返します。"
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "「＜」ブロックは、上の数値が下の数値より小さい場合に True を返します。"
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "「＜」ブロックは、上の数値が下の数値より小さい場合に True を返します。"
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "「≦」ブロックは、上の数値が下の数値以下の場合に True を返します。"
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "「≦」ブロックは、上の数値が下の数値以下の場合に True を返します。"
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "「≥」ブロックは、上の数値が下の数値以上である場合に True を返します。"
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "「≥」ブロックは、上の数値が下の数値以上である場合に True を返します。"
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "「≠」ブロックは2つの数字が等しくない場合にTrueを返します。"
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "「≠」ブロックは2つの数字が等しくない場合にTrueを返します。"
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "「辞書を表す」ブロックは、画面の上部に辞書の内容を表示します。"
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "「辞書を表す」ブロックは、画面の上部に辞書の内容を表示します。"
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr "「タートルのキー」ブロックは、ペンの太さや向きなど、タートルの辞書にあるキーを選びます。"
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr "「タートルのキー」ブロックは、ペンの太さや向きなど、タートルの辞書にあるキーを選びます。"
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "「ドラムをせってい」ブロックは、含まれているノートのピッチを置き換えるドラム サウンドを選択します。"
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "「ドラムをせってい」ブロックは、含まれているノートのピッチを置き換えるドラム サウンドを選択します。"
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "指定されたマウスの指定された位置のヒープ内の値を返します。"
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "指定されたマウスの指定された位置のヒープ内の値を返します。"
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "指定されたタートルの指定された位置のヒープ内の値を返します。"
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "指定されたタートルの指定された位置のヒープ内の値を返します。"
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr "「ネズミを設定」ブロックは、指定したマウスを特定のxy座標に配置します。"
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr "「ネズミを設定」ブロックは、指定したマウスを特定のxy座標に配置します。"
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr "「タートルをせってい」ブロックは、指定したタートルを特定のxy座標に配置します。"
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr "「タートルをせってい」ブロックは、指定したタートルを特定のxy座標に配置します。"
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "指定されたマウスに実行するブロックのスタックを送ります。"
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "指定されたマウスに実行するブロックのスタックを送ります。"
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "指定されたタートルに実行するブロックのスタックを送ります。"
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "指定されたタートルに実行するブロックのスタックを送ります。"
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "指定されたマウスが演奏したノート数を返します。"
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "指定されたマウスが演奏したノート数を返します。"
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "指定されたタートルが演奏したノート数を返します。"
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "指定されたタートルが演奏したノート数を返します。"
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "指定されたマウスが現在演奏しているピッチ番号を返します。"
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "指定されたマウスが現在演奏しているピッチ番号を返します。"
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "指定されたタートルが現在演奏しているピッチ番号を返します。"
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "指定されたタートルが現在演奏しているピッチ番号を返します。"
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "指定されたマウスが見つかった場合にtrueを返します。"
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "指定されたマウスが見つかった場合にtrueを返します。"
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "指定されたタートルが見つかった場合にtrueを返します。"
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "指定されたタートルが見つかった場合にtrueを返します。"
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "「巻きつける」ブロックは、その中のグラフィックス アクションの画面ラッピングを有効または無効にします。"
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "「巻きつける」ブロックは、その中のグラフィックス アクションの画面ラッピングを有効または無効にします。"
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "「ヒープを表示する」ブロックは、ヒープの内容を画面の上部に表示します。"
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "「ヒープを表示する」ブロックは、ヒープの内容を画面の上部に表示します。"
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "「拍を～倍にするファクター」ブロックは、拍子音符値に対する音符値の比率を返します。"
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "「拍を～倍にするファクター」ブロックは、拍子音符値に対する音符値の比率を返します。"
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11301,173 +11571,173 @@ msgstr "水"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "図では、各小節の最初の拍でアクションを実行するために使用されます。"
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "図では、各小節の最初の拍でアクションを実行するために使用されます。"
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "「全体のスピードを決める」ブロックは、各ボイスの 1 分あたりの 1/4 音符の数を設定します。"
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "「全体のスピードを決める」ブロックは、各ボイスの 1 分あたりの 1/4 音符の数を設定します。"
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "「ピックアップ」ブロックは、ビートの前に入力されるノートを収容するために使用されます。"
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "「ピックアップ」ブロックは、ビートの前に入力されるノートを収容するために使用されます。"
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "音楽のビートは「拍子」ブロックによって決定されます (デフォルトでは、1 小節あたり ４つの1/4音符)。"
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "音楽のビートは「拍子」ブロックによって決定されます (デフォルトでは、1 小節あたり ４つの1/4音符)。"
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "「スラー」ブロックは、指定された音符の長さを全部組み合わせて長くします。"
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "「スラー」ブロックは、指定された音符の長さを全部組み合わせて長くします。"
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "「スタッカート」ブロックは、指定された音符の長さを維持しながら、実際の音符の長さを短縮します。"
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "「スタッカート」ブロックは、指定された音符の長さを維持しながら、実際の音符の長さを短縮します。"
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "「楽器の音量をせってい」ブロックは、ギター、バイオリン、スネアドラムなどの特定のシンセサイザーの音量を変更します。"
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "「楽器の音量をせってい」ブロックは、ギター、バイオリン、スネアドラムなどの特定のシンセサイザーの音量を変更します。"
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "「デクレッシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ減少させます。"
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "「デクレッシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ減少させます。"
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "たとえば、値が「5」の「デクレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 低くなります。"
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "たとえば、値が「5」の「デクレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 低くなります。"
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "「クレシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ増加させます。"
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "「クレシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ増加させます。"
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "たとえば、値が「5」の「クレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 大きくなります。"
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "たとえば、値が「5」の「クレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 大きくなります。"
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "<h2>モード（音階）ブロック</h2><br>いろいろな音階をさがすツールを表示する。音階は、音と音のかんかくを決めながらさがすことができる。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。"
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "<h2>モード（音階）ブロック</h2><br>いろいろな音階をさがすツールを表示する。音階は、音と音のかんかくを決めながらさがすことができる。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。"
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr "「コード進行」ブロックは、ダイアトニックコードを調べたり、コード進行を作ったりするツールを開きます。"
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr "「コード進行」ブロックは、ダイアトニックコードを調べたり、コード進行を作ったりするツールを開きます。"
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "フレーズメーカーブロックには、音の高さブロックとドラムブロックを最低1つずつ入れてください。"
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "フレーズメーカーブロックには、音の高さブロックとドラムブロックを最低1つずつ入れてください。"
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "<h2>キーボードブロック</h2><br>ピアノのキーボードを表示する。作った音をデータ化することができる。<br><br> "
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "<h2>キーボードブロック</h2><br>ピアノのキーボードを表示する。作った音をデータ化することができる。<br><br> "
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "フレーズメーカーには、音の高さブロックと音符ブロックを組み合わせてください。"
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "フレーズメーカーには、音の高さブロックと音符ブロックを組み合わせてください。"
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "<h2>実行じょうきょうブロック</h2><br>ブロックの実行じょうきょうをけんさくするテーブルを表示する。<br>"
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "<h2>実行じょうきょうブロック</h2><br>ブロックの実行じょうきょうをけんさくするテーブルを表示する。<br>"
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "「音の長さ」ブロックは、現在演奏されている音符の長さの値です。"
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "「音の長さ」ブロックは、現在演奏されている音符の長さの値です。"
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "「Milliseconds」ブロックは、音符の長さを指定するために時間 (MS 単位) を使用することを除いて、「音符」ブロックに似ています。"
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "「Milliseconds」ブロックは、音符の長さを指定するために時間 (MS 単位) を使用することを除いて、「音符」ブロックに似ています。"
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "「スイング」ブロックは、音符のペア (音符の値で指定) に作用し、最初の音符に一定の長さ (スイング値で指定) を追加し、2 番目の音符から同じ量を取得します。"
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "「スイング」ブロックは、音符のペア (音符の値で指定) に作用し、最初の音符に一定の長さ (スイング値で指定) を追加し、2 番目の音符から同じ量を取得します。"
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "[音価を～倍にするファクター] ブロックは、音価を変更することで音符の長さを変更します。"
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "[音価を～倍にするファクター] ブロックは、音価を変更することで音符の長さを変更します。"
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "指定した音符の長さの休符は、「休符」ブロックを使用して構築できます。"
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "指定した音符の長さの休符は、「休符」ブロックを使用して構築できます。"
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "「音律をせってい」ブロックは、ミュージック・ブロックスで使用されるチューニング システムを選択するために使用されます。"
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "「音律をせってい」ブロックは、ミュージック・ブロックスで使用されるチューニング システムを選択するために使用されます。"
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "「音程を数で表示」ブロックは、現在の音階の数値を返します。"
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "「音程を数で表示」ブロックは、現在の音階の数値を返します。"
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "「現在の音階」ブロックは、現在の音階の名前を返します。"
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "「現在の音階」ブロックは、現在の音階の名前を返します。"
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "「半音階的音程」ブロックは、2つの音符間の距離を半音単位で測定します。"
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "「半音階的音程」ブロックは、2つの音符間の距離を半音単位で測定します。"
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "「音階的な音程」ブロックは現在の調とモードで2つの音の距離を測定します。"
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "「音階的な音程」ブロックは現在の調とモードで2つの音の距離を測定します。"
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "「半音階的音程」ブロックは、半音に基づいて相対間隔を計算します。"
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "「半音階的音程」ブロックは、半音に基づいて相対間隔を計算します。"
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "「アルペジオ」ブロックは各「音符」ブロックを複数回実行し、指定されたコードに基づいて移調を追加します。"
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "「アルペジオ」ブロックは各「音符」ブロックを複数回実行し、指定されたコードに基づいて移調を追加します。"
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "「音階的な音程」ブロックは、現在のモードに基づいて相対的な音程を計算し、モード外のピッチをすべてスキップします。"
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "「音階的な音程」ブロックは、現在のモードに基づいて相対的な音程を計算し、モード外のピッチをすべてスキップします。"
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "「モードを定義する」ブロックを使用すると、ピッチ番号を指定してカスタム モードを定義できます。"
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "「モードを定義する」ブロックを使用すると、ピッチ番号を指定してカスタム モードを定義できます。"
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "「移動ド」が「偽」の場合、ソルフェージュ音名は常に特定のピッチに関連付けられます。たとえば、「移動ド」が「真」の場合、「ド」は常に「ド・メジャー」となり、ソルフェージュ音名はスケール度に割り当てられます。「ド」は常に長音階の 1 度です。"
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "「移動ド」が「偽」の場合、ソルフェージュ音名は常に特定のピッチに関連付けられます。たとえば、「移動ド」が「真」の場合、「ド」は常に「ド・メジャー」となり、ソルフェージュ音名はスケール度に割り当てられます。「ド」は常に長音階の 1 度です。"
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "「音律の長さ」ブロックは、現在の音律システムにおけるピッチの数を返します。たとえば、標準平均律の場合は「12」、31音律の場合は「31」です。"
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "「音律の長さ」ブロックは、現在の音律システムにおけるピッチの数を返します。たとえば、標準平均律の場合は「12」、31音律の場合は「31」です。"
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "この例の出力は、ソ、ソ、ソ、ソ、レ、レ、レ、レ、ソ、ソ、ソ、ソ です。"
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "この例の出力は、ソ、ソ、ソ、ソ、レ、レ、レ、レ、ソ、ソ、ソ、ソ です。"
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11477,268 +11747,268 @@ msgstr "水"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "条件付きを使用すると、プログラムは条件に応じてさまざまなアクションを実行できます。"
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "条件付きを使用すると、プログラムは条件に応じてさまざまなアクションを実行できます。"
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "この例では、マウス ボタンが押されるとスネア ドラムが再生され、そうではない場合はキック ドラムが再生されます。"
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "この例では、マウス ボタンが押されるとスネア ドラムが再生され、そうではない場合はキック ドラムが再生されます。"
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "この単純なドラムマシンの例では、キックドラムは 四分音符を永遠に演奏します。"
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "この単純なドラムマシンの例では、キックドラムは 四分音符を永遠に演奏します。"
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "この例では、マウスはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。"
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "この例では、マウスはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。"
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "この例では、タートルはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。"
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "この例では、タートルはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。"
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "この例では、マウスはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。"
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "この例では、マウスはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。"
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "この例では、タートルはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。"
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "この例では、タートルはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。"
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "「ウェート倍音」ブロックは、ティンバーに関連付けられた部分音を指定するために使用されます。"
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "「ウェート倍音」ブロックは、ティンバーに関連付けられた部分音を指定するために使用されます。"
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "レート (最初の引数) は、サウンドのパルス速度 (1 秒あたりのサイクル数) を制御します。"
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "レート (最初の引数) は、サウンドのパルス速度 (1 秒あたりのサイクル数) を制御します。"
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "深さ (2 番目の引数) は、パルス効果の強さを制御します (0 ～ 100%)。"
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "深さ (2 番目の引数) は、パルス効果の強さを制御します (0 ～ 100%)。"
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "レート (最初の引数) は、コーラス変調の速度 (1 秒あたりのサイクル数) を制御します。"
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "レート (最初の引数) は、コーラス変調の速度 (1 秒あたりのサイクル数) を制御します。"
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "ディレイ(第 2 引数) は、コーラスボイス間の遅延時間 (ミリ秒) を設定します。"
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "ディレイ(第 2 引数) は、コーラスボイス間の遅延時間 (ミリ秒) を設定します。"
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "大きさ (最初の引数) は、ピッチの変化量 (半音) を制御します。"
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "大きさ (最初の引数) は、ピッチの変化量 (半音) を制御します。"
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "レート (2 番目の引数) は、ピッチ変化の速度 (1 秒あたりのサイクル数) を制御します。"
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "レート (2 番目の引数) は、ピッチ変化の速度 (1 秒あたりのサイクル数) を制御します。"
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "音色標準を設定すると、デフォルトの音色が電子シンセから選択した音色に変更されます。"
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "音色標準を設定すると、デフォルトの音色が電子シンセから選択した音色に変更されます。"
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "「音色をせってい」ブロックは、シンセサイザーの音声 (ギター、ピアノ、バイオリン、チェロなど) を選択します。"
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "「音色をせってい」ブロックは、シンセサイザーの音声 (ギター、ピアノ、バイオリン、チェロなど) を選択します。"
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr "「楽譜を記録する」ブロックは、演奏中の音楽を記録して、楽譜として保存できるようにします。"
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr "「楽譜を記録する」ブロックは、演奏中の音楽を記録して、楽譜として保存できるようにします。"
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr "「ABCで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をABCファイルとして保存します。"
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr "「ABCで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をABCファイルとして保存します。"
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr "「Lilypondで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をLilypondファイルとして保存します。"
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr "「Lilypondで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をLilypondファイルとして保存します。"
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr "「MusicXMLで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をMusicXMLファイルとして保存します。"
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr "「MusicXMLで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をMusicXMLファイルとして保存します。"
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "「コメント」ブロックは、プログラムが低速モードで実行されているときに、画面の上部にコメントを出力します。"
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "「コメント」ブロックは、プログラムが低速モードで実行されているときに、画面の上部にコメントを出力します。"
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "「デバッガ」ブロックは、コードにデバッグ ポイントを追加します。到達すると、実行が一時停止され、変数を検査できるようになります。"
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "「デバッガ」ブロックは、コードにデバッグ ポイントを追加します。到達すると、実行が一時停止され、変数を検査できるようになります。"
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "Distanceブロックは2点間の距離を返します。例えば、マウスと画面中央の距離です。"
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "Distanceブロックは2点間の距離を返します。例えば、マウスと画面中央の距離です。"
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr "「クランプ」ブロックは、数値が最小値と最大値の範囲内に収まるように制限します。"
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr "「クランプ」ブロックは、数値が最小値と最大値の範囲内に収まるように制限します。"
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "Scalar step downブロックは現在の調とモードにおける前の音までの半音数を返します。"
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "Scalar step downブロックは現在の調とモードにおける前の音までの半音数を返します。"
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "Scalar step upブロックは現在の調とモードにおける次の音までの半音数を返します。"
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "Scalar step upブロックは現在の調とモードにおける次の音までの半音数を返します。"
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "<em>音程の違い</em>ブロックは現在に鳴らされている音高と現在のちょうど前に鳴らされている音高（半音の値で）の違いです。"
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "<em>音程の違い</em>ブロックは現在に鳴らされている音高と現在のちょうど前に鳴らされている音高（半音の値で）の違いです。"
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr "「音階のよって音程の違い」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。"
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "「音階のよって音程の違い」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。"
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "<h2>音の高さを数で表示ブロック</h2><br>音の高さを数で表示する。<br>"
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "<h2>音の高さを数で表示ブロック</h2><br>音の高さを数で表示する。<br>"
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "<h2>音の高さをヘルツで表示ブロック</h2><br>音の高さをヘルツで表示する。<br>たとえば、オクターヴが４のラの音は、４４０ヘルツというすうちで表すことができる。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>"
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "<h2>音の高さをヘルツで表示ブロック</h2><br>音の高さをヘルツで表示する。<br>たとえば、オクターヴが４のラの音は、４４０ヘルツというすうちで表すことができる。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>"
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "Current PitchブロックはPitch Converterブロックと共に使用されます。上記の例では、現在のピッチsol 4が392ヘルツとして表示されます。"
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "Current PitchブロックはPitch Converterブロックと共に使用されます。上記の例では、現在のピッチsol 4が392ヘルツとして表示されます。"
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "このブロックは最後に演奏された音のピッチ値をヘルツ、音名、ピッチ番号などの異なる形式に変換します。"
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "このブロックは最後に演奏された音のピッチ値をヘルツ、音名、ピッチ番号などの異なる形式に変換します。"
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "ピッチ番号をピッチとオクターブにマッピングするためのオフセットを設定するために使われるブロックです。"
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "ピッチ番号をピッチとオクターブにマッピングするためのオフセットを設定するために使われるブロックです。"
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "五線譜のy位置を対応する音高表記に変換するブロック"
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "五線譜のy位置を対応する音高表記に変換するブロック"
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "<em>変化記号セレクター</em>ブロックはダブルシャープ（重嬰）、シャープ(嬰)、ナチュラル(本位)、フラット(変)、ダブルフラット（重変）から選ぶことができます。"
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "<em>変化記号セレクター</em>ブロックはダブルシャープ（重嬰）、シャープ(嬰)、ナチュラル(本位)、フラット(変)、ダブルフラット（重変）から選ぶことができます。"
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "Registerブロックは後に続く音符のオクターブ（レジスター）を簡単に変更する方法を提供します。"
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "Registerブロックは後に続く音符のオクターブ（レジスター）を簡単に変更する方法を提供します。"
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "<em>半音で移調</em>ブロックは<em>音符</em>の中に入っている音高を上（または下）に、特定されている<em>数字</em>の値によって、半音ずつ移動します。"
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "<em>半音で移調</em>ブロックは<em>音符</em>の中に入っている音高を上（または下）に、特定されている<em>数字</em>の値によって、半音ずつ移動します。"
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "「比で移動」ブロックは 音符の中のピッチを比で移動させる。"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "「比で移動」ブロックは 音符の中のピッチを比で移動させる。"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "<h2>調を変えるブロック</h2><br>「音符ブロック」内の音の高さを、すべて（音階内で、せっていしたすうち分だけ）上げる、または下げる。"
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "<h2>調を変えるブロック</h2><br>「音符ブロック」内の音の高さを、すべて（音階内で、せっていしたすうち分だけ）上げる、または下げる。"
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "<h2>ヘルツブロック</h2><br>音の高さをヘルツ（周波数の単位）でせっていする。「すうちブロック」を組み合わせて使う。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>"
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "<h2>ヘルツブロック</h2><br>音の高さをヘルツ（周波数の単位）でせっていする。「すうちブロック」を組み合わせて使う。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>"
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "Pitch Numberブロックは番号に対応した音高を再生します。例：0はC、7はG。"
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "Pitch Numberブロックは番号に対応した音高を再生します。例：0はC、7はG。"
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "nth Modal Pitchはモードの半音単位の音高パターンを取り、各点をモードの度数にします。"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "nth Modal Pitchはモードの半音単位の音高パターンを取り、各点をモードの度数にします。"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1から始まり、音階の枠組みに関係なく（つまりオクターブが常に8音とは限らない）"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1から始まり、音階の枠組みに関係なく（つまりオクターブが常に8音とは限らない）"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "Nth Modal Pitchは番号を入力として受け取り、指定されたモードのnth度数を表します。0は最初の位置、1は2番目、-1は最初の前の音など。"
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth Modal Pitchは番号を入力として受け取り、指定されたモードのnth度数を表します。0は最初の位置、1は2番目、-1は最初の前の音など。"
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "音高は指定されたモードに従って変化し、書き換えは不要です。"
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "音高は指定されたモードに従って変化し、書き換えは不要です。"
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "スケールディグリーは音楽で一般的な表記法です。スケール内の7つの位置（1-7）を示し、臨時記号で変更可能です。"
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "スケールディグリーは音楽で一般的な表記法です。スケール内の7つの位置（1-7）を示し、臨時記号で変更可能です。"
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "スケールディグリー1は、オクターブに関係なく常に与えられたスケールの最初の音です。"
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "スケールディグリー1は、オクターブに関係なく常に与えられたスケールの最初の音です。"
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "<h2>音階内を上る／下りるブロック</h2><br>音階内を順番に（ある一定のかんかくで）上りながら、または下りながら音をえんそうする。すうちをせっていすることで、次の音は前の音といくつちがうかが決まる。<br>たとえば、すうちを１にせっていした場合、ソの次にはラ（ソの１音上）、ファの次にはソ（ファの１音上）がえんそうされる。<br><br>★音階とは<br>順番に並んだ音のまとまり。"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "<h2>音階内を上る／下りるブロック</h2><br>音階内を順番に（ある一定のかんかくで）上りながら、または下りながら音をえんそうする。すうちをせっていすることで、次の音は前の音といくつちがうかが決まる。<br>たとえば、すうちを１にせっていした場合、ソの次にはラ（ソの１音上）、ファの次にはソ（ファの１音上）がえんそうされる。<br><br>★音階とは<br>順番に並んだ音のまとまり。"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "<h2>音の高さブロック</h2><br>音の高さをせっていする。名前とオクターヴの高さを決めて使う。音の周波数も同時に決まる。<br><br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br>★オクターヴの高さとは<br>同じ名前でも高さがちがう音を表すすうち。<br><br>"
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "<h2>音の高さブロック</h2><br>音の高さをせっていする。名前とオクターヴの高さを決めて使う。音の周波数も同時に決まる。<br><br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br>★オクターヴの高さとは<br>同じ名前でも高さがちがう音を表すすうち。<br><br>"
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr "オクターヴの数字を変えても音の名前はそのままですが、音は高くなったり低くなったりします。"
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr "オクターヴの数字を変えても音の名前はそのままですが、音は高くなったり低くなったりします。"
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "「ブロックを再生」ブロックはブロックを実行します。ブロック番号またはブロック名の 2 種類の引数を受け入れます。"
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "「ブロックを再生」ブロックはブロックを実行します。ブロック番号またはブロック名の 2 種類の引数を受け入れます。"
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11746,413 +12016,413 @@ msgstr "水"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "有効なプロジェクト URL (例: /index.html?id=123&run=true) を入力してください。"
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "有効なプロジェクト URL (例: /index.html?id=123&run=true) を入力してください。"
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "ミュージック・ブロックス プロジェクトのリンクのみが許可されます (同じサイト、musicblocks.sugarlabs.org、musicblocks.net)。"
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "ミュージック・ブロックス プロジェクトのリンクのみが許可されます (同じサイト、musicblocks.sugarlabs.org、musicblocks.net)。"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "「～連符」連符ブロックは、凝縮された時間で演奏される音符のグループを生成するために使用されます。"
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "「～連符」連符ブロックは、凝縮された時間で演奏される音符のグループを生成するために使用されます。"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "連符を使用すると、2 の累乗に基づいていない音符のグループを簡単に作成できます。"
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "連符を使用すると、2 の累乗に基づいていない音符のグループを簡単に作成できます。"
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "「カーソル（上）」ブロックは、カーソルがマウス上に移動するとイベントをトリガーします。"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "「カーソル（上）」ブロックは、カーソルがマウス上に移動するとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "「カーソル（上）」ブロックは、カーソルがタートル上に移動するとイベントをトリガーします。"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "「カーソル（上）」ブロックは、カーソルがタートル上に移動するとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "「カーソル（外）」ブロックは、カーソルがマウスから離れるとイベントをトリガーします。"
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "「カーソル（外）」ブロックは、カーソルがマウスから離れるとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "「カーソル（外）」ブロックは、カーソルがタートルから離れるとイベントをトリガーします。"
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "「カーソル（外）」ブロックは、カーソルがタートルから離れるとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "「カーソルクリック（下）」ブロックは、マウスのカーソル ボタンが押されたときにイベントをトリガーします。"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "「カーソルクリック（下）」ブロックは、マウスのカーソル ボタンが押されたときにイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "「カーソルクリック（下）」ブロックは、タートル上でカーソル ボタンが押されたときにイベントをトリガーします。"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "「カーソルクリック（下）」ブロックは、タートル上でカーソル ボタンが押されたときにイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "「カーソルクリック（上）」ブロックは、マウスの上でカーソル ボタンが放されるとイベントをトリガーします。"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "「カーソルクリック（上）」ブロックは、マウスの上でカーソル ボタンが放されるとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "「カーソルクリック（上）」ブロックは、タートルの上でカーソル ボタンが放されるとイベントをトリガーします。"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "「カーソルクリック（上）」ブロックは、タートルの上でカーソル ボタンが放されるとイベントをトリガーします。"
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "「時間」ブロックは、プログラムが実行されている秒数を返します。"
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "「時間」ブロックは、プログラムが実行されている秒数を返します。"
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "Get redブロックはマウス下のピクセルの赤成分を返します。"
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "Get redブロックはマウス下のピクセルの赤成分を返します。"
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "Get redブロックはカメの下のピクセルの赤成分を返します。"
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "Get redブロックはカメの下のピクセルの赤成分を返します。"
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "Get green ブロックは、マウスの下にあるピクセルの緑色コンポーネントを返します。"
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "Get green ブロックは、マウスの下にあるピクセルの緑色コンポーネントを返します。"
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "Get green ブロックは、タートルの下のピクセルの緑色コンポーネントを返します。"
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "Get green ブロックは、タートルの下のピクセルの緑色コンポーネントを返します。"
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "Get blue ブロックは、マウスの下にあるピクセルの青色のコンポーネントを返します。"
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "Get blue ブロックは、マウスの下にあるピクセルの青色のコンポーネントを返します。"
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "Get blue ブロックは、タートルの下のピクセルの青コンポーネントを返します。"
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "Get blue ブロックは、タートルの下のピクセルの青コンポーネントを返します。"
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "[再生] ボタンを押すと、すべての Start ブロックが同時に実行されます。"
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "[再生] ボタンを押すと、すべての Start ブロックが同時に実行されます。"
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "アクション ブロックは、複数のブロックをグループ化して複数回使用できるようにするために使用されます。"
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "アクション ブロックは、複数のブロックをグループ化して複数回使用できるようにするために使用されます。"
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "音階的な移調は、カスタム音律の半音移調と同じです。"
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "音階的な移調は、カスタム音律の半音移調と同じです。"
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr "ネイバーノートの値が、現在の音符の長さに比べて大きすぎます。"
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr "ネイバーノートの値が、現在の音符の長さに比べて大きすぎます。"
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "スポイトがアクティブ - 画像の上にカーソルを置くと色がプレビューされ、クリックして背景色を選択できます。"
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "スポイトがアクティブ - 画像の上にカーソルを置くと色がプレビューされ、クリックして背景色を選択できます。"
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr "このホストではリフレクションは利用できません。バックエンドのURLを特定できませんでした。"
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr "このホストではリフレクションは利用できません。バックエンドのURLを特定できませんでした。"
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "リフレクションは、分析のために現在のプロジェクトのデータを外部サーバーに送信します。プロジェクトのブロックと構造が、次の宛先と共有されます:"
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "リフレクションは、分析のために現在のプロジェクトのデータを外部サーバーに送信します。プロジェクトのブロックと構造が、次の宛先と共有されます:"
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr "AIアシスタントに接続できませんでした。接続状況を確認し、もう一度お試しください。"
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr "AIアシスタントに接続できませんでした。接続状況を確認し、もう一度お試しください。"
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI デバッガーは、分析のために現在のプロジェクト データを外部サーバーに送信します。プロジェクトのブロックと構造は以下と共有されます。"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI デバッガーは、分析のために現在のプロジェクト データを外部サーバーに送信します。プロジェクトのブロックと構造は以下と共有されます。"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI デバッガーはこのホストでは使用できません。バックエンド URL を特定できませんでした。"
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI デバッガーはこのホストでは使用できません。バックエンド URL を特定できませんでした。"
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "レゴブロック - %s ピッチ行を含むフレーズ・メーカー (周波数、音声順に並べ替え)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "レゴブロック - %s ピッチ行を含むフレーズ・メーカー (周波数、音声順に並べ替え)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr "検出されたピッチ:"
+#~ msgid "Detected Pitch:"
+#~ msgstr "検出されたピッチ:"
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr "音符:"
+#~ msgid "Note:"
+#~ msgstr "音符:"
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "まず設定ボタン (レンチアイコン) を使用して Groq API キーを設定してください。"
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "まず設定ボタン (レンチアイコン) を使用して Groq API キーを設定してください。"
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr "書き出しウィンドウを開けませんでした。ブラウザーのポップアップブロックが原因であることが多いので、設定を確認して、もう一度お試しください。"
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr "書き出しウィンドウを開けませんでした。ブラウザーのポップアップブロックが原因であることが多いので、設定を確認して、もう一度お試しください。"
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr "JSONファイルの読み込みエラー:"
+#~ msgid "Error reading JSON file:"
+#~ msgstr "JSONファイルの読み込みエラー:"
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ".sclファイルの読み込みエラー:"
+#~ msgid "Error reading .scl file:"
+#~ msgstr ".sclファイルの読み込みエラー:"
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr "音律を読み込みました:"
+#~ msgid "Temperament imported:"
+#~ msgstr "音律を読み込みました:"
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "はじめに左側のパネルからブロックをドラッグして、それを「スタート」ブロックに接続します。"
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "はじめに左側のパネルからブロックをドラッグして、それを「スタート」ブロックに接続します。"
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "JavaScript ブロック変換は、構成ファイルのロードに失敗したため使用できません。"
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "JavaScript ブロック変換は、構成ファイルのロードに失敗したため使用できません。"
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr "%s 行目にはブレークポイントを追加できません。ブレークポイントは、行末が '{' または ';' の行の後にのみ追加できます。"
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr "%s 行目にはブレークポイントを追加できません。ブレークポイントは、行末が '{' または ';' の行の後にのみ追加できます。"
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr "隣の行にすでにブレークポイントがあるため、%s 行目にはブレークポイントを追加できません。"
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr "隣の行にすでにブレークポイントがあるため、%s 行目にはブレークポイントを追加できません。"
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr "平均律以外の音律: モードにはその音律のピッチ数が使われます。調律を切り替えると音律が置き換えられます。"
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr "平均律以外の音律: モードにはその音律のピッチ数が使われます。調律を切り替えると音律が置き換えられます。"
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr "組み込みのモードは上書きできません:"
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr "組み込みのモードは上書きできません:"
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr "モードを保存しました:"
+#~ msgid "Mode saved:"
+#~ msgstr "モードを保存しました:"
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr "モードを削除しました:"
+#~ msgid "Mode deleted:"
+#~ msgstr "モードを削除しました:"
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr "有効な平均律モードではありません。読み込むには、オクターブの等分割に合うモードが必要です。"
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr "有効な平均律モードではありません。読み込むには、オクターブの等分割に合うモードが必要です。"
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr "モードを読み込みました:"
+#~ msgid "Mode imported:"
+#~ msgstr "モードを読み込みました:"
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "このプロジェクトを通報して下さってありがとうございます。モデレータが間もなく、プロジェクトを見ます。"
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "このプロジェクトを通報して下さってありがとうございます。モデレータが間もなく、プロジェクトを見ます。"
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "公開されたプロジェクトを見る"
+#~ msgid "View published project"
+#~ msgstr "公開されたプロジェクトを見る"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr "記録中"
+#~ msgid "Being tracked"
+#~ msgstr "記録中"
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr "プロジェクト名"
+#~ msgid "Project name"
+#~ msgstr "プロジェクト名"
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "プロジェクトを編集する"
+#~ msgid "Edit project"
+#~ msgstr "プロジェクトを編集する"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "プロジェクトを消す"
+#~ msgid "Delete project"
+#~ msgstr "プロジェクトを消す"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "プロジェクトをダウンロードする"
+#~ msgid "Download project"
+#~ msgstr "プロジェクトをダウンロードする"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "プロジェクトをコピーする"
+#~ msgid "Duplicate project"
+#~ msgstr "プロジェクトをコピーする"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 行動規範</a>に違反するプロジェクトを報告します。"
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 行動規範</a>に違反するプロジェクトを報告します。"
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "さらに詳しく"
+#~ msgid "More Details"
+#~ msgstr "さらに詳しく"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "プロジェクトをシェアする"
+#~ msgid "Share project"
+#~ msgstr "プロジェクトをシェアする"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "リンクをクリップボードにコピー"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "リンクをクリップボードにコピー"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "起動時にプロジェクトを実行します。"
+#~ msgid "Run project on startup."
+#~ msgstr "起動時にプロジェクトを実行します。"
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "起動時にコード ブロックを表示します。"
+#~ msgid "Show code blocks on startup."
+#~ msgstr "起動時にコード ブロックを表示します。"
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "起動時にコード ブロックを折りたたむ。"
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "起動時にコード ブロックを折りたたむ。"
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "詳細オプション"
+#~ msgid "Advanced Options"
+#~ msgstr "詳細オプション"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "フレーズメーカー"
+#~ msgid "matrix"
+#~ msgstr "フレーズメーカー"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "ミュージック・ブロックスの読み込みに失敗しました。ページを更新してください。"
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "ミュージック・ブロックスの読み込みに失敗しました。ページを更新してください。"
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "ミュージック・ブロックス コアの初期化に失敗しました。ページを更新してください。\n\nエラー: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "ミュージック・ブロックス コアの初期化に失敗しました。ページを更新してください。\n\nエラー: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr "このHTMLファイル内にプロジェクトデータが見つかりません。"
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr "このHTMLファイル内にプロジェクトデータが見つかりません。"
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "Groq API キーを入力してください: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "Groq API キーを入力してください: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "スライダーで音の高さを変えます。"
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "スライダーで音の高さを変えます。"
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "プロジェクト検索"
+#~ msgid "Search for a project"
+#~ msgstr "プロジェクト検索"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "一番最近"
+#~ msgid "Most recent"
+#~ msgstr "一番最近"
 
 #: js/toolbar-ui.js:139
 
@@ -12162,8 +12432,8 @@ msgstr "水"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "みんなの作品"
+#~ msgid "Find and share projects"
+#~ msgstr "みんなの作品"
 
 #: js/toolbar-ui.js:140
 
@@ -12173,171 +12443,171 @@ msgstr "水"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "オフライン。シェア機能が使えません"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "オフライン。シェア機能が使えません"
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "保存しました！ダウンロードフォルダーを確認してください。"
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "保存しました！ダウンロードフォルダーを確認してください。"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "プラグインは再起動時に削除されます。"
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "プラグインは再起動時に削除されます。"
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "組み込みプラグインの名前を入力するか、空白のままにしてプラグイン ファイルをアップロードします。"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "組み込みプラグインの名前を入力するか、空白のままにしてプラグイン ファイルをアップロードします。"
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "プラグイン名が無効です。英数字、ハイフン、アンダースコアのみが使用できます。"
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "プラグイン名が無効です。英数字、ハイフン、アンダースコアのみが使用できます。"
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "キーボードを使うと、パレットボタンからブロックをドラッグして配置するだけでなく、ボタンをおすだけでちょくせつブロックを置くことができる。★ショートカットキー d …… 「ド」（４分音符、４オクターヴ） r …… 「レ」（４分音符、４オクターヴ） m …… 「ミ」（４分音符、４オクターヴ） f</em> …… 「ファ」（４分音符、４オクターヴ s …… 「ソ」（４分音符、４オクターヴ） l …… 「ラ」（４分音符、４オクターヴ） t …… 「シ」（４分音符、４オクターヴ）"
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "キーボードを使うと、パレットボタンからブロックをドラッグして配置するだけでなく、ボタンをおすだけでちょくせつブロックを置くことができる。★ショートカットキー d …… 「ド」（４分音符、４オクターヴ） r …… 「レ」（４分音符、４オクターヴ） m …… 「ミ」（４分音符、４オクターヴ） f</em> …… 「ファ」（４分音符、４オクターヴ s …… 「ソ」（４分音符、４オクターヴ） l …… 「ラ」（４分音符、４オクターヴ） t …… 「シ」（４分音符、４オクターヴ）"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "コンテキストに応じて、アクティブなブロックの移動、パレットのスクロール、テンポ ウィジェットの調整、またはワークスペースのパンを行います。"
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "コンテキストに応じて、アクティブなブロックの移動、パレットのスクロール、テンポ ウィジェットの調整、またはワークスペースのパンを行います。"
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "ショートカットは状況に依存します。一部の機能は、関連するパネル、ウィジェット、またはモードがアクティブな場合にのみ機能します。 Windows/Linux および Mac の同等のものを一緒に示します。"
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "ショートカットは状況に依存します。一部の機能は、関連するパネル、ウィジェット、またはモードがアクティブな場合にのみ機能します。 Windows/Linux および Mac の同等のものを一緒に示します。"
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "リズムメーカー"
+#~ msgid "ruler"
+#~ msgstr "リズムメーカー"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "セント調整"
+#~ msgid "Cents Adjustment"
+#~ msgstr "セント調整"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "<h2>音声ブロック</h2><br>打ち込んだ文字を、機械音声で読み上げる。"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "<h2>音声ブロック</h2><br>打ち込んだ文字を、機械音声で読み上げる。"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "音高-ドラム・マッパー"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "音高-ドラム・マッパー"
 
 #: js/blocks/PitchBlocks.js:1150
 
-#~msgid "In the example shown above, sol is shifted up to sol#. "
-#~msgstr "上記の例では、ソ（sol）がソ・シャープ（sol#）に半音上げられています。"
+#~ msgid "In the example shown above, sol is shifted up to sol#. "
+#~ msgstr "上記の例では、ソ（sol）がソ・シャープ（sol#）に半音上げられています。"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "スタッカート値はゼロ以外でなければなりません。"
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "スタッカート値はゼロ以外でなければなりません。"
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "スラー値はゼロ以外でなければなりません。"
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "スラー値はゼロ以外でなければなりません。"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "私のプロジェクトを分析してください"
+#~ msgid "Analyze my project"
+#~ msgstr "私のプロジェクトを分析してください"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "AI解析は開始されていません。以下に質問を入力できますが、同意するまでプロジェクト データは送信されません。"
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "AI解析は開始されていません。以下に質問を入力できますが、同意するまでプロジェクト データは送信されません。"
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "「MIDI]を読み込み中です。音符の数とトラックの数によって時間がかかるかもしれません。"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "「MIDI]を読み込み中です。音符の数とトラックの数によって時間がかかるかもしれません。"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "メッセージの送信に失敗しました。"
+#~ msgid "Failed to send message."
+#~ msgstr "メッセージの送信に失敗しました。"
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "12個のピッチ、すべてがすでにキーボードに組み込まれています。重複を追加します。"
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "12個のピッチ、すべてがすでにキーボードに組み込まれています。重複を追加します。"
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "2:1 オクターヴ・スペースに戻る"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "2:1 オクターヴ・スペースに戻る"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "編集する"
+#~ msgid "edit"
+#~ msgstr "編集する"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "セント"
+#~ msgid "cents"
+#~ msgstr "セント"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "音階内ではない"
+#~ msgid "non scalar"
+#~ msgstr "音階内ではない"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "分割数が大きすぎます。"
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "分割数が大きすぎます。"
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "グリッド"
+#~ msgid "Table"
+#~ msgstr "グリッド"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "音高を足す"
+#~ msgid "Add pitches"
+#~ msgstr "音高を足す"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "プラネット"
+#~ msgid "Planet"
+#~ msgstr "プラネット"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "タッグをもっと見る"
+#~ msgid "Show more tags"
+#~ msgstr "タッグをもっと見る"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
-#~msgstr "レッスンのファイルを読みこめませんでした。js/practiceLessons/practiceLessons.json をたしかめてください。"
+#~ msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
+#~ msgstr "レッスンのファイルを読みこめませんでした。js/practiceLessons/practiceLessons.json をたしかめてください。"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
-#~msgstr "ビートにはこだまが少し聞こえますが、石の板は A A B A を待っています。もう一度橋の歌をためして、できたかチェックをおしてください。"
+#~ msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
+#~ msgstr "ビートにはこだまが少し聞こえますが、石の板は A A B A を待っています。もう一度橋の歌をためして、できたかチェックをおしてください。"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
-#~msgstr "ケイデンス船長がページを保存しました。あとから ヘルプ > たんけん日記 で書きかえられます。"
+#~ msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
+#~ msgstr "ケイデンス船長がページを保存しました。あとから ヘルプ > たんけん日記 で書きかえられます。"
 

@@ -199,6 +199,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "சரியான பிட்ச் பெயர் இல்லை"
 
@@ -11085,360 +11087,360 @@ msgstr "தண்ணீர்"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "மாதிரியை நகலெடுக்க, நீங்கள் விட்ஜெட்டை மீண்டும் ஏற்ற வேண்டும், மாதிரியை மீண்டும் இறக்குமதி செய்து ஏற்றுமதி செய்ய வேண்டும்."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "மாதிரியை நகலெடுக்க, நீங்கள் விட்ஜெட்டை மீண்டும் ஏற்ற வேண்டும், மாதிரியை மீண்டும் இறக்குமதி செய்து ஏற்றுமதி செய்ய வேண்டும்."
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "பிழை: உங்கள் உள்ளூர் சேமிப்பகம் தீர்ந்துவிட்டதால் சேமிக்க முடியவில்லை. சேமிக்கப்பட்ட சில திட்டங்களை நீக்க முயற்சிக்கவும்."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "பிழை: உங்கள் உள்ளூர் சேமிப்பகம் தீர்ந்துவிட்டதால் சேமிக்க முடியவில்லை. சேமிக்கப்பட்ட சில திட்டங்களை நீக்க முயற்சிக்கவும்."
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "டர்டில் பிளாக்ஸ் என்பது லோகோவால் ஈர்க்கப்பட்ட ஆமை ஆகும், இது ஸ்னாப்-டுகெதர் விஷுவல் புரோகிராமிங் தொகுதிகளுடன் வண்ணமயமான படங்களை வரைகிறது."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "டர்டில் பிளாக்ஸ் என்பது லோகோவால் ஈர்க்கப்பட்ட ஆமை ஆகும், இது ஸ்னாப்-டுகெதர் விஷுவல் புரோகிராமிங் தொகுதிகளுடன் வண்ணமயமான படங்களை வரைகிறது."
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "இசைத் தொகுதிகள் என்பது அடிப்படை இசைக் கருத்துகளை வேடிக்கையான முறையில் ஆராய்வதற்கான கருவிகளின் தொகுப்பாகும்."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "இசைத் தொகுதிகள் என்பது அடிப்படை இசைக் கருத்துகளை வேடிக்கையான முறையில் ஆராய்வதற்கான கருவிகளின் தொகுப்பாகும்."
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "முதன்மை மற்றும் துணை கருவிப்பட்டிக்கான உதவி செய்திகளைக் காட்டுகிறது, தொகுதிகள் மற்றும் கேன்வாஸ் மற்றும் தட்டுகளுக்கான சூழல் மெனுவை வலது கிளிக் செய்யவும்."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "முதன்மை மற்றும் துணை கருவிப்பட்டிக்கான உதவி செய்திகளைக் காட்டுகிறது, தொகுதிகள் மற்றும் கேன்வாஸ் மற்றும் தட்டுகளுக்கான சூழல் மெனுவை வலது கிளிக் செய்யவும்."
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "பணியிடம், கருவிப்பட்டி மற்றும் தட்டுக்கு இடையில் மாயாஜாலமாக செல்ல உங்கள் விசைப்பலகையில் Tab விசையை அழுத்தவும்!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "பணியிடம், கருவிப்பட்டி மற்றும் தட்டுக்கு இடையில் மாயாஜாலமாக செல்ல உங்கள் விசைப்பலகையில் Tab விசையை அழுத்தவும்!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "இந்த கருவிப்பட்டியில் ரிதம் பிட்ச் டோன் ஆக்ஷன் மற்றும் பல உள்ளிட்ட தட்டு பொத்தான்கள் உள்ளன."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "இந்த கருவிப்பட்டியில் ரிதம் பிட்ச் டோன் ஆக்ஷன் மற்றும் பல உள்ளிட்ட தட்டு பொத்தான்கள் உள்ளன."
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "தொகுதிகளின் தட்டுகளைக் காட்ட கிளிக் செய்து, அவற்றைப் பயன்படுத்த, தட்டுகளிலிருந்து தொகுதிகளை கேன்வாஸில் இழுக்கவும்."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "தொகுதிகளின் தட்டுகளைக் காட்ட கிளிக் செய்து, அவற்றைப் பயன்படுத்த, தட்டுகளிலிருந்து தொகுதிகளை கேன்வாஸில் இழுக்கவும்."
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks என்பது இசைக் கருத்துகளை ஆராய்வதற்கான ஒரு திறந்த மூலக் கருவியாகும்."
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks என்பது இசைக் கருத்துகளை ஆராய்வதற்கான ஒரு திறந்த மூலக் கருவியாகும்."
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "பங்களிப்பாளர்களின் முழுப் பட்டியலை Turtle Blocks GitHub களஞ்சியத்தில் காணலாம்."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "பங்களிப்பாளர்களின் முழுப் பட்டியலை Turtle Blocks GitHub களஞ்சியத்தில் காணலாம்."
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "மியூசிக் பிளாக்ஸ் என்பது இசைக் கருத்துகளை ஆராய்வதற்கான ஒரு திறந்த மூலக் கருவியாகும்."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "மியூசிக் பிளாக்ஸ் என்பது இசைக் கருத்துகளை ஆராய்வதற்கான ஒரு திறந்த மூலக் கருவியாகும்."
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "மியூசிக் பிளாக்ஸ் கிட்ஹப் களஞ்சியத்தில் பங்களிப்பாளர்களின் முழுப் பட்டியலைக் காணலாம்."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "மியூசிக் பிளாக்ஸ் கிட்ஹப் களஞ்சியத்தில் பங்களிப்பாளர்களின் முழுப் பட்டியலைக் காணலாம்."
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "இந்தத் திட்டத்தை இயக்க, இணைய உலாவியில் இசைத் தொகுதிகளைத் திறந்து, இந்தக் கோப்பை உலாவி சாளரத்தில் இழுத்து விடுங்கள்."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "இந்தத் திட்டத்தை இயக்க, இணைய உலாவியில் இசைத் தொகுதிகளைத் திறந்து, இந்தக் கோப்பை உலாவி சாளரத்தில் இழுத்து விடுங்கள்."
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "குறிப்பு மதிப்பு தொகுதிக்குள் எப்போதும் லூப் கண்டறியப்பட்டது. எதிர்பாராத விஷயங்கள் நடக்கலாம்."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "குறிப்பு மதிப்பு தொகுதிக்குள் எப்போதும் லூப் கண்டறியப்பட்டது. எதிர்பாராத விஷயங்கள் நடக்கலாம்."
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "நீங்கள் ஒரே சுருதியின் குறிப்புகளை மட்டுமே கட்ட முடியும். நீங்கள் ஸ்லரைப் பயன்படுத்த விரும்புகிறீர்களா?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "நீங்கள் ஒரே சுருதியின் குறிப்புகளை மட்டுமே கட்ட முடியும். நீங்கள் ஸ்லரைப் பயன்படுத்த விரும்புகிறீர்களா?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "சின்த் நாண்களை இயக்க முடியாது."
+#~ msgid "synth cannot play chords."
+#~ msgstr "சின்த் நாண்களை இயக்க முடியாது."
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "தவறான கிளிப்போர்டு தரவு. தொகுதிகளை ஒட்ட, முதலில் அவற்றை மியூசிக் பிளாக்ஸ் கேன்வாஸிலிருந்து நகலெடுக்கவும். உரையை ஒட்ட, உள்ளீட்டு புலத்தின் உள்ளே கிளிக் செய்யவும்."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "தவறான கிளிப்போர்டு தரவு. தொகுதிகளை ஒட்ட, முதலில் அவற்றை மியூசிக் பிளாக்ஸ் கேன்வாஸிலிருந்து நகலெடுக்கவும். உரையை ஒட்ட, உள்ளீட்டு புலத்தின் உள்ளே கிளிக் செய்யவும்."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "இந்த செருகுநிரலில் உங்கள் உலாவியில் செயல்படுத்தப்படும் குறியீடு உள்ளது. உள்ளமைக்கப்பட்ட செருகுநிரல்கள் கோப்பகத்திலிருந்து இது ஏற்றப்படவில்லை மற்றும் பாதுகாப்பற்ற குறியீட்டைக் கொண்டிருக்கலாம்."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "இந்த செருகுநிரலில் உங்கள் உலாவியில் செயல்படுத்தப்படும் குறியீடு உள்ளது. உள்ளமைக்கப்பட்ட செருகுநிரல்கள் கோப்பகத்திலிருந்து இது ஏற்றப்படவில்லை மற்றும் பாதுகாப்பற்ற குறியீட்டைக் கொண்டிருக்கலாம்."
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ ஒலி முடக்கப்பட்டுள்ளது!\n\nமியூசிக் பிளாக்குகளுக்கு ஆடியோவை அனுமதிக்க உங்கள் உலாவி அமைப்புகளை (தள அமைப்புகள் > ஒலி) சரிபார்க்கவும்."
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ ஒலி முடக்கப்பட்டுள்ளது!\n\nமியூசிக் பிளாக்குகளுக்கு ஆடியோவை அனுமதிக்க உங்கள் உலாவி அமைப்புகளை (தள அமைப்புகள் > ஒலி) சரிபார்க்கவும்."
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "மேல் எண் கீழ் எண்ணை விட அதிகமாக இருந்தால், Greater- than block ஆனது True என வழங்கும்."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "மேல் எண் கீழ் எண்ணை விட அதிகமாக இருந்தால், Greater- than block ஆனது True என வழங்கும்."
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "மேல் எண் கீழ் எண்ணை விட குறைவாக இருந்தால், குறைவான தொகுதி True என வழங்கும்."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "மேல் எண் கீழ் எண்ணை விட குறைவாக இருந்தால், குறைவான தொகுதி True என வழங்கும்."
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "மேல் எண் கீழ் எண்ணை விட குறைவாகவோ அல்லது சமமாகவோ இருந்தால், Less- than-or-equal-to block ஆனது True என வழங்கும்."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "மேல் எண் கீழ் எண்ணை விட குறைவாகவோ அல்லது சமமாகவோ இருந்தால், Less- than-or-equal-to block ஆனது True என வழங்கும்."
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "மேல் எண் கீழ் எண்ணை விட அதிகமாகவோ அல்லது சமமாகவோ இருந்தால், பெரியதை விட அல்லது சமமான தொகுதி True என்பதை வழங்கும்."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "மேல் எண் கீழ் எண்ணை விட அதிகமாகவோ அல்லது சமமாகவோ இருந்தால், பெரியதை விட அல்லது சமமான தொகுதி True என்பதை வழங்கும்."
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "இரண்டு எண்களும் ஒன்றுக்கொன்று சமமாக இல்லாவிட்டால், சமமான-க்கு-தடுப்பு உண்மை என்பதை வழங்குகிறது."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "இரண்டு எண்களும் ஒன்றுக்கொன்று சமமாக இல்லாவிட்டால், சமமான-க்கு-தடுப்பு உண்மை என்பதை வழங்குகிறது."
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "ஷோ-அகராதி தொகுதியானது, திரையின் மேற்புறத்தில் அகராதியின் உள்ளடக்கங்களைக் காட்டுகிறது."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "ஷோ-அகராதி தொகுதியானது, திரையின் மேற்புறத்தில் அகராதியின் உள்ளடக்கங்களைக் காட்டுகிறது."
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "செட் டிரம் ப்ளாக், உள்ள குறிப்புகளின் சுருதிக்கு பதிலாக டிரம் ஒலியைத் தேர்ந்தெடுக்கும்."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "செட் டிரம் ப்ளாக், உள்ள குறிப்புகளின் சுருதிக்கு பதிலாக டிரம் ஒலியைத் தேர்ந்தெடுக்கும்."
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "மவுஸ் இன்டெக்ஸ் ஹீப் பிளாக், குறிப்பிட்ட மவுஸுக்குக் குறிப்பிட்ட இடத்தில் குவியலில் உள்ள மதிப்பை வழங்கும்."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "மவுஸ் இன்டெக்ஸ் ஹீப் பிளாக், குறிப்பிட்ட மவுஸுக்குக் குறிப்பிட்ட இடத்தில் குவியலில் உள்ள மதிப்பை வழங்கும்."
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "Turtle index heap block ஆனது, குறிப்பிட்ட ஆமைக்கான ஒரு குறிப்பிட்ட இடத்தில் குவியலில் உள்ள மதிப்பை வழங்குகிறது."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "Turtle index heap block ஆனது, குறிப்பிட்ட ஆமைக்கான ஒரு குறிப்பிட்ட இடத்தில் குவியலில் உள்ள மதிப்பை வழங்குகிறது."
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "செட் மவுஸ் பிளாக் குறிப்பிட்ட மவுஸால் இயக்கப்படும் தொகுதிகளின் அடுக்கை அனுப்புகிறது."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "செட் மவுஸ் பிளாக் குறிப்பிட்ட மவுஸால் இயக்கப்படும் தொகுதிகளின் அடுக்கை அனுப்புகிறது."
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "செட் டர்ட்டில் பிளாக் குறிப்பிட்ட ஆமையால் இயக்கப்படும் தொகுதிகளின் அடுக்கை அனுப்புகிறது."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "செட் டர்ட்டில் பிளாக் குறிப்பிட்ட ஆமையால் இயக்கப்படும் தொகுதிகளின் அடுக்கை அனுப்புகிறது."
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "Mouse elapse notes block ஆனது குறிப்பிட்ட சுட்டி விளையாடிய குறிப்புகளின் எண்ணிக்கையை வழங்குகிறது."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "Mouse elapse notes block ஆனது குறிப்பிட்ட சுட்டி விளையாடிய குறிப்புகளின் எண்ணிக்கையை வழங்குகிறது."
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "Turtle elapse notes block ஆனது குறிப்பிட்ட ஆமை விளையாடிய குறிப்புகளின் எண்ணிக்கையை வழங்குகிறது."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "Turtle elapse notes block ஆனது குறிப்பிட்ட ஆமை விளையாடிய குறிப்புகளின் எண்ணிக்கையை வழங்குகிறது."
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "மவுஸ் பிட்ச் பிளாக் குறிப்பிட்ட மவுஸால் இயக்கப்படும் தற்போதைய பிட்ச் எண்ணை வழங்குகிறது."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "மவுஸ் பிட்ச் பிளாக் குறிப்பிட்ட மவுஸால் இயக்கப்படும் தற்போதைய பிட்ச் எண்ணை வழங்குகிறது."
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "Turtle pitch block ஆனது குறிப்பிட்ட ஆமை விளையாடும் தற்போதைய பிட்ச் எண்ணை வழங்குகிறது."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "Turtle pitch block ஆனது குறிப்பிட்ட ஆமை விளையாடும் தற்போதைய பிட்ச் எண்ணை வழங்குகிறது."
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "குறிப்பிட்ட மவுஸ் கண்டுபிடிக்கப்பட்டால் கண்டுபிடிக்கப்பட்ட மவுஸ் பிளாக் உண்மையாகத் திரும்பும்."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "குறிப்பிட்ட மவுஸ் கண்டுபிடிக்கப்பட்டால் கண்டுபிடிக்கப்பட்ட மவுஸ் பிளாக் உண்மையாகத் திரும்பும்."
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "குறிப்பிட்ட ஆமை கண்டுபிடிக்கப்பட்டால், கண்டுபிடிக்கப்பட்ட ஆமைத் தொகுதி உண்மையாகத் திரும்பும்."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "குறிப்பிட்ட ஆமை கண்டுபிடிக்கப்பட்டால், கண்டுபிடிக்கப்பட்ட ஆமைத் தொகுதி உண்மையாகத் திரும்பும்."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "ரேப் பிளாக், அதில் உள்ள கிராபிக்ஸ் செயல்களுக்கு திரையை மூடுவதை இயக்குகிறது அல்லது முடக்குகிறது."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "ரேப் பிளாக், அதில் உள்ள கிராபிக்ஸ் செயல்களுக்கு திரையை மூடுவதை இயக்குகிறது அல்லது முடக்குகிறது."
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "ஷோ-ஹீப் பிளாக் திரையின் மேற்புறத்தில் குவியலின் உள்ளடக்கங்களைக் காட்டுகிறது."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "ஷோ-ஹீப் பிளாக் திரையின் மேற்புறத்தில் குவியலின் உள்ளடக்கங்களைக் காட்டுகிறது."
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "பீட் காரணி தொகுதி குறிப்பு மதிப்பின் விகிதத்தை மீட்டர் குறிப்பு மதிப்புக்கு வழங்கும்."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "பீட் காரணி தொகுதி குறிப்பு மதிப்பின் விகிதத்தை மீட்டர் குறிப்பு மதிப்புக்கு வழங்கும்."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11448,173 +11450,173 @@ msgstr "தண்ணீர்"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "படத்தில், ஒவ்வொரு அளவின் முதல் துடிப்பிலும் ஒரு செயலை எடுக்க இது பயன்படுத்தப்படுகிறது."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "படத்தில், ஒவ்வொரு அளவின் முதல் துடிப்பிலும் ஒரு செயலை எடுக்க இது பயன்படுத்தப்படுகிறது."
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "நிமிடத்திற்கு மாஸ்டர் பீட்ஸ் பிளாக் ஒவ்வொரு குரலுக்கும் நிமிடத்திற்கு 1/4 குறிப்புகளை அமைக்கிறது."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "நிமிடத்திற்கு மாஸ்டர் பீட்ஸ் பிளாக் ஒவ்வொரு குரலுக்கும் நிமிடத்திற்கு 1/4 குறிப்புகளை அமைக்கிறது."
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "பிக்கப் பிளாக் அடிப்பதற்கு முன் வரும் குறிப்புகளுக்கு இடமளிக்கப் பயன்படுகிறது."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "பிக்கப் பிளாக் அடிப்பதற்கு முன் வரும் குறிப்புகளுக்கு இடமளிக்கப் பயன்படுகிறது."
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "இசையின் துடிப்பு மீட்டர் தொகுதியால் தீர்மானிக்கப்படுகிறது (இயல்புநிலையாக, ஒரு அளவிற்கு 4 1/4 குறிப்புகள்)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "இசையின் துடிப்பு மீட்டர் தொகுதியால் தீர்மானிக்கப்படுகிறது (இயல்புநிலையாக, ஒரு அளவிற்கு 4 1/4 குறிப்புகள்)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "குறிப்புகளின் குறிப்பிட்ட தாள மதிப்பை பராமரிக்கும் போது ஸ்லர் தொகுதி குறிப்புகளின் நிலைத்தன்மையை நீட்டிக்கிறது."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "குறிப்புகளின் குறிப்பிட்ட தாள மதிப்பை பராமரிக்கும் போது ஸ்லர் தொகுதி குறிப்புகளின் நிலைத்தன்மையை நீட்டிக்கிறது."
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "குறிப்புகளின் குறிப்பிட்ட தாள மதிப்பை பராமரிக்கும் போது ஸ்டாக்காடோ தொகுதி உண்மையான குறிப்பின் நீளத்தை குறைக்கிறது."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "குறிப்புகளின் குறிப்பிட்ட தாள மதிப்பை பராமரிக்கும் போது ஸ்டாக்காடோ தொகுதி உண்மையான குறிப்பின் நீளத்தை குறைக்கிறது."
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "செட் சின்த் வால்யூம் பிளாக் ஒரு குறிப்பிட்ட சின்த்தின் ஒலியளவை மாற்றும், எ.கா. கிட்டார் வயலின் ஸ்னேர் டிரம் போன்றவை."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "செட் சின்த் வால்யூம் பிளாக் ஒரு குறிப்பிட்ட சின்த்தின் ஒலியளவை மாற்றும், எ.கா. கிட்டார் வயலின் ஸ்னேர் டிரம் போன்றவை."
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Decrescendo பிளாக் விளையாடப்படும் ஒவ்வொரு குறிப்பிற்கும் ஒரு குறிப்பிட்ட அளவு உள்ள குறிப்புகளின் அளவைக் குறைக்கும்."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Decrescendo பிளாக் விளையாடப்படும் ஒவ்வொரு குறிப்பிற்கும் ஒரு குறிப்பிட்ட அளவு உள்ள குறிப்புகளின் அளவைக் குறைக்கும்."
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "எடுத்துக்காட்டாக, 5 மதிப்புள்ள Decrescendo தொகுதியில் 7 குறிப்புகள் வரிசையாக இருந்தால், இறுதிக் குறிப்பு தொடக்க அளவை விட 35% குறைவாக இருக்கும்."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "எடுத்துக்காட்டாக, 5 மதிப்புள்ள Decrescendo தொகுதியில் 7 குறிப்புகள் வரிசையாக இருந்தால், இறுதிக் குறிப்பு தொடக்க அளவை விட 35% குறைவாக இருக்கும்."
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "க்ரெசெண்டோ பிளாக் விளையாடப்படும் ஒவ்வொரு நோட்டுக்கும் ஒரு குறிப்பிட்ட அளவு உள்ள குறிப்புகளின் அளவை அதிகரிக்கும்."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "க்ரெசெண்டோ பிளாக் விளையாடப்படும் ஒவ்வொரு நோட்டுக்கும் ஒரு குறிப்பிட்ட அளவு உள்ள குறிப்புகளின் அளவை அதிகரிக்கும்."
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "எடுத்துக்காட்டாக, 5 மதிப்புள்ள கிரெசெண்டோ தொகுதியில் 7 குறிப்புகள் வரிசையாக இருந்தால், இறுதிக் குறிப்பு தொடக்க அளவை விட 35% அதிகமாக இருக்கும்."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "எடுத்துக்காட்டாக, 5 மதிப்புள்ள கிரெசெண்டோ தொகுதியில் 7 குறிப்புகள் வரிசையாக இருந்தால், இறுதிக் குறிப்பு தொடக்க அளவை விட 35% அதிகமாக இருக்கும்."
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "தனிப்பயன் பயன்முறைத் தொகுதியானது இசைப் பயன்முறையை ஆராய்வதற்கான ஒரு கருவியைத் திறக்கிறது (ஒரு அளவில் குறிப்புகளின் இடைவெளி)."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "தனிப்பயன் பயன்முறைத் தொகுதியானது இசைப் பயன்முறையை ஆராய்வதற்கான ஒரு கருவியைத் திறக்கிறது (ஒரு அளவில் குறிப்புகளின் இடைவெளி)."
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "மேட்ரிக்ஸில் குறைந்தபட்சம் ஒரு பிட்ச் பிளாக் மற்றும் ஒரு டிரம் பிளாக் இருக்க வேண்டும்."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "மேட்ரிக்ஸில் குறைந்தபட்சம் ஒரு பிட்ச் பிளாக் மற்றும் ஒரு டிரம் பிளாக் இருக்க வேண்டும்."
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "இசை விசைப்பலகை தொகுதி ஒரு பியானோ விசைப்பலகையைத் திறக்கிறது, இது குறிப்புகளை உருவாக்க பயன்படுகிறது."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "இசை விசைப்பலகை தொகுதி ஒரு பியானோ விசைப்பலகையைத் திறக்கிறது, இது குறிப்புகளை உருவாக்க பயன்படுகிறது."
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "மேட்ரிக்ஸில் குறைந்தபட்சம் ஒரு பிட்ச் பிளாக் மற்றும் ஒரு ரிதம் பிளாக் இருக்க வேண்டும்."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "மேட்ரிக்ஸில் குறைந்தபட்சம் ஒரு பிட்ச் பிளாக் மற்றும் ஒரு ரிதம் பிளாக் இருக்க வேண்டும்."
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "ஸ்டேட்டஸ் பிளாக், மியூசிக் பிளாக்ஸ் இயங்கும் போது அதன் நிலையை ஆய்வு செய்வதற்கான ஒரு கருவியைத் திறக்கிறது."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "ஸ்டேட்டஸ் பிளாக், மியூசிக் பிளாக்ஸ் இயங்கும் போது அதன் நிலையை ஆய்வு செய்வதற்கான ஒரு கருவியைத் திறக்கிறது."
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "குறிப்பு மதிப்பு தொகுதி என்பது தற்போது விளையாடப்படும் நோட்டின் காலத்தின் மதிப்பாகும்."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "குறிப்பு மதிப்பு தொகுதி என்பது தற்போது விளையாடப்படும் நோட்டின் காலத்தின் மதிப்பாகும்."
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "மில்லிசெகண்ட்ஸ் பிளாக் என்பது குறிப்புத் தொகுதியைப் போன்றதே தவிர, குறிப்பு காலத்தைக் குறிப்பிட நேரத்தை (MS இல்) பயன்படுத்துகிறது."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "மில்லிசெகண்ட்ஸ் பிளாக் என்பது குறிப்புத் தொகுதியைப் போன்றதே தவிர, குறிப்பு காலத்தைக் குறிப்பிட நேரத்தை (MS இல்) பயன்படுத்துகிறது."
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "ஸ்விங் பிளாக் ஜோடி குறிப்புகளில் (குறிப்பு மதிப்பின் மூலம் குறிப்பிடப்படுகிறது) வேலை செய்கிறது, முதல் குறிப்புடன் சில கால அளவை (ஸ்விங் மதிப்பால் குறிப்பிடப்படுகிறது) சேர்த்து இரண்டாவது குறிப்பிலிருந்து அதே தொகையை எடுக்கிறது."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "ஸ்விங் பிளாக் ஜோடி குறிப்புகளில் (குறிப்பு மதிப்பின் மூலம் குறிப்பிடப்படுகிறது) வேலை செய்கிறது, முதல் குறிப்புடன் சில கால அளவை (ஸ்விங் மதிப்பால் குறிப்பிடப்படுகிறது) சேர்த்து இரண்டாவது குறிப்பிலிருந்து அதே தொகையை எடுக்கிறது."
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "பெருக்கல் குறிப்பு மதிப்பு தொகுதி குறிப்பு மதிப்புகளை மாற்றுவதன் மூலம் குறிப்புகளின் காலத்தை மாற்றுகிறது."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "பெருக்கல் குறிப்பு மதிப்பு தொகுதி குறிப்பு மதிப்புகளை மாற்றுவதன் மூலம் குறிப்புகளின் காலத்தை மாற்றுகிறது."
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "குறிப்பிட்ட குறிப்பு மதிப்பு காலத்தின் மீதமுள்ளவை சைலன்ஸ் பிளாக்கைப் பயன்படுத்தி கட்டமைக்கப்படலாம்."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "குறிப்பிட்ட குறிப்பு மதிப்பு காலத்தின் மீதமுள்ளவை சைலன்ஸ் பிளாக்கைப் பயன்படுத்தி கட்டமைக்கப்படலாம்."
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "மியூசிக் பிளாக்ஸ் பயன்படுத்தும் டியூனிங் சிஸ்டத்தைத் தேர்வுசெய்ய செட் டெம்பரேமென்ட் பிளாக் பயன்படுத்தப்படுகிறது."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "மியூசிக் பிளாக்ஸ் பயன்படுத்தும் டியூனிங் சிஸ்டத்தைத் தேர்வுசெய்ய செட் டெம்பரேமென்ட் பிளாக் பயன்படுத்தப்படுகிறது."
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "இடைவெளி எண் தொகுதி தற்போதைய இடைவெளியில் அளவிடும் படிகளின் எண்ணிக்கையை வழங்குகிறது."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "இடைவெளி எண் தொகுதி தற்போதைய இடைவெளியில் அளவிடும் படிகளின் எண்ணிக்கையை வழங்குகிறது."
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "தற்போதைய இடைவெளி தொகுதி தற்போதைய இடைவெளியில் அளவிடும் படிகளின் பெயரை வழங்குகிறது."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "தற்போதைய இடைவெளி தொகுதி தற்போதைய இடைவெளியில் அளவிடும் படிகளின் பெயரை வழங்குகிறது."
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "அரை-தொனி இடைவெளித் தொகுதி அரை-தொனியில் இரண்டு குறிப்புகளுக்கு இடையிலான தூரத்தை அளவிடுகிறது."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "அரை-தொனி இடைவெளித் தொகுதி அரை-தொனியில் இரண்டு குறிப்புகளுக்கு இடையிலான தூரத்தை அளவிடுகிறது."
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "தற்போதைய விசை மற்றும் பயன்முறையில் இரண்டு குறிப்புகளுக்கு இடையே உள்ள தூரத்தை அளவிடும் இடைவெளி தொகுதி அளவிடுகிறது."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "தற்போதைய விசை மற்றும் பயன்முறையில் இரண்டு குறிப்புகளுக்கு இடையே உள்ள தூரத்தை அளவிடும் இடைவெளி தொகுதி அளவிடுகிறது."
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "அரை-தொனி இடைவெளி தொகுதி அரை படிகளின் அடிப்படையில் தொடர்புடைய இடைவெளியைக் கணக்கிடுகிறது."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "அரை-தொனி இடைவெளி தொகுதி அரை படிகளின் அடிப்படையில் தொடர்புடைய இடைவெளியைக் கணக்கிடுகிறது."
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "Arpeggio தொகுதி ஒவ்வொரு குறிப்புத் தொகுதியையும் பல முறை இயக்கும், குறிப்பிட்ட நாண் அடிப்படையில் ஒரு இடமாற்றத்தைச் சேர்க்கும்."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "Arpeggio தொகுதி ஒவ்வொரு குறிப்புத் தொகுதியையும் பல முறை இயக்கும், குறிப்பிட்ட நாண் அடிப்படையில் ஒரு இடமாற்றத்தைச் சேர்க்கும்."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "Scalar interval block ஆனது தற்போதைய பயன்முறையின் அடிப்படையில் தொடர்புடைய இடைவெளியைக் கணக்கிடுகிறது, பயன்முறைக்கு வெளியே உள்ள அனைத்து குறிப்புகளையும் தவிர்க்கிறது."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "Scalar interval block ஆனது தற்போதைய பயன்முறையின் அடிப்படையில் தொடர்புடைய இடைவெளியைக் கணக்கிடுகிறது, பயன்முறைக்கு வெளியே உள்ள அனைத்து குறிப்புகளையும் தவிர்க்கிறது."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "சுருதி எண்களைக் குறிப்பிடுவதன் மூலம் தனிப்பயன் பயன்முறையை வரையறுக்க Define mode பிளாக் உங்களை அனுமதிக்கிறது."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "சுருதி எண்களைக் குறிப்பிடுவதன் மூலம் தனிப்பயன் பயன்முறையை வரையறுக்க Define mode பிளாக் உங்களை அனுமதிக்கிறது."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "Movable do தவறானதாக இருக்கும் போது, ​​solfege குறிப்பு பெயர்கள் எப்போதும் குறிப்பிட்ட சுருதிகளுடன் இணைக்கப்படும், எடுத்துக்காட்டாக, Movable do உண்மையாக இருக்கும் போது \"do\" எப்போதும் \"C-natural\" ஆகும், solfege குறிப்பு பெயர்கள் அளவுகோல்களுக்கு ஒதுக்கப்படும் \"do\" எப்போதும் பெரிய அளவின் முதல் பட்டமாகும்."
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "Movable do தவறானதாக இருக்கும் போது, ​​solfege குறிப்பு பெயர்கள் எப்போதும் குறிப்பிட்ட சுருதிகளுடன் இணைக்கப்படும், எடுத்துக்காட்டாக, Movable do உண்மையாக இருக்கும் போது \"do\" எப்போதும் \"C-natural\" ஆகும், solfege குறிப்பு பெயர்கள் அளவுகோல்களுக்கு ஒதுக்கப்படும் \"do\" எப்போதும் பெரிய அளவின் முதல் பட்டமாகும்."
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "டெம்பரேமென்ட் லெந்த் பிளாக் தற்போதைய மனோபாவ அமைப்பில் உள்ள பிட்சுகளின் எண்ணிக்கையை வழங்குகிறது. எடுத்துக்காட்டாக, நிலையான சமமான மனோபாவத்திற்கு 12 அல்லது 31-தொனி மனோபாவத்திற்கு 31."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "டெம்பரேமென்ட் லெந்த் பிளாக் தற்போதைய மனோபாவ அமைப்பில் உள்ள பிட்சுகளின் எண்ணிக்கையை வழங்குகிறது. எடுத்துக்காட்டாக, நிலையான சமமான மனோபாவத்திற்கு 12 அல்லது 31-தொனி மனோபாவத்திற்கு 31."
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "உதாரணத்தின் வெளியீடு: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "உதாரணத்தின் வெளியீடு: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11624,268 +11626,268 @@ msgstr "தண்ணீர்"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "நிபந்தனைகளைப் பொறுத்து உங்கள் நிரல் வெவ்வேறு நடவடிக்கைகளை எடுக்க நிபந்தனைகள் அனுமதிக்கிறது."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "நிபந்தனைகளைப் பொறுத்து உங்கள் நிரல் வெவ்வேறு நடவடிக்கைகளை எடுக்க நிபந்தனைகள் அனுமதிக்கிறது."
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "இந்த எடுத்துக்காட்டில் மவுஸ் பட்டனை அழுத்தினால் ஸ்னேர் டிரம் ஒலிக்கும், இல்லையெனில் கிக் டிரம் இசைக்கும்."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "இந்த எடுத்துக்காட்டில் மவுஸ் பட்டனை அழுத்தினால் ஸ்னேர் டிரம் ஒலிக்கும், இல்லையெனில் கிக் டிரம் இசைக்கும்."
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "ஒரு எளிய டிரம் இயந்திரத்தின் இந்த எடுத்துக்காட்டில், ஒரு கிக் டிரம் எப்போதும் 1/4 குறிப்புகளை இசைக்கும்."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "ஒரு எளிய டிரம் இயந்திரத்தின் இந்த எடுத்துக்காட்டில், ஒரு கிக் டிரம் எப்போதும் 1/4 குறிப்புகளை இசைக்கும்."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "இந்த எடுத்துக்காட்டில், கேன்வாஸின் வலது விளிம்பை அடையும் வரை சுட்டி வலதுபுறமாக நகரும்; பின்னர் அது கேன்வாஸின் இடதுபுறத்தில் மீண்டும் தோன்றும்."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "இந்த எடுத்துக்காட்டில், கேன்வாஸின் வலது விளிம்பை அடையும் வரை சுட்டி வலதுபுறமாக நகரும்; பின்னர் அது கேன்வாஸின் இடதுபுறத்தில் மீண்டும் தோன்றும்."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "இந்த எடுத்துக்காட்டில், ஆமை கேன்வாஸின் வலது விளிம்பை அடையும் வரை வலதுபுறமாக நகரும்; பின்னர் அது கேன்வாஸின் இடதுபுறத்தில் மீண்டும் தோன்றும்."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "இந்த எடுத்துக்காட்டில், ஆமை கேன்வாஸின் வலது விளிம்பை அடையும் வரை வலதுபுறமாக நகரும்; பின்னர் அது கேன்வாஸின் இடதுபுறத்தில் மீண்டும் தோன்றும்."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "இந்த எடுத்துக்காட்டில், கேன்வாஸின் மேல் விளிம்பை அடையும் வரை சுட்டி மேல்நோக்கி நகரும்; பின்னர் அது கேன்வாஸின் அடிப்பகுதியில் மீண்டும் தோன்றும்."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "இந்த எடுத்துக்காட்டில், கேன்வாஸின் மேல் விளிம்பை அடையும் வரை சுட்டி மேல்நோக்கி நகரும்; பின்னர் அது கேன்வாஸின் அடிப்பகுதியில் மீண்டும் தோன்றும்."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "இந்த எடுத்துக்காட்டில், ஆமை கேன்வாஸின் மேல் விளிம்பை அடையும் வரை மேல்நோக்கி நகர்கிறது; பின்னர் அது கேன்வாஸின் அடிப்பகுதியில் மீண்டும் தோன்றும்."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "இந்த எடுத்துக்காட்டில், ஆமை கேன்வாஸின் மேல் விளிம்பை அடையும் வரை மேல்நோக்கி நகர்கிறது; பின்னர் அது கேன்வாஸின் அடிப்பகுதியில் மீண்டும் தோன்றும்."
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "எடையுள்ள பகுதிகள் தொகுதியானது டிம்பருடன் தொடர்புடைய பகுதிகளைக் குறிப்பிடப் பயன்படுகிறது."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "எடையுள்ள பகுதிகள் தொகுதியானது டிம்பருடன் தொடர்புடைய பகுதிகளைக் குறிப்பிடப் பயன்படுகிறது."
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "விகிதம் (முதல் வாதம்) ஒலி துடிப்புகளை (வினாடிக்கு சுழற்சிகள்) எவ்வளவு வேகமாக கட்டுப்படுத்துகிறது."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "விகிதம் (முதல் வாதம்) ஒலி துடிப்புகளை (வினாடிக்கு சுழற்சிகள்) எவ்வளவு வேகமாக கட்டுப்படுத்துகிறது."
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "ஆழம் (இரண்டாவது வாதம்) துடிப்பு விளைவின் வலிமையைக் கட்டுப்படுத்துகிறது (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "ஆழம் (இரண்டாவது வாதம்) துடிப்பு விளைவின் வலிமையைக் கட்டுப்படுத்துகிறது (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "விகிதம் (முதல் வாதம்) கோரஸ் பண்பேற்றத்தின் வேகத்தைக் கட்டுப்படுத்துகிறது (வினாடிக்கு சுழற்சிகள்)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "விகிதம் (முதல் வாதம்) கோரஸ் பண்பேற்றத்தின் வேகத்தைக் கட்டுப்படுத்துகிறது (வினாடிக்கு சுழற்சிகள்)."
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "தாமதம் (இரண்டாவது வாதம்) கோரஸ் குரல்களுக்கு (மில்லி விநாடிகள்) இடையே நேர தாமதத்தை அமைக்கிறது."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "தாமதம் (இரண்டாவது வாதம்) கோரஸ் குரல்களுக்கு (மில்லி விநாடிகள்) இடையே நேர தாமதத்தை அமைக்கிறது."
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "தீவிரம் (முதல் வாதம்) சுருதி எவ்வளவு மாறுபடுகிறது என்பதைக் கட்டுப்படுத்துகிறது (செமிடோன்கள்)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "தீவிரம் (முதல் வாதம்) சுருதி எவ்வளவு மாறுபடுகிறது என்பதைக் கட்டுப்படுத்துகிறது (செமிடோன்கள்)."
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "வீதம் (இரண்டாவது வாதம்) சுருதி மாறுபாட்டின் வேகத்தைக் கட்டுப்படுத்துகிறது (வினாடிக்கு சுழற்சிகள்)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "வீதம் (இரண்டாவது வாதம்) சுருதி மாறுபாட்டின் வேகத்தைக் கட்டுப்படுத்துகிறது (வினாடிக்கு சுழற்சிகள்)."
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "செட் டிஃபால்ட் இன்ஸ்ட்ரூமென்ட் பிளாக், இயல்புநிலை கருவியை எலக்ட்ரானிக் சின்திலிருந்து நீங்கள் விரும்பும் கருவியாக மாற்றுகிறது."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "செட் டிஃபால்ட் இன்ஸ்ட்ரூமென்ட் பிளாக், இயல்புநிலை கருவியை எலக்ட்ரானிக் சின்திலிருந்து நீங்கள் விரும்பும் கருவியாக மாற்றுகிறது."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "செட் இன்ஸ்ட்ரூமென்ட் பிளாக் சின்தசைசருக்கான குரலைத் தேர்ந்தெடுக்கிறது, எ.கா. கிட்டார் பியானோ வயலின் அல்லது செலோ."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "செட் இன்ஸ்ட்ரூமென்ட் பிளாக் சின்தசைசருக்கான குரலைத் தேர்ந்தெடுக்கிறது, எ.கா. கிட்டார் பியானோ வயலின் அல்லது செலோ."
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "நிரல் மெதுவான பயன்முறையில் இயங்கும்போது கருத்துத் தொகுதி திரையின் மேற்புறத்தில் ஒரு கருத்தை அச்சிடுகிறது."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "நிரல் மெதுவான பயன்முறையில் இயங்கும்போது கருத்துத் தொகுதி திரையின் மேற்புறத்தில் ஒரு கருத்தை அச்சிடுகிறது."
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "பிழைத்திருத்த தொகுதி உங்கள் குறியீட்டில் பிழைத்திருத்த புள்ளியைச் சேர்க்கிறது. அடைந்ததும், செயல்படுத்தல் இடைநிறுத்தப்படும் மற்றும் நீங்கள் மாறிகளை ஆய்வு செய்யலாம்."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "பிழைத்திருத்த தொகுதி உங்கள் குறியீட்டில் பிழைத்திருத்த புள்ளியைச் சேர்க்கிறது. அடைந்ததும், செயல்படுத்தல் இடைநிறுத்தப்படும் மற்றும் நீங்கள் மாறிகளை ஆய்வு செய்யலாம்."
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "தூரத் தொகுதி இரண்டு புள்ளிகளுக்கு இடையே உள்ள தூரத்தை வழங்குகிறது. எடுத்துக்காட்டாக, சுட்டிக்கும் திரையின் மையத்திற்கும் இடையில்."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "தூரத் தொகுதி இரண்டு புள்ளிகளுக்கு இடையே உள்ள தூரத்தை வழங்குகிறது. எடுத்துக்காட்டாக, சுட்டிக்கும் திரையின் மையத்திற்கும் இடையில்."
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "ஸ்கேலர் ஸ்டெப் டவுன் பிளாக், தற்போதைய விசை மற்றும் பயன்முறையில் முந்தைய குறிப்பிற்கு அரை-டோன்களின் எண்ணிக்கையை வழங்குகிறது."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "ஸ்கேலர் ஸ்டெப் டவுன் பிளாக், தற்போதைய விசை மற்றும் பயன்முறையில் முந்தைய குறிப்பிற்கு அரை-டோன்களின் எண்ணிக்கையை வழங்குகிறது."
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "ஸ்கேலர் ஸ்டெப் அப் பிளாக், தற்போதைய விசை மற்றும் பயன்முறையில் அடுத்த குறிப்பு வரை அரை-டோன்களின் எண்ணிக்கையை வழங்குகிறது."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "ஸ்கேலர் ஸ்டெப் அப் பிளாக், தற்போதைய விசை மற்றும் பயன்முறையில் அடுத்த குறிப்பு வரை அரை-டோன்களின் எண்ணிக்கையை வழங்குகிறது."
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "பிட்ச் பிளாக்கில் மாற்றம் என்பது தற்போதைய ஆடுகளத்திற்கும் முந்தைய ஆடுகளத்திற்கும் இடையே உள்ள வித்தியாசம் (அரை படிகளில்) ஆகும்."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "பிட்ச் பிளாக்கில் மாற்றம் என்பது தற்போதைய ஆடுகளத்திற்கும் முந்தைய ஆடுகளத்திற்கும் இடையே உள்ள வித்தியாசம் (அரை படிகளில்) ஆகும்."
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "பிட்ச் எண் தொகுதி என்பது தற்போது விளையாடப்படும் நோட்டின் சுருதியின் மதிப்பாகும்."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "பிட்ச் எண் தொகுதி என்பது தற்போது விளையாடப்படும் நோட்டின் சுருதியின் மதிப்பாகும்."
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "ஹெர்ட்ஸ் பிளாக்கில் உள்ள பிட்ச் என்பது தற்போது விளையாடப்படும் நோட்டின் பிட்சின் ஹெர்ட்ஸில் உள்ள மதிப்பாகும்."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "ஹெர்ட்ஸ் பிளாக்கில் உள்ள பிட்ச் என்பது தற்போது விளையாடப்படும் நோட்டின் பிட்சின் ஹெர்ட்ஸில் உள்ள மதிப்பாகும்."
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "தற்போதைய பிட்ச் தொகுதி பிட்ச் மாற்றி தொகுதியுடன் பயன்படுத்தப்படுகிறது. மேலே உள்ள எடுத்துக்காட்டில், தற்போதைய பிட்ச், சோல் 4, 392 ஹெர்ட்ஸாகக் காட்டப்படுகிறது."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "தற்போதைய பிட்ச் தொகுதி பிட்ச் மாற்றி தொகுதியுடன் பயன்படுத்தப்படுகிறது. மேலே உள்ள எடுத்துக்காட்டில், தற்போதைய பிட்ச், சோல் 4, 392 ஹெர்ட்ஸாகக் காட்டப்படுகிறது."
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "ஹெர்ட்ஸ், எழுத்தின் பெயர், சுருதி எண் மற்றும் பலர் போன்ற பல்வேறு வடிவங்களில் கடைசியாக விளையாடிய குறிப்பின் சுருதி மதிப்பை இந்த பிளாக் மாற்றுகிறது."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "ஹெர்ட்ஸ், எழுத்தின் பெயர், சுருதி எண் மற்றும் பலர் போன்ற பல்வேறு வடிவங்களில் கடைசியாக விளையாடிய குறிப்பின் சுருதி மதிப்பை இந்த பிளாக் மாற்றுகிறது."
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "பிட்ச் எண்களை பிட்ச் மற்றும் ஆக்டேவுக்கு மேப்பிங் செய்வதற்கு ஆஃப்செட்டை அமைக்க செட் பிட்ச் எண் ஆஃப்செட் பிளாக் பயன்படுத்தப்படுகிறது."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "பிட்ச் எண்களை பிட்ச் மற்றும் ஆக்டேவுக்கு மேப்பிங் செய்வதற்கு ஆஃப்செட்டை அமைக்க செட் பிட்ச் எண் ஆஃப்செட் பிளாக் பயன்படுத்தப்படுகிறது."
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "ஒய் முதல் பிட்ச் பிளாக் என்பது பணியாளர் y நிலையை தொடர்புடைய பிட்ச் குறிப்பிற்கு மாற்றும்."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "ஒய் முதல் பிட்ச் பிளாக் என்பது பணியாளர் y நிலையை தொடர்புடைய பிட்ச் குறிப்பிற்கு மாற்றும்."
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "தற்செயலான தேர்வாளர் தொகுதி இரட்டை-கூர்மையான, கூர்மையான, இயற்கையான, தட்டையான மற்றும் இரட்டை-தட்டையைத் தேர்வுசெய்யப் பயன்படுகிறது."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "தற்செயலான தேர்வாளர் தொகுதி இரட்டை-கூர்மையான, கூர்மையான, இயற்கையான, தட்டையான மற்றும் இரட்டை-தட்டையைத் தேர்வுசெய்யப் பயன்படுகிறது."
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "Register block ஆனது அதனைப் பின்பற்றும் குறிப்புகளின் பதிவேட்டை (ஆக்டேவ்) மாற்றுவதற்கான எளிதான வழியை வழங்குகிறது."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "Register block ஆனது அதனைப் பின்பற்றும் குறிப்புகளின் பதிவேட்டை (ஆக்டேவ்) மாற்றுவதற்கான எளிதான வழியை வழங்குகிறது."
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "செமி-டோன் டிரான்ஸ்போசிஷன் பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை அரை படிகள் மூலம் மேலே (அல்லது கீழ்) மாற்றும்."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "செமி-டோன் டிரான்ஸ்போசிஷன் பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை அரை படிகள் மூலம் மேலே (அல்லது கீழ்) மாற்றும்."
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "டிரான்ஸ்போஸ் பை ரேஷியோ பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை ஒரு விகிதத்தால் மேலே (அல்லது கீழ்) மாற்றும்"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "டிரான்ஸ்போஸ் பை ரேஷியோ பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை ஒரு விகிதத்தால் மேலே (அல்லது கீழ்) மாற்றும்"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "ஸ்கேலர் டிரான்ஸ்போசிஷன் பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை அளவை மேலே (அல்லது கீழே) மாற்றும்."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "ஸ்கேலர் டிரான்ஸ்போசிஷன் பிளாக் குறிப்புத் தொகுதிகளுக்குள் இருக்கும் பிட்ச்களை அளவை மேலே (அல்லது கீழே) மாற்றும்."
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "ஹெர்ட்ஸ் தொகுதி (ஒரு எண் தொகுதியுடன் இணைந்து) குறிப்பிட்ட அதிர்வெண்ணில் ஒலியை இயக்கும்."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "ஹெர்ட்ஸ் தொகுதி (ஒரு எண் தொகுதியுடன் இணைந்து) குறிப்பிட்ட அதிர்வெண்ணில் ஒலியை இயக்கும்."
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "பிட்ச் எண் தொகுதி அதன் எண்ணுடன் தொடர்புடைய பிட்சை இயக்கும், எ.கா. C க்கு 0 மற்றும் G க்கு 7."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "பிட்ச் எண் தொகுதி அதன் எண்ணுடன் தொடர்புடைய பிட்சை இயக்கும், எ.கா. C க்கு 0 மற்றும் G க்கு 7."
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "nவது மாதிரி சுருதியானது, ஒரு பயன்முறைக்கான செமிடோன்களில் உள்ள பிட்ச்களின் வடிவத்தை எடுத்து, ஒவ்வொரு புள்ளியையும் பயன்முறையின் அளவு ஆக்குகிறது,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "nவது மாதிரி சுருதியானது, ஒரு பயன்முறைக்கான செமிடோன்களில் உள்ள பிட்ச்களின் வடிவத்தை எடுத்து, ஒவ்வொரு புள்ளியையும் பயன்முறையின் அளவு ஆக்குகிறது,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1 முதல் தொடங்கி டோனல் கட்டமைப்பைப் பொருட்படுத்தாமல் (அதாவது எண்மத்தில் எப்போதும் 8 குறிப்புகள் இல்லை)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1 முதல் தொடங்கி டோனல் கட்டமைப்பைப் பொருட்படுத்தாமல் (அதாவது எண்மத்தில் எப்போதும் 8 குறிப்புகள் இல்லை)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "Nth Modal Pitch ஆனது கொடுக்கப்பட்ட பயன்முறைக்கான nth டிகிரியாக ஒரு எண்ணை உள்ளீடாக எடுத்துக்கொள்கிறது. 0 என்பது முதல் நிலை, 1 என்பது இரண்டாவது, -1 என்பது முதல் நிலை முதலான குறிப்பு."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth Modal Pitch ஆனது கொடுக்கப்பட்ட பயன்முறைக்கான nth டிகிரியாக ஒரு எண்ணை உள்ளீடாக எடுத்துக்கொள்கிறது. 0 என்பது முதல் நிலை, 1 என்பது இரண்டாவது, -1 என்பது முதல் நிலை முதலான குறிப்பு."
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "எந்த மறுபெயரிடும் தேவையில்லாமல் குறிப்பிட்ட முறையில் பிட்ச்கள் மாறுகின்றன."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "எந்த மறுபெயரிடும் தேவையில்லாமல் குறிப்பிட்ட முறையில் பிட்ச்கள் மாறுகின்றன."
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "ஸ்கேல் டிகிரி என்பது இசையில் ஒரு பொதுவான மாநாடு. ஸ்கேல் டிகிரி (1-7) அளவில் ஏழு சாத்தியமான நிலைகளை வழங்குகிறது மற்றும் தற்செயலானவை மூலம் மாற்றலாம்."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "ஸ்கேல் டிகிரி என்பது இசையில் ஒரு பொதுவான மாநாடு. ஸ்கேல் டிகிரி (1-7) அளவில் ஏழு சாத்தியமான நிலைகளை வழங்குகிறது மற்றும் தற்செயலானவை மூலம் மாற்றலாம்."
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "அளவுகோல் பட்டம் 1 என்பது எப்பொழுதும் கொடுக்கப்பட்ட அளவில் முதல் சுருதி, எண்கோணத்தைப் பொருட்படுத்தாமல்."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "அளவுகோல் பட்டம் 1 என்பது எப்பொழுதும் கொடுக்கப்பட்ட அளவில் முதல் சுருதி, எண்கோணத்தைப் பொருட்படுத்தாமல்."
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "ஸ்கேலர் ஸ்டெப் பிளாக் (ஒரு எண் தொகுதியுடன் இணைந்து) அடுத்த பிட்சை ஒரு அளவில் விளையாடும்,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "ஸ்கேலர் ஸ்டெப் பிளாக் (ஒரு எண் தொகுதியுடன் இணைந்து) அடுத்த பிட்சை ஒரு அளவில் விளையாடும்,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "பிட்ச் பிளாக் என்பது குறிப்பின் சுருதிப் பெயரையும், குறிப்பின் ஆக்டேவையும் ஒன்றாகக் குறிப்பிடுகிறது."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "பிட்ச் பிளாக் என்பது குறிப்பின் சுருதிப் பெயரையும், குறிப்பின் ஆக்டேவையும் ஒன்றாகக் குறிப்பிடுகிறது."
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "ரன் பிளாக் தொகுதி ஒரு தொகுதியை இயக்குகிறது. இது இரண்டு வகையான வாதங்களை ஏற்றுக்கொள்கிறது: தொகுதி எண் அல்லது தொகுதி பெயர்."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "ரன் பிளாக் தொகுதி ஒரு தொகுதியை இயக்குகிறது. இது இரண்டு வகையான வாதங்களை ஏற்றுக்கொள்கிறது: தொகுதி எண் அல்லது தொகுதி பெயர்."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11893,423 +11895,423 @@ msgstr "தண்ணீர்"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "சரியான திட்ட URL ஐ உள்ளிடவும் (எடுத்துக்காட்டாக: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "சரியான திட்ட URL ஐ உள்ளிடவும் (எடுத்துக்காட்டாக: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "Music Blocks திட்ட இணைப்புகள் மட்டுமே அனுமதிக்கப்படும் (அதே தளம், musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "Music Blocks திட்ட இணைப்புகள் மட்டுமே அனுமதிக்கப்படும் (அதே தளம், musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "டியூப்லெட் பிளாக் ஒரு சுருக்கப்பட்ட நேரத்தில் விளையாடப்படும் குறிப்புகளின் குழுவை உருவாக்க பயன்படுகிறது."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "டியூப்லெட் பிளாக் ஒரு சுருக்கப்பட்ட நேரத்தில் விளையாடப்படும் குறிப்புகளின் குழுவை உருவாக்க பயன்படுகிறது."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "டூப்லெட்களைப் பயன்படுத்துவது 2 இன் சக்தியின் அடிப்படையில் இல்லாத குறிப்புகளின் குழுக்களை உருவாக்குவதை எளிதாக்குகிறது."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "டூப்லெட்களைப் பயன்படுத்துவது 2 இன் சக்தியின் அடிப்படையில் இல்லாத குறிப்புகளின் குழுக்களை உருவாக்குவதை எளிதாக்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "கர்சர் ஓவர் பிளாக், கர்சரை மவுஸின் மேல் நகர்த்தும்போது நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "கர்சர் ஓவர் பிளாக், கர்சரை மவுஸின் மேல் நகர்த்தும்போது நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "கர்சர் ஓவர் பிளாக், கர்சரை ஆமையின் மேல் நகர்த்தும்போது ஒரு நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "கர்சர் ஓவர் பிளாக், கர்சரை ஆமையின் மேல் நகர்த்தும்போது ஒரு நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "சுட்டியிலிருந்து கர்சரை நகர்த்தும்போது கர்சர் அவுட் தொகுதி ஒரு நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "சுட்டியிலிருந்து கர்சரை நகர்த்தும்போது கர்சர் அவுட் தொகுதி ஒரு நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "கர்சர் அவுட் பிளாக் ஒரு ஆமையிலிருந்து கர்சரை நகர்த்தும்போது ஒரு நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "கர்சர் அவுட் பிளாக் ஒரு ஆமையிலிருந்து கர்சரை நகர்த்தும்போது ஒரு நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "கர்சர் பட்டன் டவுன் பிளாக், கர்சர் பட்டனை மவுஸில் அழுத்தும் போது நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "கர்சர் பட்டன் டவுன் பிளாக், கர்சர் பட்டனை மவுஸில் அழுத்தும் போது நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "கர்சர் பட்டன் டவுன் பிளாக் ஒரு ஆமையின் மீது கர்சர் பட்டனை அழுத்தும் போது நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "கர்சர் பட்டன் டவுன் பிளாக் ஒரு ஆமையின் மீது கர்சர் பட்டனை அழுத்தும் போது நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "கர்சர் பொத்தான் அப் பிளாக் ஒரு நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "கர்சர் பொத்தான் அப் பிளாக் ஒரு நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "கர்சர் பொத்தான் அப் பிளாக் ஆமையின் மேல் இருக்கும் போது கர்சர் பொத்தான் வெளியிடப்படும் போது ஒரு நிகழ்வைத் தூண்டுகிறது."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "கர்சர் பொத்தான் அப் பிளாக் ஆமையின் மேல் இருக்கும் போது கர்சர் பொத்தான் வெளியிடப்படும் போது ஒரு நிகழ்வைத் தூண்டுகிறது."
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "நிரல் இயங்கும் வினாடிகளின் எண்ணிக்கையை டைம் பிளாக் வழங்குகிறது."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "நிரல் இயங்கும் வினாடிகளின் எண்ணிக்கையை டைம் பிளாக் வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "Get red block ஆனது சுட்டியின் கீழ் உள்ள பிக்சலின் சிவப்பு கூறுகளை வழங்குகிறது."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "Get red block ஆனது சுட்டியின் கீழ் உள்ள பிக்சலின் சிவப்பு கூறுகளை வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "கெட் ரெட் பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் சிவப்பு கூறுகளை வழங்குகிறது."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "கெட் ரெட் பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் சிவப்பு கூறுகளை வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "Get green block ஆனது சுட்டியின் கீழ் உள்ள பிக்சலின் பச்சை கூறுகளை வழங்குகிறது."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "Get green block ஆனது சுட்டியின் கீழ் உள்ள பிக்சலின் பச்சை கூறுகளை வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "கெட் க்ரீன் பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் பச்சை கூறுகளை வழங்குகிறது."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "கெட் க்ரீன் பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் பச்சை கூறுகளை வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "கெட் ப்ளூ பிளாக் மவுஸின் கீழ் உள்ள பிக்சலின் நீல கூறுகளை வழங்குகிறது."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "கெட் ப்ளூ பிளாக் மவுஸின் கீழ் உள்ள பிக்சலின் நீல கூறுகளை வழங்குகிறது."
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "கெட் ப்ளூ பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் நீல பாகத்தை வழங்குகிறது."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "கெட் ப்ளூ பிளாக் ஆமையின் கீழ் உள்ள பிக்சலின் நீல பாகத்தை வழங்குகிறது."
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "பிளே பட்டனை அழுத்தும் போது அனைத்து ஸ்டார்ட் பிளாக்குகளும் ஒரே நேரத்தில் இயங்கும்."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "பிளே பட்டனை அழுத்தும் போது அனைத்து ஸ்டார்ட் பிளாக்குகளும் ஒரே நேரத்தில் இயங்கும்."
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "ஆக்‌ஷன் பிளாக் என்பது தொகுதிகளை ஒன்றுக்கு மேற்பட்ட முறை பயன்படுத்தக்கூடிய வகையில் தொகுக்கப் பயன்படுகிறது."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "ஆக்‌ஷன் பிளாக் என்பது தொகுதிகளை ஒன்றுக்கு மேற்பட்ட முறை பயன்படுத்தக்கூடிய வகையில் தொகுக்கப் பயன்படுகிறது."
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "தனிப்பயன் மனோபாவத்திற்கான செமிடோன் இடமாற்றங்களுக்கு ஸ்கேலர் இடமாற்றங்கள் சமம்."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "தனிப்பயன் மனோபாவத்திற்கான செமிடோன் இடமாற்றங்களுக்கு ஸ்கேலர் இடமாற்றங்கள் சமம்."
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "கண் துளிசொட்டி செயலில் உள்ளது - வண்ணங்களை முன்னோட்டமிட படத்தின் மீது வட்டமிட்டு, பின்புல வண்ணத்தைத் தேர்ந்தெடுக்க கிளிக் செய்யவும்."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "கண் துளிசொட்டி செயலில் உள்ளது - வண்ணங்களை முன்னோட்டமிட படத்தின் மீது வட்டமிட்டு, பின்புல வண்ணத்தைத் தேர்ந்தெடுக்க கிளிக் செய்யவும்."
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI பிழைத்திருத்தி உங்கள் தற்போதைய திட்டத் தரவை பகுப்பாய்வுக்காக வெளிப்புற சேவையகத்திற்கு அனுப்பும். உங்கள் திட்டத் தொகுதிகள் மற்றும் கட்டமைப்பு இவர்களுடன் பகிரப்படும்:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI பிழைத்திருத்தி உங்கள் தற்போதைய திட்டத் தரவை பகுப்பாய்வுக்காக வெளிப்புற சேவையகத்திற்கு அனுப்பும். உங்கள் திட்டத் தொகுதிகள் மற்றும் கட்டமைப்பு இவர்களுடன் பகிரப்படும்:"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI பிழைத்திருத்தி இந்த ஹோஸ்டில் இல்லை. பின்தள URL ஐ தீர்மானிக்க முடியவில்லை."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI பிழைத்திருத்தி இந்த ஹோஸ்டில் இல்லை. பின்தள URL ஐ தீர்மானிக்க முடியவில்லை."
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "LEGO Bricks - %s சுருதி வரிசைகள் கொண்ட சொற்றொடர் மேக்கர் (அதிர்வெண், கருவி மூலம் வரிசைப்படுத்தப்பட்டது)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "LEGO Bricks - %s சுருதி வரிசைகள் கொண்ட சொற்றொடர் மேக்கர் (அதிர்வெண், கருவி மூலம் வரிசைப்படுத்தப்பட்டது)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "முதலில் அமைப்புகள் பொத்தானை (குறடு ஐகான்) பயன்படுத்தி உங்கள் Groq API விசையை அமைக்கவும்."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "முதலில் அமைப்புகள் பொத்தானை (குறடு ஐகான்) பயன்படுத்தி உங்கள் Groq API விசையை அமைக்கவும்."
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "இடது பேனலில் இருந்து ஒரு தொகுதியை இழுப்பதன் மூலம் தொடங்கவும், அதை தொடக்கத் தொகுதியுடன் இணைக்கவும்."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "இடது பேனலில் இருந்து ஒரு தொகுதியை இழுப்பதன் மூலம் தொடங்கவும், அதை தொடக்கத் தொகுதியுடன் இணைக்கவும்."
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "JavaScript தொகுதி மாற்றம் கிடைக்கவில்லை, ஏனெனில் அதன் உள்ளமைவு கோப்பு ஏற்றப்படவில்லை."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "JavaScript தொகுதி மாற்றம் கிடைக்கவில்லை, ஏனெனில் அதன் உள்ளமைவு கோப்பு ஏற்றப்படவில்லை."
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "இந்தத் திட்டத்தைப் புகாரளித்ததற்கு நன்றி. சுகர் லேப்ஸ் நடத்தை விதிகளை மீறுவதை சரிபார்க்க, மதிப்பீட்டாளர் திட்டத்தை விரைவில் மதிப்பாய்வு செய்வார்."
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "இந்தத் திட்டத்தைப் புகாரளித்ததற்கு நன்றி. சுகர் லேப்ஸ் நடத்தை விதிகளை மீறுவதை சரிபார்க்க, மதிப்பீட்டாளர் திட்டத்தை விரைவில் மதிப்பாய்வு செய்வார்."
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "வெளியிடப்பட்ட திட்டத்தைப் பார்க்கவும்"
+#~ msgid "View published project"
+#~ msgstr "வெளியிடப்பட்ட திட்டத்தைப் பார்க்கவும்"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "திட்டத்தை திருத்து"
+#~ msgid "Edit project"
+#~ msgstr "திட்டத்தை திருத்து"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "திட்டத்தை நீக்கு"
+#~ msgid "Delete project"
+#~ msgstr "திட்டத்தை நீக்கு"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "திட்டத்தைப் பதிவிறக்கவும்"
+#~ msgid "Download project"
+#~ msgstr "திட்டத்தைப் பதிவிறக்கவும்"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "நகல் திட்டம்"
+#~ msgid "Duplicate project"
+#~ msgstr "நகல் திட்டம்"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">சர்க்கரை ஆய்வக நடத்தை விதிகளை</a> மீறும் திட்டப்பணிகளைப் புகாரளிக்கவும்."
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">சர்க்கரை ஆய்வக நடத்தை விதிகளை</a> மீறும் திட்டப்பணிகளைப் புகாரளிக்கவும்."
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "மேலும் விவரங்கள்"
+#~ msgid "More Details"
+#~ msgstr "மேலும் விவரங்கள்"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "திட்டத்தைப் பகிரவும்"
+#~ msgid "Share project"
+#~ msgstr "திட்டத்தைப் பகிரவும்"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "கிளிப்போர்டுக்கு இணைப்பை நகலெடுக்கவும்"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "கிளிப்போர்டுக்கு இணைப்பை நகலெடுக்கவும்"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "தொடக்கத்தில் திட்டத்தை இயக்கவும்."
+#~ msgid "Run project on startup."
+#~ msgstr "தொடக்கத்தில் திட்டத்தை இயக்கவும்."
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "தொடக்கத்தில் குறியீடு தொகுதிகளைக் காட்டு."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "தொடக்கத்தில் குறியீடு தொகுதிகளைக் காட்டு."
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "தொடக்கத்தில் குறியீடு தொகுதிகளைச் சுருக்கவும்."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "தொடக்கத்தில் குறியீடு தொகுதிகளைச் சுருக்கவும்."
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "மேம்பட்ட விருப்பங்கள்"
+#~ msgid "Advanced Options"
+#~ msgstr "மேம்பட்ட விருப்பங்கள்"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "அணி"
+#~ msgid "matrix"
+#~ msgstr "அணி"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "இசைத் தொகுதிகளை ஏற்றுவதில் தோல்வி. பக்கத்தைப் புதுப்பிக்கவும்."
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "இசைத் தொகுதிகளை ஏற்றுவதில் தோல்வி. பக்கத்தைப் புதுப்பிக்கவும்."
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "மியூசிக் பிளாக்ஸ் கோரை துவக்குவதில் தோல்வி. பக்கத்தைப் புதுப்பிக்கவும்.\n\nபிழை: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "மியூசிக் பிளாக்ஸ் கோரை துவக்குவதில் தோல்வி. பக்கத்தைப் புதுப்பிக்கவும்.\n\nபிழை: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "உங்கள் Groq API விசையை உள்ளிடவும்: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "உங்கள் Groq API விசையை உள்ளிடவும்: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "குறிப்புத் தொகுதியை உருவாக்க ஸ்லைடரைக் கிளிக் செய்யவும்."
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "குறிப்புத் தொகுதியை உருவாக்க ஸ்லைடரைக் கிளிக் செய்யவும்."
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "ஒரு திட்டத்தைத் தேடுங்கள்"
+#~ msgid "Search for a project"
+#~ msgstr "ஒரு திட்டத்தைத் தேடுங்கள்"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "மிக சமீபத்தியது"
+#~ msgid "Most recent"
+#~ msgstr "மிக சமீபத்தியது"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "செயலில் உள்ள தொகுதியை நகர்த்தவும், தட்டுகளை உருட்டவும், டெம்போ விட்ஜெட்டை சரிசெய்யவும் அல்லது சூழலைப் பொறுத்து பணியிடத்தை நகர்த்தவும்."
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "செயலில் உள்ள தொகுதியை நகர்த்தவும், தட்டுகளை உருட்டவும், டெம்போ விட்ஜெட்டை சரிசெய்யவும் அல்லது சூழலைப் பொறுத்து பணியிடத்தை நகர்த்தவும்."
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "குறுக்குவழிகள் சூழல் உணர்திறன் கொண்டவை. சில தொடர்புடைய பேனல், விட்ஜெட் அல்லது பயன்முறை செயலில் இருக்கும்போது மட்டுமே செயல்படும். Windows/Linux மற்றும் Mac சமமானவை ஒன்றாகக் காட்டப்படுகின்றன."
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "குறுக்குவழிகள் சூழல் உணர்திறன் கொண்டவை. சில தொடர்புடைய பேனல், விட்ஜெட் அல்லது பயன்முறை செயலில் இருக்கும்போது மட்டுமே செயல்படும். Windows/Linux மற்றும் Mac சமமானவை ஒன்றாகக் காட்டப்படுகின்றன."
 
 #: js/toolbar-ui.js:139
 
@@ -12319,8 +12321,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "திட்டங்களைக் கண்டுபிடித்து பகிரவும்"
+#~ msgid "Find and share projects"
+#~ msgstr "திட்டங்களைக் கண்டுபிடித்து பகிரவும்"
 
 #: js/toolbar-ui.js:140
 
@@ -12330,291 +12332,291 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "ஆஃப்லைன். பகிர்தல் கிடைக்கவில்லை"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "ஆஃப்லைன். பகிர்தல் கிடைக்கவில்லை"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "மறுதொடக்கம் செய்யும்போது செருகுநிரல்கள் அகற்றப்படும்."
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "மறுதொடக்கம் செய்யும்போது செருகுநிரல்கள் அகற்றப்படும்."
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "ஆட்சியாளர்"
+#~ msgid "ruler"
+#~ msgstr "ஆட்சியாளர்"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "சென்ட் சரிசெய்தல்"
+#~ msgid "Cents Adjustment"
+#~ msgstr "சென்ட் சரிசெய்தல்"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "ஸ்பீக் பிளாக் டெக்ஸ்ட்-டு-ஸ்பீச் சின்தசைசருக்கு வெளியீடு செய்கிறது"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "ஸ்பீக் பிளாக் டெக்ஸ்ட்-டு-ஸ்பீச் சின்தசைசருக்கு வெளியீடு செய்கிறது"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "பிட்ச்-டிரம் மேப்பர்"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "பிட்ச்-டிரம் மேப்பர்"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "ஸ்டாக்காடோ மதிப்பு பூஜ்ஜியமாக இருக்க வேண்டும்."
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "ஸ்டாக்காடோ மதிப்பு பூஜ்ஜியமாக இருக்க வேண்டும்."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "ஸ்லர் மதிப்பு பூஜ்ஜியமாக இருக்க வேண்டும்."
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "ஸ்லர் மதிப்பு பூஜ்ஜியமாக இருக்க வேண்டும்."
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "உள்ளமைக்கப்பட்ட செருகுநிரலின் பெயரை உள்ளிடவும் அல்லது செருகுநிரல் கோப்பைப் பதிவேற்ற காலியாக விடவும்:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "உள்ளமைக்கப்பட்ட செருகுநிரலின் பெயரை உள்ளிடவும் அல்லது செருகுநிரல் கோப்பைப் பதிவேற்ற காலியாக விடவும்:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "எனது திட்டத்தை பகுப்பாய்வு செய்யுங்கள்"
+#~ msgid "Analyze my project"
+#~ msgstr "எனது திட்டத்தை பகுப்பாய்வு செய்யுங்கள்"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "AI பகுப்பாய்வு தொடங்கப்படவில்லை. நீங்கள் கீழே ஒரு கேள்வியைத் தட்டச்சு செய்யலாம், ஆனால் நீங்கள் ஒப்புக்கொள்ளும் வரை திட்டத் தரவு அனுப்பப்படாது."
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "AI பகுப்பாய்வு தொடங்கப்படவில்லை. நீங்கள் கீழே ஒரு கேள்வியைத் தட்டச்சு செய்யலாம், ஆனால் நீங்கள் ஒப்புக்கொள்ளும் வரை திட்டத் தரவு அனுப்பப்படாது."
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI ஏற்றுதல். பாதையில் உள்ள குறிப்புகளின் எண்ணிக்கையைப் பொறுத்து இதற்கு சிறிது நேரம் ஆகலாம்"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI ஏற்றுதல். பாதையில் உள்ள குறிப்புகளின் எண்ணிக்கையைப் பொறுத்து இதற்கு சிறிது நேரம் ஆகலாம்"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "செய்தியை அனுப்ப முடியவில்லை."
+#~ msgid "Failed to send message."
+#~ msgstr "செய்தியை அனுப்ப முடியவில்லை."
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "அனைத்து 12 பிட்சுகளும் ஏற்கனவே விசைப்பலகையில் உள்ளன. நகல் சேர்க்கிறது."
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "அனைத்து 12 பிட்சுகளும் ஏற்கனவே விசைப்பலகையில் உள்ளன. நகல் சேர்க்கிறது."
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "2:1 ஆக்டேவ் ஸ்பேஸுக்குத் திரும்பு"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "2:1 ஆக்டேவ் ஸ்பேஸுக்குத் திரும்பு"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "திருத்தவும்"
+#~ msgid "edit"
+#~ msgstr "திருத்தவும்"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "சென்ட்"
+#~ msgid "cents"
+#~ msgstr "சென்ட்"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "அளவிட முடியாதது"
+#~ msgid "non scalar"
+#~ msgstr "அளவிட முடியாதது"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "பிரிவுகளின் எண்ணிக்கை மிகப் பெரியது."
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "பிரிவுகளின் எண்ணிக்கை மிகப் பெரியது."
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "அட்டவணை"
+#~ msgid "Table"
+#~ msgstr "அட்டவணை"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "பிட்சுகளைச் சேர்க்கவும்"
+#~ msgid "Add pitches"
+#~ msgstr "பிட்சுகளைச் சேர்க்கவும்"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "கிரகம்"
+#~ msgid "Planet"
+#~ msgstr "கிரகம்"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "மேலும் குறிச்சொற்களைக் காட்டு"
+#~ msgid "Show more tags"
+#~ msgstr "மேலும் குறிச்சொற்களைக் காட்டு"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "சேமிக்கப்பட்டது! உங்கள் பதிவிறக்கங்கள் கோப்புறையைச் சரிபார்க்கவும்."
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "சேமிக்கப்பட்டது! உங்கள் பதிவிறக்கங்கள் கோப்புறையைச் சரிபார்க்கவும்."
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "தவறான செருகுநிரல் பெயர். எண்ணெழுத்து எழுத்துக்கள், ஹைபன்கள் மற்றும் அடிக்கோடுகள் மட்டுமே அனுமதிக்கப்படும்."
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "தவறான செருகுநிரல் பெயர். எண்ணெழுத்து எழுத்துக்கள், ஹைபன்கள் மற்றும் அடிக்கோடுகள் மட்டுமே அனுமதிக்கப்படும்."
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "do block ஐ உருவாக்க d என்றும் மறு தொகுதியை உருவாக்க r என்றும் தட்டச்சு செய்யலாம்."
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "do block ஐ உருவாக்க d என்றும் மறு தொகுதியை உருவாக்க r என்றும் தட்டச்சு செய்யலாம்."
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "டிரிம்"
+#~ msgid "Trim"
+#~ msgstr "டிரிம்"
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr ""
+#~ msgid "beats per minute is"
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to"
-#~msgstr ""
+#~ msgid "Theme switched to"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: %"
-#~msgstr ""
+#~ msgid "Source: %"
+#~ msgstr ""
 
 #: js/activity.js:7597
 
-#~msgid "Copy selected stack"
-#~msgstr ""
+#~ msgid "Copy selected stack"
+#~ msgstr ""
 
 #: js/activity.js:7601
 
-#~msgid "Paste previous stack"
-#~msgstr ""
+#~ msgid "Paste previous stack"
+#~ msgstr ""
 
 #: js/activity.js:7605
 
-#~msgid "Open the JSON paste box"
-#~msgstr ""
+#~ msgid "Open the JSON paste box"
+#~ msgstr ""
 
 #: js/activity.js:7609
 
-#~msgid "Paste JSON when the paste box is focused"
-#~msgstr ""
+#~ msgid "Paste JSON when the paste box is focused"
+#~ msgstr ""
 
 #: js/activity.js:7613
 
-#~msgid "Extract the active block"
-#~msgstr ""
+#~ msgid "Extract the active block"
+#~ msgstr ""
 
 #: js/activity.js:7621
 
-#~msgid "Save block artwork"
-#~msgstr ""
+#~ msgid "Save block artwork"
+#~ msgstr ""
 
 #: js/activity.js:7634
 
-#~msgid "Move focus between the toolbar, palettes, and workspace"
-#~msgstr ""
+#~ msgid "Move focus between the toolbar, palettes, and workspace"
+#~ msgstr ""
 
 #: js/activity.js:7638
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
-#~msgstr ""
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
+#~ msgstr ""
 
 #: js/activity.js:7644
 
-#~msgid "Pan workspace right when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace right when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7648
 
-#~msgid "Pan workspace left when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace left when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7660
 
-#~msgid "Move focus within the current toolbar"
-#~msgstr ""
+#~ msgid "Move focus within the current toolbar"
+#~ msgstr ""
 
 #: js/activity.js:7667
 
-#~msgid "Move focus between main and auxiliary toolbars"
-#~msgstr ""
+#~ msgid "Move focus between main and auxiliary toolbars"
+#~ msgstr ""
 
 #: js/activity.js:7671
 
-#~msgid "Activate the focused toolbar button"
-#~msgstr ""
+#~ msgid "Activate the focused toolbar button"
+#~ msgstr ""
 
 #: js/activity.js:7675
 
-#~msgid "Exit toolbar keyboard navigation"
-#~msgstr ""
+#~ msgid "Exit toolbar keyboard navigation"
+#~ msgstr ""
 
 #: js/activity.js:7684
 
-#~msgid "Close the focused widget window"
-#~msgstr ""
+#~ msgid "Close the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7688
 
-#~msgid "Maximize or restore the focused widget window"
-#~msgstr ""
+#~ msgid "Maximize or restore the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7700
 
-#~msgid "Move between help pages when Help is open"
-#~msgstr ""
+#~ msgid "Move between help pages when Help is open"
+#~ msgstr ""
 
 #: js/activity.js:7704
 
-#~msgid "Adjust pitch by semitone when Pitch Slider is open"
-#~msgstr ""
+#~ msgid "Adjust pitch by semitone when Pitch Slider is open"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed:"
-#~msgstr ""
+#~ msgid "Recording failed:"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source:"
-#~msgstr ""
+#~ msgid "Source:"
+#~ msgstr ""
 
 #: js/blocks/ToneBlocks.js:926
 
 #: js/blocks/ToneBlocks.js:960
 
-#~msgid "eg guitar piano violin or cello."
-#~msgstr ""
+#~ msgid "eg guitar piano violin or cello."
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:531
 
-#~msgid "The Set synth volume block will change the volume of a particular synth,"
-#~msgstr ""
+#~ msgid "The Set synth volume block will change the volume of a particular synth,"
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:533
 
-#~msgid "eg guitar violin snare drum etc."
-#~msgstr ""
+#~ msgid "eg guitar violin snare drum etc."
+#~ msgstr ""
 
 #: js/blocks/IntervalsBlocks.js:1495
 
-#~msgid "eg C Major"
-#~msgstr ""
+#~ msgid "eg C Major"
+#~ msgstr ""
 
 #: js/turtleactions/MeterActions.js:120
 
 #: js/turtleactions/MeterActions.js:158
 
-#~msgid "beats per minute must be greater than"
-#~msgstr ""
+#~ msgid "beats per minute must be greater than"
+#~ msgstr ""
 
 #: js/turtleactions/ToneActions.js:379
 
@@ -12624,85 +12626,85 @@ msgstr "தண்ணீர்"
 
 #: js/widgets/timbre.js:815
 
-#~msgid "Unable to use synth due to existing oscillator"
-#~msgstr ""
+#~ msgid "Unable to use synth due to existing oscillator"
+#~ msgstr ""
 
 #: js/turtleactions/DictActions.js:260
 
-#~msgid "Key with this name does not exist in "
-#~msgstr ""
+#~ msgid "Key with this name does not exist in "
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:645
 
-#~msgid "New start block generated"
-#~msgstr ""
+#~ msgid "New start block generated"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error:"
-#~msgstr ""
+#~ msgid "Synth error:"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:713
 
-#~msgid "Generating Audio... (It may take up to 1 minute)"
-#~msgstr ""
+#~ msgid "Generating Audio... (It may take up to 1 minute)"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:716
 
-#~msgid "Generating Audio..."
-#~msgstr ""
+#~ msgid "Generating Audio..."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:731
 
-#~msgid "Failed to generate audio"
-#~msgstr ""
+#~ msgid "Failed to generate audio"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:736
 
-#~msgid "Error occurred"
-#~msgstr ""
+#~ msgid "Error occurred"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:997
 
 #: js/widgets/sampler.js:1190
 
-#~msgid "Tuner stopped"
-#~msgstr ""
+#~ msgid "Tuner stopped"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:1188
 
-#~msgid "Tuner started"
-#~msgstr ""
+#~ msgid "Tuner started"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:334
 
-#~msgid "LEGO Bricks - Phrase Maker with"
-#~msgstr ""
+#~ msgid "LEGO Bricks - Phrase Maker with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with"
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data:"
-#~msgstr ""
+#~ msgid "Exporting phrase data:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied:"
-#~msgstr ""
+#~ msgid "Webcam access denied:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected:"
-#~msgstr ""
+#~ msgid "Background color selected:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1347
 
-#~msgid "Could not sample color - please try clicking on the image"
-#~msgstr ""
+#~ msgid "Could not sample color - please try clicking on the image"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -12710,30 +12712,30 @@ msgstr "தண்ணீர்"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to:"
-#~msgstr ""
+#~ msgid "Instrument changed to:"
+#~ msgstr ""
 
 #: js/widgets/reflection.js:375
 
 #: js/widgets/reflection.js:618
 
-#~msgid "Failed to send message"
-#~msgstr ""
+#~ msgid "Failed to send message"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament:"
-#~msgstr ""
+#~ msgid "Invalid temperament:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid "Skipping to next temperament."
-#~msgstr ""
+#~ msgid "Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note"
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note"
+#~ msgstr ""
 
 #: js/SaveInterface.js:614
 
@@ -12741,8 +12743,8 @@ msgstr "தண்ணீர்"
 
 #: js/logo.js:2142
 
-#~msgid "Error generating ABC output. "
-#~msgstr ""
+#~ msgid "Error generating ABC output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:844
 
@@ -12750,28 +12752,28 @@ msgstr "தண்ணீர்"
 
 #: js/logo.js:2130
 
-#~msgid "Error generating Lilypond output. "
-#~msgstr ""
+#~ msgid "Error generating Lilypond output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:927
 
-#~msgid "The Lilypond code is copied to clipboard. You can paste it here: "
-#~msgstr ""
+#~ msgid "The Lilypond code is copied to clipboard. You can paste it here: "
+#~ msgstr ""
 
 #: js/turtledefs.js:647
 
-#~msgid "To delete a block, right-click on it. Then you will see the delete option"
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. Then you will see the delete option"
+#~ msgstr ""
 
 #: js/turtledefs.js:652
 
-#~msgid "To copy a block, right-click on it. Then you will see the copy option"
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. Then you will see the copy option"
+#~ msgstr ""
 
 #: js/turtledefs.js:657
 
-#~msgid "To extract a block, right-click on it. Then you will see the extract option"
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. Then you will see the extract option"
+#~ msgstr ""
 
 #: js/toolbar.js:146
 
@@ -12781,8 +12783,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:360
 
-#~msgid "High Contrast Mode"
-#~msgstr ""
+#~ msgid "High Contrast Mode"
+#~ msgstr ""
 
 #: js/toolbar.js:167
 
@@ -12792,8 +12794,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:375
 
-#~msgid "English (United States)"
-#~msgstr ""
+#~ msgid "English (United States)"
+#~ msgstr ""
 
 #: js/toolbar.js:168
 
@@ -12803,8 +12805,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:376
 
-#~msgid "English (United Kingdom)"
-#~msgstr ""
+#~ msgid "English (United Kingdom)"
+#~ msgstr ""
 
 #: js/toolbar.js:169
 
@@ -12814,13 +12816,13 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:377
 
-#~msgid "日本語"
-#~msgstr ""
+#~ msgid "日本語"
+#~ msgstr ""
 
 #: js/toolbar.js:170
 
-#~msgid "한국어"
-#~msgstr ""
+#~ msgid "한국어"
+#~ msgstr ""
 
 #: js/toolbar.js:171
 
@@ -12830,8 +12832,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:379
 
-#~msgid "español"
-#~msgstr ""
+#~ msgid "español"
+#~ msgstr ""
 
 #: js/toolbar.js:172
 
@@ -12841,8 +12843,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:380
 
-#~msgid "português"
-#~msgstr ""
+#~ msgid "português"
+#~ msgstr ""
 
 #: js/toolbar.js:173
 
@@ -12852,8 +12854,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:381
 
-#~msgid "にほんご"
-#~msgstr ""
+#~ msgid "にほんご"
+#~ msgstr ""
 
 #: js/toolbar.js:174
 
@@ -12863,8 +12865,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:382
 
-#~msgid "中文"
-#~msgstr ""
+#~ msgid "中文"
+#~ msgstr ""
 
 #: js/toolbar.js:175
 
@@ -12874,8 +12876,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:383
 
-#~msgid "ภาษาไทย"
-#~msgstr ""
+#~ msgid "ภาษาไทย"
+#~ msgstr ""
 
 #: js/toolbar.js:176
 
@@ -12885,8 +12887,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:384
 
-#~msgid "Turkish"
-#~msgstr ""
+#~ msgid "Turkish"
+#~ msgstr ""
 
 #: js/toolbar.js:177
 
@@ -12896,8 +12898,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:385
 
-#~msgid "aymara"
-#~msgstr ""
+#~ msgid "aymara"
+#~ msgstr ""
 
 #: js/toolbar.js:178
 
@@ -12907,8 +12909,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:386
 
-#~msgid "quechua"
-#~msgstr ""
+#~ msgid "quechua"
+#~ msgstr ""
 
 #: js/toolbar.js:179
 
@@ -12918,8 +12920,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:387
 
-#~msgid "guarani"
-#~msgstr ""
+#~ msgid "guarani"
+#~ msgstr ""
 
 #: js/toolbar.js:180
 
@@ -12929,8 +12931,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:388
 
-#~msgid "हिंदी"
-#~msgstr ""
+#~ msgid "हिंदी"
+#~ msgstr ""
 
 #: js/toolbar.js:181
 
@@ -12940,8 +12942,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:390
 
-#~msgid "igbo"
-#~msgstr ""
+#~ msgid "igbo"
+#~ msgstr ""
 
 #: js/toolbar.js:182
 
@@ -12951,8 +12953,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:391
 
-#~msgid "عربى"
-#~msgstr ""
+#~ msgid "عربى"
+#~ msgstr ""
 
 #: js/toolbar.js:183
 
@@ -12962,15 +12964,15 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:389
 
-#~msgid "తెలుగు"
-#~msgstr ""
+#~ msgid "తెలుగు"
+#~ msgstr ""
 
 #: js/toolbar.js:184
 
 #: js/toolbar.js:326
 
-#~msgid "বাংলা"
-#~msgstr ""
+#~ msgid "বাংলা"
+#~ msgstr ""
 
 #: js/toolbar.js:185
 
@@ -12980,8 +12982,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:392
 
-#~msgid "עִברִית"
-#~msgstr ""
+#~ msgid "עִברִית"
+#~ msgstr ""
 
 #: js/toolbar.js:186
 
@@ -12991,8 +12993,8 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:393
 
-#~msgid "اردو"
-#~msgstr ""
+#~ msgid "اردو"
+#~ msgstr ""
 
 #: js/toolbar.js:248
 
@@ -13000,78 +13002,78 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:378
 
-#~msgid "한국인"
-#~msgstr ""
+#~ msgid "한국인"
+#~ msgstr ""
 
 #: js/activity.js:1588
 
-#~msgid "Set the max blocks to generate :"
-#~msgstr ""
+#~ msgid "Set the max blocks to generate :"
+#~ msgstr ""
 
 #: js/activity.js:1647
 
-#~msgid "Clear Workspace"
-#~msgstr ""
+#~ msgid "Clear Workspace"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed: "
-#~msgstr ""
+#~ msgid "Recording failed: "
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to \" + this._theme + \" mode."
-#~msgstr ""
+#~ msgid "Theme switched to \" + this._theme + \" mode."
+#~ msgstr ""
 
 #: js/utils/musicutils.js:1172
 
-#~msgid "harmoiunm"
-#~msgstr ""
+#~ msgid "harmoiunm"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: "
-#~msgstr ""
+#~ msgid "Source: "
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1386
 
-#~msgid "Warning: block argument type unhandled: "
-#~msgstr ""
+#~ msgid "Warning: block argument type unhandled: "
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:2118
 
-#~msgid "Debugger"
-#~msgstr ""
+#~ msgid "Debugger"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error: "
-#~msgstr ""
+#~ msgid "Synth error: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with "
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid " notes"
-#~msgstr ""
+#~ msgid " notes"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data: "
-#~msgstr ""
+#~ msgid "Exporting phrase data: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied: "
-#~msgstr ""
+#~ msgid "Webcam access denied: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected: "
-#~msgstr ""
+#~ msgid "Background color selected: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -13079,128 +13081,128 @@ msgstr "தண்ணீர்"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to: "
-#~msgstr ""
+#~ msgid "Instrument changed to: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1922
 
-#~msgid "Electronic Synth"
-#~msgstr ""
+#~ msgid "Electronic Synth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1923
 
-#~msgid "Piano"
-#~msgstr ""
+#~ msgid "Piano"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1924
 
-#~msgid "Guitar"
-#~msgstr ""
+#~ msgid "Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1925
 
-#~msgid "Acoustic Guitar"
-#~msgstr ""
+#~ msgid "Acoustic Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1926
 
-#~msgid "Electric Guitar"
-#~msgstr ""
+#~ msgid "Electric Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1927
 
-#~msgid "Violin"
-#~msgstr ""
+#~ msgid "Violin"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1928
 
-#~msgid "Viola"
-#~msgstr ""
+#~ msgid "Viola"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1929
 
-#~msgid "Cello"
-#~msgstr ""
+#~ msgid "Cello"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1930
 
-#~msgid "Bass"
-#~msgstr ""
+#~ msgid "Bass"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1931
 
-#~msgid "Flute"
-#~msgstr ""
+#~ msgid "Flute"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1932
 
-#~msgid "Clarinet"
-#~msgstr ""
+#~ msgid "Clarinet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1933
 
-#~msgid "Saxophone"
-#~msgstr ""
+#~ msgid "Saxophone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1934
 
-#~msgid "Trumpet"
-#~msgstr ""
+#~ msgid "Trumpet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1935
 
-#~msgid "Trombone"
-#~msgstr ""
+#~ msgid "Trombone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1936
 
-#~msgid "Oboe"
-#~msgstr ""
+#~ msgid "Oboe"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1937
 
-#~msgid "Tuba"
-#~msgstr ""
+#~ msgid "Tuba"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1938
 
-#~msgid "Banjo"
-#~msgstr ""
+#~ msgid "Banjo"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1939
 
-#~msgid "Sine"
-#~msgstr ""
+#~ msgid "Sine"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1940
 
-#~msgid "Square"
-#~msgstr ""
+#~ msgid "Square"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1941
 
-#~msgid "Sawtooth"
-#~msgstr ""
+#~ msgid "Sawtooth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1942
 
-#~msgid "Triangle"
-#~msgstr ""
+#~ msgid "Triangle"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament: "
-#~msgstr ""
+#~ msgid "Invalid temperament: "
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid ". Skipping to next temperament."
-#~msgstr ""
+#~ msgid ". Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note "
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note "
+#~ msgstr ""
 
 #: js/SaveInterface.js:59
 
@@ -13208,18 +13210,18 @@ msgstr "தண்ணீர்"
 
 #: js/SaveInterface.js:93
 
-#~msgid "Music Blocks Project"
-#~msgstr ""
+#~ msgid "Music Blocks Project"
+#~ msgstr ""
 
 #: js/activity.js:1598
 
-#~msgid "Click on stop saving"
-#~msgstr ""
+#~ msgid "Click on stop saving"
+#~ msgstr ""
 
 #: js/activity.js:6493
 
-#~msgid "Could not parse JSON input."
-#~msgstr ""
+#~ msgid "Could not parse JSON input."
+#~ msgstr ""
 
 #: js/toolbar.js:52
 
@@ -13237,61 +13239,61 @@ msgstr "தண்ணீர்"
 
 #: js/toolbar.js:251
 
-#~msgid "Full screen"
-#~msgstr ""
+#~ msgid "Full screen"
+#~ msgstr ""
 
 #: js/turtledefs.js:703
 
-#~msgid "To delete a block, right-click on it. You will see the delete option."
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. You will see the delete option."
+#~ msgstr ""
 
 #: js/turtledefs.js:709
 
-#~msgid "To copy a block, right-click on it. You will see the copy option."
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. You will see the copy option."
+#~ msgstr ""
 
 #: js/turtledefs.js:715
 
-#~msgid "To extract a block, right-click on it. You will see the extract option."
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. You will see the extract option."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1410
 
-#~msgid "Please enter a valid URL."
-#~msgstr ""
+#~ msgid "Please enter a valid URL."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:682
 
-#~msgid "The Number to pitch block will convert a pitch number to a pich name."
-#~msgstr ""
+#~ msgid "The Number to pitch block will convert a pitch number to a pich name."
+#~ msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:266
 
-#~msgid "Ignoring pitch numbers less than zero or greater than eleven."
-#~msgstr ""
+#~ msgid "Ignoring pitch numbers less than zero or greater than eleven."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:44
 
-#~msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:45
 
-#~msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:65
 
-#~msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas and toolbars"
-#~msgstr "கருவிப்பலகை மற்றும் கருவிப்பட்டைகளை பதிவு செய்"
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "கருவிப்பலகை மற்றும் கருவிப்பட்டைகளை பதிவு செய்"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas only"
-#~msgstr "கருவிப்பலகை மட்டும் பதிவு செய்"
+#~ msgid "Record canvas only"
+#~ msgstr "கருவிப்பலகை மட்டும் பதிவு செய்"
 
