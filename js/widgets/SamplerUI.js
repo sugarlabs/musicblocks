@@ -65,6 +65,7 @@ const SamplerUI = {
      */
     install(deps) {
         const { ICONSIZE, SAMPLEWIDTH, SAMPLEHEIGHT } = deps;
+        let displayedBlock;
 
         /**
          * Initializes the sampler widget.
@@ -72,9 +73,31 @@ const SamplerUI = {
          * @param {number} timbreBlock - The timbre block number.
          * @returns {void}
          */
-        this.init = function (activity, timbreBlock) {
-            this.activity = activity;
+        this.init = function (activity, timbreBlock = this.timbreBlock) {
+            // ToneBlocks sets this.timbreBlock before the sampler calls init(activity).
+            const blockChanged = displayedBlock !== timbreBlock;
+            displayedBlock = timbreBlock;
+            if (blockChanged) {
+                // Any file read still in flight belongs to the previous block.
+                this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
+            }
             this.timbreBlock = timbreBlock;
+
+            if (this._windowOpen && this.widgetWindow) {
+                if (blockChanged) {
+                    this._sampleSelectionRevision++;
+                }
+                if (blockChanged || this.sampleData !== this.recordingURL) {
+                    this._isRecordedSample = false;
+                }
+                this._parseSamplePitch();
+                this.getPitchName();
+                this.widgetWindow.show();
+                this.widgetWindow.unroll();
+                return;
+            }
+
+            this.activity = activity;
             this.running = true;
             this.originalSampleName = "";
             this.isMoving = false;
@@ -247,6 +270,7 @@ const SamplerUI = {
                 }
 
                 announceToScreenReader(_("Sampler closed"));
+                this._windowOpen = false;
                 widgetWindow.destroy();
             };
 
@@ -629,6 +653,7 @@ const SamplerUI = {
                     }
                 } else if (this.is_recording) {
                     const selectionRevision = this._sampleSelectionRevision || 0;
+                    const dataAtStop = this.sampleData;
                     const stopToken = this._recordingStartToken || 0;
                     // A pending file read must not overwrite the recording being selected.
                     this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
@@ -656,6 +681,7 @@ const SamplerUI = {
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
+                                this.sampleData === dataAtStop &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
                                 this.sampleData = recordedURL;
@@ -1082,6 +1108,7 @@ const SamplerUI = {
 
             widgetWindow.sendToCenter();
             this.widgetWindow = widgetWindow;
+            this._windowOpen = true;
 
             this._scale();
 
