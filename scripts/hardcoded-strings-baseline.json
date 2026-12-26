@@ -1,0 +1,88 @@
+{
+    "js/SaveInterface.js": {
+        "<a href='http://hacklily.org' target='_blank' rel='noopener noreferrer'>http://hacklily.org</a>": 1
+    },
+    "js/activity/keyboard-controller.js": {
+        "Alt-B": 1,
+        "Alt-C": 1,
+        "Alt-E": 1,
+        "Alt-H": 1,
+        "Alt-R": 1,
+        "Alt-S": 2,
+        "DEL": 1,
+        "DOWN ARROW": 1,
+        "END": 1,
+        "ESC": 1,
+        "HOME": 1,
+        "LEFT ARROW": 1,
+        "PAGE_DOWN": 1,
+        "PAGE_UP": 1,
+        "RIGHT ARROW": 1,
+        "UP ARROW": 1
+    },
+    "js/activity/mxml-parser.js": {
+        "Could not import the MusicXML file because its repeat endings expand to too many blocks.": 1
+    },
+    "js/block.js": {
+        "Workspace Blocks": 1
+    },
+    "js/js-export/export.js": {
+        "null": 1,
+        "undefined": 1
+    },
+    "js/logo.js": {
+        "null block value": 1
+    },
+    "js/midi.js": {
+        "MIDI file is too large. Generating only noteblocks": 1
+    },
+    "js/turtles.js": {
+        "Canvas button": 1
+    },
+    "js/utils/play-only-mode.js": {
+        "Play only mode enabled. For full Music Blocks experience, use a larger display.": 1
+    },
+    "js/utils/plugin-utils.js": {
+        "Error loading plugin:": 1
+    },
+    "js/widgets/LegoBricksLayout.js": {
+        "50px": 1
+    },
+    "js/widgets/LegoBricksMedia.js": {
+        "Capture": 1
+    },
+    "js/widgets/MusicKeyboardRendering.js": {
+        "HZ": 1,
+        "pitchblocks": 1,
+        "synthsblocks": 1
+    },
+    "js/widgets/SamplerPitch.js": {
+        "Hz": 1
+    },
+    "js/widgets/SamplerTuner.js": {
+        "(Perfect) , off by cents": 1
+    },
+    "js/widgets/SamplerUI.js": {
+        "261 Hz": 1
+    },
+    "js/widgets/help.js": {
+        "icon": 1
+    },
+    "js/widgets/jseditor.js": {
+        "Add breakpoint to line": 1,
+        "Remove debugger from line": 1
+    },
+    "js/widgets/modewidget.js": {
+        "-EDO)": 1
+    },
+    "js/widgets/phrasemaker.js": {
+        "drumblocks": 1,
+        "graphicsblocks": 1,
+        "graphicsblocks2": 2,
+        "pitchblocks": 1,
+        "synthsblocks": 1
+    },
+    "js/widgets/tuner.js": {
+        "0 cents cents": 1
+    }
+}

@@ -148,6 +148,9 @@ jobs:
             - name: Check console usage does not increase
               run: node scripts/check-console-usage.js
 
+            - name: Check for new hardcoded UI strings
+              run: node scripts/check-hardcoded-strings.js
+
     # ----------------------------------------------------------------------
     # Build / smoke test across Node versions
     # ----------------------------------------------------------------------
