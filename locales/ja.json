@@ -91,6 +91,10 @@
     "kanji": "ソロ",
     "kana": "Solo"
   },
+  "In order to copy a sample, you must reload the widget, import the sample again, and export it.": {
+    "kanji": "サンプルをコピーするため、ツールを再度試して、またサンプルをロード読み込で、保存することが必要です。",
+    "kana": "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+  },
   "You can restore deleted blocks from the trash with the Restore From Trash button.": {
     "kanji": "削除されたブロックは「ゴミ箱から復元」ボタンで復元できます。",
     "kana": "You can restore deleted blocks from the trash with the Restore From Trash button."
@@ -167,6 +171,10 @@
     "kanji": "プロジェクトの記録を始める",
     "kana": "Start tracking my project"
   },
+  "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again.": {
+    "kanji": "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again.",
+    "kana": "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+  },
   "Your Project is Tracked": {
     "kanji": "プロジェクトは記録されています",
     "kana": "Your Project is Tracked"
@@ -227,6 +235,10 @@
     "kanji": "記録を準備中…",
     "kana": "Setting up tracking…"
   },
+  "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\").": {
+    "kanji": "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\").",
+    "kana": "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+  },
   "Name Already Taken": {
     "kanji": "その名前はすでに使われています",
     "kana": "Name Already Taken"
@@ -286,6 +298,10 @@
   "You've reached 5 offline saves. Connect to the internet to sync first.": {
     "kanji": "オフライン保存の上限（5件）に達しました。先にインターネットに接続して同期してください。",
     "kana": "You've reached 5 offline saves. Connect to the internet to sync first."
+  },
+  "Start tracking your project first (while online), then you can save offline.": {
+    "kanji": "Start tracking your project first (while online), then you can save offline.",
+    "kana": "Start tracking your project first (while online), then you can save offline."
   },
   "Offline save failed — %s": {
     "kanji": "オフライン保存に失敗しました — %s",
@@ -375,6 +391,10 @@
     "kanji": "ローカルに保存された下書きを表示しています",
     "kana": "Showing locally saved drafts"
   },
+  "What did you change or add? Saving a moment before you time travel.": {
+    "kanji": "What did you change or add? Saving a moment before you time travel.",
+    "kana": "What did you change or add? Saving a moment before you time travel."
+  },
   "Mark & Go Back": {
     "kanji": "印をつけて戻る",
     "kana": "Mark & Go Back"
@@ -382,6 +402,10 @@
   "Undo Your Changes": {
     "kanji": "変更を元に戻す",
     "kana": "Undo Your Changes"
+  },
+  "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?": {
+    "kanji": "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?",
+    "kana": "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
   },
   "Mark a moment first, then go back": {
     "kanji": "先にこの時点に印をつけてから戻る",
@@ -414,6 +438,10 @@
   "You Have Unsaved Changes": {
     "kanji": "保存されていない変更があります",
     "kana": "You Have Unsaved Changes"
+  },
+  "Going back will replace what you are working on right now. What would you like to do?": {
+    "kanji": "Going back will replace what you are working on right now. What would you like to do?",
+    "kana": "Going back will replace what you are working on right now. What would you like to do?"
   },
   "Go back without saving changes": {
     "kanji": "変更を保存せずに戻る",
@@ -559,102 +587,6 @@
     "kanji": "ドラム・スタート",
     "kana": "ドラム・スタート"
   },
-  "Added %s, after %s": {
-    "kanji": "%s を %s の後ろに追加しました",
-    "kana": "Added %s, after %s"
-  },
-  "Added %s on its own": {
-    "kanji": "%s を単独で追加しました",
-    "kana": "Added %s on its own"
-  },
-  "Block Palettes": {
-    "kanji": "ブロックパレット",
-    "kana": "ブロックパレット"
-  },
-  "Palette Categories": {
-    "kanji": "パレットのカテゴリ",
-    "kana": "パレットのかてごり"
-  },
-  "Toggle Palette": {
-    "kanji": "パレットの切り替え",
-    "kana": "パレットのきりかえ"
-  },
-  "box": {
-    "kanji": "箱",
-    "kana": "はこ"
-  },
-  "Grid": {
-    "kanji": "グリッド",
-    "kana": "グリッド"
-  },
-  "pen size": {
-    "kanji": "ペンの大きさ",
-    "kana": "ペンの おおきさ"
-  },
-  "text": {
-    "kanji": "文字そざい",
-    "kana": "もじ そざい"
-  },
-  "effect": {
-    "kanji": "こうかおん",
-    "kana": "こうかおん"
-  },
-  "sargam": {
-    "kanji": "Sargam (インドの ソルファ)",
-    "kana": "Sargam (インドの ソルファ)"
-  },
-  "scale degree": {
-    "kanji": "音度",
-    "kana": "おんど"
-  },
-  "mode name": {
-    "kanji": "モード名",
-    "kana": "おんかい名"
-  },
-  "invert mode": {
-    "kanji": "モードを反転させる",
-    "kana": "ちょうを はんてん させる"
-  },
-  "voice name": {
-    "kanji": "音名",
-    "kana": "おんめい"
-  },
-  "custom pitch": {
-    "kanji": "カスタムピッチ",
-    "kana": "カスタムピッチ"
-  },
-  "temperament": {
-    "kanji": "音律",
-    "kana": "おんりつ"
-  },
-  "accidental": {
-    "kanji": "変化記号",
-    "kana": "へんかきごう"
-  },
-  "interval name": {
-    "kanji": "音程名",
-    "kana": "おんていめい"
-  },
-  "true": {
-    "kanji": "真",
-    "kana": "じつ"
-  },
-  "pitch converter": {
-    "kanji": "音の高さを調節",
-    "kana": "おとのたかさをしょうせつ"
-  },
-  "store in": {
-    "kanji": "入れる",
-    "kana": "いれる"
-  },
-  "store in box": {
-    "kanji": "箱にほぞん",
-    "kana": "はこに ほぞん"
-  },
-  "open file": {
-    "kanji": "ファイルを開く",
-    "kana": "ファイルを ひらく"
-  },
   "double sharp": {
     "kanji": "ダブルシャープ",
     "kana": "ダブルシャープ"
@@ -694,6 +626,10 @@
   "project undefined": {
     "kanji": "プロジェクト未定義",
     "kana": "プロジェクトみていぎ"
+  },
+  "Error: Unable to save because you ran out of local storage. Try deleting some saved projects.": {
+    "kanji": "エラー: ローカル ストレージが不足しているため、保存できません。保存されているプロジェクトをいくつか削除してみてください。",
+    "kana": "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
   },
   "Could not save your project.": {
     "kanji": "プロジェクトを保存できませんでした。",
@@ -1103,6 +1039,10 @@
     "kanji": "タートル・ブロックへようこそ",
     "kana": "タートル・ブロックへようこそ"
   },
+  "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks.": {
+    "kanji": "タートル・ブロックスはアートと数学を求めるビジュアル・プログラミング言語だ。",
+    "kana": "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+  },
   "The current version is": {
     "kanji": "ミュージック・ブロックスの最新バージョンは",
     "kana": "タートル・ブロックスの さいしんバージョンは"
@@ -1122,6 +1062,10 @@
   "Welcome to Music Blocks": {
     "kanji": "ミュージック・ブロックスへようこそ",
     "kana": "ミュージック・ブロックスへ ようこそ"
+  },
+  "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way.": {
+    "kanji": "音楽と算数とプログラミングをむすびつけ、深く楽しむことができるツール。それが、ミュージック・ブロックスだ。",
+    "kana": "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
   },
   "Meet Mr. Mouse!": {
     "kanji": "ミスター・マウスに会おう！",
@@ -1214,6 +1158,10 @@
   "Click this button to expand or collapse the auxiliary toolbar.": {
     "kanji": "このボタンをクリックすると「サブメニュー」を開いたり、折りたたんだりすることができる。",
     "kana": "このボタンを クリックすると 「サブメニュー」を  ひらいたりおりたたんだり することが できる。"
+  },
+  "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes.": {
+    "kanji": "メインおよび補助ツールバー、ブロックとキャンバスの右クリックコンテキストメニュー、パレットのヘルプメッセージを表示します。",
+    "kana": "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
   },
   "Click to run the project in slow mode.": {
     "kanji": "クリックをすると、ゆっくりとしたスピードでプログラムを実行することができる。",
@@ -1315,6 +1263,10 @@
     "kanji": "タブのナビゲーション",
     "kana": "たぶのなびげーしょん"
   },
+  "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!": {
+    "kanji": "キーボードの Tab キーを押すと、ワークスペース、ツールバー、パレットからを魔法のようにジャンプできます。",
+    "kana": "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+  },
   "Contextual Menu for Canvas": {
     "kanji": "キャンバスのコンテキストメニュー",
     "kana": "キャンバスのコンテクスト・メニュー"
@@ -1322,6 +1274,10 @@
   "Right-click on the canvas to perform additional canvas-related tasks.": {
     "kanji": "キャンバスを右クリックして追加のキャンバス関連タスクを実行します。",
     "kana": "キャンバスをみぎクリックしてついかのキャンバスかんれんたすくをじっこうします。"
+  },
+  "Grid": {
+    "kanji": "グリッド",
+    "kana": "グリッド"
   },
   "Turn on/off lines for cartesian or polar grids.": {
     "kanji": "デカルト座標または極座標グリッドの線をオン/オフにします。",
@@ -1399,6 +1355,14 @@
     "kanji": "パレットボタン",
     "kana": "パレットボタン"
   },
+  "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more.": {
+    "kanji": "ミュージック・ブロックスの左側には、プログラミングに使うさまざまなブロックをグループ分けした「パレットボタン」がある。",
+    "kana": "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+  },
+  "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them.": {
+    "kanji": "それぞれのパレットボタンをクリックし、「音符（おんぷ）」「アクション」「ペン」などから好きなブロックを選んで、カンバス上にドラッグして置いてみよう。",
+    "kana": "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+  },
   "A detailed guide to Turtle Blocks is available.": {
     "kanji": "インターネットから、ミュージック・ブロックスのさらにくわしいガイドページを見ることができる。次のリンク先を開いてみよう。",
     "kana": "A detailed guide to Turtle Blocks is available."
@@ -1410,6 +1374,14 @@
   "About": {
     "kanji": "ミュージック・ブロックスについて",
     "kana": "タートル・ブロックスに ついて"
+  },
+  "Turtle Blocks is an open source collection of tools for exploring musical concepts.": {
+    "kanji": "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。",
+    "kana": "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+  },
+  "A full list of contributors can be found in the Turtle Blocks GitHub repository.": {
+    "kanji": "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。",
+    "kana": "A full list of contributors can be found in the Turtle Blocks GitHub repository."
   },
   "Turtle Blocks is licensed under the AGPL.": {
     "kanji": "ミュージック・ブロックスのプログラムは、だれでも自由にみることができる。",
@@ -1427,6 +1399,14 @@
     "kanji": "ツアーはここで終わり。タータル・ブロックスを自由に楽しもう。",
     "kana": "ツアーは ここで おわり。タータル・ブロックスを じゆうに たのしもう。"
   },
+  "Music Blocks is an open source collection of tools for exploring musical concepts.": {
+    "kanji": "ミュージック・ブロックスは、音楽のコンセプトをたんきゅうするためにつくられた、オープンソースのツールだ。",
+    "kana": "Music Blocks is an open source collection of tools for exploring musical concepts."
+  },
+  "A full list of contributors can be found in the Music Blocks GitHub repository.": {
+    "kanji": "ミュージック・ブロックスにかかわってきた人のいちらんは、GitHub（ギットハブ）のリポジトリで見ることができる。",
+    "kana": "A full list of contributors can be found in the Music Blocks GitHub repository."
+  },
   "Music Blocks is licensed under the AGPL.": {
     "kanji": "ミュージック・ブロックスのプログラムは、だれでも自由にみることができる。",
     "kana": "ミュージック・ブロックスの プログラムは、 だれでもじゆうに みたり、へんこうしたり することが できる。 "
@@ -1443,137 +1423,9 @@
     "kanji": "ミスター・マウスのツアーはここで終わり。ミュージック・ブロックスを自由に楽しもう。",
     "kana": "ミスター・マウスの ツアーは ここでおわり。 ミュージック・ブロックスを じゆうに たのしもう。"
   },
-  "Show": {
-    "kanji": "プロジェクトのコードを表示する",
-    "kana": "プロジェクトの コードを ひょうじ する"
-  },
-  "Hide": {
-    "kanji": "プロジェクトのコードを非表示にする",
-    "kana": "プロジェクトの コードを ひひょうじに する"
-  },
-  "This project was created in Music Blocks": {
-    "kanji": "このプロジェクトは、ミュージック・ブロックスで作成されました。",
-    "kana": "この プロジェクトは、 ミュージック・ブロックスで さくせい されました。"
-  },
-  "Music Blocks is a Free/Libre Software application.": {
-    "kanji": "ミュージック・ブロックスは、音楽のちしきを楽しみながら身につけることのできる、オープンソースのソフトです。",
-    "kana": "ミュージック・ブロックスは、 おんがくの ちしきを たのしみながら みにつける ことの できる、 オープンソースの ソフト です。"
-  },
-  "The source code can be accessed at": {
-    "kanji": "ミュージック・ブロックスのソースコードは、こちらのURLから見ることができます。",
-    "kana": "ミュージック・ブロックスの ソースコードは、 こちらの URLから みる ことが できます。"
-  },
-  "For more information, please consult the": {
-    "kanji": "もっと詳しく知りたい場合は、ミュージック・ブロックスのガイドを参照してください。",
-    "kana": "もっと くわしく しりたい ばあいは、 ミュージック・ブロックスの ガイドを さんしょう して ください。"
-  },
-  "Alternatively, open the file in Music Blocks using the Load project button.": {
-    "kanji": "「ファイルからプロジェクトを読みこむ」ボタンをおして、ファイルをひらいてください。",
-    "kana": "Alternatively, open the file in Music Blocks using the Load project button."
-  },
-  "Project Code": {
-    "kanji": "プロジェクトのコード",
-    "kana": "プロジェクトの コード"
-  },
-  "This code stores data about the blocks in a project.": {
-    "kanji": "このコードは、がいとうする場合、へんしゅうされたバージョンのプロジェクトといっしょに、プロジェクトの中のブロックに関するデータをほぞんします。",
-    "kana": "This code stores data about the blocks in a project."
-  },
-  "Copy to Clipboard": {
-    "kanji": "クリップボードにコピー",
-    "kana": "クリップボードにコピー"
-  },
-  "Project code copied to clipboard!": {
-    "kanji": "プロジェクトのコードがクリップボードにコピーされました。",
-    "kana": "プロジェクトのコードがクリップボードにコピーされました。"
-  },
-  "Failed to copy.": {
-    "kanji": "コピーのエラーが発生しました。",
-    "kana": "コピーのエラーがはっせいしました。"
-  },
-  "Enter a filename to save your project:": {
-    "kanji": "ファイル名を入力してプロジェクトを保存します。",
-    "kana": "ファイルめいをにゅうりょくしてプロジェクトをほぞんします。"
-  },
-  "Recording saved! Check Downloads.": {
-    "kanji": "録音が保存されました!ダウンロードを確認します。",
-    "kana": "ろくおんがほぞんされました!ダウンロードをかくにんします。"
-  },
-  "Project saved! Check Downloads.": {
-    "kanji": "プロジェクトが保存されました!ダウンロードを確認します。",
-    "kana": "プロジェクトがほぞんされました!ダウンロードをかくにんします。"
-  },
-  "File saved! Check Downloads.": {
-    "kanji": "ファイルが保存されました!ダウンロードを確認します。",
-    "kana": "ファイルがほぞんされました!ダウンロードをかくにんします。"
-  },
-  "Save file": {
-    "kanji": "ファイルを保存",
-    "kana": "ファイルをほぞん"
-  },
-  "Filename:": {
-    "kanji": "ファイル名：",
-    "kana": "ファイルめい："
-  },
-  "No description provided": {
-    "kanji": "記入がありません",
-    "kana": "きにゅうが ありません"
-  },
-  "Your recording is in progress.": {
-    "kanji": "録音中",
-    "kana": "ろくおんちゅう"
-  },
-  "Failed to generate audio.": {
-    "kanji": "音声の生成に失敗しました。",
-    "kana": "おんせいのせいせいにしっぱいしました。"
-  },
-  "Error generating ABC output.": {
-    "kanji": "ABCのフォーマット 出力の生成中にエラーが発生しました。",
-    "kana": "ABC しゅつりょくのせいせいなかにエラーがはっせいしました。"
-  },
-  "File name": {
-    "kanji": "ファイル名",
-    "kana": "ファイルめい"
-  },
-  "Project title": {
-    "kanji": "曲名",
-    "kana": "きょくめい"
-  },
-  "Project author": {
-    "kanji": "作曲家",
-    "kana": "さっきょくか"
-  },
-  "Include MIDI output?": {
-    "kanji": "MIDIのアウトプットがくふにもまとめましょうか？",
-    "kana": "MIDIのアウトプット がくふにも まとめましょうか？"
-  },
-  "Include guitar tablature output?": {
-    "kanji": "ギターのTABもがくふにまとめましょうか？",
-    "kana": "ギターの TABも がくふに まとめましょうか？"
-  },
-  "Save as Lilypond": {
-    "kanji": "Lilypondがくふのフォーマットでほぞん",
-    "kana": "Lilypondがくふの フォーマットで ほぞん"
-  },
-  "Mr. Mouse": {
-    "kanji": "ミスター・マウス",
-    "kana": "ミスター・マウス"
-  },
-  "Error generating Lilypond output.": {
-    "kanji": "Lilypond 出力の生成中にエラーが発生しました。",
-    "kana": "Lilypond しゅつりょくのせいせいなかにエラーがはっせいしました。"
-  },
-  "The Lilypond code is copied to clipboard. You can paste it here:": {
-    "kanji": "Lilypond コードがクリップボードにコピーされます。ここに貼り付けることができます:",
-    "kana": "Lilypond コードがクリップボードにコピーされます。ここにはりつけることができます:"
-  },
-  "Failed to convert Lilypond to PDF. Please try saving as .ly file instead.": {
-    "kanji": "Lilypond を PDF に変換できませんでした。代わりに .ly ファイルとして保存してみてください。",
-    "kana": "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
-  },
-  "Error generating MusicXML output.": {
-    "kanji": "MusicXML 出力の生成中にエラーが発生しました。",
-    "kana": "Error generating MusicXML output."
+  "temperament": {
+    "kanji": "音律",
+    "kana": "おんりつ"
   },
   "phrase maker": {
     "kanji": "フレーズメーカー",
@@ -1658,6 +1510,10 @@
   "picked up": {
     "kanji": "拾った",
     "kana": "ひろった"
+  },
+  "true": {
+    "kanji": "真",
+    "kana": "じつ"
   },
   "false": {
     "kanji": "偽",
@@ -1767,6 +1623,18 @@
     "kanji": "このブロックを移動できる場所がありません。",
     "kana": "Nowhere to move this block."
   },
+  "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": {
+    "kanji": "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+    "kana": "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+  },
+  "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": {
+    "kanji": "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+    "kana": "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+  },
+  "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": {
+    "kanji": "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+    "kana": "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+  },
   "Move cancelled.": {
     "kanji": "移動をキャンセルしました。",
     "kana": "Move cancelled."
@@ -1790,70 +1658,6 @@
   "Could not move the block.": {
     "kanji": "ブロックを移動できませんでした。",
     "kana": "Could not move the block."
-  },
-  "audio file": {
-    "kanji": "オーディオファイル",
-    "kana": "オーディオファイル"
-  },
-  "box1": {
-    "kanji": "箱１",
-    "kana": "はこ１"
-  },
-  "box2": {
-    "kanji": "箱２",
-    "kana": "はこ２"
-  },
-  "name": {
-    "kanji": "名前",
-    "kana": "なまえ"
-  },
-  "value": {
-    "kanji": "値",
-    "kana": "あたい"
-  },
-  "There is no block selected.": {
-    "kanji": "ブロックが選ばれていません",
-    "kana": "ブロックが えらばれて いません。"
-  },
-  "avatar": {
-    "kanji": "ネズミへんこう",
-    "kana": "ネズミへんこう"
-  },
-  "sample": {
-    "kanji": "音色サンプル",
-    "kana": "ねいろ サンプル"
-  },
-  "Could not save the custom mode. Local storage is full or unavailable.": {
-    "kanji": "カスタムモードを保存できませんでした。ローカルストレージがいっぱいか、利用できません。",
-    "kana": "Could not save the custom mode. Local storage is full or unavailable."
-  },
-  "Cannot load project: invalid project structure.": {
-    "kanji": "プロジェクトを読み込めません: プロジェクトの構造が無効です。",
-    "kana": "Cannot load project: invalid project structure."
-  },
-  "Cannot load project: malformed block structure detected.": {
-    "kanji": "プロジェクトを読み込めません: ブロックの構造が不正です。",
-    "kana": "Cannot load project: malformed block structure detected."
-  },
-  "Cannot load project: invalid block connection detected.": {
-    "kanji": "プロジェクトを読み込めません: ブロックの接続が無効です。",
-    "kana": "Cannot load project: invalid block connection detected."
-  },
-  "Cannot load project: circular block connection detected.": {
-    "kanji": "プロジェクトを読み込めません: ブロックの接続が循環しています。",
-    "kana": "Cannot load project: circular block connection detected."
-  },
-  "Nothing to undo.": {
-    "kanji": "元に戻す操作はありません。",
-    "kana": "Nothing to undo."
-  },
-  "Nothing to redo.": {
-    "kanji": "やり直す操作はありません。",
-    "kana": "Nothing to redo."
-  },
-  "block sent to trash": {
-    "kanji": "ブロックがゴミ箱に送られる",
-    "kana": "ぶろっくがごみはこにおくられる"
   },
   "Workspace active": {
     "kanji": "ワークスペースがアクティブ",
@@ -1891,9 +1695,25 @@
     "kanji": "保存した時点は、ずっと残ります。",
     "kana": "Each time you save a moment, it is kept forever."
   },
+  "When you are ready, you can share your project with others and work on it together!": {
+    "kanji": "When you are ready, you can share your project with others and work on it together!",
+    "kana": "When you are ready, you can share your project with others and work on it together!"
+  },
+  "You only need to do this once per project. After that, every moment you save is kept forever!": {
+    "kanji": "You only need to do this once per project. After that, every moment you save is kept forever!",
+    "kana": "You only need to do this once per project. After that, every moment you save is kept forever!"
+  },
   "Take a snapshot of your project right now!": {
     "kanji": "今のプロジェクトの状態を保存しましょう！",
     "kana": "Take a snapshot of your project right now!"
+  },
+  "Made something you like? Click %s to save a copy of your project at this point in time.": {
+    "kanji": "Made something you like? Click %s to save a copy of your project at this point in time.",
+    "kana": "Made something you like? Click %s to save a copy of your project at this point in time."
+  },
+  "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!": {
+    "kanji": "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!",
+    "kana": "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
   },
   "Type a short note like \"added drums\" so you remember what you changed!": {
     "kanji": "「ドラムを追加」のように、何を変えたか思い出せる短いメモを書いてみましょう！",
@@ -1903,6 +1723,22 @@
     "kanji": "プロジェクトの保存したどの時点にも戻れます！",
     "kana": "Travel back to any saved moment of your project!"
   },
+  "Click %s to see every moment you have saved, from most recent to oldest.": {
+    "kanji": "Click %s to see every moment you have saved, from most recent to oldest.",
+    "kana": "Click %s to see every moment you have saved, from most recent to oldest."
+  },
+  "See a version you want to go back to? Click %s and your project jumps right back to that moment.": {
+    "kanji": "See a version you want to go back to? Click %s and your project jumps right back to that moment.",
+    "kana": "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+  },
+  "This is how programmers find and fix mistakes: they go back in time to see what changed!": {
+    "kanji": "This is how programmers find and fix mistakes: they go back in time to see what changed!",
+    "kana": "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+  },
+  "Every saved moment is stored. Go back, compare, and figure out what changed and why!": {
+    "kanji": "Every saved moment is stored. Go back, compare, and figure out what changed and why!",
+    "kana": "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+  },
   "Remix from Planet": {
     "kanji": "プラネットからリミックス",
     "kana": "Remix from Planet"
@@ -1911,9 +1747,21 @@
     "kanji": "他の人の作品から学び、いっしょに新しいものを作ろう。",
     "kana": "Learn from others. Build something new together."
   },
+  "Seen a cool project on Planet? Click %s on any card to get your own copy.": {
+    "kanji": "Seen a cool project on Planet? Click %s on any card to get your own copy.",
+    "kana": "Seen a cool project on Planet? Click %s on any card to get your own copy."
+  },
   "Remix project": {
     "kanji": "プロジェクトをリミックス",
     "kana": "Remix project"
+  },
+  "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!": {
+    "kanji": "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!",
+    "kana": "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+  },
+  "The original project is always safe. Share what you make back to Planet so others can learn from you too!": {
+    "kanji": "The original project is always safe. Share what you make back to Planet so others can learn from you too!",
+    "kana": "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
   },
   "Step %s of %s": {
     "kanji": "ステップ %s / %s",
@@ -1951,6 +1799,14 @@
     "kanji": "「倍音ウェート」ブロックの中に一つ以上の倍音ブロックが入っている必要があります。",
     "kana": "You must have at least one Partial block inside of a Weighted-partial block"
   },
+  "You can only tie notes of the same pitch. Did you mean to use slur?": {
+    "kanji": "同じピッチの音符のみを結ぶことができます。スラーを使うつもりでしたか？",
+    "kana": "おなじピッチのおんぷのみをむすぶことができます。すらーをつかうつもりでしたか？"
+  },
+  "synth cannot play chords.": {
+    "kanji": "このシンセでは和音ができません",
+    "kana": "この シンセでは わおんが できません。"
+  },
   "Expand": {
     "kanji": "カンバスをかくだい",
     "kana": "カンバスを かくだい"
@@ -1975,6 +1831,10 @@
     "kanji": "プラグインを削除できない、または見つかりませんでした。",
     "kana": "Plugin could not be deleted or was not found."
   },
+  "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%.": {
+    "kanji": "キャンバスが異常に大きいため、Firefox のパフォーマンスが影響を受ける可能性があります。最高のエクスペリエンスを得るには、ブラウザーのズームを 100% にリセットすることを検討してください。",
+    "kana": "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+  },
   "Program stopped.": {
     "kanji": "プログラムを停止しました。",
     "kana": "Program stopped."
@@ -1991,9 +1851,265 @@
     "kanji": "プラグインを読み込めませんでした: ",
     "kana": "Could not load plugin: "
   },
+  "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field.": {
+    "kanji": "クリップボードデータが無効です。ブロックを貼り付けるには、まずミュージック・ブロックスのキャンバスからブロックをコピーします。テキストを貼り付けるには、入力フィールド内をクリックします。",
+    "kana": "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+  },
   "Failed to load EaselJS. Please refresh the page.": {
     "kanji": "EaselJS のロードに失敗しました。ページを更新してください。",
     "kana": "EaselJS のロードにしっぱいしました。ページをこうしんしてください。"
+  },
+  "Theme switched to %s mode.": {
+    "kanji": "テーマが %s モードに切り替わりました。",
+    "kana": "テーマが %s モードにきりかわりました。"
+  },
+  "Music Blocks is already set to this theme.": {
+    "kanji": "Music Blocksはすでにこのテーマに設定されています。",
+    "kana": "ミュージック・ブロックスはすでにこのテーマにせっていされています。"
+  },
+  "Steps must be within -%s to %s when Wrap Mode is on.": {
+    "kanji": "ラップモードがオンのとき、ステップ数は -%s から %s の範囲でなければなりません。",
+    "kana": "Steps must be within -%s to %s when Wrap Mode is on."
+  },
+  "Arc angle must be within -45000 to 45000 degrees.": {
+    "kanji": "円弧の角度は -45000 から 45000 度の範囲でなければなりません。",
+    "kana": "Arc angle must be within -45000 to 45000 degrees."
+  },
+  "Pen size must be greater than 0.": {
+    "kanji": "ペンの太さは0より大きくしてください。",
+    "kana": "Pen size must be greater than 0."
+  },
+  "Show": {
+    "kanji": "プロジェクトのコードを表示する",
+    "kana": "プロジェクトの コードを ひょうじ する"
+  },
+  "Hide": {
+    "kanji": "プロジェクトのコードを非表示にする",
+    "kana": "プロジェクトの コードを ひひょうじに する"
+  },
+  "This project was created in Music Blocks": {
+    "kanji": "このプロジェクトは、ミュージック・ブロックスで作成されました。",
+    "kana": "この プロジェクトは、 ミュージック・ブロックスで さくせい されました。"
+  },
+  "Music Blocks is a Free/Libre Software application.": {
+    "kanji": "ミュージック・ブロックスは、音楽のちしきを楽しみながら身につけることのできる、オープンソースのソフトです。",
+    "kana": "ミュージック・ブロックスは、 おんがくの ちしきを たのしみながら みにつける ことの できる、 オープンソースの ソフト です。"
+  },
+  "The source code can be accessed at": {
+    "kanji": "ミュージック・ブロックスのソースコードは、こちらのURLから見ることができます。",
+    "kana": "ミュージック・ブロックスの ソースコードは、 こちらの URLから みる ことが できます。"
+  },
+  "For more information, please consult the": {
+    "kanji": "もっと詳しく知りたい場合は、ミュージック・ブロックスのガイドを参照してください。",
+    "kana": "もっと くわしく しりたい ばあいは、 ミュージック・ブロックスの ガイドを さんしょう して ください。"
+  },
+  "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window.": {
+    "kanji": "このプロジェクトを実行するには、ブラウザでミュージック・ブロックスを開き、このファイルをブラウザ・ウィンドウにドラッグ・アンド・ドロップします。",
+    "kana": "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+  },
+  "Alternatively, open the file in Music Blocks using the Load project button.": {
+    "kanji": "「ファイルからプロジェクトを読みこむ」ボタンをおして、ファイルをひらいてください。",
+    "kana": "Alternatively, open the file in Music Blocks using the Load project button."
+  },
+  "Project Code": {
+    "kanji": "プロジェクトのコード",
+    "kana": "プロジェクトの コード"
+  },
+  "This code stores data about the blocks in a project.": {
+    "kanji": "このコードは、がいとうする場合、へんしゅうされたバージョンのプロジェクトといっしょに、プロジェクトの中のブロックに関するデータをほぞんします。",
+    "kana": "This code stores data about the blocks in a project."
+  },
+  "Copy to Clipboard": {
+    "kanji": "クリップボードにコピー",
+    "kana": "クリップボードにコピー"
+  },
+  "Project code copied to clipboard!": {
+    "kanji": "プロジェクトのコードがクリップボードにコピーされました。",
+    "kana": "プロジェクトのコードがクリップボードにコピーされました。"
+  },
+  "Failed to copy.": {
+    "kanji": "コピーのエラーが発生しました。",
+    "kana": "コピーのエラーがはっせいしました。"
+  },
+  "Enter a filename to save your project:": {
+    "kanji": "ファイル名を入力してプロジェクトを保存します。",
+    "kana": "ファイルめいをにゅうりょくしてプロジェクトをほぞんします。"
+  },
+  "Recording saved! Check Downloads.": {
+    "kanji": "録音が保存されました!ダウンロードを確認します。",
+    "kana": "ろくおんがほぞんされました!ダウンロードをかくにんします。"
+  },
+  "Project saved! Check Downloads.": {
+    "kanji": "プロジェクトが保存されました!ダウンロードを確認します。",
+    "kana": "プロジェクトがほぞんされました!ダウンロードをかくにんします。"
+  },
+  "File saved! Check Downloads.": {
+    "kanji": "ファイルが保存されました!ダウンロードを確認します。",
+    "kana": "ファイルがほぞんされました!ダウンロードをかくにんします。"
+  },
+  "Save file": {
+    "kanji": "ファイルを保存",
+    "kana": "ファイルをほぞん"
+  },
+  "Filename:": {
+    "kanji": "ファイル名：",
+    "kana": "ファイルめい："
+  },
+  "No description provided": {
+    "kanji": "記入がありません",
+    "kana": "きにゅうが ありません"
+  },
+  "Your recording is in progress.": {
+    "kanji": "録音中",
+    "kana": "ろくおんちゅう"
+  },
+  "Failed to generate audio.": {
+    "kanji": "音声の生成に失敗しました。",
+    "kana": "おんせいのせいせいにしっぱいしました。"
+  },
+  "Error generating ABC output.": {
+    "kanji": "ABCのフォーマット 出力の生成中にエラーが発生しました。",
+    "kana": "ABC しゅつりょくのせいせいなかにエラーがはっせいしました。"
+  },
+  "ABC export rounded one or more Hertz pitches to the nearest note.": {
+    "kanji": "ABC のフォーマットへ の書き出しで、1つ以上のヘルツ指定のピッチが最も近い音に丸められました。",
+    "kana": "ABC export rounded one or more Hertz pitches to the nearest note."
+  },
+  "File name": {
+    "kanji": "ファイル名",
+    "kana": "ファイルめい"
+  },
+  "Project title": {
+    "kanji": "曲名",
+    "kana": "きょくめい"
+  },
+  "Project author": {
+    "kanji": "作曲家",
+    "kana": "さっきょくか"
+  },
+  "Include MIDI output?": {
+    "kanji": "MIDIのアウトプットがくふにもまとめましょうか？",
+    "kana": "MIDIのアウトプット がくふにも まとめましょうか？"
+  },
+  "Include guitar tablature output?": {
+    "kanji": "ギターのTABもがくふにまとめましょうか？",
+    "kana": "ギターの TABも がくふに まとめましょうか？"
+  },
+  "Save as Lilypond": {
+    "kanji": "Lilypondがくふのフォーマットでほぞん",
+    "kana": "Lilypondがくふの フォーマットで ほぞん"
+  },
+  "Mr. Mouse": {
+    "kanji": "ミスター・マウス",
+    "kana": "ミスター・マウス"
+  },
+  "Error generating Lilypond output.": {
+    "kanji": "Lilypond 出力の生成中にエラーが発生しました。",
+    "kana": "Lilypond しゅつりょくのせいせいなかにエラーがはっせいしました。"
+  },
+  "The Lilypond code is copied to clipboard. You can paste it here:": {
+    "kanji": "Lilypond コードがクリップボードにコピーされます。ここに貼り付けることができます:",
+    "kana": "Lilypond コードがクリップボードにコピーされます。ここにはりつけることができます:"
+  },
+  "Failed to convert Lilypond to PDF. Please try saving as .ly file instead.": {
+    "kanji": "Lilypond を PDF に変換できませんでした。代わりに .ly ファイルとして保存してみてください。",
+    "kana": "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
+  },
+  "Error generating MusicXML output.": {
+    "kanji": "MusicXML 出力の生成中にエラーが発生しました。",
+    "kana": "Error generating MusicXML output."
+  },
+  "box": {
+    "kanji": "箱",
+    "kana": "はこ"
+  },
+  "open file": {
+    "kanji": "ファイルを開く",
+    "kana": "ファイルを ひらく"
+  },
+  "audio file": {
+    "kanji": "オーディオファイル",
+    "kana": "オーディオファイル"
+  },
+  "text": {
+    "kanji": "文字そざい",
+    "kana": "もじ そざい"
+  },
+  "store in box": {
+    "kanji": "箱にほぞん",
+    "kana": "はこに ほぞん"
+  },
+  "box1": {
+    "kanji": "箱１",
+    "kana": "はこ１"
+  },
+  "box2": {
+    "kanji": "箱２",
+    "kana": "はこ２"
+  },
+  "store in": {
+    "kanji": "入れる",
+    "kana": "いれる"
+  },
+  "name": {
+    "kanji": "名前",
+    "kana": "なまえ"
+  },
+  "value": {
+    "kanji": "値",
+    "kana": "あたい"
+  },
+  "Forever loop detected inside a note value block. Unexpected things may happen.": {
+    "kanji": "「ずっとくり返す」状態が「音符」の中にある。",
+    "kana": "Forever loop detected inside a note value block. Unexpected things may happen."
+  },
+  "There is no block selected.": {
+    "kanji": "ブロックが選ばれていません",
+    "kana": "ブロックが えらばれて いません。"
+  },
+  "avatar": {
+    "kanji": "ネズミへんこう",
+    "kana": "ネズミへんこう"
+  },
+  "sample": {
+    "kanji": "音色サンプル",
+    "kana": "ねいろ サンプル"
+  },
+  "Could not save the custom mode. Local storage is full or unavailable.": {
+    "kanji": "カスタムモードを保存できませんでした。ローカルストレージがいっぱいか、利用できません。",
+    "kana": "Could not save the custom mode. Local storage is full or unavailable."
+  },
+  "Cannot load project: invalid project structure.": {
+    "kanji": "プロジェクトを読み込めません: プロジェクトの構造が無効です。",
+    "kana": "Cannot load project: invalid project structure."
+  },
+  "Cannot load project: malformed block structure detected.": {
+    "kanji": "プロジェクトを読み込めません: ブロックの構造が不正です。",
+    "kana": "Cannot load project: malformed block structure detected."
+  },
+  "Cannot load project: invalid block connection detected.": {
+    "kanji": "プロジェクトを読み込めません: ブロックの接続が無効です。",
+    "kana": "Cannot load project: invalid block connection detected."
+  },
+  "Cannot load project: circular block connection detected.": {
+    "kanji": "プロジェクトを読み込めません: ブロックの接続が循環しています。",
+    "kana": "Cannot load project: circular block connection detected."
+  },
+  "Some blocks in this project are unsupported and were replaced with placeholders: %s": {
+    "kanji": "このプロジェクトの一部のブロックは未対応のため、プレースホルダーに置き換えられました: %s",
+    "kana": "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+  },
+  "Nothing to undo.": {
+    "kanji": "元に戻す操作はありません。",
+    "kana": "Nothing to undo."
+  },
+  "Nothing to redo.": {
+    "kanji": "やり直す操作はありません。",
+    "kana": "Nothing to redo."
+  },
+  "block sent to trash": {
+    "kanji": "ブロックがゴミ箱に送られる",
+    "kana": "ぶろっくがごみはこにおくられる"
   },
   "Downloading Kokoro voice: %s": {
     "kanji": "Kokoroの音声をダウンロードしています: %s",
@@ -2039,25 +2155,69 @@
     "kanji": "コンパイル完了",
     "kana": "コンパイル かんりょう"
   },
-  "Theme switched to %s mode.": {
-    "kanji": "テーマが %s モードに切り替わりました。",
-    "kana": "テーマが %s モードにきりかわりました。"
+  "Added %s, after %s": {
+    "kanji": "%s を %s の後ろに追加しました",
+    "kana": "Added %s, after %s"
   },
-  "Music Blocks is already set to this theme.": {
-    "kanji": "Music Blocksはすでにこのテーマに設定されています。",
-    "kana": "ミュージック・ブロックスはすでにこのテーマにせっていされています。"
+  "Added %s on its own": {
+    "kanji": "%s を単独で追加しました",
+    "kana": "Added %s on its own"
   },
-  "Steps must be within -%s to %s when Wrap Mode is on.": {
-    "kanji": "ラップモードがオンのとき、ステップ数は -%s から %s の範囲でなければなりません。",
-    "kana": "Steps must be within -%s to %s when Wrap Mode is on."
+  "Block Palettes": {
+    "kanji": "ブロックパレット",
+    "kana": "ブロックパレット"
   },
-  "Arc angle must be within -45000 to 45000 degrees.": {
-    "kanji": "円弧の角度は -45000 から 45000 度の範囲でなければなりません。",
-    "kana": "Arc angle must be within -45000 to 45000 degrees."
+  "Palette Categories": {
+    "kanji": "パレットのカテゴリ",
+    "kana": "パレットのかてごり"
   },
-  "Pen size must be greater than 0.": {
-    "kanji": "ペンの太さは0より大きくしてください。",
-    "kana": "Pen size must be greater than 0."
+  "Toggle Palette": {
+    "kanji": "パレットの切り替え",
+    "kana": "パレットのきりかえ"
+  },
+  "pen size": {
+    "kanji": "ペンの大きさ",
+    "kana": "ペンの おおきさ"
+  },
+  "effect": {
+    "kanji": "こうかおん",
+    "kana": "こうかおん"
+  },
+  "sargam": {
+    "kanji": "Sargam (インドの ソルファ)",
+    "kana": "Sargam (インドの ソルファ)"
+  },
+  "scale degree": {
+    "kanji": "音度",
+    "kana": "おんど"
+  },
+  "mode name": {
+    "kanji": "モード名",
+    "kana": "おんかい名"
+  },
+  "invert mode": {
+    "kanji": "モードを反転させる",
+    "kana": "ちょうを はんてん させる"
+  },
+  "voice name": {
+    "kanji": "音名",
+    "kana": "おんめい"
+  },
+  "custom pitch": {
+    "kanji": "カスタムピッチ",
+    "kana": "カスタムピッチ"
+  },
+  "accidental": {
+    "kanji": "変化記号",
+    "kana": "へんかきごう"
+  },
+  "interval name": {
+    "kanji": "音程名",
+    "kana": "おんていめい"
+  },
+  "pitch converter": {
+    "kanji": "音の高さを調節",
+    "kana": "おとのたかさをしょうせつ"
   },
   "File input not found.": {
     "kanji": "ファイル入力が見つかりません。",
@@ -2074,6 +2234,10 @@
   "Before we start": {
     "kanji": "始める前に",
     "kana": "はじめるまえに"
+  },
+  "Agreeing counts for all the AI tools until you reload the page.": {
+    "kanji": "同意は、ページを再読み込みするまで、すべてのAIツールに適用されます。",
+    "kana": "Agreeing counts for all the AI tools until you reload the page."
   },
   "Agree and continue": {
     "kanji": "同意して続ける",
@@ -2871,9 +3035,17 @@
     "kanji": "ピタゴラス音律",
     "kana": "ピタゴラスおんりつ"
   },
+  "Play only mode enabled. For full Music Blocks experience, use a larger display.": {
+    "kanji": "Play only mode enabled. For full Music Blocks experience, use a larger display.",
+    "kana": "Play only mode enabled. For full Music Blocks experience, use a larger display."
+  },
   "Security Warning": {
     "kanji": "セキュリティ警告",
     "kana": "せきゅりてぃけいこく"
+  },
+  "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code.": {
+    "kanji": "このプラグインには、ブラウザで実行されるコードが含まれています。組み込みのプラグイン ディレクトリからロードされていないため、安全でないコードが含まれている可能性があります。",
+    "kana": "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
   },
   "Do you want to allow this plugin to run?": {
     "kanji": "このプラグインの実行を許可しますか?",
@@ -2910,6 +3082,10 @@
   "japanese bell": {
     "kanji": "鉦",
     "kana": "しょう"
+  },
+  "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks.": {
+    "kanji": "⚠️ サウンドは無効になっています。\n\nブラウザの設定 (サイト設定 > サウンド) を確認して、ミュージック・ブロックスの音声を許可してください。",
+    "kana": "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
   },
   "Invalid input passed to rational sum": {
     "kanji": "無効な入力が有理合計に渡されました",
@@ -2971,13 +3147,37 @@
     "kanji": "XOR（エクスクルーシブ・オア）",
     "kana": "XOR"
   },
+  "The Greater-than block returns True if the top number is greater than the bottom number.": {
+    "kanji": "「＞」ブロックは、上の数値が下の数値より大きい場合に True を返します。",
+    "kana": "The Greater-than block returns True if the top number is greater than the bottom number."
+  },
+  "The Less-than block returns True if the top number is less than the bottom number.": {
+    "kanji": "「＜」ブロックは、上の数値が下の数値より小さい場合に True を返します。",
+    "kana": "The Less-than block returns True if the top number is less than the bottom number."
+  },
+  "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number.": {
+    "kanji": "「≦」ブロックは、上の数値が下の数値以下の場合に True を返します。",
+    "kana": "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+  },
+  "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number.": {
+    "kanji": "「≥」ブロックは、上の数値が下の数値以上である場合に True を返します。",
+    "kana": "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+  },
   "The Equal block returns True if the two numbers are equal.": {
     "kanji": "<h2>しんぎブロック（等しい）</h2><br>２つのすうちをくらべて、同じすうちであるかどうかはんていする。「＝」は、２つのすうちが同じであれば「真（しん）」、同じでなければ「偽（ぎ）」という結果になる。<br><br>★しんぎブロックとは<br>「もし～ならば」などのじょうけんブロックを動かすために必要なブロック。<br>「もし～ならば」は、せいかくに表現すると、「もし～というじょうけんが正しいならば、次のブロックを実行する」という意味である。しんぎブロックは不等式などによるひかくが「正しい（真）」か、「正しくない（偽）」かの結果を表し、「もし～ならば」に続くブロックを実行するかどうか決める。",
     "kana": "The Equal block returns True if the two numbers are equal."
   },
+  "The Not-equal-to block returns True if the two numbers are not equal to each other.": {
+    "kanji": "「≠」ブロックは2つの数字が等しくない場合にTrueを返します。",
+    "kana": "The Not-equal-to block returns True if the two numbers are not equal to each other."
+  },
   "The Boolean block is used to specify true or false.": {
     "kanji": "Booleanブロックはtrueまたはfalseを指定するために使われます。",
     "kana": "Booleanブロックはtrueまたはfalseをしていするためにつかわれます。"
+  },
+  "The Show-dictionary block displays the contents of the dictionary at the top of the screen.": {
+    "kanji": "「辞書を表す」ブロックは、画面の上部に辞書の内容を表示します。",
+    "kana": "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
   },
   "show dictionary": {
     "kanji": "辞書を表す",
@@ -3014,6 +3214,10 @@
   "set value": {
     "kanji": "値を設定",
     "kana": "あたいを せってい"
+  },
+  "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading.": {
+    "kanji": "「タートルのキー」ブロックは、ペンの太さや向きなど、タートルの辞書にあるキーを選びます。",
+    "kana": "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
   },
   "purple": {
     "kanji": "紫",
@@ -3299,6 +3503,10 @@
     "kanji": "音符をドラムに変える",
     "kana": "ドラムを おんぷに かえる"
   },
+  "The Set drum block will select a drum sound to replace the pitch of any contained notes.": {
+    "kanji": "「ドラムをせってい」ブロックは、含まれているノートのピッチを置き換えるドラム サウンドを選択します。",
+    "kana": "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+  },
   "In the example above, a kick drum sound will be played instead of sol.": {
     "kanji": "例の画像に<em>ソル</em>の代わりに<em>キックドラム</em>が鳴らします。",
     "kana": "例の画像に<em>ソル</em>の代わりに<em>キックドラム</em>が鳴らします。"
@@ -3326,6 +3534,14 @@
   "turtle index heap": {
     "kanji": "タートル ヒープに番号をふる",
     "kana": "タートル ヒープに ばんごうを ふる"
+  },
+  "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse.": {
+    "kanji": "指定されたマウスの指定された位置のヒープ内の値を返します。",
+    "kana": "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+  },
+  "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle.": {
+    "kanji": "指定されたタートルの指定された位置のヒープ内の値を返します。",
+    "kana": "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
   },
   "Yertle": {
     "kanji": "ヤートル",
@@ -3439,6 +3655,10 @@
     "kanji": "ネズミを設定",
     "kana": "ネズミを せってい"
   },
+  "The Set mouse block places the specified mouse at a specific x and y coordinate.": {
+    "kanji": "「ネズミを設定」ブロックは、指定したマウスを特定のxy座標に配置します。",
+    "kana": "The Set mouse block places the specified mouse at a specific x and y coordinate."
+  },
   "x": {
     "kanji": "xざひょう（よこ）",
     "kana": "xざひょう（よこ）"
@@ -3450,6 +3670,18 @@
   "set turtle": {
     "kanji": "タートルを設定",
     "kana": "タートルをせってい"
+  },
+  "The Set turtle block places the specified turtle at a specific x and y coordinate.": {
+    "kanji": "「タートルをせってい」ブロックは、指定したタートルを特定のxy座標に配置します。",
+    "kana": "The Set turtle block places the specified turtle at a specific x and y coordinate."
+  },
+  "The Set mouse block sends a stack of blocks to be run by the specified mouse.": {
+    "kanji": "指定されたマウスに実行するブロックのスタックを送ります。",
+    "kana": "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+  },
+  "The Set turtle block sends a stack of blocks to be run by the specified turtle.": {
+    "kanji": "指定されたタートルに実行するブロックのスタックを送ります。",
+    "kana": "The Set turtle block sends a stack of blocks to be run by the specified turtle."
   },
   "mouse y": {
     "kanji": "ネズミのy座標",
@@ -3487,17 +3719,33 @@
     "kanji": "ネズミの演奏した音符の数",
     "kana": "ネズミの えんそうした おんぷの かず"
   },
+  "The Mouse elapse notes block returns the number of notes played by the specified mouse.": {
+    "kanji": "指定されたマウスが演奏したノート数を返します。",
+    "kana": "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+  },
   "turtle notes played": {
     "kanji": "タートルの演奏した音符の数",
     "kana": "タートルのえんそうしたおんぷのかず"
+  },
+  "The Turtle elapse notes block returns the number of notes played by the specified turtle.": {
+    "kanji": "指定されたタートルが演奏したノート数を返します。",
+    "kana": "The Turtle elapse notes block returns the number of notes played by the specified turtle."
   },
   "mouse pitch number": {
     "kanji": "ネズミの音高数字",
     "kana": "ネズミの音高数字"
   },
+  "The Mouse pitch block returns the current pitch number being played by the specified mouse.": {
+    "kanji": "指定されたマウスが現在演奏しているピッチ番号を返します。",
+    "kana": "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+  },
   "turtle pitch number": {
     "kanji": "タートルの音高数字",
     "kana": "タートルのピッチすうじ"
+  },
+  "The Turtle pitch block returns the current pitch number being played by the specified turtle.": {
+    "kanji": "指定されたタートルが現在演奏しているピッチ番号を返します。",
+    "kana": "The Turtle pitch block returns the current pitch number being played by the specified turtle."
   },
   "mouse note value": {
     "kanji": "ネズミの音価",
@@ -3523,9 +3771,17 @@
     "kanji": "タートル間のビート数を同期させるブロックです。",
     "kana": "タートルまのビートかずをどうきさせるブロックです。"
   },
+  "The Found mouse block will return true if the specified mouse can be found.": {
+    "kanji": "指定されたマウスが見つかった場合にtrueを返します。",
+    "kana": "The Found mouse block will return true if the specified mouse can be found."
+  },
   "found mouse": {
     "kanji": "ネズミを見つけた",
     "kana": "ネズミを みつけた"
+  },
+  "The Found turtle block will return true if the specified turtle can be found.": {
+    "kanji": "指定されたタートルが見つかった場合にtrueを返します。",
+    "kana": "The Found turtle block will return true if the specified turtle can be found."
   },
   "found turtle": {
     "kanji": "タートル見つかった",
@@ -3815,9 +4071,17 @@
     "kanji": "巻きつける",
     "kana": "まきつける"
   },
+  "The Wrap block enables or disables screen wrapping for the graphics actions within it.": {
+    "kanji": "「巻きつける」ブロックは、その中のグラフィックス アクションの画面ラッピングを有効または無効にします。",
+    "kana": "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+  },
   "The Heap block returns the heap.": {
     "kanji": "Heapブロックはヒープを返します。",
     "kana": "「ヒープ」ブロックはヒープをかえします。"
+  },
+  "The Show-heap block displays the contents of the heap at the top of the screen.": {
+    "kanji": "「ヒープを表示する」ブロックは、ヒープの内容を画面の上部に表示します。",
+    "kana": "The Show-heap block displays the contents of the heap at the top of the screen."
   },
   "show heap": {
     "kanji": "ヒープを表示する",
@@ -3891,6 +4155,10 @@
     "kanji": "拍を～倍にするファクター",
     "kana": "はくを ～ばいにする ファクター"
   },
+  "The Beat factor block returns the ratio of the note value to the meter note value.": {
+    "kanji": "「拍を～倍にするファクター」ブロックは、拍子音符値に対する音符値の比率を返します。",
+    "kana": "The Beat factor block returns the ratio of the note value to the meter note value."
+  },
   "The Beats per minute block returns the current beats per minute.": {
     "kanji": "「スピードを決める」ブロックは現在の1分あたりのビート数を返します。",
     "kana": "「１ぷんあたりの はくのかず」ブロックはげんざいの1ふんあたりのビートかずをかえします。"
@@ -3930,6 +4198,10 @@
   "The Beat count block is the number of the current beat,": {
     "kanji": "<h2>拍（はく）の位置ブロック</h2><br>小節の中で何拍（はく）目かをあらわす数。たとえば、各小節の３拍（はく）めに何かアクション・イベントを起こしたいときなどに使う。",
     "kana": "<h2>はくの いちブロック</h2><br>しょうせつの なかで なんぱくめかを あらわす かず。"
+  },
+  "In the figure, it is used to take an action on the first beat of each measure.": {
+    "kanji": "図では、各小節の最初の拍でアクションを実行するために使用されます。",
+    "kana": "In the figure, it is used to take an action on the first beat of each measure."
   },
   "eg 1, 2, 3, or 4.": {
     "kanji": "<br>図の例では、それぞれの小節の１拍（ぱく）目に、特定のアクション・イベントを起こしている。",
@@ -4015,6 +4287,10 @@
     "kanji": "全体のスピードを決める",
     "kana": "ぜんたいの スピードを きめる"
   },
+  "The Master beats per minute block sets the number of 1/4 notes per minute for every voice.": {
+    "kanji": "「全体のスピードを決める」ブロックは、各ボイスの 1 分あたりの 1/4 音符の数を設定します。",
+    "kana": "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+  },
   "bpm": {
     "kanji": "１分あたりの拍の数",
     "kana": "１ぷんあたりの はくのかず"
@@ -4047,9 +4323,17 @@
     "kanji": "ピックアップ",
     "kana": "ピックアップ"
   },
+  "The Pickup block is used to accommodate any notes that come in before the beat.": {
+    "kanji": "「ピックアップ」ブロックは、ビートの前に入力されるノートを収容するために使用されます。",
+    "kana": "The Pickup block is used to accommodate any notes that come in before the beat."
+  },
   "Pickup value cannot be negative.": {
     "kanji": "ピックアップの値はマイナスにできません。",
     "kana": "Pickup value cannot be negative."
+  },
+  "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure).": {
+    "kanji": "音楽のビートは「拍子」ブロックによって決定されます (デフォルトでは、1 小節あたり ４つの1/4音符)。",
+    "kana": "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
   },
   "number of beats": {
     "kanji": "拍の数",
@@ -4087,6 +4371,14 @@
     "kanji": "スタッカート",
     "kana": "スタッカート"
   },
+  "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes.": {
+    "kanji": "「スラー」ブロックは、指定された音符の長さを全部組み合わせて長くします。",
+    "kana": "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+  },
+  "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes.": {
+    "kanji": "「スタッカート」ブロックは、指定された音符の長さを維持しながら、実際の音符の長さを短縮します。",
+    "kana": "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+  },
   "synth volume": {
     "kanji": "シンセノ音量",
     "kana": "シンセの おんりょう"
@@ -4122,6 +4414,10 @@
   "set drum volume": {
     "kanji": "ドラムの音量をせってい",
     "kana": "ドラムの おんりょうを せってい"
+  },
+  "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc.": {
+    "kanji": "「楽器の音量をせってい」ブロックは、ギター、バイオリン、スネアドラムなどの特定のシンセサイザーの音量を変更します。",
+    "kana": "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
   },
   "The default volume is 50.": {
     "kanji": "デフォルトは音量５０。",
@@ -4159,9 +4455,25 @@
     "kanji": "相対音量を設定",
     "kana": "あいたいおんりょうを せってい"
   },
+  "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played.": {
+    "kanji": "「デクレッシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ減少させます。",
+    "kana": "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+  },
+  "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume.": {
+    "kanji": "たとえば、値が「5」の「デクレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 低くなります。",
+    "kana": "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+  },
   "decrescendo": {
     "kanji": "デクレシェンド",
     "kana": "デクレシェンド"
+  },
+  "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played.": {
+    "kanji": "「クレシェンド」ブロックは、再生される音符ごとに、含まれる音符の音量を指定された量だけ増加させます。",
+    "kana": "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+  },
+  "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume.": {
+    "kanji": "たとえば、値が「5」の「クレシェンド」ブロックに 7つの音符が連続して含まれている場合、最後の音符は開始音量より 35% 大きくなります。",
+    "kana": "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
   },
   "crescendo": {
     "kanji": "クレシェンド",
@@ -4255,9 +4567,17 @@
     "kanji": "オシロスコープ",
     "kana": "オシロスコープ"
   },
+  "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale).": {
+    "kanji": "<h2>モード（音階）ブロック</h2><br>いろいろな音階をさがすツールを表示する。音階は、音と音のかんかくを決めながらさがすことができる。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。",
+    "kana": "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+  },
   "custom mode": {
     "kanji": "音階",
     "kana": "おんかい"
+  },
+  "The Chord progression block opens a tool to explore diatonic chords and build musical progressions.": {
+    "kanji": "「コード進行」ブロックは、ダイアトニックコードを調べたり、コード進行を作ったりするツールを開きます。",
+    "kana": "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
   },
   "chord progression": {
     "kanji": "コード進行",
@@ -4283,6 +4603,10 @@
     "kanji": "ピッチ・ドラム",
     "kana": "pitch drum"
   },
+  "You must have at least one pitch block and one drum block in the matrix.": {
+    "kanji": "フレーズメーカーブロックには、音の高さブロックとドラムブロックを最低1つずつ入れてください。",
+    "kana": "You must have at least one pitch block and one drum block in the matrix."
+  },
   "The Pitch slider tool to is used to generate pitches at selected frequencies.": {
     "kanji": "<h2>ヘルツスライダーブロック</h2><br>スライダーを上下にうごかすことで、違う周波数（ヘルツのすうち）の音を聞くことができる。作った音をデータ化することができる。また、ヘルツの初期せっていちは、自由に変えられる。<br><br>★ヘルツとは音の高さを表す周波数。<br>★周波数とは音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。",
     "kana": "The Pitch slider tool to is used to generate pitches at selected frequencies."
@@ -4298,6 +4622,10 @@
   "music keyboard": {
     "kanji": "キーボード",
     "kana": "キーボード"
+  },
+  "The Music keyboard block opens a piano keyboard that can be used to create notes.": {
+    "kanji": "<h2>キーボードブロック</h2><br>ピアノのキーボードを表示する。作った音をデータ化することができる。<br><br> ",
+    "kana": "The Music keyboard block opens a piano keyboard that can be used to create notes."
   },
   "The Pitch staircase tool to is used to generate pitches from a given ratio.": {
     "kanji": "「音高の数列を作る」ツールは指定された比率からピッチを生成するために使用されます。",
@@ -4326,6 +4654,14 @@
   "lyrics": {
     "kanji": "歌詞",
     "kana": "かし"
+  },
+  "You must have at least one pitch block and one rhythm block in the matrix.": {
+    "kanji": "フレーズメーカーには、音の高さブロックと音符ブロックを組み合わせてください。",
+    "kana": "You must have at least one pitch block and one rhythm block in the matrix."
+  },
+  "The Status block opens a tool for inspecting the status of Music Blocks as it is running.": {
+    "kanji": "<h2>実行じょうきょうブロック</h2><br>ブロックの実行じょうきょうをけんさくするテーブルを表示する。<br>",
+    "kana": "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
   },
   "AI Music": {
     "kanji": "AI音楽",
@@ -4363,9 +4699,21 @@
     "kanji": "音の長さは、0より大きいあたいをせっていしてください。",
     "kana": "おとの ながさは、 0より おおきい あたいを せってい して ください。"
   },
+  "The Note value block is the value of the duration of the note currently being played.": {
+    "kanji": "「音の長さ」ブロックは、現在演奏されている音符の長さの値です。",
+    "kana": "The Note value block is the value of the duration of the note currently being played."
+  },
+  "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration.": {
+    "kanji": "「Milliseconds」ブロックは、音符の長さを指定するために時間 (MS 単位) を使用することを除いて、「音符」ブロックに似ています。",
+    "kana": "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+  },
   "swing": {
     "kanji": "スイング",
     "kana": "スイング"
+  },
+  "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note.": {
+    "kanji": "「スイング」ブロックは、音符のペア (音符の値で指定) に作用し、最初の音符に一定の長さ (スイング値で指定) を追加し、2 番目の音符から同じ量を取得します。",
+    "kana": "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
   },
   "swing value": {
     "kanji": "スイングの数値",
@@ -4390,6 +4738,10 @@
   "Skip factor must be a whole number. Rounded down to %s.": {
     "kanji": "スキップ係数は整数でなければなりません。%s に切り捨てました。",
     "kana": "Skip factor must be a whole number. Rounded down to %s."
+  },
+  "The Multiply note value block changes the duration of notes by changing their note values.": {
+    "kanji": "[音価を～倍にするファクター] ブロックは、音価を変更することで音符の長さを変更します。",
+    "kana": "The Multiply note value block changes the duration of notes by changing their note values."
   },
   "multiply note value": {
     "kanji": "音価を～倍にするファクター",
@@ -4418,6 +4770,10 @@
   "Eg a dotted quarter note will play for 3/8 (1/4 + 1/8) of a beat.": {
     "kanji": "例：付点四分音符は1拍の3/8（1/4 + 1/8）演奏されます。",
     "kana": "れい：ふてんよんぶんおんぷは1はくの3/8（1/4 + 1/8）えんそうされます。"
+  },
+  "A rest of the specified note value duration can be constructed using a Silence block.": {
+    "kanji": "指定した音符の長さの休符は、「休符」ブロックを使用して構築できます。",
+    "kana": "A rest of the specified note value duration can be constructed using a Silence block."
   },
   "note value drum": {
     "kanji": "音符（ドラム）",
@@ -4451,126 +4807,6 @@
     "kanji": "オクターヴ・スペース",
     "kana": "オクターヴ・スペース"
   },
-  "set temperament": {
-    "kanji": "音律をせってい",
-    "kana": "おんりつを せってい"
-  },
-  "octave": {
-    "kanji": "オクターヴの高さ",
-    "kana": "オクターヴの たかさ"
-  },
-  "temperament name": {
-    "kanji": "気質名",
-    "kana": "きしつめい"
-  },
-  "The Temperament name block is used to select a tuning method.": {
-    "kanji": "<h2>音律（おんりつ）ブロック</h2><br>調律（ちょうりつ）のしかたをせっていする。<br>★音律（おんりつ）とは<br>音程（おんてい）（音どうしのへだたり）の決め方。同じ音階でも、音律（おんりつ）によって音の高さが変わる。<br>★調律（ちょうりつ）とは<br>楽器の音の高さを、音律（おんりつ）にしたがって整えること。",
-    "kana": "The Temperament name block is used to select a tuning method."
-  },
-  "doubly": {
-    "kanji": "重",
-    "kana": "じゅう"
-  },
-  "The Doubly block will double the size of an interval.": {
-    "kanji": "Doublyブロックはインターバルのサイズを2倍にします。",
-    "kana": "「じゅう」ブロックはいんたーばるのさいずを2ばいにします。"
-  },
-  "interval number": {
-    "kanji": "音程を数で表示",
-    "kana": "おんていを かずで ひょうじ"
-  },
-  "current interval": {
-    "kanji": "現在の音階",
-    "kana": "げんざいの おんかい"
-  },
-  "semi-tone interval measure": {
-    "kanji": "半音階的音程で計る",
-    "kana": "半おんかい的音程で計る"
-  },
-  "You must use two pitch blocks when measuring an interval.": {
-    "kanji": "音程を計る際は、２つの音符を使う必要があります。",
-    "kana": "音程を計る際は、２つの音符を使うひつようがあります。"
-  },
-  "scalar interval measure": {
-    "kanji": "全音階的音程で計る",
-    "kana": "全おんかい的音程で計る"
-  },
-  "In the figure, we add sol# to sol.": {
-    "kanji": "例の画像には<em>ソ</em>が<em>ソ#</em>になります。",
-    "kana": "れいの がぞうには <em>ソル</em>が <em>ソル#</em>に なります。"
-  },
-  "The output of the example is: do, mi, sol, sol, ti, mi": {
-    "kanji": "例の解決は「ド、ミ、ソ、ソ、シ、ミ」",
-    "kana": "れいの かいけつは 「ド、ミ、ソ、ソ、シ、ミ」"
-  },
-  "The Chord block calculates common chords.": {
-    "kanji": "「コード・ブロック」は一般的なコードを計算します。",
-    "kana": "「のわおん」ブロックはいっぱんてきなコード（わおん）をけいさんします。"
-  },
-  "In the figure, we generate a C-major chord.": {
-    "kanji": "図では、Cメジャーコードを生成します。",
-    "kana": "ずでは、Cメジャーコードをせいせいします。"
-  },
-  "chord": {
-    "kanji": "の和音",
-    "kana": "のわおん"
-  },
-  "The Ratio Interval block calculates an interval based on a ratio.": {
-    "kanji": "「比で音程」ブロックは比の音程のピッチを経産する。",
-    "kana": "「比で音程」ブロックは比の音程のピッチを経産する。"
-  },
-  "ratio interval": {
-    "kanji": "比で音程",
-    "kana": "ひで おんてい"
-  },
-  "In the figure, we add la to sol.": {
-    "kanji": "<br><br>上の図では、ソの「音符（おんぷ）ブロック」をきじゅんにして、「音階の上下ブロック」のすうちを２にせっていしているので、ソと、ソから２音あがったシの音が同時にえんそうされる。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。",
-    "kana": "In the figure, we add la to sol."
-  },
-  "define mode": {
-    "kanji": "モードを定義する",
-    "kana": "ちょうを ていぎ する"
-  },
-  "movable Do": {
-    "kanji": "移動ド",
-    "kana": "いどう ド"
-  },
-  "mode length": {
-    "kanji": "音階の音数",
-    "kana": "おんかいの おんすう"
-  },
-  "The Mode length block is the number of notes in the current scale.": {
-    "kanji": "<h2>音階の音数ブロック</h2><br>えんそうされている音階の、音の数を表示する。",
-    "kana": "<h2>おんかいの おんすうブロック</h2><br>えんそう されている おんかいの、 おとの かずを ひょうじ する。"
-  },
-  "Most Western scales have 7 notes.": {
-    "kanji": "西洋のほとんどの音階は、7つの音をもつ。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。",
-    "kana": "Most Western scales have 7 notes."
-  },
-  "current mode": {
-    "kanji": "現代の音階",
-    "kana": "げんだいの おんかい"
-  },
-  "current key": {
-    "kanji": "現代の調",
-    "kana": "げんだいの ちょう"
-  },
-  "set key": {
-    "kanji": "調をせってい",
-    "kana": "ちょうを せってい"
-  },
-  "The Set key block is used to set the key and mode,": {
-    "kanji": "<h2>調をせっていブロック</h2><br>調の部分に音の高さ、音階の部分に音階の種類を選び、調をせっていする。<br><br>★調とは<br>中心的な役わりをはたす音と、音階の種類によって決まる、曲の感じ。中心的な役わりをはたす音だけを指すこともある。<br>★音階とは<br>順番に並んだ音のまとまり。",
-    "kana": "The Set key block is used to set the key and mode,"
-  },
-  "The Set key block is used to set the key and mode, eg C Major": {
-    "kanji": "「調をせってい」ブロックは、調と音階(どメジャーなど) を設定するために使用されます。",
-    "kana": "「ちょうを せってい」ブロックは、ちょうと おんかい(どめじゃーなど) をせっていするためにしようされます。"
-  },
-  "temperament length": {
-    "kanji": "音律の長さ",
-    "kana": "おんりつのながさ"
-  },
   "The Backward block runs code in reverse order (Musical retrograde).": {
     "kanji": "<h2>実行ブロック（ぎゃく実行）</h2><br>はさまれているブロックを、つうじょうとはぎゃくの順じょで、下から上に向かって実行する。",
     "kana": "The Backward block runs code in reverse order (Musical retrograde)."
@@ -4582,6 +4818,10 @@
   "The Duplicate block will run each block multiple times.": {
     "kanji": "Duplicateブロックは各ブロックを複数回実行します。",
     "kana": "Duplicateブロックはかくブロックをふくすうかいじっこうします。"
+  },
+  "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol.": {
+    "kanji": "この例の出力は、ソ、ソ、ソ、ソ、レ、レ、レ、レ、ソ、ソ、ソ、ソ です。",
+    "kana": "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
   },
   "Duplicate value must be at least 1.": {
     "kanji": "複製の値は1以上にしてください。",
@@ -4651,9 +4891,17 @@
     "kanji": "の間に",
     "kana": "のあいだに"
   },
+  "Conditionals lets your program take different actions depending on the condition.": {
+    "kanji": "条件付きを使用すると、プログラムは条件に応じてさまざまなアクションを実行できます。",
+    "kana": "Conditionals lets your program take different actions depending on the condition."
+  },
   "In this example if the mouse button is pressed a snare drum will play.": {
     "kanji": "<br><br>図の例では、もし、パソコンのマウスを長おししていれば「キックドラム」ブロックをえんそうする。",
     "kana": "<br><br>ずのれい では、 もし、 パソコンのマウスを ながおし していれば 「スネアドラム」ブロックを えんそうする。"
+  },
+  "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play.": {
+    "kanji": "この例では、マウス ボタンが押されるとスネア ドラムが再生され、そうではない場合はキック ドラムが再生されます。",
+    "kana": "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
   },
   "if": {
     "kanji": "もし",
@@ -4670,6 +4918,10 @@
   "The Forever block will repeat the contained blocks forever.": {
     "kanji": "<h2>実行ブロック（くり返し）</h2><br>「ずっとくり返す」のブロックは、実行を停止しないかぎり、はさまれているブロックをくり返し実行する。",
     "kana": "The Forever block will repeat the contained blocks forever."
+  },
+  "In this example of a simple drum machine a kick drum will play 1/4 notes forever.": {
+    "kanji": "この単純なドラムマシンの例では、キックドラムは 四分音符を永遠に演奏します。",
+    "kana": "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
   },
   "forever": {
     "kanji": "ずっとくり返す",
@@ -4695,6 +4947,14 @@
     "kanji": "<h2>すうちブロック（カンバス）</h2><br>カンバスの右のｘざひょうち。プラスのすうち。カンバスのじょうほうを持つすうちブロックは、カンバスのたてはば、よこはば、ざひょうち（上）、ざひょうち（下）、ざひょうち（左）、ざひょうち（右）などの６種類がある。",
     "kana": "The Right block returns the position of the right of the canvas."
   },
+  "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas.": {
+    "kanji": "この例では、マウスはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。",
+    "kana": "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+  },
+  "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas.": {
+    "kanji": "この例では、タートルはキャンバスの右端に到達するまで右に移動します。その後、キャンバスの左側に再び表示されます。",
+    "kana": "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+  },
   "The Left block returns the position of the left of the canvas.": {
     "kanji": "<h2>すうちブロック（カンバス）</h2><br>カンバスの左のｘざひょうち。マイナスのすうち。カンバスのじょうほうを持つすうちブロックは、カンバスのたてはば、よこはば、ざひょうち（上））、ざひょうち（下）、ざひょうち（左）、ざひょうち（右）などの６種類がある。",
     "kana": "The Left block returns the position of the left of the canvas."
@@ -4702,6 +4962,14 @@
   "The Top block returns the position of the top of the canvas.": {
     "kanji": "<h2>すうちブロック（カンバス）</h2><br>カンバスの上のｙざひょうち。プラスのすうち。カンバスのじょうほうを持つすうちブロックは、カンバスのたてはば、よこはば、上（y座標）、ざひょうち（下）、ざひょうち（左）、ざひょうち（右）などの６種類がある。",
     "kana": "The Top block returns the position of the top of the canvas."
+  },
+  "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas.": {
+    "kanji": "この例では、マウスはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。",
+    "kana": "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+  },
+  "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas.": {
+    "kanji": "この例では、タートルはキャンバスの上端に到達するまで上向きに移動します。その後、キャンバスの下部に再び表示されます。",
+    "kana": "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
   },
   "The Bottom block returns the position of the bottom of the canvas.": {
     "kanji": "<h2>すうちブロック（カンバス）</h2><br>カンバスの下のｙざひょうち。マイナスのすうち。カンバスのじょうほうを持つすうちブロックは、カンバスのたてはば、よこはば、ざひょうち（上）、ざひょうち（下）、ざひょうち（左）、ざひょうち（右）などの６種類がある。",
@@ -4786,6 +5054,10 @@
   "name2": {
     "kanji": "名前",
     "kana": "なまえ"
+  },
+  "octave": {
+    "kanji": "オクターヴの高さ",
+    "kana": "オクターヴの たかさ"
   },
   "The Avatar block is used to change the appearance of the mouse.": {
     "kanji": "アバターブロックはマウスの外見を変更するために使われます。",
@@ -4883,6 +5155,10 @@
     "kanji": "倍音ブロックが「倍音ウェートブロック」の中にある必要があります。",
     "kana": "ばいおん ブロック が「ばいおん ウェート ブロック」の なかに ある ひつようが あります。"
   },
+  "The Weighted partials block is used to specify the partials associated with a timbre.": {
+    "kanji": "「ウェート倍音」ブロックは、ティンバーに関連付けられた部分音を指定するために使用されます。",
+    "kana": "The Weighted partials block is used to specify the partials associated with a timbre."
+  },
   "weighted partials": {
     "kanji": "ウェート倍音",
     "kana": "ウェートばいおん"
@@ -4910,6 +5186,14 @@
   "Tremolo makes the sound pulse louder and quieter.": {
     "kanji": "トレモロを使用すると、音がパルスのように大きくなったり、小さくなったりします。",
     "kana": "とれもろをしようすると、おとがぱるすのようにおおきくなったり、ちーさくなったりします。"
+  },
+  "The rate (first argument) controls how fast the sound pulses (cycles per second).": {
+    "kanji": "レート (最初の引数) は、サウンドのパルス速度 (1 秒あたりのサイクル数) を制御します。",
+    "kana": "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+  },
+  "The depth (second argument) controls the strength of the pulsing effect (0-100%).": {
+    "kanji": "深さ (2 番目の引数) は、パルス効果の強さを制御します (0 ～ 100%)。",
+    "kana": "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
   },
   "tremolo": {
     "kanji": "トレモロ",
@@ -4943,6 +5227,14 @@
     "kanji": "<h2>コーラスブロック</h2><br>広がりのある音のひびきにする。はやさとずれで、ひびきが残る感じを調節できる。<br>",
     "kana": "The Chorus block adds a chorus effect."
   },
+  "The rate (first argument) controls the speed of the chorus modulation (cycles per second).": {
+    "kanji": "レート (最初の引数) は、コーラス変調の速度 (1 秒あたりのサイクル数) を制御します。",
+    "kana": "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+  },
+  "The delay (second argument) sets the time delay between chorus voices (milliseconds).": {
+    "kanji": "ディレイ(第 2 引数) は、コーラスボイス間の遅延時間 (ミリ秒) を設定します。",
+    "kana": "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+  },
   "The depth (third argument) controls the amount of chorus effect (0-100%).": {
     "kanji": "深さ (3 番目の引数) は、コーラス・エフェクターの量 (0 ～ 100%) を制御します。",
     "kana": "The depth (third argument) controls the amount of chorus effect (0-100%)."
@@ -4958,6 +5250,14 @@
   "The Vibrato block adds a rapid, slight variation in pitch.": {
     "kanji": "<h2>ビブラートブロック</h2><br>音の高さに小きざみな変化をつける。",
     "kana": "<h2>ビブラートブロック</h2><br>おとの たかさに こきざみな へんかを つける。"
+  },
+  "The intensity (first argument) controls how much the pitch varies (semitones).": {
+    "kanji": "大きさ (最初の引数) は、ピッチの変化量 (半音) を制御します。",
+    "kana": "The intensity (first argument) controls how much the pitch varies (semitones)."
+  },
+  "The rate (second argument) controls the speed of the pitch variation (cycles per second).": {
+    "kanji": "レート (2 番目の引数) は、ピッチ変化の速度 (1 秒あたりのサイクル数) を制御します。",
+    "kana": "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
   },
   "vibrato": {
     "kanji": "ビブラート",
@@ -4979,9 +5279,17 @@
     "kanji": "音色標準を設定",
     "kana": "ねいろひょうじゅんを せってい"
   },
+  "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice.": {
+    "kanji": "音色標準を設定すると、デフォルトの音色が電子シンセから選択した音色に変更されます。",
+    "kana": "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+  },
   "set instrument": {
     "kanji": "音色をせってい",
     "kana": "ねいろを せってい"
+  },
+  "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello.": {
+    "kanji": "「音色をせってい」ブロックは、シンセサイザーの音声 (ギター、ピアノ、バイオリン、チェロなど) を選択します。",
+    "kana": "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
   },
   "The Set instrument block selects a voice for the synthesizer,": {
     "kanji": "<h2>音色をせっていブロック</h2><br>中に入っている「音符（おんぷ）ブロック」の音色を設定する。音色は、ギターやピアノなどの中から選ぶことができる。<br><br> ",
@@ -5011,6 +5319,14 @@
     "kanji": "楽譜を記録する",
     "kana": "record notation"
   },
+  "The Record notation block captures music as it plays so that it can be saved as sheet music.": {
+    "kanji": "「楽譜を記録する」ブロックは、演奏中の音楽を記録して、楽譜として保存できるようにします。",
+    "kana": "The Record notation block captures music as it plays so that it can be saved as sheet music."
+  },
+  "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file.": {
+    "kanji": "「ABCで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をABCファイルとして保存します。",
+    "kana": "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+  },
   "save as ABC": {
     "kanji": "ABCでほぞん",
     "kana": "ABCフォーマットでほぞん"
@@ -5018,6 +5334,10 @@
   "title": {
     "kanji": "名",
     "kana": "めい"
+  },
+  "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file.": {
+    "kanji": "「Lilypondで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をLilypondファイルとして保存します。",
+    "kana": "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
   },
   "save as Lilypond": {
     "kanji": "Lilypondのフォーマットでほぞん",
@@ -5030,6 +5350,10 @@
   "save as SVG": {
     "kanji": "SVGでほぞん",
     "kana": "SVGフォーマットでほぞん"
+  },
+  "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file.": {
+    "kanji": "「MusicXMLで保存」ブロックは、「楽譜を記録する」ブロックで記録した音符をMusicXMLファイルとして保存します。",
+    "kana": "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
   },
   "save as MusicXML": {
     "kanji": "MusicXMLで保存",
@@ -5071,6 +5395,10 @@
     "kanji": "ウェイトブロックは指定された秒数だけプログラムを一時停止します。",
     "kana": "「まつ」ブロックはしていされたびょうすうだけプログラムをいちじていしします。"
   },
+  "The Comment block prints a comment at the top of the screen when the program is running in slow mode.": {
+    "kanji": "「コメント」ブロックは、プログラムが低速モードで実行されているときに、画面の上部にコメントを出力します。",
+    "kana": "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+  },
   "comment": {
     "kanji": "コメント",
     "kana": "コメント"
@@ -5090,6 +5418,10 @@
   "The Display Grid Block changes the grid type": {
     "kanji": "表示グリッド ブロックのグリッド タイプの変更",
     "kana": "「グリッドをひょうじ」ブロックのグリッド たいぷのへんこう"
+  },
+  "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables.": {
+    "kanji": "「デバッガ」ブロックは、コードにデバッグ ポイントを追加します。到達すると、実行が一時停止され、変数を検査できるようになります。",
+    "kana": "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
   },
   "The Int block returns an integer.": {
     "kanji": "Intブロックは整数を返します。",
@@ -5126,6 +5458,10 @@
   "abs": {
     "kanji": "絶対値",
     "kana": "ぜったいち"
+  },
+  "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen.": {
+    "kanji": "Distanceブロックは2点間の距離を返します。例えば、マウスと画面中央の距離です。",
+    "kana": "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
   },
   "distance": {
     "kanji": "距離",
@@ -5183,237 +5519,13 @@
     "kanji": "<h2>すうちブロック</h2><br>すうちを指定するブロック。",
     "kana": "<h2>すうちブロック</h2><br>すうちを していするブロック。"
   },
+  "The Clamp block restricts a number so it stays within a minimum and maximum range.": {
+    "kanji": "「クランプ」ブロックは、数値が最小値と最大値の範囲内に収まるように制限します。",
+    "kana": "The Clamp block restricts a number so it stays within a minimum and maximum range."
+  },
   "clamp": {
     "kanji": "クランプ",
     "kana": "clamp"
-  },
-  "transposition": {
-    "kanji": "移調",
-    "kana": "いちょう"
-  },
-  "scalar step down": {
-    "kanji": "音階内で~度下がる:",
-    "kana": "おんかいうちで~どさがる:"
-  },
-  "scalar step up": {
-    "kanji": "音階内で~度上がる:",
-    "kana": "おんかいうちで~どあがる:"
-  },
-  "change in pitch": {
-    "kanji": "音程の違い",
-    "kana": "おんていの ちがい"
-  },
-  "scalar change in pitch": {
-    "kanji": "音階のよって音程の違い",
-    "kana": "おんかいに よって おんていの ちがい"
-  },
-  "pitch number": {
-    "kanji": "音の高さを数で表示",
-    "kana": "おとのたかさを かずでひょうじ"
-  },
-  "pitch in hertz": {
-    "kanji": "音の高さをヘルツで表示",
-    "kana": "おとのたかさを ヘルツで ひょうじ"
-  },
-  "current pitch": {
-    "kanji": "現代の音の高さ",
-    "kana": "げんだいの おとの たかさ"
-  },
-  "alphabet": {
-    "kanji": "アルファベット",
-    "kana": "アルファベット"
-  },
-  "letter class": {
-    "kanji": "アルファベット・クラス",
-    "kana": "アルファベット・クラス"
-  },
-  "solfege class": {
-    "kanji": "階名",
-    "kana": "かいめい"
-  },
-  "staff y": {
-    "kanji": "音部記号のｙ座標",
-    "kana": "おんぶきごうのｙざひょう"
-  },
-  "solfege syllable": {
-    "kanji": "階名（ド、レ、ミ）",
-    "kana": "かいめい（ド、レ、ミ）"
-  },
-  "pitch class": {
-    "kanji": "ピッチ・クラス",
-    "kana": "ピッチクラス"
-  },
-  "scalar class": {
-    "kanji": "音階クラス",
-    "kana": "おんかいクラス"
-  },
-  "nth degree": {
-    "kanji": "ピッチ度",
-    "kana": "ピッチど"
-  },
-  "pitch to shade": {
-    "kanji": "音の高さををシェードに",
-    "kana": "おとのたかさをシェードに"
-  },
-  "pitch to color": {
-    "kanji": "音の高さを色に",
-    "kana": "おとのたかさをいろに"
-  },
-  "MIDI": {
-    "kanji": "MIDI",
-    "kana": "MIDI"
-  },
-  "set pitch number offset": {
-    "kanji": "音高の数字を初期化",
-    "kana": "音高の数字を初期化"
-  },
-  "number to pitch": {
-    "kanji": "数字をピッチに",
-    "kana": "すうじを おんめいへ"
-  },
-  "The Number to pitch block will convert a pitch number to a pitch name.": {
-    "kanji": "「数字をピッチに」ブロックは、数字をピッチ名に変換します。",
-    "kana": "「すうじを おんめいへ」ブロックは、すうじをピッチめいにへんかんします。"
-  },
-  "number to octave": {
-    "kanji": "数値をオクターヴ表記へ",
-    "kana": "すうちをオクターヴひょうきへ"
-  },
-  "The Number to octave block will convert a pitch number to an octave.": {
-    "kanji": "Number to octaveブロックはピッチ番号をオクターブに変換します。",
-    "kana": "「すうちをオクターヴひょうきへ」ブロックはピッチばんごうをオクターヴにへんかんします。"
-  },
-  "y to pitch": {
-    "kanji": "音の高さをy座に",
-    "kana": "おとの たかさを yに"
-  },
-  "accidental selector": {
-    "kanji": "臨時記号セレクター",
-    "kana": "りんじきごうせれくたー"
-  },
-  "east indian solfege": {
-    "kanji": "東インドのソルフェージュ",
-    "kana": "ひがしいんどのそるふぇーじゅ"
-  },
-  "Pitch can be specified in terms of ni dha pa ma ga re sa.": {
-    "kanji": "音の高さを、「sa、re、ga、ma、pa、dha、ni」の７つのインドのソルフェージュでせっていする。",
-    "kana": "おとの たかさを、「sa、re、ga、ma、pa、dha、ni」の７つのインドのソルフェージュでせっていする。"
-  },
-  "note name": {
-    "kanji": "音名",
-    "kana": "おんめい"
-  },
-  "Pitch can be specified in terms of C D E F G A B.": {
-    "kanji": "<h2>音の高さブロック</h2><br>音の高さを、CDEFGABの７つのアルファベットでせっていする。たとえば、ドならばＣ、レならばＤであらわされる。",
-    "kana": "Pitch can be specified in terms of C D E F G A B."
-  },
-  "solfege": {
-    "kanji": "ソルファ",
-    "kana": "ソルファ"
-  },
-  "Pitch can be specified in terms of do re mi fa sol la ti.": {
-    "kanji": "<h2>音の高さブロック</h2><br>音の高さを、ド、レ、ミ、ファ、ソ、ラ、シの７つのソルフェージュでせっていする。",
-    "kana": "Pitch can be specified in terms of do re mi fa sol la ti."
-  },
-  "The Invert block rotates any contained notes around a target note.": {
-    "kanji": "Invertブロックは含まれる音符を対象の音符の周りで反転させます。",
-    "kana": "「てんかいを」ブロックはふくまれるおんぷをたいしょうのおんぷのまわりではんてんさせます。"
-  },
-  "Invert": {
-    "kanji": "転回を",
-    "kana": "てんかいを"
-  },
-  "invert (odd)": {
-    "kanji": "転回を （奇数）",
-    "kana": "てんかいを (きすう)"
-  },
-  "invert (even)": {
-    "kanji": "転回を （偶数）",
-    "kana": "てんかいを (ぐうすう)"
-  },
-  "register": {
-    "kanji": "登録",
-    "kana": "登録"
-  },
-  "50 cents": {
-    "kanji": "50セント",
-    "kana": "50セント"
-  },
-  "In the example shown above, sol is shifted up to sol#.": {
-    "kanji": "上の例では、ソがソ#に上がります。",
-    "kana": "In the example shown above, sol is shifted up to sol#."
-  },
-  "semi-tone transpose": {
-    "kanji": "半音で移調",
-    "kana": "はんおんで いちょう"
-  },
-  "transpose by ratio": {
-    "kanji": "比で移動",
-    "kana": "ひで いどう"
-  },
-  "Ratio must be greater than 0": {
-    "kanji": "比率は0より大きくしてください",
-    "kana": "Ratio must be greater than 0"
-  },
-  "down sixth": {
-    "kanji": "音階で6度下",
-    "kana": "おんかいで6ど した"
-  },
-  "down third": {
-    "kanji": "音階で3度下",
-    "kana": "おんかいで3ど した"
-  },
-  "seventh": {
-    "kanji": "7度の音",
-    "kana": "7どの おと"
-  },
-  "sixth": {
-    "kanji": "6度の音",
-    "kana": "6どの おと"
-  },
-  "fifth": {
-    "kanji": "5度の音",
-    "kana": "5どの おと"
-  },
-  "fourth": {
-    "kanji": "４度の音",
-    "kana": "４どの おと"
-  },
-  "third": {
-    "kanji": "3度の音",
-    "kana": "3どの おと"
-  },
-  "second": {
-    "kanji": "2度の音",
-    "kana": "2どの おと"
-  },
-  "In the example shown above, sol is shifted up to la.": {
-    "kanji": "<br><br>図の例では、ソがラに、ラがシに、シがドに…と置きかえられている。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。<br>★調とは<br>中心的な役わりをはたす音と、音階の種類によって決まる、曲の感じ。中心的な役わりをはたす音だけを指すこともある。",
-    "kana": "In the example shown above, sol is shifted up to la."
-  },
-  "scalar transpose": {
-    "kanji": "調を変える",
-    "kana": "ちょうを かえる"
-  },
-  "The Accidental block is used to create sharps and flats": {
-    "kanji": "<em>変化記号</em>ブロックは <em>シャープ(嬰)</em>と<em>フラット(変)</em>を決める機能です。",
-    "kana": "<em>変化記号</em>ブロックは <em>シャープ(嬰)</em>と<em>フラット(変)</em>を決めるきのうです。"
-  },
-  "accidental override": {
-    "kanji": "変化記号無視",
-    "kana": "へんかきごう　むし"
-  },
-  "nth modal pitch": {
-    "kanji": "ピッチ度",
-    "kana": "ピッチど"
-  },
-  "scalar step": {
-    "kanji": "音階内を上る／下りる",
-    "kana": "おんかいないを のぼる／おりる"
-  },
-  "eg if the last note played was sol, Scalar Step 1 will play la.": {
-    "kanji": "<br><br>たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。<br>",
-    "kana": "eg if the last note played was sol, Scalar Step 1 will play la."
   },
   "The Load-heap-from-app block loads the heap from a web page.": {
     "kanji": "Load-heap-from-appブロックはウェブページからヒープを読み込みます。",
@@ -5559,6 +5671,10 @@
     "kanji": "ブロックの番号",
     "kana": "ブロックの ばんごう"
   },
+  "The Run block block runs a block. It accepts two types of arguments: block number or block name.": {
+    "kanji": "「ブロックを再生」ブロックはブロックを実行します。ブロック番号またはブロック名の 2 種類の引数を受け入れます。",
+    "kana": "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+  },
   "run block": {
     "kanji": "ブロックを再生",
     "kana": "ブロックを じっこう"
@@ -5614,6 +5730,14 @@
   "open project": {
     "kanji": "プロジェクトを開く",
     "kana": "プロジェクトを ひらく"
+  },
+  "Please enter a valid project URL (for example: /index.html?id=123&run=true).": {
+    "kanji": "有効なプロジェクト URL (例: /index.html?id=123&run=true) を入力してください。",
+    "kana": "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+  },
+  "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net).": {
+    "kanji": "ミュージック・ブロックス プロジェクトのリンクのみが許可されます (同じサイト、musicblocks.sugarlabs.org、musicblocks.net)。",
+    "kana": "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
   },
   "Please allow popups for this site": {
     "kanji": "このサイトのポップアップを許可してください",
@@ -5675,6 +5799,10 @@
     "kanji": "～連符（タプル）",
     "kana": "～れんぷ（タプル）"
   },
+  "The Tuplet block is used to generate a group of notes played in a condensed amount of time.": {
+    "kanji": "「～連符」連符ブロックは、凝縮された時間で演奏される音符のグループを生成するために使用されます。",
+    "kana": "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+  },
   "septuplet": {
     "kanji": "７連符",
     "kana": "７れんぷ"
@@ -5695,6 +5823,10 @@
     "kanji": "<h2>連符（れんぷ）ブロック（わり算）</h2><br>まとまったいくつかの音符（おんぷ）。一定の長さの音を３つや５つに等分して使う。",
     "kana": "Tuplets are a collection of notes that get scaled to a specific duration."
   },
+  "Using tuplets makes it easy to create groups of notes that are not based on a power of 2.": {
+    "kanji": "連符を使用すると、2 の累乗に基づいていない音符のグループを簡単に作成できます。",
+    "kana": "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+  },
   "The Input block prompts for keyboard input.": {
     "kanji": "インプットブロックはキーボード入力を促します。",
     "kana": "「インプット」ブロックはキーボードにゅうりょくをうながします。"
@@ -5714,6 +5846,10 @@
   "The Input-value block stores the input.": {
     "kanji": "インプット値ブロックは入力を保存します。",
     "kana": "「インプットのあたい」ブロックはにゅうりょくをほぞんします。"
+  },
+  "The Pitch block returns the strongest frequency, in hertz, detected by the microphone.": {
+    "kanji": "The Pitch block returns the strongest frequency, in hertz, detected by the microphone.",
+    "kana": "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
   },
   "loudness": {
     "kanji": "音量",
@@ -5739,17 +5875,49 @@
     "kanji": "カーソル（上）",
     "kana": "カーソル（うえ）"
   },
+  "The Cursor over block triggers an event when the cursor is moved over a mouse.": {
+    "kanji": "「カーソル（上）」ブロックは、カーソルがマウス上に移動するとイベントをトリガーします。",
+    "kana": "The Cursor over block triggers an event when the cursor is moved over a mouse."
+  },
+  "The Cursor over block triggers an event when the cursor is moved over a turtle.": {
+    "kanji": "「カーソル（上）」ブロックは、カーソルがタートル上に移動するとイベントをトリガーします。",
+    "kana": "The Cursor over block triggers an event when the cursor is moved over a turtle."
+  },
   "cursor out": {
     "kanji": "カーソル（外）",
     "kana": "カーソル（外）"
+  },
+  "The Cursor out block triggers an event when the cursor is moved off of a mouse.": {
+    "kanji": "「カーソル（外）」ブロックは、カーソルがマウスから離れるとイベントをトリガーします。",
+    "kana": "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+  },
+  "The Cursor out block triggers an event when the cursor is moved off of a turtle.": {
+    "kanji": "「カーソル（外）」ブロックは、カーソルがタートルから離れるとイベントをトリガーします。",
+    "kana": "The Cursor out block triggers an event when the cursor is moved off of a turtle."
   },
   "cursor button down": {
     "kanji": "カーソルクリック（下）",
     "kana": "カーソルクリック（した）"
   },
+  "The Cursor button down block triggers an event when the cursor button is pressed on a mouse.": {
+    "kanji": "「カーソルクリック（下）」ブロックは、マウスのカーソル ボタンが押されたときにイベントをトリガーします。",
+    "kana": "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+  },
+  "The Cursor button down block triggers an event when the cursor button is pressed on a turtle.": {
+    "kanji": "「カーソルクリック（下）」ブロックは、タートル上でカーソル ボタンが押されたときにイベントをトリガーします。",
+    "kana": "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+  },
   "cursor button up": {
     "kanji": "カーソルクリック（上）",
     "kana": "カーソルクリック（うえ）"
+  },
+  "The Cursor button up block triggers an event when the cursor button is released while over a mouse.": {
+    "kanji": "「カーソルクリック（上）」ブロックは、マウスの上でカーソル ボタンが放されるとイベントをトリガーします。",
+    "kana": "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+  },
+  "The Cursor button up block triggers an event when the cursor button is released while over a turtle.": {
+    "kanji": "「カーソルクリック（上）」ブロックは、タートルの上でカーソル ボタンが放されるとイベントをトリガーします。",
+    "kana": "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
   },
   "pixel color": {
     "kanji": "ピクセルの色",
@@ -5766,6 +5934,10 @@
   "time": {
     "kanji": "時間",
     "kana": "じかん"
+  },
+  "The Time block returns the number of seconds that the program has been running.": {
+    "kanji": "「時間」ブロックは、プログラムが実行されている秒数を返します。",
+    "kana": "The Time block returns the number of seconds that the program has been running."
   },
   "cursor y": {
     "kanji": "yざひょうち（カーソル）",
@@ -5802,6 +5974,30 @@
   "The Keyboard block returns computer keyboard input.": {
     "kanji": "「キーボード」ブロックはコンピュータのキーボード入力を返します。",
     "kana": "「キーボード」ブロックはこんぴゅーたのキーボードにゅうりょくをかえします。"
+  },
+  "The Get red block returns the red component of the pixel under the mouse.": {
+    "kanji": "Get redブロックはマウス下のピクセルの赤成分を返します。",
+    "kana": "The Get red block returns the red component of the pixel under the mouse."
+  },
+  "The Get red block returns the red component of the pixel under the turtle.": {
+    "kanji": "Get redブロックはカメの下のピクセルの赤成分を返します。",
+    "kana": "The Get red block returns the red component of the pixel under the turtle."
+  },
+  "The Get green block returns the green component of the pixel under the mouse.": {
+    "kanji": "Get green ブロックは、マウスの下にあるピクセルの緑色コンポーネントを返します。",
+    "kana": "The Get green block returns the green component of the pixel under the mouse."
+  },
+  "The Get green block returns the green component of the pixel under the turtle.": {
+    "kanji": "Get green ブロックは、タートルの下のピクセルの緑色コンポーネントを返します。",
+    "kana": "The Get green block returns the green component of the pixel under the turtle."
+  },
+  "The Get blue block returns the blue component of the pixel under the mouse.": {
+    "kanji": "Get blue ブロックは、マウスの下にあるピクセルの青色のコンポーネントを返します。",
+    "kana": "The Get blue block returns the blue component of the pixel under the mouse."
+  },
+  "The Get blue block returns the blue component of the pixel under the turtle.": {
+    "kanji": "Get blue ブロックは、タートルの下のピクセルの青コンポーネントを返します。",
+    "kana": "The Get blue block returns the blue component of the pixel under the turtle."
   },
   "The Return block will return a value from an action.": {
     "kanji": "Returnブロックはアクションから値を返します。",
@@ -5875,6 +6071,14 @@
     "kanji": "<h2>スタートブロック</h2><br>実行ボタンがおされると、スタートブロックが実行される。",
     "kana": "<h2>スタートブロック</h2><br>じっこうボタンが おされると、 スタートブロックが じっこうされる。"
   },
+  "All of the Start blocks run at the same time when the Play button is pressed.": {
+    "kanji": "[再生] ボタンを押すと、すべての Start ブロックが同時に実行されます。",
+    "kana": "All of the Start blocks run at the same time when the Play button is pressed."
+  },
+  "The Action block is used to group together blocks so that they can be used more than once.": {
+    "kanji": "アクション ブロックは、複数のブロックをグループ化して複数回使用できるようにするために使用されます。",
+    "kana": "The Action block is used to group together blocks so that they can be used more than once."
+  },
   "It is often used for storing a phrase of music that is repeated.": {
     "kanji": "<br><br>何度も実行する音楽のフレーズなどにアクションを作っておくと便利。",
     "kana": "<br><br>なんども じっこうする おんがくの フレーズなどに アクションを つくっておくと べんり。"
@@ -5886,6 +6090,502 @@
   "define temperament": {
     "kanji": "音律を明確にする",
     "kana": "おんりつを明確にする"
+  },
+  "set temperament": {
+    "kanji": "音律をせってい",
+    "kana": "おんりつを せってい"
+  },
+  "The Set temperament block is used to choose the tuning system used by Music Blocks.": {
+    "kanji": "「音律をせってい」ブロックは、ミュージック・ブロックスで使用されるチューニング システムを選択するために使用されます。",
+    "kana": "The Set temperament block is used to choose the tuning system used by Music Blocks."
+  },
+  "temperament name": {
+    "kanji": "気質名",
+    "kana": "きしつめい"
+  },
+  "The Temperament name block is used to select a tuning method.": {
+    "kanji": "<h2>音律（おんりつ）ブロック</h2><br>調律（ちょうりつ）のしかたをせっていする。<br>★音律（おんりつ）とは<br>音程（おんてい）（音どうしのへだたり）の決め方。同じ音階でも、音律（おんりつ）によって音の高さが変わる。<br>★調律（ちょうりつ）とは<br>楽器の音の高さを、音律（おんりつ）にしたがって整えること。",
+    "kana": "The Temperament name block is used to select a tuning method."
+  },
+  "doubly": {
+    "kanji": "重",
+    "kana": "じゅう"
+  },
+  "The Doubly block will double the size of an interval.": {
+    "kanji": "Doublyブロックはインターバルのサイズを2倍にします。",
+    "kana": "「じゅう」ブロックはいんたーばるのさいずを2ばいにします。"
+  },
+  "interval number": {
+    "kanji": "音程を数で表示",
+    "kana": "おんていを かずで ひょうじ"
+  },
+  "The Interval number block returns the number of scalar steps in the current interval.": {
+    "kanji": "「音程を数で表示」ブロックは、現在の音階の数値を返します。",
+    "kana": "The Interval number block returns the number of scalar steps in the current interval."
+  },
+  "current interval": {
+    "kanji": "現在の音階",
+    "kana": "げんざいの おんかい"
+  },
+  "The Current interval block returns the name of scalar steps in the current interval.": {
+    "kanji": "「現在の音階」ブロックは、現在の音階の名前を返します。",
+    "kana": "The Current interval block returns the name of scalar steps in the current interval."
+  },
+  "The Semi-tone interval block measures the distance between two notes in semi-tones.": {
+    "kanji": "「半音階的音程」ブロックは、2つの音符間の距離を半音単位で測定します。",
+    "kana": "The Semi-tone interval block measures the distance between two notes in semi-tones."
+  },
+  "semi-tone interval measure": {
+    "kanji": "半音階的音程で計る",
+    "kana": "半おんかい的音程で計る"
+  },
+  "You must use two pitch blocks when measuring an interval.": {
+    "kanji": "音程を計る際は、２つの音符を使う必要があります。",
+    "kana": "音程を計る際は、２つの音符を使うひつようがあります。"
+  },
+  "The Scalar interval block measures the distance between two notes in the current key and mode.": {
+    "kanji": "「音階的な音程」ブロックは現在の調とモードで2つの音の距離を測定します。",
+    "kana": "The Scalar interval block measures the distance between two notes in the current key and mode."
+  },
+  "scalar interval measure": {
+    "kanji": "全音階的音程で計る",
+    "kana": "全おんかい的音程で計る"
+  },
+  "The Semi-tone interval block calculates a relative interval based on half steps.": {
+    "kanji": "「半音階的音程」ブロックは、半音に基づいて相対間隔を計算します。",
+    "kana": "The Semi-tone interval block calculates a relative interval based on half steps."
+  },
+  "In the figure, we add sol# to sol.": {
+    "kanji": "例の画像には<em>ソ</em>が<em>ソ#</em>になります。",
+    "kana": "れいの がぞうには <em>ソル</em>が <em>ソル#</em>に なります。"
+  },
+  "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord.": {
+    "kanji": "「アルペジオ」ブロックは各「音符」ブロックを複数回実行し、指定されたコードに基づいて移調を追加します。",
+    "kana": "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+  },
+  "The output of the example is: do, mi, sol, sol, ti, mi": {
+    "kanji": "例の解決は「ド、ミ、ソ、ソ、シ、ミ」",
+    "kana": "れいの かいけつは 「ド、ミ、ソ、ソ、シ、ミ」"
+  },
+  "The Chord block calculates common chords.": {
+    "kanji": "「コード・ブロック」は一般的なコードを計算します。",
+    "kana": "「のわおん」ブロックはいっぱんてきなコード（わおん）をけいさんします。"
+  },
+  "In the figure, we generate a C-major chord.": {
+    "kanji": "図では、Cメジャーコードを生成します。",
+    "kana": "ずでは、Cメジャーコードをせいせいします。"
+  },
+  "chord": {
+    "kanji": "の和音",
+    "kana": "のわおん"
+  },
+  "The Ratio Interval block calculates an interval based on a ratio.": {
+    "kanji": "「比で音程」ブロックは比の音程のピッチを経産する。",
+    "kana": "「比で音程」ブロックは比の音程のピッチを経産する。"
+  },
+  "ratio interval": {
+    "kanji": "比で音程",
+    "kana": "ひで おんてい"
+  },
+  "Ratio must be a number greater than 0": {
+    "kanji": "Ratio must be a number greater than 0",
+    "kana": "Ratio must be a number greater than 0"
+  },
+  "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode.": {
+    "kanji": "「音階的な音程」ブロックは、現在のモードに基づいて相対的な音程を計算し、モード外のピッチをすべてスキップします。",
+    "kana": "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+  },
+  "In the figure, we add la to sol.": {
+    "kanji": "<br><br>上の図では、ソの「音符（おんぷ）ブロック」をきじゅんにして、「音階の上下ブロック」のすうちを２にせっていしているので、ソと、ソから２音あがったシの音が同時にえんそうされる。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。",
+    "kana": "In the figure, we add la to sol."
+  },
+  "The Define mode block allows you to define a custom mode by specifying pitch numbers.": {
+    "kanji": "「モードを定義する」ブロックを使用すると、ピッチ番号を指定してカスタム モードを定義できます。",
+    "kana": "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+  },
+  "define mode": {
+    "kanji": "モードを定義する",
+    "kana": "ちょうを ていぎ する"
+  },
+  "movable Do": {
+    "kanji": "移動ド",
+    "kana": "いどう ド"
+  },
+  "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale.": {
+    "kanji": "「移動ド」が「偽」の場合、ソルフェージュ音名は常に特定のピッチに関連付けられます。たとえば、「移動ド」が「真」の場合、「ド」は常に「ド・メジャー」となり、ソルフェージュ音名はスケール度に割り当てられます。「ド」は常に長音階の 1 度です。",
+    "kana": "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+  },
+  "mode length": {
+    "kanji": "音階の音数",
+    "kana": "おんかいの おんすう"
+  },
+  "The Mode length block is the number of notes in the current scale.": {
+    "kanji": "<h2>音階の音数ブロック</h2><br>えんそうされている音階の、音の数を表示する。",
+    "kana": "<h2>おんかいの おんすうブロック</h2><br>えんそう されている おんかいの、 おとの かずを ひょうじ する。"
+  },
+  "Most Western scales have 7 notes.": {
+    "kanji": "西洋のほとんどの音階は、7つの音をもつ。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。",
+    "kana": "Most Western scales have 7 notes."
+  },
+  "current mode": {
+    "kanji": "現代の音階",
+    "kana": "げんだいの おんかい"
+  },
+  "current key": {
+    "kanji": "現代の調",
+    "kana": "げんだいの ちょう"
+  },
+  "set key": {
+    "kanji": "調をせってい",
+    "kana": "ちょうを せってい"
+  },
+  "The Set key block is used to set the key and mode,": {
+    "kanji": "<h2>調をせっていブロック</h2><br>調の部分に音の高さ、音階の部分に音階の種類を選び、調をせっていする。<br><br>★調とは<br>中心的な役わりをはたす音と、音階の種類によって決まる、曲の感じ。中心的な役わりをはたす音だけを指すこともある。<br>★音階とは<br>順番に並んだ音のまとまり。",
+    "kana": "The Set key block is used to set the key and mode,"
+  },
+  "The Set key block is used to set the key and mode, eg C Major": {
+    "kanji": "「調をせってい」ブロックは、調と音階(どメジャーなど) を設定するために使用されます。",
+    "kana": "「ちょうを せってい」ブロックは、ちょうと おんかい(どめじゃーなど) をせっていするためにしようされます。"
+  },
+  "temperament length": {
+    "kanji": "音律の長さ",
+    "kana": "おんりつのながさ"
+  },
+  "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament.": {
+    "kanji": "「音律の長さ」ブロックは、現在の音律システムにおけるピッチの数を返します。たとえば、標準平均律の場合は「12」、31音律の場合は「31」です。",
+    "kana": "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+  },
+  "transposition": {
+    "kanji": "移調",
+    "kana": "いちょう"
+  },
+  "scalar step down": {
+    "kanji": "音階内で~度下がる:",
+    "kana": "おんかいうちで~どさがる:"
+  },
+  "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode.": {
+    "kanji": "Scalar step downブロックは現在の調とモードにおける前の音までの半音数を返します。",
+    "kana": "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+  },
+  "scalar step up": {
+    "kanji": "音階内で~度上がる:",
+    "kana": "おんかいうちで~どあがる:"
+  },
+  "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode.": {
+    "kanji": "Scalar step upブロックは現在の調とモードにおける次の音までの半音数を返します。",
+    "kana": "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+  },
+  "change in pitch": {
+    "kanji": "音程の違い",
+    "kana": "おんていの ちがい"
+  },
+  "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played.": {
+    "kanji": "<em>音程の違い</em>ブロックは現在に鳴らされている音高と現在のちょうど前に鳴らされている音高（半音の値で）の違いです。",
+    "kana": "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+  },
+  "scalar change in pitch": {
+    "kanji": "音階のよって音程の違い",
+    "kana": "おんかいに よって おんていの ちがい"
+  },
+  "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played.": {
+    "kanji": "「音階のよって音程の違い」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。",
+    "kana": "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+  },
+  "pitch number": {
+    "kanji": "音の高さを数で表示",
+    "kana": "おとのたかさを かずでひょうじ"
+  },
+  "The Pitch number block is the value of the pitch of the note currently being played.": {
+    "kanji": "<h2>音の高さを数で表示ブロック</h2><br>音の高さを数で表示する。<br>",
+    "kana": "The Pitch number block is the value of the pitch of the note currently being played."
+  },
+  "pitch in hertz": {
+    "kanji": "音の高さをヘルツで表示",
+    "kana": "おとのたかさを ヘルツで ひょうじ"
+  },
+  "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played.": {
+    "kanji": "<h2>音の高さをヘルツで表示ブロック</h2><br>音の高さをヘルツで表示する。<br>たとえば、オクターヴが４のラの音は、４４０ヘルツというすうちで表すことができる。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>",
+    "kana": "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+  },
+  "current pitch": {
+    "kanji": "現代の音の高さ",
+    "kana": "げんだいの おとの たかさ"
+  },
+  "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz.": {
+    "kanji": "Current PitchブロックはPitch Converterブロックと共に使用されます。上記の例では、現在のピッチsol 4が392ヘルツとして表示されます。",
+    "kana": "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+  },
+  "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al.": {
+    "kanji": "このブロックは最後に演奏された音のピッチ値をヘルツ、音名、ピッチ番号などの異なる形式に変換します。",
+    "kana": "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+  },
+  "alphabet": {
+    "kanji": "アルファベット",
+    "kana": "アルファベット"
+  },
+  "letter class": {
+    "kanji": "アルファベット・クラス",
+    "kana": "アルファベット・クラス"
+  },
+  "solfege class": {
+    "kanji": "階名",
+    "kana": "かいめい"
+  },
+  "staff y": {
+    "kanji": "音部記号のｙ座標",
+    "kana": "おんぶきごうのｙざひょう"
+  },
+  "solfege syllable": {
+    "kanji": "階名（ド、レ、ミ）",
+    "kana": "かいめい（ド、レ、ミ）"
+  },
+  "pitch class": {
+    "kanji": "ピッチ・クラス",
+    "kana": "ピッチクラス"
+  },
+  "scalar class": {
+    "kanji": "音階クラス",
+    "kana": "おんかいクラス"
+  },
+  "nth degree": {
+    "kanji": "ピッチ度",
+    "kana": "ピッチど"
+  },
+  "pitch to shade": {
+    "kanji": "音の高さををシェードに",
+    "kana": "おとのたかさをシェードに"
+  },
+  "pitch to color": {
+    "kanji": "音の高さを色に",
+    "kana": "おとのたかさをいろに"
+  },
+  "MIDI": {
+    "kanji": "MIDI",
+    "kana": "MIDI"
+  },
+  "set pitch number offset": {
+    "kanji": "音高の数字を初期化",
+    "kana": "音高の数字を初期化"
+  },
+  "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave.": {
+    "kanji": "ピッチ番号をピッチとオクターブにマッピングするためのオフセットを設定するために使われるブロックです。",
+    "kana": "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+  },
+  "number to pitch": {
+    "kanji": "数字をピッチに",
+    "kana": "すうじを おんめいへ"
+  },
+  "The Number to pitch block will convert a pitch number to a pitch name.": {
+    "kanji": "「数字をピッチに」ブロックは、数字をピッチ名に変換します。",
+    "kana": "「すうじを おんめいへ」ブロックは、すうじをピッチめいにへんかんします。"
+  },
+  "number to octave": {
+    "kanji": "数値をオクターヴ表記へ",
+    "kana": "すうちをオクターヴひょうきへ"
+  },
+  "The Number to octave block will convert a pitch number to an octave.": {
+    "kanji": "Number to octaveブロックはピッチ番号をオクターブに変換します。",
+    "kana": "「すうちをオクターヴひょうきへ」ブロックはピッチばんごうをオクターヴにへんかんします。"
+  },
+  "y to pitch": {
+    "kanji": "音の高さをy座に",
+    "kana": "おとの たかさを yに"
+  },
+  "Y to pitch block will convert a staff y position to corresponding pitch notation.": {
+    "kanji": "五線譜のy位置を対応する音高表記に変換するブロック",
+    "kana": "Y to pitch block will convert a staff y position to corresponding pitch notation."
+  },
+  "accidental selector": {
+    "kanji": "臨時記号セレクター",
+    "kana": "りんじきごうせれくたー"
+  },
+  "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat.": {
+    "kanji": "<em>変化記号セレクター</em>ブロックはダブルシャープ（重嬰）、シャープ(嬰)、ナチュラル(本位)、フラット(変)、ダブルフラット（重変）から選ぶことができます。",
+    "kana": "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+  },
+  "east indian solfege": {
+    "kanji": "東インドのソルフェージュ",
+    "kana": "ひがしいんどのそるふぇーじゅ"
+  },
+  "Pitch can be specified in terms of ni dha pa ma ga re sa.": {
+    "kanji": "音の高さを、「sa、re、ga、ma、pa、dha、ni」の７つのインドのソルフェージュでせっていする。",
+    "kana": "おとの たかさを、「sa、re、ga、ma、pa、dha、ni」の７つのインドのソルフェージュでせっていする。"
+  },
+  "note name": {
+    "kanji": "音名",
+    "kana": "おんめい"
+  },
+  "Pitch can be specified in terms of C D E F G A B.": {
+    "kanji": "<h2>音の高さブロック</h2><br>音の高さを、CDEFGABの７つのアルファベットでせっていする。たとえば、ドならばＣ、レならばＤであらわされる。",
+    "kana": "Pitch can be specified in terms of C D E F G A B."
+  },
+  "solfege": {
+    "kanji": "ソルファ",
+    "kana": "ソルファ"
+  },
+  "Pitch can be specified in terms of do re mi fa sol la ti.": {
+    "kanji": "<h2>音の高さブロック</h2><br>音の高さを、ド、レ、ミ、ファ、ソ、ラ、シの７つのソルフェージュでせっていする。",
+    "kana": "Pitch can be specified in terms of do re mi fa sol la ti."
+  },
+  "The Invert block rotates any contained notes around a target note.": {
+    "kanji": "Invertブロックは含まれる音符を対象の音符の周りで反転させます。",
+    "kana": "「てんかいを」ブロックはふくまれるおんぷをたいしょうのおんぷのまわりではんてんさせます。"
+  },
+  "Invert": {
+    "kanji": "転回を",
+    "kana": "てんかいを"
+  },
+  "invert (odd)": {
+    "kanji": "転回を （奇数）",
+    "kana": "てんかいを (きすう)"
+  },
+  "invert (even)": {
+    "kanji": "転回を （偶数）",
+    "kana": "てんかいを (ぐうすう)"
+  },
+  "register": {
+    "kanji": "登録",
+    "kana": "登録"
+  },
+  "The Register block provides an easy way to modify the register (octave) of the notes that follow it.": {
+    "kanji": "Registerブロックは後に続く音符のオクターブ（レジスター）を簡単に変更する方法を提供します。",
+    "kana": "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+  },
+  "50 cents": {
+    "kanji": "50セント",
+    "kana": "50セント"
+  },
+  "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps.": {
+    "kanji": "<em>半音で移調</em>ブロックは<em>音符</em>の中に入っている音高を上（または下）に、特定されている<em>数字</em>の値によって、半音ずつ移動します。",
+    "kana": "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+  },
+  "In the example shown above, sol is shifted up to sol#.": {
+    "kanji": "上の例では、ソがソ#に上がります。",
+    "kana": "In the example shown above, sol is shifted up to sol#."
+  },
+  "semi-tone transpose": {
+    "kanji": "半音で移調",
+    "kana": "はんおんで いちょう"
+  },
+  "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio": {
+    "kanji": "「比で移動」ブロックは 音符の中のピッチを比で移動させる。",
+    "kana": "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+  },
+  "transpose by ratio": {
+    "kanji": "比で移動",
+    "kana": "ひで いどう"
+  },
+  "Ratio must be greater than 0": {
+    "kanji": "比率は0より大きくしてください",
+    "kana": "Ratio must be greater than 0"
+  },
+  "down sixth": {
+    "kanji": "音階で6度下",
+    "kana": "おんかいで6ど した"
+  },
+  "down third": {
+    "kanji": "音階で3度下",
+    "kana": "おんかいで3ど した"
+  },
+  "seventh": {
+    "kanji": "7度の音",
+    "kana": "7どの おと"
+  },
+  "sixth": {
+    "kanji": "6度の音",
+    "kana": "6どの おと"
+  },
+  "fifth": {
+    "kanji": "5度の音",
+    "kana": "5どの おと"
+  },
+  "fourth": {
+    "kanji": "４度の音",
+    "kana": "４どの おと"
+  },
+  "third": {
+    "kanji": "3度の音",
+    "kana": "3どの おと"
+  },
+  "second": {
+    "kanji": "2度の音",
+    "kana": "2どの おと"
+  },
+  "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale.": {
+    "kanji": "<h2>調を変えるブロック</h2><br>「音符ブロック」内の音の高さを、すべて（音階内で、せっていしたすうち分だけ）上げる、または下げる。",
+    "kana": "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+  },
+  "In the example shown above, sol is shifted up to la.": {
+    "kanji": "<br><br>図の例では、ソがラに、ラがシに、シがドに…と置きかえられている。<br><br>★音階とは<br>順番に並んだ音のまとまり。たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。<br>★調とは<br>中心的な役わりをはたす音と、音階の種類によって決まる、曲の感じ。中心的な役わりをはたす音だけを指すこともある。",
+    "kana": "In the example shown above, sol is shifted up to la."
+  },
+  "scalar transpose": {
+    "kanji": "調を変える",
+    "kana": "ちょうを かえる"
+  },
+  "The Accidental block is used to create sharps and flats": {
+    "kanji": "<em>変化記号</em>ブロックは <em>シャープ(嬰)</em>と<em>フラット(変)</em>を決める機能です。",
+    "kana": "<em>変化記号</em>ブロックは <em>シャープ(嬰)</em>と<em>フラット(変)</em>を決めるきのうです。"
+  },
+  "accidental override": {
+    "kanji": "変化記号無視",
+    "kana": "へんかきごう　むし"
+  },
+  "The Hertz block (in combination with a Number block) will play a sound at the specified frequency.": {
+    "kanji": "<h2>ヘルツブロック</h2><br>音の高さをヘルツ（周波数の単位）でせっていする。「すうちブロック」を組み合わせて使う。<br><br>★ヘルツとは<br>音の高さを表す周波数。<br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br><br>",
+    "kana": "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+  },
+  "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G.": {
+    "kanji": "Pitch Numberブロックは番号に対応した音高を再生します。例：0はC、7はG。",
+    "kana": "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+  },
+  "nth modal pitch": {
+    "kanji": "ピッチ度",
+    "kana": "ピッチど"
+  },
+  "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,": {
+    "kanji": "nth Modal Pitchはモードの半音単位の音高パターンを取り、各点をモードの度数にします。",
+    "kana": "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+  },
+  "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)": {
+    "kanji": "1から始まり、音階の枠組みに関係なく（つまりオクターブが常に8音とは限らない）",
+    "kana": "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+  },
+  "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc.": {
+    "kanji": "Nth Modal Pitchは番号を入力として受け取り、指定されたモードのnth度数を表します。0は最初の位置、1は2番目、-1は最初の前の音など。",
+    "kana": "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+  },
+  "The pitches change according to the mode specified without any need for respellings.": {
+    "kanji": "音高は指定されたモードに従って変化し、書き換えは不要です。",
+    "kana": "The pitches change according to the mode specified without any need for respellings."
+  },
+  "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals.": {
+    "kanji": "スケールディグリーは音楽で一般的な表記法です。スケール内の7つの位置（1-7）を示し、臨時記号で変更可能です。",
+    "kana": "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+  },
+  "Scale Degree 1 is always the first pitch in a given scale, regardless of octave.": {
+    "kanji": "スケールディグリー1は、オクターブに関係なく常に与えられたスケールの最初の音です。",
+    "kana": "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+  },
+  "scalar step": {
+    "kanji": "音階内を上る／下りる",
+    "kana": "おんかいないを のぼる／おりる"
+  },
+  "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,": {
+    "kanji": "<h2>音階内を上る／下りるブロック</h2><br>音階内を順番に（ある一定のかんかくで）上りながら、または下りながら音をえんそうする。すうちをせっていすることで、次の音は前の音といくつちがうかが決まる。<br>たとえば、すうちを１にせっていした場合、ソの次にはラ（ソの１音上）、ファの次にはソ（ファの１音上）がえんそうされる。<br><br>★音階とは<br>順番に並んだ音のまとまり。",
+    "kana": "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+  },
+  "eg if the last note played was sol, Scalar Step 1 will play la.": {
+    "kanji": "<br><br>たとえば、「ド」を始まりの音にしたときの「ドレミファソラシド」、「ソ」を始まりの音にしたときの「ソラシドレミ（♯ファ）ソ」のこと。<br>",
+    "kana": "eg if the last note played was sol, Scalar Step 1 will play la."
+  },
+  "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note.": {
+    "kanji": "<h2>音の高さブロック</h2><br>音の高さをせっていする。名前とオクターヴの高さを決めて使う。音の周波数も同時に決まる。<br><br>★周波数とは<br>音が１秒間に何回しんどうするかを表すすうち。周波数が高い（すうちが大きい）ほど、音が高くなる。<br>★オクターヴの高さとは<br>同じ名前でも高さがちがう音を表すすうち。<br><br>",
+    "kana": "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+  },
+  "Changing the octave number keeps the pitch name but makes the note sound higher or lower.": {
+    "kanji": "オクターヴの数字を変えても音の名前はそのままですが、音は高くなったり低くなったりします。",
+    "kana": "オクターヴの数字を変えても音の名前はそのままですが、音は高くなったり低くなったりします。"
   },
   "Unknown key: %s": {
     "kanji": "不明なキー: %s",
@@ -5946,6 +6646,30 @@
   "Synth not found: %s": {
     "kanji": "シンセが見つかりません: %s",
     "kana": "シンセが　みつかりません: %s"
+  },
+  "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block.": {
+    "kanji": "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block.",
+    "kana": "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+  },
+  "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.": {
+    "kanji": "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+    "kana": "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+  },
+  "Neighbor note value is too large for the current note duration.": {
+    "kanji": "ネイバーノートの値が、現在の音符の長さに比べて大きすぎます。",
+    "kana": "ねいばーのーとのあたいが、げんざいのおんぷのながさにくらべておおきすぎます。"
+  },
+  "Dot value must be a finite number.": {
+    "kanji": "付点の値は有限の数でなければなりません。",
+    "kana": "Dot value must be a finite number."
+  },
+  "An argument of -1 results in a note value of 0.": {
+    "kanji": "ー１は０の音価にします",
+    "kana": "ー１は ０の おんかに します"
+  },
+  "The number in the Multiply note value block is too small. Try a bigger number.": {
+    "kanji": "The number in the Multiply note value block is too small. Try a bigger number.",
+    "kana": "The number in the Multiply note value block is too small. Try a bigger number."
   },
   "one": {
     "kanji": "１度",
@@ -6019,13 +6743,9 @@
     "kanji": "カスタムモードが新しい調律に合わないため、リセットされました。",
     "kana": "The custom mode does not fit the new tuning, so it was reset."
   },
-  "Dot value must be a finite number.": {
-    "kanji": "付点の値は有限の数でなければなりません。",
-    "kana": "Dot value must be a finite number."
-  },
-  "An argument of -1 results in a note value of 0.": {
-    "kanji": "ー１は０の音価にします",
-    "kana": "ー１は ０の おんかに します"
+  "Scalar transpositions are equal to Semitone transpositions for custom temperament.": {
+    "kanji": "音階的な移調は、カスタム音律の半音移調と同じです。",
+    "kana": "Scalar transpositions are equal to Semitone transpositions for custom temperament."
   },
   "The input cannot be negative.": {
     "kanji": "マイナスの数値をいれることはできません。",
@@ -6087,6 +6807,10 @@
     "kanji": "既存のオシレーターがあるためシンセは使用できません。",
     "kana": "きぞんのおしれーたーがあるためシンセはしようできません。"
   },
+  "Eye dropper active - hover over image to preview colors, click to select background color.": {
+    "kanji": "スポイトがアクティブ - 画像の上にカーソルを置くと色がプレビューされ、クリックして背景色を選択できます。",
+    "kana": "Eye dropper active - hover over image to preview colors, click to select background color."
+  },
   "Background color selected: %s": {
     "kanji": "選択された背景色: %s",
     "kana": "せんたくされたはいけいしょく: %s"
@@ -6118,6 +6842,10 @@
   "Undo": {
     "kanji": "１つもどす",
     "kana": "１つもどす"
+  },
+  "Reflection is not available on this host. The backend URL could not be determined.": {
+    "kanji": "このホストではリフレクションは利用できません。バックエンドのURLを特定できませんでした。",
+    "kana": "Reflection is not available on this host. The backend URL could not be determined."
   },
   "No conversation to save.": {
     "kanji": "保存できる会話はありません。",
@@ -6238,6 +6966,14 @@
   "Reading code": {
     "kanji": "コードを読み込み中",
     "kana": "Reading code"
+  },
+  "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: ": {
+    "kanji": "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: ",
+    "kana": "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
+  },
+  "Nothing was sent. Your project stays here until you agree.": {
+    "kanji": "何も送信されていません。同意するまで、プロジェクトはここに残ります。",
+    "kana": "Nothing was sent. Your project stays here until you agree."
   },
   "No changes were detected in your project.": {
     "kanji": "プロジェクト内で変更は検出されませんでした。",
@@ -6407,22 +7143,6 @@
     "kanji": "リセット",
     "kana": "リセット"
   },
-  "speed up": {
-    "kanji": "速くする",
-    "kana": "はやくする"
-  },
-  "slow down": {
-    "kanji": "遅くする",
-    "kana": "おそく する"
-  },
-  "Click to tap tempo": {
-    "kanji": "クリックしてテンポをタップ",
-    "kana": "Click to tap tempo"
-  },
-  "Tap tempo": {
-    "kanji": "テンポをタップする",
-    "kana": "Tap tempo"
-  },
   "Debugger opened": {
     "kanji": "デバッガを開きました",
     "kana": "Debugger opened"
@@ -6478,6 +7198,14 @@
   "Borrowing from": {
     "kanji": "借りているプロジェクト:",
     "kana": "Borrowing from"
+  },
+  "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.": {
+    "kanji": "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.",
+    "kana": "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+  },
+  "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.": {
+    "kanji": "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.",
+    "kana": "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
   },
   "Why won't my project play?": {
     "kanji": "プロジェクトが再生されないのはなぜ？",
@@ -6535,6 +7263,10 @@
     "kanji": "サーバー エラー: AI バックエンドに接続できません。",
     "kana": "さーばー エラー: AI ばっくえんどにせつぞくできません。"
   },
+  "Could not reach the AI assistant. Please check your connection and try again.": {
+    "kanji": "AIアシスタントに接続できませんでした。接続状況を確認し、もう一度お試しください。",
+    "kana": "Could not reach the AI assistant. Please check your connection and try again."
+  },
   "Debugger is typing...": {
     "kanji": "デバッガーが入力中...",
     "kana": "Debugger is typing..."
@@ -6543,9 +7275,9 @@
     "kanji": "デバッガーが入力中",
     "kana": "Debugger is typing"
   },
-  "Nothing was sent. Your project stays here until you agree.": {
-    "kanji": "何も送信されていません。同意するまで、プロジェクトはここに残ります。",
-    "kana": "Nothing was sent. Your project stays here until you agree."
+  "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: ": {
+    "kanji": "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: ",
+    "kana": "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
   },
   "Debugger error: Invalid project data format.": {
     "kanji": "デバッガー エラー: 無効なプロジェクト データ形式です。",
@@ -6562,6 +7294,10 @@
   "Could not load project data. Starting with basic assistant...": {
     "kanji": "プロジェクトのデータを読み込めませんでした。基本のアシスタントで開始します...",
     "kana": "Could not load project data. Starting with basic assistant..."
+  },
+  "AI Debugger is not available on this host. The backend URL could not be determined.": {
+    "kanji": "AI デバッガーはこのホストでは使用できません。バックエンド URL を特定できませんでした。",
+    "kana": "AI Debugger is not available on this host. The backend URL could not be determined."
   },
   "Server error: No initial response from AI backend.": {
     "kanji": "サーバー エラー: AI バックエンドからの初期応答がありません。",
@@ -6650,6 +7386,10 @@
   "Click in the grid to add steps to the arpeggio.": {
     "kanji": "テーブルを クリックでアルペジオのピッチを加える。",
     "kana": "テーブルを クリックでアルペジオのピッチを加える。"
+  },
+  "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)": {
+    "kanji": "レゴブロック - %s ピッチ行を含むフレーズ・メーカー (周波数、音声順に並べ替え)",
+    "kana": "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
   },
   "Meter opened": {
     "kanji": "拍子ウィジェットを開きました",
@@ -6811,10 +7551,6 @@
     "kanji": "目標ピッチモード",
     "kana": "Target pitch mode"
   },
-  "%1 in %2": {
-    "kanji": "%2 の %1",
-    "kana": "%1 in %2"
-  },
   "MIDI device present.": {
     "kanji": "MIDIデバイスが見つかりました。",
     "kana": "MIDIデバイスがみつかりました。"
@@ -6854,6 +7590,10 @@
   "Save tempo": {
     "kanji": "テンポを保存",
     "kana": "テンポをほぞん"
+  },
+  "Tap tempo": {
+    "kanji": "テンポをタップする",
+    "kana": "Tap tempo"
   },
   "Synthesizer": {
     "kanji": "シンセサイザー",
@@ -6946,6 +7686,10 @@
   "Submit": {
     "kanji": "確認",
     "kana": "かくにん"
+  },
+  "Please set your Groq API Key using the settings button (wrench icon) first.": {
+    "kanji": "まず設定ボタン (レンチアイコン) を使用して Groq API キーを設定してください。",
+    "kana": "Please set your Groq API Key using the settings button (wrench icon) first."
   },
   "Oscilloscope opened": {
     "kanji": "オシロスコープを開きました",
@@ -7086,6 +7830,10 @@
   "Phrase Maker closed": {
     "kanji": "フレーズメーカーを閉じました",
     "kana": "Phrase Maker closed"
+  },
+  "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again.": {
+    "kanji": "書き出しウィンドウを開けませんでした。ブラウザーのポップアップブロックが原因であることが多いので、設定を確認して、もう一度お試しください。",
+    "kana": "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
   },
   "Music Matrix": {
     "kanji": "ミュージック・マトリックス",
@@ -7547,6 +8295,10 @@
     "kanji": "ヘルプを閉じました",
     "kana": "Help closed"
   },
+  "Start by dragging a block from the left panel and connect it to the Start block.": {
+    "kanji": "はじめに左側のパネルからブロックをドラッグして、それを「スタート」ブロックに接続します。",
+    "kana": "Start by dragging a block from the left panel and connect it to the Start block."
+  },
   "Take a tour": {
     "kanji": "ツアーを始めよう",
     "kana": "ツアーを はじめよう"
@@ -7627,6 +8379,10 @@
     "kanji": "スタックトレース:",
     "kana": "Stack trace:"
   },
+  "JavaScript block conversion is unavailable because its configuration file failed to load.": {
+    "kanji": "JavaScript ブロック変換は、構成ファイルのロードに失敗したため使用できません。",
+    "kana": "JavaScript block conversion is unavailable because its configuration file failed to load."
+  },
   "JavaScript block conversion is still loading. Please try again.": {
     "kanji": "JavaScript ブロック変換はまだ読み込み中です。もう一度試してください。",
     "kana": "JavaScript ブロックへんかんはまだよみこみなかです。もういちどためしてください。"
@@ -7635,9 +8391,21 @@
     "kanji": "コードから有効なブロックを生成できませんでした。",
     "kana": "No valid blocks could be generated from the code."
   },
+  "The blocks changed after this code was made. Press Reset Code to make it again.": {
+    "kanji": "The blocks changed after this code was made. Press Reset Code to make it again.",
+    "kana": "The blocks changed after this code was made. Press Reset Code to make it again."
+  },
   "Kept as blocks, not in the code:": {
     "kanji": "コードには含めず、ブロックとして残したもの:",
     "kana": "Kept as blocks, not in the code:"
+  },
+  "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'": {
+    "kanji": "%s 行目にはブレークポイントを追加できません。ブレークポイントは、行末が '{' または ';' の行の後にのみ追加できます。",
+    "kana": "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+  },
+  "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line.": {
+    "kanji": "隣の行にすでにブレークポイントがあるため、%s 行目にはブレークポイントを追加できません。",
+    "kana": "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
   },
   "Debugger added to line %s": {
     "kanji": "%s 行目にデバッガーを追加しました",
@@ -7674,6 +8442,10 @@
   "Click in the circle to select notes for the mode.": {
     "kanji": "クリックで音の高さを選んで音階を設定できます。",
     "kana": "クリックでおとのたかさを選んでちょうをせっていできます。"
+  },
+  "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament.": {
+    "kanji": "平均律以外の音律: モードにはその音律のピッチ数が使われます。調律を切り替えると音律が置き換えられます。",
+    "kana": "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
   },
   "Switching tuning replaces the current non-EDO temperament.": {
     "kanji": "調律を切り替えると、現在の平均律以外の音律が置き換えられます。",
@@ -7719,6 +8491,10 @@
     "kanji": "書き出すモードがありません。",
     "kana": "No mode to export."
   },
+  "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave.": {
+    "kanji": "有効な平均律モードではありません。読み込むには、オクターブの等分割に合うモードが必要です。",
+    "kana": "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+  },
   "For a ratio-based tuning, import the file in the temperament widget.": {
     "kanji": "比率に基づく調律の場合は、音律ウィジェットでファイルを読み込んでください。",
     "kana": "For a ratio-based tuning, import the file in the temperament widget."
@@ -7742,6 +8518,22 @@
   "Click the Save button to create a note block.": {
     "kanji": "「保存する」ボタンをクリックして音符ブロックを作成します。",
     "kana": "Click the Save button to create a note block."
+  },
+  "%1 in %2": {
+    "kanji": "%2 の %1",
+    "kana": "%1 in %2"
+  },
+  "speed up": {
+    "kanji": "速くする",
+    "kana": "はやくする"
+  },
+  "slow down": {
+    "kanji": "遅くする",
+    "kana": "おそく する"
+  },
+  "Click to tap tempo": {
+    "kanji": "クリックしてテンポをタップ",
+    "kana": "Click to tap tempo"
   },
   "Clear workspace": {
     "kanji": "すっきりとしたワークスペース",
@@ -7915,14 +8707,6 @@
     "kanji": "すべてのアイテムを復元",
     "kana": "すべての アイテムを ふくげん"
   },
-  "Consider breaking this stack into parts.": {
-    "kanji": "アクションブロックを使ってプログラムをまとめませんか",
-    "kana": "この ながい スタックを べつべつの スタックに した ほうが いい"
-  },
-  "connected": {
-    "kanji": "接続しました",
-    "kana": "connected"
-  },
   "Windows/Linux": {
     "kanji": "Windows/Linux",
     "kana": "Windows/Linux"
@@ -8015,6 +8799,10 @@
     "kanji": "矢印キー",
     "kana": "やじるしキー"
   },
+  "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context.": {
+    "kanji": "コンテキストに応じて、アクティブなブロックの移動、パレットのスクロール、テンポ ウィジェットの調整、またはワークスペースのパンを行います。",
+    "kana": "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+  },
   "Pan workspace right when horizontal scrolling is enabled.": {
     "kanji": "水平スクロールが有効な場合、ワークスペースを右に移動します。",
     "kana": "すいへいスクロールがゆうこうなばあい、ワークスペースをみぎにいどうします。"
@@ -8083,6 +8871,10 @@
     "kanji": "ピッチ・スライダーが開いているときに半音単位でピッチを調整します。",
     "kana": "ピッチ・スライダーがひらいているときにはんおんたんいでピッチをちょうせいします。"
   },
+  "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together.": {
+    "kanji": "ショートカットは状況に依存します。一部の機能は、関連するパネル、ウィジェット、またはモードがアクティブな場合にのみ機能します。 Windows/Linux および Mac の同等のものを一緒に示します。",
+    "kana": "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+  },
   "Select is enabled.": {
     "kanji": "選択モードが有効です。",
     "kana": "Select is enabled."
@@ -8090,6 +8882,14 @@
   "Select is disabled.": {
     "kanji": "選択モードが無効です。",
     "kana": "Select is disabled."
+  },
+  "Consider breaking this stack into parts.": {
+    "kanji": "アクションブロックを使ってプログラムをまとめませんか",
+    "kana": "この ながい スタックを べつべつの スタックに した ほうが いい"
+  },
+  "connected": {
+    "kanji": "接続しました",
+    "kana": "connected"
   },
   "Error regenerating palettes. Please refresh the page.": {
     "kanji": "パレットの再生成に失敗しました。ページを更新してください。",
@@ -8123,6 +8923,10 @@
     "kanji": "れんしゅうレッスンのじゅんびができていません",
     "kana": "れんしゅうレッスンのじゅんびができていません"
   },
+  "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json.": {
+    "kanji": "レッスンのファイルを読みこめませんでした。js/practiceLessons/practiceLessons.json をたしかめてください。",
+    "kana": "レッスンのファイルを読みこめませんでした。js/practiceLessons/practiceLessons.json をたしかめてください。"
+  },
   "Practice": {
     "kanji": "れんしゅう",
     "kana": "れんしゅう"
@@ -8146,6 +8950,10 @@
   "Next Lesson": {
     "kanji": "つぎのレッスン",
     "kana": "つぎのレッスン"
+  },
+  "Starting the next lesson will clear the blocks on your canvas. Continue?": {
+    "kanji": "Starting the next lesson will clear the blocks on your canvas. Continue?",
+    "kana": "Starting the next lesson will clear the blocks on your canvas. Continue?"
   },
   "Quest Rewards": {
     "kanji": "ぼうけんのごほうび",
@@ -8186,6 +8994,10 @@
   "The Bridge Is Still Sleeping": {
     "kanji": "橋はまだねむっています",
     "kana": "橋はまだねむっています"
+  },
+  "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work.": {
+    "kanji": "ビートにはこだまが少し聞こえますが、石の板は A A B A を待っています。もう一度橋の歌をためして、できたかチェックをおしてください。",
+    "kana": "ビートにはこだまが少し聞こえますが、いしのいたは A A B A を待っています。もう一度橋の歌をためして、できたかチェックをおしてください。"
   },
   "Discovery badge": {
     "kanji": "はっけんバッジ",
@@ -8415,6 +9227,10 @@
     "kanji": "たんけんノートを書きかえました",
     "kana": "たんけんノートを書きかえました"
   },
+  "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal.": {
+    "kanji": "ケイデンス船長がページを保存しました。あとから ヘルプ > たんけん日記 で書きかえられます。",
+    "kana": "ケイデンス船長がページを保存しました。あとから ヘルプ > たんけん日記 で書きかえられます。"
+  },
   "Page Saved For Later": {
     "kanji": "ページはあとのために残しました",
     "kana": "ページはあとのために残しました"
@@ -8467,6 +9283,10 @@
     "kanji": "エラー：通報ができませんでした。後で再度試してください。",
     "kana": "エラー：つうほうが できませんでした。あとで さいど ためして ください。"
   },
+  "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct.": {
+    "kanji": "このプロジェクトを通報して下さってありがとうございます。モデレータが間もなく、プロジェクトを見ます。",
+    "kana": "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+  },
   "Report Project": {
     "kanji": "プロジェクトを通報する",
     "kana": "プロジェクトを通報する"
@@ -8487,6 +9307,38 @@
     "kanji": "プロジェクトのサムネイル",
     "kana": "Project thumbnail"
   },
+  "View published project": {
+    "kanji": "公開されたプロジェクトを見る",
+    "kana": "こうかい された プロジェクトを みる"
+  },
+  "Being tracked": {
+    "kanji": "記録中",
+    "kana": "Being tracked"
+  },
+  "Publish project": {
+    "kanji": "プロジェクトを公開する",
+    "kana": "プロジェクトを こうかい する"
+  },
+  "Project name": {
+    "kanji": "プロジェクト名",
+    "kana": "Project name"
+  },
+  "Edit project": {
+    "kanji": "プロジェクトを編集する",
+    "kana": "プロジェクトを へんしゅう する"
+  },
+  "Delete project": {
+    "kanji": "プロジェクトを消す",
+    "kana": "プロジェクトを けす"
+  },
+  "Download project": {
+    "kanji": "プロジェクトをダウンロードする",
+    "kana": "プロジェクトを ダウンロード する"
+  },
+  "Duplicate project": {
+    "kanji": "プロジェクトをコピーする",
+    "kana": "プロジェクトを コピー する"
+  },
   "You do not have permission to unpublish this project from this browser.": {
     "kanji": "このブラウザからは、このプロジェクトの公開を取り消す権限がありません。",
     "kana": "You do not have permission to unpublish this project from this browser."
@@ -8506,14 +9358,6 @@
   "Unpublish project": {
     "kanji": "プロジェクトの公開を取り消す",
     "kana": "Unpublish project"
-  },
-  "Open in Music Blocks": {
-    "kanji": "ミュージック・ブロックスで開きます",
-    "kana": "ミュージック・ブロックスで ひらきます"
-  },
-  "Open in Turtle Blocks": {
-    "kanji": "タートル ブロックスで開きます",
-    "kana": "タートル ブロックスで ひらきます"
   },
   "Show all tags": {
     "kanji": "すべてのタグを表示",
@@ -8559,6 +9403,10 @@
     "kanji": "バックアップの書き出しに失敗しました。",
     "kana": "Failed to export backup."
   },
+  "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file.": {
+    "kanji": "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file.",
+    "kana": "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+  },
   "Imported {n} project(s) ({s} skipped).": {
     "kanji": "{n}件のプロジェクトを読み込みました（{s}件をスキップ）。",
     "kana": "Imported {n} project(s) ({s} skipped)."
@@ -8595,10 +9443,6 @@
     "kanji": "プロジェクトを再公開",
     "kana": "Republish project"
   },
-  "Publish project": {
-    "kanji": "プロジェクトを公開する",
-    "kana": "プロジェクトを こうかい する"
-  },
   "This field is required": {
     "kanji": "この項目は必須項目です",
     "kana": "この こうもくは ひっすこうもく です"
@@ -8618,6 +9462,10 @@
   "Try Again": {
     "kanji": "もう一度使い直してください。",
     "kana": "もういちど つかいなおして ください。"
+  },
+  "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect.": {
+    "kanji": "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect.",
+    "kana": "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
   },
   "Close Planet": {
     "kanji": "プラネットを閉じる",
@@ -8731,6 +9579,10 @@
     "kanji": "タッグ",
     "kana": "タッグ"
   },
+  "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>.": {
+    "kanji": "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs 行動規範</a>に違反するプロジェクトを報告します。",
+    "kana": "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+  },
   "Reason for reporting project": {
     "kanji": "プロジェクトを通報する理由",
     "kana": "プロジェクトを つうほうする りゆう"
@@ -8739,9 +9591,45 @@
     "kanji": "ファイルでダウンロードする",
     "kana": "ファイルで ダウンロード する"
   },
+  "More Details": {
+    "kanji": "さらに詳しく",
+    "kana": "さらにくわしく"
+  },
+  "Open in Music Blocks": {
+    "kanji": "ミュージック・ブロックスで開きます",
+    "kana": "ミュージック・ブロックスで ひらきます"
+  },
+  "Like project": {
+    "kanji": "Like project",
+    "kana": "Like project"
+  },
+  "Share project": {
+    "kanji": "プロジェクトをシェアする",
+    "kana": "プロジェクトを シェアする"
+  },
+  "Copy link to clipboard": {
+    "kanji": "リンクをクリップボードにコピー",
+    "kana": "リンクを クリップボードに コピー"
+  },
   "Flags": {
     "kanji": "旗",
     "kana": "はた"
+  },
+  "Run project on startup.": {
+    "kanji": "起動時にプロジェクトを実行します。",
+    "kana": "きどうじに プロジェクトを じっこうします。"
+  },
+  "Show code blocks on startup.": {
+    "kanji": "起動時にコード ブロックを表示します。",
+    "kana": "きどうじに コード・ブロックを ひょうじします。"
+  },
+  "Collapse code blocks on startup.": {
+    "kanji": "起動時にコード ブロックを折りたたむ。",
+    "kana": "きどうじに コード・ブロックを おりたたむ。"
+  },
+  "Advanced Options": {
+    "kanji": "詳細オプション",
+    "kana": "しょうさい オプション"
   },
   "Link copied to clipboard!": {
     "kanji": "リンクがクリップボードにコピーされました!",
@@ -8750,6 +9638,14 @@
   "Failed to copy link to clipboard": {
     "kanji": "リンクをクリップボードにコピーできませんでした",
     "kana": "リンクを クリップボードに コピーできませんでした"
+  },
+  "Unlike project": {
+    "kanji": "Unlike project",
+    "kana": "Unlike project"
+  },
+  "Open in Turtle Blocks": {
+    "kanji": "タートル ブロックスで開きます",
+    "kana": "タートル ブロックスで ひらきます"
   },
   "motion x": {
     "kanji": "x座標の動き",
