@@ -1341,4 +1341,957 @@ describe("setupIntervalsBlocks", () => {
             expect(logo.turtleDicts[turtleIndex]).not.toBe(originalDict);
         });
     });
+
+    describe("Musical and Painter state restoration during measurement", () => {
+        beforeEach(() => {
+            activity.blocks.blockList.blkMeasure = { connections: [null, "child"] };
+            Object.assign(turtleState.singer, {
+                keySignature: "C major",
+                movable: false,
+                transposition: 2,
+                scalarTransposition: 1,
+                lastNotePlayed: ["E4", 4],
+                previousNotePlayed: ["C4", 4],
+                lastNoteTransposition: 2,
+                lastNoteScalarTransposition: 1,
+                currentOctave: 4,
+                register: 0,
+                _pitchNumberOffset: {
+                    pitch: "C",
+                    octave: 4,
+                    keySignature: "C major",
+                    temperament: "equal:12",
+                    value: 39
+                }
+            });
+            turtleState.painter.canvasColor = "#ff0031";
+        });
+
+        it.each(["measureintervalsemitones", "measureintervalscalar"])(
+            "%s restores musical context, pitch-number offset, and canvasColor after measurement",
+            blockName => {
+                const origLastNote = turtleState.singer.lastNotePlayed;
+                const origPrevNote = turtleState.singer.previousNotePlayed;
+                const origOffset = turtleState.singer._pitchNumberOffset;
+
+                logo.runFromBlockNow = jest.fn(() => {
+                    turtleState.singer.firstPitch.push(60);
+                    turtleState.singer.lastPitch.push(64);
+                    turtleState.singer.keySignature = "D major";
+                    turtleState.singer.movable = true;
+                    turtleState.singer.transposition = 7;
+                    turtleState.singer.scalarTransposition = 3;
+                    turtleState.singer.lastNotePlayed[0] = "A5";
+                    turtleState.singer.previousNotePlayed[0] = "G5";
+                    turtleState.singer.lastNoteTransposition = 0;
+                    turtleState.singer.lastNoteScalarTransposition = 0;
+                    turtleState.singer.currentOctave = 6;
+                    turtleState.singer.register = 2;
+                    turtleState.singer._pitchNumberOffset.pitch = "E";
+                    turtleState.singer._pitchNumberOffset.octave = 5;
+                    turtleState.singer._pitchNumberOffset.value = 55;
+                    turtleState.painter.color = 30;
+                    turtleState.painter.value = 80;
+                    turtleState.painter.chroma = 90;
+                    turtleState.painter.canvasColor = "#f6ee00";
+                });
+
+                const result = createdBlocks[blockName].arg(logo, turtleIndex, "blkMeasure");
+
+                expect(result).toBe(blockName === "measureintervalsemitones" ? 4 : 3);
+                expect(turtleState.singer.keySignature).toBe("C major");
+                expect(turtleState.singer.movable).toBe(false);
+                expect(turtleState.singer.transposition).toBe(2);
+                expect(turtleState.singer.scalarTransposition).toBe(1);
+                expect(turtleState.singer.lastNotePlayed).toEqual(["E4", 4]);
+                expect(turtleState.singer.lastNotePlayed).not.toBe(origLastNote);
+                expect(turtleState.singer.previousNotePlayed).toEqual(["C4", 4]);
+                expect(turtleState.singer.previousNotePlayed).not.toBe(origPrevNote);
+                expect(turtleState.singer.lastNoteTransposition).toBe(2);
+                expect(turtleState.singer.lastNoteScalarTransposition).toBe(1);
+                expect(turtleState.singer.currentOctave).toBe(4);
+                expect(turtleState.singer.register).toBe(0);
+                expect(turtleState.singer._pitchNumberOffset).toEqual({
+                    pitch: "C",
+                    octave: 4,
+                    keySignature: "C major",
+                    temperament: "equal:12",
+                    value: 39
+                });
+                expect(turtleState.singer._pitchNumberOffset).not.toBe(origOffset);
+                expect(turtleState.painter.color).toBe("blue");
+                expect(turtleState.painter.value).toBe(50);
+                expect(turtleState.painter.chroma).toBe(25);
+                expect(turtleState.painter.canvasColor).toBe("#ff0031");
+            }
+        );
+
+        it("measureintervalscalar evaluates scalarDistance using the temporary measurement context before restoring", () => {
+            let keyDuringScalarDistance;
+            let movableDuringScalarDistance;
+            let offsetDuringScalarDistance;
+            Singer.scalarDistance = jest.fn(() => {
+                keyDuringScalarDistance = turtleState.singer.keySignature;
+                movableDuringScalarDistance = turtleState.singer.movable;
+                offsetDuringScalarDistance = turtleState.singer._pitchNumberOffset.pitch;
+                return 2;
+            });
+
+            logo.runFromBlockNow = jest.fn(() => {
+                turtleState.singer.firstPitch.push(60);
+                turtleState.singer.lastPitch.push(64);
+                turtleState.singer.keySignature = "F minor";
+                turtleState.singer.movable = true;
+                turtleState.singer._pitchNumberOffset = {
+                    pitch: "F",
+                    octave: 3,
+                    keySignature: "F minor",
+                    temperament: "equal:12",
+                    value: 32
+                };
+            });
+
+            const distance = createdBlocks.measureintervalscalar.arg(
+                logo,
+                turtleIndex,
+                "blkMeasure"
+            );
+
+            expect(distance).toBe(2);
+            expect(keyDuringScalarDistance).toBe("F minor");
+            expect(movableDuringScalarDistance).toBe(true);
+            expect(offsetDuringScalarDistance).toBe("F");
+            expect(turtleState.singer.keySignature).toBe("C major");
+            expect(turtleState.singer.movable).toBe(false);
+            expect(turtleState.singer._pitchNumberOffset.pitch).toBe("C");
+        });
+
+        it.each(["measureintervalsemitones", "measureintervalscalar"])(
+            "%s restores musical state and canvasColor when inner execution throws",
+            blockName => {
+                const origButNotThese = turtleState.butNotThese;
+                turtleState.endOfClampSignals = { 5: ["_transposition_0_5"] };
+
+                logo.runFromBlockNow = jest.fn(() => {
+                    turtleState.singer.firstPitch.push(60);
+                    turtleState.singer.keySignature = "G major";
+                    turtleState.singer.movable = true;
+                    turtleState.singer.transposition = 9;
+                    turtleState.singer.scalarTransposition = 4;
+                    turtleState.singer.lastNotePlayed = ["B5", 8];
+                    turtleState.singer.previousNotePlayed = ["A5", 8];
+                    turtleState.singer.lastNoteTransposition = 5;
+                    turtleState.singer.lastNoteScalarTransposition = 2;
+                    turtleState.singer.currentOctave = 6;
+                    turtleState.singer.register = 1;
+                    turtleState.singer._pitchNumberOffset = {
+                        pitch: "G",
+                        octave: 5,
+                        keySignature: "G major",
+                        temperament: "equal:12",
+                        value: 58
+                    };
+                    turtleState.painter.canvasColor = "#00ff00";
+                    throw new Error("Inner failure");
+                });
+
+                expect(() => {
+                    createdBlocks[blockName].arg(logo, turtleIndex, "blkMeasure");
+                }).toThrow("Inner failure");
+
+                expect(turtleState.singer.keySignature).toBe("C major");
+                expect(turtleState.singer.movable).toBe(false);
+                expect(turtleState.singer.transposition).toBe(2);
+                expect(turtleState.singer.scalarTransposition).toBe(1);
+                expect(turtleState.singer.lastNotePlayed).toEqual(["E4", 4]);
+                expect(turtleState.singer.previousNotePlayed).toEqual(["C4", 4]);
+                expect(turtleState.singer.lastNoteTransposition).toBe(2);
+                expect(turtleState.singer.lastNoteScalarTransposition).toBe(1);
+                expect(turtleState.singer.currentOctave).toBe(4);
+                expect(turtleState.singer.register).toBe(0);
+                expect(turtleState.singer._pitchNumberOffset.pitch).toBe("C");
+                expect(turtleState.painter.canvasColor).toBe("#ff0031");
+                expect(turtleState.butNotThese).toBe(origButNotThese);
+            }
+        );
+
+        it.each(["measureintervalsemitones", "measureintervalscalar"])(
+            "%s preserves plain numeric pitchNumberOffset on singer mocks",
+            blockName => {
+                delete turtleState.singer._pitchNumberOffset;
+                turtleState.singer.pitchNumberOffset = 39;
+
+                logo.runFromBlockNow = jest.fn(() => {
+                    turtleState.singer.firstPitch.push(60);
+                    turtleState.singer.lastPitch.push(67);
+                    turtleState.singer.pitchNumberOffset = 55;
+                });
+
+                createdBlocks[blockName].arg(logo, turtleIndex, "blkMeasure");
+
+                expect(turtleState.singer.pitchNumberOffset).toBe(39);
+            }
+        );
+
+        it("nested measurements preserve outer measurement musical state and stack entries", () => {
+            activity.blocks.blockList.blkOuter = { connections: [null, "outerChild"] };
+            activity.blocks.blockList.blkInner = { connections: [null, "innerChild"] };
+            let keyAfterInner;
+
+            logo.runFromBlockNow = jest.fn((_l, _t, blk) => {
+                if (blk === "outerChild") {
+                    turtleState.singer.keySignature = "G major";
+                    turtleState.singer.movable = true;
+                    turtleState.singer.firstPitch.push(55);
+                    createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkInner");
+                    keyAfterInner = turtleState.singer.keySignature;
+                    turtleState.singer.lastPitch.push(62);
+                } else if (blk === "innerChild") {
+                    turtleState.singer.keySignature = "F minor";
+                    turtleState.singer.movable = false;
+                    turtleState.singer.firstPitch.push(60);
+                    turtleState.singer.lastPitch.push(63);
+                }
+            });
+
+            const outerDistance = createdBlocks.measureintervalsemitones.arg(
+                logo,
+                turtleIndex,
+                "blkOuter"
+            );
+
+            expect(outerDistance).toBe(7);
+            expect(keyAfterInner).toBe("G major");
+            expect(turtleState.singer.keySignature).toBe("C major");
+            expect(turtleState.singer.movable).toBe(false);
+            expect(turtleState.singer.firstPitch).toEqual([]);
+            expect(turtleState.singer.lastPitch).toEqual([]);
+            expect(turtleState.singer.justMeasuring).toEqual([]);
+            expect(turtleState.singer.justCounting).toEqual([]);
+        });
+    });
+});
+
+describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions)", () => {
+    const savedGlobals = new Map();
+
+    beforeAll(() => {
+        for (const key of Object.keys(global)) {
+            savedGlobals.set(key, global[key]);
+        }
+    });
+
+    afterAll(() => {
+        for (const key of Object.keys(global)) {
+            if (savedGlobals.has(key)) {
+                if (global[key] !== savedGlobals.get(key)) {
+                    global[key] = savedGlobals.get(key);
+                }
+            } else {
+                delete global[key];
+            }
+        }
+    });
+
+    function buildRuntime() {
+        jest.resetModules();
+
+        global._ = str => str;
+        global.i18nSolfege = str => str;
+        global.requestAnimationFrame = () => 0;
+        global.createjs = {
+            Container: function () {
+                return { addChild: () => {}, getBounds: () => ({ width: 10 }) };
+            },
+            Text: function () {
+                return {};
+            }
+        };
+        global.DEFAULTBLOCKSCALE = 1.0;
+        global.STANDARDBLOCKHEIGHT = 20;
+
+        const utils = require("../../utils/utils");
+        const utilsLogic = require("../../utils/utils-logic");
+        const munsell = require("../../utils/munsell");
+        const musicConstants = require("../../utils/musicutils-constants");
+        const musicI18n = require("../../utils/musicutils-i18n");
+        const musicUtils = require("../../utils/musicutils");
+        const musicRhythm = require("../../utils/musicutils-rhythm");
+        const ProtoBlock = require("../../protoblocks");
+        const logoconstants = require("../../logoconstants");
+
+        Object.assign(
+            global,
+            utils,
+            utilsLogic,
+            munsell,
+            musicConstants,
+            musicI18n,
+            musicUtils,
+            musicRhythm,
+            logoconstants
+        );
+        global.BaseBlock = ProtoBlock.BaseBlock;
+        global.ValueBlock = ProtoBlock.ValueBlock;
+        global.FlowBlock = ProtoBlock.FlowBlock;
+        global.LeftBlock = ProtoBlock.LeftBlock;
+        global.FlowClampBlock = ProtoBlock.FlowClampBlock;
+        global.NOINPUTERRORMSG = "No input";
+        global.NANERRORMSG = "NaN error";
+        global.INVALIDPITCH = "Invalid pitch";
+        global.EDOBOUNDEXCEEDED = "EDO bound exceeded";
+        global.DEFAULTVOICE = "electronic synth";
+        global.DEFAULTVOLUME = 100;
+        global.DEFAULTDRUM = "kick";
+        global.PREVIEWVOLUME = 80;
+        global.DEFAULTFONT = "sans-serif";
+        global.DRUMNAMES = {};
+        global.NOISENAMES = {};
+        global.instruments = {};
+        global.instrumentsFilters = {};
+        global.instrumentsEffects = {};
+        global.MusicBlocks = { isRun: false };
+        global.Mouse = { getMouseFromTurtle: () => ({ MB: { listeners: [] } }) };
+        global.getIntervalDirection = () => 1;
+        global.getIntervalNumber = () => 5;
+        global.mixedNumber = n => n.toString();
+        global.rationalToFraction = n => [1, Math.round(1 / n)];
+        global.doStopVideoCam = () => {};
+        global.CAMERAVALUE = "camera:";
+        global.VIDEOVALUE = "video:";
+        global.doUseCamera = () => {};
+        global.delayExecution = () => Promise.resolve();
+        global.getStatsFromNotation = () => {};
+        global.StatusMatrix = function () {};
+        global.ErrorHandler = { warn: () => {} };
+        global.STROKECOLORS = {};
+        global.FILLCOLORS = {};
+        global.TURTLESVG = "";
+        global.WRAP = false;
+        global.DEFAULTCHORD = "major";
+        global.CHORDNAMES = ["major"];
+        global.CHORDVALUES = [
+            [
+                [0, 4],
+                [0, 7]
+            ]
+        ];
+        global.INTERVALVALUES = { fifth: [0, 0, 1.5] };
+
+        global.Notation = require("../../notation");
+        global.Synth = function () {
+            return {
+                inTemperament: "equal",
+                startingPitch: "C4",
+                newTone: () => {},
+                createDefaultSynth: () => {},
+                loadSynth: () => {},
+                start: () => {},
+                stop: () => {},
+                stopSound: () => {},
+                disposeAllInstruments: () => {},
+                changeInTemperament: false,
+                recorder: null,
+                trigger: () => {},
+                transport: { isAvailable: false, cancel: () => {}, seconds: 0 }
+            };
+        };
+        global.EmbeddedGraphicsScheduler =
+            require("../../embedded-graphics-scheduler").EmbeddedGraphicsScheduler;
+
+        const { Logo, Queue } = require("../../logo");
+        global.Queue = Queue;
+        global.Singer = require("../../turtle-singer");
+        const Painter = require("../../turtle-painter");
+        const { setupIntervalsActions } = require("../../turtleactions/IntervalsActions");
+        const setupPitchActions = require("../../turtleactions/PitchActions");
+        const setupRhythmActions = require("../../turtleactions/RhythmActions");
+        const { setupIntervalsBlocks: setupIntBlocks } = require("../IntervalsBlocks");
+        const { setupPitchBlocks } = require("../PitchBlocks");
+        const { setupPenBlocks } = require("../PenBlocks");
+        const { setupRhythmBlocks } = require("../RhythmBlocks");
+
+        const protoBlocks = {};
+        const errors = [];
+        const activity = {
+            beginnerMode: false,
+            errorMsg: msg => errors.push(msg),
+            palettes: {
+                dict: new Proxy({}, { get: () => ({ add: () => {} }) })
+            },
+            blocks: {
+                blockList: [],
+                sameGeneration: () => false,
+                findBottomBlock: () => null,
+                updateParameterBlock: () => false,
+                visible: false
+            },
+            stage: {
+                addEventListener: () => {},
+                removeEventListener: () => {},
+                dispatchEvent: name => {
+                    if (typeof name === "string" && turtle.listeners[name]) {
+                        turtle.listeners[name]();
+                    }
+                }
+            },
+            onStopTurtle: () => {}
+        };
+
+        const origSetup = ProtoBlock.BaseBlock.prototype.setup;
+        ProtoBlock.BaseBlock.prototype.setup = function () {
+            protoBlocks[this.name] = this;
+            return this;
+        };
+
+        const mockCtx = {
+            canvas: { width: 100, height: 100 },
+            strokeStyle: "",
+            fillStyle: "",
+            lineWidth: 1,
+            lineCap: "round",
+            beginPath: () => {},
+            clearRect: () => {},
+            moveTo: () => {},
+            lineTo: () => {},
+            stroke: () => {},
+            closePath: () => {}
+        };
+
+        const turtle = {
+            id: 0,
+            activity,
+            turtles: null,
+            x: 0,
+            y: 0,
+            orientation: 0,
+            running: true,
+            muted: true,
+            waitTime: 0,
+            queue: [],
+            parentFlowQueue: [],
+            listeners: {},
+            endOfClampSignals: {},
+            butNotThese: {},
+            actionBoundaries: [],
+            loopFrames: [],
+            parameterQueue: [],
+            unhighlightQueue: [],
+            companionTurtle: null,
+            canvas: { width: 100, height: 100 },
+            ctx: mockCtx,
+            container: { x: 0, y: 0, rotation: 0 },
+            decorationContainer: { x: 0, y: 0, rotation: 0 },
+            penstrokes: { image: null },
+            resize: () => {},
+            doWait: () => {},
+            blink: () => {},
+            updateCache: () => {}
+        };
+
+        const turtlesObj = {
+            activity,
+            scale: 1,
+            stage: { width: 1000, height: 800, update: () => {} },
+            turtleList: [turtle],
+            ithTurtle: () => turtle,
+            getTurtle: () => turtle,
+            companionTurtle: i => i,
+            running: () => false,
+            getTurtleCount: () => 1,
+            screenX2turtleX: x => x,
+            screenY2turtleY: y => y,
+            turtleX2screenX: x => x,
+            turtleY2screenY: y => y,
+            updateStage: () => {}
+        };
+        turtle.turtles = turtlesObj;
+        activity.turtles = turtlesObj;
+        turtle.singer = new global.Singer(turtle);
+        turtle.painter = new Painter(turtle);
+
+        const logo = new Logo(activity);
+        activity.logo = logo;
+        logo.synth = new global.Synth();
+        logo.notation = new global.Notation(activity);
+
+        setupIntervalsActions(activity);
+        setupPitchActions(activity);
+        setupRhythmActions(activity);
+        setupIntBlocks(activity);
+        setupPitchBlocks(activity);
+        setupPenBlocks(activity);
+        setupRhythmBlocks(activity);
+
+        ProtoBlock.BaseBlock.prototype.setup = origSetup;
+
+        const blocks = [];
+        const addBlock = (name, connections, value = null, customFlow = null) => {
+            const id = blocks.length;
+            const isRegistered = Object.prototype.hasOwnProperty.call(protoBlocks, name);
+            const proto = customFlow
+                ? { args: 0, dockTypes: [null], parameter: false, flow: customFlow }
+                : isRegistered
+                  ? protoBlocks[name]
+                  : { args: 0, dockTypes: ["anyout"], parameter: false, flow: () => null };
+            blocks.push({
+                id,
+                name,
+                value,
+                connections,
+                protoblock: proto,
+                isValueBlock: () =>
+                    !customFlow &&
+                    (value !== null ||
+                        proto instanceof ProtoBlock.ValueBlock ||
+                        proto instanceof ProtoBlock.LeftBlock),
+                isArgBlock: () => !customFlow && proto instanceof ProtoBlock.LeftBlock
+            });
+            return id;
+        };
+
+        logo.blockList = blocks;
+        activity.blocks.blockList = blocks;
+
+        return { activity, logo, turtle, protoBlocks, addBlock, errors };
+    }
+
+    it.each([
+        ["measureintervalsemitones", 2],
+        ["measureintervalscalar", 1]
+    ])(
+        "%s measures in temporary key/movable/transposition context and leaves original musical and canvasColor state intact",
+        (measureBlockName, expectedDistance) => {
+            const { activity, logo, turtle, protoBlocks, addBlock, errors } = buildRuntime();
+
+            turtle.painter.doSetColor(0);
+            const initialCanvasColor = turtle.painter.canvasColor;
+            logo.modeBlock = "outerModeBlock";
+            logo.modeBlock = "outerModeBlock";
+
+            // Inner stack:
+            // setkey2(D, major) -> movable(true) -> setcolor(30) -> setpitchnumberoffset(E, 5)
+            // -> settransposition(+2, [pitch(do, 4)]) -> pitch(mi, 4)
+            addBlock(measureBlockName, [null, 1]); // 0
+            addBlock("setkey2", [null, 2, 3, 4]); // 1
+            addBlock("notename", [1], "D"); // 2
+            addBlock("modename", [1], "major"); // 3
+            addBlock("movable", [1, 5, 6]); // 4
+            addBlock("boolean", [4], true); // 5
+            addBlock("setcolor", [4, 7, 8]); // 6
+            addBlock("number", [6], 30); // 7
+            addBlock("setpitchnumberoffset", [6, 9, 10, 11]); // 8
+            addBlock("notename", [8], "E"); // 9
+            addBlock("number", [8], 5); // 10
+            addBlock("settransposition", [8, 12, 13, 16]); // 11
+            addBlock("number", [11], 2); // 12
+            addBlock("pitch", [11, 14, 15, null]); // 13
+            addBlock("solfege", [13], "do"); // 14
+            addBlock("number", [13], 4); // 15
+            addBlock("hidden", [11, 17]); // 16
+            addBlock("pitch", [16, 18, 19, null]); // 17
+            addBlock("solfege", [17], "mi"); // 18
+            addBlock("number", [17], 4); // 19
+
+            // Outer pitch block executed after measurement: pitch("do", 4)
+            addBlock("pitch", [null, 21, 22, null]); // 20
+            addBlock("solfege", [20], "do"); // 21
+            addBlock("number", [20], 4); // 22
+
+            const measured = protoBlocks[measureBlockName].arg(logo, 0, 0);
+
+            expect(errors).toEqual([]);
+            expect(measured).toBe(expectedDistance);
+            expect(turtle.singer.keySignature).toBe("C major");
+            expect(turtle.singer.movable).toBe(false);
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.pitchNumberOffset).toBe(39);
+            expect(turtle.painter.color).toBe(0);
+            expect(turtle.painter.canvasColor).toBe(initialCanvasColor);
+            expect(logo.modeBlock).toBe("outerModeBlock");
+            turtle.painter.doForward(10);
+            expect(turtle.ctx.strokeStyle).toBe("rgba(255,0,126,1)");
+
+            const resolvedAfter = [];
+            const origGetNote = global.getNote;
+            const origProcessPitch = global.Singer.processPitch;
+            global.Singer.processPitch = function (act, note, octave) {
+                resolvedAfter.push(
+                    origGetNote(
+                        note,
+                        octave,
+                        turtle.singer.transposition,
+                        turtle.singer.keySignature,
+                        turtle.singer.movable,
+                        null,
+                        act.errorMsg,
+                        act.logo.synth.inTemperament
+                    )
+                );
+                return origProcessPitch.apply(this, arguments);
+            };
+
+            logo.runFromBlockNow(logo, 0, 20, true, null, 0);
+
+            expect(resolvedAfter).toEqual([["C", 4, 0]]);
+            expect(activity.turtles.ithTurtle(0).singer.lastNotePlayed).toEqual(["C4", 4]);
+        }
+    );
+
+    it.each([
+        ["measureintervalsemitones", 2],
+        ["measureintervalscalar", 1]
+    ])(
+        "%s preserves enclosing clamp listener and clamp exclusion when nested inside settransposition",
+        (measureBlockName, expectedDistance) => {
+            const { logo, turtle, protoBlocks, addBlock } = buildRuntime();
+
+            let measuredDistance;
+            let transpositionRightAfterMeasure;
+            let transpositionValuesRightAfterMeasure;
+            let scalarTranspositionRightAfterMeasure;
+
+            // Outer stack: settransposition(+3) -> [checkpoint(runs measureBlock), hidden]
+            // Inner stack inside measureBlock: setscalartransposition(+1) -> pitch("C", 4) -> hidden -> pitch("E", 4)
+            // With active +3 semitone transposition:
+            //   inside +1 scalar: C4 -> D4 + 3 semitones = F4
+            //   after hidden:     E4 + 3 semitones = G4
+            // Distance F4 -> G4 = 2 semitones, 1 scalar step.
+            addBlock("settransposition", [null, 1, 2, 11]); // 0
+            addBlock("number", [0], 3); // 1
+            addBlock("checkpoint", [0, null], null, () => {
+                measuredDistance = protoBlocks[measureBlockName].arg(logo, 0, 3);
+                transpositionRightAfterMeasure = turtle.singer.transposition;
+                transpositionValuesRightAfterMeasure = turtle.singer.transpositionValues.slice();
+                scalarTranspositionRightAfterMeasure = turtle.singer.scalarTransposition;
+            }); // 2
+            addBlock(measureBlockName, [null, 4]); // 3
+            addBlock("setscalartransposition", [null, 5, 6, 9]); // 4
+            addBlock("number", [4], 1); // 5
+            addBlock("pitch", [4, 7, 8, null]); // 6
+            addBlock("notename", [6], "C"); // 7
+            addBlock("number", [6], 4); // 8
+            addBlock("hidden", [4, 12]); // 9
+            addBlock("noop", [0, null]); // 10 (unused spacer)
+            addBlock("hidden", [0, null]); // 11
+            addBlock("pitch", [9, 13, 14, null]); // 12
+            addBlock("notename", [12], "E"); // 13
+            addBlock("number", [12], 4); // 14
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(measuredDistance).toBe(expectedDistance);
+            // Enclosing settransposition(+3) must NOT have been dispatched during measurement
+            expect(transpositionRightAfterMeasure).toBe(3);
+            expect(transpositionValuesRightAfterMeasure).toEqual([3]);
+            // Inner setscalartransposition(+1) must have been torn down cleanly
+            expect(scalarTranspositionRightAfterMeasure).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+            // Enclosing settransposition(+3) closes cleanly at its own hidden block (11)
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+        }
+    );
+
+    it.each(["measureintervalsemitones", "measureintervalscalar"])(
+        "%s restores all musical and painter state when real inner blocks throw",
+        measureBlockName => {
+            const { logo, turtle, protoBlocks, addBlock } = buildRuntime();
+
+            turtle.painter.doSetColor(0);
+            const initialCanvasColor = turtle.painter.canvasColor;
+            logo.modeBlock = "outerModeBlock";
+            logo.modeBlock = "outerModeBlock";
+            turtle.singer.lastNotePlayed = ["E4", 4];
+            turtle.singer.previousNotePlayed = ["C4", 4];
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.lastNoteScalarTransposition = 1;
+            turtle.singer.transposition = 1;
+            turtle.singer.scalarTransposition = 1;
+            turtle.singer.currentOctave = 5;
+
+            // Inner stack mutates key, movable, color, pitchNumberOffset, transpositions, steppitch, then throws
+            addBlock(measureBlockName, [null, 1]); // 0
+            addBlock("setkey2", [null, 2, 3, 4]); // 1
+            addBlock("notename", [1], "G"); // 2
+            addBlock("modename", [1], "minor"); // 3
+            addBlock("movable", [1, 5, 6]); // 4
+            addBlock("boolean", [4], true); // 5
+            addBlock("setcolor", [4, 7, 8]); // 6
+            addBlock("number", [6], 40); // 7
+            addBlock("setpitchnumberoffset", [6, 9, 10, 11]); // 8
+            addBlock("notename", [8], "F"); // 9
+            addBlock("number", [8], 5); // 10
+            addBlock("settransposition", [8, 12, 13, 18]); // 11
+            addBlock("number", [11], 4); // 12
+            addBlock("setscalartransposition", [11, 14, 15, 19]); // 13
+            addBlock("number", [13], 2); // 14
+            addBlock("steppitch", [13, 16, 17]); // 15
+            addBlock("number", [15], 1); // 16
+            addBlock("boom", [15, null], null, () => {
+                throw new Error("Inner crash");
+            }); // 17
+            addBlock("hidden", [11, null]); // 18
+            addBlock("hidden", [13, null]); // 19
+
+            expect(() => protoBlocks[measureBlockName].arg(logo, 0, 0)).toThrow("Inner crash");
+
+            expect(turtle.singer.keySignature).toBe("C major");
+            expect(turtle.singer.movable).toBe(false);
+            expect(turtle.singer.transposition).toBe(1);
+            expect(turtle.singer.scalarTransposition).toBe(1);
+            expect(turtle.singer.lastNotePlayed).toEqual(["E4", 4]);
+            expect(turtle.singer.previousNotePlayed).toEqual(["C4", 4]);
+            expect(turtle.singer.lastNoteTransposition).toBe(2);
+            expect(turtle.singer.lastNoteScalarTransposition).toBe(1);
+            expect(turtle.singer.currentOctave).toBe(5);
+            expect(turtle.singer.pitchNumberOffset).toBe(39);
+            expect(turtle.painter.color).toBe(0);
+            expect(turtle.painter.canvasColor).toBe(initialCanvasColor);
+            expect(logo.modeBlock).toBe("outerModeBlock");
+            turtle.painter.doForward(10);
+            expect(turtle.ctx.strokeStyle).toBe("rgba(255,0,126,1)");
+            expect(turtle.singer.suppressOutput).toBe(false);
+            expect(turtle.singer.firstPitch).toEqual([]);
+            expect(turtle.singer.lastPitch).toEqual([]);
+            expect(turtle.singer.justMeasuring).toEqual([]);
+            expect(turtle.singer.justCounting).toEqual([]);
+        }
+    );
+
+    it.each([
+        ["measureintervalsemitones", 2],
+        ["measureintervalscalar", 1]
+    ])(
+        "%s isolates newnote, steppitch, setregister, and noteDirection without poisoning outer steppitch",
+        (measureBlockName, expectedDistance) => {
+            const { logo, turtle, protoBlocks, addBlock, errors } = buildRuntime();
+
+            // Seed outer note history and register before measurement
+            turtle.singer.lastNotePlayed = ["C4", 4];
+            turtle.singer.previousNotePlayed = ["B3", 4];
+            turtle.singer.lastNoteTransposition = 0;
+            turtle.singer.lastNoteScalarTransposition = 0;
+            turtle.singer.register = 0;
+            turtle.singer.tallyNotes = 2;
+            turtle.singer.turtleTime = 1.5;
+            turtle.singer.previousTurtleTime = 1.0;
+
+            // Inner stack:
+            // setregister(1) -> newnote(1/4, [steppitch(1)]) -> newnote(1/4, [steppitch(1)]) -> intervalname("up")
+            // Note: Singer.justMeasuring intercepts steppitch inside newnote:
+            //   1st steppitch(1) from C4 -> D4
+            //   2nd steppitch(1) from C4 -> E4 (or D4 -> E4 depending on note update)
+            // Wait: inside justMeasuring, processPitch does not overwrite lastNotePlayed, so
+            // steppitch steps from C4 (+1 -> D4) and with a 2nd pitch block (pitch "E", 4) -> D4 to E4!
+            addBlock(measureBlockName, [null, 1]); // 0
+            addBlock("setregister", [null, 2, 3]); // 1
+            addBlock("number", [1], 1); // 2
+            addBlock("newnote", [1, 4, 5, 8]); // 3
+            addBlock("number", [3], 0.25); // 4
+            addBlock("steppitch", [3, 6, null]); // 5 -> D4
+            addBlock("number", [5], 1); // 6
+            addBlock("hidden", [3, 9]); // 7
+            addBlock("hidden", [3, 9]); // 8
+            addBlock("newnote", [8, 10, 11, 14]); // 9
+            addBlock("number", [9], 0.25); // 10
+            addBlock("pitch", [9, 12, 13, null]); // 11 -> E4
+            addBlock("notename", [11], "E"); // 12
+            addBlock("number", [11], 4); // 13
+            addBlock("hidden", [9, 15]); // 14
+            addBlock("semitoneinterval", [14, 16, 17, 18]); // 15
+            addBlock("intervalname", [15], "major 3"); // 16 -> sets noteDirection via getIntervalDirection
+            addBlock("vspace", [15, null]); // 17
+            addBlock("hidden", [15, null]); // 18
+
+            const measured = protoBlocks[measureBlockName].arg(logo, 0, 0);
+
+            expect(errors).toEqual([]);
+            expect(measured).toBe(expectedDistance);
+            expect(turtle.singer.register).toBe(0);
+            expect(turtle.singer.tallyNotes).toBe(2);
+            expect(turtle.singer.turtleTime).toBe(1.5);
+            expect(turtle.singer.previousTurtleTime).toBe(1.0);
+            expect(turtle.singer.lastNotePlayed).toEqual(["C4", 4]);
+            expect(turtle.singer.previousNotePlayed).toEqual(["B3", 4]);
+            expect(turtle.singer.noteDirection).toBe(0);
+
+            // Outer newnote(1/4, [steppitch(1)]) must step from original C4 -> D4 (not register +1!)
+            addBlock("newnote", [null, 20, 21, 23]); // 19
+            addBlock("number", [19], 0.25); // 20
+            addBlock("steppitch", [19, 22, null]); // 21
+            addBlock("number", [21], 1); // 22
+            addBlock("hidden", [19, null]); // 23
+            logo.runFromBlockNow(logo, 0, 19, true, null, 0);
+
+            expect(turtle.singer.lastNotePlayed[0]).toBe("D4");
+            expect(turtle.singer.previousNotePlayed).toEqual(["C4", 4]);
+        }
+    );
+
+    it.each([
+        ["measureintervalsemitones", 12],
+        ["measureintervalscalar", 7]
+    ])(
+        "%s preserves temperament-aware _pitchNumberOffset in 19-EDO",
+        (measureBlockName, expectedDistance) => {
+            const { logo, turtle, protoBlocks, addBlock, errors } = buildRuntime();
+
+            logo.synth.inTemperament = "equal19";
+            const expectedC4Offset19 = global.pitchToNumber("C", 4, "C major", "equal19");
+
+            // Measure C4 -> C5 in 19-EDO after temporarily changing offset to G3 inside measurement
+            addBlock(measureBlockName, [null, 1]); // 0
+            addBlock("setpitchnumberoffset", [null, 2, 3, 4]); // 1
+            addBlock("notename", [1], "G"); // 2
+            addBlock("number", [1], 3); // 3
+            addBlock("pitch", [1, 5, 6, 7]); // 4
+            addBlock("notename", [4], "C"); // 5
+            addBlock("number", [4], 4); // 6
+            addBlock("pitch", [4, 8, 9, null]); // 7
+            addBlock("notename", [7], "C"); // 8
+            addBlock("number", [7], 5); // 9
+
+            const measured = protoBlocks[measureBlockName].arg(logo, 0, 0);
+
+            expect(errors).toEqual([]);
+            expect(measured).toBe(expectedDistance);
+            expect(turtle.singer.pitchNumberOffset).toBe(expectedC4Offset19);
+            expect(turtle.singer._pitchNumberOffset.pitch).toBe("C");
+            expect(turtle.singer._pitchNumberOffset.octave).toBe(4);
+        }
+    );
+
+    it("real nested scalar measurement inside semitone measurement preserves outer key and computes both intervals accurately", () => {
+        const { logo, turtle, protoBlocks, addBlock, errors } = buildRuntime();
+
+        let innerScalarDistance;
+
+        // Outer semitone measurement sets D major and measures D4 -> A4 (7 semitones),
+        // while invoking an inner scalar measurement that sets F minor and measures F4 -> Ab4 (2 steps).
+        addBlock("measureintervalsemitones", [null, 1]); // 0
+        addBlock("setkey2", [null, 2, 3, 4]); // 1
+        addBlock("notename", [1], "D"); // 2
+        addBlock("modename", [1], "major"); // 3
+        addBlock("movable", [1, 5, 6]); // 4
+        addBlock("boolean", [4], true); // 5
+        addBlock("pitch", [4, 7, 8, 9]); // 6: do in D major = D4
+        addBlock("solfege", [6], "do"); // 7
+        addBlock("number", [6], 4); // 8
+        addBlock("runInner", [6, 10], null, () => {
+            innerScalarDistance = protoBlocks.measureintervalscalar.arg(logo, 0, 13);
+            expect(turtle.singer.keySignature).toBe("D major");
+            expect(turtle.singer.movable).toBe(true);
+        }); // 9
+        addBlock("pitch", [9, 11, 12, null]); // 10: sol in D major = A4
+        addBlock("solfege", [10], "sol"); // 11
+        addBlock("number", [10], 4); // 12
+
+        // Inner scalar measurement stack (root 13): F minor, movable=true, do (F4) -> mi (Ab4)
+        addBlock("measureintervalscalar", [null, 14]); // 13
+        addBlock("setkey2", [null, 15, 16, 17]); // 14
+        addBlock("notename", [14], "F"); // 15
+        addBlock("modename", [14], "minor"); // 16
+        addBlock("pitch", [14, 18, 19, 20]); // 17
+        addBlock("solfege", [17], "do"); // 18
+        addBlock("number", [17], 4); // 19
+        addBlock("pitch", [17, 21, 22, null]); // 20
+        addBlock("solfege", [20], "mi"); // 21
+        addBlock("number", [20], 4); // 22
+
+        const outerSemitones = protoBlocks.measureintervalsemitones.arg(logo, 0, 0);
+
+        expect(errors).toEqual([]);
+        expect(innerScalarDistance).toBe(2);
+        expect(outerSemitones).toBe(7);
+        expect(turtle.singer.keySignature).toBe("C major");
+        expect(turtle.singer.movable).toBe(false);
+    });
+
+    it.each([
+        ["measureintervalsemitones", 2],
+        ["measureintervalscalar", 1]
+    ])(
+        "%s restores Turtle 0 keySignature alongside logo.modeBlock when measuring on another turtle inside mode widget",
+        (measureBlockName, expectedDistance) => {
+            const {
+                activity,
+                logo,
+                turtle: turtle0,
+                protoBlocks,
+                addBlock,
+                errors
+            } = buildRuntime();
+            const Singer = global.Singer;
+            const Painter = global.Painter;
+
+            const turtle1 = {
+                ...turtle0,
+                listeners: {},
+                endOfClampSignals: {},
+                butNotThese: {},
+                queue: [],
+                parentFlowQueue: [],
+                actionBoundaries: [],
+                loopFrames: [],
+                parameterQueue: [],
+                unhighlightQueue: [],
+                container: { x: 0, y: 0, rotation: 0 },
+                decorationContainer: { x: 0, y: 0, rotation: 0 },
+                penstrokes: { image: null }
+            };
+            turtle1.singer = new Singer(turtle1);
+            turtle1.painter = new Painter(turtle1);
+
+            activity.turtles.turtleList = [turtle0, turtle1];
+            activity.turtles.ithTurtle = i => (i === 0 ? turtle0 : turtle1);
+            activity.turtles.getTurtle = i => (i === 0 ? turtle0 : turtle1);
+            activity.turtles.getTurtleCount = () => 2;
+            logo.turtleHeaps[1] = [];
+            logo.turtleDicts[1] = {};
+            logo.connectionStore[1] = {};
+            logo.notation._notationStaging[0] = [];
+            logo.notation._notationDrumStaging[0] = [];
+            logo.notation._markup[0] = [];
+            logo.notation._pickupPOW2[0] = undefined;
+            logo.notation._pickupPoint[0] = null;
+            logo.notation._notationStaging[1] = [];
+            logo.notation._notationDrumStaging[1] = [];
+            logo.notation._markup[1] = [];
+            logo.notation._pickupPOW2[1] = undefined;
+            logo.notation._pickupPoint[1] = null;
+
+            logo.insideModeWidget = true;
+            // Outer setkey2(G, major) run on turtle 1 before measurement
+            addBlock("setkey2", [null, 1, 2, null]); // 0
+            addBlock("notename", [0], "G"); // 1
+            addBlock("modename", [0], "major"); // 2
+
+            // Measured stack on turtle 1: setkey2(D, minor) -> pitch(D, 4) -> pitch(E, 4)
+            addBlock(measureBlockName, [null, 4]); // 3
+            addBlock("setkey2", [null, 5, 6, 7]); // 4
+            addBlock("notename", [4], "D"); // 5
+            addBlock("modename", [4], "minor"); // 6
+            addBlock("pitch", [4, 8, 9, 10]); // 7
+            addBlock("notename", [7], "D"); // 8
+            addBlock("number", [7], 4); // 9
+            addBlock("pitch", [7, 11, 12, null]); // 10
+            addBlock("notename", [10], "E"); // 11
+            addBlock("number", [10], 4); // 12
+
+            logo.runFromBlockNow(logo, 1, 0, true, null, 0);
+            expect(logo.modeBlock).toBe(2);
+            expect(turtle0.singer.keySignature).toBe("G major");
+            expect(turtle1.singer.keySignature).toBe("G major");
+
+            const measured = protoBlocks[measureBlockName].arg(logo, 1, 3);
+
+            expect(errors).toEqual([]);
+            expect(measured).toBe(expectedDistance);
+            expect(logo.modeBlock).toBe(2);
+            expect(turtle0.singer.keySignature).toBe("G major");
+            expect(turtle1.singer.keySignature).toBe("G major");
+        }
+    );
 });
