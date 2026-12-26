@@ -3551,10 +3551,12 @@ class Block {
             const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
             return Array.from(segmenter.segment(text), part => part.segment);
         }
-        // Older browsers: match a flag, or a character with its marks and any emoji joined to it.
+        // Older browsers: match a flag, or a character with everything that joins onto it:
+        // Korean vowels and final consonants, the next consonant after a virama (the sign that
+        // joins two consonants, in the same Indian scripts Intl.Segmenter joins), marks and emoji.
         return (
             text.match(
-                /\p{RI}{2}|\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*|\p{M}/gu
+                /\p{RI}{2}|\P{M}[\u1160-\u11ff]*(?:[\u094d\u09cd\u0acd\u0b4d\u0c4d\u0d4d]\p{L}|\u200d\P{M}|[\p{M}\p{Emoji_Modifier}])*|\p{M}/gu
             ) || []
         );
     }

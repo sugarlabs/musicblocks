@@ -5143,6 +5143,7 @@ describe("Block Foundation", () => {
             ["a double sharp", "\u{1D12A}", 15],
             ["a flag", "\u{1F1EE}\u{1F1F3}", 7],
             ["a Tamil letter with a vowel sign", "\u0BA8\u0BBF", 7],
+            ["a joined Hindi letter with a vowel sign", "\u0915\u094D\u0937\u093F", 3],
             ["a family emoji", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}", 2]
         ])("keeps %s whole in browsers without Intl.Segmenter", (_name, letter, count) => {
             const segmenter = Intl.Segmenter;
@@ -5151,6 +5152,20 @@ describe("Block Foundation", () => {
                 const block = makeBlock(letter.repeat(20));
                 block._fitCollapseLabel(1);
                 expect(block.collapseText.text).toBe(letter.repeat(count) + "...");
+            } finally {
+                Intl.Segmenter = segmenter;
+            }
+        });
+
+        it("keeps a Korean letter stored in parts whole in browsers without Intl.Segmenter", () => {
+            const segmenter = Intl.Segmenter;
+            Intl.Segmenter = undefined;
+            try {
+                // One letter first, so the cut would land inside the fifth Korean letter.
+                const letter = "\u1112\u1161\u11AB";
+                const block = makeBlock("a" + letter.repeat(20));
+                block._fitCollapseLabel(1);
+                expect(block.collapseText.text).toBe("a" + letter.repeat(4) + "...");
             } finally {
                 Intl.Segmenter = segmenter;
             }
