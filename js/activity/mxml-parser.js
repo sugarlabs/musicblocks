@@ -2594,7 +2594,9 @@ const setupActivityMxmlParser = activityInstance => {
         } catch (error) {
             if (!(error instanceof MxmlEndingExpansionError)) throw error;
             this.errorMsg(
-                "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+                _(
+                    "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+                )
             );
             return null;
         }

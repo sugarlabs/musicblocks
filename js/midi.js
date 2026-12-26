@@ -11,6 +11,7 @@
 
 // Midi Importer
 
+/* global _ */
 /* exported  transcribeMidi*/
 
 // A MIDI file with no tempo event plays at 120 beats per minute, the MIDI default, which is
@@ -828,7 +829,10 @@ class MidiTranscriber {
         this.stopProcessing = true;
         if (typeof activity !== "undefined" && activity.textMsg) {
             activity.textMsg(
-                `MIDI file is too large. Generating only ${this.maxNoteBlocks} noteblocks`
+                _("MIDI file is too large. Generating only %s noteblocks").replace(
+                    /%s/g,
+                    String(this.maxNoteBlocks)
+                )
             );
         }
         return true;
