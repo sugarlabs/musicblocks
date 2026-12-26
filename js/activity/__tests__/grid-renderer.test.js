@@ -406,6 +406,52 @@ describe("_showStaff accidental handling", () => {
         expect(activity.trebleSharpBitmap[1].x).toBe(baseX + 15);
     });
 
+    test.each(["dark", "highcontrast"])("inverts the accidentals it shows in %s mode", theme => {
+        document.body.classList.add(theme);
+        // G minor has B♭ and E♭
+        global.buildScale.mockReturnValue([["G", "A", "B♭", "C", "D", "E♭", "F"]]);
+        const activity = makeActivity();
+
+        new GridRenderer(activity).showTreble();
+
+        for (const i of [0, 1]) {
+            expect(activity.trebleFlatBitmap[i].filters).toHaveLength(1);
+            expect(activity.trebleFlatBitmap[i].cache).toHaveBeenCalledWith(100, 290, 50, 280, 1);
+        }
+        expect(activity.trebleFlatBitmap[2].cache).not.toHaveBeenCalled();
+    });
+
+    test("recolors only the accidentals on screen when the theme changes", () => {
+        // G major has F♯
+        global.buildScale.mockReturnValue([["G", "A", "B", "C", "D", "E", "F♯"]]);
+        const activity = makeActivity();
+        const renderer = new GridRenderer(activity);
+        const [sharp, hiddenSharp] = activity.bassSharpBitmap;
+        renderer.showBass();
+        expect(sharp.filters).toEqual([]);
+
+        document.body.classList.add("dark");
+        renderer.refreshAccidentals();
+        expect(sharp.filters).toHaveLength(1);
+        expect(sharp.cache).toHaveBeenCalledTimes(2);
+
+        document.body.classList.remove("dark");
+        renderer.refreshAccidentals();
+        expect(sharp.filters).toEqual([]);
+        expect(sharp.cache).toHaveBeenCalledTimes(3);
+        expect(hiddenSharp.cache).not.toHaveBeenCalled();
+    });
+
+    test("a theme change before the accidentals are made does nothing", () => {
+        const activity = makeActivity();
+        activity.grandSharpBitmap = Array(7).fill(null);
+
+        expect(() => new GridRenderer(activity).refreshAccidentals()).not.toThrow();
+        for (const flat of activity.grandFlatBitmap) {
+            expect(flat.cache).not.toHaveBeenCalled();
+        }
+    });
+
     test("no accidentals shown for C major (no sharps/flats)", () => {
         global.buildScale.mockReturnValue([["C", "D", "E", "F", "G", "A", "B"]]);
 

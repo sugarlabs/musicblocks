@@ -568,6 +568,16 @@ describe("ThemeBox", () => {
             expect(grid.cache).toHaveBeenCalledWith(0, 0, 1200, 900, 2);
         });
 
+        test("recolors the accidentals of the staff on screen", () => {
+            mockActivity.turtles = {};
+            mockActivity.gridRenderer = { refreshAccidentals: jest.fn() };
+
+            themeBox._theme = "light";
+            themeBox.refreshUIComponents();
+
+            expect(mockActivity.gridRenderer.refreshAccidentals).toHaveBeenCalledTimes(1);
+        });
+
         test("posts the new theme to the planet iframe", () => {
             const iframe = document.createElement("iframe");
             iframe.id = "planet-iframe";
