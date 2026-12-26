@@ -80,6 +80,9 @@ class JSInterface {
     static _returningMethods = [
         "getDict",
         "getDict2",
+        "hasKey",
+        "dictSize",
+        "dictKeys",
         "dictionary",
         "elapsednotes2",
         "number2pitch",
@@ -260,6 +263,10 @@ class JSInterface {
         getDict: "getValue",
         setDict2: "setValue",
         getDict2: "getValue",
+        hasKey: "hasKey",
+        deleteKey: "deleteKey",
+        dictSize: "dictSize",
+        dictKeys: "dictKeys",
         // Extras
         print: "print"
     };
