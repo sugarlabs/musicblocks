@@ -543,9 +543,13 @@ function setupPenBlocks(activity) {
             }
 
             if (typeof args[0] === "string") {
-                activity.turtles
-                    .getTurtle(activity.turtles.companionTurtle(turtle))
-                    .painter.doSetFont(args[0]);
+                const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
+
+                if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+                } else {
+                    tur.painter.doSetFont(args[0]);
+                }
             }
         }
     }
@@ -576,10 +580,19 @@ function setupPenBlocks(activity) {
          * @param {Array} args - The arguments for the flow.
          * @param {Object} logo - The logo object.
          * @param {Object} turtle - The turtle object.
+         * @param {number} blk - The block index.
          */
-        flow(args, logo, turtle) {
-            activity.turtles.setBackgroundColor(activity.turtles.companionTurtle(turtle));
-            logo.svgOutput = "";
+        flow(args, logo, turtle, blk) {
+            const companion = activity.turtles.companionTurtle(turtle);
+            const tur = activity.turtles.ithTurtle(companion);
+
+            if (tur.singer.inNoteBlock.length > 0) {
+                // Wait for the note's other graphics, such as Set color.
+                tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+            } else {
+                activity.turtles.setBackgroundColor(companion);
+                logo.svgOutput = "";
+            }
         }
     }
 

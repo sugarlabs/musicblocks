@@ -34,6 +34,7 @@ const buildPainter = () => ({
     doClear: jest.fn(),
     doSetChroma: jest.fn(),
     doSetPensize: jest.fn(),
+    doSetFont: jest.fn(),
     doSetXY: jest.fn(),
     doSetHeading: jest.fn(),
     doRight: jest.fn(),
@@ -60,7 +61,8 @@ const buildTurtle = () => ({
 
 const buildLogo = turtle => ({
     turtles: {
-        ithTurtle: jest.fn(() => turtle)
+        ithTurtle: jest.fn(() => turtle),
+        setBackgroundColor: jest.fn()
     },
     blockList: [],
     parseArg: jest.fn(() => 9),
@@ -478,4 +480,29 @@ describe("EmbeddedGraphicsScheduler", () => {
         await scheduler.schedule(0, 0.5, 3, 0);
         expect(mockLogo.deps.textMsg).toHaveBeenCalledWith(expected);
     });
+
+    test.each([false, true])(
+        "runs background and setfont in turn (suppressOutput %s)",
+        async suppressOutput => {
+            const turtle = buildTurtle();
+            const logo = buildLogo(turtle);
+            const order = [];
+            turtle.singer.suppressOutput = suppressOutput;
+            turtle.painter.doSetColor.mockImplementation(() => order.push("color"));
+            turtle.painter.doSetFont.mockImplementation(() => order.push("font"));
+            logo.turtles.setBackgroundColor.mockImplementation(() => order.push("background"));
+            logo.svgOutput = "<path/>";
+            logo.blockList = ["setcolor", "background", "setfont", "setcolor"].map(name => ({
+                name,
+                connections: [null, 1, null]
+            }));
+            turtle.singer.embeddedGraphics = { 9: [0, 1, 2, 3] };
+
+            await new EmbeddedGraphicsScheduler(logo).schedule(0, 1, 9, 0);
+
+            expect(order).toEqual(["color", "background", "font", "color"]);
+            expect(logo.turtles.setBackgroundColor).toHaveBeenCalledWith(0);
+            expect(logo.svgOutput).toBe("");
+        }
+    );
 });
