@@ -3003,17 +3003,6 @@ class Singer {
                         parentId = parentBlock.connections ? parentBlock.connections[0] : null;
                     }
                 }
-                // let insideChord = -1;
-                // if (
-                //     tur.singer.notePitches[thisBlk].length + tur.singer.oscList[thisBlk].length >
-                //     1
-                // ) {
-                //     insideChord =
-                //         turtle in activity.logo.notation.notationStaging &&
-                //         tur.singer.justCounting.length === 0
-                //             ? activity.logo.notation.notationStaging[turtle].length + 1
-                //             : 1;
-                // }
 
                 tur.singer.noteBeat[blk] = noteBeatValue;
 

@@ -1249,12 +1249,6 @@ class SaveInterface {
         docById("submitLilypond").onclick = () => {
             activity.save.saveLYFile(false);
         };
-        // if (this.planet){
-        //     docById('submitPDF').onclick = function(){this.saveLYFile(true);}.bind(this);
-        //     docById('submitPDF').disabled = false;
-        // } else {
-        //     docById('submitPDF').disabled = true;
-        // }
 
         // Look the close control up inside the dialog: the first element with the
         // class "close" on the page can be an open widget window's close button.
