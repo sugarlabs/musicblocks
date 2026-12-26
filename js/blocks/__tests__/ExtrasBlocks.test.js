@@ -628,6 +628,15 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(result).toMatch(/^-/);
     });
 
+    test("real FloatToStringBlock arg() passes 0 to mixedNumber without calling errorMsg", () => {
+        activity.blocks.blockList[blk].connections[1] = "blk2";
+        logo.parseArg = jest.fn(() => 0);
+        global.mixedNumber.mockClear();
+        instances["FloatToStringBlock"].arg(logo, turtle, blk, null);
+        expect(global.mixedNumber).toHaveBeenCalledWith(0);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
     test("real FloatToStringBlock arg() returns 0/1 for non-number", () => {
         activity.blocks.blockList[blk].connections[1] = "blk2";
         logo.parseArg = jest.fn(() => "notanumber");
