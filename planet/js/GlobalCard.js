@@ -116,32 +116,73 @@ class GlobalCard {
         }
     }
 
-    _getAppShareBaseUrl() {
-        let loc = window.location;
+    _getAppShareBaseUrl(currentLocation = window.location, parentWindow = window.parent) {
+        const fallbackBaseUrl = "https://musicblocks.sugarlabs.org/index.html";
+        const isHttpProtocol = proto => proto === "http:" || proto === "https:";
+        let protocol = currentLocation.protocol;
+        let origin = currentLocation.origin;
+        let pathname = currentLocation.pathname || "/";
+        let usingParent = false;
+
         try {
-            if (window.parent && window.parent !== window && window.parent.location) {
-                loc = window.parent.location;
+            if (parentWindow && parentWindow !== window && parentWindow.location) {
+                const parentLoc = parentWindow.location;
+                // Read protocol, origin, and pathname inside try/catch: in browsers,
+                // reading window.parent.location cross-origin succeeds and reading fields throws.
+                const parentProtocol = parentLoc.protocol;
+                const parentOrigin = parentLoc.origin;
+                const parentPathname = parentLoc.pathname;
+                if (parentOrigin) {
+                    protocol = parentProtocol;
+                    origin = parentOrigin;
+                    pathname = parentPathname || "/";
+                    usingParent = true;
+                }
             }
         } catch (e) {
-            loc = window.location;
+            protocol = currentLocation.protocol;
+            origin = currentLocation.origin;
+            pathname = currentLocation.pathname || "/";
+            usingParent = false;
         }
 
-        let pathname = loc.pathname || "/";
-        if (/\/planet\/index\.html$/i.test(pathname)) {
+        // Validate actual location protocol first: blob:/filesystem: URLs expose HTTP(S) origins.
+        if (protocol !== undefined && !isHttpProtocol(protocol)) {
+            return fallbackBaseUrl;
+        }
+
+        let url;
+        try {
+            url = new URL(origin);
+        } catch (e) {
+            return fallbackBaseUrl;
+        }
+        if (!isHttpProtocol(url.protocol)) {
+            return fallbackBaseUrl;
+        }
+        url.username = "";
+        url.password = "";
+
+        const entryFilePattern = /\/[^/]+\.(?:s?html?|xhtml|php|aspx?|jsp)$/i;
+
+        // Only strip Planet's own `/planet` route when not reading the parent app's path,
+        // so a parent app deployed under `/planet/` keeps its deployment directory.
+        if (!usingParent && /\/planet\/index\.html$/i.test(pathname)) {
             pathname = pathname.replace(/\/planet\/index\.html$/i, "/");
-        } else if (/\/planet\/?$/i.test(pathname)) {
+        } else if (!usingParent && /\/planet\/?$/i.test(pathname)) {
             pathname = pathname.replace(/\/planet\/?$/i, "/");
-        } else if (/\/index\.html$/i.test(pathname)) {
-            pathname = pathname.replace(/\/index\.html$/i, "/");
+        } else if (entryFilePattern.test(pathname)) {
+            pathname = pathname.replace(entryFilePattern, "/");
         } else if (!pathname.endsWith("/")) {
             pathname += "/";
         }
 
-        return `${loc.origin}${pathname}index.html`;
+        return `${url.origin}${pathname}index.html`;
     }
 
-    _getProjectShareUrl() {
-        return `${this._getAppShareBaseUrl()}?repo=${encodeURIComponent(this.id)}`;
+    _getProjectShareUrl(currentLocation = window.location, parentWindow = window.parent) {
+        const baseUrl = this._getAppShareBaseUrl(currentLocation, parentWindow);
+        return `${baseUrl}?repo=${encodeURIComponent(this.id)}`;
     }
 
     _positionShareCard(shareBox, trigger) {

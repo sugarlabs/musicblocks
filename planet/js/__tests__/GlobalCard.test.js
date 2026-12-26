@@ -321,7 +321,8 @@ describe("GlobalCard", () => {
                 ["/planet/index.html", "/index.html"],
                 ["/planet/", "/index.html"],
                 ["/planet", "/index.html"],
-                ["/musicblocks/planet/index.html", "/musicblocks/index.html"]
+                ["/musicblocks/planet/index.html", "/musicblocks/index.html"],
+                ["/planet/planet/index.html", "/planet/index.html"]
             ])("maps the Planet path %s to %s", (pathname, expected) => {
                 window.history.replaceState(null, "", pathname);
                 card.init("test-id-1");
@@ -348,7 +349,16 @@ describe("GlobalCard", () => {
                 ["/index.html", "/index.html"],
                 ["/musicblocks", "/musicblocks/index.html"],
                 ["/musicblocks/index.html", "/musicblocks/index.html"],
-                ["", "/index.html"]
+                ["", "/index.html"],
+                ["/planet/", "/planet/index.html"],
+                ["/planet/index.html", "/planet/index.html"],
+                ["/planet", "/planet/index.html"],
+                ["/app.html", "/index.html"],
+                ["/musicblocks/app.html", "/musicblocks/index.html"],
+                ["/planet/app.html", "/planet/index.html"],
+                ["/planet/app.html", "/planet/index.html"],
+                ["/musicblocks.v2", "/musicblocks.v2/index.html"],
+                ["/musicblocks.v2/app.html", "/musicblocks.v2/index.html"]
             ])("maps the parent path %j to %s", (pathname, expected) => {
                 setParent({ value: { location: { origin: "https://example.org", pathname } } });
                 card.init("test-id-1");
@@ -372,8 +382,145 @@ describe("GlobalCard", () => {
                     `${window.location.origin}/index.html?repo=test-id-1`
                 );
             });
-        });
+            it("falls back to its own location when reading parent origin throws cross-origin", () => {
+                setParent({
+                    value: {
+                        location: {
+                            get origin() {
+                                throw new Error("SecurityError: blocked cross-origin frame");
+                            },
+                            pathname: "/blocked"
+                        }
+                    }
+                });
+                card.init("test-id-1");
 
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
+
+            it("falls back to its own location when reading parent pathname throws or origin is empty", () => {
+                setParent({
+                    value: {
+                        location: {
+                            origin: "https://parent.example.org",
+                            get pathname() {
+                                throw new Error("SecurityError: blocked cross-origin frame");
+                            }
+                        }
+                    }
+                });
+                card.init("test-id-1");
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+
+                setParent({ value: { location: { origin: "", pathname: "/ignored" } } });
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
+            it("falls back when reading parent protocol throws cross-origin", () => {
+                setParent({
+                    value: {
+                        location: {
+                            get protocol() {
+                                throw new Error("SecurityError: blocked cross-origin frame");
+                            },
+                            origin: "https://parent.example.org",
+                            pathname: "/blocked"
+                        }
+                    }
+                });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
+
+            it("falls back to production URL when parent uses a blob: protocol", () => {
+                const blobParent = new URL(
+                    "blob:https://example.org/550e8400-e29b-41d4-a716-446655440000"
+                );
+                setParent({ value: { location: blobParent } });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    "https://musicblocks.sugarlabs.org/index.html?repo=test-id-1"
+                );
+            });
+        });
+        describe("share URL fallback for file, opaque, unsupported, and credentialed origins", () => {
+            it("falls back to production URL for file and opaque origins so links stay classmate-reachable", () => {
+                card.init("test-id-1");
+
+                expect(
+                    card._getProjectShareUrl(
+                        { origin: "null", pathname: "/C:/musicblocks/planet/index.html" },
+                        null
+                    )
+                ).toBe("https://musicblocks.sugarlabs.org/index.html?repo=test-id-1");
+
+                expect(
+                    card._getProjectShareUrl(
+                        { origin: "file://", pathname: "/C:/musicblocks/planet/index.html" },
+                        null
+                    )
+                ).toBe("https://musicblocks.sugarlabs.org/index.html?repo=test-id-1");
+            });
+
+            it("falls back to production URL for unsupported schemes or invalid origins", () => {
+                card.init("test-id-1");
+
+                expect(
+                    card._getProjectShareUrl(
+                        { origin: "ftp://example.org", pathname: "/planet/index.html" },
+                        null
+                    )
+                ).toBe("https://musicblocks.sugarlabs.org/index.html?repo=test-id-1");
+
+                expect(
+                    card._getProjectShareUrl({ origin: "", pathname: "/planet/index.html" }, null)
+                ).toBe("https://musicblocks.sugarlabs.org/index.html?repo=test-id-1");
+            });
+
+            it("strips embedded credentials from the origin before building share URLs", () => {
+                card.init("test-id-1");
+
+                expect(
+                    card._getProjectShareUrl(
+                        {
+                            origin: "https://user:secret@example.org:8443",
+                            pathname: "/planet/index.html"
+                        },
+                        null
+                    )
+                ).toBe("https://example.org:8443/index.html?repo=test-id-1");
+            });
+            it("falls back to production URL when blob: URLs expose an HTTPS origin", () => {
+                card.init("test-id-1");
+
+                const blobLocation = new URL(
+                    "blob:https://example.org/550e8400-e29b-41d4-a716-446655440000"
+                );
+                expect(card._getProjectShareUrl(blobLocation, null)).toBe(
+                    "https://musicblocks.sugarlabs.org/index.html?repo=test-id-1"
+                );
+
+                expect(
+                    card._getProjectShareUrl(
+                        {
+                            protocol: "https:",
+                            origin: "https://example.org",
+                            pathname: "/planet/index.html"
+                        },
+                        null
+                    )
+                ).toBe("https://example.org/index.html?repo=test-id-1");
+            });
+        });
         it("should initialize ClipboardJS", () => {
             card.init("test-id-1");
             card.render();
