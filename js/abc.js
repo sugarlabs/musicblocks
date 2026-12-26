@@ -253,10 +253,33 @@ class AbcExporter {
         this.turtle = turtle;
         this.keySignature = keySignature;
         this.voiceId = voiceId;
-        this.staging = plainUnwritableTuplets(
-            logo.notation.notationStaging[turtle] || [],
-            ABC_MAX_TUPLET
-        );
+        const staged = (logo.notation.notationStaging[turtle] || []).map(row => {
+            const tuplet = Array.isArray(row) ? row[NOTATIONTUPLETVALUE] : null;
+            if (!Array.isArray(tuplet)) return row;
+            // durationToNoteValue caps the rounded-down value at 128, so a note
+            // shorter than a 128th would sound too long under its tuplet header.
+            // Keep the header and write the shorter value it needs. A tuplet
+            // ABC cannot write goes plain at its exact length instead, since
+            // plainUnwritableTuplets would cap it at a 128th the same way.
+            const exactDuration = tuplet[0] * tuplet[1];
+            if (!Number.isFinite(exactDuration) || exactDuration <= 0) return row;
+            const unwritable =
+                !Number.isInteger(tuplet[0]) || tuplet[0] <= 1 || tuplet[0] > ABC_MAX_TUPLET;
+            if (!unwritable) {
+                const written = tuplet[1] * getTupletTime(tuplet[0]);
+                if (written <= 128 || written <= row[NOTATIONROUNDDOWN]) return row;
+                const shorter = row.slice();
+                shorter[NOTATIONROUNDDOWN] = written;
+                return shorter;
+            }
+            if (exactDuration <= 128) return row;
+            const plainNote = row.slice();
+            plainNote[NOTATIONDURATION] = exactDuration;
+            plainNote[NOTATIONDOTCOUNT] = 0;
+            plainNote[NOTATIONTUPLETVALUE] = null;
+            return plainNote;
+        });
+        this.staging = plainUnwritableTuplets(staged, ABC_MAX_TUPLET);
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
         let repeatStart = -1;

@@ -1942,6 +1942,66 @@ describe("processABCNotes - fractional tuplets", () => {
         const triplet = [["G4"], 1, 0, [3, 0.5], 1, -1, false, null];
         expect(exportParsed([triplet, triplet, triplet])).toContain("(3:2");
     });
+
+    // abcjs cannot represent notes this short, so these check the written lengths only.
+    const exportRaw = staged => {
+        const logo = { notationNotes: { 0: "" }, notation: { notationStaging: { 0: staged } } };
+        processABCNotes(logo, "0");
+        return logo.notationNotes["0"];
+    };
+
+    it("writes a 256th note at its true length, keeping the tuplet", () => {
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        expect(exportRaw([note256, note256])).toContain("(2:2G1/16G1/16");
+    });
+
+    it("writes triplet 256th notes at their true length, keeping the tuplet", () => {
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const body = exportRaw([triplet256, triplet256, triplet256]);
+        expect(body).toContain("(3:2G1/16G1/16G1/16");
+    });
+
+    it("keeps the barline aligned after notes shorter than a 128th", () => {
+        const remainder = [2, 4, 8, 16, 32, 64, 128].map(val => [
+            ["C4"],
+            val,
+            0,
+            null,
+            null,
+            -1,
+            false
+        ]);
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        const body256 = exportRaw([note256, note256, ...remainder]);
+        expect(body256).toContain("(2:2G1/16G1/16");
+        expect(body256).toMatch(/\| $/);
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const bodyTriplet = exportRaw([triplet256, triplet256, triplet256, ...remainder]);
+        expect(bodyTriplet).toContain("(3:2G1/16G1/16G1/16 ");
+        expect(bodyTriplet).toMatch(/\| $/);
+    });
+
+    it("leaves triplet 128th notes as a tuplet", () => {
+        const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
+        expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
+    });
+
+    it("writes a short note in an unwritable tuplet at its true length", () => {
+        const note = [["G4"], 1, 0, [11, 16], 128, -1, false, null];
+        const body = exportRaw([note]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/11");
+    });
+
+    it("leaves ordinary tuplet notes alone", () => {
+        const quint = [["G4"], 5, 0, [5, 4], 8, 1, false, null];
+        expect(exportRaw([quint])).toContain("(5:4:1[G]2 ");
+    });
+
+    it("does not crash on a tuplet with a non-finite length", () => {
+        const note = [["G4"], 1, 0, [3, Infinity], 128, -1, false, null];
+        expect(() => exportRaw([note, note, note])).not.toThrow();
+    });
 });
 
 describe("processABCNotes - tuplets with chords and inline markers", () => {
