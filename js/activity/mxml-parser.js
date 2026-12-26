@@ -13,11 +13,13 @@
 
 /* exported setupActivityMxmlParser */
 
-// PR 3 of 4 for MusicXML import: repeats, ties, and drum/unpitched parts. Slurs
-// are intentionally not imported -- they're purely expressive in MusicXML (no
-// pitch/duration/timing effect) and Music Blocks has no block that represents
-// one; writing something half-equivalent would be worse than writing nothing.
+// PR 3 of 4 for MusicXML import: repeats, ties, and drum/unpitched parts.
 // Wiring this into the app's Load menu is PR 4.
+//
+// Slurs (<slur type="start"/> .. <slur type="stop"/>) become a Music Blocks
+// "newslur" clamp (the Slur block in the Ornament palette) around the notes
+// they cover, the shape js/mxml.js writes back out on export. See
+// _applySlurs for what is and is not imported.
 //
 // Lyrics are imported the way Music Blocks already writes them: a print block
 // nested inside the note (see issue #948), which LilyPond export reads as a
@@ -67,6 +69,15 @@ const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
 const _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION = 20000;
 
 class MxmlEndingExpansionError extends Error {}
+
+// The sustain an imported slur adds to each note, as the denominator of the
+// "divide 1 16" value block of the palette's "newslur" block
+// (js/blocks/OrnamentBlocks.js): 1/16 of a whole note.
+const _IMPORTED_SLUR_DENOMINATOR = 16;
+
+// The blocks one imported slur adds: the clamp, its divide value (with its two
+// numbers), the vspace its notes hang from, and the hidden spacer.
+const _SLUR_BLOCK_COUNT = 6;
 
 const _text = (parent, tag) => parent.querySelector(`:scope > ${tag}`)?.textContent ?? null;
 
@@ -1451,6 +1462,8 @@ function _buildPreamble(
  * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
  * @param {{beats: number, beatType: number}} timeSignature
  * @param {number} blockId - the next free block id
+ * @param {number} [earlierSlurBlocks] - slur blocks earlier parts added to
+ *     blockId; they are optional, so the expansion cap does not count them
  * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
  *     firstBlockId is noteStartIds[0] unless a repeat covers index 0, in
  *     which case it's that repeat block's own id -- the caller's settimbre
@@ -1465,7 +1478,8 @@ function _applyRepeats(
     noteTempoBpms,
     noteKeys,
     timeSignature,
-    blockId
+    blockId,
+    earlierSlurBlocks = 0
 ) {
     let firstBlockId = noteStartIds[0];
     if (repeats.length === 0) return { blocks: [], nextBlockId: blockId, firstBlockId };
@@ -1501,7 +1515,9 @@ function _applyRepeats(
             (count, repeat) => count + repeat.blocks.length,
             notes.length
         );
-        if (blockId + blockCount > _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION) {
+        // The cap bounds how far endings are expanded. Slur blocks an earlier
+        // part added are optional ornaments, so they never count toward it.
+        if (blockId - earlierSlurBlocks + blockCount > _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION) {
             throw new MxmlEndingExpansionError();
         }
         let sourceBlocks = [...notes, ...nestedRepeats.flatMap(repeat => repeat.blocks)].map(
@@ -1902,6 +1918,23 @@ function _splitPartVoices(partEl) {
                     position = event.position;
                 }
                 const copy = event.note.cloneNode(true);
+                if (copy.tagName === "note") {
+                    // A note with no (or a blank) <voice> was assigned this
+                    // stream's voice above; write it down so later readers
+                    // resolve it the same way. An existing element is reused,
+                    // because readers take the first <voice> they find.
+                    const voiceEl = copy.querySelector(":scope > voice");
+                    if (voiceEl === null) {
+                        const created = copy.ownerDocument.createElementNS(
+                            copy.namespaceURI,
+                            "voice"
+                        );
+                        created.textContent = voice;
+                        copy.appendChild(created);
+                    } else if (!voiceEl.textContent.trim()) {
+                        voiceEl.textContent = voice;
+                    }
+                }
                 if (copy.tagName === "attributes") {
                     const value = Number(_text(copy, "divisions"));
                     if (value > 0) voiceDivisions = value;
@@ -1936,6 +1969,202 @@ function _splitPartVoices(partEl) {
         }
         return part;
     });
+}
+
+/**
+ * The slur markers on a note, plus those on the <chord/> notes that sound with
+ * it (a slur is often written on only one note of a chord), each reported once.
+ * A "continue" marker (a slur passing through a note) carries no information
+ * the matching start and stop do not, so it is ignored.
+ *
+ * @param {Element} noteEl - a MusicXML <note> element that is not itself a chord member
+ * @returns {Array<{type: "start"|"stop", number: string}>}
+ */
+function _slurMarks(noteEl) {
+    const marks = [];
+    const seen = new Set();
+    for (let el = noteEl; el !== null; el = el.nextElementSibling) {
+        if (
+            el !== noteEl &&
+            (el.tagName !== "note" || el.querySelector(":scope > chord") === null)
+        ) {
+            break;
+        }
+        for (const slurEl of el.querySelectorAll(":scope > notations > slur")) {
+            const type = slurEl.getAttribute("type");
+            if (type !== "start" && type !== "stop") continue;
+            const raw = slurEl.getAttribute("number")?.trim();
+            // "01", "+1" and "1" are the same number-level; anything else is kept as written.
+            const number = !raw ? "1" : /^\+?\d+$/.test(raw) ? String(Number(raw)) : raw;
+            const key = `${type}:${number}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            marks.push({ type, number });
+        }
+    }
+    return marks;
+}
+
+/** The Music Blocks block name of a block literal. */
+const _blockName = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+/**
+ * Whether the flow from the block `fromId` reaches the block `toId` without
+ * passing a repeat clamp or running out of chain. Called once per pair of
+ * neighbouring notes, so a slur is checked from those results rather than by
+ * walking its own notes again for every candidate span.
+ */
+function _flowReaches(byId, fromId, toId) {
+    let current = byId.get(fromId);
+    for (let steps = 0; current !== undefined && steps <= byId.size; steps++) {
+        if (current[0] === toId) return true;
+        if (_blockName(current) === "repeat") return false;
+        const nextId = current[4][current[4].length - 1];
+        current = nextId === null || nextId === undefined ? undefined : byId.get(nextId);
+    }
+    return false;
+}
+
+/**
+ * Wraps each imported slur's notes in a "newslur" FlowClampBlock, rewiring the
+ * note chain around them the way _applyRepeats does for a repeat.
+ *
+ * A slur covers its first through its last note, inclusive: that is what the
+ * slur block does in Music Blocks, and what js/mxml.js writes on export (a
+ * start on the clamp's first note, a stop on its last). Slurs are applied last,
+ * to the chain _applyRepeats produced, and the following are left out rather
+ * than imported wrongly:
+ *
+ * - a slur on a single note (LilyPond export drops those too);
+ * - a slur that crosses a repeat boundary, since a clamp cannot straddle one;
+ * - a slur inside a repeat with a first and second ending, which is flattened
+ *   by cloning its notes, so the copies would not carry the slur;
+ * - a slur whose notes are not all in one voice (a part with no <backup> keeps
+ *   its voices in one stream);
+ * - a slur touching a tied note that crosses a repeat barline or mixes voices.
+ *
+ * A slur that overlaps an earlier one (a note that ends one slur and starts
+ * the next) starts after that earlier slur ends; one nested inside another is
+ * covered by the outer slur.
+ *
+ * @param {Array<{startIndex: number, endIndex: number}>} slurRanges - note
+ *     index ranges, as _processPart collected them
+ * @param {Array} blocks - every note and repeat block literal (mutated in place)
+ * @param {Array<number>} noteIds - each note's own wrapper block id
+ * @param {Array<number>} noteEndIds - each note's trailing hidden spacer id
+ * @param {Array<{startIndex: number, endIndex: number}>} skipRanges - note
+ *     index ranges a slur must not touch
+ * @param {Array<number>} voiceSwitches - the index of each note that starts a
+ *     run in a different voice than the note before it; a slur may not span one
+ * @param {number} blockLimit - the most blocks the part may reach; a slur that
+ *     would pass it is left out
+ * @param {number} earlierSlurBlocks - slur blocks earlier parts added to blockId;
+ *     they are not counted against blockLimit
+ * @param {number} blockId - the next free block id
+ * @param {number} firstBlockId - the block the part's flow starts at
+ * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
+ */
+function _applySlurs(
+    slurRanges,
+    blocks,
+    noteIds,
+    noteEndIds,
+    skipRanges,
+    voiceSwitches,
+    blockLimit,
+    earlierSlurBlocks,
+    blockId,
+    firstBlockId
+) {
+    if (slurRanges.length === 0) return { blocks: [], nextBlockId: blockId, firstBlockId };
+
+    const byId = new Map(blocks.map(block => [block[0], block]));
+    const slurBlocks = [];
+    // Prefix counts, so each slur is checked against the skipped ranges and the
+    // voice switches in constant time rather than by scanning them all.
+    const noteCount = noteIds.length;
+    const skipDelta = new Array(noteCount + 1).fill(0);
+    for (const { startIndex, endIndex } of skipRanges) {
+        if (startIndex > endIndex || startIndex >= noteCount) continue;
+        skipDelta[Math.max(startIndex, 0)] += 1;
+        skipDelta[Math.min(endIndex, noteCount - 1) + 1] -= 1;
+    }
+    const skippedBefore = [0];
+    const switchBefore = [0];
+    const brokenBefore = [0];
+    const switchAt = new Set(voiceSwitches);
+    let depth = 0;
+    for (let i = 0; i < noteCount; i++) {
+        depth += skipDelta[i];
+        skippedBefore.push(skippedBefore[i] + (depth > 0 ? 1 : 0));
+        switchBefore.push(switchBefore[i] + (switchAt.has(i) ? 1 : 0));
+        // Whether note i flows straight on to note i + 1 (no repeat clamp, no
+        // gap between them): a slur can only wrap notes joined this way.
+        const broken = i + 1 < noteCount && !_flowReaches(byId, noteEndIds[i], noteIds[i + 1]);
+        brokenBefore.push(brokenBefore[i] + (broken ? 1 : 0));
+    }
+
+    const ordered = [...slurRanges].sort(
+        (a, b) => a.startIndex - b.startIndex || b.endIndex - a.endIndex
+    );
+    let lastEnd = -1;
+
+    for (const range of ordered) {
+        const { endIndex } = range;
+        // Whether a slur can be imported at all is judged on its own range,
+        // before any overlap with an earlier slur is trimmed off it.
+        if (skippedBefore[endIndex + 1] - skippedBefore[range.startIndex] > 0) continue;
+        // A note of another voice inside the span (one that starts a new voice
+        // run after the slur's first note) means the span is not one line.
+        if (switchBefore[endIndex + 1] - switchBefore[range.startIndex + 1] > 0) continue;
+        if (brokenBefore[endIndex] - brokenBefore[range.startIndex] > 0) continue;
+
+        const startIndex = Math.max(range.startIndex, lastEnd + 1);
+        if (startIndex >= endIndex) continue;
+        // Slur blocks of earlier parts are not charged to this part, the same
+        // accounting the repeat-expansion cap uses in _applyRepeats.
+        if (blockId - earlierSlurBlocks + _SLUR_BLOCK_COUNT > blockLimit) break;
+
+        const head = byId.get(noteIds[startIndex]);
+        const tail = byId.get(noteEndIds[endIndex]);
+        if (head === undefined || tail === undefined) continue;
+
+        const slurId = blockId;
+        const prevId = head[4][0];
+        const nextId = tail[4][1];
+        // The same six blocks as the palette's "newslur" macro: the clamp, its
+        // "divide 1 16" value, the vspace its notes hang from, and the hidden
+        // spacer that carries the flow on.
+        const slurBlocks6 = [
+            [slurId, "newslur", 0, 0, [prevId, slurId + 1, slurId + 4, slurId + 5]],
+            [slurId + 1, "divide", 0, 0, [slurId, slurId + 2, slurId + 3]],
+            [slurId + 2, ["number", { value: 1 }], 0, 0, [slurId + 1]],
+            [slurId + 3, ["number", { value: _IMPORTED_SLUR_DENOMINATOR }], 0, 0, [slurId + 1]],
+            [slurId + 4, "vspace", 0, 0, [slurId, head[0]]],
+            [slurId + 5, "hidden", 0, 0, [slurId, nextId]]
+        ];
+
+        const prevBlock = byId.get(prevId);
+        if (prevBlock !== undefined) {
+            const slot = prevBlock[4].indexOf(head[0]);
+            if (slot !== -1) prevBlock[4][slot] = slurId;
+        }
+        const nextBlock = nextId === null ? undefined : byId.get(nextId);
+        if (nextBlock !== undefined) {
+            const slot = nextBlock[4].indexOf(tail[0]);
+            if (slot !== -1) nextBlock[4][slot] = slurId + 5;
+        }
+        if (firstBlockId === head[0]) firstBlockId = slurId;
+        head[4][0] = slurId + 4;
+        tail[4][1] = null;
+
+        slurBlocks.push(...slurBlocks6);
+        slurBlocks6.forEach(block => byId.set(block[0], block));
+        blockId += slurBlocks6.length;
+        lastEnd = endIndex;
+    }
+
+    return { blocks: slurBlocks, nextBlockId: blockId, firstBlockId };
 }
 
 /**
@@ -1977,7 +2206,8 @@ function _processPart(
     initialTempoBpm,
     tempoChanges,
     instrumentMap,
-    instrumentName
+    instrumentName,
+    earlierSlurBlocks = 0
 ) {
     const startingBlockId = blockId;
     const noteBlocks = [];
@@ -1996,6 +2226,10 @@ function _processPart(
     // "A :| B :|" is two one-note repeats, not two overlapping ranges both
     // beginning at A.
     let lastRepeatEnd = -1;
+    // Open slurs by <slur number>, to the index of the note each began on,
+    // and the closed ranges _applySlurs wraps once the note chain is built.
+    const openSlurs = new Map();
+    const slurRanges = [];
     let divisions = 1;
     let interval = null;
     let prevId = chainPrevId;
@@ -2004,6 +2238,11 @@ function _processPart(
     let tieContent = null;
     let tieLyrics = [];
     let tieStaccato = false;
+    let tieVoice = null;
+    // Notes no slur may touch: a tied group is emitted as one block, so one
+    // that crosses a repeat barline or mixes voices does not sit where its
+    // slur markers were written.
+    const unslurrableTies = [];
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
@@ -2065,6 +2304,44 @@ function _processPart(
             currentKey = deferredKey;
             pendingKey = deferredKey;
             deferredKey = null;
+        }
+    };
+
+    // Slurs are matched per voice and number. A part with no <backup> keeps
+    // every voice in one stream, so voices must not close each other's slurs,
+    // and a slur may not cover a note of another voice: voiceSwitches holds the
+    // index of each note that starts a run in a different voice.
+    const voiceSwitches = [];
+    let lastVoice = null;
+    const trackVoice = (voice, index) => {
+        if (lastVoice !== null && voice !== lastVoice) voiceSwitches.push(index);
+        lastVoice = voice;
+    };
+
+    // A note can end one slur and begin the next, so stops are handled first.
+    // A note that stops and starts the same number with nothing open is a
+    // one-note slur: it is dropped, not left open for a later stray stop.
+    const recordSlurs = (marks, index, voice) => {
+        const spent = new Set();
+        const startNumbers = new Set();
+        for (const mark of marks) {
+            if (mark.type === "start") startNumbers.add(mark.number);
+        }
+        for (const mark of marks) {
+            if (mark.type !== "stop") continue;
+            const key = `${voice}|${mark.number}`;
+            const startIndex = openSlurs.get(key);
+            if (startIndex === undefined) {
+                if (startNumbers.has(mark.number)) spent.add(mark.number);
+                continue;
+            }
+            openSlurs.delete(key);
+            slurRanges.push({ startIndex, endIndex: index });
+        }
+        for (const mark of marks) {
+            if (mark.type === "start" && !spent.has(mark.number)) {
+                openSlurs.set(`${voice}|${mark.number}`, index);
+            }
         }
     };
 
@@ -2155,6 +2432,8 @@ function _processPart(
                 const length = durationText?.trim() ? Number(durationText) : NaN;
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
                     flushTie();
+                    const forwardVoice = _text(child, "voice")?.trim();
+                    if (forwardVoice) trackVoice(forwardVoice, noteIds.length);
                     emitNote([length, divisions * 4], null);
                     advanceOffset(length / divisions);
                 }
@@ -2171,6 +2450,10 @@ function _processPart(
                         firstEndingStartIndex: null,
                         bodyTieDurations: []
                     });
+                }
+                // The open tie is not emitted yet, so it will be the next note.
+                if ((direction === "forward" || direction === "backward") && tieDuration !== null) {
+                    unslurrableTies.push(noteIds.length);
                 }
                 const repeat = repeatStack.at(-1);
                 const endingType = endingEl?.getAttribute("type");
@@ -2199,7 +2482,7 @@ function _processPart(
                                 interval
                             );
                         emitNote(tieDuration, tieContent, tieLyrics, staccato);
-                        firstEndingBodyTie = { index, duration, content, repeat };
+                        firstEndingBodyTie = { index, duration, content, repeat, voice: tieVoice };
                         repeat.bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
@@ -2273,6 +2556,8 @@ function _processPart(
             const lyrics = _lyricTexts(child);
             const hasStaccato =
                 child.querySelector(":scope > notations > articulations > staccato") !== null;
+            const slurMarks = _slurMarks(child);
+            const noteVoice = _text(child, "voice")?.trim() || "1";
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
             const content = _noteContent(child, instrumentMap, interval);
@@ -2320,7 +2605,12 @@ function _processPart(
 
             if (firstEndingBodyTie !== null) {
                 if (hasTieStop && _contentsEqual(content, firstEndingBodyTie.content)) {
+                    const voice = child.querySelector(":scope > voice")?.textContent.trim() || "1";
+                    if (voice !== firstEndingBodyTie.voice) {
+                        unslurrableTies.push(firstEndingBodyTie.index);
+                    }
                     const combinedDuration = _addFractions(firstEndingBodyTie.duration, duration);
+                    recordSlurs(slurMarks, firstEndingBodyTie.index, noteVoice);
                     _setNoteDuration(
                         noteBlocks,
                         noteIds[firstEndingBodyTie.index],
@@ -2351,7 +2641,13 @@ function _processPart(
 
             if (noteVolume !== null) pendingVolumes.push(noteVolume);
 
+            // The note about to be emitted (or, for a tie, the group it joins)
+            // will be the next one in the chain.
+            trackVoice(noteVoice, noteIds.length);
+            recordSlurs(slurMarks, noteIds.length, noteVoice);
+
             if (continuesTie) {
+                if (noteVoice !== tieVoice) unslurrableTies.push(noteIds.length);
                 tieLyrics = _mergeLyrics(tieLyrics, lyrics);
                 tieStaccato = tieStaccato || hasStaccato;
                 const combined = _addFractions(tieDuration, duration);
@@ -2368,6 +2664,7 @@ function _processPart(
             } else if (hasTieStart && !hasTieStop) {
                 tieDuration = duration;
                 tieContent = content;
+                tieVoice = noteVoice;
                 tieLyrics = lyrics;
                 tieStaccato = hasStaccato;
             } else {
@@ -2388,7 +2685,13 @@ function _processPart(
         // A part with no notes must not leave behind tempo-only blocks. They
         // have no flow from its preamble, and would consume ids needed by the
         // following part.
-        return { noteBlocks: [], lastBlockId: startingBlockId, producedNotes, firstBlockId: null };
+        return {
+            noteBlocks: [],
+            lastBlockId: startingBlockId,
+            producedNotes,
+            firstBlockId: null,
+            slurBlockCount: 0
+        };
     }
 
     noteBlocks[noteBlocks.length - 1][4][1] = null;
@@ -2406,14 +2709,36 @@ function _processPart(
         noteTempoBpms,
         noteKeys,
         timeSignature,
-        blockId
+        blockId,
+        earlierSlurBlocks
+    );
+
+    const slurResult = _applySlurs(
+        slurRanges,
+        [...noteBlocks, ...repeatBlocks],
+        noteIds,
+        noteEndIds,
+        [
+            ...repeats.filter(repeat => repeat.firstEndingStartIndex !== null),
+            ...unslurrableTies.map(index => ({ startIndex: index, endIndex: index }))
+        ],
+        voiceSwitches,
+        // A part whose endings are expanded by cloning is held to one block
+        // budget; a slur is left out rather than push it over the budget.
+        repeats.some(repeat => repeat.firstEndingStartIndex !== null)
+            ? _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION
+            : Infinity,
+        earlierSlurBlocks,
+        nextBlockId,
+        firstBlockId
     );
 
     return {
-        noteBlocks: [...noteBlocks, ...repeatBlocks],
-        lastBlockId: nextBlockId,
+        noteBlocks: [...noteBlocks, ...repeatBlocks, ...slurResult.blocks],
+        lastBlockId: slurResult.nextBlockId,
         producedNotes,
-        firstBlockId
+        firstBlockId: slurResult.firstBlockId,
+        slurBlockCount: slurResult.blocks.length
     };
 }
 
@@ -2437,7 +2762,8 @@ function _buildPartBlocks(
     tempoBpm,
     tempoChanges,
     instrumentMap,
-    instrumentName
+    instrumentName,
+    earlierSlurBlocks = 0
 ) {
     const timeSignature = _initialTimeSignature(partEl);
     const keySignature = _keySignature(partEl);
@@ -2451,7 +2777,7 @@ function _buildPartBlocks(
         instrumentName,
         _pickupLength(partEl, timeSignature)
     );
-    const { noteBlocks, producedNotes, lastBlockId, firstBlockId } = _processPart(
+    const { noteBlocks, producedNotes, lastBlockId, firstBlockId, slurBlockCount } = _processPart(
         partEl,
         nextBlockId,
         settimbreId,
@@ -2459,7 +2785,8 @@ function _buildPartBlocks(
         tempoBpm,
         tempoChanges,
         instrumentMap,
-        instrumentName
+        instrumentName,
+        earlierSlurBlocks
     );
 
     if (producedNotes) {
@@ -2475,7 +2802,7 @@ function _buildPartBlocks(
         firstBlock[4][0] = settimbreId;
     }
 
-    return { blocks: [...preamble, ...noteBlocks], nextBlockId: lastBlockId };
+    return { blocks: [...preamble, ...noteBlocks], nextBlockId: lastBlockId, slurBlockCount };
 }
 
 /**
@@ -2573,11 +2900,12 @@ const setupActivityMxmlParser = activityInstance => {
         let blockId = 0;
         const allBlocks = [];
         let voiceIndex = 0;
+        let slurBlocksSoFar = 0;
         try {
             for (const partEl of partEls) {
                 for (const voicePart of _splitPartVoices(partEl)) {
                     const instrumentName = _pitchedInstrumentName(doc, voicePart);
-                    const { blocks, nextBlockId } = _buildPartBlocks(
+                    const { blocks, nextBlockId, slurBlockCount } = _buildPartBlocks(
                         voicePart,
                         blockId,
                         title,
@@ -2585,10 +2913,14 @@ const setupActivityMxmlParser = activityInstance => {
                         tempoBpm,
                         tempoChanges,
                         instrumentMap,
-                        instrumentName
+                        instrumentName,
+                        slurBlocksSoFar
                     );
-                    allBlocks.push(...blocks);
+                    // One argument per block would pass the engine's argument
+                    // limit for a very large part.
+                    for (const block of blocks) allBlocks.push(block);
                     blockId = nextBlockId;
+                    slurBlocksSoFar += slurBlockCount;
                 }
             }
         } catch (error) {
