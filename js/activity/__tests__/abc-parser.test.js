@@ -2059,6 +2059,30 @@ describe("Meters abcjs reports by name rather than by number", () => {
         expect(meterOf(blocks)).toEqual({ num: 3, den: 4 });
     });
 
+    it.each([
+        ["2+3/8", { num: 5, den: 8 }],
+        ["3+3+2/8", { num: 8, den: 8 }],
+        ["(2+2+3)/8", { num: 7, den: 8 }]
+    ])("adds up the parts of the additive meter %s", async (meter, expected) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:${meter}\nL:1/8\nK:C\nCDEFG|`)[0];
+
+        const blocks = await parseAndCapture(tune);
+
+        expect(meterOf(blocks)).toEqual(expected);
+    });
+
+    it("adds up an additive meter that changes inside the tune", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/8\nK:C\nCDEFGABc|[M:2+3/8]CDEFG|")[0];
+
+        const blocks = await parseAndCapture(tune);
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        const numerators = blocksOfType(blocks, "meter").map(
+            meter => byIndex.get(meter[4][1])[1][1].value
+        );
+
+        expect(numerators).toEqual([4, 5]);
+    });
+
     it("falls back to 4/4 when the tune states no meter at all", async () => {
         const blocks = await parseAndCapture(tuneWithMeter(undefined));
 
@@ -2585,6 +2609,24 @@ describe("octave-transposing ABC clefs", () => {
             ["F", 5],
             ["B", 5],
             ["C", 6]
+        ]);
+    });
+
+    test("imports treble+16 at sounding octave 6", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble+16\nC D|\n")[0];
+        // abcjs 6.3.0 drops "+16" from clef.type; project-manager restores it before parseABC.
+        tune.lines[0].staff[0].clef.type = "treble+16";
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 6],
+            ["D", 6]
+        ]);
+    });
+
+    test("imports treble-16 at sounding octave 2", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble-16\nC D|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["D", 2]
         ]);
     });
 

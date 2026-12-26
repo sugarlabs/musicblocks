@@ -42,6 +42,10 @@ if (typeof module !== "undefined" && module.exports) {
  * @returns {boolean} True if the note is in solfege, false otherwise.
  */
 var noteIsSolfege = note => {
+    // A Hertz value such as 440, or a missing note, is not a solfege name.
+    if (typeof note !== "string") {
+        return false;
+    }
     if (SOLFEGECONVERSIONTABLE[note] !== undefined) {
         return false;
     }
@@ -54,7 +58,9 @@ var noteIsSolfege = note => {
     // E♭♭ (31 EDO) and D♯♯ (21 EDO), and 12-EDO scales use B𝄫 and C𝄪. A letter followed only
     // by accidentals is a note name, not a syllable: getSolfege used to hand these back
     // unchanged, so movable Do showed "B𝄫" where it should say fa.
-    if (/^[A-G](?:♯|♭|𝄪|𝄫|#|b|x)+$/u.test(note)) {
+    // The letter may be lowercase too, with or without accidentals ("c", "c#", "eb"); no solfege
+    // syllable has this shape.
+    if (/^[A-Ga-g](?:♯|♭|𝄪|𝄫|#|b|x)*$/u.test(note)) {
         return false;
     }
     return true;
@@ -158,12 +164,13 @@ var i18nSolfege = note => {
  * @returns {Array} An array containing note and attributes.
  */
 var splitScaleDegree = value => {
-    if (!value) {
+    if (value === null || value === undefined || value === "") {
         return [5, NATURAL];
     }
 
-    const note = value.slice(0, 1);
-    const attr = value.slice(1);
+    const str = String(value);
+    const note = str.slice(0, 1);
+    const attr = str.slice(1);
     return [note, attr];
 };
 

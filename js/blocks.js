@@ -131,18 +131,26 @@ const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
 const MAXPENDINGPERBLOCK = 2;
 
 const CLAMP_REPAIR_BLOCKS = new Set([
+    "accidental",
     "arpeggio",
     "articulation",
     "backward",
+    "chorus",
     "crescendo",
+    "decrescendo",
+    "definemode",
+    "dis",
     "drift",
     "duplicatenotes",
+    "harmonic2",
     "interval",
     "invert1",
     "fill",
     "flat",
     "hollowline",
+    "mapdrum",
     "multiplybeatfactor",
+    "neighbor2",
     "note",
     "newnote",
     "newslur",
@@ -150,15 +158,18 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "newswing",
     "newswing2",
     "osctime",
+    "phaser",
     "pluck",
     "ratiointerval",
     "rhythmicdot",
     "rhythmicdot2",
     "semitoneinterval",
     "setbpm",
+    "setdrum",
     "setnotevolume2",
     "setratio",
     "setscalartransposition",
+    "settimbre",
     "settransposition",
     "setvoice",
     "sharp",
@@ -168,6 +179,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "swing",
     "switch",
     "tie",
+    "tremolo",
     "tuplet2",
     "vibrato"
 ]);
@@ -199,7 +211,8 @@ class Blocks {
 
     /**
      * Returns true only for explicitly supported trailing legacy metadata rows
-     * (`_saved_font_scale` with a non-object scalar connections slot).
+     * (`_saved_font_scale` with a non-object scalar connections slot, or `turtle`
+     * with a numeric heading in that slot).
      *
      * @param {*} entry - Serialized project row.
      * @returns {boolean} True if entry is a supported legacy metadata record.
@@ -212,6 +225,10 @@ class Blocks {
         const connections = entry[4];
         if (typeof connections === "object" && connections !== null) {
             return false;
+        }
+        // Turtle Blocks saves a turtle row (heading at index 4) and a font scale row.
+        if (name === "turtle") {
+            return typeof connections === "number";
         }
         return name === "_saved_font_scale";
     }
@@ -2208,7 +2225,10 @@ class Blocks {
                         oldBlock
                     ]);
                 }
-            } else if (this.blockList[parentblk].name === "pitch") {
+            } else if (
+                this.blockList[parentblk].name === "pitch" ||
+                this.blockList[parentblk].name === "custompitch"
+            ) {
                 cblk = this.blockList[parentblk].connections[2];
                 if (cblk === null) {
                     /**
@@ -2248,10 +2268,18 @@ class Blocks {
                     ]);
                 }
 
+                // Only standard "pitch" blocks automatically restore a solfege/notename
+                // placeholder when their note slot is disconnected. Other blocks such as
+                // "custompitch" intentionally leave an open dock so users can drop arbitrary
+                // expressions or custom note blocks into slot 1.
+                if (this.blockList[parentblk].name !== "pitch") {
+                    return;
+                }
+
                 const oblk = this.blockList[parentblk].connections[1];
                 if (oblk === null) {
                     /**
-                     * Restore the name (solfege/notename/etc.) placeholder for the
+                     * Restore the name (solfege/notename/customNote/etc.) placeholder for the
                      * pitch block's first argument slot. Capture the future block index
                      * now so the postProcess closure is immune to the list growing
                      * further before execution.
@@ -2261,11 +2289,15 @@ class Blocks {
                         const parentblk = args[0];
                         const value = args[1];
                         const blk = args[2];
+                        const customID = args[3];
 
                         this.blockList[parentblk].connections[1] = blk;
 
                         const pitch = value;
                         this.blockList[blk].value = pitch;
+                        if (customID) {
+                            this.blockList[blk].customID = customID;
+                        }
                         if (this.blockList[blk].name === "eastindiansolfege") {
                             const obj = splitSolfege(pitch);
                             let label = WESTERN2EISOLFEGENAMES[obj[0]];
@@ -2287,8 +2319,9 @@ class Blocks {
 
                     // When the removed block was itself in the name slot, mirror its
                     // type in the replacement placeholder (e.g. notename → notename,
-                    // eastindiansolfege → eastindiansolfege). When the block came from
-                    // the octave slot (a number), fall back to the default "solfege".
+                    // eastindiansolfege → eastindiansolfege, customNote → customNote).
+                    // When the block came from the octave slot (a number), fall back
+                    // to the default "solfege".
                     let newBlockName = "solfege";
                     let newBlockValue = "sol";
                     switch (this.blockList[oldBlock].name) {
@@ -2304,6 +2337,10 @@ class Blocks {
                             newBlockName = this.blockList[oldBlock].name;
                             newBlockValue = "G";
                             break;
+                        case "customNote":
+                            newBlockName = this.blockList[oldBlock].name;
+                            newBlockValue = this.blockList[oldBlock].value || "C(+0¢)";
+                            break;
                         default:
                             break;
                     }
@@ -2311,7 +2348,8 @@ class Blocks {
                     this._makeNewBlockWithConnections(newBlockName, 0, [parentblk], postProcess, [
                         parentblk,
                         newBlockValue,
-                        nameBlkIdx
+                        nameBlkIdx,
+                        this.blockList[oldBlock].customID
                     ]);
                 }
             } else if (this.blockList[parentblk].name === "storein") {
@@ -5675,7 +5713,8 @@ class Blocks {
                     "setpitchnumberoffset",
                     "invert1",
                     "tofrequency",
-                    "nthmodalpitch"
+                    "nthmodalpitch",
+                    "custompitch"
                 ].includes(this.blockList[myBlock.connections[0]].name) &&
                 this.blockList[myBlock.connections[0]].connections[2] === blk
             ) {
@@ -5947,6 +5986,9 @@ class Blocks {
                                 myBlock.manualAccidental !== null
                             ) {
                                 valObj.manualAccidental = myBlock.manualAccidental;
+                            }
+                            if (myBlock.customID !== undefined && myBlock.customID !== null) {
+                                valObj.customID = myBlock.customID;
                             }
                             blockItem = [b, [myBlock.name, valObj], x, y, []];
                             break;
@@ -6525,8 +6567,9 @@ class Blocks {
                 }
 
                 /**
-                 * Turtle Blocks (.tb) files may end with `_saved_font_scale`
-                 * metadata entries whose connections field (index 4) is a scalar.
+                 * Turtle Blocks (.tb) files may end with `turtle` and
+                 * `_saved_font_scale` metadata entries whose connections field
+                 * (index 4) is a scalar.
                  * Only strip explicitly supported legacy metadata so malformed
                  * block records after a valid block are rejected instead.
                  */
@@ -6801,8 +6844,8 @@ class Blocks {
                     while (currentActionNames.includes(name)) {
                         name = oldName + i.toString();
                         i += 1;
-                        /** Should never happen... but just in case. */
-                        if (i > this.blockList.length) {
+                        /** Unreachable (N names, N + 1 candidates); safety guard only. */
+                        if (i > currentActionNames.length + 1) {
                             console.debug("Could not generate unique action name.");
                             break;
                         }
@@ -6985,18 +7028,26 @@ class Blocks {
                     }
 
                     switch (name) {
+                        case "accidental":
                         case "arpeggio":
                         case "articulation":
                         case "backward":
+                        case "chorus":
                         case "crescendo":
+                        case "decrescendo":
+                        case "definemode":
+                        case "dis":
                         case "drift":
                         case "duplicatenotes":
                         case "interval":
                         case "invert1":
                         case "fill":
                         case "flat":
+                        case "harmonic2":
                         case "hollowline":
+                        case "mapdrum":
                         case "multiplybeatfactor":
+                        case "neighbor2":
                         case "note":
                         case "newnote":
                         case "newslur":
@@ -7004,15 +7055,18 @@ class Blocks {
                         case "newswing":
                         case "newswing2":
                         case "osctime":
+                        case "phaser":
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":
                         case "rhythmicdot2":
                         case "semitoneinterval":
                         case "setbpm":
+                        case "setdrum":
                         case "setnotevolume2":
                         case "setratio":
                         case "setscalartransposition":
+                        case "settimbre":
                         case "settransposition":
                         case "setvoice":
                         case "sharp":
@@ -7022,6 +7076,7 @@ class Blocks {
                         case "swing":
                         case "switch":
                         case "tie":
+                        case "tremolo":
                         case "tuplet2":
                         case "vibrato":
                             len = blockObjs[b][4].length;
@@ -7040,7 +7095,8 @@ class Blocks {
                                         name +
                                         ": punting loading of new blocks!",
                                     blockObjs[b],
-                                    _("Cannot load project: malformed block structure detected.")
+                                    _("Cannot load project: malformed block structure detected."),
+                                    { preserveSession: true }
                                 );
                                 return;
                             }
@@ -7971,6 +8027,9 @@ class Blocks {
                             that.blockList[thisBlock].value = value;
                             if (info && info.manualAccidental !== undefined) {
                                 that.blockList[thisBlock].manualAccidental = info.manualAccidental;
+                            }
+                            if (info && info.customID !== undefined) {
+                                that.blockList[thisBlock].customID = info.customID;
                             }
                             that.updateBlockText(thisBlock);
                         };
@@ -8930,6 +8989,54 @@ class Blocks {
             this.blockList[blkIdx] = null;
         };
 
+        const applyValueChange = (blockId, value, text, customID, octave = undefined) => {
+            const block = this.blockList[blockId];
+            if (!block) {
+                return;
+            }
+            if (!["media", "audiofile", "loadFile", "customNote"].includes(block.name)) {
+                if (!block.label) block.label = { value, style: {} };
+                block.label.value = value;
+                block._labelChanged(true, true);
+            }
+
+            block.value = value;
+            if (customID !== undefined) {
+                block.customID = customID;
+            }
+            if (text !== null && block.text) {
+                block.text.text = text;
+            }
+            if (
+                octave !== undefined &&
+                block.connections &&
+                block.connections[0] !== null &&
+                typeof this.setPitchOctave === "function"
+            ) {
+                this.setPitchOctave(block.connections[0], octave);
+                const parentBlock = this.blockList[block.connections[0]];
+                const octaveBlockIdx =
+                    parentBlock && parentBlock.connections ? parentBlock.connections[2] : null;
+                const octaveBlock =
+                    octaveBlockIdx !== null && octaveBlockIdx !== undefined
+                        ? this.blockList[octaveBlockIdx]
+                        : null;
+                if (octaveBlock && typeof octaveBlock._updateAccessibleElement === "function") {
+                    octaveBlock._updateAccessibleElement();
+                }
+            }
+            if (block.name === "media" && typeof block.loadThumbnail === "function") {
+                block.loadThumbnail(null);
+            } else if (["audiofile", "loadFile"].includes(block.name)) {
+                this.updateBlockText(blockId);
+            }
+            block.updateCache();
+            if (typeof block._updateAccessibleElement === "function") {
+                block._updateAccessibleElement();
+            }
+            this.activity.refreshCanvas();
+        };
+
         /**
          * Where a block is docked: its parent and the connection it uses there.
          * @param {Block} myBlock
@@ -9139,26 +9246,13 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.oldValue, style: {} };
-                        block.label.value = action.oldValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.oldValue;
-                    if (action.oldText !== null && block.text) {
-                        block.text.text = action.oldText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.oldValue,
+                    action.oldText,
+                    action.oldCustomID,
+                    action.oldOctave
+                );
             }
 
             redoHistory.push(action);
@@ -9191,26 +9285,13 @@ class Blocks {
             } else if (action.type === "restore") {
                 this.activity._restoreTrashById(action.blockId);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.newValue, style: {} };
-                        block.label.value = action.newValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.newValue;
-                    if (action.newText !== null && block.text) {
-                        block.text.text = action.newText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.newValue,
+                    action.newText,
+                    action.newCustomID,
+                    action.newOctave
+                );
             }
 
             history.push(action);

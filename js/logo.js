@@ -89,15 +89,19 @@ const NOTATION_TOLERANCE = 1e-9;
 
 /**
  * Splits a length that no single note can show, such as 5/8, into the notes that are tied
- * together to write it, longest first: 1/2 and 1/8. Lengths that are one note, dotted or not,
- * and lengths that aren't made of 128th notes, such as triplets, are returned whole.
+ * together to write it, longest first: 1/2 and 1/8. A length made of triplet notes, such as
+ * 7/12, is split into triplet notes and plain notes (see tripletNoteLengths). Lengths that
+ * are one note, dotted or not, and lengths made of other tuplets, such as quintuplets, are
+ * returned whole.
  * @param {number} time - the length in whole notes
+ * @param {number} [start=0] - where the note starts, in whole notes from the barline before it
  * @returns {number[]} lengths that add up to `time`
  */
-const tiedNoteLengths = time => {
+const tiedNoteLengths = (time, start = 0) => {
     let left = Math.round(time * 128);
+    if (Math.abs(time * 128 - left) > 1e-6) return tripletNoteLengths(time, start);
     // A breve with two dots, 448 of them, is the longest note there is.
-    if (left > 448 || Math.abs(time * 128 - left) > 1e-6) return [time];
+    if (left > 448) return [time];
 
     const lengths = [];
     while (left > 0) {
@@ -113,6 +117,60 @@ const tiedNoteLengths = time => {
         left -= longest;
     }
     return lengths.length > 1 ? lengths : [time];
+};
+
+/**
+ * Splits a length made of triplet notes that no single note can show, such as 7/12, into a
+ * triplet note tied to plain notes. The triplet part goes where it finishes or starts a
+ * triplet group, so the plain notes fall on the beat: 7/12 is 1/12 and 1/2 when it starts
+ * after two triplet eighths (at 5/12), and 1/2 and 1/12 when it starts on the barline.
+ * Lengths that can't be split this way are returned whole.
+ * @param {number} time - the length in whole notes
+ * @param {number} start - where the note starts, in whole notes from the barline before it
+ * @returns {number[]} lengths that add up to `time`
+ */
+const tripletNoteLengths = (time, start) => {
+    // Counted in 384ths of a whole note, triplet notes are powers of two and plain notes are
+    // multiples of three.
+    const length = Math.round(time * 384);
+    let position = Math.round(start * 384);
+    const isTriplet = n => n > 0 && (n & (n - 1)) === 0;
+    if (
+        Math.abs(time * 384 - length) > 1e-6 ||
+        Math.abs(start * 384 - position) > 1e-6 ||
+        position < 0 ||
+        isTriplet(length)
+    ) {
+        return [time];
+    }
+
+    // A position that plain notes can't reach is inside the triplet group of the largest
+    // triplet note it is a multiple of, which is three of those notes long.
+    const groupOf = at => 3 * (at & -at);
+    const lengths = [];
+    let left = length;
+    if (position % 3 !== 0) {
+        const group = groupOf(position);
+        const head = Math.ceil(position / group) * group - position;
+        if (head >= left) return [time];
+        lengths.push(head / 384);
+        position += head;
+        left -= head;
+    }
+
+    const end = position + left;
+    let tail = 0;
+    if (end % 3 !== 0) {
+        const group = groupOf(end);
+        tail = end - Math.floor(end / group) * group;
+        if (tail >= left) {
+            if (!isTriplet(left)) return [time];
+            tail = left;
+        }
+    }
+    if (left > tail) lengths.push(...tiedNoteLengths((left - tail) / 384));
+    if (tail > 0) lengths.push(tail / 384);
+    return lengths;
 };
 
 /**
@@ -164,6 +222,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
+            item.fromEvent = false;
             Queue._pool.push(item);
         }
     }
@@ -1479,8 +1538,8 @@ class Logo {
      * barlines is written whole instead.  Recursion stops when
      * `split` is false, which all recursive calls pass explicitly.
      *
-     * A length that no single note can show, such as 5/8, is then written as
-     * tied notes (see tiedNoteLengths).
+     * A length that no single note can show, such as 5/8 or 7/12, is then
+     * written as tied notes (see tiedNoteLengths).
      *
      * @param {string[]} note - Pitch names (e.g. `["G4"]`), or `["R"]` for a
      *     rest.
@@ -1493,9 +1552,11 @@ class Logo {
      *     `false` for a note that has already been cut at the barlines.
      * @param {boolean} [continues=false] - true for the parts of a note before its
      *     last, as only the last, where the note ends, carries its staccato.
+     * @param {number} [start] - where a part cut at a barline starts, in whole notes
+     *     from the barline before it. Found from the notes played when not given.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false, start) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1555,13 +1616,18 @@ class Logo {
                     insideChord,
                     drumOfPart(i),
                     false,
-                    i < fractions.length - 1
+                    i < fractions.length - 1,
+                    // Only the first part starts inside a measure.
+                    i === 0 ? measureDuration - timeLeftInMeasure : 0
                 );
             });
             return;
         }
 
-        const lengths = tiedNoteLengths(durationTime);
+        const lengths = tiedNoteLengths(
+            durationTime,
+            start === undefined ? measureDuration - timeLeftInMeasure : start
+        );
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
             this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
@@ -2082,6 +2148,9 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
+            this.synth.cancelPendingStarts();
+        }
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
 
@@ -3149,8 +3218,15 @@ class Logo {
                                 tur.actionBoundaries && tur.actionBoundaries.length > 0
                                     ? tur.actionBoundaries.pop()
                                     : queueStart;
+                            // An action that On event queued is a run of its own, not
+                            // part of the action returning here, so keep it.
+                            const queuedEvents = [];
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
+                                if (popped?.fromEvent) {
+                                    queuedEvents.unshift(popped);
+                                    continue;
+                                }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
                                     while (tur.endOfClampSignals[popped.blk].length > 0) {
                                         const signal = tur.endOfClampSignals[popped.blk].pop();
@@ -3170,6 +3246,7 @@ class Logo {
                                     tur.loopFrames.pop();
                                 }
                             }
+                            tur.queue.push(...queuedEvents);
                         } else {
                             if (profilingEnabled) {
                                 Logo._recordBlockTiming(logo, blk, profilingStart);
@@ -3311,12 +3388,19 @@ class Logo {
                 nextBlock = lastQueue.blk;
                 parentBlk = lastQueue.parentBlk;
                 passArg = lastQueue.args;
+                const fromEvent = lastQueue.fromEvent === true;
 
                 if (lastQueue.count === 1) {
                     tur.queue.pop();
                     Queue.recycle(lastQueue);
                 } else {
                     lastQueue.count--;
+                }
+
+                // An action that On event queued starts like a Do call, so a
+                // Return in it stops at what was queued before it.
+                if (fromEvent) {
+                    tur.actionBoundaries.push(tur.queue.length);
                 }
             }
 

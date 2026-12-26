@@ -115,6 +115,23 @@ describe("parseSclFile", () => {
         expect(() => parseSclFile("")).toThrow();
     });
 
+    it.each([
+        "1228800.0",
+        "-1291200.0",
+        "9".repeat(309),
+        "9".repeat(309) + "/2",
+        "1/" + "9".repeat(309),
+        "9".repeat(309) + "/" + "9".repeat(309)
+    ])("rejects a pitch that converts to a non-finite or zero ratio (%#)", pitch => {
+        const content = ["Scale", "2", "3/2", pitch].join("\n");
+        expect(() => parseSclFile(content)).toThrow("invalid ratio");
+    });
+
+    it("keeps representable ratios below unison", () => {
+        const result = parseSclFile("Scale\n2\n-1200.0\n3/4");
+        expect(result.pitches.map(p => p.ratio)).toEqual([0.5, 0.75]);
+    });
+
     it("parses .scl with integer ratios", () => {
         const content = ["! test.scl", "!", "Test", "3", "3/2", "5/4", "2/1"].join("\n");
         const result = parseSclFile(content);

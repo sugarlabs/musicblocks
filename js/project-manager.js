@@ -41,6 +41,124 @@
  * @param {object} tune - A tune from ABCJS.parseOnly().
  * @returns {boolean}
  */
+// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration and across lines.
+const _applyAbcPlus16Clefs = (tunebook, rawAbcData) => {
+    if (!Array.isArray(tunebook) || typeof rawAbcData !== "string" || !rawAbcData.includes("+16")) {
+        return;
+    }
+    const abcData = rawAbcData.replace(/\r\n?/g, "\n");
+    const stripped = abcData
+        .replace(/%[^\n]*/g, m => " ".repeat(m.length))
+        .replace(/"[^"\n]*"/g, m => " ".repeat(m.length));
+    const decls = [];
+    const fieldRe = /(?:^|\n)[^\S\n]*([KV]:[^\n]*)|(\[[KV]:[^\n\]]*\])/g;
+    let fieldMatch;
+    while ((fieldMatch = fieldRe.exec(stripped)) !== null) {
+        const rawField = fieldMatch[1] ?? fieldMatch[2];
+        const fieldPos = fieldMatch.index + (fieldMatch[0].length - rawField.length);
+        let searchText = rawField;
+        let voiceId = null;
+        const vMatch = rawField.match(/^\[?V:[^\S\n]*([^\s\]]+)/);
+        if (vMatch) {
+            voiceId = vMatch[1];
+            searchText = rawField.slice(vMatch[0].length);
+        }
+        const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
+        let clefMatch;
+        let matchedClef = false;
+        while ((clefMatch = clefRe.exec(searchText)) !== null) {
+            matchedClef = true;
+            decls.push({
+                pos: fieldPos,
+                voiceId,
+                baseType: clefMatch[1].toLowerCase(),
+                plus16: clefMatch[2] === "+16"
+            });
+        }
+        if (voiceId !== null && !matchedClef) {
+            decls.push({
+                pos: fieldPos,
+                voiceId,
+                baseType: null,
+                plus16: false
+            });
+        }
+    }
+    if (!decls.some(d => d.plus16)) {
+        return;
+    }
+    const tuneStarts = [];
+    const xRe = /(?:^|\n)[^\S\n]*X:/g;
+    let xMatch;
+    while ((xMatch = xRe.exec(stripped)) !== null) {
+        tuneStarts.push(xMatch.index);
+    }
+    if (tuneStarts.length === 0) {
+        tuneStarts.push(0);
+    }
+    let declIdx = 0;
+    for (let t = 0; t < tunebook.length; t++) {
+        const tune = tunebook[t];
+        const tuneStart = tuneStarts[t] ?? 0;
+        const tuneEnd = t + 1 < tuneStarts.length ? tuneStarts[t + 1] : Infinity;
+        while (declIdx < decls.length && decls[declIdx].pos < tuneStart) {
+            declIdx += 1;
+        }
+        const activeByStaff = new Map();
+        const activeByVoice = new Map();
+        const seenVoices = [];
+        const applyDecl = (decl, fallbackStaff) => {
+            if (decl.voiceId !== null) {
+                if (!seenVoices.includes(decl.voiceId)) {
+                    seenVoices.push(decl.voiceId);
+                }
+                const mappedStaff = seenVoices.indexOf(decl.voiceId);
+                if (decl.baseType !== null) {
+                    activeByVoice.set(decl.voiceId, decl);
+                    activeByStaff.set(mappedStaff, decl);
+                }
+            } else {
+                activeByStaff.set(fallbackStaff, decl);
+            }
+        };
+        for (const line of tune?.lines ?? []) {
+            for (let s = 0; s < (line?.staff?.length ?? 0); s++) {
+                const staff = line.staff[s];
+                const firstNote = staff?.voices
+                    ?.flat()
+                    .find(el => typeof el?.startChar === "number");
+                const lineLimit = firstNote ? Math.min(firstNote.startChar, tuneEnd) : -Infinity;
+                while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
+                    applyDecl(decls[declIdx], s);
+                    declIdx += 1;
+                }
+                const active = activeByStaff.get(s);
+                if (active?.plus16 && staff?.clef?.type === active.baseType) {
+                    staff.clef.type = `${active.baseType}+16`;
+                }
+                for (const voice of staff?.voices ?? []) {
+                    for (const el of voice ?? []) {
+                        if (el?.el_type === "clef" && typeof el.type === "string") {
+                            const elPos =
+                                typeof el.startChar === "number"
+                                    ? Math.min(el.startChar, tuneEnd)
+                                    : -Infinity;
+                            while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
+                                applyDecl(decls[declIdx], s);
+                                declIdx += 1;
+                            }
+                            const inlineActive = activeByStaff.get(s);
+                            if (inlineActive?.plus16 && el.type === inlineActive.baseType) {
+                                el.type = `${inlineActive.baseType}+16`;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+};
+
 const _hasPlayableAbcNotes = tune =>
     Boolean(
         tune?.lines?.some(line =>
@@ -301,6 +419,17 @@ const _readZipEntry = async (bytes, view, entry, maxSize) => {
     return output;
 };
 
+const _decodeMxlXml = bytes => {
+    const [first, second] = bytes;
+    let encoding = "utf-8";
+    if (first === 0xff && second === 0xfe) {
+        encoding = "utf-16le";
+    } else if (first === 0xfe && second === 0xff) {
+        encoding = "utf-16be";
+    }
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+};
+
 const extractMXMLFromMXL = async archive => {
     const bytes = _isArrayBuffer(archive)
         ? new Uint8Array(archive)
@@ -323,7 +452,7 @@ const extractMXMLFromMXL = async archive => {
         containerEntry,
         _MAX_MXL_CONTAINER_SIZE
     );
-    const containerXML = new TextDecoder("utf-8", { fatal: true }).decode(containerBytes);
+    const containerXML = _decodeMxlXml(containerBytes);
     const containerDocument = new DOMParser().parseFromString(containerXML, "application/xml");
     if (containerDocument.getElementsByTagName("parsererror").length > 0) {
         throw new Error("Invalid MusicXML archive container.");
@@ -343,7 +472,7 @@ const extractMXMLFromMXL = async archive => {
         throw new Error("MusicXML score file is missing from the archive.");
     }
     const scoreBytes = await _readZipEntry(bytes, view, scoreEntry, _MAX_MXL_SCORE_SIZE);
-    return new TextDecoder("utf-8", { fatal: true }).decode(scoreBytes);
+    return _decodeMxlXml(scoreBytes);
 };
 
 class ProjectManager {
@@ -1077,6 +1206,9 @@ class ProjectManager {
                                 ...step
                             ]);
                         }
+                        if (myBlock.customID !== undefined && myBlock.customID !== null) {
+                            args.customID = myBlock.customID;
+                        }
                 }
             } else {
                 switch (myBlock.name) {
@@ -1726,7 +1858,10 @@ class ProjectManager {
                             (event && event.target && event.target.result) || abcReader.result;
 
                         await ensureABCJS();
-                        const tunebook = new ABCJS.parseOnly(abcData);
+                        const normalizedAbc =
+                            typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                        const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                        _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                         debugLog(tunebook);
                         const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
@@ -1914,7 +2049,10 @@ class ProjectManager {
                     abcData = abcData.replace(/\\/g, "");
 
                     await ensureABCJS();
-                    const tunebook = new ABCJS.parseOnly(abcData);
+                    const normalizedAbc =
+                        typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                    const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                    _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                     debugLog(tunebook);
                     const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
