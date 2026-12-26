@@ -71,8 +71,17 @@
 
     const centerDialog = frame => {
         const rect = frame.getBoundingClientRect();
-        const left = Math.max((window.innerWidth - rect.width) / 2, 8);
-        const top = Math.max((window.innerHeight - rect.height) / 2, 72);
+        const left = Math.max(
+            8,
+            Math.min((window.innerWidth - rect.width) / 2, window.innerWidth - rect.width - 8)
+        );
+        const top = Math.max(
+            8,
+            Math.min(
+                Math.max((window.innerHeight - rect.height) / 2, 72),
+                window.innerHeight - rect.height - 8
+            )
+        );
         frame.style.left = `${left}px`;
         frame.style.top = `${top}px`;
     };
@@ -116,8 +125,11 @@
         frame.setAttribute("aria-labelledby", titleId);
         frame.setAttribute("aria-describedby", messageId);
         frame.style.position = "fixed";
-        frame.style.maxWidth = "640px";
-        frame.style.minWidth = "320px";
+        frame.style.width = "min(640px, calc(100vw - 16px))";
+        frame.style.maxWidth = "calc(100vw - 16px)";
+        frame.style.maxHeight = "calc(100vh - 16px)";
+        frame.style.display = "flex";
+        frame.style.flexDirection = "column";
         frame.style.zIndex = "10001";
         frame.style.backgroundColor = "var(--color-widget-frame-bg)";
         frame.style.borderColor = "var(--color-widget-frame-border)";
@@ -152,6 +164,8 @@
 
         const body = document.createElement("div");
         body.className = "wfWinBody";
+        body.style.minHeight = "0";
+        body.style.overflowY = "auto";
 
         const widget = document.createElement("div");
         widget.className = "wfbWidget";

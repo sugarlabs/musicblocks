@@ -287,6 +287,29 @@ describe("MBDialog", () => {
         });
     });
 
+    test("keeps a dialog within a narrow, short viewport and scrolls its content", () => {
+        window.MBDialog.prompt({ title: "Track my project", message: "Name" });
+        const frame = document.querySelector(".windowFrame");
+        const body = frame.querySelector(".wfWinBody");
+        expect(frame.style.maxWidth).toBe("calc(100vw - 16px)");
+        expect(frame.style.maxHeight).toBe("calc(100vh - 16px)");
+        expect(body.style.overflowY).toBe("auto");
+
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        try {
+            window.innerWidth = 320;
+            window.innerHeight = 240;
+            frame.getBoundingClientRect = () => ({ width: 304, height: 224 });
+            window.dispatchEvent(new Event("resize"));
+            expect(frame.style.left).toBe("8px");
+            expect(frame.style.top).toBe("8px");
+        } finally {
+            window.innerWidth = width;
+            window.innerHeight = height;
+        }
+    });
+
     describe("Accessibility and Keyboard Navigation", () => {
         test("sets W3C ARIA semantics, aria-modal, and labelledby/describedby IDs for alert and prompt", () => {
             window.MBDialog.alert("Alert Message", "Alert Title");
