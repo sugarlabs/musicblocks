@@ -884,10 +884,6 @@ describe("State initialization — fill and mode flags", () => {
         expect(singer.pushedNote).toBe(false);
     });
 
-    test("should initialize inDuplicate to false", () => {
-        expect(singer.inDuplicate).toBe(false);
-    });
-
     test("should initialize inDefineMode to false", () => {
         expect(singer.inDefineMode).toBe(false);
     });

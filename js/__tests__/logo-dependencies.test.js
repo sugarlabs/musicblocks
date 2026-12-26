@@ -68,7 +68,6 @@ function createMockTurtles() {
         ithTurtle: jest.fn(() => ({
             listeners: {},
             singer: {
-                inDuplicate: false,
                 backward: [],
                 synthVolume: {}
             },

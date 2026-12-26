@@ -79,7 +79,6 @@ function createTurtle() {
             synthVolume: { "default-voice": [1] },
             crescendoInitialVolume: { "default-voice": [1] },
             inNoteBlock: [],
-            inDuplicate: false,
             backward: [],
             suppressOutput: true,
             justCounting: []

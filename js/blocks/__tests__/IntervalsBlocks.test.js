@@ -145,8 +145,7 @@ describe("setupIntervalsBlocks", () => {
                 defaultStrongBeats: true,
                 duplicateFactor: 1,
                 arpeggioIndex: 0,
-                arpeggio: [],
-                inDuplicate: false
+                arpeggio: []
             },
             painter: {
                 color: "blue",
@@ -1132,7 +1131,6 @@ describe("setupIntervalsBlocks", () => {
             expect(activity.blocks.blockList.child1.connections[2]).toBe("child2");
             expect(activity.blocks.blockList.child2.connections[0]).toBe("child1");
             expect(turtleState.singer.duplicateFactor).toBe(1);
-            expect(turtleState.singer.inDuplicate).toBe(false);
             expect(logo.connectionStoreLock).toBe(false);
         });
 
@@ -1213,7 +1211,6 @@ describe("setupIntervalsBlocks", () => {
                 listeners.get(innerSignal)();
                 expect(logo.connectionStore[0][0]).toEqual([[1, 3, null]]);
                 expect(turtleState.singer.duplicateFactor).toBe(outerFactor);
-                expect(turtleState.singer.inDuplicate).toBe(true);
                 expect(turtleState.singer.arpeggio).toEqual(global.CHORDVALUES[1]);
                 expect(turtleState.singer.arpeggioIndex).toBe(1);
                 listeners.get(outerSignal)();
@@ -1221,7 +1218,6 @@ describe("setupIntervalsBlocks", () => {
                 expect(turtleState.singer.duplicateFactor).toBe(1);
                 expect(turtleState.singer.arpeggio).toEqual([]);
                 expect(turtleState.singer.arpeggioIndex).toBe(0);
-                expect(turtleState.singer.inDuplicate).toBe(false);
                 expect(logo.connectionStoreLock).toBe(false);
             }
         );

@@ -204,13 +204,10 @@ function setupFlowBlocks(activity) {
                     return null;
                 };
 
-                const wasInDuplicate = tur.singer.inDuplicate;
                 const reentry = Boolean(logo.connectionStore[turtle][blk]?.length);
-                tur.singer.inDuplicate = true;
 
                 // Listener function for handling the end of duplication
                 const __listener = event => {
-                    tur.singer.inDuplicate = wasInDuplicate;
                     tur.singer.duplicateFactor /= factor;
                     if (reentry) return;
 
