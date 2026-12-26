@@ -77,14 +77,12 @@ class ProjectStorage {
             return;
         }
 
-        if (
-            this.data.CurrentProject === undefined ||
-            this.data.Projects[this.data.CurrentProject] === undefined
-        ) {
-            await this.initialiseNewProject();
+        let c = this.data.CurrentProject;
+        if (c === undefined || this.data.Projects[c] === undefined) {
+            // Keep the new ID: another project may become current during the await.
+            c = await this.initialiseNewProject();
         }
 
-        const c = this.data.CurrentProject;
         if (this.data.Projects[c] === undefined) {
             this.data.Projects[c] = {};
             this.data.Projects[c].ProjectName = this.defaultProjectName;

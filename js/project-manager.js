@@ -480,6 +480,7 @@ class ProjectManager {
         this.activity = activity;
         this._loadAnimationIntervalId = null;
         this._saveAfterLoad = () => this.saveLocally();
+        this._startNewProject = () => this._afterDelete();
     }
 
     // -----------------------------------------------------------------------
@@ -1051,11 +1052,7 @@ class ProjectManager {
             that.gitDropdownUI._syncMenuState();
         }
 
-        if (
-            that.planet !== undefined &&
-            that.planet.planet !== null &&
-            that.planet.getCurrentProjectName() !== _("My Project")
-        ) {
+        if (that.planet !== undefined && that.planet.planet !== null) {
             // Save the current project before switching away from it.
             that.planet.saveLocally();
             // Create the new project slot and clear the canvas synchronously.
@@ -1087,6 +1084,12 @@ class ProjectManager {
     }
 
     newProject() {
+        const { blocks } = this.activity;
+        if (blocks.isLoading()) {
+            // The project being loaded can't be saved until it is complete.
+            blocks.runAfterLoad(this._startNewProject, error => this.activity.errorMsg(error));
+            return;
+        }
         this._afterDelete();
     }
 

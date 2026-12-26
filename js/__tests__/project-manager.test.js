@@ -1831,6 +1831,26 @@ describe("newProject / _afterDelete", () => {
         expect(pm._afterDelete).toHaveBeenCalled();
     });
 
+    it("waits for a project that is still loading before starting a new one", () => {
+        const activity = makeActivity();
+        activity.blocks.isLoading.mockReturnValue(true);
+        activity.blocks.runAfterLoad = jest.fn();
+        const pm = new ProjectManager(activity);
+        pm._afterDelete = jest.fn();
+
+        pm.newProject();
+        expect(pm._afterDelete).not.toHaveBeenCalled();
+
+        const [onLoaded, onFailure] = activity.blocks.runAfterLoad.mock.calls[0];
+        onLoaded();
+        expect(pm._afterDelete).toHaveBeenCalledTimes(1);
+
+        const error = new Error("load failed");
+        onFailure(error);
+        expect(activity.errorMsg).toHaveBeenCalledWith(error);
+        expect(pm._afterDelete).toHaveBeenCalledTimes(1);
+    });
+
     it("stops running turtles before deleting", () => {
         const activity = makeActivity({
             turtles: { ...makeActivity().turtles, running: jest.fn(() => true) }
@@ -1906,22 +1926,21 @@ describe("newProject / _afterDelete", () => {
         }
     });
 
-    it("does not use planet path when project name is 'My Project'", () => {
+    it("saves a project named 'My Project' and starts the new one in its own slot", () => {
+        const calls = [];
         const planet = {
             planet: {},
             getCurrentProjectName: jest.fn(() => "My Project"),
-            saveLocally: jest.fn(),
-            initialiseNewProject: jest.fn()
+            saveLocally: jest.fn(() => calls.push("save")),
+            initialiseNewProject: jest.fn(() => calls.push("initialise"))
         };
         const activity = makeActivity({ planet });
         const pm = new ProjectManager(activity);
-        jest.useFakeTimers();
+        pm._loadStart = jest.fn(() => calls.push("load"));
 
         pm._afterDelete();
-        jest.advanceTimersByTime(1000);
 
-        expect(activity.sendAllToTrash).toHaveBeenCalled();
-        jest.useRealTimers();
+        expect(calls.slice(0, 3)).toEqual(["save", "initialise", "load"]);
     });
 });
 
