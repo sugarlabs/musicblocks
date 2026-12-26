@@ -28,6 +28,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     beforeEach(() => {
         localStorage.clear();
         GitDropdownUI.gitStorage._reset();
+        delete global.pubsub;
         iframeMessages = [];
 
         global.window.MBDialog = {
@@ -746,6 +747,65 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-123");
+        });
+
+        test("_restoreCommit waits for the matching load before recording the version", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+            const listeners = { finishedLoading: [], loadFailed: [] };
+            global.pubsub = {
+                on: (event, handler) => listeners[event].push(handler),
+                off: (event, handler) => {
+                    listeners[event] = listeners[event].filter(item => item !== handler);
+                }
+            };
+            mockActivity.blocks.loadNewBlocks.mockReturnValue(7);
+            localStorage.setItem("mbGitCurrentSha", "previous-sha");
+
+            const restore = gitDropdown._restoreCommit({
+                sha: "target-sha-wait",
+                message: "Moment wait",
+                projectData
+            });
+            await Promise.resolve();
+
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+
+            listeners.finishedLoading.forEach(handler => handler({ token: 6 }));
+            await Promise.resolve();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+
+            listeners.finishedLoading.forEach(handler => handler({ token: 7 }));
+            await restore;
+
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-wait");
+            delete global.pubsub;
+        });
+
+        test("_restoreCommit leaves the saved version alone when the load fails", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+            const listeners = { finishedLoading: [], loadFailed: [] };
+            global.pubsub = {
+                on: (event, handler) => listeners[event].push(handler),
+                off: (event, handler) => {
+                    listeners[event] = listeners[event].filter(item => item !== handler);
+                }
+            };
+            mockActivity.blocks.loadNewBlocks.mockReturnValue(9);
+            localStorage.setItem("mbGitCurrentSha", "previous-sha");
+
+            const restore = gitDropdown._restoreCommit({
+                sha: "target-sha-fail",
+                message: "Moment fail",
+                projectData
+            });
+            await Promise.resolve();
+            listeners.loadFailed.forEach(handler =>
+                handler({ token: 9, error: new Error("chunk failed") })
+            );
+            await restore;
+
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+            delete global.pubsub;
         });
 
         test("_restoreCommit loads project blocks from a JSON string", async () => {

@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, pubsub */
 /* exported GitDropdownUI */
 
 const gitStorage = {
@@ -1932,22 +1932,39 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(parsedProjectData);
+            const projectId = this._getProjectGitData()?.projectId;
 
-            this.onSaveLocally();
+            this.activity.sendAllToTrash(false, true);
+            // Subscribe before loading: a load can finish before
+            // loadNewBlocks() returns its token.
+            const loadWait = this._beginBlockLoadWait();
+            try {
+                const loadToken = this.activity.blocks.loadNewBlocks(parsedProjectData);
+                await loadWait.finish(loadToken);
+            } catch (loadError) {
+                loadWait.cancel();
+                throw loadError;
+            }
+
+            // A project switch during the load must not record this restore
+            // against whichever project is open now.
+            if (!this._isOpenProject(projectId)) {
+                throw new Error("The open project changed before the restore finished.");
+            }
+
+            this.onSaveLocally(projectId);
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
-                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId", projectId), draftId);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             } else if (sha) {
                 // Live GitHub commit — track by SHA, clear any draftId
-                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentSha", projectId), sha);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             } else {
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             }
 
             const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
@@ -1963,6 +1980,90 @@ class GitDropdownUI {
             console.error("[GitDropdownUI] restoreCommit error:", e);
             this._showToast(_("Could not travel back to that version. Try again."), "error");
         }
+    }
+
+    /**
+     * Listen for the load that loadNewBlocks() is about to start.
+     * Subscribe before calling loadNewBlocks(), because a load can emit
+     * "finishedLoading" or "loadFailed" before it returns its token.
+     * Tests that mock loadNewBlocks() without a token, or run without
+     * pubsub, keep the previous synchronous path.
+     *
+     * @returns {{finish: function(number|undefined): Promise<void>, cancel: function(): void}}
+     */
+    _beginBlockLoadWait() {
+        const bus = typeof pubsub !== "undefined" ? pubsub : null;
+        if (!bus || typeof bus.on !== "function") {
+            return {
+                finish: () => Promise.resolve(),
+                cancel: () => {}
+            };
+        }
+
+        let loadToken = null;
+        let earlyEvent = null;
+        let settle = null;
+        let promise = null;
+
+        const cleanup = () => {
+            if (typeof bus.off === "function") {
+                bus.off("finishedLoading", onDone);
+                bus.off("loadFailed", onFail);
+            }
+        };
+        const matches = payload => loadToken !== null && payload && payload.token === loadToken;
+        const onDone = payload => {
+            if (loadToken === null) {
+                earlyEvent = { ok: true, payload };
+                return;
+            }
+            if (!matches(payload) || !settle) return;
+            cleanup();
+            settle.resolve();
+        };
+        const onFail = payload => {
+            if (loadToken === null) {
+                earlyEvent = { ok: false, payload };
+                return;
+            }
+            if (!matches(payload) || !settle) return;
+            cleanup();
+            settle.reject(
+                payload.error instanceof Error
+                    ? payload.error
+                    : new Error("Could not load the saved blocks.")
+            );
+        };
+
+        bus.on("finishedLoading", onDone);
+        bus.on("loadFailed", onFail);
+
+        return {
+            finish: token => {
+                if (typeof token !== "number") {
+                    cleanup();
+                    return Promise.resolve();
+                }
+                loadToken = token;
+                if (earlyEvent && earlyEvent.payload && earlyEvent.payload.token === token) {
+                    cleanup();
+                    if (earlyEvent.ok) return Promise.resolve();
+                    const error = earlyEvent.payload.error;
+                    return Promise.reject(
+                        error instanceof Error
+                            ? error
+                            : new Error("Could not load the saved blocks.")
+                    );
+                }
+                if (!promise) {
+                    promise = new Promise((resolve, reject) => {
+                        settle = { resolve, reject };
+                    });
+                }
+                return promise;
+            },
+            cancel: cleanup
+        };
     }
 
     _showUnsavedGuard(onSaveFirst, onJustGoBack) {
