@@ -1274,6 +1274,67 @@ describe("Planet", () => {
             expect(global.LocalPlanet).toHaveBeenCalled();
             expect(global.GlobalPlanet).toHaveBeenCalled();
         });
+
+        it("should show the projects if the Planet was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123")
+            };
+
+            planet.open("test-image");
+            expect(console.warn).toHaveBeenCalledWith("Local Planet unavailable");
+
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).toHaveBeenCalledWith("test-image");
+            expect(mockLocalPlanet.updateProjects).toHaveBeenCalledTimes(1);
+            expect(planet.oldCurrentProjectID).toBe("project-123");
+        });
+
+        it("should not draw the list if the Planet was closed before the list was ready", async () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.planetClose = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("project-123"),
+                data: { Projects: { "project-123": {} } }
+            };
+            planet.oldCurrentProjectID = "project-123";
+
+            planet.open("old-image");
+            await planet.closeButton();
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
+        it("should not use the old screenshot if a new project was opened before the list was ready", () => {
+            console.warn = jest.fn();
+            mockLocalPlanet.setCurrentProjectImage = jest.fn();
+            mockLocalPlanet.updateProjects = jest.fn();
+            planet.ProjectStorage = {
+                getCurrentProjectID: jest.fn().mockReturnValue("old-project")
+            };
+
+            planet.open("old-image");
+            planet.ProjectStorage.getCurrentProjectID.mockReturnValue("new-project");
+            planet.initPlanets({ success: false });
+
+            expect(mockLocalPlanet.setCurrentProjectImage).not.toHaveBeenCalled();
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
+
+        it("should not draw the list if the Planet was not opened", () => {
+            mockLocalPlanet.updateProjects = jest.fn();
+
+            planet.initPlanets({ success: true, data: "manifest-data" });
+
+            expect(mockLocalPlanet.updateProjects).not.toHaveBeenCalled();
+        });
     });
 
     describe("DOMContentLoaded listener", () => {

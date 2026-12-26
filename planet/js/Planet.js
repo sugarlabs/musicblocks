@@ -43,6 +43,7 @@ class Planet {
         this.loadNewProject = null;
         this.planetClose = null;
         this.oldCurrentProjectID = null;
+        this._pendingOpen = null;
         this.loadProjectFromFile = null;
     }
 
@@ -59,6 +60,8 @@ class Planet {
 
     open(image) {
         if (this.LocalPlanet === null) {
+            // The list is only made once the server answers, so show it then.
+            this._pendingOpen = { image, projectID: this._currentProjectID() };
             console.warn("Local Planet unavailable");
         } else {
             this.LocalPlanet.setCurrentProjectImage(image);
@@ -566,6 +569,8 @@ class Planet {
     }
 
     async closeButton() {
+        // Closed before the server answered, so don't show the list later.
+        this._pendingOpen = null;
         const currentProjectID = this.ProjectStorage.getCurrentProjectID();
         const projectMissing =
             currentProjectID === undefined ||
@@ -604,6 +609,18 @@ class Planet {
         if (this.GlobalPlanet) this.GlobalPlanet.destroy();
         this.GlobalPlanet = new GlobalPlanet(this);
         this.GlobalPlanet.init();
+
+        // The Planet may have been opened while this was waiting for the server.
+        // Skip it if another project was opened since, so its screenshot isn't used.
+        if (this._pendingOpen) {
+            const { image, projectID } = this._pendingOpen;
+            this._pendingOpen = null;
+            if (projectID === this._currentProjectID()) this.open(image);
+        }
+    }
+
+    _currentProjectID() {
+        return this.ProjectStorage ? this.ProjectStorage.getCurrentProjectID() : null;
     }
 }
 
