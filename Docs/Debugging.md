@@ -106,8 +106,8 @@ row per voice in the status table. [RUN LIVE](https://musicblocks.sugarlabs.org/
 
 Additional _Print_ blocks can be added to the _Status_ widget to
 display additional music factors, e.g., duplicate, transposition,
-skip, [staccato](#MORE-TRANSFORMATIONS),
-[slur](#MORE-TRANSFORMATIONS), and [graphics](#GRAPHICS) factors,
+skip, [staccato](guide/README.md#336-staccato-and-slur),
+[slur](guide/README.md#336-staccato-and-slur), and [graphics](guide/README.md#36-adding-graphics) factors,
 e.g., x, y, heading, color, shade, grey, and pensize.
 
 ![Additional Programming within the Status Widget Block](../images/Status_Widget_additional_programming_DebuggingMd.svg "Additional Programming within the Status Widget Block")
