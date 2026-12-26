@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction */
+/* global GCD, toFraction */
 
 /* exported setupActivityAbcParser */
 
@@ -447,12 +447,34 @@ function _meterOf(staff) {
     const meter = staff?.meter;
     const named = _ABC_NAMED_METERS[meter?.type];
     if (named !== undefined) return named;
-    const value = meter?.value?.[0];
-    // An additive meter such as M:2+3/8 keeps its numerator as the text "2+3".
-    const num = String(value?.num)
-        .split("+")
-        .reduce((total, part) => total + Number(part), 0);
-    return { num: num || 4, den: Number(value?.den) || 4 };
+    const values = meter?.value;
+    if (!values?.length) return { num: 4, den: 4 };
+
+    let num = 0;
+    let den = 1;
+    for (const value of values) {
+        // abcjs keeps the separators in additive numerators and allows dots as well as pluses.
+        const beats = String(value?.num)
+            .split(/[+.]/)
+            .reduce((total, part) => total + Number(part), 0);
+        if (values.length === 1) return { num: beats || 4, den: Number(value?.den) || 4 };
+
+        // abcjs counts a component without a slash in whole notes.
+        const unit = Number(value?.den ?? 1);
+
+        if (!Number.isSafeInteger(beats) || beats < 1 || !Number.isSafeInteger(unit) || unit < 1) {
+            return { num: 4, den: 4 };
+        }
+        const common = (den / GCD(den, unit)) * unit;
+        num = num * (common / den) + beats * (common / unit);
+        den = common;
+        if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den)) return { num: 4, den: 4 };
+    }
+
+    // Meter uses equal beats and accepts at most 16. Keep the common subdivision
+    // when possible, and use larger equal beats when needed to preserve the bar length.
+    const divisor = num > 16 ? GCD(num, den) : 1;
+    return { num: num / divisor, den: den / divisor };
 }
 
 /**
