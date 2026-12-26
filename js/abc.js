@@ -212,6 +212,14 @@ const INLINE_TUPLET_MARKERS = new Set([
 
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
+// A tuplet note is written as the value it rounds down to but sounds shorter, in the ratio its
+// (n:t header states.
+const tupletSixteenthsOf = note => {
+    const count = note[NOTATIONTUPLETVALUE][0];
+    const written = sixteenthsOf(note[NOTATIONROUNDDOWN], note[NOTATIONDOTCOUNT] || 0);
+    return (written * getTupletTime(count)) / count;
+};
+
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
 // arithmetic convertDuration() reduces to a fraction, kept as a number so that
 // measures can be counted off.
@@ -240,6 +248,12 @@ const convertDuration = function (duration, dotCount = 0) {
 const lilypondDurationToWholeNotes = duration => {
     let wholeNotes = 0;
     for (const token of String(duration).trim().split(/\s+/)) {
+        // A pickup with no note value of its own is staged as a fraction of a whole note.
+        const fraction = /^1\*(\d+)\/(\d+)$/.exec(token);
+        if (fraction !== null) {
+            wholeNotes += Number(fraction[1]) / Number(fraction[2]);
+            continue;
+        }
         const match = /^(\d+)(\.*)$/.exec(token);
         if (match === null || Number(match[1]) === 0) return NaN;
         wholeNotes += (1 / Number(match[1])) * (2 - 1 / Math.pow(2, match[2].length));
@@ -434,17 +448,17 @@ class AbcExporter {
         }
     }
 
-    // Whether the music so far ends exactly on a barline. Counted from the last meter
-    // rather than note to note, so a note that runs over a barline costs that one
-    // barline and leaves every later one where it belongs.
-    __onBarline() {
-        if (this.measureSixteenths <= 0 || this.sixteenths <= 0) return false;
+    // Whether the music so far, or up to the given point, ends exactly on a barline.
+    // Counted from the last meter rather than note to note, so a note that runs over a
+    // barline costs that one barline and leaves every later one where it belongs.
+    __onBarline(sixteenths = this.sixteenths) {
+        if (this.measureSixteenths <= 0 || sixteenths <= 0) return false;
         if (this.pickupDuration !== null && this.pickupDuration > 0) {
-            if (this.sixteenths < this.pickupDuration) return false;
-            const into = (this.sixteenths - this.pickupDuration) % this.measureSixteenths;
+            if (this.pickupDuration - sixteenths > 1e-6) return false;
+            const into = (sixteenths - this.pickupDuration) % this.measureSixteenths;
             return into < 1e-6 || this.measureSixteenths - into < 1e-6;
         }
-        const into = this.sixteenths % this.measureSixteenths;
+        const into = sixteenths % this.measureSixteenths;
         return into < 1e-6 || this.measureSixteenths - into < 1e-6;
     }
 
@@ -761,14 +775,8 @@ class AbcExporter {
             this.parts.push(
                 convertDuration(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0)
             );
-            // A tuplet note is written as the value it rounds down to but sounds
-            // shorter, in the ratio its (n:t header states.
             if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
-                const inTuplet = entry[NOTATIONTUPLETVALUE][0];
-                this.sixteenths +=
-                    (sixteenthsOf(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0) *
-                        getTupletTime(inTuplet)) /
-                    inTuplet;
+                this.sixteenths += tupletSixteenthsOf(entry);
             }
         };
 
@@ -886,6 +894,7 @@ class AbcExporter {
         if (obj[NOTATIONTUPLETVALUE] !== null) {
             let j = 1;
             let k = 1;
+            let end = this.sixteenths + tupletSixteenthsOf(obj);
             let prevChordId = obj[NOTATIONINSIDECHORD];
             while (k < obj[NOTATIONTUPLETVALUE][0]) {
                 if (i + j >= this.staging.length) {
@@ -916,7 +925,12 @@ class AbcExporter {
                     nextEntry[NOTATIONINSIDECHORD] === prevChordId
                 ) {
                     j++;
+                } else if (this.__onBarline(end)) {
+                    // The barline goes between two groups, not inside one.
+                    incompleteTuplet = k;
+                    break;
                 } else {
+                    end += tupletSixteenthsOf(nextEntry);
                     prevChordId = nextEntry[NOTATIONINSIDECHORD];
                     j++;
                     k++;

@@ -420,17 +420,15 @@ class Notation {
 
         const pickupPoint = this._notationStaging[turtle].length;
 
-        // Lilypond partial must be a combination of powers of two.
         const beat = convertFactor(factor);
-        let obj;
         if (beat !== null) {
             this._notationStaging[turtle].push("pickup", beat);
             this._pickupPOW2[turtle] = true;
         } else {
-            obj = rationalToFraction(1 - factor);
-            for (let i = 0; i < obj[0]; i++) {
-                this.activity.logo.updateNotation(["R"], obj[1], turtle, false, "");
-            }
+            // A length with no note value of its own, such as a triplet eighth, is staged as
+            // Lilypond writes it: a fraction of a whole note, "1*1/12".
+            const [numerator, denominator] = rationalToFraction(factor);
+            this._notationStaging[turtle].push("pickup", `1*${numerator}/${denominator}`);
         }
 
         this._pickupPoint[turtle] = pickupPoint;

@@ -1686,6 +1686,73 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("bars a pickup staged as a fraction of a whole note", () => {
+        const body = exportBody([
+            "pickup",
+            "1*1/32",
+            note("C4", 32),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4")
+        ]);
+
+        expect(body).toBe("C1/2 | D4 E4 F4 G4 | A4 ");
+    });
+
+    it("bars a pickup that ends partway through a run of triplet notes", () => {
+        const triplet = pitch => [[pitch], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            ...["G4", "C4", "D4", "E4"].map(triplet),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1G2 | (3:2C2D2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("counts a chord as one note when it ends a triplet group at a pickup's barline", () => {
+        const triplet = (pitch, chord = -1) => [[pitch], 1, 0, [3, 4], 8, chord, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            triplet("G4", 1),
+            triplet("B4", 1),
+            triplet("C4"),
+            triplet("D4", 2),
+            triplet("F4", 2),
+            triplet("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1[GB]2 | (3:2C2[DF]2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("bars a pickup that float error leaves a hair longer than its notes", () => {
+        // Five triplet eighths add up to just under 5/12.
+        const tripletEighth = [["G4"], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*5/12",
+            ...Array.from({ length: 5 }, () => [...tripletEighth]),
+            note("C4"),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4")
+        ]);
+
+        expect(body).toBe("(3:2G2G2G2 (3:2:2G2G2 | C4 D4 E4 F4 | G4 ");
+    });
+
     it("attaches a tie to the preceding note before the bar line", () => {
         const staged = [
             note("C4"),

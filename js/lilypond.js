@@ -66,12 +66,17 @@ const toLilypondString = text => '"' + escapeLilypondString(text) + '"';
  * Reads the beat a tempo or a pickup is staged with. notation.js stages it as a Lilypond
  * duration (convertFactor() in js/utils/musicutils-rhythm.js), which is a sum of them when
  * the beat is tied: "4 16" for five sixteenths. Lilypond takes one duration, so the beat
- * comes back as a count of the note the sum divides into.
- * @param {string} beat - space separated note values, each optionally dotted.
- * @returns {{duration: string, beats: number}|null} e.g. "4." once, or "16" five times for
- *   "4 16"; null unless every token is a note value Lilypond reads.
+ * comes back as a count of the note the sum divides into. A pickup of another length is
+ * staged as a fraction of a whole note, "1*1/12", which Lilypond reads as it is.
+ * @param {string} beat - space separated note values, each optionally dotted, or a fraction
+ *   of a whole note.
+ * @returns {{duration: string, beats: number|string}|null} e.g. "4." once, or "16" five
+ *   times for "4 16"; null unless every token is a note value Lilypond reads.
  */
 const lilypondBeat = beat => {
+    const fraction = /^1\*(\d+\/\d+)$/.exec(beat);
+    if (fraction !== null) return { duration: "1", beats: fraction[1] };
+
     const tokens = String(beat).trim().split(/\s+/);
     const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
 

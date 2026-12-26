@@ -683,7 +683,9 @@ describe("processLilypondNotes", () => {
         ["4 16", "\\partial 16*5\n"],
         ["2 4 8 16", "\\partial 16*15\n"],
         // Two eighths add up to a quarter, which needs no multiplier.
-        ["8 8", "\\partial 4\n"]
+        ["8 8", "\\partial 4\n"],
+        // A triplet eighth, which no note value or sum of them gives.
+        ["1*1/12", "\\partial 1*1/12\n"]
     ])("should write a pickup of %s as a duration Lilypond reads", (beat, expected) => {
         logo.notation.notationStaging[turtle] = ["pickup", beat];
         processLilypondNotes(lilypond, logo, turtle);

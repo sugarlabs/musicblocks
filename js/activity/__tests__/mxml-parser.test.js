@@ -15,7 +15,6 @@ const fs = require("fs");
 const path = require("path");
 
 global.GCD = require("../../utils/utils-logic.js").GCD;
-global.convertFactor = require("../../utils/musicutils-rhythm.js").convertFactor;
 
 const { setupActivityMxmlParser } = require("../mxml-parser.js");
 
@@ -1086,9 +1085,7 @@ describe("Test 8b: Pickup", () => {
         }
     });
 
-    it("leaves out a pickup that the Pickup block would save as rests", async () => {
-        // Save as MusicXML, ABC and Lilypond write a 1/32 or a triplet-eighth Pickup
-        // block as a run of rests, so these import as before, without one.
+    it("imports a pickup that has no note value of its own", async () => {
         const thirtySecond =
             "<note><pitch><step>D</step><octave>4</octave></pitch>" +
             "<duration>1</duration><type>32nd</type></note>";
@@ -1109,9 +1106,18 @@ describe("Test 8b: Pickup", () => {
             )
         );
 
-        expect(pickupsOf(short.blocks)).toEqual([]);
-        expect(pickupsOf(triplet.blocks)).toEqual([]);
-        expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
+        expect(pickupsOf(short.blocks)).toEqual([[1, 32]]);
+        expect(pickupsOf(triplet.blocks)).toEqual([[1, 12]]);
+        expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+    });
+
+    it("imports a pickup that only a decimal duration gives the length of", async () => {
+        const shortNote =
+            "<note><pitch><step>G</step><octave>4</octave></pitch>" +
+            "<duration>0.1</duration></note>";
+        const { blocks } = await parseAndCapture(pickupScore([shortNote, quarters("C", "D", "E")]));
+
+        expect(pickupsOf(blocks)).toEqual([[1, 40]]);
     });
 
     it("gives a voice that rests through the pickup the same pickup", async () => {

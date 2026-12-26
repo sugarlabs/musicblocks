@@ -99,12 +99,18 @@ const _modeElement = mode => {
  * Converts a LilyPond duration, the form notation.js stages pickups and tempo beats in
  * (convertFactor() in js/utils/musicutils.js), to a length in whole notes.
  * @param {string} duration - space-separated note values, each optionally dotted,
- *   e.g. "4", "8.", "2 8 16".
+ *   e.g. "4", "8.", "2 8 16", or a fraction of a whole note, e.g. "1*1/12".
  * @returns {number} whole notes, or NaN if the duration isn't in that form.
  */
 const _lilypondDurationToWholeNotes = duration => {
     let wholeNotes = 0;
     for (const token of String(duration).trim().split(/\s+/)) {
+        // A pickup with no note value of its own is staged as a fraction of a whole note.
+        const fraction = /^1\*(\d+)\/(\d+)$/.exec(token);
+        if (fraction !== null) {
+            wholeNotes += Number(fraction[1]) / Number(fraction[2]);
+            continue;
+        }
         const match = /^(\d+)(\.*)$/.exec(token);
         if (match === null || Number(match[1]) === 0) return NaN;
         wholeNotes += (1 / Number(match[1])) * (2 - 1 / Math.pow(2, match[2].length));
