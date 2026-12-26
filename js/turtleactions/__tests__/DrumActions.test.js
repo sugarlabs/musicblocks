@@ -200,6 +200,21 @@ describe("setupDrumActions", () => {
         });
     });
 
+    test("additional drum mapping is explicit and scoped to its clamp", () => {
+        Singer.DrumActions.mapPitchToDrum("d1", 0, 1, true);
+        expect(targetTurtle.singer.appendDrumMapping).toBe(true);
+        const close = activity.logo.setTurtleListener.mock.calls.at(-1)[2];
+
+        Singer.DrumActions.setDrum("d2", 0, 1);
+        expect(targetTurtle.singer.appendDrumMapping).toBe(false);
+        activity.logo.setTurtleListener.mock.calls.at(-1)[2]();
+        expect(targetTurtle.singer.appendDrumMapping).toBe(true);
+
+        close();
+        expect(targetTurtle.singer.appendDrumMapping).toBeFalsy();
+        expect(targetTurtle.singer.drumStyle).toEqual([]);
+    });
+
     const actionConfigs = [
         ["setDrum", blk => "_setdrum_0_" + blk, true],
         ["mapPitchToDrum", () => "_mapdrum_0", false]

@@ -330,15 +330,18 @@ function setupDrumBlocks(activity) {
         /**
          * Create a MapDrumBlock.
          */
-        constructor() {
-            super("mapdrum");
+        constructor(append = false) {
+            super(append ? "addmapdrum" : "mapdrum");
+            this.appendMapping = append;
 
             /**
              * Set the palette and help string for the block.
              */
             this.setPalette("drum", activity);
             this.setHelpString([
-                _("Replace every instance of a pitch with a drum sound."),
+                append
+                    ? _("Add another drum sound to a pitch mapping.")
+                    : _("Replace every instance of a pitch with a drum sound."),
                 "documentation",
                 null,
                 "mapdrumhelp"
@@ -349,7 +352,7 @@ function setupDrumBlocks(activity) {
              */
             this.formBlock({
                 //.TRANS: map a pitch to a drum sound
-                name: _("map pitch to drum"),
+                name: append ? _("add drum to pitch") : _("map pitch to drum"),
                 args: 1,
                 argTypes: ["anyin"]
             });
@@ -358,7 +361,7 @@ function setupDrumBlocks(activity) {
              * Make a macro with specified parameters.
              */
             this.makeMacro((x, y) => [
-                [0, "mapdrum", x, y, [null, 1, 3, 2]],
+                [0, append ? "addmapdrum" : "mapdrum", x, y, [null, 1, 3, 2]],
                 [1, ["drumname", { value: "kick drum" }], 0, 0, [0]],
                 [2, "hidden", 0, 0, [0, null]],
                 [3, "pitch", 0, 0, [0, 4, 5, null]],
@@ -377,7 +380,11 @@ function setupDrumBlocks(activity) {
          * @returns {Array} - The result of the flow.
          */
         flow(args, logo, turtle, blk) {
-            Singer.DrumActions.mapPitchToDrum(args[0], turtle, blk);
+            if (this.appendMapping) {
+                Singer.DrumActions.mapPitchToDrum(args[0], turtle, blk, true);
+            } else {
+                Singer.DrumActions.mapPitchToDrum(args[0], turtle, blk);
+            }
 
             return [args[1], 1];
         }
@@ -618,6 +625,7 @@ function setupDrumBlocks(activity) {
     new PlayNoiseBlock().setup(activity);
     _createPlayDrumMacros();
     new MapDrumBlock().setup(activity);
+    new MapDrumBlock(true).setup(activity);
     new SetDrumBlock().setup(activity);
     new PlayEffectBlock().setup(activity);
     new PlayDrumBlock().setup(activity);

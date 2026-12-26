@@ -611,6 +611,17 @@ describe("real DrumBlocks instances - direct method coverage", () => {
         expect(global.Singer.DrumActions.playNoise).toHaveBeenCalledWith("white noise", 0, "blk1");
     });
 
+    test("additional map drum block explicitly appends", () => {
+        const result = instances["addmapdrum"].flow(["C4", null], {}, 0, "blk1");
+        expect(global.Singer.DrumActions.mapPitchToDrum).toHaveBeenCalledWith(
+            "C4",
+            0,
+            "blk1",
+            true
+        );
+        expect(result).toEqual([null, 1]);
+    });
+
     test("real MapDrumBlock flow() calls mapPitchToDrum and returns array", () => {
         const result = instances["mapdrum"].flow(["C4", null], {}, 0, "blk1");
         expect(global.Singer.DrumActions.mapPitchToDrum).toHaveBeenCalledWith("C4", 0, "blk1");

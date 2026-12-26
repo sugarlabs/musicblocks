@@ -111,6 +111,7 @@ class PitchDrumMatrixSave {
             const drumImg = cell.querySelector("img");
             return getDrumSynthName(drumImg ? drumImg.title : "");
         });
+        const mappedPitches = new Set();
         for (let i = 0; i < pairs.length; i++) {
             row = pairs[i][0];
             col = pairs[i][1];
@@ -133,7 +134,11 @@ class PitchDrumMatrixSave {
             pitch = noteObj[0];
             octave = noteObj[1];
 
-            // Add the set drum block and its value
+            const pitchKey = pitch + octave;
+            const mappingBlock = mappedPitches.has(pitchKey) ? "addmapdrum" : "mapdrum";
+            mappedPitches.add(pitchKey);
+
+            // The first selected sound replaces old mappings; later sounds explicitly append.
             mapdrumidx = newStack.length;
             drumnameidx = mapdrumidx + 1;
             pitchidx = mapdrumidx + 2;
@@ -143,7 +148,7 @@ class PitchDrumMatrixSave {
 
             newStack.push([
                 mapdrumidx,
-                "mapdrum",
+                mappingBlock,
                 0,
                 0,
                 [previousBlock, drumnameidx, pitchidx, hiddenidx]

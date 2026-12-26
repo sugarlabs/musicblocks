@@ -2570,6 +2570,27 @@ describe("AST2BlockList Class", () => {
         expect(blockList).toEqual(expectedBlockList);
     });
 
+    test("imports the explicit additional drum mapping without changing regular mapping", () => {
+        const code = `
+        new Mouse(async mouse => {
+            await mouse.mapPitchToDrum("kick drum", async () => {
+                await mouse.playPitch("sol", 4);
+                return mouse.ENDFLOW;
+            });
+            await mouse.mapAdditionalDrum("snare drum", async () => {
+                await mouse.playPitch("sol", 4);
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(AST, config);
+        expect(blocks.filter(b => ["mapdrum", "addmapdrum"].includes(b[1])).map(b => b[1])).toEqual(
+            ["mapdrum", "addmapdrum"]
+        );
+    });
+
     test("should import set drum with a drum name block, not an effects name block", () => {
         const code = `
         new Mouse(async mouse => {

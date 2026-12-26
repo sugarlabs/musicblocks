@@ -433,6 +433,7 @@ class Singer {
         // Value of 0.25 means at most 25% of a note's duration can be skipped for catch-up.
         this.maxLagCorrectionRatio = 0.25;
         this.drumStyle = [];
+        this.appendDrumMapping = false;
         this.voices = [];
         this.backward = [];
 
@@ -754,9 +755,14 @@ class Singer {
      * @param {Object.<string, string|string[]>} pitchDrumTable
      * @param {string} pitchKey
      * @param {string} drumname
+     * @param {boolean} append - Whether to retain previous mappings.
      * @returns {void}
      */
-    static _mapPitchDrum(pitchDrumTable, pitchKey, drumname) {
+    static _mapPitchDrum(pitchDrumTable, pitchKey, drumname, append = false) {
+        if (!append) {
+            pitchDrumTable[pitchKey] = drumname;
+            return;
+        }
         const existing = pitchDrumTable[pitchKey];
         if (Array.isArray(existing)) {
             if (!existing.includes(drumname)) {
@@ -1978,7 +1984,8 @@ class Singer {
                     Singer._mapPitchDrum(
                         tur.singer.pitchDrumTable,
                         normalizeNoteAccidentals(noteObj[0] + noteObj[1]),
-                        drumname
+                        drumname,
+                        tur.singer.appendDrumMapping
                     );
                 }
 
@@ -2104,7 +2111,8 @@ class Singer {
             Singer._mapPitchDrum(
                 tur.singer.pitchDrumTable,
                 normalizeNoteAccidentals(noteObj1[0] + noteObj1[1]),
-                drumname
+                drumname,
+                tur.singer.appendDrumMapping
             );
         } else if (activity.logo.inPitchStaircase) {
             const frequency = getCachedPitchToFrequency(
@@ -2204,7 +2212,8 @@ class Singer {
                     Singer._mapPitchDrum(
                         tur.singer.pitchDrumTable,
                         noteObj[0] + noteObj[1],
-                        drumname
+                        drumname,
+                        tur.singer.appendDrumMapping
                     );
                 }
 

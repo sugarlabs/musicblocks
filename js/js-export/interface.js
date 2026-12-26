@@ -70,7 +70,8 @@ class JSInterface {
         "articulation",
         // Drum blocks
         "setdrum",
-        "mapdrum"
+        "mapdrum",
+        "addmapdrum"
     ];
 
     /**
@@ -215,6 +216,7 @@ class JSInterface {
         playdrum: "playDrum",
         setdrum: "setDrum",
         mapdrum: "mapPitchToDrum",
+        addmapdrum: "mapAdditionalDrum",
         playnoise: "playNoise",
         // Heap blocks
         emptyHeap: "emptyHeap",
@@ -1532,6 +1534,10 @@ class JSInterface {
                     async: true
                 }
             }
+        ],
+        mapAdditionalDrum: [
+            { type: "string", constraints: { type: "drum" } },
+            { type: "function", constraints: { async: true } }
         ],
         playNoise: [
             {

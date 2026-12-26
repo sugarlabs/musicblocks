@@ -3211,6 +3211,48 @@
             }
         },
         {
+            "name": "addmapdrum",
+            "comment": "Add drum to pitch block",
+            "arguments": [
+                {
+                    "type": "drumname"
+                }
+            ],
+            "ast": {
+                "identifiers": [
+                    {
+                        "property": "type",
+                        "value": "ExpressionStatement"
+                    },
+                    {
+                        "property": "expression.type",
+                        "value": "AwaitExpression"
+                    },
+                    {
+                        "property": "expression.argument.type",
+                        "value": "CallExpression"
+                    },
+                    {
+                        "property": "expression.argument.callee.type",
+                        "value": "MemberExpression"
+                    },
+                    {
+                        "property": "expression.argument.callee.property.name",
+                        "value": "mapAdditionalDrum"
+                    }
+                ],
+                "argument_properties": [
+                    "expression.argument.arguments[0]"
+                ],
+                "children_properties": [
+                    "expression.argument.arguments[1].body.body"
+                ]
+            },
+            "default_vspaces": {
+                "argument": 1
+            }
+        },
+        {
             "name": "playdrum",
             "comment": "Play drum block",
             "arguments": [

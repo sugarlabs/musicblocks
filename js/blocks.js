@@ -149,6 +149,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "flat",
     "hollowline",
     "mapdrum",
+    "addmapdrum",
     "multiplybeatfactor",
     "neighbor2",
     "note",
@@ -7046,6 +7047,7 @@ class Blocks {
                         case "harmonic2":
                         case "hollowline":
                         case "mapdrum":
+                        case "addmapdrum":
                         case "multiplybeatfactor":
                         case "neighbor2":
                         case "note":

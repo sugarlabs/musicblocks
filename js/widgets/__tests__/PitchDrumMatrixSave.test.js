@@ -79,7 +79,7 @@ describe("PitchDrumMatrixSave", () => {
     const blockAt = (stack, index) => stack.find(block => block[0] === index);
     const pairs = stack =>
         stack
-            .filter(block => block[1] === "mapdrum")
+            .filter(block => ["mapdrum", "addmapdrum"].includes(block[1]))
             .map(mapdrum => {
                 const drum = blockAt(stack, mapdrum[4][1]);
                 const pitch = blockAt(stack, mapdrum[4][2]);
@@ -198,6 +198,11 @@ describe("PitchDrumMatrixSave", () => {
 
         pdm._save();
 
+        expect(
+            saved()
+                .filter(block => ["mapdrum", "addmapdrum"].includes(block[1]))
+                .map(block => block[1])
+        ).toEqual(["mapdrum", "addmapdrum"]);
         expect(pairs(saved())).toEqual([
             ["drumname:kick drum", "do", 4],
             ["drumname:snare drum", "do", 4]

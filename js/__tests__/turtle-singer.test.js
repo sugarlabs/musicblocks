@@ -5243,15 +5243,29 @@ describe("processPitch internal addPitch behavior", () => {
         expect(mapping["C4"]).toBe("snare");
     });
 
-    test("maps multiple distinct drums to the same pitch and preserves uniqueness", () => {
+    test("remapping an existing pitch replaces the previous drum by default", () => {
         const blk = "blk";
         turtleMock.singer.drumStyle = ["snare"];
         Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
         turtleMock.singer.drumStyle = ["kick"];
         Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
+        expect(turtleMock.singer.pitchDrumTable.C4).toBe("kick");
+    });
+
+    test("maps multiple distinct drums to the same pitch and preserves uniqueness", () => {
+        const blk = "blk";
+        turtleMock.singer.drumStyle = ["snare"];
+        Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
+        turtleMock.singer.appendDrumMapping = true;
+        turtleMock.singer.drumStyle = ["kick"];
+        Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
         turtleMock.singer.drumStyle = ["snare"];
         Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
         expect(turtleMock.singer.pitchDrumTable["C4"]).toEqual(["snare", "kick"]);
+        turtleMock.singer.appendDrumMapping = false;
+        turtleMock.singer.drumStyle = ["kick"];
+        Singer.processPitch(activityMock, "C", 4, 0, turtleMock, blk);
+        expect(turtleMock.singer.pitchDrumTable["C4"]).toBe("kick");
     });
 
     test("triggers all drums mapped to a pitch during playback", () => {
@@ -5275,7 +5289,7 @@ describe("processPitch internal addPitch behavior", () => {
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
 
         const triggeredInstruments = activityMock.logo.synth.trigger.mock.calls.map(c => c[3]);
-        expect(triggeredInstruments).toEqual(expect.arrayContaining(["snare", "kick"]));
+        expect(triggeredInstruments).toEqual(["snare", "kick"]);
     });
 
     it("should maintain consistent state relationships when updating pitch (invariant)", () => {

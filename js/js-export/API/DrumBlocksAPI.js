@@ -46,6 +46,13 @@ class DrumBlocksAPI {
         return this.ENDFLOWCOMMAND;
     }
 
+    async mapAdditionalDrum(drum, flow) {
+        const args = JSInterface.validateArgs("mapAdditionalDrum", [drum, flow]);
+        await this.runCommand("mapPitchToDrum", [args[0], this.turIndex, undefined, true]);
+        await args[1]();
+        return this.ENDFLOWCOMMAND;
+    }
+
     playNoise(noise) {
         const args = JSInterface.validateArgs("playNoise", [noise]);
         return this.runCommand("playNoise", [args[0], this.turIndex]);

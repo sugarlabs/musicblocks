@@ -153,6 +153,8 @@ function setupDrumActions(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
+            const previousAppend = tur.singer.appendDrumMapping;
+            tur.singer.appendDrumMapping = false;
             tur.singer.drumStyle.push(drumname);
 
             // pitchDrumTable is shared with the Map Pitch to Drum block, whose
@@ -172,6 +174,7 @@ function setupDrumActions(activity) {
 
             const __listener = () => {
                 tur.singer.drumStyle.pop();
+                tur.singer.appendDrumMapping = previousAppend;
                 // Restore pitchDrumTable to what it was before this clamp
                 // opened: entries this clamp added are discarded (so a note
                 // played right after the clamp doesn't inherit its drum, per
@@ -195,14 +198,18 @@ function setupDrumActions(activity) {
          * @param {Number} turtle - Turtle index in turtles.turtleList
          * @param {Number} blk - corresponding Block object in blocks.blockList
          */
-        static mapPitchToDrum(drum, turtle, blk) {
+        static mapPitchToDrum(drum, turtle, blk, append = false) {
             const drumname = Singer.DrumActions.GetDrumname(drum);
 
             const tur = activity.turtles.ithTurtle(turtle);
 
+            const previousAppend = tur.singer.appendDrumMapping;
+            tur.singer.appendDrumMapping = append;
             tur.singer.drumStyle.push(drumname);
 
-            const listenerName = "_mapdrum_" + turtle;
+            const listenerName = append
+                ? "_addmapdrum_" + turtle + "_" + blk
+                : "_mapdrum_" + turtle;
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -210,7 +217,10 @@ function setupDrumActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => tur.singer.drumStyle.pop();
+            const __listener = () => {
+                tur.singer.drumStyle.pop();
+                tur.singer.appendDrumMapping = previousAppend;
+            };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
             if (activity.logo.inRhythmRuler) {
