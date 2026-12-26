@@ -118,6 +118,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "არ არის სწორი ადგილის სახელი"
 
@@ -11004,360 +11006,360 @@ msgstr "წყალი"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "ნიმუშის კოპირებისთვის, თქვენ უნდა გადატვირთოთ ვიჯეტი, ხელახლა შემოიტანოთ ნიმუში და გაიტანოთ მისი ექსპორტი."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "ნიმუშის კოპირებისთვის, თქვენ უნდა გადატვირთოთ ვიჯეტი, ხელახლა შემოიტანოთ ნიმუში და გაიტანოთ მისი ექსპორტი."
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "შეცდომა: შენახვა შეუძლებელია, რადგან ადგილობრივი მეხსიერება ამოგეწურა. სცადეთ რამდენიმე შენახული პროექტის წაშლა."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "შეცდომა: შენახვა შეუძლებელია, რადგან ადგილობრივი მეხსიერება ამოგეწურა. სცადეთ რამდენიმე შენახული პროექტის წაშლა."
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "Turtle Blocks არის ლოგოს შთაგონებული კუ, რომელიც ხატავს ფერად სურათებს ვიზუალური პროგრამირების ბლოკებით."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "Turtle Blocks არის ლოგოს შთაგონებული კუ, რომელიც ხატავს ფერად სურათებს ვიზუალური პროგრამირების ბლოკებით."
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Music Blocks არის ინსტრუმენტების კოლექცია ფუნდამენტური მუსიკალური კონცეფციების სახალისო გზით შესასწავლად."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Music Blocks არის ინსტრუმენტების კოლექცია ფუნდამენტური მუსიკალური კონცეფციების სახალისო გზით შესასწავლად."
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "აჩვენებს დახმარების შეტყობინებებს ძირითადი და დამხმარე ხელსაწყოთა ზოლისთვის, მარჯვენა ღილაკით დააწკაპუნეთ კონტექსტურ მენიუში ბლოკებისა და ტილოებისთვის და პალიტრებისთვის."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "აჩვენებს დახმარების შეტყობინებებს ძირითადი და დამხმარე ხელსაწყოთა ზოლისთვის, მარჯვენა ღილაკით დააწკაპუნეთ კონტექსტურ მენიუში ბლოკებისა და ტილოებისთვის და პალიტრებისთვის."
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "დააჭირეთ Tab ღილაკს თქვენს კლავიატურაზე, რათა ჯადოსნურად გადახტეთ სამუშაო სივრცეს, ხელსაწყოთა ზოლსა და პალიტრას შორის!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "დააჭირეთ Tab ღილაკს თქვენს კლავიატურაზე, რათა ჯადოსნურად გადახტეთ სამუშაო სივრცეს, ხელსაწყოთა ზოლსა და პალიტრას შორის!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "ეს ხელსაწყოთა პანელი შეიცავს პალიტრის ღილაკებს, მათ შორის Rhythm Pitch Tone Action და სხვა."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "ეს ხელსაწყოთა პანელი შეიცავს პალიტრის ღილაკებს, მათ შორის Rhythm Pitch Tone Action და სხვა."
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "დააწკაპუნეთ ბლოკების პალიტრების საჩვენებლად და გადაიტანეთ ბლოკები პალიტრებიდან ტილოზე მათი გამოსაყენებლად."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "დააწკაპუნეთ ბლოკების პალიტრების საჩვენებლად და გადაიტანეთ ბლოკები პალიტრებიდან ტილოზე მათი გამოსაყენებლად."
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks არის ღია წყაროს ინსტრუმენტების კოლექცია მუსიკალური კონცეფციების შესასწავლად."
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks არის ღია წყაროს ინსტრუმენტების კოლექცია მუსიკალური კონცეფციების შესასწავლად."
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "კონტრიბუტორების სრული სია შეგიძლიათ იხილოთ Turtle Blocks GitHub საცავში."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "კონტრიბუტორების სრული სია შეგიძლიათ იხილოთ Turtle Blocks GitHub საცავში."
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Music Blocks არის ღია წყაროს ინსტრუმენტების კოლექცია მუსიკალური კონცეფციების შესასწავლად."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Music Blocks არის ღია წყაროს ინსტრუმენტების კოლექცია მუსიკალური კონცეფციების შესასწავლად."
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "კონტრიბუტორების სრული სია შეგიძლიათ იხილოთ Music Blocks GitHub საცავში."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "კონტრიბუტორების სრული სია შეგიძლიათ იხილოთ Music Blocks GitHub საცავში."
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "ამ პროექტის გასაშვებად გახსენით Music Blocks ვებ ბრაუზერში და გადაიტანეთ და ჩააგდეთ ეს ფაილი ბრაუზერის ფანჯარაში."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "ამ პროექტის გასაშვებად გახსენით Music Blocks ვებ ბრაუზერში და გადაიტანეთ და ჩააგდეთ ეს ფაილი ბრაუზერის ფანჯარაში."
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "სამუდამოდ მარყუჟი აღმოჩენილია შენიშვნის მნიშვნელობის ბლოკში. შეიძლება მოულოდნელი რამ მოხდეს."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "სამუდამოდ მარყუჟი აღმოჩენილია შენიშვნის მნიშვნელობის ბლოკში. შეიძლება მოულოდნელი რამ მოხდეს."
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "თქვენ შეგიძლიათ მხოლოდ ერთი და იგივე სიმაღლის ნოტების მიბმა. ლანძღვის გამოყენებას გულისხმობდი?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "თქვენ შეგიძლიათ მხოლოდ ერთი და იგივე სიმაღლის ნოტების მიბმა. ლანძღვის გამოყენებას გულისხმობდი?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "სინთს არ შეუძლია აკორდების დაკვრა."
+#~ msgid "synth cannot play chords."
+#~ msgstr "სინთს არ შეუძლია აკორდების დაკვრა."
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "გაცვლის არასწორი მონაცემები. ბლოკების ჩასართავად, ჯერ დააკოპირეთ ისინი Music Blocks ტილოდან. ტექსტის ჩასართავად დააწკაპუნეთ შეყვანის ველში."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "გაცვლის არასწორი მონაცემები. ბლოკების ჩასართავად, ჯერ დააკოპირეთ ისინი Music Blocks ტილოდან. ტექსტის ჩასართავად დააწკაპუნეთ შეყვანის ველში."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "ეს მოდული შეიცავს კოდს, რომელიც შესრულდება თქვენს ბრაუზერში. ის არ არის ჩატვირთული ჩაშენებული დანამატების დირექტორიადან და შეიძლება შეიცავდეს სახიფათო კოდს."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "ეს მოდული შეიცავს კოდს, რომელიც შესრულდება თქვენს ბრაუზერში. ის არ არის ჩატვირთული ჩაშენებული დანამატების დირექტორიადან და შეიძლება შეიცავდეს სახიფათო კოდს."
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ ხმა გამორთულია!\n\nგთხოვთ, შეამოწმოთ თქვენი ბრაუზერის პარამეტრები (საიტის პარამეტრები > ხმა), რათა დაუშვათ აუდიო მუსიკა ბლოკებისთვის."
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ ხმა გამორთულია!\n\nგთხოვთ, შეამოწმოთ თქვენი ბრაუზერის პარამეტრები (საიტის პარამეტრები > ხმა), რათა დაუშვათ აუდიო მუსიკა ბლოკებისთვის."
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "მეტი ვიდრე ბლოკი აბრუნებს True-ს, თუ ზედა რიცხვი ქვედა რიცხვზე მეტია."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "მეტი ვიდრე ბლოკი აბრუნებს True-ს, თუ ზედა რიცხვი ქვედა რიცხვზე მეტია."
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "ბლოკზე ნაკლები აბრუნებს True-ს, თუ ზედა რიცხვი ქვედა რიცხვზე ნაკლებია."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "ბლოკზე ნაკლები აბრუნებს True-ს, თუ ზედა რიცხვი ქვედა რიცხვზე ნაკლებია."
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "ნაკლები ან ტოლი ბლოკი აბრუნებს True-ს, თუ ზედა რიცხვი ნაკლებია ან ტოლია ქვედა რიცხვზე."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "ნაკლები ან ტოლი ბლოკი აბრუნებს True-ს, თუ ზედა რიცხვი ნაკლებია ან ტოლია ქვედა რიცხვზე."
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "ბლოკი დიდი ან ტოლი აბრუნებს True-ს, თუ ზედა რიცხვი მეტია ან ტოლია ქვედა რიცხვზე."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "ბლოკი დიდი ან ტოლი აბრუნებს True-ს, თუ ზედა რიცხვი მეტია ან ტოლია ქვედა რიცხვზე."
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "ბლოკი Not-Equal-to აბრუნებს True-ს, თუ ეს ორი რიცხვი არ არის ერთმანეთის ტოლი."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "ბლოკი Not-Equal-to აბრუნებს True-ს, თუ ეს ორი რიცხვი არ არის ერთმანეთის ტოლი."
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "Show-dictionary ბლოკი აჩვენებს ლექსიკონის შინაარსს ეკრანის ზედა ნაწილში."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "Show-dictionary ბლოკი აჩვენებს ლექსიკონის შინაარსს ეკრანის ზედა ნაწილში."
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "Set drum ბლოკი შეარჩევს დრამის ხმას, რათა შეცვალოს ნებისმიერი შემავალი ნოტების სიმაღლე."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "Set drum ბლოკი შეარჩევს დრამის ხმას, რათა შეცვალოს ნებისმიერი შემავალი ნოტების სიმაღლე."
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "მაუსის ინდექსის გროვის ბლოკი აბრუნებს მნიშვნელობას გროვაში მითითებულ ადგილას მითითებული მაუსისთვის."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "მაუსის ინდექსის გროვის ბლოკი აბრუნებს მნიშვნელობას გროვაში მითითებულ ადგილას მითითებული მაუსისთვის."
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "კუს ინდექსის გროვის ბლოკი აბრუნებს მნიშვნელობას გროვაში მითითებული კუსთვის მითითებულ ადგილას."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "კუს ინდექსის გროვის ბლოკი აბრუნებს მნიშვნელობას გროვაში მითითებული კუსთვის მითითებულ ადგილას."
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "Set მაუსის ბლოკი აგზავნის ბლოკების დასტას, რომლებიც უნდა მართოს მითითებული მაუსის მიერ."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "Set მაუსის ბლოკი აგზავნის ბლოკების დასტას, რომლებიც უნდა მართოს მითითებული მაუსის მიერ."
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "Set Turtle ბლოკი აგზავნის ბლოკების დასტას, რომლებიც უნდა მართოს მითითებული კუს მიერ."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "Set Turtle ბლოკი აგზავნის ბლოკების დასტას, რომლებიც უნდა მართოს მითითებული კუს მიერ."
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "მაუსის გასვლის ნოტების ბლოკი აბრუნებს მითითებული მაუსის მიერ შესრულებული ნოტების რაოდენობას."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "მაუსის გასვლის ნოტების ბლოკი აბრუნებს მითითებული მაუსის მიერ შესრულებული ნოტების რაოდენობას."
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "კუს გასვლის ნოტების ბლოკი აბრუნებს მითითებული კუს მიერ შესრულებული ნოტების რაოდენობას."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "კუს გასვლის ნოტების ბლოკი აბრუნებს მითითებული კუს მიერ შესრულებული ნოტების რაოდენობას."
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "Mouse pitch ბლოკი აბრუნებს მითითებულ მაუსის მიერ დაკვრას მიმდინარე მოედნის ნომერს."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "Mouse pitch ბლოკი აბრუნებს მითითებულ მაუსის მიერ დაკვრას მიმდინარე მოედნის ნომერს."
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "კუს მოედნის ბლოკი აბრუნებს მოედნის მიმდინარე ნომერს, რომელსაც თამაშობს მითითებული კუ."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "კუს მოედნის ბლოკი აბრუნებს მოედნის მიმდინარე ნომერს, რომელსაც თამაშობს მითითებული კუ."
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "ნაპოვნი მაუსის ბლოკი დაბრუნდება ჭეშმარიტად, თუ მითითებული მაუსის პოვნა შესაძლებელია."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "ნაპოვნი მაუსის ბლოკი დაბრუნდება ჭეშმარიტად, თუ მითითებული მაუსის პოვნა შესაძლებელია."
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "ნაპოვნი კუს ბლოკი დაბრუნდება ნამდვილი თუ მითითებული კუს პოვნა შესაძლებელი იქნება."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "ნაპოვნი კუს ბლოკი დაბრუნდება ნამდვილი თუ მითითებული კუს პოვნა შესაძლებელი იქნება."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "Wrap ბლოკი რთავს ან გამორთავს ეკრანის შეფუთვას მასში არსებული გრაფიკული მოქმედებებისთვის."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "Wrap ბლოკი რთავს ან გამორთავს ეკრანის შეფუთვას მასში არსებული გრაფიკული მოქმედებებისთვის."
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "Show-heap ბლოკი აჩვენებს გროვის შინაარსს ეკრანის ზედა ნაწილში."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "Show-heap ბლოკი აჩვენებს გროვის შინაარსს ეკრანის ზედა ნაწილში."
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "Beat ფაქტორის ბლოკი აბრუნებს შენიშვნის მნიშვნელობის თანაფარდობას მრიცხველის ნოტის მნიშვნელობასთან."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "Beat ფაქტორის ბლოკი აბრუნებს შენიშვნის მნიშვნელობის თანაფარდობას მრიცხველის ნოტის მნიშვნელობასთან."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11367,173 +11369,173 @@ msgstr "წყალი"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "ფიგურაში ის გამოიყენება თითოეული ღონისძიების პირველ დარტყმაზე მოქმედების გასატარებლად."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "ფიგურაში ის გამოიყენება თითოეული ღონისძიების პირველ დარტყმაზე მოქმედების გასატარებლად."
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "ოსტატის დარტყმა წუთში ბლოკი ადგენს 1/4 ნოტების რაოდენობას წუთში თითოეული ხმისათვის."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "ოსტატის დარტყმა წუთში ბლოკი ადგენს 1/4 ნოტების რაოდენობას წუთში თითოეული ხმისათვის."
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "პიკაპის ბლოკი გამოიყენება ნებისმიერი ჩანაწერის დასაყენებლად, რომელიც შემოდის დარტყმამდე."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "პიკაპის ბლოკი გამოიყენება ნებისმიერი ჩანაწერის დასაყენებლად, რომელიც შემოდის დარტყმამდე."
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "მუსიკის რიტმი განისაზღვრება მეტრის ბლოკით (ნაგულისხმევად, 4 1/4 ნოტი თითო ზომაზე)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "მუსიკის რიტმი განისაზღვრება მეტრის ბლოკით (ნაგულისხმევად, 4 1/4 ნოტი თითო ზომაზე)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "Slur ბლოკი ახანგრძლივებს ნოტების შენარჩუნებას ნოტების განსაზღვრული რიტმული მნიშვნელობის შენარჩუნებით."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Slur ბლოკი ახანგრძლივებს ნოტების შენარჩუნებას ნოტების განსაზღვრული რიტმული მნიშვნელობის შენარჩუნებით."
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "Staccato ბლოკი ამცირებს ფაქტობრივი ნოტის სიგრძეს ნოტების განსაზღვრული რიტმული მნიშვნელობის შენარჩუნებით."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Staccato ბლოკი ამცირებს ფაქტობრივი ნოტის სიგრძეს ნოტების განსაზღვრული რიტმული მნიშვნელობის შენარჩუნებით."
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "Set synth ხმის ბლოკი შეცვლის კონკრეტული სინთის ხმას, მაგ., გიტარის ვიოლინოს მახე დრამი და ა.შ."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "Set synth ხმის ბლოკი შეცვლის კონკრეტული სინთის ხმას, მაგ., გიტარის ვიოლინოს მახე დრამი და ა.შ."
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Decrescendo ბლოკი შეამცირებს შეტანილი ნოტების მოცულობას განსაზღვრული ოდენობით თითოეული გათამაშებული ნოტისთვის."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Decrescendo ბლოკი შეამცირებს შეტანილი ნოტების მოცულობას განსაზღვრული ოდენობით თითოეული გათამაშებული ნოტისთვის."
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "მაგალითად, თუ თქვენ გაქვთ 7 ნოტი თანმიმდევრობით, რომლებიც შეიცავს Decrescendo ბლოკში 5 მნიშვნელობით, საბოლოო ნოტი იქნება 35%-ით ნაკლები, ვიდრე საწყისი მოცულობა."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "მაგალითად, თუ თქვენ გაქვთ 7 ნოტი თანმიმდევრობით, რომლებიც შეიცავს Decrescendo ბლოკში 5 მნიშვნელობით, საბოლოო ნოტი იქნება 35%-ით ნაკლები, ვიდრე საწყისი მოცულობა."
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "კრესჩენდოს ბლოკი გაზრდის შეტანილი ნოტების მოცულობას განსაზღვრული ოდენობით ყოველი გათამაშებული ნოტისთვის."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "კრესჩენდოს ბლოკი გაზრდის შეტანილი ნოტების მოცულობას განსაზღვრული ოდენობით ყოველი გათამაშებული ნოტისთვის."
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "მაგალითად, თუ თქვენ გაქვთ 7 ნოტი თანმიმდევრობით, რომლებიც შეიცავს კრეშჩენდოს ბლოკში 5 მნიშვნელობით, საბოლოო ნოტი იქნება 35%-ით მეტი, ვიდრე საწყისი მოცულობა."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "მაგალითად, თუ თქვენ გაქვთ 7 ნოტი თანმიმდევრობით, რომლებიც შეიცავს კრეშჩენდოს ბლოკში 5 მნიშვნელობით, საბოლოო ნოტი იქნება 35%-ით მეტი, ვიდრე საწყისი მოცულობა."
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "მორგებული რეჟიმის ბლოკი ხსნის ხელსაწყოს მუსიკალური რეჟიმის შესასწავლად (ნოტებს შორის მანძილი მასშტაბით)."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "მორგებული რეჟიმის ბლოკი ხსნის ხელსაწყოს მუსიკალური რეჟიმის შესასწავლად (ნოტებს შორის მანძილი მასშტაბით)."
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "მატრიცაში უნდა გქონდეთ მინიმუმ ერთი პიტ ბლოკი და ერთი ბარაბანი ბლოკი."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "მატრიცაში უნდა გქონდეთ მინიმუმ ერთი პიტ ბლოკი და ერთი ბარაბანი ბლოკი."
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "მუსიკალური კლავიატურის ბლოკი ხსნის ფორტეპიანოს კლავიატურას, რომელიც შეიძლება გამოყენებულ იქნას ნოტების შესაქმნელად."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "მუსიკალური კლავიატურის ბლოკი ხსნის ფორტეპიანოს კლავიატურას, რომელიც შეიძლება გამოყენებულ იქნას ნოტების შესაქმნელად."
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "მატრიცაში უნდა გქონდეთ მინიმუმ ერთი პიტ ბლოკი და ერთი რიტმის ბლოკი."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "მატრიცაში უნდა გქონდეთ მინიმუმ ერთი პიტ ბლოკი და ერთი რიტმის ბლოკი."
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "სტატუსის ბლოკი ხსნის ინსტრუმენტს მუსიკალური ბლოკების სტატუსის შესამოწმებლად მისი მუშაობის დროს."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "სტატუსის ბლოკი ხსნის ინსტრუმენტს მუსიკალური ბლოკების სტატუსის შესამოწმებლად მისი მუშაობის დროს."
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "ნოტის ღირებულების ბლოკი არის მიმდინარე ნოტის ხანგრძლივობის მნიშვნელობა."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "ნოტის ღირებულების ბლოკი არის მიმდინარე ნოტის ხანგრძლივობის მნიშვნელობა."
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "მილიწამების ბლოკი ჰგავს Note ბლოკს, გარდა იმისა, რომ ის იყენებს დროს (MS-ში) შენიშვნის ხანგრძლივობის დასაზუსტებლად."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "მილიწამების ბლოკი ჰგავს Note ბლოკს, გარდა იმისა, რომ ის იყენებს დროს (MS-ში) შენიშვნის ხანგრძლივობის დასაზუსტებლად."
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "Swing ბლოკი მუშაობს წყვილ ნოტებზე (ნოტის მნიშვნელობით განსაზღვრული), პირველ ნოტზე ამატებს გარკვეულ ხანგრძლივობას (სვინგის მნიშვნელობით) და იღებს იმავე რაოდენობას მეორე ნოტიდან."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "Swing ბლოკი მუშაობს წყვილ ნოტებზე (ნოტის მნიშვნელობით განსაზღვრული), პირველ ნოტზე ამატებს გარკვეულ ხანგრძლივობას (სვინგის მნიშვნელობით) და იღებს იმავე რაოდენობას მეორე ნოტიდან."
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "Multiply note value ბლოკი ცვლის შენიშვნების ხანგრძლივობას მათი შენიშვნის მნიშვნელობების შეცვლით."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "Multiply note value ბლოკი ცვლის შენიშვნების ხანგრძლივობას მათი შენიშვნის მნიშვნელობების შეცვლით."
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "მითითებული ნოტის მნიშვნელობის ხანგრძლივობის დარჩენილი ნაწილი შეიძლება აშენდეს Silence ბლოკის გამოყენებით."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "მითითებული ნოტის მნიშვნელობის ხანგრძლივობის დარჩენილი ნაწილი შეიძლება აშენდეს Silence ბლოკის გამოყენებით."
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "ტემპერამენტის დაყენების ბლოკი გამოიყენება მუსიკალური ბლოკების მიერ გამოყენებული ტიუნინგის სისტემის ასარჩევად."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "ტემპერამენტის დაყენების ბლოკი გამოიყენება მუსიკალური ბლოკების მიერ გამოყენებული ტიუნინგის სისტემის ასარჩევად."
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "ინტერვალის რიცხვების ბლოკი აბრუნებს სკალარული ნაბიჯების რაოდენობას მიმდინარე ინტერვალში."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "ინტერვალის რიცხვების ბლოკი აბრუნებს სკალარული ნაბიჯების რაოდენობას მიმდინარე ინტერვალში."
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "მიმდინარე ინტერვალის ბლოკი აბრუნებს სკალარული ნაბიჯების სახელს მიმდინარე ინტერვალში."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "მიმდინარე ინტერვალის ბლოკი აბრუნებს სკალარული ნაბიჯების სახელს მიმდინარე ინტერვალში."
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "ნახევრად ტონალური ინტერვალის ბლოკი ზომავს მანძილს ორ ნოტს შორის ნახევრად ტონებში."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "ნახევრად ტონალური ინტერვალის ბლოკი ზომავს მანძილს ორ ნოტს შორის ნახევრად ტონებში."
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "Scalar ინტერვალის ბლოკი ზომავს მანძილს ორ ნოტს შორის მიმდინარე კლავიშსა და რეჟიმში."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "Scalar ინტერვალის ბლოკი ზომავს მანძილს ორ ნოტს შორის მიმდინარე კლავიშსა და რეჟიმში."
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "ნახევრად ტონალური ინტერვალის ბლოკი ითვლის ფარდობით ინტერვალს ნახევარ ნაბიჯებზე დაყრდნობით."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "ნახევრად ტონალური ინტერვალის ბლოკი ითვლის ფარდობით ინტერვალს ნახევარ ნაბიჯებზე დაყრდნობით."
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "Arpeggio ბლოკი გაუშვებს თითოეულ ნოტ ბლოკს რამდენჯერმე, დაამატებს ტრანსპოზიციას მითითებულ აკორდზე დაყრდნობით."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "Arpeggio ბლოკი გაუშვებს თითოეულ ნოტ ბლოკს რამდენჯერმე, დაამატებს ტრანსპოზიციას მითითებულ აკორდზე დაყრდნობით."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "Scalar ინტერვალის ბლოკი ითვლის ფარდობით ინტერვალს მიმდინარე რეჟიმის საფუძველზე, გამოტოვებს ყველა შენიშვნას რეჟიმის გარეთ."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "Scalar ინტერვალის ბლოკი ითვლის ფარდობით ინტერვალს მიმდინარე რეჟიმის საფუძველზე, გამოტოვებს ყველა შენიშვნას რეჟიმის გარეთ."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "Define რეჟიმის ბლოკი საშუალებას გაძლევთ განსაზღვროთ მორგებული რეჟიმი ტონალობის ნომრების მითითებით."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "Define რეჟიმის ბლოკი საშუალებას გაძლევთ განსაზღვროთ მორგებული რეჟიმი ტონალობის ნომრების მითითებით."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "როდესაც Movable do არის ცრუ, სოლფეჟის ნოტების სახელები ყოველთვის მიბმულია კონკრეტულ სიმაღლეებთან, მაგ., \"do\" ყოველთვის არის \"C-natural\", როდესაც Movable do არის true, სოლფეჟის ნოტების სახელები მინიჭებულია სკალის ხარისხებზე \"do\" ყოველთვის არის მთავარი სკალის პირველი ხარისხი."
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "როდესაც Movable do არის ცრუ, სოლფეჟის ნოტების სახელები ყოველთვის მიბმულია კონკრეტულ სიმაღლეებთან, მაგ., \"do\" ყოველთვის არის \"C-natural\", როდესაც Movable do არის true, სოლფეჟის ნოტების სახელები მინიჭებულია სკალის ხარისხებზე \"do\" ყოველთვის არის მთავარი სკალის პირველი ხარისხი."
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "ტემპერამენტის სიგრძის ბლოკი აბრუნებს ტემპერამენტის მიმდინარე სისტემაში სიმაღლის რაოდენობას. მაგალითად, 12 სტანდარტული თანაბარი ტემპერამენტისთვის ან 31 31-ტონიანი ტემპერამენტისთვის."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "ტემპერამენტის სიგრძის ბლოკი აბრუნებს ტემპერამენტის მიმდინარე სისტემაში სიმაღლის რაოდენობას. მაგალითად, 12 სტანდარტული თანაბარი ტემპერამენტისთვის ან 31 31-ტონიანი ტემპერამენტისთვის."
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "მაგალითის გამომავალია: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "მაგალითის გამომავალია: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11543,268 +11545,268 @@ msgstr "წყალი"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "პირობები საშუალებას აძლევს თქვენს პროგრამას განახორციელოს სხვადასხვა მოქმედებები მდგომარეობიდან გამომდინარე."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "პირობები საშუალებას აძლევს თქვენს პროგრამას განახორციელოს სხვადასხვა მოქმედებები მდგომარეობიდან გამომდინარე."
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "ამ მაგალითში, თუ მაუსის ღილაკზე დაჭერით, დაუკრავს მახინჯი ბარაბანი, წინააღმდეგ შემთხვევაში, დარტყმის დრამი."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "ამ მაგალითში, თუ მაუსის ღილაკზე დაჭერით, დაუკრავს მახინჯი ბარაბანი, წინააღმდეგ შემთხვევაში, დარტყმის დრამი."
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "მარტივი დრამის აპარატის ამ მაგალითში დარტყმის დრამი სამუდამოდ დაუკრავს 1/4 ნოტს."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "მარტივი დრამის აპარატის ამ მაგალითში დარტყმის დრამი სამუდამოდ დაუკრავს 1/4 ნოტს."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "ამ მაგალითში მაუსი მოძრაობს მარჯვნივ, სანამ არ მიაღწევს ტილოს მარჯვენა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს მარცხნივ."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "ამ მაგალითში მაუსი მოძრაობს მარჯვნივ, სანამ არ მიაღწევს ტილოს მარჯვენა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს მარცხნივ."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "ამ მაგალითში კუ მოძრაობს მარჯვნივ, სანამ არ მიაღწევს ტილოს მარჯვენა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს მარცხნივ."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "ამ მაგალითში კუ მოძრაობს მარჯვნივ, სანამ არ მიაღწევს ტილოს მარჯვენა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს მარცხნივ."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "ამ მაგალითში, მაუსი მოძრაობს ზემოთ, სანამ არ მიაღწევს ტილოს ზედა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს ბოლოში."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "ამ მაგალითში, მაუსი მოძრაობს ზემოთ, სანამ არ მიაღწევს ტილოს ზედა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს ბოლოში."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "ამ მაგალითში კუ მოძრაობს ზემოთ, სანამ არ მიაღწევს ტილოს ზედა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს ბოლოში."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "ამ მაგალითში კუ მოძრაობს ზემოთ, სანამ არ მიაღწევს ტილოს ზედა კიდეს; შემდეგ ის კვლავ ჩნდება ტილოს ბოლოში."
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "წონიანი ნაწილობრივი ბლოკი გამოიყენება ტემბრთან ასოცირებული ნაწილობრივების დასაზუსტებლად."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "წონიანი ნაწილობრივი ბლოკი გამოიყენება ტემბრთან ასოცირებული ნაწილობრივების დასაზუსტებლად."
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "სიხშირე (პირველი არგუმენტი) აკონტროლებს ხმის იმპულსების სისწრაფეს (ციკლები წამში)."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "სიხშირე (პირველი არგუმენტი) აკონტროლებს ხმის იმპულსების სისწრაფეს (ციკლები წამში)."
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "სიღრმე (მეორე არგუმენტი) აკონტროლებს იმპულსური ეფექტის სიძლიერეს (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "სიღრმე (მეორე არგუმენტი) აკონტროლებს იმპულსური ეფექტის სიძლიერეს (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "სიჩქარე (პირველი არგუმენტი) აკონტროლებს გუნდის მოდულაციის სიჩქარეს (ციკლები წამში)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "სიჩქარე (პირველი არგუმენტი) აკონტროლებს გუნდის მოდულაციის სიჩქარეს (ციკლები წამში)."
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "დაყოვნება (მეორე არგუმენტი) ადგენს დროის დაყოვნებას გუნდის ხმებს შორის (მილიწამები)."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "დაყოვნება (მეორე არგუმენტი) ადგენს დროის დაყოვნებას გუნდის ხმებს შორის (მილიწამები)."
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "ინტენსივობა (პირველი არგუმენტი) აკონტროლებს რამდენად იცვლება ტონალობა (ნახევარტონები)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "ინტენსივობა (პირველი არგუმენტი) აკონტროლებს რამდენად იცვლება ტონალობა (ნახევარტონები)."
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "სიჩქარე (მეორე არგუმენტი) აკონტროლებს სიმაღლის ცვალებადობის სიჩქარეს (ციკლები წამში)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "სიჩქარე (მეორე არგუმენტი) აკონტროლებს სიმაღლის ცვალებადობის სიჩქარეს (ციკლები წამში)."
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "დაყენებული ნაგულისხმევი ინსტრუმენტის ბლოკი ცვლის ნაგულისხმევ ინსტრუმენტს ელექტრონული სინთიდან თქვენს მიერ არჩეულ ინსტრუმენტზე."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "დაყენებული ნაგულისხმევი ინსტრუმენტის ბლოკი ცვლის ნაგულისხმევ ინსტრუმენტს ელექტრონული სინთიდან თქვენს მიერ არჩეულ ინსტრუმენტზე."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "Set instrument block ირჩევს ხმას სინთეზატორისთვის, მაგ., გიტარის ფორტეპიანოს ვიოლინო ან ჩელო."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "Set instrument block ირჩევს ხმას სინთეზატორისთვის, მაგ., გიტარის ფორტეპიანოს ვიოლინო ან ჩელო."
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "კომენტარების ბლოკი ბეჭდავს კომენტარს ეკრანის ზედა ნაწილში, როდესაც პროგრამა მუშაობს ნელ რეჟიმში."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "კომენტარების ბლოკი ბეჭდავს კომენტარს ეკრანის ზედა ნაწილში, როდესაც პროგრამა მუშაობს ნელ რეჟიმში."
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "გამართვის ბლოკი ამატებს გამართვის წერტილს თქვენს კოდში. როდესაც მიღწეული იქნება, შესრულება შეჩერდება და შეგიძლიათ შეამოწმოთ ცვლადები."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "გამართვის ბლოკი ამატებს გამართვის წერტილს თქვენს კოდში. როდესაც მიღწეული იქნება, შესრულება შეჩერდება და შეგიძლიათ შეამოწმოთ ცვლადები."
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "Distance ბლოკი აბრუნებს მანძილს ორ წერტილს შორის. მაგალითად, მაუსსა და ეკრანის ცენტრს შორის."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "Distance ბლოკი აბრუნებს მანძილს ორ წერტილს შორის. მაგალითად, მაუსსა და ეკრანის ცენტრს შორის."
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "Scalar step down ბლოკი აბრუნებს ნახევრად ტონების რაოდენობას წინა ნოტამდე მიმდინარე კლავიშსა და რეჟიმში."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "Scalar step down ბლოკი აბრუნებს ნახევრად ტონების რაოდენობას წინა ნოტამდე მიმდინარე კლავიშსა და რეჟიმში."
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "Scalar step up ბლოკი აბრუნებს ნახევრად ტონების რაოდენობას შემდეგ ნოტამდე მიმდინარე კლავიშსა და რეჟიმში."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "Scalar step up ბლოკი აბრუნებს ნახევრად ტონების რაოდენობას შემდეგ ნოტამდე მიმდინარე კლავიშსა და რეჟიმში."
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "მოედნის ბლოკის ცვლილება არის განსხვავება (ნახევარ ნაბიჯებში) მიმდინარე მოედანსა და წინა სათამაშო მოედანს შორის."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "მოედნის ბლოკის ცვლილება არის განსხვავება (ნახევარ ნაბიჯებში) მიმდინარე მოედანსა და წინა სათამაშო მოედანს შორის."
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "Pitch ნომრის ბლოკი არის მიმდინარე ნოტის მოედანის მნიშვნელობა."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "Pitch ნომრის ბლოკი არის მიმდინარე ნოტის მოედანის მნიშვნელობა."
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "მოედანი ჰერცის ბლოკში არის მნიშვნელობა ჰერცში მიმდინარე ნოტის მოედანზე."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "მოედანი ჰერცის ბლოკში არის მნიშვნელობა ჰერცში მიმდინარე ნოტის მოედანზე."
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "Current Pitch ბლოკი გამოიყენება Pitch Converter ბლოკთან ერთად. ზემოთ მოყვანილ მაგალითში მიმდინარე სიმაღლე, sol 4, ნაჩვენებია როგორც 392 ჰერცი."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "Current Pitch ბლოკი გამოიყენება Pitch Converter ბლოკთან ერთად. ზემოთ მოყვანილ მაგალითში მიმდინარე სიმაღლე, sol 4, ნაჩვენებია როგორც 392 ჰერცი."
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "ეს ბლოკი აკონვერტებს ბოლო ნოტის სიმაღლის მნიშვნელობას სხვადასხვა ფორმატში, როგორიცაა ჰერცი, ასოს სახელი, სიმაღლის ნომერი და ა.შ."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "ეს ბლოკი აკონვერტებს ბოლო ნოტის სიმაღლის მნიშვნელობას სხვადასხვა ფორმატში, როგორიცაა ჰერცი, ასოს სახელი, სიმაღლის ნომერი და ა.შ."
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "Set pitch number ოფსეტური ბლოკი გამოიყენება ოფსეტის დასაყენებლად პიტნის ნომრების ასახვისთვის სიმაღლეზე და ოქტავაზე."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "Set pitch number ოფსეტური ბლოკი გამოიყენება ოფსეტის დასაყენებლად პიტნის ნომრების ასახვისთვის სიმაღლეზე და ოქტავაზე."
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "Y to pitch ბლოკი გადააქცევს პერსონალის y პოზიციას შესაბამის სიმაღლეზე აღნიშვნად."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "Y to pitch ბლოკი გადააქცევს პერსონალის y პოზიციას შესაბამის სიმაღლეზე აღნიშვნად."
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "შემთხვევითი ამომრჩევის ბლოკი გამოიყენება ორმაგი მკვეთრი, მკვეთრი, ბუნებრივი, ბრტყელი და ორმაგი ბრტყის არჩევისთვის."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "შემთხვევითი ამომრჩევის ბლოკი გამოიყენება ორმაგი მკვეთრი, მკვეთრი, ბუნებრივი, ბრტყელი და ორმაგი ბრტყის არჩევისთვის."
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "რეგისტრის ბლოკი იძლევა მარტივ გზას შეცვალოს რეგისტრი (ოქტავა), რომელიც მას მოსდევს."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "რეგისტრის ბლოკი იძლევა მარტივ გზას შეცვალოს რეგისტრი (ოქტავა), რომელიც მას მოსდევს."
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "ნახევრად ტონალური ტრანსპოზიციის ბლოკი გადაიტანს ჩანაწერების ბლოკებში შემავალ ტონებს ზემოთ (ან ქვემოთ) ნახევარი ნაბიჯით."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "ნახევრად ტონალური ტრანსპოზიციის ბლოკი გადაიტანს ჩანაწერების ბლოკებში შემავალ ტონებს ზემოთ (ან ქვემოთ) ნახევარი ნაბიჯით."
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "ბლოკი თანაფარდობის მიხედვით გადაიტანს შენიშვნის ბლოკებში შემავალ სიმაღლეებს ზემოთ (ან ქვემოთ) თანაფარდობით"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "ბლოკი თანაფარდობის მიხედვით გადაიტანს შენიშვნის ბლოკებში შემავალ სიმაღლეებს ზემოთ (ან ქვემოთ) თანაფარდობით"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "Scalar-ის ტრანსპოზიციის ბლოკი გადააადგილებს შენიშვნების ბლოკებში შემავალ ტონებს ზევით (ან ქვემოთ) მასშტაბით."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "Scalar-ის ტრანსპოზიციის ბლოკი გადააადგილებს შენიშვნების ბლოკებში შემავალ ტონებს ზევით (ან ქვემოთ) მასშტაბით."
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "ჰერცის ბლოკი (ნომერულ ბლოკთან ერთად) დაუკრავს ხმას მითითებულ სიხშირეზე."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "ჰერცის ბლოკი (ნომერულ ბლოკთან ერთად) დაუკრავს ხმას მითითებულ სიხშირეზე."
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "Pitch Number ბლოკი ითამაშებს მის ნომრით ასოცირებულ მოედანს, მაგ. 0 C-სთვის და 7 G-სთვის."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "Pitch Number ბლოკი ითამაშებს მის ნომრით ასოცირებულ მოედანს, მაგ. 0 C-სთვის და 7 G-სთვის."
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "nth Modal Pitch იღებს ნახევრად ბგერების ნიმუშს რეჟიმისთვის და აქცევს თითოეულ წერტილს რეჟიმის ხარისხს,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "nth Modal Pitch იღებს ნახევრად ბგერების ნიმუშს რეჟიმისთვის და აქცევს თითოეულ წერტილს რეჟიმის ხარისხს,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1-დან დაწყებული და ტონალური ჩარჩოს მიუხედავად (ანუ ყოველთვის არ არის 8 ნოტი ოქტავაში)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1-დან დაწყებული და ტონალური ჩარჩოს მიუხედავად (ანუ ყოველთვის არ არის 8 ნოტი ოქტავაში)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "Nth Modal Pitch იღებს რიცხვს, როგორც შეყვანის სახით, როგორც n-ე ხარისხი მოცემული რეჟიმისთვის. 0 არის პირველი პოზიცია, 1 არის მეორე, -1 არის შენიშვნა პირველის წინ და ა.შ."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth Modal Pitch იღებს რიცხვს, როგორც შეყვანის სახით, როგორც n-ე ხარისხი მოცემული რეჟიმისთვის. 0 არის პირველი პოზიცია, 1 არის მეორე, -1 არის შენიშვნა პირველის წინ და ა.შ."
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "ბგერები იცვლება მითითებული რეჟიმის მიხედვით, ხელახალი მართლწერის საჭიროების გარეშე."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "ბგერები იცვლება მითითებული რეჟიმის მიხედვით, ხელახალი მართლწერის საჭიროების გარეშე."
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "მასშტაბის ხარისხი არის საერთო კონვენცია მუსიკაში. მასშტაბის ხარისხი გთავაზობთ შვიდ შესაძლო პოზიციას მასშტაბში (1-7) და შეიძლება შეიცვალოს შემთხვევითობის გზით."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "მასშტაბის ხარისხი არის საერთო კონვენცია მუსიკაში. მასშტაბის ხარისხი გთავაზობთ შვიდ შესაძლო პოზიციას მასშტაბში (1-7) და შეიძლება შეიცვალოს შემთხვევითობის გზით."
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "მასშტაბის ხარისხი 1 ყოველთვის არის პირველი სიმაღლე მოცემულ მასშტაბში, ოქტავის მიუხედავად."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "მასშტაბის ხარისხი 1 ყოველთვის არის პირველი სიმაღლე მოცემულ მასშტაბში, ოქტავის მიუხედავად."
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "Scalar Step ბლოკი (ნომერულ ბლოკთან ერთად) ითამაშებს შემდეგ მოედანს მასშტაბით,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "Scalar Step ბლოკი (ნომერულ ბლოკთან ერთად) ითამაშებს შემდეგ მოედანს მასშტაბით,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "Pitch ბლოკი განსაზღვრავს ნოტის სიმაღლის სახელს და ოქტავას, რომლებიც ერთად განსაზღვრავს ნოტის სიხშირეს."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "Pitch ბლოკი განსაზღვრავს ნოტის სიმაღლის სახელს და ოქტავას, რომლებიც ერთად განსაზღვრავს ნოტის სიხშირეს."
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "Run block ბლოკი აწარმოებს ბლოკს. იგი იღებს ორი ტიპის არგუმენტს: ბლოკის ნომერი ან ბლოკის სახელი."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "Run block ბლოკი აწარმოებს ბლოკს. იგი იღებს ორი ტიპის არგუმენტს: ბლოკის ნომერი ან ბლოკის სახელი."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11812,423 +11814,423 @@ msgstr "წყალი"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "გთხოვთ, შეიყვანოთ პროექტის სწორი URL (მაგალითად: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "გთხოვთ, შეიყვანოთ პროექტის სწორი URL (მაგალითად: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "დასაშვებია მხოლოდ Music Blocks პროექტის ბმულები (იგივე საიტი, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "დასაშვებია მხოლოდ Music Blocks პროექტის ბმულები (იგივე საიტი, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "Tuplet ბლოკი გამოიყენება შეკუმშული დროის განმავლობაში შესრულებული ნოტების ჯგუფის შესაქმნელად."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "Tuplet ბლოკი გამოიყენება შეკუმშული დროის განმავლობაში შესრულებული ნოტების ჯგუფის შესაქმნელად."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "ტოპლეტების გამოყენება აადვილებს შენიშვნების ჯგუფების შექმნას, რომლებიც არ არის დაფუძნებული 2-ის სიმძლავრეზე."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "ტოპლეტების გამოყენება აადვილებს შენიშვნების ჯგუფების შექმნას, რომლებიც არ არის დაფუძნებული 2-ის სიმძლავრეზე."
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "კურსორი ბლოკზე ააქტიურებს მოვლენას, როდესაც კურსორი გადაადგილდება მაუსის თავზე."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "კურსორი ბლოკზე ააქტიურებს მოვლენას, როდესაც კურსორი გადაადგილდება მაუსის თავზე."
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "კურსორი ბლოკზე ააქტიურებს მოვლენას, როდესაც კურსორი გადაადგილდება კუზე."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "კურსორი ბლოკზე ააქტიურებს მოვლენას, როდესაც კურსორი გადაადგილდება კუზე."
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "კურსორის ამოღების ბლოკი იწვევს მოვლენას, როდესაც კურსორი მაუსიდან გადადის."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "კურსორის ამოღების ბლოკი იწვევს მოვლენას, როდესაც კურსორი მაუსიდან გადადის."
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "კურსორის ამოღების ბლოკი იწვევს მოვლენას, როდესაც კურსორი კუს შორდება."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "კურსორის ამოღების ბლოკი იწვევს მოვლენას, როდესაც კურსორი კუს შორდება."
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "კურსორის ღილაკის დაწევის ბლოკი იწვევს მოვლენას მაუსის კურსორის ღილაკზე დაჭერისას."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "კურსორის ღილაკის დაწევის ბლოკი იწვევს მოვლენას მაუსის კურსორის ღილაკზე დაჭერისას."
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "კურსორის ღილაკის ქვემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკზე დაჭერით კუს."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "კურსორის ღილაკის ქვემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკზე დაჭერით კუს."
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "კურსორის ღილაკის ზემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკი გათავისუფლდება მაუსის ზემოქმედებისას."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "კურსორის ღილაკის ზემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკი გათავისუფლდება მაუსის ზემოქმედებისას."
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "კურსორის ღილაკის ზემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკი გათავისუფლდება კუზე ყოფნისას."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "კურსორის ღილაკის ზემოთ ბლოკი იწვევს მოვლენას, როდესაც კურსორის ღილაკი გათავისუფლდება კუზე ყოფნისას."
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "დროის ბლოკი აბრუნებს პროგრამის გაშვებული წამების რაოდენობას."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "დროის ბლოკი აბრუნებს პროგრამის გაშვებული წამების რაოდენობას."
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "მიიღეთ წითელი ბლოკი აბრუნებს პიქსელის წითელ კომპონენტს მაუსის ქვეშ."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "მიიღეთ წითელი ბლოკი აბრუნებს პიქსელის წითელ კომპონენტს მაუსის ქვეშ."
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "მიიღეთ წითელი ბლოკი აბრუნებს პიქსელის წითელ კომპონენტს კუს ქვეშ."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "მიიღეთ წითელი ბლოკი აბრუნებს პიქსელის წითელ კომპონენტს კუს ქვეშ."
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "მიიღეთ მწვანე ბლოკი აბრუნებს პიქსელის მწვანე კომპონენტს მაუსის ქვეშ."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "მიიღეთ მწვანე ბლოკი აბრუნებს პიქსელის მწვანე კომპონენტს მაუსის ქვეშ."
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "მიიღეთ მწვანე ბლოკი აბრუნებს პიქსელის მწვანე კომპონენტს კუს ქვეშ."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "მიიღეთ მწვანე ბლოკი აბრუნებს პიქსელის მწვანე კომპონენტს კუს ქვეშ."
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "მიიღეთ ლურჯი ბლოკი აბრუნებს პიქსელის ლურჯ კომპონენტს მაუსის ქვეშ."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "მიიღეთ ლურჯი ბლოკი აბრუნებს პიქსელის ლურჯ კომპონენტს მაუსის ქვეშ."
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "მიიღეთ ლურჯი ბლოკი აბრუნებს პიქსელის ლურჯ კომპონენტს კუს ქვეშ."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "მიიღეთ ლურჯი ბლოკი აბრუნებს პიქსელის ლურჯ კომპონენტს კუს ქვეშ."
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "ყველა Start ბლოკი მუშაობს ერთდროულად, როდესაც დააჭირეთ Play ღილაკს."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "ყველა Start ბლოკი მუშაობს ერთდროულად, როდესაც დააჭირეთ Play ღილაკს."
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "სამოქმედო ბლოკი გამოიყენება ბლოკების ერთად დასაჯგუფებლად, რათა მათი გამოყენება შესაძლებელია არაერთხელ."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "სამოქმედო ბლოკი გამოიყენება ბლოკების ერთად დასაჯგუფებლად, რათა მათი გამოყენება შესაძლებელია არაერთხელ."
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "სკალარული ტრანსპოზიციები ტოლია სემიტონური ტრანსპოზიციების მორგებული ტემპერამენტისთვის."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "სკალარული ტრანსპოზიციები ტოლია სემიტონური ტრანსპოზიციების მორგებული ტემპერამენტისთვის."
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "თვალის საწვეთური აქტიურია - გადაიტანეთ მაუსი სურათზე ფერების გადასახედად, დააწკაპუნეთ ფონის ფერის ასარჩევად."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "თვალის საწვეთური აქტიურია - გადაიტანეთ მაუსი სურათზე ფერების გადასახედად, დააწკაპუნეთ ფონის ფერის ასარჩევად."
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI Debugger გააგზავნის თქვენი მიმდინარე პროექტის მონაცემებს გარე სერვერზე ანალიზისთვის. თქვენი პროექტის ბლოკები და სტრუქტურა გაზიარებული იქნება:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI Debugger გააგზავნის თქვენი მიმდინარე პროექტის მონაცემებს გარე სერვერზე ანალიზისთვის. თქვენი პროექტის ბლოკები და სტრუქტურა გაზიარებული იქნება:"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI Debugger მიუწვდომელია ამ ჰოსტზე. backend URL-ის დადგენა ვერ მოხერხდა."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI Debugger მიუწვდომელია ამ ჰოსტზე. backend URL-ის დადგენა ვერ მოხერხდა."
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "LEGO Bricks - ფრაზების შემქმნელი %s სიმაღლის მწკრივით (დალაგებულია სიხშირის, ინსტრუმენტის მიხედვით)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "LEGO Bricks - ფრაზების შემქმნელი %s სიმაღლის მწკრივით (დალაგებულია სიხშირის, ინსტრუმენტის მიხედვით)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "გთხოვთ, დააყენოთ თქვენი Groq API გასაღები ჯერ პარამეტრების ღილაკის (ქანჩის ხატულა) გამოყენებით."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "გთხოვთ, დააყენოთ თქვენი Groq API გასაღები ჯერ პარამეტრების ღილაკის (ქანჩის ხატულა) გამოყენებით."
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "დაიწყეთ ბლოკის მარცხენა პანელიდან გადათრევით და დააკავშირეთ იგი Start ბლოკთან."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "დაიწყეთ ბლოკის მარცხენა პანელიდან გადათრევით და დააკავშირეთ იგი Start ბლოკთან."
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "JavaScript ბლოკის კონვერტაცია მიუწვდომელია, რადგან მისი კონფიგურაციის ფაილი ვერ ჩაიტვირთა."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "JavaScript ბლოკის კონვერტაცია მიუწვდომელია, რადგან მისი კონფიგურაციის ფაილი ვერ ჩაიტვირთა."
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "გმადლობთ ამ პროექტის მოხსენებისთვის. მოდერატორი განიხილავს პროექტს მალე, რათა გადაამოწმოს Sugar Labs-ის ქცევის კოდექსის დარღვევა."
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "გმადლობთ ამ პროექტის მოხსენებისთვის. მოდერატორი განიხილავს პროექტს მალე, რათა გადაამოწმოს Sugar Labs-ის ქცევის კოდექსის დარღვევა."
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "იხილეთ გამოქვეყნებული პროექტი"
+#~ msgid "View published project"
+#~ msgstr "იხილეთ გამოქვეყნებული პროექტი"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "პროექტის რედაქტირება"
+#~ msgid "Edit project"
+#~ msgstr "პროექტის რედაქტირება"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "პროექტის წაშლა"
+#~ msgid "Delete project"
+#~ msgstr "პროექტის წაშლა"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "ჩამოტვირთეთ პროექტი"
+#~ msgid "Download project"
+#~ msgstr "ჩამოტვირთეთ პროექტი"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "დუბლიკატი პროექტი"
+#~ msgid "Duplicate project"
+#~ msgstr "დუბლიკატი პროექტი"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "მეტი დეტალები"
+#~ msgid "More Details"
+#~ msgstr "მეტი დეტალები"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "გააზიარე პროექტი"
+#~ msgid "Share project"
+#~ msgstr "გააზიარე პროექტი"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "დააკოპირეთ ბმული ბუფერში"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "დააკოპირეთ ბმული ბუფერში"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "გაუშვით პროექტი გაშვებისას."
+#~ msgid "Run project on startup."
+#~ msgstr "გაუშვით პროექტი გაშვებისას."
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "კოდის ბლოკების ჩვენება გაშვებისას."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "კოდის ბლოკების ჩვენება გაშვებისას."
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "კოდის ბლოკების ჩაკეცვა გაშვებისას."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "კოდის ბლოკების ჩაკეცვა გაშვებისას."
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "გაფართოებული პარამეტრები"
+#~ msgid "Advanced Options"
+#~ msgstr "გაფართოებული პარამეტრები"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "მატრიცა"
+#~ msgid "matrix"
+#~ msgstr "მატრიცა"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "Music Blocks ვერ ჩაიტვირთა. გთხოვთ განაახლოთ გვერდი."
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "Music Blocks ვერ ჩაიტვირთა. გთხოვთ განაახლოთ გვერდი."
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "Music Blocks ბირთვის ინიციალიზაცია ვერ მოხერხდა. გთხოვთ განაახლოთ გვერდი.\n\nშეცდომა: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "Music Blocks ბირთვის ინიციალიზაცია ვერ მოხერხდა. გთხოვთ განაახლოთ გვერდი.\n\nშეცდომა: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "შეიყვანეთ თქვენი Groq API გასაღები: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "შეიყვანეთ თქვენი Groq API გასაღები: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "დააწკაპუნეთ სლაიდერზე, რათა შექმნათ შენიშვნების ბლოკი."
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "დააწკაპუნეთ სლაიდერზე, რათა შექმნათ შენიშვნების ბლოკი."
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "მოძებნეთ პროექტი"
+#~ msgid "Search for a project"
+#~ msgstr "მოძებნეთ პროექტი"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "უახლესი"
+#~ msgid "Most recent"
+#~ msgstr "უახლესი"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "გადაიტანეთ აქტიური ბლოკი, გადაახვიეთ პალიტრები, შეცვალეთ ტემპის ვიჯეტი ან გადაახვიეთ სამუშაო სივრცე კონტექსტიდან გამომდინარე."
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "გადაიტანეთ აქტიური ბლოკი, გადაახვიეთ პალიტრები, შეცვალეთ ტემპის ვიჯეტი ან გადაახვიეთ სამუშაო სივრცე კონტექსტიდან გამომდინარე."
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "მალსახმობები კონტექსტზე მგრძნობიარეა. ზოგიერთი მუშაობს მხოლოდ მაშინ, როდესაც დაკავშირებული პანელი, ვიჯეტი ან რეჟიმი აქტიურია. Windows/Linux და Mac ეკვივალენტები ნაჩვენებია ერთად."
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "მალსახმობები კონტექსტზე მგრძნობიარეა. ზოგიერთი მუშაობს მხოლოდ მაშინ, როდესაც დაკავშირებული პანელი, ვიჯეტი ან რეჟიმი აქტიურია. Windows/Linux და Mac ეკვივალენტები ნაჩვენებია ერთად."
 
 #: js/toolbar-ui.js:139
 
@@ -12238,8 +12240,8 @@ msgstr "წყალი"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "იპოვეთ და გააზიარეთ პროექტები"
+#~ msgid "Find and share projects"
+#~ msgstr "იპოვეთ და გააზიარეთ პროექტები"
 
 #: js/toolbar-ui.js:140
 
@@ -12249,147 +12251,147 @@ msgstr "წყალი"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "ხაზგარეშე. გაზიარება მიუწვდომელია"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "ხაზგარეშე. გაზიარება მიუწვდომელია"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "დანამატები წაიშლება გადატვირთვისას."
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "დანამატები წაიშლება გადატვირთვისას."
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "მმართველი"
+#~ msgid "ruler"
+#~ msgstr "მმართველი"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "ცენტის რეგულირება"
+#~ msgid "Cents Adjustment"
+#~ msgstr "ცენტის რეგულირება"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "Speak ბლოკი გამოდის ტექსტის მეტყველების სინთეზატორში"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "Speak ბლოკი გამოდის ტექსტის მეტყველების სინთეზატორში"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "მოედანზე-დრამის რუკების მწარმოებელი"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "მოედანზე-დრამის რუკების მწარმოებელი"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "Staccato მნიშვნელობა არ უნდა იყოს ნულოვანი."
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "Staccato მნიშვნელობა არ უნდა იყოს ნულოვანი."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "Slur მნიშვნელობა არ უნდა იყოს ნულოვანი."
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "Slur მნიშვნელობა არ უნდა იყოს ნულოვანი."
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "შეიყვანეთ ჩაშენებული მოდულის სახელი, ან დატოვეთ ცარიელი მოდულის ფაილის ასატვირთად:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "შეიყვანეთ ჩაშენებული მოდულის სახელი, ან დატოვეთ ცარიელი მოდულის ფაილის ასატვირთად:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "გააანალიზე ჩემი პროექტი"
+#~ msgid "Analyze my project"
+#~ msgstr "გააანალიზე ჩემი პროექტი"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "AI ანალიზი არ დაწყებულა. თქვენ შეგიძლიათ ჩაწეროთ შეკითხვა ქვემოთ, მაგრამ პროექტის მონაცემები არ გაიგზავნება სანამ არ დაეთანხმებით."
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "AI ანალიზი არ დაწყებულა. თქვენ შეგიძლიათ ჩაწეროთ შეკითხვა ქვემოთ, მაგრამ პროექტის მონაცემები არ გაიგზავნება სანამ არ დაეთანხმებით."
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI იტვირთება. ამას შეიძლება გარკვეული დრო დასჭირდეს ტრასაში ჩანაწერების რაოდენობის მიხედვით"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI იტვირთება. ამას შეიძლება გარკვეული დრო დასჭირდეს ტრასაში ჩანაწერების რაოდენობის მიხედვით"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "შეტყობინების გაგზავნა ვერ მოხერხდა."
+#~ msgid "Failed to send message."
+#~ msgstr "შეტყობინების გაგზავნა ვერ მოხერხდა."
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "12-ვე მოედანი უკვე კლავიატურაზეა. დუბლიკატის დამატება."
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "12-ვე მოედანი უკვე კლავიატურაზეა. დუბლიკატის დამატება."
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "დაბრუნება 2:1 ოქტავის სივრცეში"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "დაბრუნება 2:1 ოქტავის სივრცეში"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "რედაქტირება"
+#~ msgid "edit"
+#~ msgstr "რედაქტირება"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "ცენტი"
+#~ msgid "cents"
+#~ msgstr "ცენტი"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "არასკალარული"
+#~ msgid "non scalar"
+#~ msgstr "არასკალარული"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "განყოფილებების რაოდენობა ძალიან დიდია."
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "განყოფილებების რაოდენობა ძალიან დიდია."
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "მაგიდა"
+#~ msgid "Table"
+#~ msgstr "მაგიდა"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "დაამატეთ მოედანი"
+#~ msgid "Add pitches"
+#~ msgstr "დაამატეთ მოედანი"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "პლანეტა"
+#~ msgid "Planet"
+#~ msgstr "პლანეტა"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "მეტი ტეგის ჩვენება"
+#~ msgid "Show more tags"
+#~ msgstr "მეტი ტეგის ჩვენება"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "შენახულია! შეამოწმეთ თქვენი ჩამოტვირთვების საქაღალდე."
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "შენახულია! შეამოწმეთ თქვენი ჩამოტვირთვების საქაღალდე."
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "მოდულის სახელი არასწორია. ნებადართულია მხოლოდ ალფანუმერული სიმბოლოები, დეფისები და ქვედა ხაზი."
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "მოდულის სახელი არასწორია. ნებადართულია მხოლოდ ალფანუმერული სიმბოლოები, დეფისები და ქვედა ხაზი."
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "შეგიძლიათ აკრიფოთ d, რომ შექმნათ do ბლოკი და r, რომ შექმნათ ხელახალი ბლოკი და ა.შ."
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "შეგიძლიათ აკრიფოთ d, რომ შექმნათ do ბლოკი და r, რომ შექმნათ ხელახალი ბლოკი და ა.შ."
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "მორთვა"
+#~ msgid "Trim"
+#~ msgstr "მორთვა"
 
 #: js/blocks/MeterBlocks.js:176
 
@@ -12399,11 +12401,11 @@ msgstr "წყალი"
 
 #: js/blocks/MeterBlocks.js:1260
 
-#~msgid "beats per minute %s"
-#~msgstr ""
+#~ msgid "beats per minute %s"
+#~ msgstr ""
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr ""
+#~ msgid "beats per minute is"
+#~ msgstr ""
 

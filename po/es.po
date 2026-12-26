@@ -59,6 +59,8 @@ msgstr ""
 #: js/widgets/rhythmruler.js:2706
 #: js/widgets/rhythmruler.js:2713
 #: js/widgets/musickeyboard.js:3344
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "No es un nombre de tono válido."
 
@@ -10945,360 +10947,360 @@ msgstr "agua"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr "Imágenes incorporadas"
+#~ msgid "Built-in images"
+#~ msgstr "Imágenes incorporadas"
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr "Cargar archivo"
+#~ msgid "Upload from device"
+#~ msgstr "Cargar archivo"
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr "Seleccionar archivo"
+#~ msgid "Choose file"
+#~ msgstr "Seleccionar archivo"
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas."
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr "Ya estás siguiendo un proyecto llamado «%s».\n\nPara seguir un proyecto nuevo, utiliza primero Nuevo proyecto (el icono +) para empezar de cero y vuelve a intentarlo."
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr "Ya estás siguiendo un proyecto llamado «%s».\n\nPara seguir un proyecto nuevo, utiliza primero Nuevo proyecto (el icono +) para empezar de cero y vuelve a intentarlo."
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr "Ese nombre ya está cogido. Prueba a añadir una palabra o un número para que sea único (ej. «%s 2»)."
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr "Ese nombre ya está cogido. Prueba a añadir una palabra o un número para que sea único (ej. «%s 2»)."
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr "Primero empieza a rastrear tu proyecto (con conexión), y luego podrás guardarlo sin conexión."
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr "Primero empieza a rastrear tu proyecto (con conexión), y luego podrás guardarlo sin conexión."
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr "¿Qué cambiaste o agregaste? Guardando un momento justo antes de viajar en el tiempo."
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr "¿Qué cambiaste o agregaste? Guardando un momento justo antes de viajar en el tiempo."
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr "Esto va a deshacer tus últimos cambios y te regresará a «%s». ¿Quieres guardar este momento antes?"
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr "Esto va a deshacer tus últimos cambios y te regresará a «%s». ¿Quieres guardar este momento antes?"
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr "Volver reemplazará tu progreso actual. ¿Qué te gustaría hacer?"
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr "Volver reemplazará tu progreso actual. ¿Qué te gustaría hacer?"
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "Error: No se pudo guardar porque se agotó el almacenamiento local. Intente eliminar algunos proyectos guardados."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "Error: No se pudo guardar porque se agotó el almacenamiento local. Intente eliminar algunos proyectos guardados."
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "TortuBloques es una tortuga basada en Logo que dibuja imágenes coloridas programable de una forma visual con bloques encastrables."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "TortuBloques es una tortuga basada en Logo que dibuja imágenes coloridas programable de una forma visual con bloques encastrables."
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Bloques de Música es una colección de herramientas de manipulación para explorar conceptos musicales fundamentales de una manera integradora y divertido."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Bloques de Música es una colección de herramientas de manipulación para explorar conceptos musicales fundamentales de una manera integradora y divertido."
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "Muestra mensajes de ayuda para la barra de herramientas principal y auxiliar, el menú contextual del botón derecho para bloques y lienzos, y paletas."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "Muestra mensajes de ayuda para la barra de herramientas principal y auxiliar, el menú contextual del botón derecho para bloques y lienzos, y paletas."
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "¡Presiona la tecla Tab de tu teclado para saltar mágicamente entre el espacio de trabajo, la barra de herramientas y la paleta!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "¡Presiona la tecla Tab de tu teclado para saltar mágicamente entre el espacio de trabajo, la barra de herramientas y la paleta!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "Esta barra de herramientas contiene los botones de la paleta de Ritmo, Tono, Tortuga, y más."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "Esta barra de herramientas contiene los botones de la paleta de Ritmo, Tono, Tortuga, y más."
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "Haga clic para mostrar las paletas de bloques y bloques de arrastre de las gamas de colores en el lienzo para usarlos."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "Haga clic para mostrar las paletas de bloques y bloques de arrastre de las gamas de colores en el lienzo para usarlos."
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "TortuBloques es una colección de herramientas de Software Libre para explorar conceptos musicales. "
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "TortuBloques es una colección de herramientas de Software Libre para explorar conceptos musicales. "
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de TortuBloques."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de TortuBloques."
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Bloques de Música es una colección de herramientas de Software Libre para explorar conceptos musicales."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Bloques de Música es una colección de herramientas de Software Libre para explorar conceptos musicales."
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de Bloques de Música."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "Se puede encontrar una lista completa de colaboradores en el repositorio GitHub de Bloques de Música."
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "Para ejecutar este proyecto, abre Bloques de Música en un navegador web y arrastra y suelta este archivo en la ventana del navegador."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "Para ejecutar este proyecto, abre Bloques de Música en un navegador web y arrastra y suelta este archivo en la ventana del navegador."
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr "La exportación a ABC redondea una o más frecuencias (en hercios) a la nota más cercana."
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr "La exportación a ABC redondea una o más frecuencias (en hercios) a la nota más cercana."
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr "Has tomado %s. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr "Has tomado %s. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr "Recogido %s y 1 bloque debajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr "Recogido %s y 1 bloque debajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr "Recogí los bloques %s y %s de abajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr "Recogí los bloques %s y %s de abajo. Usa las teclas de dirección para elegir un lugar, Intro para soltar y Esc para cancelar."
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "Se detectó un bucle indefinido dentro de un bloque de valor de nota. Pueden ocurrir cosas inesperadas."
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr "Algunos bloques de este proyecto no son compatibles y han sido sustituidos por marcadores de posición: %s"
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr "Algunos bloques de este proyecto no son compatibles y han sido sustituidos por marcadores de posición: %s"
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr "Cuando estés listo, puedes compartir tu proyecto con otras personas y trabajar en él juntos."
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr "Cuando estés listo, puedes compartir tu proyecto con otras personas y trabajar en él juntos."
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr "Basta con hacer esto una vez por proyecto. ¡Luego, todo el tiempo que ahorres lo tendrás para siempre!"
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr "Basta con hacer esto una vez por proyecto. ¡Luego, todo el tiempo que ahorres lo tendrás para siempre!"
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr "¿Te gusta lo que has creado? Pulsa %s para guardar una copia de tu proyecto en este momento."
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr "¿Te gusta lo que has creado? Pulsa %s para guardar una copia de tu proyecto en este momento."
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr "Escribe una nota rápida de lo que hiciste. Te servirá para recordar los cambios y saber qué falló si algo se rompe después. ¡Así es como los programadores arreglan los errores!"
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr "Escribe una nota rápida de lo que hiciste. Te servirá para recordar los cambios y saber qué falló si algo se rompe después. ¡Así es como los programadores arreglan los errores!"
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr "Haz clic en %s para ver todos los momentos que has guardado, del más reciente al más antiguo."
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr "Haz clic en %s para ver todos los momentos que has guardado, del más reciente al más antiguo."
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr "¿Ves una versión a la que te gustaría regresar? Haz clic en %s y tu proyecto volverá a ese instante."
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr "¿Ves una versión a la que te gustaría regresar? Haz clic en %s y tu proyecto volverá a ese instante."
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr "Así es como los programadores detectan y arreglan fallos: ¡retroceden en el tiempo para ver qué se modificó!"
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr "Así es como los programadores detectan y arreglan fallos: ¡retroceden en el tiempo para ver qué se modificó!"
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr "Todos los momentos guardados se almacenan. ¡Regresa, compara y averigua qué cambió y por qué!"
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr "Todos los momentos guardados se almacenan. ¡Regresa, compara y averigua qué cambió y por qué!"
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr "¿Has visto un proyecto interesante en Planet? Haz clic en %s en cualquier tarjeta para obtener tu propia copia."
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr "¿Has visto un proyecto interesante en Planet? Haz clic en %s en cualquier tarjeta para obtener tu propia copia."
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr "Estudia cómo lo hicieron. Combínalo con tus propias ideas. Cambia la melodía, añade nuevos instrumentos, llévalo a un nuevo nivel. Así es como colaboran los programadores: ¡aprenden entre ellos y construyen algo todavía mejor!"
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr "Estudia cómo lo hicieron. Combínalo con tus propias ideas. Cambia la melodía, añade nuevos instrumentos, llévalo a un nuevo nivel. Así es como colaboran los programadores: ¡aprenden entre ellos y construyen algo todavía mejor!"
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr "El proyecto original no corre peligro. ¡Vuelve a compartir lo que hagas en Planet para que los demás también aprendan de ti!"
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr "El proyecto original no corre peligro. ¡Vuelve a compartir lo que hagas en Planet para que los demás también aprendan de ti!"
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "Solo puedes ligar notas de la misma altura. ¿Querías usar una ligadura de expresión?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "Solo puedes ligar notas de la misma altura. ¿Querías usar una ligadura de expresión?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "Synth no puede tocar acordes."
+#~ msgid "synth cannot play chords."
+#~ msgstr "Synth no puede tocar acordes."
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr "El rendimiento de Firefox podría verse afectado debido a que el lienzo es inusualmente grande. Para obtener la mejor experiencia, considera restablecer el zoom del navegador al 100 %."
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr "El rendimiento de Firefox podría verse afectado debido a que el lienzo es inusualmente grande. Para obtener la mejor experiencia, considera restablecer el zoom del navegador al 100 %."
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr "No se ha podido cargar el plugin"
+#~ msgid "Could not load plugin:"
+#~ msgstr "No se ha podido cargar el plugin"
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "Datos del portapapeles no válidos. Para pegar bloques, cópielos primero desde el lienzo de Bloques de Música. Para pegar texto, haga clic dentro de un campo de entrada."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "Datos del portapapeles no válidos. Para pegar bloques, cópielos primero desde el lienzo de Bloques de Música. Para pegar texto, haga clic dentro de un campo de entrada."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr "La aceptación se aplica a todas las herramientas de IA hasta que recargues la página."
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr "La aceptación se aplica a todas las herramientas de IA hasta que recargues la página."
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr "Modo de reproducción únicamente activado. Para vivir la experiencia completa de Bloques de Música, usa una pantalla más grande."
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr "Modo de reproducción únicamente activado. Para vivir la experiencia completa de Bloques de Música, usa una pantalla más grande."
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "Este complemento contiene código que se ejecutará en su navegador. No se ha cargado desde el directorio de complementos integrados y podría contener código inseguro."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "Este complemento contiene código que se ejecutará en su navegador. No se ha cargado desde el directorio de complementos integrados y podría contener código inseguro."
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ ¡El sonido está desactivado"
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ ¡El sonido está desactivado"
 
 #: js/blocks/BooleanBlocks.js:391
 
-msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-msgstr "El bloque «Mayor que» devuelve True si el número superior es mayor que el número inferior."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "El bloque «Mayor que» devuelve True si el número superior es mayor que el número inferior."
 
 #: js/blocks/BooleanBlocks.js:496
 
-msgid "The Less-than block returns True if the top number is less than the bottom number."
-msgstr "El bloque «Menor que» devuelve Verdadero si el número superior es menor que el número inferior."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "El bloque «Menor que» devuelve Verdadero si el número superior es menor que el número inferior."
 
 #: js/blocks/BooleanBlocks.js:596
 
-msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-msgstr "El bloque «Menor o igual que» devuelve Verdadero si el número superior es menor o igual que el número inferior."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "El bloque «Menor o igual que» devuelve Verdadero si el número superior es menor o igual que el número inferior."
 
 #: js/blocks/BooleanBlocks.js:696
 
-msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-msgstr "El bloque «Mayor o igual que» devuelve Verdadero si el número superior es mayor o igual que el número inferior."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "El bloque «Mayor o igual que» devuelve Verdadero si el número superior es mayor o igual que el número inferior."
 
 #: js/blocks/BooleanBlocks.js:901
 
-msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-msgstr "El bloque «No igual a» devuelve Verdadero si los dos números no son iguales entre sí."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "El bloque «No igual a» devuelve Verdadero si los dos números no son iguales entre sí."
 
 #: js/blocks/DictBlocks.js:62
 
-msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-msgstr "El bloque «Mostrar Diccionario» muestra el contenido del diccionario en la parte superior de la pantalla."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "El bloque «Mostrar Diccionario» muestra el contenido del diccionario en la parte superior de la pantalla."
 
 #: js/blocks/DictBlocks.js:468
 
-msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-msgstr "El bloque de clave «tortuga» selecciona una clave en el diccionario de la tortuga, como el grosor de la pluma o la orientación."
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr "El bloque de clave «tortuga» selecciona una clave en el diccionario de la tortuga, como el grosor de la pluma o la orientación."
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-msgstr "El bloque «Set drum» seleccionará un sonido de batería para reemplazar el tono de cualquier nota contenida."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "El bloque «Set drum» seleccionará un sonido de batería para reemplazar el tono de cualquier nota contenida."
 
 #: js/blocks/EnsembleBlocks.js:104
 
-msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-msgstr "El bloque «Valor en la pila de ratón» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "El bloque «Valor en la pila de ratón» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico."
 
 #: js/blocks/EnsembleBlocks.js:111
 
-msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-msgstr "El bloque «Valor en la pila de tortuga» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "El bloque «Valor en la pila de tortuga» devuelve un valor en el almacenamiento dinámico en una ubicación específica para un mouse específico."
 
 #: js/blocks/EnsembleBlocks.js:433
 
-msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-msgstr "El bloque «establecer ratón» coloca el ratón indicado en unas coordenadas x e y específicas."
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr "El bloque «establecer ratón» coloca el ratón indicado en unas coordenadas x e y específicas."
 
 #: js/blocks/EnsembleBlocks.js:450
 
-msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-msgstr "El bloque «Set turtle» coloca la tortuga especificada en una coordenada x e y determinada."
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr "El bloque «Set turtle» coloca la tortuga especificada en una coordenada x e y determinada."
 
 #: js/blocks/EnsembleBlocks.js:497
 
-msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-msgstr "El bloque «Fijar ratón» envía una pila de bloques para que los ejecute el ratón especificado."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "El bloque «Fijar ratón» envía una pila de bloques para que los ejecute el ratón especificado."
 
 #: js/blocks/EnsembleBlocks.js:512
 
-msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-msgstr "El bloque «Fijar tortuga» envía una pila de bloques para que los ejecute el tortuga especificado."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "El bloque «Fijar tortuga» envía una pila de bloques para que los ejecute el tortuga especificado."
 
 #: js/blocks/EnsembleBlocks.js:646
 
-msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-msgstr "El bloque «Notas jugadas del ratón» devuelve el número de notas tocadas por el ratón especificado."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "El bloque «Notas jugadas del ratón» devuelve el número de notas tocadas por el ratón especificado."
 
 #: js/blocks/EnsembleBlocks.js:662
 
-msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-msgstr "El bloque «Notas jugadas de la tortuga» devuelve el número de notas tocadas por la tortuga especificado."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "El bloque «Notas jugadas de la tortuga» devuelve el número de notas tocadas por la tortuga especificado."
 
 #: js/blocks/EnsembleBlocks.js:700
 
-msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-msgstr "El bloque «Tono del ratón» devuelve el número de tono actual que está reproduciendo el ratón especificado."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "El bloque «Tono del ratón» devuelve el número de tono actual que está reproduciendo el ratón especificado."
 
 #: js/blocks/EnsembleBlocks.js:716
 
-msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-msgstr "El bloque «Tono de la tortuga» devuelve el número de tono actual que está reproduciendo la tortuga especificado."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "El bloque «Tono de la tortuga» devuelve el número de tono actual que está reproduciendo la tortuga especificado."
 
 #: js/blocks/EnsembleBlocks.js:970
 
-msgid "The Found mouse block will return true if the specified mouse can be found."
-msgstr "El bloque «Ratón encontrado» devolverá verdadero si se puede encontrar el ratón especificado."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "El bloque «Ratón encontrado» devolverá verdadero si se puede encontrar el ratón especificado."
 
 #: js/blocks/EnsembleBlocks.js:988
 
-msgid "The Found turtle block will return true if the specified turtle can be found."
-msgstr "El bloque «Tortuga encontrado» devolverá verdadero si se puede encontrar el tortuga especificado."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "El bloque «Tortuga encontrado» devolverá verdadero si se puede encontrar el tortuga especificado."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-msgstr "El bloque «Envolver» habilita o deshabilita el ajuste de pantalla para las acciones gráficas contenidas en su interior."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "El bloque «Envolver» habilita o deshabilita el ajuste de pantalla para las acciones gráficas contenidas en su interior."
 
 #: js/blocks/HeapBlocks.js:127
 
-msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-msgstr "El bloque «Mostrar pila» muestra el contenido del heap en la parte superior de la pantalla."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "El bloque «Mostrar pila» muestra el contenido del heap en la parte superior de la pantalla."
 
 #: js/blocks/MeterBlocks.js:117
 
-msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-msgstr "El bloque «Factor de pulsación» devuelve la relación entre el valor de la nota y el valor de la nota del compás."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "El bloque «Factor de pulsación» devuelve la relación entre el valor de la nota y el valor de la nota del compás."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11308,173 +11310,173 @@ msgstr "El bloque «Factor de pulsación» devuelve la relación entre el valor 
 
 #: js/blocks/MeterBlocks.js:633
 
-msgid "In the figure, it is used to take an action on the first beat of each measure."
-msgstr "En la figura, se utiliza para realizar una acción en el primer tiempo de cada compás."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "En la figura, se utiliza para realizar una acción en el primer tiempo de cada compás."
 
 #: js/blocks/MeterBlocks.js:996
 
-msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-msgstr "El bloque «Latidos por minuto (LPM) maestro» establece el número de negras por minuto para cada voz."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "El bloque «Latidos por minuto (LPM) maestro» establece el número de negras por minuto para cada voz."
 
 #: js/blocks/MeterBlocks.js:1384
 
-msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-msgstr "El bloque «Anacrusa» se utiliza para acomodar cualquier nota que entre antes del tiempo."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "El bloque «Anacrusa» se utiliza para acomodar cualquier nota que entre antes del tiempo."
 
 #: js/blocks/MeterBlocks.js:1454
 
-msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-msgstr "El pulso de la música está determinado por el bloque de Compás (por defecto, 4 1/4 por compás)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "El pulso de la música está determinado por el bloque de Compás (por defecto, 4 1/4 por compás)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
-msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-msgstr "El bloque «Legato» prolonga el sustain de las notas, manteniendo al mismo tiempo su valor rítmico especificado."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "El bloque «Legato» prolonga el sustain de las notas, manteniendo al mismo tiempo su valor rítmico especificado."
 
 #: js/blocks/OrnamentBlocks.js:696
 
-msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-msgstr "El bloque «Staccato» acorta la duración de la nota real, manteniendo al mismo tiempo el valor rítmico especificado de las notas."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "El bloque «Staccato» acorta la duración de la nota real, manteniendo al mismo tiempo el valor rítmico especificado de las notas."
 
 #: js/blocks/VolumeBlocks.js:568
 
-msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-msgstr "El bloque «Establecer volumen del sintetizado» cambiará el volumen de un sintetizador específico, por ejemplo: guitarra, violín, caja, etc."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "El bloque «Establecer volumen del sintetizado» cambiará el volumen de un sintetizador específico, por ejemplo: guitarra, violín, caja, etc."
 
 #: js/blocks/VolumeBlocks.js:880
 
-msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-msgstr "El bloque «Decrescendo» disminuirá el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "El bloque «Decrescendo» disminuirá el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida."
 
 #: js/blocks/VolumeBlocks.js:884
 
-msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-msgstr "Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Decrescendo con un valor de 5, la nota final tendrá un volumen un 35% inferior al volumen inicial."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Decrescendo con un valor de 5, la nota final tendrá un volumen un 35% inferior al volumen inicial."
 
 #: js/blocks/VolumeBlocks.js:947
 
-msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-msgstr "El bloque «Crescendo» aumentará el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "El bloque «Crescendo» aumentará el volumen de las notas contenidas en una cantidad especificada por cada nota reproducida."
 
 #: js/blocks/VolumeBlocks.js:951
 
-msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-msgstr "Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Crescendo con un valor de 5, la nota final tendrá un volumen un 35% superior al volumen inicial."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "Por ejemplo, si tienes 7 notas en secuencia contenidas en un bloque de Crescendo con un valor de 5, la nota final tendrá un volumen un 35% superior al volumen inicial."
 
 #: js/blocks/WidgetBlocks.js:939
 
-msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-msgstr "El bloque «Modo personalizado» abre una herramienta para explorar el modo musical (el espaciado de las notas en una escala)."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "El bloque «Modo personalizado» abre una herramienta para explorar el modo musical (el espaciado de las notas en una escala)."
 
 #: js/blocks/WidgetBlocks.js:1014
 
-msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-msgstr "El bloque de progresión de acordes abre una herramienta para explorar acordes diatónicos y construir progresiones musicales."
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr "El bloque de progresión de acordes abre una herramienta para explorar acordes diatónicos y construir progresiones musicales."
 
 #: js/blocks/WidgetBlocks.js:1357
 
-msgid "You must have at least one pitch block and one drum block in the matrix."
-msgstr "Debe tener al menos un bloque de tono y un bloque de tambor en la matriz."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "Debe tener al menos un bloque de tono y un bloque de tambor en la matriz."
 
 #: js/blocks/WidgetBlocks.js:1541
 
-msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-msgstr "El bloque «Teclado de música» abre un teclado de piano que puede usarse para crear notas."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "El bloque «Teclado de música» abre un teclado de piano que puede usarse para crear notas."
 
 #: js/blocks/WidgetBlocks.js:2090
 
-msgid "You must have at least one pitch block and one rhythm block in the matrix."
-msgstr "Debe tener al menos un bloque de tono y un bloque de ritmo en la matriz."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "Debe tener al menos un bloque de tono y un bloque de ritmo en la matriz."
 
 #: js/blocks/WidgetBlocks.js:2152
 
-msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-msgstr "El bloque «Estado» abre una herramienta para inspeccionar el estado de Bloques de Música mientras se ejecuta."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "El bloque «Estado» abre una herramienta para inspeccionar el estado de Bloques de Música mientras se ejecuta."
 
 #: js/blocks/RhythmBlocks.js:62
 
-msgid "The Note value block is the value of the duration of the note currently being played."
-msgstr "El bloque «Valor de nota» es el valor de la duración de la nota que se está reproduciendo actualmente."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "El bloque «Valor de nota» es el valor de la duración de la nota que se está reproduciendo actualmente."
 
 #: js/blocks/RhythmBlocks.js:174
 
-msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-msgstr "El bloque «Milisegundos» es similar a un bloque de notas, excepto que utiliza el tiempo (en ms) para especificar la duración de la nota."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "El bloque «Milisegundos» es similar a un bloque de notas, excepto que utiliza el tiempo (en ms) para especificar la duración de la nota."
 
 #: js/blocks/RhythmBlocks.js:365
 
-msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-msgstr "El bloque «Swing» opera sobre pares de notas (especificados por su valor), añadiendo cierta duración (especificada por el valor de swing) a la primera nota y restando esa misma cantidad a la segunda."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "El bloque «Swing» opera sobre pares de notas (especificados por su valor), añadiendo cierta duración (especificada por el valor de swing) a la primera nota y restando esa misma cantidad a la segunda."
 
 #: js/blocks/RhythmBlocks.js:550
 
-msgid "The Multiply note value block changes the duration of notes by changing their note values."
-msgstr "El bloque «Multiplicar valor de nota» modifica la duración de las notas cambiando sus valores de nota."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "El bloque «Multiplicar valor de nota» modifica la duración de las notas cambiando sus valores de nota."
 
 #: js/blocks/RhythmBlocks.js:789
 
-msgid "A rest of the specified note value duration can be constructed using a Silence block."
-msgstr "Se puede construir un silencio de la duración especificada mediante un bloque de silencio."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "Se puede construir un silencio de la duración especificada mediante un bloque de silencio."
 
 #: js/blocks/IntervalsBlocks.js:55
 
-msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-msgstr "El bloque «Fijar temperamento» se utiliza para elegir el sistema de afinación utilizado por Bloques de Música."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "El bloque «Fijar temperamento» se utiliza para elegir el sistema de afinación utilizado por Bloques de Música."
 
 #: js/blocks/IntervalsBlocks.js:281
 
-msgid "The Interval number block returns the number of scalar steps in the current interval."
-msgstr "El bloque de «Número de intervalo» devuelve el número de pasos escalares en el intervalo actual."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "El bloque de «Número de intervalo» devuelve el número de pasos escalares en el intervalo actual."
 
 #: js/blocks/IntervalsBlocks.js:339
 
-msgid "The Current interval block returns the name of scalar steps in the current interval."
-msgstr "El bloque «Intervalo actua» devuelve el nombre de los pasos escalares en el intervalo actual."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "El bloque «Intervalo actua» devuelve el nombre de los pasos escalares en el intervalo actual."
 
 #: js/blocks/IntervalsBlocks.js:397
 
-msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-msgstr "El bloque «Intervalo de semitono» mide la distancia entre dos notas en semitonos."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "El bloque «Intervalo de semitono» mide la distancia entre dos notas en semitonos."
 
 #: js/blocks/IntervalsBlocks.js:540
 
-msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-msgstr "El bloque «Intervalo escalar» mide la distancia entre dos notas en la clave y el modo actuales."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "El bloque «Intervalo escalar» mide la distancia entre dos notas en la clave y el modo actuales."
 
 #: js/blocks/IntervalsBlocks.js:748
 
-msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-msgstr "El bloque «Intervalo de semitono» calcula un intervalo relativo basado en semitonos."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "El bloque «Intervalo de semitono» calcula un intervalo relativo basado en semitonos."
 
 #: js/blocks/IntervalsBlocks.js:803
 
-msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-msgstr "El bloque «Arpegio» ejecutará cada bloque de nota múltiples veces, añadiendo una transposición basada en el acorde especificado."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "El bloque «Arpegio» ejecutará cada bloque de nota múltiples veces, añadiendo una transposición basada en el acorde especificado."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-msgstr "El bloque «Intervalo escalar» calcula un intervalo relativo basado en el modo actual, omitiendo todas las notas que se encuentren fuera del modo."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "El bloque «Intervalo escalar» calcula un intervalo relativo basado en el modo actual, omitiendo todas las notas que se encuentren fuera del modo."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-msgstr "El bloque «Definir el modo» te permite definir un modo personalizado especificando números de tono."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "El bloque «Definir el modo» te permite definir un modo personalizado especificando números de tono."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-msgstr "Cuando se utiliza el sistema de «Do fijo», los nombres de las notas del solfeo están siempre vinculados a alturas específicas (por ejemplo, «Do» es siempre «Do natural»); cuando se utiliza el sistema de «Do móvil», los nombres de las notas se asignan a los grados de la escala (por ejemplo, «Do» es siempre el primer grado de la escala mayor)."
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "Cuando se utiliza el sistema de «Do fijo», los nombres de las notas del solfeo están siempre vinculados a alturas específicas (por ejemplo, «Do» es siempre «Do natural»); cuando se utiliza el sistema de «Do móvil», los nombres de las notas se asignan a los grados de la escala (por ejemplo, «Do» es siempre el primer grado de la escala mayor)."
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-msgstr "El bloque «Longitud del temperamento» devuelve el número de alturas del sistema de temperamento actual. Por ejemplo, 12 para el temperamento igual estándar o 31 para un temperamento de 31 tonos."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "El bloque «Longitud del temperamento» devuelve el número de alturas del sistema de temperamento actual. Por ejemplo, 12 para el temperamento igual estándar o 31 para un temperamento de 31 tonos."
 
 #: js/blocks/FlowBlocks.js:132
 
-msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-msgstr "La salida del ejemplo es: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "La salida del ejemplo es: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11484,273 +11486,273 @@ msgstr "La salida del ejemplo es: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, 
 
 #: js/blocks/FlowBlocks.js:1010
 
-msgid "Conditionals lets your program take different actions depending on the condition."
-msgstr "Los condicionales permiten que tu programa realice diferentes acciones dependiendo de la condición."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "Los condicionales permiten que tu programa realice diferentes acciones dependiendo de la condición."
 
 #: js/blocks/FlowBlocks.js:949
 
-msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-msgstr "En este ejemplo, si se presiona el botón del ratón, sonará una caja; de lo contrario, sonará un bombo."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "En este ejemplo, si se presiona el botón del ratón, sonará una caja; de lo contrario, sonará un bombo."
 
 #: js/blocks/FlowBlocks.js:1117
 
-msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-msgstr "En este ejemplo de una caja de ritmos sencilla, un bombo reproducirá negras indefinidamente."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "En este ejemplo de una caja de ritmos sencilla, un bombo reproducirá negras indefinidamente."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-msgstr "En este ejemplo, el ratón se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "En este ejemplo, el ratón se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-msgstr "En este ejemplo, la tortuga se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "En este ejemplo, la tortuga se mueve hacia la derecha hasta alcanzar el borde derecho del lienzo; luego, reaparece en el lado izquierdo del lienzo."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-msgstr "En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-msgstr "En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "En este ejemplo, el ratón se mueve hacia arriba hasta alcanzar el borde superior del lienzo; luego, reaparece en la parte inferior del lienzo."
 
 #: js/blocks/ToneBlocks.js:331
 
-msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-msgstr "El bloque de parciales ponderados se utiliza para especificar los parciales asociados a un timbre."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "El bloque de parciales ponderados se utiliza para especificar los parciales asociados a un timbre."
 
 #: js/blocks/ToneBlocks.js:514
 
-msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-msgstr "La tasa (primer argumento) controla la rapidez con la que pulsa el sonido (ciclos por segundo)."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "La tasa (primer argumento) controla la rapidez con la que pulsa el sonido (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:518
 
-msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-msgstr "La profundidad (segundo argumento) controla la intensidad del efecto de pulsación (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "La profundidad (segundo argumento) controla la intensidad del efecto de pulsación (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
-msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-msgstr "La tasa (primer argumento) controla la velocidad de la modulación del coro (ciclos por segundo)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "La tasa (primer argumento) controla la velocidad de la modulación del coro (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:667
 
-msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-msgstr "El retardo (segundo argumento) establece el intervalo de tiempo entre las voces del coro (en milisegundos)."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "El retardo (segundo argumento) establece el intervalo de tiempo entre las voces del coro (en milisegundos)."
 
 #: js/blocks/ToneBlocks.js:741
 
-msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-msgstr "La intensidad (primer argumento) controla cuánto varía el tono (semitonos)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "La intensidad (primer argumento) controla cuánto varía el tono (semitonos)."
 
 #: js/blocks/ToneBlocks.js:745
 
-msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-msgstr "La tasa (segundo argumento) controla la velocidad de la variación del tono (ciclos por segundo)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "La tasa (segundo argumento) controla la velocidad de la variación del tono (ciclos por segundo)."
 
 #: js/blocks/ToneBlocks.js:938
 
-msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-msgstr "El bloque «Establecer instrumento predeterminado» cambia el instrumento predeterminado de sintetizador electrónico al instrumento de tu elección."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "El bloque «Establecer instrumento predeterminado» cambia el instrumento predeterminado de sintetizador electrónico al instrumento de tu elección."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-msgstr "El bloque «Fijar instrumento» una voz para el sintetizador, por ejemplo: guitarra, piano, violín o violonchelo."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "El bloque «Fijar instrumento» una voz para el sintetizador, por ejemplo: guitarra, piano, violín o violonchelo."
 
 #: js/blocks/ExtrasBlocks.js:92
 
-msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-msgstr "El bloque de «Registrar notación» captura la música a medida que suena, de modo que pueda guardarse como partitura."
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr "El bloque de «Registrar notación» captura la música a medida que suena, de modo que pueda guardarse como partitura."
 
 #: js/blocks/ExtrasBlocks.js:125
 
-msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-msgstr "El bloque «Guardar como ABC» guarda las notas registradas con el bloque «Registrar notación» como un archivo ABC."
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr "El bloque «Guardar como ABC» guarda las notas registradas con el bloque «Registrar notación» como un archivo ABC."
 
 #: js/blocks/ExtrasBlocks.js:167
 
-msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-msgstr "El bloque «Guardar como LilyPond» guarda las notas registradas con el bloque «Registrar notación» como un archivo LilyPond."
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr "El bloque «Guardar como LilyPond» guarda las notas registradas con el bloque «Registrar notación» como un archivo LilyPond."
 
 #: js/blocks/ExtrasBlocks.js:270
 
-msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-msgstr "El bloque «Guardar como MusicXML» guarda las notas registradas con el bloque «Registrar notación» como un archivo MusicXML."
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr "El bloque «Guardar como MusicXML» guarda las notas registradas con el bloque «Registrar notación» como un archivo MusicXML."
 
 #: js/blocks/ExtrasBlocks.js:519
 
-msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-msgstr "El bloque de «Comentar» imprime un comentario en la parte superior de la pantalla cuando el programa se ejecuta en modo lento."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "El bloque de «Comentar» imprime un comentario en la parte superior de la pantalla cuando el programa se ejecuta en modo lento."
 
 #: js/blocks/ExtrasBlocks.js:953
 
-msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-msgstr "El bloque «Depurador» añade un punto de depuración en tu código. Al alcanzarlo, la ejecución se pausará y podrás inspeccionar las variables."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "El bloque «Depurador» añade un punto de depuración en tu código. Al alcanzarlo, la ejecución se pausará y podrás inspeccionar las variables."
 
 #: js/blocks/NumberBlocks.js:375
 
-msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-msgstr "El bloque «Distancia» devuelve la distancia entre dos puntos. Por ejemplo, entre el ratón y el centro de la pantalla."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "El bloque «Distancia» devuelve la distancia entre dos puntos. Por ejemplo, entre el ratón y el centro de la pantalla."
 
 #: js/blocks/NumberBlocks.js:966
 
-msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-msgstr "El bloque «Clamp» restringe un número para que se mantenga dentro de un rango mínimo y máximo."
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr "El bloque «Clamp» restringe un número para que se mantenga dentro de un rango mínimo y máximo."
 
 #: js/blocks/PitchBlocks.js:178
 
-msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-msgstr "El bloque «Escalar bajar» devuelve el número de semitonos a la nota anterior en la tecla y modo actuales."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "El bloque «Escalar bajar» devuelve el número de semitonos a la nota anterior en la tecla y modo actuales."
 
 #: js/blocks/PitchBlocks.js:202
 
-msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-msgstr "El bloque «Escalar aumentar» devuelve el número de semitonos hasta la siguiente nota en la tecla y modo actuales."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "El bloque «Escalar aumentar» devuelve el número de semitonos hasta la siguiente nota en la tecla y modo actuales."
 
 #: js/blocks/PitchBlocks.js:226
 
-msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-msgstr "El bloque «Cambio en de tono» es la diferencia (en medio pasos) entre el tono actual que se está reproduciendo y el tono anterior."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "El bloque «Cambio en de tono» es la diferencia (en medio pasos) entre el tono actual que se está reproduciendo y el tono anterior."
 
 #: js/blocks/PitchBlocks.js:261
 
-msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-msgstr "El bloque «Cambio escalar de tono» representa la diferencia (en grados de la escala) entre el tono que se está reproduciendo actualmente y el tono que se reprodujo anteriormente."
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "El bloque «Cambio escalar de tono» representa la diferencia (en grados de la escala) entre el tono que se está reproduciendo actualmente y el tono que se reprodujo anteriormente."
 
 #: js/blocks/PitchBlocks.js:280
 
-msgid "The Pitch number block is the value of the pitch of the note currently being played."
-msgstr "El bloque «Número de tono» es el valor del tono de la nota que se está reproduciendo actualmente."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "El bloque «Número de tono» es el valor del tono de la nota que se está reproduciendo actualmente."
 
 #: js/blocks/PitchBlocks.js:377
 
-msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-msgstr "El bloque «Tono en hertz» es el valor en hercios del tono de la nota que se está reproduciendo actualmente."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "El bloque «Tono en hertz» es el valor en hercios del tono de la nota que se está reproduciendo actualmente."
 
 #: js/blocks/PitchBlocks.js:422
 
-msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-msgstr "El bloque «Tono actual» se utiliza con el bloque convertidor de tono. En el ejemplo anterior, el tono actual, sol 4, se muestra como 392 hercios."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "El bloque «Tono actual» se utiliza con el bloque convertidor de tono. En el ejemplo anterior, el tono actual, sol 4, se muestra como 392 hercios."
 
 #: js/blocks/PitchBlocks.js:468
 
-msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-msgstr "Este bloque convierte el valor de tono de la última nota tocada en diferentes formatos como hertz, nombre de letra, número de tono, etc."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "Este bloque convierte el valor de tono de la última nota tocada en diferentes formatos como hertz, nombre de letra, número de tono, etc."
 
 #: js/blocks/PitchBlocks.js:729
 
-msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-msgstr "El bloque «Fijar del número de tono» establecido se usa para establecer el desplazamiento para asignar números de tono a tono y octava."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "El bloque «Fijar del número de tono» establecido se usa para establecer el desplazamiento para asignar números de tono a tono y octava."
 
 #: js/blocks/PitchBlocks.js:825
 
-msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-msgstr "El bloque «Y a tono» convertirá una posición de pentagrama y a la notación de tono correspondiente."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "El bloque «Y a tono» convertirá una posición de pentagrama y a la notación de tono correspondiente."
 
 #: js/blocks/PitchBlocks.js:1001
 
-msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-msgstr "El bloque «Selector de accidental» se usa para elegir entre doble filo, agudo, natural, plano y doble plano."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "El bloque «Selector de accidental» se usa para elegir entre doble filo, agudo, natural, plano y doble plano."
 
 #: js/blocks/PitchBlocks.js:1203
 
-msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-msgstr "El bloque «Registro» proporciona una manera fácil de modificar el registro (octava) de las notas que lo siguen."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "El bloque «Registro» proporciona una manera fácil de modificar el registro (octava) de las notas que lo siguen."
 
 #: js/blocks/PitchBlocks.js:1257
 
-msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-msgstr "El bloque «Transposición de semitono» desplazará los pasos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) medio pasos."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "El bloque «Transposición de semitono» desplazará los pasos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) medio pasos."
 
 #: js/blocks/PitchBlocks.js:1261
 
-msgid "In the example shown above, sol is shifted up to sol#. "
-msgstr "En el ejemplo que se muestra arriba, sol se desplaza hasta sol#. "
+#~ msgid "In the example shown above, sol is shifted up to sol#. "
+#~ msgstr "En el ejemplo que se muestra arriba, sol se desplaza hasta sol#. "
 
 #: js/blocks/PitchBlocks.js:1307
 
-msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-msgstr "El bloque «Transponer por razón» cambiará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) en una proporción"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "El bloque «Transponer por razón» cambiará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) en una proporción"
 
 #: js/blocks/PitchBlocks.js:1588
 
-msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-msgstr "El bloque «Transposición escalar» desplazará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) de la escala."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "El bloque «Transposición escalar» desplazará los tonos contenidos dentro de los bloques de notas hacia arriba (o hacia abajo) de la escala."
 
 #: js/blocks/PitchBlocks.js:1764
 
-msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-msgstr "El bloque «Hertz» (en combinación con un bloque numérico) reproducirá un sonido a la frecuencia especificada."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "El bloque «Hertz» (en combinación con un bloque numérico) reproducirá un sonido a la frecuencia especificada."
 
 #: js/blocks/PitchBlocks.js:1867
 
-msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-msgstr "El bloque «Número de tono» reproducirá un tono asociado por su número, p. 0 para C y 7 para G."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "El bloque «Número de tono» reproducirá un tono asociado por su número, p. 0 para C y 7 para G."
 
 #: js/blocks/PitchBlocks.js:1904
 
-msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-msgstr "Nth tono modal toma el patrón de tonos en semitonos para un modo y hace que cada punto sea un grado del modo,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "Nth tono modal toma el patrón de tonos en semitonos para un modo y hace que cada punto sea un grado del modo,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-msgstr "comenzando desde 1 e independientemente del marco tonal (es decir, no siempre 8 notas en la octava)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "comenzando desde 1 e independientemente del marco tonal (es decir, no siempre 8 notas en la octava)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-msgstr "Nth modal tono un número como entrada como el nth grado para el modo dado. 0 es la primera posición, 1 es la segunda, -1 es la nota anterior a la primera, etc."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth modal tono un número como entrada como el nth grado para el modo dado. 0 es la primera posición, 1 es la segunda, -1 es la nota anterior a la primera, etc."
 
 #: js/blocks/PitchBlocks.js:1956
 
-msgid "The pitches change according to the mode specified without any need for respellings."
-msgstr "Los tonos cambian según el modo especificado sin necesidad de grafías."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "Los tonos cambian según el modo especificado sin necesidad de grafías."
 
 #: js/blocks/PitchBlocks.js:1999
 
-msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-msgstr "El grado de escala es una convención común en la música. El grado de ecala ofrece siete posiciones posibles en la escala (1-7) y puede modificarse mediante alteraciones."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "El grado de escala es una convención común en la música. El grado de ecala ofrece siete posiciones posibles en la escala (1-7) y puede modificarse mediante alteraciones."
 
 #: js/blocks/PitchBlocks.js:2003
 
-msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-msgstr "El grado de la escala de 1 es siempre el primer tono de una escala determinada, independientemente de la octava."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "El grado de la escala de 1 es siempre el primer tono de una escala determinada, independientemente de la octava."
 
 #: js/blocks/PitchBlocks.js:2033
 
-msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-msgstr "El bloque «Paso escalar» (en combinación con un bloque numérico) reproducirá el siguiente tono en una escala,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "El bloque «Paso escalar» (en combinación con un bloque numérico) reproducirá el siguiente tono en una escala,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-msgstr "El bloque «Tono» especifica el nombre de la nota y la octava, los cuales, en conjunto, determinan la frecuencia de la nota."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "El bloque «Tono» especifica el nombre de la nota y la octava, los cuales, en conjunto, determinan la frecuencia de la nota."
 
 #: js/blocks/PitchBlocks.js:2078
 
-msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-msgstr "Cambiar el número de octava mantiene el nombre de la nota, pero hace que suene más aguda o más grave."
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr "Cambiar el número de octava mantiene el nombre de la nota, pero hace que suene más aguda o más grave."
 
 #: js/blocks/ProgramBlocks.js:1061
 
-msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-msgstr "El bloque «Run block» ejecuta un bloque. Acepta dos tipos de argumentos: el número del bloque o el nombre del bloque."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "El bloque «Run block» ejecuta un bloque. Acepta dos tipos de argumentos: el número del bloque o el nombre del bloque."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11758,423 +11760,423 @@ msgstr "El bloque «Run block» ejecuta un bloque. Acepta dos tipos de argumento
 
 #: js/blocks/ProgramBlocks.js:1761
 
-msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-msgstr "Por favor, introduzca una URL de proyecto válida (por ejemplo: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "Por favor, introduzca una URL de proyecto válida (por ejemplo: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
-msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-msgstr "Solo se permiten enlaces a proyectos de Bloques de Música (del mismo sitio: musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "Solo se permiten enlaces a proyectos de Bloques de Música (del mismo sitio: musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-msgstr "El bloque «Tuplet» se utiliza para generar un grupo de notas interpretadas en un lapso de tiempo condensado."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "El bloque «Tuplet» se utiliza para generar un grupo de notas interpretadas en un lapso de tiempo condensado."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-msgstr "El uso de grupos irregulares facilita la creación de grupos de notas que no se basan en una potencia de 2."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "El uso de grupos irregulares facilita la creación de grupos de notas que no se basan en una potencia de 2."
 
 #: js/blocks/SensorsBlocks.js:200
 
-msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-msgstr "El bloque de tono devuelve la frecuencia más alta, en hercios, detectada por el micrófono."
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr "El bloque de tono devuelve la frecuencia más alta, en hercios, detectada por el micrófono."
 
 #: js/blocks/SensorsBlocks.js:372
 
-msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-msgstr "El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre el ratón."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre el ratón."
 
 #: js/blocks/SensorsBlocks.js:381
 
-msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-msgstr "El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre una tortuga."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "El bloque «Cursor sobre» activa un evento cuando el cursor se mueve sobre una tortuga."
 
 #: js/blocks/SensorsBlocks.js:418
 
-msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-msgstr "El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área del ratón."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área del ratón."
 
 #: js/blocks/SensorsBlocks.js:428
 
-msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-msgstr "El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área de la tortuga."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "El bloque «Cursor sale» activa un evento cuando el cursor se mueve fuera del área de la tortuga."
 
 #: js/blocks/SensorsBlocks.js:463
 
-msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-msgstr "El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en un ratón."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en un ratón."
 
 #: js/blocks/SensorsBlocks.js:472
 
-msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-msgstr "El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en una tortuga."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "El bloque «Botón presionado» activa un evento cuando se presiona el botón del cursor en una tortuga."
 
 #: js/blocks/SensorsBlocks.js:507
 
-msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-msgstr "El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre un ratón."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre un ratón."
 
 #: js/blocks/SensorsBlocks.js:516
 
-msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-msgstr "El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre una tortuga."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "El bloque «Botón arriba» activa un evento cuando se suelta el botón del cursor mientras este se encuentra sobre una tortuga."
 
 #: js/blocks/SensorsBlocks.js:766
 
-msgid "The Time block returns the number of seconds that the program has been running."
-msgstr "El bloque «Tiempo» devuelve el número de segundos que el programa ha estado en ejecución."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "El bloque «Tiempo» devuelve el número de segundos que el programa ha estado en ejecución."
 
 #: js/blocks/SensorsBlocks.js:1050
 
-msgid "The Get red block returns the red component of the pixel under the mouse."
-msgstr "El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo del ratón."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo del ratón."
 
 #: js/blocks/SensorsBlocks.js:1053
 
-msgid "The Get red block returns the red component of the pixel under the turtle."
-msgstr "El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo de la tortuga."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "El bloque «Obtener rojo» devuelve el componente rojo del píxel debajo de la tortuga."
 
 #: js/blocks/SensorsBlocks.js:1061
 
-msgid "The Get green block returns the green component of the pixel under the mouse."
-msgstr "El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo el ratón."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo el ratón."
 
 #: js/blocks/SensorsBlocks.js:1064
 
-msgid "The Get green block returns the green component of the pixel under the turtle."
-msgstr "El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo la tortuga."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "El bloque «Obtener verde» devuelve el componente verde del píxel situado bajo la tortuga."
 
 #: js/blocks/SensorsBlocks.js:1072
 
-msgid "The Get blue block returns the blue component of the pixel under the mouse."
-msgstr "El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo el ratón."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo el ratón."
 
 #: js/blocks/SensorsBlocks.js:1075
 
-msgid "The Get blue block returns the blue component of the pixel under the turtle."
-msgstr "El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo la tortuga."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "El bloque «Obtener azul» devuelve el componente azul del píxel situado bajo la tortuga."
 
 #: js/blocks/ActionBlocks.js:1232
 
-msgid "All of the Start blocks run at the same time when the Play button is pressed."
-msgstr "Todos los bloques de inicio se ejecutan simultáneamente cuando se presiona el botón de reproducción."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "Todos los bloques de inicio se ejecutan simultáneamente cuando se presiona el botón de reproducción."
 
 #: js/blocks/ActionBlocks.js:1323
 
-msgid "The Action block is used to group together blocks so that they can be used more than once."
-msgstr "El bloque «Acción» se utiliza para agrupar bloques, de modo que puedan utilizarse más de una vez."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "El bloque «Acción» se utiliza para agrupar bloques, de modo que puedan utilizarse más de una vez."
 
 #: js/turtleactions/PitchActions.js:368
 
-msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-msgstr "Las transposiciones escalares son equivalentes a las transposiciones por semitonos para un temperamento personalizado."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "Las transposiciones escalares son equivalentes a las transposiciones por semitonos para un temperamento personalizado."
 
 #: js/turtleactions/RhythmActions.js:100
 
-msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-msgstr "Esta nota es muy larga para sonar. Prueba con menos milisegundos o usa un número más pequeño en el bloque de multiplicar el valor de la nota."
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr "Esta nota es muy larga para sonar. Prueba con menos milisegundos o usa un número más pequeño en el bloque de multiplicar el valor de la nota."
 
 #: js/turtleactions/RhythmActions.js:103
 
-msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-msgstr "Esta nota es muy larga para sonar. Prueba con una nota más corta o usa un número más grande en el bloque de multiplicar el valor de la nota."
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr "Esta nota es muy larga para sonar. Prueba con una nota más corta o usa un número más grande en el bloque de multiplicar el valor de la nota."
 
 #: js/turtleactions/RhythmActions.js:195
 
-msgid "Neighbor note value is too large for the current note duration."
-msgstr "El valor de la nota auxiliar es demasiado grande para la duración de la nota actual."
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr "El valor de la nota auxiliar es demasiado grande para la duración de la nota actual."
 
 #: js/turtleactions/RhythmActions.js:493
 
-msgid "The number in the Multiply note value block is too small. Try a bigger number."
-msgstr "El número del bloque de valor de nota de Multiplicar es muy pequeño. Intenta con un número más grande."
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr "El número del bloque de valor de nota de Multiplicar es muy pequeño. Intenta con un número más grande."
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-msgstr "Cuentagotas activo: pase el cursor sobre la imagen para previsualizar los colores; haga clic para seleccionar el color de fondo."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "Cuentagotas activo: pase el cursor sobre la imagen para previsualizar los colores; haga clic para seleccionar el color de fondo."
 
 #: js/widgets/ReflectionBackend.js:48
 
-msgid "Reflection is not available on this host. The backend URL could not be determined."
-msgstr "La función de reflexión no está disponible en este equipo. No se ha podido identificar la URL del backend."
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr "La función de reflexión no está disponible en este equipo. No se ha podido identificar la URL del backend."
 
 #: js/widgets/ReflectionSession.js:151
 
-msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-msgstr "Reflection enviará los datos de tu proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de tu proyecto se compartirán con:"
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "Reflection enviará los datos de tu proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de tu proyecto se compartirán con:"
 
 #: js/widgets/aidebugger.js:688
 
-msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr "¡Te damos la bienvenida a Bloques de Música Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo."
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr "¡Te damos la bienvenida a Bloques de Música Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo."
 
 #: js/widgets/aidebugger.js:691
 
-msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr "¡Te damos la bienvenida a TortuBloques Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo."
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr "¡Te damos la bienvenida a TortuBloques Debugger! Consúltame cualquier duda sobre tu proyecto, o escribe lo que necesites y haz clic en Modificar mi proyecto o Crear un proyecto nuevo."
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-msgid "Could not reach the AI assistant. Please check your connection and try again."
-msgstr "No se pudo conectar con el asistente de IA. Comprueba tu conexión y vuelve a intentarlo."
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr "No se pudo conectar con el asistente de IA. Comprueba tu conexión y vuelve a intentarlo."
 
 #: js/widgets/aidebugger.js:1144
 
-msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-msgstr "El depurador de IA enviará los datos de su proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de su proyecto se compartirán con:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "El depurador de IA enviará los datos de su proyecto actual a un servidor externo para su análisis. Los bloques y la estructura de su proyecto se compartirán con:"
 
 #: js/widgets/aidebugger.js:1216
 
-msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-msgstr "IA Debugger no está disponible en este host. No se pudo determinar la URL del backend."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "IA Debugger no está disponible en este host. No se pudo determinar la URL del backend."
 
 #: js/widgets/legobricks.js:224
 
-msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-msgstr "Ladrillos LEGO — Creador de frases con %s filas de tonos (ordenadas por frecuencia, instrumento)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "Ladrillos LEGO — Creador de frases con %s filas de tonos (ordenadas por frecuencia, instrumento)"
 
 #: js/widgets/SamplerTuner.js:311
 
-msgid "Detected Pitch:"
-msgstr "tono detectado"
+#~ msgid "Detected Pitch:"
+#~ msgstr "tono detectado"
 
 #: js/widgets/SamplerTuner.js:320
 
-msgid "Note:"
-msgstr "Nota:"
+#~ msgid "Note:"
+#~ msgstr "Nota:"
 
 #: js/widgets/aiwidget.js:706
 
-msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-msgstr "Por favor, configure primero su clave de API de Groq utilizando el botón de configuración (icono de llave inglesa)."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "Por favor, configure primero su clave de API de Groq utilizando el botón de configuración (icono de llave inglesa)."
 
 #: js/widgets/phrasemaker.js:3028
 
-msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-msgstr "No se pudo abrir la ventana de exportación. Generalmente se debe a que el navegador está bloqueando las ventanas emergentes; revisa tus ajustes y vuelve a intentarlo."
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr "No se pudo abrir la ventana de exportación. Generalmente se debe a que el navegador está bloqueando las ventanas emergentes; revisa tus ajustes y vuelve a intentarlo."
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-msgid "Error reading JSON file:"
-msgstr "Fallo al leer el archivo JSON"
+#~ msgid "Error reading JSON file:"
+#~ msgstr "Fallo al leer el archivo JSON"
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-msgid "Error reading .scl file:"
-msgstr "Fallo al leer el archivo .scl"
+#~ msgid "Error reading .scl file:"
+#~ msgstr "Fallo al leer el archivo .scl"
 
 #: js/widgets/temperament.js:1842
 
-msgid "Temperament imported:"
-msgstr "Temperamento importado:"
+#~ msgid "Temperament imported:"
+#~ msgstr "Temperamento importado:"
 
 #: js/widgets/help.js:92
 
-msgid "Start by dragging a block from the left panel and connect it to the Start block."
-msgstr "Comienza arrastrando un bloque desde el panel izquierdo y conéctalo al bloque de inicio."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "Comienza arrastrando un bloque desde el panel izquierdo y conéctalo al bloque de inicio."
 
 #: js/widgets/jseditor.js:1204
 
-msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-msgstr "La conversión de bloques de JavaScript no está disponible debido a que no se pudo cargar su archivo de configuración."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "La conversión de bloques de JavaScript no está disponible debido a que no se pudo cargar su archivo de configuración."
 
 #: js/widgets/jseditor.js:1224
 
-msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-msgstr "Los bloques han cambiado después de hacer este código. Haz clic en Restablecer código para hacerlo de nuevo."
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr "Los bloques han cambiado después de hacer este código. Haz clic en Restablecer código para hacerlo de nuevo."
 
 #: js/widgets/jseditor.js:1545
 
-msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-msgstr "Imposible añadir breakpoint en la línea %s. Solo se admiten breakpoints después de líneas que acaben en '{' o ';'."
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr "Imposible añadir breakpoint en la línea %s. Solo se admiten breakpoints después de líneas que acaben en '{' o ';'."
 
 #: js/widgets/jseditor.js:1559
 
-msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-msgstr "Imposible colocar punto de interrupción en la línea %s: ya existe uno en una línea contigua."
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr "Imposible colocar punto de interrupción en la línea %s: ya existe uno en una línea contigua."
 
 #: js/widgets/modewidget.js:236
 
-msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-msgstr "Temperamento no EDO: los modos utilizan su recuento de alturas; al cambiar la afinación se sustituye el temperamento."
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr "Temperamento no EDO: los modos utilizan su recuento de alturas; al cambiar la afinación se sustituye el temperamento."
 
 #: js/widgets/modewidget.js:688
 
-msgid "Cannot overwrite built-in mode:"
-msgstr "No se puede modificar el modo nativo:"
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr "No se puede modificar el modo nativo:"
 
 #: js/widgets/modewidget.js:855
 
-msgid "Mode saved:"
-msgstr "Modo guardado:"
+#~ msgid "Mode saved:"
+#~ msgstr "Modo guardado:"
 
 #: js/widgets/modewidget.js:887
 
-msgid "Mode deleted:"
-msgstr "Modo eliminado:"
+#~ msgid "Mode deleted:"
+#~ msgstr "Modo eliminado:"
 
 #: js/widgets/modewidget.js:1703
 
-msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-msgstr "Ese modo EDO no sirve. Para importar necesitas que la octava esté dividida en partes iguales."
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr "Ese modo EDO no sirve. Para importar necesitas que la octava esté dividida en partes iguales."
 
 #: js/widgets/modewidget.js:1733
 
-msgid "Mode imported:"
-msgstr "Modo importado:"
+#~ msgid "Mode imported:"
+#~ msgstr "Modo importado:"
 
 #: planet/js/ProjectViewer.js:30
 
-msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-msgstr "Gracias por reportar este proyecto. Un moderador revisará el proyecto en breve para verificar la violación del Código de conducta de Sugar Labs."
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "Gracias por reportar este proyecto. Un moderador revisará el proyecto en breve para verificar la violación del Código de conducta de Sugar Labs."
 
 #: planet/js/LocalCard.js:37
 
-msgid "View published project"
-msgstr "Ver proyecto publicado"
+#~ msgid "View published project"
+#~ msgstr "Ver proyecto publicado"
 
 #: planet/js/LocalCard.js:42
 
-msgid "Being tracked"
-msgstr "Siendo rastreado"
+#~ msgid "Being tracked"
+#~ msgstr "Siendo rastreado"
 
 #: planet/js/LocalCard.js:63
 
-msgid "Project name"
-msgstr "Nombre de proyecto"
+#~ msgid "Project name"
+#~ msgstr "Nombre de proyecto"
 
 #: planet/js/LocalCard.js:70
 
-msgid "Edit project"
-msgstr "Editar proyecto"
+#~ msgid "Edit project"
+#~ msgstr "Editar proyecto"
 
 #: planet/js/LocalCard.js:73
 
-msgid "Delete project"
-msgstr "Borrar proyecto"
+#~ msgid "Delete project"
+#~ msgstr "Borrar proyecto"
 
 #: planet/js/LocalCard.js:76
 
-msgid "Download project"
-msgstr "Descargar proyecto"
+#~ msgid "Download project"
+#~ msgstr "Descargar proyecto"
 
 #: planet/js/LocalCard.js:82
 
-msgid "Duplicate project"
-msgstr "Duplucar proyecto"
+#~ msgid "Duplicate project"
+#~ msgstr "Duplucar proyecto"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-msgstr "No se pudo importar el archivo de respaldo. Selecciona un archivo de respaldo de Music Blocks (.zip o .json)."
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr "No se pudo importar el archivo de respaldo. Selecciona un archivo de respaldo de Music Blocks (.zip o .json)."
 
 #: planet/js/Publisher.js:620
 
-msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-msgstr "Estás sin conexión. Puedes rellenar los datos; tu proyecto se pondrá en la cola y se publicará automáticamente cuando te reconectes."
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr "Estás sin conexión. Puedes rellenar los datos; tu proyecto se pondrá en la cola y se publicará automáticamente cuando te reconectes."
 
 #: planet/js/StringHelper.js:101
 
-msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-msgstr "Reporte los proyectos que infrinjan el <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Código de Conducta</a>."
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "Reporte los proyectos que infrinjan el <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Código de Conducta</a>."
 
 #: planet/js/GlobalCard.js:56
 
-msgid "More Details"
-msgstr "Más detalles"
+#~ msgid "More Details"
+#~ msgstr "Más detalles"
 
 #: planet/js/GlobalCard.js:73
 
-msgid "Share project"
-msgstr "Compartir proyecto"
+#~ msgid "Share project"
+#~ msgstr "Compartir proyecto"
 
 #: planet/js/GlobalCard.js:81
 
-msgid "Copy link to clipboard"
-msgstr "Copiar enlace al portapapeles"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "Copiar enlace al portapapeles"
 
 #: planet/js/GlobalCard.js:86
 
-msgid "Run project on startup."
-msgstr "Ejecutar el proyecto al inicio."
+#~ msgid "Run project on startup."
+#~ msgstr "Ejecutar el proyecto al inicio."
 
 #: planet/js/GlobalCard.js:89
 
-msgid "Show code blocks on startup."
-msgstr "Mostrar bloques de código al iniciar."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "Mostrar bloques de código al iniciar."
 
 #: planet/js/GlobalCard.js:92
 
-msgid "Collapse code blocks on startup."
-msgstr "Contraer bloques de código al iniciar."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "Contraer bloques de código al iniciar."
 
 #: planet/js/GlobalCard.js:99
 
-msgid "Advanced Options"
-msgstr "Opciones avanzadas"
+#~ msgid "Advanced Options"
+#~ msgstr "Opciones avanzadas"
 
 #: js/block.js:1809
 
-msgid "matrix"
-msgstr "matriz"
+#~ msgid "matrix"
+#~ msgstr "matriz"
 
 #: js/loader.js:799
 
-msgid "Failed to load Music Blocks. Please refresh the page."
-msgstr "No se pudo cargar Bloques de Música. Por favor, actualice la página."
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "No se pudo cargar Bloques de Música. Por favor, actualice la página."
 
 #: js/loader.js:806
 
-msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-msgstr "No se pudo inicializar el núcleo de Bloques de Música. Por favor, actualice la página.\n\nError: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "No se pudo inicializar el núcleo de Bloques de Música. Por favor, actualice la página.\n\nError: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-msgid "Cannot find project data in this HTML file."
-msgstr "No se encuentran datos del proyecto en este archivo HTML."
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr "No se encuentran datos del proyecto en este archivo HTML."
 
 #: js/widgets/aiwidget.js:372
 
-msgid "Enter your Groq API Key: %s"
-msgstr "Introduce tu clave de API de Groq: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "Introduce tu clave de API de Groq: %s"
 
 #: js/widgets/pitchslider.js:291
 
-msgid "Click on the slider to create a note block."
-msgstr "Haga clic en el control deslizante para crear un bloque de notas."
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "Haga clic en el control deslizante para crear un bloque de notas."
 
 #: planet/js/StringHelper.js:35
 
-msgid "Search for a project"
-msgstr "Buscar un proyecto"
+#~ msgid "Search for a project"
+#~ msgstr "Buscar un proyecto"
 
 #: planet/js/StringHelper.js:56
 
-msgid "Most recent"
-msgstr "Más reciente"
+#~ msgid "Most recent"
+#~ msgstr "Más reciente"
 
 #: js/help-controller.js:186
 
-msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-msgstr "Mueve el bloque activo, desplaza las paletas, ajusta el widget de tempo o desplaza el espacio de trabajo, según el contexto."
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "Mueve el bloque activo, desplaza las paletas, ajusta el widget de tempo o desplaza el espacio de trabajo, según el contexto."
 
 #: js/help-controller.js:284
 
-msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-msgstr "Los atajos son sensibles al contexto. Algunos solo funcionan cuando un panel, widget o modo relacionado está activo. Los equivalentes para Windows/Linux y Mac se muestran conjuntamente."
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "Los atajos son sensibles al contexto. Algunos solo funcionan cuando un panel, widget o modo relacionado está activo. Los equivalentes para Windows/Linux y Mac se muestran conjuntamente."
 
 #: js/toolbar-ui.js:139
 
@@ -12184,8 +12186,8 @@ msgstr "Los atajos son sensibles al contexto. Algunos solo funcionan cuando un p
 
 #: js/toolbar-ui.js:342
 
-msgid "Find and share projects"
-msgstr "Encuentra y comparte proyectos"
+#~ msgid "Find and share projects"
+#~ msgstr "Encuentra y comparte proyectos"
 
 #: js/toolbar-ui.js:140
 
@@ -12195,171 +12197,171 @@ msgstr "Encuentra y comparte proyectos"
 
 #: js/toolbar-ui.js:343
 
-msgid "Offline. Sharing is unavailable"
-msgstr "Desconectado. Compartir no está disponible."
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "Desconectado. Compartir no está disponible."
 
 #: js/activity.js:1110
 
-msgid "plugins will be removed upon restart."
-msgstr "los plugins se eliminarán al reiniciar."
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "los plugins se eliminarán al reiniciar."
 
 #: js/block.js:1709
 
-msgid "ruler"
-msgstr "regla"
+#~ msgid "ruler"
+#~ msgstr "regla"
 
 #: js/utils/synthutils.js:3787
 
-msgid "Cents Adjustment"
-msgstr "Ajuste de centavos"
+#~ msgid "Cents Adjustment"
+#~ msgstr "Ajuste de centavos"
 
 #: js/blocks/MediaBlocks.js:579
 
-msgid "The Speak block outputs to the text-to-speech synthesizer"
-msgstr "El bloque «Habla» emite al sintetizador de texto a voz."
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "El bloque «Habla» emite al sintetizador de texto a voz."
 
 #: js/blocks/WidgetBlocks.js:977
 
-msgid "pitch-drum mapper"
-msgstr "matriz de tono en tambor"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "matriz de tono en tambor"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-msgid "Staccato value must be non-zero."
-msgstr "El valor de staccato debe ser distinto de cero."
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "El valor de staccato debe ser distinto de cero."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-msgid "Slur value must be non-zero."
-msgstr "El valor de la ligadura debe ser distinto de cero."
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "El valor de la ligadura debe ser distinto de cero."
 
 #: js/widgets/plugin-dialog.js:76
 
-msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-msgstr "Introduzca el nombre de un plugin integrado, o déjelo en blanco para subir un archivo de plugin:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "Introduzca el nombre de un plugin integrado, o déjelo en blanco para subir un archivo de plugin:"
 
 #: js/widgets/aidebugger.js:570
 
-msgid "Analyze my project"
-msgstr "Analiza mi proyecto"
+#~ msgid "Analyze my project"
+#~ msgstr "Analiza mi proyecto"
 
 #: js/widgets/aidebugger.js:599
 
-msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-msgstr "El análisis de IA no se ha iniciado. Puede escribir una pregunta a continuación, pero los datos del proyecto no se enviarán hasta que acepte."
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "El análisis de IA no se ha iniciado. Puede escribir una pregunta a continuación, pero los datos del proyecto no se enviarán hasta que acepte."
 
 #: js/widgets/aiwidget.js:651
 
-msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-msgstr "Carga MIDI. Esto puede tardar un tiempo dependiendo de la cantidad de notas en la pista."
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "Carga MIDI. Esto puede tardar un tiempo dependiendo de la cantidad de notas en la pista."
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-msgid "Failed to send message."
-msgstr "No se pudo enviar el mensaje."
+#~ msgid "Failed to send message."
+#~ msgstr "No se pudo enviar el mensaje."
 
 #: js/widgets/musickeyboard.js:2296
 
-msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-msgstr "Los 12 tonos ya están en el teclado. Añadiendo duplicado."
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "Los 12 tonos ya están en el teclado. Añadiendo duplicado."
 
 #: js/widgets/temperament.js:391
 
-msgid "back to 2:1 octave space"
-msgstr "volver al espacio de octava 2: 1"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "volver al espacio de octava 2: 1"
 
 #: js/widgets/temperament.js:534
 
-msgid "edit"
-msgstr "editar"
+#~ msgid "edit"
+#~ msgstr "editar"
 
 #: js/widgets/temperament.js:657
 
-msgid "cents"
-msgstr "centavos"
+#~ msgid "cents"
+#~ msgstr "centavos"
 
 #: js/widgets/temperament.js:946
 
-msgid "non scalar"
-msgstr "no escalar"
+#~ msgid "non scalar"
+#~ msgstr "no escalar"
 
 #: js/widgets/temperament.js:1129
 
-msgid "The Number of divisions is too large."
-msgstr "El número de divisiones es demasiado grande."
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "El número de divisiones es demasiado grande."
 
 #: js/widgets/temperament.js:2563
 
-msgid "Table"
-msgstr "Tabla"
+#~ msgid "Table"
+#~ msgstr "Tabla"
 
 #: js/widgets/temperament.js:2694
 
-msgid "Add pitches"
-msgstr "añadir tonos"
+#~ msgid "Add pitches"
+#~ msgstr "añadir tonos"
 
 #: planet/js/StringHelper.js:29
 
-msgid "Planet"
-msgstr "Planeta"
+#~ msgid "Planet"
+#~ msgstr "Planeta"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-msgid "Show more tags"
-msgstr "Mostrar más etiquetas"
+#~ msgid "Show more tags"
+#~ msgstr "Mostrar más etiquetas"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
-msgstr "No se pudo cargar el archivo de lecciones. Comprueba js/practiceLessons/practiceLessons.json."
+#~ msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
+#~ msgstr "No se pudo cargar el archivo de lecciones. Comprueba js/practiceLessons/practiceLessons.json."
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
-msgstr "Beat oye algunos ecos, pero la tabla de piedra espera A A B A. Prueba otra vez la canción del puente y pulsa Comprobar mi trabajo."
+#~ msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
+#~ msgstr "Beat oye algunos ecos, pero la tabla de piedra espera A A B A. Prueba otra vez la canción del puente y pulsa Comprobar mi trabajo."
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
-msgstr "El capitán Cadence guarda tu página. Puedes editarla más tarde desde Ayuda > Diario del explorador."
+#~ msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
+#~ msgstr "El capitán Cadence guarda tu página. Puedes editarla más tarde desde Ayuda > Diario del explorador."
 
 #: js/activity.js:2082
 
-msgid "Saved! Check your Downloads folder."
-msgstr "¡Guardado! Revisa tu carpeta de descargas."
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "¡Guardado! Revisa tu carpeta de descargas."
 
 #: js/activity.js:7080
 
-msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-msgstr "Nombre de plugin no válido. Solo se permiten caracteres alfanuméricos, guiones y guiones bajos."
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "Nombre de plugin no válido. Solo se permiten caracteres alfanuméricos, guiones y guiones bajos."
 
 #: js/activity.js:7586
 
-msgid "You can type d to create a do block and r to create a re block etc."
-msgstr "Puede escribir 'd' para crear un bloque 'do', 'r' para crear un bloque 're', etc."
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "Puede escribir 'd' para crear un bloque 'do', 'r' para crear un bloque 're', etc."
 
 #: js/widgets/sampler.js:615
 
-msgid "Trim"
-msgstr "Recortar"
+#~ msgid "Trim"
+#~ msgstr "Recortar"
 
 #: index.html (record dropdown)
 
-msgid "Record canvas and toolbars"
-msgstr "Grabar lienzo y barras de herramientas"
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "Grabar lienzo y barras de herramientas"
 
 #: index.html (record dropdown)
 
-msgid "Record canvas only"
-msgstr "Grabar solo el lienzo"
+#~ msgid "Record canvas only"
+#~ msgstr "Grabar solo el lienzo"
 

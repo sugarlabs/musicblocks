@@ -28,15 +28,15 @@
     "kana": "とじる"
   },
   " Built-in images": {
-    "kanji": " Built-in images",
+    "kanji": " 組み込み画像",
     "kana": " Built-in images"
   },
   " Upload from device": {
-    "kanji": " Upload from device",
+    "kanji": " デバイスからアップロード",
     "kana": " Upload from device"
   },
   " Choose file": {
-    "kanji": " Choose file",
+    "kanji": " ファイルを選択",
     "kana": " Choose file"
   },
   "Supports PNG, JPG, SVG, GIF, and other image formats": {
@@ -76,19 +76,19 @@
     "kana": "せつめい"
   },
   "Unmute": {
-    "kanji": "Unmute",
+    "kanji": "ミュート解除",
     "kana": "Unmute"
   },
   "Mute": {
-    "kanji": "Mute",
+    "kanji": "ミュート",
     "kana": "Mute"
   },
   "Unsolo": {
-    "kanji": "Unsolo",
+    "kanji": "ソロ解除",
     "kana": "Unsolo"
   },
   "Solo": {
-    "kanji": "Solo",
+    "kanji": "ソロ",
     "kana": "Solo"
   },
   "You can restore deleted blocks from the trash with the Restore From Trash button.": {
@@ -144,39 +144,39 @@
     "kana": "No results found for %s"
   },
   "1 offline save synced to GitHub": {
-    "kanji": "1 offline save synced to GitHub",
+    "kanji": "1件のオフライン保存をGitHubに同期しました",
     "kana": "1 offline save synced to GitHub"
   },
   "%s offline saves synced to GitHub": {
-    "kanji": "%s offline saves synced to GitHub",
+    "kanji": "%s件のオフライン保存をGitHubに同期しました",
     "kana": "%s offline saves synced to GitHub"
   },
   "Remixed from %s": {
-    "kanji": "Remixed from %s",
+    "kanji": "%s からリミックス",
     "kana": "Remixed from %s"
   },
   "Saved moment": {
-    "kanji": "Saved moment",
+    "kanji": "保存した時点",
     "kana": "Saved moment"
   },
   "My project: %s": {
-    "kanji": "My project: %s",
+    "kanji": "自分のプロジェクト: %s",
     "kana": "My project: %s"
   },
   "Start tracking my project": {
-    "kanji": "Start tracking my project",
+    "kanji": "プロジェクトの記録を始める",
     "kana": "Start tracking my project"
   },
   "Your Project is Tracked": {
-    "kanji": "Your Project is Tracked",
+    "kanji": "プロジェクトは記録されています",
     "kana": "Your Project is Tracked"
   },
   "Track My Project": {
-    "kanji": "Track My Project",
+    "kanji": "プロジェクトを記録する",
     "kana": "Track My Project"
   },
   "Give your project a name so you can find it later!": {
-    "kanji": "Give your project a name so you can find it later!",
+    "kanji": "あとで見つけやすいように、プロジェクトに名前をつけましょう！",
     "kana": "Give your project a name so you can find it later!"
   },
   "Next": {
@@ -184,311 +184,311 @@
     "kana": "つぎ"
   },
   "About Your Project": {
-    "kanji": "About Your Project",
+    "kanji": "プロジェクトについて",
     "kana": "About Your Project"
   },
   "Write a short description of your project": {
-    "kanji": "Write a short description of your project",
+    "kanji": "プロジェクトのかんたんな説明を書いてください",
     "kana": "Write a short description of your project"
   },
   "Start Tracking": {
-    "kanji": "Start Tracking",
+    "kanji": "記録を始める",
     "kana": "Start Tracking"
   },
   "Could not save your project. Please try again.": {
-    "kanji": "Could not save your project. Please try again.",
+    "kanji": "プロジェクトを保存できませんでした。もう一度お試しください。",
     "kana": "Could not save your project. Please try again."
   },
   "You are offline. Your project will start tracking when you reconnect…": {
-    "kanji": "You are offline. Your project will start tracking when you reconnect…",
+    "kanji": "オフラインです。再接続するとプロジェクトの記録が始まります…",
     "kana": "You are offline. Your project will start tracking when you reconnect…"
   },
   "Could not start tracking — planet frame unavailable.": {
-    "kanji": "Could not start tracking — planet frame unavailable.",
+    "kanji": "記録を開始できませんでした — プラネットのフレームが利用できません。",
     "kana": "Could not start tracking — planet frame unavailable."
   },
   "Got it! We will set up tracking when you are back online.": {
-    "kanji": "Got it! We will set up tracking when you are back online.",
+    "kanji": "了解しました！オンラインに戻ったら記録を設定します。",
     "kana": "Got it! We will set up tracking when you are back online."
   },
   "Could not start tracking — %s": {
-    "kanji": "Could not start tracking — %s",
+    "kanji": "記録を開始できませんでした — %s",
     "kana": "Could not start tracking — %s"
   },
   "unknown error": {
-    "kanji": "unknown error",
+    "kanji": "不明なエラー",
     "kana": "unknown error"
   },
   "Offline setup timed out — please try again.": {
-    "kanji": "Offline setup timed out — please try again.",
+    "kanji": "オフライン設定がタイムアウトしました — もう一度お試しください。",
     "kana": "Offline setup timed out — please try again."
   },
   "Setting up tracking…": {
-    "kanji": "Setting up tracking…",
+    "kanji": "記録を準備中…",
     "kana": "Setting up tracking…"
   },
   "Name Already Taken": {
-    "kanji": "Name Already Taken",
+    "kanji": "その名前はすでに使われています",
     "kana": "Name Already Taken"
   },
   "Tracking started! Every moment you save will be remembered.": {
-    "kanji": "Tracking started! Every moment you save will be remembered.",
+    "kanji": "記録を始めました！保存した時点はすべて記録されます。",
     "kana": "Tracking started! Every moment you save will be remembered."
   },
   "Could not start tracking — the server returned an error.": {
-    "kanji": "Could not start tracking — the server returned an error.",
+    "kanji": "記録を開始できませんでした — サーバーからエラーが返されました。",
     "kana": "Could not start tracking — the server returned an error."
   },
   "Start tracking your project first by clicking \"Track my project\".": {
-    "kanji": "Start tracking your project first by clicking \"Track my project\".",
+    "kanji": "最初に「プロジェクトを記録する」をクリックして記録を始めてください。",
     "kana": "Start tracking your project first by clicking \"Track my project\"."
   },
   "Not Tracking Yet": {
-    "kanji": "Not Tracking Yet",
+    "kanji": "まだ記録していません",
     "kana": "Not Tracking Yet"
   },
   "Mark This Moment": {
-    "kanji": "Mark This Moment",
+    "kanji": "この時点に印をつける",
     "kana": "Mark This Moment"
   },
   "What did you change or add?": {
-    "kanji": "What did you change or add?",
+    "kanji": "何を変更、または追加しましたか？",
     "kana": "What did you change or add?"
   },
   "Saving this moment…": {
-    "kanji": "Saving this moment…",
+    "kanji": "この時点を保存中…",
     "kana": "Saving this moment…"
   },
   "You don't have permission to save this project.": {
-    "kanji": "You don't have permission to save this project.",
+    "kanji": "このプロジェクトを保存する権限がありません。",
     "kana": "You don't have permission to save this project."
   },
   "Moment saved!": {
-    "kanji": "Moment saved!",
+    "kanji": "この時点を保存しました！",
     "kana": "Moment saved!"
   },
   "Could not save this moment — the server returned an error.": {
-    "kanji": "Could not save this moment — the server returned an error.",
+    "kanji": "この時点を保存できませんでした — サーバーからエラーが返されました。",
     "kana": "Could not save this moment — the server returned an error."
   },
   "Saving offline draft…": {
-    "kanji": "Saving offline draft…",
+    "kanji": "オフラインの下書きを保存中…",
     "kana": "Saving offline draft…"
   },
   "Could not save offline — planet frame unavailable.": {
-    "kanji": "Could not save offline — planet frame unavailable.",
+    "kanji": "オフラインで保存できませんでした — プラネットのフレームが利用できません。",
     "kana": "Could not save offline — planet frame unavailable."
   },
   "Saved offline ✔ — will sync when you reconnect.": {
-    "kanji": "Saved offline ✔ — will sync when you reconnect.",
+    "kanji": "オフラインで保存しました ✔ — 再接続すると同期されます。",
     "kana": "Saved offline ✔ — will sync when you reconnect."
   },
   "You've reached 5 offline saves. Connect to the internet to sync first.": {
-    "kanji": "You've reached 5 offline saves. Connect to the internet to sync first.",
+    "kanji": "オフライン保存の上限（5件）に達しました。先にインターネットに接続して同期してください。",
     "kana": "You've reached 5 offline saves. Connect to the internet to sync first."
   },
   "Offline save failed — %s": {
-    "kanji": "Offline save failed — %s",
+    "kanji": "オフライン保存に失敗しました — %s",
     "kana": "Offline save failed — %s"
   },
   "Offline save timed out — please try again.": {
-    "kanji": "Offline save timed out — please try again.",
+    "kanji": "オフライン保存がタイムアウトしました — もう一度お試しください。",
     "kana": "Offline save timed out — please try again."
   },
   "Offline save": {
-    "kanji": "Offline save",
+    "kanji": "オフライン保存",
     "kana": "Offline save"
   },
   "You're offline. Connect to the network to view commits for this project.": {
-    "kanji": "You're offline. Connect to the network to view commits for this project.",
+    "kanji": "オフラインです。このプロジェクトの履歴を見るにはネットワークに接続してください。",
     "kana": "You're offline. Connect to the network to view commits for this project."
   },
   "Network Connection Required": {
-    "kanji": "Network Connection Required",
+    "kanji": "ネットワーク接続が必要です",
     "kana": "Network Connection Required"
   },
   "No moments marked yet. Click \"Mark this moment\" to save your first one!": {
-    "kanji": "No moments marked yet. Click \"Mark this moment\" to save your first one!",
+    "kanji": "まだ保存された時点はありません。「この時点に印をつける」をクリックして最初の一つを保存しましょう！",
     "kana": "No moments marked yet. Click \"Mark this moment\" to save your first one!"
   },
   "No Saved Moments Yet": {
-    "kanji": "No Saved Moments Yet",
+    "kanji": "保存された時点はまだありません",
     "kana": "No Saved Moments Yet"
   },
   "Time Travel": {
-    "kanji": "Time Travel",
+    "kanji": "タイムトラベル",
     "kana": "Time Travel"
   },
   "Every save, forever yours": {
-    "kanji": "Every save, forever yours",
+    "kanji": "すべての保存を、いつでも見返せます",
     "kana": "Every save, forever yours"
   },
   "YOU ARE HERE": {
-    "kanji": "YOU ARE HERE",
+    "kanji": "現在の位置",
     "kana": "YOU ARE HERE"
   },
   "Sync Pending": {
-    "kanji": "Sync Pending",
+    "kanji": "同期待ち",
     "kana": "Sync Pending"
   },
   "Latest": {
-    "kanji": "Latest",
+    "kanji": "最新",
     "kana": "Latest"
   },
   "Undo my changes": {
-    "kanji": "Undo my changes",
+    "kanji": "変更を元に戻す",
     "kana": "Undo my changes"
   },
   "Go back to this version": {
-    "kanji": "Go back to this version",
+    "kanji": "このバージョンに戻る",
     "kana": "Go back to this version"
   },
   "The very beginning": {
-    "kanji": "The very beginning",
+    "kanji": "いちばん最初",
     "kana": "The very beginning"
   },
   "Where your project started": {
-    "kanji": "Where your project started",
+    "kanji": "プロジェクトが始まった時点",
     "kana": "Where your project started"
   },
   "Setting Up Tracking": {
-    "kanji": "Setting Up Tracking",
+    "kanji": "記録を準備中",
     "kana": "Setting Up Tracking"
   },
   "Start point": {
-    "kanji": "Start point",
+    "kanji": "開始地点",
     "kana": "Start point"
   },
   "no more offline commits can be made": {
-    "kanji": "no more offline commits can be made",
+    "kanji": "これ以上オフラインで保存できません",
     "kana": "no more offline commits can be made"
   },
   "1 more commit can be made": {
-    "kanji": "1 more commit can be made",
+    "kanji": "あと1回保存できます",
     "kana": "1 more commit can be made"
   },
   "%s more commits can be made": {
-    "kanji": "%s more commits can be made",
+    "kanji": "あと%s回保存できます",
     "kana": "%s more commits can be made"
   },
   "Showing locally saved drafts": {
-    "kanji": "Showing locally saved drafts",
+    "kanji": "ローカルに保存された下書きを表示しています",
     "kana": "Showing locally saved drafts"
   },
   "Mark & Go Back": {
-    "kanji": "Mark & Go Back",
+    "kanji": "印をつけて戻る",
     "kana": "Mark & Go Back"
   },
   "Undo Your Changes": {
-    "kanji": "Undo Your Changes",
+    "kanji": "変更を元に戻す",
     "kana": "Undo Your Changes"
   },
   "Mark a moment first, then go back": {
-    "kanji": "Mark a moment first, then go back",
+    "kanji": "先にこの時点に印をつけてから戻る",
     "kana": "Mark a moment first, then go back"
   },
   "Discard changes — I don't need them": {
-    "kanji": "Discard changes — I don't need them",
+    "kanji": "変更を破棄する（必要ありません）",
     "kana": "Discard changes — I don't need them"
   },
   "Keep editing": {
-    "kanji": "Keep editing",
+    "kanji": "編集を続ける",
     "kana": "Keep editing"
   },
   "Describe your changes before going back:": {
-    "kanji": "Describe your changes before going back:",
+    "kanji": "戻る前に変更内容を入力してください:",
     "kana": "Describe your changes before going back:"
   },
   "Travelling back in time…": {
-    "kanji": "Travelling back in time…",
+    "kanji": "過去のバージョンに戻っています…",
     "kana": "Travelling back in time…"
   },
   "Traveled back to: \"%s\"": {
-    "kanji": "Traveled back to: \"%s\"",
+    "kanji": "「%s」に戻りました",
     "kana": "Traveled back to: \"%s\""
   },
   "Could not travel back to that version. Try again.": {
-    "kanji": "Could not travel back to that version. Try again.",
+    "kanji": "そのバージョンに戻れませんでした。もう一度お試しください。",
     "kana": "Could not travel back to that version. Try again."
   },
   "You Have Unsaved Changes": {
-    "kanji": "You Have Unsaved Changes",
+    "kanji": "保存されていない変更があります",
     "kana": "You Have Unsaved Changes"
   },
   "Go back without saving changes": {
-    "kanji": "Go back without saving changes",
+    "kanji": "変更を保存せずに戻る",
     "kana": "Go back without saving changes"
   },
   "+1 block": {
-    "kanji": "+1 block",
+    "kanji": "+1 ブロック",
     "kana": "+1 block"
   },
   "+%s blocks": {
-    "kanji": "+%s blocks",
+    "kanji": "+%s ブロック",
     "kana": "+%s blocks"
   },
   "-1 block": {
-    "kanji": "-1 block",
+    "kanji": "-1 ブロック",
     "kana": "-1 block"
   },
   "-%s blocks": {
-    "kanji": "-%s blocks",
+    "kanji": "-%s ブロック",
     "kana": "-%s blocks"
   },
   "new action: %s": {
-    "kanji": "new action: %s",
+    "kanji": "新しいアクション: %s",
     "kana": "new action: %s"
   },
   "removed action: %s": {
-    "kanji": "removed action: %s",
+    "kanji": "削除したアクション: %s",
     "kana": "removed action: %s"
   },
   "changed some blocks": {
-    "kanji": "changed some blocks",
+    "kanji": "いくつかのブロックを変更",
     "kana": "changed some blocks"
   },
   "My Music Project": {
-    "kanji": "My Music Project",
+    "kanji": "自分の音楽プロジェクト",
     "kana": "My Music Project"
   },
   "Saved at %1 on %2": {
-    "kanji": "Saved at %1 on %2",
+    "kanji": "%2 %1 に保存",
     "kana": "Saved at %1 on %2"
   },
   "Just now": {
-    "kanji": "Just now",
+    "kanji": "たった今",
     "kana": "Just now"
   },
   "1 minute ago": {
-    "kanji": "1 minute ago",
+    "kanji": "1分前",
     "kana": "1 minute ago"
   },
   "%s minutes ago": {
-    "kanji": "%s minutes ago",
+    "kanji": "%s分前",
     "kana": "%s minutes ago"
   },
   "1 hour ago": {
-    "kanji": "1 hour ago",
+    "kanji": "1時間前",
     "kana": "1 hour ago"
   },
   "%s hours ago": {
-    "kanji": "%s hours ago",
+    "kanji": "%s時間前",
     "kana": "%s hours ago"
   },
   "1 day ago": {
-    "kanji": "1 day ago",
+    "kanji": "1日前",
     "kana": "1 day ago"
   },
   "%s days ago": {
-    "kanji": "%s days ago",
+    "kanji": "%s日前",
     "kana": "%s days ago"
   },
   "1 month ago": {
-    "kanji": "1 month ago",
+    "kanji": "1か月前",
     "kana": "1 month ago"
   },
   "%s months ago": {
-    "kanji": "%s months ago",
+    "kanji": "%sか月前",
     "kana": "%s months ago"
   },
   "Refresh your browser to change your language preference.": {
@@ -500,7 +500,7 @@
     "kana": " ミュージック・ブロックスはすでにこのげんごにせっていされています。"
   },
   "Could not save language preference.": {
-    "kanji": "Could not save language preference.",
+    "kanji": "言語の設定を保存できませんでした。",
     "kana": "Could not save language preference."
   },
   "brown rat": {
@@ -560,11 +560,11 @@
     "kana": "ドラム・スタート"
   },
   "Added %s, after %s": {
-    "kanji": "Added %s, after %s",
+    "kanji": "%s を %s の後ろに追加しました",
     "kana": "Added %s, after %s"
   },
   "Added %s on its own": {
-    "kanji": "Added %s on its own",
+    "kanji": "%s を単独で追加しました",
     "kana": "Added %s on its own"
   },
   "Block Palettes": {
@@ -768,11 +768,11 @@
     "kana": "プロジェクトを よみこめません。 ファイルの しゅるいを かくにん してください。"
   },
   "Cannot find project data in this file.": {
-    "kanji": "Cannot find project data in this file.",
+    "kanji": "このファイル内にプロジェクトデータが見つかりません。",
     "kana": "Cannot find project data in this file."
   },
   "Choose an ABC file containing at least one note.": {
-    "kanji": "Choose an ABC file containing at least one note.",
+    "kanji": "音符を1つ以上含むABCファイルを選んでください。",
     "kana": "Choose an ABC file containing at least one note."
   },
   "Invalid parameters": {
@@ -912,7 +912,7 @@
     "kana": "ジャバスクリプト エディタ"
   },
   "Code Map": {
-    "kanji": "Code Map",
+    "kanji": "コードマップ",
     "kana": "Code Map"
   },
   "Restore": {
@@ -1572,7 +1572,7 @@
     "kana": "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
   },
   "Error generating MusicXML output.": {
-    "kanji": "Error generating MusicXML output.",
+    "kanji": "MusicXML 出力の生成中にエラーが発生しました。",
     "kana": "Error generating MusicXML output."
   },
   "phrase maker": {
@@ -1728,67 +1728,67 @@
     "kana": "すうじは さいだい １０けた までです。"
   },
   "Workspace Blocks": {
-    "kanji": "Workspace Blocks",
+    "kanji": "ワークスペースのブロック",
     "kana": "Workspace Blocks"
   },
   "where it is now": {
-    "kanji": "where it is now",
+    "kanji": "現在の場所",
     "kana": "where it is now"
   },
   "on its own, as a new stack": {
-    "kanji": "on its own, as a new stack",
+    "kanji": "新しいスタックとして単独で",
     "kana": "on its own, as a new stack"
   },
   "after %s": {
-    "kanji": "after %s",
+    "kanji": "%s の後ろ",
     "kana": "after %s"
   },
   "inside %s, section %s, at the start": {
-    "kanji": "inside %s, section %s, at the start",
+    "kanji": "%s の中、セクション %s の先頭",
     "kana": "inside %s, section %s, at the start"
   },
   "inside %s, at the start": {
-    "kanji": "inside %s, at the start",
+    "kanji": "%s の中、先頭",
     "kana": "inside %s, at the start"
   },
   "argument %s of %s, below %s": {
-    "kanji": "argument %s of %s, below %s",
+    "kanji": "%s の引数 %s、%s の下",
     "kana": "argument %s of %s, below %s"
   },
   "argument %s of %s, replacing %s": {
-    "kanji": "argument %s of %s, replacing %s",
+    "kanji": "%s の引数 %s、%s と置き換え",
     "kana": "argument %s of %s, replacing %s"
   },
   "argument %s of %s": {
-    "kanji": "argument %s of %s",
+    "kanji": "%s の引数 %s",
     "kana": "argument %s of %s"
   },
   "Nowhere to move this block.": {
-    "kanji": "Nowhere to move this block.",
+    "kanji": "このブロックを移動できる場所がありません。",
     "kana": "Nowhere to move this block."
   },
   "Move cancelled.": {
-    "kanji": "Move cancelled.",
+    "kanji": "移動をキャンセルしました。",
     "kana": "Move cancelled."
   },
   "That place is no longer available. Move cancelled.": {
-    "kanji": "That place is no longer available. Move cancelled.",
+    "kanji": "その場所はもう利用できません。移動をキャンセルしました。",
     "kana": "That place is no longer available. Move cancelled."
   },
   "Left where it was.": {
-    "kanji": "Left where it was.",
+    "kanji": "元の場所に残しました。",
     "kana": "Left where it was."
   },
   "Moved to its own stack.": {
-    "kanji": "Moved to its own stack.",
+    "kanji": "新しいスタックに移動しました。",
     "kana": "Moved to its own stack."
   },
   "Dropped %s: %s.": {
-    "kanji": "Dropped %s: %s.",
+    "kanji": "%s を配置しました: %s。",
     "kana": "Dropped %s: %s."
   },
   "Could not move the block.": {
-    "kanji": "Could not move the block.",
+    "kanji": "ブロックを移動できませんでした。",
     "kana": "Could not move the block."
   },
   "audio file": {
@@ -1856,59 +1856,59 @@
     "kana": "ぶろっくがごみはこにおくられる"
   },
   "Workspace active": {
-    "kanji": "Workspace active",
+    "kanji": "ワークスペースがアクティブ",
     "kana": "Workspace active"
   },
   "Toolbar active": {
-    "kanji": "Toolbar active",
+    "kanji": "ツールバーがアクティブ",
     "kana": "Toolbar active"
   },
   "Palette active": {
-    "kanji": "Palette active",
+    "kanji": "パレットがアクティブ",
     "kana": "Palette active"
   },
   "Canvas controls active": {
-    "kanji": "Canvas controls active",
+    "kanji": "キャンバス操作がアクティブ",
     "kana": "Canvas controls active"
   },
   "Save your project!": {
-    "kanji": "Save your project!",
+    "kanji": "プロジェクトを保存しよう！",
     "kana": "Save your project!"
   },
   "Click %s in the Git menu to save your project.": {
-    "kanji": "Click %s in the Git menu to save your project.",
+    "kanji": "Gitメニューの %s をクリックしてプロジェクトを保存しましょう。",
     "kana": "Click %s in the Git menu to save your project."
   },
   "Think of it like a %s that remembers everything you do.": {
-    "kanji": "Think of it like a %s that remembers everything you do.",
+    "kanji": "やったことをすべて覚えておいてくれる %s のようなものだと思ってください。",
     "kana": "Think of it like a %s that remembers everything you do."
   },
   "scrapbook": {
-    "kanji": "scrapbook",
+    "kanji": "スクラップブック",
     "kana": "scrapbook"
   },
   "Each time you save a moment, it is kept forever.": {
-    "kanji": "Each time you save a moment, it is kept forever.",
+    "kanji": "保存した時点は、ずっと残ります。",
     "kana": "Each time you save a moment, it is kept forever."
   },
   "Take a snapshot of your project right now!": {
-    "kanji": "Take a snapshot of your project right now!",
+    "kanji": "今のプロジェクトの状態を保存しましょう！",
     "kana": "Take a snapshot of your project right now!"
   },
   "Type a short note like \"added drums\" so you remember what you changed!": {
-    "kanji": "Type a short note like \"added drums\" so you remember what you changed!",
+    "kanji": "「ドラムを追加」のように、何を変えたか思い出せる短いメモを書いてみましょう！",
     "kana": "Type a short note like \"added drums\" so you remember what you changed!"
   },
   "Travel back to any saved moment of your project!": {
-    "kanji": "Travel back to any saved moment of your project!",
+    "kanji": "プロジェクトの保存したどの時点にも戻れます！",
     "kana": "Travel back to any saved moment of your project!"
   },
   "Remix from Planet": {
-    "kanji": "Remix from Planet",
+    "kanji": "プラネットからリミックス",
     "kana": "Remix from Planet"
   },
   "Learn from others. Build something new together.": {
-    "kanji": "Learn from others. Build something new together.",
+    "kanji": "他の人の作品から学び、いっしょに新しいものを作ろう。",
     "kana": "Learn from others. Build something new together."
   },
   "Remix project": {
@@ -1916,11 +1916,11 @@
     "kana": "Remix project"
   },
   "Step %s of %s": {
-    "kanji": "Step %s of %s",
+    "kanji": "ステップ %s / %s",
     "kana": "Step %s of %s"
   },
   "Git Tutorial": {
-    "kanji": "Git Tutorial",
+    "kanji": "Git チュートリアル",
     "kana": "Git Tutorial"
   },
   "Previous": {
@@ -1928,23 +1928,23 @@
     "kana": "まえの"
   },
   "Play / Pause": {
-    "kanji": "Play / Pause",
+    "kanji": "再生 / 一時停止",
     "kana": "Play / Pause"
   },
   "Video timeline": {
-    "kanji": "Video timeline",
+    "kanji": "動画のタイムライン",
     "kana": "Video timeline"
   },
   "Ready! Click %s in the Git menu to save your project!": {
-    "kanji": "Ready! Click %s in the Git menu to save your project!",
+    "kanji": "準備完了！Gitメニューの %s をクリックしてプロジェクトを保存しましょう！",
     "kana": "Ready! Click %s in the Git menu to save your project!"
   },
   "Done": {
-    "kanji": "Done",
+    "kanji": "完了",
     "kana": "Done"
   },
   "Invalid duration in Milliseconds block.": {
-    "kanji": "Invalid duration in Milliseconds block.",
+    "kanji": "ミリ秒ブロックの長さが無効です。",
     "kana": "Invalid duration in Milliseconds block."
   },
   "You must have at least one Partial block inside of a Weighted-partial block": {
@@ -1988,7 +1988,7 @@
     "kana": "Plugin added"
   },
   "Could not load plugin: ": {
-    "kanji": "Could not load plugin: ",
+    "kanji": "プラグインを読み込めませんでした: ",
     "kana": "Could not load plugin: "
   },
   "Failed to load EaselJS. Please refresh the page.": {
@@ -2004,7 +2004,7 @@
     "kana": "ファイルを えらんで ください。"
   },
   "There is nothing to run. Add a Start block.": {
-    "kanji": "There is nothing to run. Add a Start block.",
+    "kanji": "実行するものがありません。「スタート」ブロックを追加してください。",
     "kana": "There is nothing to run. Add a Start block."
   },
   "Infinite loop detected. Execution stopped to prevent browser freeze.": {
@@ -2080,7 +2080,7 @@
     "kana": "Agree and continue"
   },
   "Exit Fullscreen": {
-    "kanji": "Exit Fullscreen",
+    "kanji": "全画面表示を終了",
     "kana": "Exit Fullscreen"
   },
   "rest": {
@@ -2416,7 +2416,7 @@
     "kana": "ホールトーン おんかい"
   },
   "prometheus": {
-    "kanji": "prometheus",
+    "kanji": "プロメテウス音階",
     "kana": "prometheus"
   },
   "minor pentatonic": {
@@ -2920,11 +2920,11 @@
     "kana": "のーとのけいさんがしっぱいしました: ぶんぼがぜろです"
   },
   "Your browser does not support the webcam": {
-    "kanji": "Your browser does not support the webcam",
+    "kanji": "お使いのブラウザはウェブカメラに対応していません",
     "kana": "Your browser does not support the webcam"
   },
   "Could not connect to camera": {
-    "kanji": "Could not connect to camera",
+    "kanji": "カメラに接続できませんでした",
     "kana": "Could not connect to camera"
   },
   "current": {
@@ -3228,7 +3228,7 @@
     "kana": "<h2>かずのはこ（あたいをいれる）</h2><br>してい した はこに、 してい した すうちを いれる。"
   },
   "The box name is reserved.": {
-    "kanji": "The box name is reserved.",
+    "kanji": "この箱の名前は予約されています。",
     "kana": "The box name is reserved."
   },
   "name1": {
@@ -4048,7 +4048,7 @@
     "kana": "ピックアップ"
   },
   "Pickup value cannot be negative.": {
-    "kanji": "Pickup value cannot be negative.",
+    "kanji": "ピックアップの値はマイナスにできません。",
     "kana": "Pickup value cannot be negative."
   },
   "number of beats": {
@@ -4372,7 +4372,7 @@
     "kana": "スイングの すうち"
   },
   "Swing value must be greater than 0.": {
-    "kanji": "Swing value must be greater than 0.",
+    "kanji": "スイングの値は0より大きくしてください。",
     "kana": "Swing value must be greater than 0."
   },
   "The Skip notes block will cause notes to be skipped.": {
@@ -4584,7 +4584,7 @@
     "kana": "Duplicateブロックはかくブロックをふくすうかいじっこうします。"
   },
   "Duplicate value must be at least 1.": {
-    "kanji": "Duplicate value must be at least 1.",
+    "kanji": "複製の値は1以上にしてください。",
     "kana": "Duplicate value must be at least 1."
   },
   "The Default block is used inside of a Switch to define the default action.": {
@@ -5352,7 +5352,7 @@
     "kana": "ひで いどう"
   },
   "Ratio must be greater than 0": {
-    "kanji": "Ratio must be greater than 0",
+    "kanji": "比率は0より大きくしてください",
     "kana": "Ratio must be greater than 0"
   },
   "down sixth": {
@@ -5580,7 +5580,7 @@
     "kana": "接続のばんごう"
   },
   "Cannot connect a block to its own ancestor.": {
-    "kanji": "Cannot connect a block to its own ancestor.",
+    "kanji": "ブロックをそれ自身の親ブロックに接続することはできません。",
     "kana": "Cannot connect a block to its own ancestor."
   },
   "The Make block block creates a new block.": {
@@ -5620,7 +5620,7 @@
     "kana": "このサイトの ポップアップを きょかしてください"
   },
   "Number of notes must be at least 1.": {
-    "kanji": "Number of notes must be at least 1.",
+    "kanji": "音符の数は1以上にしてください。",
     "kana": "Number of notes must be at least 1."
   },
   "Maximum number of notes is %s.": {
@@ -6040,11 +6040,11 @@
     "kana": "ビブラートの はやさは、 0より おおきい あたいを せってい して ください。"
   },
   "Chorus rate must be greater than 0.": {
-    "kanji": "Chorus rate must be greater than 0.",
+    "kanji": "コーラスのはやさは0より大きくしてください。",
     "kana": "Chorus rate must be greater than 0."
   },
   "Chorus delay time must be greater than or equal to 0.": {
-    "kanji": "Chorus delay time must be greater than or equal to 0.",
+    "kanji": "コーラスのディレイ時間は0以上にしてください。",
     "kana": "Chorus delay time must be greater than or equal to 0."
   },
   "Depth is out of range.": {
@@ -6052,19 +6052,19 @@
     "kana": "（エフェクタの）ふかさの すうじが へんいきがい です。"
   },
   "Phaser rate must be greater than 0.": {
-    "kanji": "Phaser rate must be greater than 0.",
+    "kanji": "フェーザーのはやさは0より大きくしてください。",
     "kana": "Phaser rate must be greater than 0."
   },
   "Phaser octaves must be greater than or equal to 0.": {
-    "kanji": "Phaser octaves must be greater than or equal to 0.",
+    "kanji": "フェーザーのオクターブは0以上にしてください。",
     "kana": "Phaser octaves must be greater than or equal to 0."
   },
   "Phaser base frequency must be greater than 0.": {
-    "kanji": "Phaser base frequency must be greater than 0.",
+    "kanji": "フェーザーの基本周波数は0より大きくしてください。",
     "kana": "Phaser base frequency must be greater than 0."
   },
   "Tremolo frequency must be greater than 0.": {
-    "kanji": "Tremolo frequency must be greater than 0.",
+    "kanji": "トレモロの周波数は0より大きくしてください。",
     "kana": "Tremolo frequency must be greater than 0."
   },
   "Distortion must be from 0 to 100.": {
@@ -6080,7 +6080,7 @@
     "kana": "Partial must be less than or equal to %s."
   },
   "Partial must be a whole number.": {
-    "kanji": "Partial must be a whole number.",
+    "kanji": "倍音は整数にしてください。",
     "kana": "Partial must be a whole number."
   },
   "Unable to use synth due to existing oscillator.": {
@@ -6128,11 +6128,11 @@
     "kana": "ピッチをクリックするとあたらしい段が作れますよ。"
   },
   "LEGO Bricks opened": {
-    "kanji": "LEGO Bricks opened",
+    "kanji": "レゴブロックを開きました",
     "kana": "LEGO Bricks opened"
   },
   "LEGO Bricks closed": {
-    "kanji": "LEGO Bricks closed",
+    "kanji": "レゴブロックを閉じました",
     "kana": "LEGO Bricks closed"
   },
   "Export": {
@@ -6148,31 +6148,31 @@
     "kana": "ウェブカメラ"
   },
   "Click upload button to add an image": {
-    "kanji": "Click upload button to add an image",
+    "kanji": "アップロードボタンを押して画像を追加してください",
     "kana": "Click upload button to add an image"
   },
   "Instrument:": {
-    "kanji": "Instrument:",
+    "kanji": "楽器:",
     "kana": "Instrument:"
   },
   "Zoom:": {
-    "kanji": "Zoom:",
+    "kanji": "ズーム:",
     "kana": "Zoom:"
   },
   "Column Spacing:": {
-    "kanji": "Column Spacing:",
+    "kanji": "列の間隔:",
     "kana": "Column Spacing:"
   },
   "Eye Dropper:": {
-    "kanji": "Eye Dropper:",
+    "kanji": "スポイト:",
     "kana": "Eye Dropper:"
   },
   "Click to activate eye dropper mode": {
-    "kanji": "Click to activate eye dropper mode",
+    "kanji": "クリックしてスポイトモードを有効にする",
     "kana": "Click to activate eye dropper mode"
   },
   "Background:": {
-    "kanji": "Background:",
+    "kanji": "背景:",
     "kana": "Background:"
   },
   "Image uploaded successfully": {
@@ -6192,15 +6192,15 @@
     "kana": "ウェブカメラへ のアクセスが きょひ されました: %s"
   },
   "No colors were detected": {
-    "kanji": "No colors were detected",
+    "kanji": "色が検出されませんでした",
     "kana": "No colors were detected"
   },
   "Color Detection Visualization": {
-    "kanji": "Color Detection Visualization",
+    "kanji": "色検出の表示",
     "kana": "Color Detection Visualization"
   },
   "Meter closed": {
-    "kanji": "Meter closed",
+    "kanji": "拍子ウィジェットを閉じました",
     "kana": "Meter closed"
   },
   "Number of beats": {
@@ -6216,7 +6216,7 @@
     "kana": "グラフに クリックして おんぷを どちらの ドラムに かえるか きめる ことが できます。"
   },
   "Pitch Drum Matrix closed": {
-    "kanji": "Pitch Drum Matrix closed",
+    "kanji": "ドラム・ピッチ行列を閉じました",
     "kana": "Pitch Drum Matrix closed"
   },
   "Frequency ratio exceeds displayable range": {
@@ -6228,7 +6228,7 @@
     "kana": "Frequency is outside supported range (27.5 Hz - 16744.04 Hz)."
   },
   "Ratio exceeds maximum supported precision.": {
-    "kanji": "Ratio exceeds maximum supported precision.",
+    "kanji": "比率が対応できる最大精度を超えています。",
     "kana": "Ratio exceeds maximum supported precision."
   },
   "Thinking": {
@@ -6280,7 +6280,7 @@
     "kana": "Send"
   },
   "Reflection closed": {
-    "kanji": "Reflection closed",
+    "kanji": "振り返りを閉じました",
     "kana": "Reflection closed"
   },
   "Play all": {
@@ -6320,19 +6320,19 @@
     "kana": "ワーニング：ねいろサンプルは > 1MB であるため よみこむことが できません。"
   },
   "Upload failed: Could not read the sample file.": {
-    "kanji": "Upload failed: Could not read the sample file.",
+    "kanji": "アップロード失敗: サンプルファイルを読み込めませんでした。",
     "kana": "Upload failed: Could not read the sample file."
   },
   "Upload failed: Reading the sample file was aborted.": {
-    "kanji": "Upload failed: Reading the sample file was aborted.",
+    "kanji": "アップロード失敗: サンプルファイルの読み込みが中断されました。",
     "kana": "Upload failed: Reading the sample file was aborted."
   },
   "Sampler opened": {
-    "kanji": "Sampler opened",
+    "kanji": "サンプラーを開きました",
     "kana": "Sampler opened"
   },
   "Sampler closed": {
-    "kanji": "Sampler closed",
+    "kanji": "サンプラーを閉じました",
     "kana": "Sampler closed"
   },
   "Tuner stopped.": {
@@ -6424,11 +6424,11 @@
     "kana": "Tap tempo"
   },
   "Debugger opened": {
-    "kanji": "Debugger opened",
+    "kanji": "デバッガを開きました",
     "kana": "Debugger opened"
   },
   "Debugger closed": {
-    "kanji": "Debugger closed",
+    "kanji": "デバッガを閉じました",
     "kana": "Debugger closed"
   },
   "Reset conversation": {
@@ -6448,7 +6448,7 @@
     "kana": "デバッガーがしょきかされました"
   },
   "AI Debugger conversation": {
-    "kanji": "AI Debugger conversation",
+    "kanji": "AI デバッガーの会話",
     "kana": "AI Debugger conversation"
   },
   "Remove": {
@@ -6632,7 +6632,7 @@
     "kana": "ちゃっとがくりあされました。"
   },
   "Arpeggio opened": {
-    "kanji": "Arpeggio opened",
+    "kanji": "アルペジオを開きました",
     "kana": "Arpeggio opened"
   },
   "Move up": {
@@ -6644,7 +6644,7 @@
     "kana": "したに うごかす"
   },
   "Arpeggio closed": {
-    "kanji": "Arpeggio closed",
+    "kanji": "アルペジオを閉じました",
     "kana": "Arpeggio closed"
   },
   "Click in the grid to add steps to the arpeggio.": {
@@ -6652,7 +6652,7 @@
     "kana": "テーブルを クリックでアルペジオのピッチを加える。"
   },
   "Meter opened": {
-    "kanji": "Meter opened",
+    "kanji": "拍子ウィジェットを開きました",
     "kana": "Meter opened"
   },
   "Click in the circle to select strong beats for the meter.": {
@@ -6660,7 +6660,7 @@
     "kana": "クリックで つよい はくの いちを えらべます。"
   },
   "Pitch Drum Matrix opened": {
-    "kanji": "Pitch Drum Matrix opened",
+    "kanji": "ドラム・ピッチ行列を開きました",
     "kana": "Pitch Drum Matrix opened"
   },
   "Load Plugin": {
@@ -6700,11 +6700,11 @@
     "kana": "OK"
   },
   "Reflection opened": {
-    "kanji": "Reflection opened",
+    "kanji": "振り返りを開きました",
     "kana": "Reflection opened"
   },
   "Reflection conversation": {
-    "kanji": "Reflection conversation",
+    "kanji": "振り返りの会話",
     "kana": "Reflection conversation"
   },
   "Reflect on your project.": {
@@ -6716,19 +6716,19 @@
     "kana": "クリック すると リズムを わる ことが できます。"
   },
   "Statistics opened": {
-    "kanji": "Statistics opened",
+    "kanji": "統計を開きました",
     "kana": "Statistics opened"
   },
   "Statistics closed": {
-    "kanji": "Statistics closed",
+    "kanji": "統計を閉じました",
     "kana": "Statistics closed"
   },
   "Status opened": {
-    "kanji": "Status opened",
+    "kanji": "実行じょうきょうを開きました",
     "kana": "Status opened"
   },
   "Status closed": {
-    "kanji": "Status closed",
+    "kanji": "実行じょうきょうを閉じました",
     "kana": "Status closed"
   },
   "harmony": {
@@ -6788,7 +6788,7 @@
     "kana": "hidden octaves"
   },
   "Tempo opened": {
-    "kanji": "Tempo opened",
+    "kanji": "メトロノームを開きました",
     "kana": "Tempo opened"
   },
   "Adjust the tempo with the buttons.": {
@@ -6812,7 +6812,7 @@
     "kana": "Target pitch mode"
   },
   "%1 in %2": {
-    "kanji": "%1 in %2",
+    "kanji": "%2 の %1",
     "kana": "%1 in %2"
   },
   "MIDI device present.": {
@@ -6840,15 +6840,15 @@
     "kana": "スタート"
   },
   "Detected Pitch: ": {
-    "kanji": "Detected Pitch: ",
+    "kanji": "検出されたピッチ: ",
     "kana": "Detected Pitch: "
   },
   "Note: ": {
-    "kanji": "Note: ",
+    "kanji": "音符: ",
     "kana": "Note: "
   },
   "Tempo closed": {
-    "kanji": "Tempo closed",
+    "kanji": "メトロノームを閉じました",
     "kana": "Tempo closed"
   },
   "Save tempo": {
@@ -6872,19 +6872,19 @@
     "kana": "ビブラートの はやさ"
   },
   "Attack": {
-    "kanji": "Attack",
+    "kanji": "アタック",
     "kana": "Attack"
   },
   "Decay": {
-    "kanji": "Decay",
+    "kanji": "ディケイ",
     "kana": "Decay"
   },
   "Sustain": {
-    "kanji": "Sustain",
+    "kanji": "サステイン",
     "kana": "Sustain"
   },
   "Release": {
-    "kanji": "Release",
+    "kanji": "リリース",
     "kana": "Release"
   },
   "Filter already present.": {
@@ -6912,11 +6912,11 @@
     "kana": "Unable to generate blocks."
   },
   "AI opened": {
-    "kanji": "AI opened",
+    "kanji": "AIを開きました",
     "kana": "AI opened"
   },
   "AI closed": {
-    "kanji": "AI closed",
+    "kanji": "AIを閉じました",
     "kana": "AI closed"
   },
   "Generate blocks": {
@@ -6940,7 +6940,7 @@
     "kana": "しんせのエラー: %s"
   },
   "Enter text here": {
-    "kanji": "Enter text here",
+    "kanji": "ここにテキストを入力",
     "kana": "Enter text here"
   },
   "Submit": {
@@ -6948,7 +6948,7 @@
     "kana": "かくにん"
   },
   "Oscilloscope opened": {
-    "kanji": "Oscilloscope opened",
+    "kanji": "オシロスコープを開きました",
     "kana": "Oscilloscope opened"
   },
   "Zoom In": {
@@ -6964,7 +6964,7 @@
     "kana": "Resume"
   },
   "Oscilloscope closed": {
-    "kanji": "Oscilloscope closed",
+    "kanji": "オシロスコープを閉じました",
     "kana": "Oscilloscope closed"
   },
   "Timbre Widget opened": {
@@ -7076,7 +7076,7 @@
     "kana": "せいり する"
   },
   "Lyrics": {
-    "kanji": "Lyrics",
+    "kanji": "歌詞",
     "kana": "Lyrics"
   },
   "Click on the table to add notes.": {
@@ -7088,7 +7088,7 @@
     "kana": "Phrase Maker closed"
   },
   "Music Matrix": {
-    "kanji": "Music Matrix",
+    "kanji": "ミュージック・マトリックス",
     "kana": "Music Matrix"
   },
   "tuplet value": {
@@ -7096,7 +7096,7 @@
     "kana": "何れんぷ価"
   },
   "Download Matrix": {
-    "kanji": "Download Matrix",
+    "kanji": "マトリックスをダウンロード",
     "kana": "Download Matrix"
   },
   "preview": {
@@ -7240,11 +7240,11 @@
     "kana": "Invalid .scl file: pitches must be strictly ascending above 1/1."
   },
   "Error reading JSON file: ": {
-    "kanji": "Error reading JSON file: ",
+    "kanji": "JSONファイルの読み込みエラー: ",
     "kana": "Error reading JSON file: "
   },
   "Error reading .scl file: ": {
-    "kanji": "Error reading .scl file: ",
+    "kanji": ".sclファイルの読み込みエラー: ",
     "kana": "Error reading .scl file: "
   },
   "Unsupported file type. Use .json or .scl.": {
@@ -7264,7 +7264,7 @@
     "kana": "Invalid temperament: octave ratio out of range."
   },
   "Temperament imported: ": {
-    "kanji": "Temperament imported: ",
+    "kanji": "音律を読み込みました: ",
     "kana": "Temperament imported: "
   },
   "Export .scl": {
@@ -7280,11 +7280,11 @@
     "kana": "Import"
   },
   "Temperament opened": {
-    "kanji": "Temperament opened",
+    "kanji": "音律を開きました",
     "kana": "Temperament opened"
   },
   "Temperament closed": {
-    "kanji": "Temperament closed",
+    "kanji": "音律を閉じました",
     "kana": "Temperament closed"
   },
   "Play all pitches": {
@@ -7384,15 +7384,15 @@
     "kana": "Octave 1 (Shift+↑/↓ to shift octaves)"
   },
   "note duration": {
-    "kanji": "note duration",
+    "kanji": "音の長さ",
     "kana": "note duration"
   },
   "column": {
-    "kanji": "column",
+    "kanji": "列",
     "kana": "column"
   },
   "duration": {
-    "kanji": "duration",
+    "kanji": "長さ",
     "kana": "duration"
   },
   "Note value": {
@@ -7400,11 +7400,11 @@
     "kana": "おんぷのあたい"
   },
   "maximum %1 beats per minute is %2": {
-    "kanji": "maximum %1 beats per minute is %2",
+    "kanji": "1分あたりの %1 の拍数は最大 %2 です",
     "kana": "maximum %1 beats per minute is %2"
   },
   "%1 beats per minute must be greater than %2": {
-    "kanji": "%1 beats per minute must be greater than %2",
+    "kanji": "1分あたりの %1 の拍数は %2 より大きくしてください",
     "kana": "%1 beats per minute must be greater than %2"
   },
   "Please enter a number between 30 and 1000": {
@@ -7424,27 +7424,27 @@
     "kana": "１っぷん あたりの はくの かずは、３０より大きいあたいをせっていしてください。"
   },
   "Pop": {
-    "kanji": "Pop",
+    "kanji": "ポップ",
     "kana": "Pop"
   },
   "Jazz": {
-    "kanji": "Jazz",
+    "kanji": "ジャズ",
     "kana": "Jazz"
   },
   "50s Progression": {
-    "kanji": "50s Progression",
+    "kanji": "50年代進行",
     "kana": "50s Progression"
   },
   "Blues Cadence": {
-    "kanji": "Blues Cadence",
+    "kanji": "ブルース・ケイデンス",
     "kana": "Blues Cadence"
   },
   "Canon": {
-    "kanji": "Canon",
+    "kanji": "カノン進行",
     "kana": "Canon"
   },
   "Modal Cadence": {
-    "kanji": "Modal Cadence",
+    "kanji": "モーダル・ケイデンス",
     "kana": "Modal Cadence"
   },
   "Mode not supported by chord progression widget. Defaulting to major.": {
@@ -7540,11 +7540,11 @@
     "kana": "pick"
   },
   "Help opened": {
-    "kanji": "Help opened",
+    "kanji": "ヘルプを開きました",
     "kana": "Help opened"
   },
   "Help closed": {
-    "kanji": "Help closed",
+    "kanji": "ヘルプを閉じました",
     "kana": "Help closed"
   },
   "Take a tour": {
@@ -7584,7 +7584,7 @@
     "kana": "このブロックははってんモード でのみしようできます。"
   },
   "JavaScript Editor opened": {
-    "kanji": "JavaScript Editor opened",
+    "kanji": "JavaScript エディタを開きました",
     "kana": "JavaScript Editor opened"
   },
   "Syntax Error at position %s:": {
@@ -7592,7 +7592,7 @@
     "kana": "Syntax Error at position %s:"
   },
   "JavaScript Editor closed": {
-    "kanji": "JavaScript Editor closed",
+    "kanji": "JavaScript エディタを閉じました",
     "kana": "JavaScript Editor closed"
   },
   "Reset Code": {
@@ -7636,7 +7636,7 @@
     "kana": "No valid blocks could be generated from the code."
   },
   "Kept as blocks, not in the code:": {
-    "kanji": "Kept as blocks, not in the code:",
+    "kanji": "コードには含めず、ブロックとして残したもの:",
     "kana": "Kept as blocks, not in the code:"
   },
   "Debugger added to line %s": {
@@ -7656,11 +7656,11 @@
     "kana": "Status window opened."
   },
   "Mode opened": {
-    "kanji": "Mode opened",
+    "kanji": "モードを開きました",
     "kana": "Mode opened"
   },
   "Mode closed": {
-    "kanji": "Mode closed",
+    "kanji": "モードを閉じました",
     "kana": "Mode closed"
   },
   "Rotate counter clockwise": {
@@ -7684,11 +7684,11 @@
     "kana": "Invalid EDO for mode."
   },
   "A mode needs at least one note in addition to the tonic.": {
-    "kanji": "A mode needs at least one note in addition to the tonic.",
+    "kanji": "モードには主音（トニック）のほかに、少なくとも1つの音が必要です。",
     "kana": "A mode needs at least one note in addition to the tonic."
   },
   "Cannot overwrite built-in mode: ": {
-    "kanji": "Cannot overwrite built-in mode: ",
+    "kanji": "組み込みのモードは上書きできません: ",
     "kana": "Cannot overwrite built-in mode: "
   },
   "Mode name": {
@@ -7700,7 +7700,7 @@
     "kana": "Please enter a mode name."
   },
   "Mode saved: ": {
-    "kanji": "Mode saved: ",
+    "kanji": "モードを保存しました: ",
     "kana": "Mode saved: "
   },
   "No mode selected.": {
@@ -7712,7 +7712,7 @@
     "kana": "Cannot delete a built-in mode."
   },
   "Mode deleted: ": {
-    "kanji": "Mode deleted: ",
+    "kanji": "モードを削除しました: ",
     "kana": "Mode deleted: "
   },
   "No mode to export.": {
@@ -7720,11 +7720,11 @@
     "kana": "No mode to export."
   },
   "For a ratio-based tuning, import the file in the temperament widget.": {
-    "kanji": "For a ratio-based tuning, import the file in the temperament widget.",
+    "kanji": "比率に基づく調律の場合は、音律ウィジェットでファイルを読み込んでください。",
     "kana": "For a ratio-based tuning, import the file in the temperament widget."
   },
   "Mode imported: ": {
-    "kanji": "Mode imported: ",
+    "kanji": "モードを読み込みました: ",
     "kana": "Mode imported: "
   },
   "Pitch Slider opened": {
@@ -7740,7 +7740,7 @@
     "kana": "ピッチをへんこうするには、じょうげボタンまたはやじるしキーをしようします。"
   },
   "Click the Save button to create a note block.": {
-    "kanji": "Click the Save button to create a note block.",
+    "kanji": "「保存する」ボタンをクリックして音符ブロックを作成します。",
     "kana": "Click the Save button to create a note block."
   },
   "Clear workspace": {
@@ -7792,7 +7792,7 @@
     "kana": "らっぷモード"
   },
   "turtle key": {
-    "kanji": "turtle key",
+    "kanji": "タートルのキー",
     "kana": "turtle key"
   },
   "load file": {
@@ -7808,7 +7808,7 @@
     "kana": "ブロックが みつかりません。"
   },
   "Close search": {
-    "kanji": "Close search",
+    "kanji": "検索を閉じる",
     "kana": "Close search"
   },
   "Saving block artwork": {
@@ -7864,11 +7864,11 @@
     "kana": "まんなかにジャンプする"
   },
   "Could not parse the MusicXML file:": {
-    "kanji": "Could not parse the MusicXML file:",
+    "kanji": "MusicXML ファイルを解析できませんでした:",
     "kana": "Could not parse the MusicXML file:"
   },
   "Could not find a part to import in this MusicXML file.": {
-    "kanji": "Could not find a part to import in this MusicXML file.",
+    "kanji": "この MusicXML ファイル内に読み込めるパートが見つかりませんでした。",
     "kana": "Could not find a part to import in this MusicXML file."
   },
   "Save recording": {
@@ -7888,7 +7888,7 @@
     "kana": "ろくおんがていしされました。ファイルがほぞんされました。"
   },
   "Could not save recording.": {
-    "kanji": "Could not save recording.",
+    "kanji": "録音を保存できませんでした。",
     "kana": "Could not save recording."
   },
   "recording": {
@@ -7920,7 +7920,7 @@
     "kana": "この ながい スタックを べつべつの スタックに した ほうが いい"
   },
   "connected": {
-    "kanji": "connected",
+    "kanji": "接続しました",
     "kana": "connected"
   },
   "Windows/Linux": {
@@ -8064,11 +8064,11 @@
     "kana": "フォーカスされたツール・ウィンドウをさいだいかまたはふくげんします。"
   },
   "Shift + Arrow Up / Arrow Down": {
-    "kanji": "Shift + Arrow Up / Arrow Down",
+    "kanji": "Shift + 上矢印 / 下矢印",
     "kana": "Shift + Arrow Up / Arrow Down"
   },
   "Shift keyboard octave up or down in Music Keyboard widget.": {
-    "kanji": "Shift keyboard octave up or down in Music Keyboard widget.",
+    "kanji": "ミュージックキーボードのウィジェットでオクターブを上下に移動します。",
     "kana": "Shift keyboard octave up or down in Music Keyboard widget."
   },
   "Help and Pitch Slider": {
@@ -8132,7 +8132,7 @@
     "kana": "レベル"
   },
   "Opening this lesson will clear the blocks on your canvas. Continue?": {
-    "kanji": "Opening this lesson will clear the blocks on your canvas. Continue?",
+    "kanji": "このレッスンを開くと、キャンバス上のブロックが消えます。続けますか？",
     "kana": "Opening this lesson will clear the blocks on your canvas. Continue?"
   },
   "Back": {
@@ -8488,23 +8488,23 @@
     "kana": "Project thumbnail"
   },
   "You do not have permission to unpublish this project from this browser.": {
-    "kanji": "You do not have permission to unpublish this project from this browser.",
+    "kanji": "このブラウザからは、このプロジェクトの公開を取り消す権限がありません。",
     "kana": "You do not have permission to unpublish this project from this browser."
   },
   "Could not unpublish project. Please try again.": {
-    "kanji": "Could not unpublish project. Please try again.",
+    "kanji": "プロジェクトの公開を取り消せませんでした。もう一度お試しください。",
     "kana": "Could not unpublish project. Please try again."
   },
   "Project unpublished.": {
-    "kanji": "Project unpublished.",
+    "kanji": "プロジェクトの公開を取り消しました。",
     "kana": "Project unpublished."
   },
   "Project unpublished, but the change could not be saved on this device.": {
-    "kanji": "Project unpublished, but the change could not be saved on this device.",
+    "kanji": "プロジェクトの公開を取り消しましたが、このデバイスに変更を保存できませんでした。",
     "kana": "Project unpublished, but the change could not be saved on this device."
   },
   "Unpublish project": {
-    "kanji": "Unpublish project",
+    "kanji": "プロジェクトの公開を取り消す",
     "kana": "Unpublish project"
   },
   "Open in Music Blocks": {
@@ -8544,35 +8544,35 @@
     "kana": "プロジェクトを さがす"
   },
   "Project opened, but the current selection could not be saved.": {
-    "kanji": "Project opened, but the current selection could not be saved.",
+    "kanji": "プロジェクトを開きましたが、現在の選択状態を保存できませんでした。",
     "kana": "Project opened, but the current selection could not be saved."
   },
   "No local projects to export.": {
-    "kanji": "No local projects to export.",
+    "kanji": "書き出すローカルプロジェクトがありません。",
     "kana": "No local projects to export."
   },
   "Exported {n} project(s).": {
-    "kanji": "Exported {n} project(s).",
+    "kanji": "{n}件のプロジェクトを書き出しました。",
     "kana": "Exported {n} project(s)."
   },
   "Failed to export backup.": {
-    "kanji": "Failed to export backup.",
+    "kanji": "バックアップの書き出しに失敗しました。",
     "kana": "Failed to export backup."
   },
   "Imported {n} project(s) ({s} skipped).": {
-    "kanji": "Imported {n} project(s) ({s} skipped).",
+    "kanji": "{n}件のプロジェクトを読み込みました（{s}件をスキップ）。",
     "kana": "Imported {n} project(s) ({s} skipped)."
   },
   "Imported {n} project(s).": {
-    "kanji": "Imported {n} project(s).",
+    "kanji": "{n}件のプロジェクトを読み込みました。",
     "kana": "Imported {n} project(s)."
   },
   "No valid projects found in backup.": {
-    "kanji": "No valid projects found in backup.",
+    "kanji": "バックアップ内に有効なプロジェクトが見つかりませんでした。",
     "kana": "No valid projects found in backup."
   },
   "Failed to save imported projects. Storage may be full.": {
-    "kanji": "Failed to save imported projects. Storage may be full.",
+    "kanji": "読み込んだプロジェクトを保存できませんでした。ストレージがいっぱいの可能性があります。",
     "kana": "Failed to save imported projects. Storage may be full."
   },
   "New Project": {
@@ -8636,23 +8636,23 @@
     "kana": "グローバル"
   },
   "Search for projects": {
-    "kanji": "Search for projects",
+    "kanji": "プロジェクトを検索",
     "kana": "Search for projects"
   },
   "Clear search": {
-    "kanji": "Clear search",
+    "kanji": "検索をクリア",
     "kana": "Clear search"
   },
   "No projects match your search.": {
-    "kanji": "No projects match your search.",
+    "kanji": "検索条件に一致するプロジェクトはありません。",
     "kana": "No projects match your search."
   },
   "Export all local projects as a backup (.zip)": {
-    "kanji": "Export all local projects as a backup (.zip)",
+    "kanji": "すべてのローカルプロジェクトをバックアップ(.zip)として書き出す",
     "kana": "Export all local projects as a backup (.zip)"
   },
   "Import a Music Blocks backup (.zip or .json)": {
-    "kanji": "Import a Music Blocks backup (.zip or .json)",
+    "kanji": "Music Blocksのバックアップ(.zip または .json)を読み込む",
     "kana": "Import a Music Blocks backup (.zip or .json)"
   },
   "Tags (max 5)": {
@@ -8672,23 +8672,23 @@
     "kana": "プロジェクト「<span id=\"deleter-name\"></span>」をかんぜんにさくじょしますか?"
   },
   "Unpublish project?": {
-    "kanji": "Unpublish project?",
+    "kanji": "プロジェクトの公開を取り消しますか？",
     "kana": "Unpublish project?"
   },
   "This project will no longer appear in public listings.": {
-    "kanji": "This project will no longer appear in public listings.",
+    "kanji": "このプロジェクトは公開リストに表示されなくなります。",
     "kana": "This project will no longer appear in public listings."
   },
   "Unpublish": {
-    "kanji": "Unpublish",
+    "kanji": "公開を取り消す",
     "kana": "Unpublish"
   },
   "Recently updated": {
-    "kanji": "Recently updated",
+    "kanji": "最近の更新",
     "kana": "Recently updated"
   },
   "Recently created": {
-    "kanji": "Recently created",
+    "kanji": "最近の作成",
     "kana": "Recently created"
   },
   "Most liked": {
