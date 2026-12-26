@@ -1467,8 +1467,8 @@ describe("setupNumberBlocks", () => {
             const spy = jest.spyOn(global, "calcOctave");
             try {
                 expect(createdBlocks[blockName].arg(logo, 0, 500, null)).toBe(expected);
-                expect(spy).toHaveBeenCalledWith(4, "1", "C", undefined);
-                expect(spy).toHaveBeenCalledWith(4, "2", "C", undefined);
+                expect(spy).toHaveBeenCalledWith(4, "1", "C", "sol");
+                expect(spy).toHaveBeenCalledWith(4, "2", "C", "sol");
             } finally {
                 spy.mockRestore();
             }
