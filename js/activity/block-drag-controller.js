@@ -405,6 +405,33 @@ class BlockDragController {
     }
 
     /**
+     * List visible, unoccupied docks that accept a given dock type.
+     * @param {string} type - Source dock type.
+     * @param {number} [blockIndex] - Only inspect this block when validating a selection.
+     * @returns {Array<{targetBlock: number, connectionIndex: number}>}
+     */
+    getEmptyDockTargets(type, blockIndex) {
+        const targets = [];
+        const scan = (block, targetBlock) => {
+            if (
+                !this._isUsableTargetBlock(block) ||
+                block.container.visible === false ||
+                (block.collapsed && !block.isInlineCollapsible())
+            )
+                return;
+            for (let i = this._getDockStartIndex(block); i < block.docks.length; i++) {
+                if (block.connections[i] === null && this._isUsableTargetDock(block, i, type)) {
+                    targets.push({ targetBlock, connectionIndex: i });
+                }
+            }
+        };
+        const blockList = this.blocks.blockList;
+        if (blockIndex === undefined) blockList.forEach(scan);
+        else scan(blockList[blockIndex], blockIndex);
+        return targets;
+    }
+
+    /**
      * Whether block `blk` may not be dragged out of its note: a Silence block, the vspace
      * attached to one, or any block above one in its stack. This is the rule the pointer
      * applies when a block is picked up, so keyboard moves honour it too.
@@ -805,10 +832,10 @@ class BlockDragController {
      * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
      *   block ends up docked somewhere else without having moved on the canvas, as happens
      *   when a keyboard drop lands on a dock at the block's own position.
-     * @param {{ targetBlock: number, connectionIndex: number, exact?: boolean } | null} [preferredTarget] - The dock
-     *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
-     *   of the first one found. Trash restoration sets exact to exclude all other docks.
-     *   Pointer drops leave the target unset and keep nearest-dock selection.
+     * @param {{ targetBlock: number, connectionIndex: number, exact?: boolean,
+     *   requireEmpty?: boolean } | null} [preferredTarget] - An explicitly chosen dock.
+     *   Keyboard drops prefer it in a tie. Trash restoration uses exact to exclude other
+     *   docks, and tap placement uses requireEmpty to also reject an occupied dock.
      * @public
      * @returns {void}
      */
@@ -1009,9 +1036,9 @@ class BlockDragController {
         let insertAfterDefault = true;
 
         // Use spatial grid for O(1) neighbor lookup instead of full blockList scan
-        const nearby = preferredTarget?.exact
-            ? [preferredTarget.targetBlock]
-            : blocks._getNearbyBlocks(x1, y1);
+        const exactTarget =
+            preferredTarget?.exact || preferredTarget?.requireEmpty ? preferredTarget : null;
+        const nearby = exactTarget ? [exactTarget.targetBlock] : blocks._getNearbyBlocks(x1, y1);
 
         for (let bi = 0; bi < nearby.length; bi++) {
             const b = nearby[bi];
@@ -1067,6 +1094,13 @@ class BlockDragController {
             let bounced = false;
 
             for (let i = start; i < blocks.blockList[b].connections.length; i++) {
+                if (
+                    exactTarget &&
+                    (i !== exactTarget.connectionIndex ||
+                        (exactTarget.requireEmpty && targetBlock.connections[i] !== null))
+                ) {
+                    continue;
+                }
                 /**
                  * When converting from Python projects to JS format,
                  * sometimes extra null connections are added. We need
@@ -1109,9 +1143,6 @@ class BlockDragController {
                      */
                     continue;
                 }
-
-                // Trash recovery must not snap to a different, nearby socket.
-                if (preferredTarget?.exact && i !== preferredTarget.connectionIndex) continue;
 
                 /** Look for available connections. */
                 if (blocks._testConnectionType(blkType, blocks.blockList[b].docks[i][2])) {
