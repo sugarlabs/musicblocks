@@ -91,7 +91,9 @@ const TRANSPOSE_BLOCKS = [
 // Any percussion block counts as giving a mouse a sound to answer with.
 const DRUM_BLOCKS = ["playdrum", "setdrum", "playnoise"];
 // Subtracting from one or counting modulo two both flip a box between 0 and 1.
-const TOGGLE_ARITHMETIC_BLOCKS = ["minus", "mod"];
+// The ring's own count wraps modulo twelve, so only these two shapes count as a toggle.
+const TOGGLE_MINUEND = 1;
+const TOGGLE_MODULUS = 2;
 // The three phrases Phrase Maker exports for Twinkle Twinkle, in solfege at octave 4.
 const TWINKLE_SECTIONS = new Map([
     ["A1", ["do4", "do4", "sol4", "sol4", "la4", "la4", "sol4"]],
@@ -779,7 +781,6 @@ const PracticeValidator = {
 
     hasToggleStore() {
         const blockList = this.getBlockList();
-        const toggleBlocks = new Set(TOGGLE_ARITHMETIC_BLOCKS);
 
         return Object.values(blockList).some(block => {
             if (!block || block.trash) return false;
@@ -787,8 +788,35 @@ const PracticeValidator = {
             const valueId = this.getStoreValueId(block);
             if (valueId === null || valueId === undefined) return false;
 
-            return this.argTreeContainsNamed(valueId, blockList, toggleBlocks);
+            return this.argTreeHasToggle(valueId, blockList);
         });
+    },
+
+    // 1 minus the box, or a count taken mod 2, can only land on 0 or 1.
+    argTreeHasToggle(blockId, blockList, seen = new Set()) {
+        if (blockId === null || blockId === undefined || seen.has(blockId)) return false;
+
+        const block = blockList[blockId];
+        if (!block || block.trash) return false;
+
+        seen.add(blockId);
+        if (
+            block.name === "minus" &&
+            this.getNumericValue(block.connections?.[1], blockList) === TOGGLE_MINUEND
+        ) {
+            return true;
+        }
+
+        if (
+            block.name === "mod" &&
+            this.getNumericValue(block.connections?.[2], blockList) === TOGGLE_MODULUS
+        ) {
+            return true;
+        }
+
+        return (block.connections || [])
+            .slice(1)
+            .some(connectionId => this.argTreeHasToggle(connectionId, blockList, seen));
     },
 
     getStoreValueId(block) {

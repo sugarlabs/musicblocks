@@ -982,6 +982,18 @@ describe("PracticeValidator stored values", () => {
         expect(PracticeValidator.hasToggleStore()).toBe(true);
     });
 
+    test("counting down by one is not a toggle", () => {
+        useBlocks({
+            s: { name: "storein", trash: false, connections: [null, "name", "calc", null] },
+            name: { name: "text", value: "count", trash: false, connections: ["s"] },
+            calc: { name: "minus", trash: false, connections: ["s", "box", "one"] },
+            box: { name: "namedbox", trash: false, connections: ["calc"] },
+            one: { name: "number", value: 1, trash: false, connections: ["calc"] }
+        });
+
+        expect(PracticeValidator.hasToggleStore()).toBe(false);
+    });
+
     test("a plain store is not a toggle", () => {
         useBlocks({
             s: { name: "storein", trash: false, connections: [null, "name", "one", null] },
@@ -1682,10 +1694,26 @@ describe("PracticeValidator extra actions accept more than the one idea the hint
         useBlocks({
             store: { name: "storein", trash: false, connections: [null, "name", "mod", null] },
             name: { name: "text", value: "flip", trash: false, connections: ["store"] },
-            mod: { name: "mod", trash: false, connections: ["store", null, null] }
+            mod: { name: "mod", trash: false, connections: ["store", "box", "two"] },
+            box: { name: "namedbox", trash: false, connections: ["mod"] },
+            two: { name: "number", value: 2, trash: false, connections: ["mod"] }
         });
 
         expect(PracticeValidator.hasBadgeEvidence({}, "usedOneMinusToggle")).toBe(true);
+    });
+
+    test("the ring's count wrapping mod 12 is not the drum toggle", () => {
+        useBlocks({
+            store: { name: "storein", trash: false, connections: [null, "name", "mod", null] },
+            name: { name: "text", value: "box1", trash: false, connections: ["store"] },
+            mod: { name: "mod", trash: false, connections: ["store", "sum", "twelve"] },
+            sum: { name: "plus", trash: false, connections: ["mod", "box", "one"] },
+            box: { name: "namedbox", trash: false, connections: ["sum"] },
+            one: { name: "number", value: 1, trash: false, connections: ["sum"] },
+            twelve: { name: "number", value: 12, trash: false, connections: ["mod"] }
+        });
+
+        expect(PracticeValidator.hasBadgeEvidence({}, "usedOneMinusToggle")).toBe(false);
     });
 
     test("a polygon still counts when its turn is rounded to a whole number", () => {
