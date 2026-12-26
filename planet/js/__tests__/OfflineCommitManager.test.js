@@ -70,11 +70,12 @@ describe("OfflineCommitManager", () => {
                     status: "pending"
                 };
             }),
-            clearPendingRepoCreation: jest.fn(async id => {
-                if (storage.data.Projects[id]) {
-                    storage.data.Projects[id].pendingRepoCreation = null;
-                }
-            }),
+            get: jest.fn(async () => null),
+            _readLibrary: ProjectStorage.prototype._readLibrary,
+            _enqueueWrite: async fn => fn(await storage.get()),
+            _mergeCommitDrafts: jest.fn(),
+            _commitToStorage: jest.fn(async () => {}),
+            confirmPendingRepoCreation: ProjectStorage.prototype.confirmPendingRepoCreation,
             addGitRepoData: jest.fn(async (id, repoName, desc, tags, key) => {
                 storage.data.Projects[id].GitRepoData = {
                     repoName,
@@ -347,6 +348,42 @@ describe("OfflineCommitManager", () => {
             expect(storage.updateDraftStatus).not.toHaveBeenCalled();
         });
 
+        test("skips a captured draft that backup recovery removed while the first edit was in flight", async () => {
+            const project = storage.data.Projects.p1;
+            project.commitDrafts = ["first", "second"].map((id, timestamp) => ({
+                id,
+                timestamp,
+                status: "pending"
+            }));
+            server.editProject.mockImplementation((repo, key, data, message, done) =>
+                done({ success: true })
+            );
+            storage.updateDraftStatus.mockImplementationOnce(async () => {
+                project.commitDrafts = [];
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await manager.syncPending("p1");
+            expect(server.editProject).toHaveBeenCalledTimes(1);
+        });
+
+        test("does not cache old history when recovery adopts a new binding and drains every draft", async () => {
+            const project = storage.data.Projects.p1;
+            project.commitDrafts = [{ id: "draft", status: "pending" }];
+            storage.recoverIncompatibleDrafts = jest.fn(async () => {
+                project.GitRepoData = { repoName: "replacement", hashedKey: "replacement-key" };
+                project.commitDrafts = [];
+                return 1;
+            });
+            const refresh = jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await expect(manager.syncPending("p1")).resolves.toEqual({
+                success: false,
+                synced: 0,
+                error: "binding_changed"
+            });
+            expect(refresh).not.toHaveBeenCalled();
+            expect(server.editProject).not.toHaveBeenCalled();
+        });
+
         test("syncPending prevents concurrent syncs on the same project", async () => {
             manager._syncingProjects.p1 = true;
 
@@ -445,6 +482,117 @@ describe("OfflineCommitManager", () => {
             expect(onSyncComplete).toHaveBeenCalledTimes(1);
         });
 
+        test("checks that the project still exists after reading persisted data", async () => {
+            await manager.queueRepoCreation("p1", { projectName: "Offline song" });
+            storage.get.mockImplementationOnce(async () => {
+                delete storage.data.Projects.p1;
+                return { Projects: {} };
+            });
+
+            await manager._onOnline();
+
+            expect(server.addProject).not.toHaveBeenCalled();
+            expect(storage.data.Projects.p1).toBeUndefined();
+        });
+
+        test("adopts a durable confirmation and syncs local drafts without creating again", async () => {
+            await manager.queueRepoCreation("p1", { projectName: "Offline song" });
+            const project = storage.data.Projects.p1;
+            project.commitDrafts = [{ id: "draft", status: "pending", data: "local work" }];
+            const binding = {
+                repoName: project.pendingRepoCreation.repoName,
+                hashedKey: "confirmed"
+            };
+            storage.get.mockResolvedValue({ Projects: { p1: { GitRepoData: binding } } });
+            const sync = jest.spyOn(manager, "syncPending").mockImplementation(async () => {
+                project.commitDrafts[0].status = "synced";
+                return { success: true, synced: 1 };
+            });
+
+            await manager._onOnline();
+
+            expect(server.addProject).not.toHaveBeenCalled();
+            expect(project.pendingRepoCreation).toBeNull();
+            expect(project.GitRepoData).toEqual(binding);
+            expect(project.ProjectName).toBe("My Jazz Project");
+            expect(project.commitDrafts[0].data).toBe("local work");
+            expect(storage._commitToStorage).toHaveBeenCalledTimes(1);
+            expect(sync).toHaveBeenCalledWith("p1", binding.repoName, "confirmed");
+        });
+
+        test("retries a stored confirmation without sending create a second time", async () => {
+            await manager.queueRepoCreation("p1", { projectName: "Offline song" });
+            const project = storage.data.Projects.p1;
+            project.pendingRepoCreation.status = "confirmed";
+            project.GitRepoData = { repoName: "actual", hashedKey: "owned" };
+            const sync = jest
+                .spyOn(manager, "syncPending")
+                .mockResolvedValue({ success: true, synced: 0 });
+
+            await manager._onOnline();
+
+            expect(server.addProject).not.toHaveBeenCalled();
+            expect(sync).toHaveBeenCalledWith("p1", "actual", "owned");
+            expect(project.pendingRepoCreation).toBeNull();
+        });
+
+        test("drops a late confirmation after another tab retires the creation", async () => {
+            await manager.queueRepoCreation("p1", { projectName: "Offline song" });
+            const project = storage.data.Projects.p1;
+            const { repoName } = project.pendingRepoCreation;
+            server.addProject.mockImplementation((_, callback) => {
+                storage.get.mockResolvedValue({
+                    Projects: { p1: { RetiredRepoCreation: { repoName }, GitRepoData: null } }
+                });
+                callback({ success: true, repository: repoName, key: "late" });
+            });
+
+            await manager._onOnline();
+
+            expect(server.addProject).toHaveBeenCalledTimes(1);
+            expect(storage._commitToStorage).not.toHaveBeenCalled();
+            expect(
+                postedMessages.some(message => message.type === "MB_GIT_CREATION_CONFIRMED")
+            ).toBe(false);
+        });
+
+        test.each([
+            [{}, 2, "persisted edit"],
+            [{}, 0, "local edit"],
+            [{ selectedProjectData: "selected card" }, 2, "selected card"]
+        ])(
+            "chooses the saved creation content for %o at revision %i",
+            async (details, revision, expected) => {
+                const project = storage.data.Projects.p1;
+                project.ProjectData = "queued snapshot";
+                await manager.queueRepoCreation("p1", { projectName: "Offline song", ...details });
+                const pending = project.pendingRepoCreation;
+                storage.get.mockResolvedValue({
+                    Projects: {
+                        p1: {
+                            pendingRepoCreation: { ...pending },
+                            ProjectData: "persisted edit",
+                            DateLastModified: revision
+                        }
+                    }
+                });
+                project.ProjectData = "local edit";
+                project.DateLastModified = 1;
+                server.addProject.mockImplementation((payload, callback) => {
+                    callback({
+                        success: true,
+                        repository: JSON.parse(payload).repoName,
+                        key: "confirmed"
+                    });
+                });
+                jest.spyOn(manager, "syncPending").mockResolvedValue({ success: true, synced: 0 });
+
+                await manager._onOnline();
+
+                expect(JSON.parse(server.addProject.mock.calls[0][0]).ProjectData).toBe(expected);
+            }
+        );
+
         test("creates pending repos first, updates GitRepoData, and syncs all drafts", async () => {
             storage.data.Projects.p_off = {
                 ProjectName: "Offline Song",
@@ -504,19 +652,20 @@ describe("OfflineCommitManager", () => {
 
             expect(server.addProject).toHaveBeenCalledTimes(1);
             expect(server.editProject).toHaveBeenCalledTimes(2);
-            expect(storage.addGitRepoData).toHaveBeenCalledWith(
-                "p_off",
-                "Offline-Song-abcdef12",
-                "Offline draft",
-                ["folk"],
-                "real-secret-key-123"
-            );
-            expect(storage.clearPendingRepoCreation).toHaveBeenCalledWith("p_off");
+            expect(storage.data.Projects.p_off.GitRepoData).toEqual({
+                repoName: "Offline-Song-abcdef12",
+                description: "Offline draft",
+                tags: ["folk"],
+                hashedKey: "real-secret-key-123",
+                creationRequest: "Offline-Song-abcdef12"
+            });
+            expect(storage.data.Projects.p_off.pendingRepoCreation).toBeNull();
 
             // Check postMessage sent to parent window
             expect(window.parent.postMessage).toHaveBeenCalledWith(
                 {
-                    type: "MB_GIT_STATE",
+                    type: "MB_GIT_CREATION_CONFIRMED",
+                    projectId: "p_off",
                     repoName: "Offline-Song-abcdef12",
                     hashedKey: "real-secret-key-123"
                 },

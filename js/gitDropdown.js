@@ -128,7 +128,13 @@ class GitDropdownUI {
             })();
             if (!planetIframeWin || e.source !== planetIframeWin) return;
 
-            if (e.data.type === "MB_GIT_STATE") {
+            const creationConfirmed = e.data.type === "MB_GIT_CREATION_CONFIRMED";
+            if (e.data.type === "MB_GIT_STATE" || creationConfirmed) {
+                if (
+                    creationConfirmed &&
+                    (!e.data.projectId || !this._isOpenProject(e.data.projectId))
+                )
+                    return;
                 this._applyGitState(
                     e.data.repoName || "",
                     e.data.hashedKey || "",
@@ -150,6 +156,14 @@ class GitDropdownUI {
                 gitStorage.removeItem("mbGitCurrentDraftId");
                 gitStorage.removeItem("mbGitCurrentProjectId");
                 this.clearForNewProject();
+            } else if (e.data.type === "MB_LOCAL_DRAFTS_RECOVERED") {
+                if (!this._isOpenProject(e.data.projectId)) return;
+                this._showToast(
+                    _("The repository changed. Your drafts were saved as local projects."),
+                    "info"
+                );
+                this._prefetchPromise = null;
+                if (this._historyPanelOpen) this._showHistoryPanel();
             } else if (e.data.type === "MB_SYNC_COMPLETE") {
                 // OfflineCommitManager finished pushing drafts to GitHub.
                 // 1. Show a success toast so the student knows their offline saves landed.
@@ -554,7 +568,7 @@ class GitDropdownUI {
                     this.onSaveLocally(projectId);
                     this._syncMenuState();
                     this._showToast(
-                        _("Got it! We will set up tracking when you are back online.") + " ✔",
+                        _("Repository setup will resume when you are back online.") + " ✔",
                         "success"
                     );
                 } else {
@@ -712,7 +726,7 @@ class GitDropdownUI {
                         this.onSaveLocally(projectId);
                         this._syncMenuState();
                         this._showToast(
-                            _("Got it! We will set up tracking when you are back online.") + " ✔",
+                            _("Repository setup will resume when you are back online.") + " ✔",
                             "success"
                         );
                     } else {
@@ -901,8 +915,20 @@ class GitDropdownUI {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
                 this._recordBaselineHash(targetProjectId || undefined, projectData);
-                this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
+                this._showToast(
+                    result.localCopy
+                        ? _("The repository changed. Your draft was saved as a local project.")
+                        : _("Saved offline ✔ — will sync when you reconnect."),
+                    "success"
+                );
                 return true;
+            } else if (result.error === "OFFLINE_LOCAL_COPY_CAP_REACHED") {
+                this._showToast(
+                    _(
+                        "You have 5 recovered copies. Manage them in Local Planet before saving another."
+                    ),
+                    "error"
+                );
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
                 this._showToast(
                     _("You've reached 5 offline saves. Connect to the internet to sync first."),
