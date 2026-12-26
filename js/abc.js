@@ -14,8 +14,15 @@
 
    frequencyToPitch, NOTATIONNOTE, NOTATIONTUPLETVALUE, NOTATIONDURATION,
    NOTATIONROUNDDOWN, NOTATIONINSIDECHORD, NOTATIONDOTCOUNT,
-   NOTATIONSTACCATO, plainUnwritableTuplets
+   NOTATIONSTACCATO, plainUnwritableTuplets, ScoreIR
 */
+
+const ABC_SCORE_IR =
+    typeof ScoreIR !== "undefined"
+        ? ScoreIR
+        : typeof require === "function"
+          ? require("./utils/score-ir")
+          : null;
 
 /* exported saveAbcOutput, ABCHEADER */
 
@@ -1045,6 +1052,11 @@ const processABCNotes = function (
 const saveAbcOutput = function (activity) {
     const outputParts = [getABCHeader(activity.planet?.getCurrentProjectName?.())];
     const roundedFrequencyWarnings = [];
+    const scoreIR = ABC_SCORE_IR
+        ? ABC_SCORE_IR.buildScoreIR(activity.logo.notation.notationStaging)
+        : null;
+    const trackMap = scoreIR ? new Map(scoreIR.tracks.map(track => [track.id, track])) : null;
+    activity.logo.scoreIR = scoreIR;
     let atLineStart = true;
     let voice = 0;
 
@@ -1052,7 +1064,10 @@ const saveAbcOutput = function (activity) {
         // A turtle that staged only fields, a meter say, has notation to write
         // but no music, and an empty voice is worse than none.
         const staged = activity.logo.notation.notationStaging[t] || [];
-        if (!staged.some(entry => Array.isArray(entry))) {
+        const hasMusic = trackMap
+            ? ABC_SCORE_IR.hasMusicalEvents(trackMap.get(t))
+            : staged.some(entry => Array.isArray(entry));
+        if (!hasMusic) {
             continue;
         }
 

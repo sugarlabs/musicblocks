@@ -9,8 +9,15 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global frequencyToPitch,getMidiDrum,MIDI_INSTRUMENTS,saveMxmlOutput:writable */
+/* global frequencyToPitch,getMidiDrum,MIDI_INSTRUMENTS,saveMxmlOutput:writable,ScoreIR */
 /* exported saveMxmlOutput */
+
+const MXML_SCORE_IR =
+    typeof ScoreIR !== "undefined"
+        ? ScoreIR
+        : typeof require === "function"
+          ? require("./utils/score-ir")
+          : null;
 
 // Indices into a notationStaging entry that this file cares about beyond the note-value
 // (index 1) and dot-count (index 2) it already used. These mirror NOTATIONTUPLETVALUE and
@@ -176,17 +183,13 @@ const MXML_CLEFS = {
  * @returns {string} the <clef> element
  */
 const _clefFor = notes => {
-    const octaves = notes
-        .filter(Array.isArray)
-        .flatMap(entry => entry[0])
-        .filter(pitch => pitch !== "R")
-        .map(pitch => {
-            if (typeof pitch === "number") return frequencyToPitch(pitch)[1];
-            const match = String(pitch).match(/-?\d+/);
-            return match ? Number(match[0]) : 4;
-        });
-    if (octaves.length === 0) return MXML_CLEFS.treble;
-    const average = Math.round(octaves.reduce((sum, octave) => sum + octave, 0) / octaves.length);
+    const average = MXML_SCORE_IR
+        ? MXML_SCORE_IR.getTrackAverageOctave(
+              MXML_SCORE_IR.buildTrack("mxml", notes),
+              frequencyToPitch
+          )
+        : null;
+    if (average === null) return MXML_CLEFS.treble;
     if (average <= 2) return MXML_CLEFS.bass_8;
     return average === 3 ? MXML_CLEFS.bass : MXML_CLEFS.treble;
 };
@@ -911,6 +914,9 @@ class MusicXMLExporter {
             this.logo && this.logo.notation && this.logo.notation.notationStaging
                 ? this.logo.notation.notationStaging
                 : {};
+        if (this.logo && MXML_SCORE_IR) {
+            this.logo.scoreIR = MXML_SCORE_IR.buildScoreIR(staging);
+        }
         // A voice is only written when it stages a pitched note. One with only markers, or
         // only drum hits (whose pitch list is empty), would produce an empty <part>; one with
         // only rests, or drum hits and rests, would produce a staff of rests with the drum

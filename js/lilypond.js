@@ -16,8 +16,15 @@
    DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps, NOTATIONTUPLETVALUE,
    NOTATIONNOTE, NOTATIONDURATION, NOTATIONROUNDDOWN, NOTATIONSTACCATO,
    NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets, NOTESSHARP,
-   NOTENAMES, NOTESTEP, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
+   NOTENAMES, NOTESTEP, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES, ScoreIR
  */
+
+const LILYPOND_SCORE_IR =
+    typeof ScoreIR !== "undefined"
+        ? ScoreIR
+        : typeof require === "function"
+          ? require("./utils/score-ir")
+          : null;
 
 /*
      Globals location
@@ -937,6 +944,10 @@ const saveLilypondOutput = function (activity) {
         .filter(t => clonedStaging[t].length > 0)
         .pop();
 
+    const scoreIR = LILYPOND_SCORE_IR ? LILYPOND_SCORE_IR.buildScoreIR(clonedStaging) : null;
+    const irTrackMap = scoreIR ? new Map(scoreIR.tracks.map(track => [track.id, track])) : null;
+    activity.logo.scoreIR = scoreIR;
+
     const occupiedShortNames = new Set();
     let drumStaves = 0;
     for (const t in clonedStaging) {
@@ -946,34 +957,14 @@ const saveLilypondOutput = function (activity) {
         }
 
         if (clonedStaging[t].length > 0) {
-            let octaveTotal = 0;
-            let noteCount = 0;
-            for (let i = 0; i < clonedStaging[t].length; i++) {
-                const obj = clonedStaging[t][i];
-                if (typeof obj === "object") {
-                    for (let ii = 0; ii < obj[0].length; ii++) {
-                        if (obj[0][ii] === "R") {
-                            continue;
-                        } else if (typeof obj[0][ii] === "string") {
-                            const match = String(obj[0][ii]).match(/(-?\d+)$/);
-                            octaveTotal += match ? Number(match[1]) : 4;
-                        } else {
-                            const pitchObj = frequencyToPitch(obj[0][ii]);
-                            octaveTotal += pitchObj[1];
-                        }
-
-                        noteCount += 1;
-                    }
-                }
-            }
+            const avgOctave =
+                irTrackMap && LILYPOND_SCORE_IR
+                    ? LILYPOND_SCORE_IR.getTrackAverageOctave(irTrackMap.get(t), frequencyToPitch)
+                    : null;
 
             if (tNumber > startDrums - 1) {
                 clef.push("percussion");
-            } else if (noteCount > 0) {
-                console.debug(
-                    octaveTotal + " " + noteCount + " " + Math.floor(0.5 + octaveTotal / noteCount)
-                );
-                const avgOctave = Math.floor(0.5 + octaveTotal / noteCount);
+            } else if (avgOctave !== null) {
                 if (avgOctave <= 2) {
                     clef.push("bass_8");
                 } else if (avgOctave === 3) {
