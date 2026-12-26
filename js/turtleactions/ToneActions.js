@@ -143,6 +143,15 @@ function setupToneActions(activity) {
                         for (const clamp of tur.singer.volumeClamps ?? []) {
                             clamp.synths.push(synth);
                         }
+                        // Otherwise the synth loads at the master volume, not the clamp's.
+                        if (tur.singer.volumeClamps?.length > 0 && !tur.singer.suppressOutput) {
+                            Singer.setSynthVolume(
+                                activity.logo,
+                                turtle,
+                                synth,
+                                last(tur.singer.synthVolume[synth])
+                            );
+                        }
                     } else {
                         tur.singer.synthVolume[synth] = [DEFAULTVOLUME];
                         tur.singer.crescendoInitialVolume[synth] = [DEFAULTVOLUME];
