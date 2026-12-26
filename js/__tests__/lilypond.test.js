@@ -1991,3 +1991,253 @@ describe("processLilypondNotes - custom modes in any key", () => {
         expect(notes).toContain(`\\key ${expectedPitch} \\major`);
     });
 });
+
+describe("processLilypondNotes - mixed-duration and equal-duration tuplets", () => {
+    const { durationToNoteValue } = require("../utils/musicutils-rhythm");
+    const { toFraction: realToFraction } = require("../utils/utils-logic");
+    let previousToFraction;
+
+    beforeEach(() => {
+        previousToFraction = global.toFraction;
+        global.toFraction = realToFraction;
+    });
+
+    afterEach(() => {
+        global.toFraction = previousToFraction;
+    });
+
+    const stageDurations = durations => {
+        const pitches = ["C4", "D4", "E4", "F4", "G4", "A4", "B4"];
+        return durations.map((d, idx) => {
+            const obj = durationToNoteValue(d);
+            return [
+                [pitches[idx % pitches.length]],
+                obj[0],
+                obj[1],
+                obj[2],
+                obj[3],
+                -1,
+                false,
+                null
+            ];
+        });
+    };
+
+    const exportStaged = staged => {
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: staged } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes("", logo, 0);
+        return logo.notationNotes[0];
+    };
+
+    test("writes complete mixed-duration triplet [1/3, 1/12, 1/12] with \\tuplet 3/2", () => {
+        const output = exportStaged(stageDurations([3, 12, 12]));
+        expect(output).toBe("\\meter\n\\tuplet 3/2 { c' 2d' 8e' 8} ");
+    });
+
+    test("writes complete mixed-duration triplet [1/3, 1/12, 1/6] with \\tuplet 3/2", () => {
+        const output = exportStaged(stageDurations([3, 12, 6]));
+        expect(output).toBe("\\meter\n\\tuplet 3/2 { c' 2d' 8e' 4} ");
+    });
+
+    test("writes mixed-duration quintuplet [1/5, 1/5, 1/10, 1/10, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 5, 10, 10, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 4e' 8} \\tuplet 5/4 { f' 8g' 8} ");
+    });
+
+    test("writes complete mixed-duration quintuplet [1/5, 1/10, 1/10, 1/5, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 10, 10, 5, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 8e' 8f' 4g' 8} ");
+    });
+
+    test("writes complete mixed-duration quintuplet [1/5, 1/5, 1/5, 1/10, 1/10] with \\tuplet 5/4", () => {
+        const output = exportStaged(stageDurations([5, 5, 5, 10, 10]));
+        expect(output).toBe("\\meter\n\\tuplet 5/4 { c' 4d' 4e' 4f' 8g' 8} ");
+    });
+
+    test("writes complete mixed-duration septuplet [1/7, 1/7, 1/14, 1/14, 1/14, 1/14, 1/7] with \\tuplet 7/4", () => {
+        const output = exportStaged(stageDurations([7, 7, 14, 14, 14, 14, 7]));
+        expect(output).toBe("\\meter\n\\tuplet 7/4 { c' 4d' 4e' 8f' 8g' 8a' 8b' 4} ");
+    });
+
+    test.each([
+        ["[1/3, 1/3, 1/3]", [3, 3, 3], "\\tuplet 3/2 { c' 2d' 2e' 2} "],
+        ["[1/5 x 5]", [5, 5, 5, 5, 5], "\\tuplet 5/4 { c' 4d' 4e' 4f' 4g' 4} "],
+        ["[1/10 x 5]", [10, 10, 10, 10, 10], "\\tuplet 5/4 { c' 8d' 8e' 8f' 8g' 8} "],
+        ["[1/7 x 7]", [7, 7, 7, 7, 7, 7, 7], "\\tuplet 7/4 { c' 4d' 4e' 4f' 4g' 4a' 4b' 4} "],
+        [
+            "[1/14 x 7]",
+            [14, 14, 14, 14, 14, 14, 14],
+            "\\tuplet 7/4 { c' 8d' 8e' 8f' 8g' 8a' 8b' 8} "
+        ]
+    ])("preserves equal-duration tuplet %s", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test("handles normal notes before and after consecutive mixed-duration tuplets", () => {
+        const output = exportStaged(stageDurations([4, 3, 12, 6, 8, 5, 10, 10, 5, 10, 2]));
+        expect(output).toBe(
+            "\\meter\nc'4 \\tuplet 3/2 { d' 2e' 8f' 4} g'8 \\tuplet 5/4 { a' 4b' 8c' 8d' 4e' 8} f'2 "
+        );
+    });
+
+    test.each([
+        ["incomplete mixed triplet [1/6, 1/12]", [6, 12], "\\tuplet 3/2 { c' 4d' 8} "],
+        ["incomplete equal triplet [1/6, 1/6, 1/6]", [6, 6, 6], "\\tuplet 3/2 { c' 4d' 4e' 4} "]
+    ])("preserves %s", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test.each([
+        [
+            "zero total tuplet duration (canceling factors)",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, -2], 2, -1, false, null],
+                [["E4"], 1, 0, [3, -2], 2, -1, false, null]
+            ]
+        ],
+        [
+            "zero total tuplet duration (product overflow)",
+            [
+                [["C4"], 1, 0, [3, 1e308], 2, -1, false, null],
+                [["D4"], 1, 0, [3, 1e308], 2, -1, false, null],
+                [["E4"], 1, 0, [3, 1e308], 2, -1, false, null]
+            ]
+        ],
+        [
+            "NaN total tuplet duration",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, NaN], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "infinite total tuplet duration",
+            [
+                [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                [["D4"], 1, 0, [3, 0], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        ["zero tuplet numerator", [[["C4"], 1, 0, [0, 1], 2, -1, false, null]]],
+        ["negative tuplet numerator", [[["C4"], 1, 0, [-3, 1], 2, -1, false, null]]],
+        ["NaN tuplet numerator", [[["C4"], 1, 0, [NaN, 1], 2, -1, false, null]]],
+        ["infinite tuplet numerator", [[["C4"], 1, 0, [Infinity, 1], 2, -1, false, null]]],
+        ["non-numeric tuplet numerator", [[["C4"], 1, 0, ["3", 1], 2, -1, false, null]]],
+        ["zero tuplet denominator factor", [[["C4"], 1, 0, [3, 0], 2, -1, false, null]]],
+        ["negative tuplet denominator factor", [[["C4"], 1, 0, [3, -2], 2, -1, false, null]]],
+        ["NaN tuplet denominator factor", [[["C4"], 1, 0, [3, NaN], 2, -1, false, null]]],
+        ["infinite tuplet denominator factor", [[["C4"], 1, 0, [3, Infinity], 2, -1, false, null]]],
+        ["non-numeric tuplet denominator factor", [[["C4"], 1, 0, [3, "2"], 2, -1, false, null]]],
+        ["truncated tuplet tuple", [[["C4"], 1, 0, [3], 2, -1, false, null]]],
+        ["non-array tuplet value", [[["C4"], 1, 0, "triplet", 2, -1, false, null]]],
+        [
+            "complete tuplet with zero roundDown duration",
+            [
+                [["C4"], 1, 0, [3, 1], 0, -1, false, null],
+                [["D4"], 1, 0, [3, 4], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "complete tuplet with NaN roundDown duration",
+            [
+                [["C4"], 1, 0, [3, 1], NaN, -1, false, null],
+                [["D4"], 1, 0, [3, 4], 8, -1, false, null],
+                [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+            ]
+        ],
+        [
+            "incomplete tuplet with NaN roundDown duration",
+            [[["C4"], 1, 0, [3, 1], NaN, -1, false, null]]
+        ],
+        [
+            "incomplete tuplet with zero roundDown under real toFraction",
+            [[["C4"], 1, 0, [3, 2], 0, -1, false, null]]
+        ]
+    ])(
+        "rejects malformed tuplet (%s) with a controlled error and emits no invalid ratio",
+        (_label, malformed) => {
+            const staged = [[["G4"], 4, 0, null, 0, -1, false, null], ...malformed];
+            const logo = {
+                notationNotes: { 0: "" },
+                notation: { notationStaging: { 0: staged } },
+                synth: { inTemperament: "equal" }
+            };
+
+            expect(() => processLilypondNotes("", logo, 0)).toThrow(
+                /Invalid tuplet (duration|fraction) in LilyPond export\./
+            );
+            expect(logo.notationNotes[0]).toBe("");
+            expect(logo.notationNotes[0]).not.toMatch(/\\tuplet\s+(?:0\/|NaN|Infinity|-)/);
+        }
+    );
+
+    test("saveLilypondOutput rejects malformed tuplets cleanly without corrupting output or breaking subsequent exports", () => {
+        const turtleList = [{ name: "start" }, { name: "flute" }];
+        const initialPrefix = "% preserved header\n";
+        const invalidActivity = {
+            logo: {
+                notation: {
+                    notationStaging: {
+                        0: [[["C4"], 4, 0, null, 0, -1, false, null]],
+                        1: [
+                            [["C4"], 1, 0, [3, 1], 2, -1, false, null],
+                            [["D4"], 1, 0, [3, 0], 8, -1, false, null],
+                            [["E4"], 1, 0, [3, 4], 8, -1, false, null]
+                        ]
+                    },
+                    notationDrumStaging: {}
+                },
+                notationNotes: {},
+                notationOutput: initialPrefix,
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+
+        expect(() => saveLilypondOutput(invalidActivity)).toThrow(
+            /Invalid tuplet duration in LilyPond export\./
+        );
+        expect(invalidActivity.logo.notationOutput).toBe(initialPrefix);
+        expect(invalidActivity.logo.notationOutput).not.toContain("\\tuplet 0/1");
+
+        invalidActivity.logo.notation.notationStaging = {
+            0: stageDurations([3, 12, 12])
+        };
+
+        const recoveredResult = saveLilypondOutput(invalidActivity);
+        expect(recoveredResult.startsWith(initialPrefix)).toBe(true);
+        expect(recoveredResult).toContain("\\tuplet 3/2 { c' 2d' 8e' 8}");
+    });
+
+    test.each([
+        ["[1/12, 1/12, 1/3]", [12, 12, 3], "\\tuplet 3/2 { c' 8d' 8e' 2} "],
+        ["[1/12, 1/3, 1/12]", [12, 3, 12], "\\tuplet 3/2 { c' 8d' 2e' 8} "],
+        ["[1/6, 1/6, 1/3]", [6, 6, 3], "\\tuplet 3/2 { c' 4d' 4e' 2} "],
+        [
+            "[1/10, 1/5, 1/10, 1/5, 1/10]",
+            [10, 5, 10, 5, 10],
+            "\\tuplet 5/4 { c' 8d' 4e' 8f' 4g' 8} "
+        ]
+    ])("writes reordered mixed-duration tuplet %s accurately", (_label, durations, expected) => {
+        const output = exportStaged(stageDurations(durations));
+        expect(output).toBe("\\meter\n" + expected);
+    });
+
+    test("handles empty staging array without throwing or emitting tuplets", () => {
+        const output = exportStaged([]);
+        expect(output).toBe("\\meter\n");
+    });
+});

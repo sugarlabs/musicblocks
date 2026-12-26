@@ -189,6 +189,27 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // obj = [instructions] or
     // obj = [note, duration, dotCount, tupletValue, roundDown, insideChord, staccato]
 
+    for (const entry of staging[turtle]) {
+        if (
+            Array.isArray(entry) &&
+            entry[NOTATIONTUPLETVALUE] !== null &&
+            entry[NOTATIONTUPLETVALUE] !== undefined
+        ) {
+            const tuplet = entry[NOTATIONTUPLETVALUE];
+            if (
+                !Array.isArray(tuplet) ||
+                tuplet.length < 2 ||
+                !Number.isFinite(tuplet[0]) ||
+                tuplet[0] <= 0 ||
+                !Number.isFinite(tuplet[1]) ||
+                tuplet[1] <= 0
+            ) {
+                logo.notationNotes[turtle] = "";
+                throw new Error("Invalid tuplet duration in LilyPond export.");
+            }
+        }
+    }
+
     logo.notationNotes[turtle] = "\\meter\n";
     staging[turtle] = plainUnwritableTuplets(staging[turtle], LILYPOND_MAX_TUPLET);
 
@@ -296,7 +317,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // Blocks that accent notes can be nested, so count how deep the notes are: an inner
     // block ending must not end the accents of the outer one.
     let articulationDepth = 0;
-    let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
     // A DrumStaff does not accept a plain Voice.
@@ -663,7 +683,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             // While you are at it, add up the durations.
             if (obj[NOTATIONTUPLETVALUE] !== null) {
                 let f;
-                targetDuration = 1 / staging[turtle][i][NOTATIONDURATION];
                 tupletDuration = 1 / staging[turtle][i][NOTATIONROUNDDOWN];
                 totalTupletDuration =
                     1 / (obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1]);
@@ -725,7 +744,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                             tupletNoteCounter += 1;
                         }
 
-                        targetDuration += 1 / staging[turtle][i + j][NOTATIONDURATION];
                         tupletDuration += 1 / staging[turtle][i + j][NOTATIONROUNDDOWN];
                         totalTupletDuration +=
                             1 /
@@ -742,19 +760,29 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1] > 0
             ) {
                 // Lilypond tuplets look like this: \tuplet 3/2 { f8 g a }
-                // multiplier = tupletDuration / targetDuration
+                // multiplier = tupletDuration / totalTupletDuration
                 // e.g., (3/8) / (1/4) = (3/8) * 4 = 12/8 = 3/2
 
+                if (!Number.isFinite(totalTupletDuration) || totalTupletDuration <= 0) {
+                    logo.notationNotes[turtle] = "";
+                    throw new Error("Invalid tuplet duration in LilyPond export.");
+                }
+
                 if (incompleteTuplet === 0) {
-                    const tupletFraction = toFraction(tupletDuration / targetDuration);
-                    let a = tupletFraction[0] * targetDuration;
-                    let b = tupletFraction[0] * tupletFraction[1];
+                    const tupletFraction = toFraction(tupletDuration / totalTupletDuration);
+                    let a = tupletFraction[0];
+                    let b = tupletFraction[1];
                     let c;
 
                     if (Math.floor(a) !== a) {
                         c = toFraction(a / 1);
                         a = c[0];
                         b = c[1];
+                    }
+
+                    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
                     }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
@@ -783,13 +811,16 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         a = c[0];
                         b = c[1];
                     }
+                    if (Number.isNaN(a) || Number.isNaN(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
+                    }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
 
                     i += __processTuplet(logo, turtle, i, incompleteTuplet) - 1;
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             } else {
                 // A rest, "r", isn't played, so it has no accent or staccato either.
@@ -825,7 +856,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\staccato ";
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             }
 
@@ -928,6 +958,7 @@ const saveLilypondOutput = function (activity) {
 
     console.debug("saving as lilypond: " + turtleCount);
 
+    const initialNotationOutput = activity.logo.notationOutput;
     activity.logo.notationOutput +=
         "% You can change the MIDI instruments below to anything on this list:\n% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n";
 
@@ -987,7 +1018,12 @@ const saveLilypondOutput = function (activity) {
 
             lilypondState.freygish = "";
             lilypondState.isDrumStaff = tNumber > startDrums - 1;
-            processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            try {
+                processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            } catch (err) {
+                activity.logo.notationOutput = initialNotationOutput;
+                throw err;
+            }
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
 

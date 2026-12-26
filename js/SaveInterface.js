@@ -1426,6 +1426,11 @@ class SaveInterface {
 
         _lazyRequire(["activity/lilypond"], () => {
             filename = filename || docById("fileName").value;
+            const logo = this.activity && this.activity.logo;
+            const hasInitialNotationOutput =
+                Boolean(logo) && Object.prototype.hasOwnProperty.call(logo, "notationOutput");
+            const initialNotationOutput = hasInitialNotationOutput ? logo.notationOutput : "";
+            let succeeded = false;
             try {
                 const ly = saveLilypondOutput(this.activity);
                 switch (this.notationConvert) {
@@ -1436,15 +1441,19 @@ class SaveInterface {
                         this.afterSaveLilypondLY(ly, filename);
                         break;
                 }
+                succeeded = true;
             } catch (e) {
+                if (logo && hasInitialNotationOutput) {
+                    logo.notationOutput = initialNotationOutput;
+                }
                 console.error("Error in Lilypond output generation: ", e);
                 this.activity.errorMsg(`${_("Error generating Lilypond output.")} ${e.message}`);
             } finally {
                 this.notationConvert = "";
-                if (this.activity && this.activity.logo) {
-                    this.activity.logo.notationOutput = "";
-                    if (this.activity.logo.recordingBuffer) {
-                        this.activity.logo.recordingBuffer.hasData = false;
+                if (succeeded && logo) {
+                    logo.notationOutput = "";
+                    if (logo.recordingBuffer) {
+                        logo.recordingBuffer.hasData = false;
                     }
                 }
                 document.body.style.cursor = "default";
