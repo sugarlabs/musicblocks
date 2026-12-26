@@ -211,6 +211,13 @@ describe("ProjectViewer", () => {
                 expect(mockPlanet.ServerInterface.reportProject).not.toHaveBeenCalled();
             });
 
+            it("should show error if description is only spaces", () => {
+                document.getElementById("reportdescription").value = "  \n  ";
+                projectViewer.submitReporter();
+                expect(document.getElementById("report-error").style.display).toBe("block");
+                expect(mockPlanet.ServerInterface.reportProject).not.toHaveBeenCalled();
+            });
+
             it("should show error if description is too long", () => {
                 document.getElementById("reportdescription").value = "a".repeat(1001);
                 projectViewer.submitReporter();

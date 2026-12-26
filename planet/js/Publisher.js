@@ -289,7 +289,8 @@ class Publisher {
         const title = document.getElementById("publish-title");
         const titlelabel = document.getElementById("publish-title-label");
 
-        if (title.value.length < this.TitleLowerBound) {
+        // Only spaces counts as empty.
+        if (title.value.trim().length < this.TitleLowerBound) {
             errors = true;
             titlelabel.setAttribute("data-error", _("This field is required"));
             title.classList.add("invalid");
@@ -306,7 +307,7 @@ class Publisher {
         const description = document.getElementById("publish-description");
         const descriptionlabel = document.getElementById("publish-description-label");
 
-        if (description.value.length < this.DescriptionLowerBound) {
+        if (description.value.trim().length < this.DescriptionLowerBound) {
             errors = true;
             descriptionlabel.setAttribute("data-error", _("This field is required"));
             description.classList.add("invalid");
