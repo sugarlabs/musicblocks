@@ -87,31 +87,25 @@ function logPreviewError(level, error, operation) {
  * Sets the dimensions of the pie menu container (`#wheelDiv`)
  * based on the provided diameter and current screen breakpoint.
  *
- * @param {number} [i=400] Base diameter in pixels
- * @returns void
+ * @param {number} [diameter=400] Base diameter in pixels
+ * @param {number} [maxSize] Space available after toolbar, palette and edge padding
+ * @returns {number} Display diameter in CSS pixels
  */
-const setWheelSize = (i = 400) => {
-    lastWheelSize = i;
+const setWheelSize = (diameter = 400, maxSize = Infinity) => {
+    lastWheelSize = diameter;
     const wheelDiv = document.getElementById("wheelDiv");
     const screenWidth = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const reduction = screenWidth >= 1200 ? 0 : screenWidth >= 768 ? 50 : 100;
+    const size = Math.max(1, Math.min(diameter - reduction, maxSize));
 
-    if (!wheelDiv) return;
+    if (!wheelDiv) return size;
 
     wheelDiv.style.position = "absolute";
     wheelDiv.style.zIndex = "20000"; // Set z-index higher than floating windows (10000)
 
-    if (screenWidth >= 1200) {
-        wheelDiv.style.width = i + "px";
-        wheelDiv.style.height = i + "px";
-    } else if (screenWidth >= 768) {
-        wheelDiv.style.width = i - 50 + "px";
-        wheelDiv.style.height = i - 50 + "px";
-    } else {
-        wheelDiv.style.width = i - 100 + "px";
-        wheelDiv.style.height = i - 100 + "px";
-    }
-
-    wheelDiv.style.height = wheelDiv.style.width;
+    wheelDiv.style.width = size + "px";
+    wheelDiv.style.height = size + "px";
+    return size;
 };
 
 /**
@@ -294,9 +288,11 @@ const positionWheelDiv = (block, displaySize, desiredLeft, desiredTop, bounds = 
     if (wheelDiv) {
         wheelDiv.style.position = "absolute";
     }
-    setWheelSize(displaySize);
-
-    const size = (wheelDiv && parseInt(wheelDiv.style.width, 10)) || displaySize;
+    const availableSize = Math.min(
+        safe.rightBound - safe.safeLeft,
+        safe.bottomBound - safe.safeTop
+    );
+    const size = setWheelSize(displaySize, availableSize - 8);
     const minLeft = safe.safeLeft;
     const maxLeft = Math.max(minLeft, safe.rightBound - size - 8);
     const minTop = safe.safeTop;
