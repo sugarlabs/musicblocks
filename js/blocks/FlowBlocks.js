@@ -500,14 +500,22 @@ function setupFlowBlocks(activity) {
                 casesForTurtle[blk] = [[]];
             }
 
-            // Set up the listener for the switch block
-            const listenerName = "_switch_" + blk + "_" + turtle;
+            // Set up the listener for the switch block. The name must be
+            // unique to this invocation: re-entering the same Switch before
+            // it exits would otherwise replace the outer listener (and the
+            // selector/receivedArg it captured) with the inner one.
+            const listenerName = logo.constructListenerName("switch", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            // Define the listener function. receivedArg is captured here, at the
-            // point the switch actually ran, rather than read back later off
-            // logo.receivedArg, which may have been overwritten by the time this
-            // listener fires (it only runs once the switch's clamp queue drains).
+            // Logo has already evaluated the selector and passed it as
+            // args[0]; capture that value. Evaluating the selector again in
+            // the listener would repeat any side effect it has (a heap pop,
+            // a random roll) and match on the second result instead.
+            // receivedArg is likewise captured here, at the point the switch
+            // actually ran, rather than read back later off logo.receivedArg,
+            // which may have been overwritten by the time this listener fires
+            // (it only runs once the switch's clamp queue drains).
+            const selectorValue = args[0];
             const __listener = () => {
                 const switchBlk = last(logo.switchBlocks[turtle]);
 
@@ -517,7 +525,7 @@ function setupFlowBlocks(activity) {
                 if (argBlk === null || argBlk === undefined) {
                     switchCase = SWITCH_DEFAULT;
                 } else {
-                    switchCase = logo.parseArg(logo, turtle, argBlk, switchBlk, receivedArg);
+                    switchCase = selectorValue;
                 }
 
                 let caseFlow = null;
