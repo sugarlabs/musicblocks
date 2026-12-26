@@ -314,6 +314,11 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 .keyboard-shortcuts-widget {
     background: transparent !important;
     color: var(--color-text-primary) !important;
+    display: block;
+    width: min(68vw, 760px);
+    height: min(72vh, 680px);
+    max-width: 100%;
+    overflow: hidden;
 }
 
 #helpdropdown.helpdropdown-menu {
@@ -358,11 +363,28 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #95bfe7 rgba(55, 134, 210, 0.08);
     padding: 16px;
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 22%),
         linear-gradient(180deg, #eef5fc 0%, #ffffff 100%);
     color: #35546f;
+}
+
+.keyboard-shortcuts-panel::-webkit-scrollbar {
+    width: 10px;
+}
+
+.keyboard-shortcuts-panel::-webkit-scrollbar-track {
+    background: rgba(55, 134, 210, 0.08);
+}
+
+.keyboard-shortcuts-panel::-webkit-scrollbar-thumb {
+    background: #95bfe7;
+    border-radius: 6px;
 }
 
 .keyboard-shortcuts-hero {
@@ -445,6 +467,15 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
         linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 18%),
         linear-gradient(180deg, #3f3f41 0%, #343436 100%);
     color: #e2ebf3;
+    scrollbar-color: #366795 rgba(255, 255, 255, 0.08);
+}
+
+.dark .keyboard-shortcuts-panel::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.dark .keyboard-shortcuts-panel::-webkit-scrollbar-thumb {
+    background: #366795;
 }
 
 .dark #helpdropdown.helpdropdown-menu {
@@ -514,6 +545,15 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 .highcontrast .keyboard-shortcuts-panel {
     background: #000000;
     color: var(--color-text-inverse);
+    scrollbar-color: var(--color-text-inverse) #000000;
+}
+
+.highcontrast .keyboard-shortcuts-panel::-webkit-scrollbar-track {
+    background: #000000;
+}
+
+.highcontrast .keyboard-shortcuts-panel::-webkit-scrollbar-thumb {
+    background: var(--color-text-inverse);
 }
 
 .highcontrast #helpdropdown.helpdropdown-menu,
@@ -567,13 +607,71 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 }
 
 @media (max-width: 900px) {
+    #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
+        min-height: 0 !important;
+        max-height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+    }
+
+    #floatingWindows > .windowFrame.keyboard-shortcuts-frame > .wfWinBody {
+        min-height: 0;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame
+        > .wfWinBody
+        > .wfbWidget.keyboard-shortcuts-widget {
+        max-height: 100%;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
     .keyboard-shortcuts-panel {
+        flex: 1 1 auto;
+        min-height: 0;
         padding: 12px;
     }
 
     .keyboard-shortcuts-row {
         grid-template-columns: 1fr;
         gap: 8px;
+    }
+}
+
+@media (max-width: 600px) {
+    #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
+        top: var(--toolbar-total-height, 64px) !important;
+        width: 100vw !important;
+        display: flex !important;
+    }
+
+    #floatingWindows > .windowFrame.keyboard-shortcuts-frame > .wfTopBar {
+        min-width: 0;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame:where(
+            :not(:has(> .wfWinBody[style*="display: none"], > .wfWinBody[style*="display:none"]))
+        ) {
+        height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+        max-height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame:has(
+            > .wfWinBody[style*="display: none"],
+            > .wfWinBody[style*="display:none"]
+        ) {
+        height: auto !important;
+        max-height: none !important;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame
+        > .wfWinBody
+        > .wfbWidget.keyboard-shortcuts-widget {
+        width: 100%;
+        height: auto;
     }
 }
 

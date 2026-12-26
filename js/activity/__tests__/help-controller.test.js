@@ -361,6 +361,62 @@ describe("HelpController.showKeyboardShortcuts", () => {
             expect(mouseMove.defaultPrevented).toBe(false);
         });
 
+        test("lets responsive CSS size the shortcuts frame and body", () => {
+            const activity = makeActivity();
+            const controller = new HelpController(activity);
+
+            controller.showKeyboardShortcuts();
+
+            const win = window.widgetWindows.openWindows["keyboard-shortcuts"];
+            const widgetBody = win.getWidgetBody();
+
+            expect(win.getWidgetFrame().classList.contains("keyboard-shortcuts-frame")).toBe(true);
+            expect(widgetBody.classList.contains("keyboard-shortcuts-widget")).toBe(true);
+            expect(widgetBody.style.height).toBe("");
+            expect(widgetBody.style.width).toBe("");
+            expect(widgetBody.style.maxWidth).toBe("");
+            expect(widgetBody.style.overflow).toBe("hidden");
+        });
+
+        test("keeps shortcuts scrollable with consistent titlebar styling on small viewports", () => {
+            const fs = require("fs");
+            const path = require("path");
+            const themesCss = fs.readFileSync(
+                path.join(__dirname, "..", "..", "..", "css", "themes.css"),
+                "utf8"
+            );
+            const windowsCss = fs.readFileSync(
+                path.join(__dirname, "..", "..", "..", "dist", "css", "windows.css"),
+                "utf8"
+            );
+            const mediaBlocks = [
+                ...themesCss.matchAll(/@media\s*\(max-width:\s*600px\)\s*\{([\s\S]*?)\n\}/g)
+            ];
+            const smallViewport = mediaBlocks.find(block =>
+                block[1].includes("keyboard-shortcuts-frame")
+            );
+
+            expect(smallViewport).toBeDefined();
+            const css = smallViewport[1];
+
+            expect(css).toMatch(
+                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*display:\s*flex\s*!important/
+            );
+            expect(css).toMatch(
+                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*height:\s*calc\(100vh - var\(--toolbar-total-height, 64px\)\)/
+            );
+
+            const mobileMedia = [
+                ...windowsCss.matchAll(/@media\s*\(max-width:\s*\d+px\)\s*\{([\s\S]*?)\n\}/g)
+            ];
+            expect(mobileMedia.length).toBeGreaterThan(0);
+            for (const block of mobileMedia) {
+                expect(block[1]).not.toMatch(
+                    /#floatingWindows\s*>\s*\.windowFrame\s*>\s*\.wfTopBar/
+                );
+            }
+        });
+
         test("removes panel wheel listeners and discards the window DOM on close", () => {
             const activity = makeActivity();
             const controller = new HelpController(activity);
