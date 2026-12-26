@@ -412,6 +412,21 @@ describe("ThemeBox", () => {
         expect(document.body.classList.contains("dark")).toBe(true);
     });
 
+    test("setPreference() still applies the theme when activity storage throws", () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        Object.defineProperty(mockActivity.storage, "themePreference", {
+            set() {
+                throw new DOMException("Storage is full", "QuotaExceededError");
+            }
+        });
+        themeBox._theme = "dark";
+
+        expect(() => themeBox.setPreference()).not.toThrow();
+
+        expect(warnSpy).toHaveBeenCalledWith("Could not save theme preference:", expect.any(Error));
+        expect(document.body.classList.contains("dark")).toBe(true);
+    });
+
     test("initializeTheme() sets body class and syncs platformColor without notifying", () => {
         window.matchMedia = jest.fn().mockReturnValue({ matches: false, addListener: jest.fn() });
         themeBox._theme = "dark";
