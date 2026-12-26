@@ -827,6 +827,76 @@ function _compareTempoOffsets(a, b) {
     return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
 }
 
+// Subtract before converting back to beats. A negative playback offset and a
+// backup can both cancel most of the cursor, magnifying conversion round-off.
+function _subtractTempoDuration(offset, offsetError, duration, divisions) {
+    const units = offset * divisions;
+    if (!Number.isFinite(units)) return offset - duration / divisions;
+    if (offsetError === 0 && offset === duration / divisions) return 0;
+    if (offsetError === 0 && Number.isSafeInteger(units) && Number.isSafeInteger(duration)) {
+        return (units - duration) / divisions;
+    }
+    if (_compareTempoOffsets(units, duration) === 0) return 0;
+
+    // Find the smallest decimal scale that represents both operands as safe
+    // integers. Only the accumulated cursor can carry arithmetic round-off.
+    for (let scale = 1; Number.isFinite(scale); scale *= 10) {
+        const scaled = units * scale;
+        const cursor = Math.round(scaled);
+        const length = Math.round(duration * scale);
+        if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(length)) break;
+        // Compare against the compensated beat position. Rounding a recurring
+        // fraction to a nearby decimal can move the tempo past a note boundary.
+        const error = cursor / scale / divisions - offset + offsetError;
+        // Stop before scaling loses half a unit: reconstructing the cursor
+        // can hide rounding that becomes significant after subtraction.
+        if (
+            length / scale === duration &&
+            Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset) &&
+            Number.EPSILON * Math.abs(scaled) < 0.5
+        ) {
+            const result = (cursor - length) / scale / divisions;
+            const direct = offset - duration / divisions;
+            return result > 0 &&
+                direct > 0 &&
+                Math.abs(result - direct) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, direct)
+                : result;
+        }
+    }
+    const beats = duration / divisions;
+    const difference = offset - beats;
+    // Recover the rounding error of duration / divisions with an error-free
+    // product (Dekker splitting). Compensating only the cursor can amplify
+    // the division error when most of the two beat positions cancel.
+    const splitBeats = 134217729 * beats;
+    const splitDivisions = 134217729 * divisions;
+    if (Number.isFinite(splitBeats) && Number.isFinite(splitDivisions)) {
+        const beatsHigh = splitBeats - (splitBeats - beats);
+        const beatsLow = beats - beatsHigh;
+        const divisionsHigh = splitDivisions - (splitDivisions - divisions);
+        const divisionsLow = divisions - divisionsHigh;
+        const product = beats * divisions;
+        const productError =
+            beatsHigh * divisionsHigh -
+            product +
+            beatsHigh * divisionsLow +
+            beatsLow * divisionsHigh +
+            beatsLow * divisionsLow;
+        const divisionError = (duration - product - productError) / divisions;
+        if (Number.isFinite(divisionError)) {
+            const result = difference - (offsetError + divisionError);
+            return result > 0 &&
+                difference > 0 &&
+                Math.abs(result - difference) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, difference)
+                : result;
+        }
+    }
+    const uncertainty = (Number.EPSILON * Math.abs(beats)) / 2;
+    return Math.abs(offsetError) <= uncertainty ? difference : difference - offsetError;
+}
+
 /**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
@@ -876,14 +946,19 @@ function _tempoChanges(partEls) {
                         (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
                     );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
-                        changes.push({
-                            measureIndex,
-                            offset:
-                                Number.isFinite(soundOffset) && divisions > 0
-                                    ? offset + soundOffset / divisions
-                                    : offset,
-                            tempoBpm
-                        });
+                        let playbackOffset = offset;
+                        if (Number.isFinite(soundOffset) && divisions > 0) {
+                            playbackOffset =
+                                soundOffset < 0
+                                    ? _subtractTempoDuration(
+                                          offset,
+                                          offsetError,
+                                          -soundOffset,
+                                          divisions
+                                      )
+                                    : offset + soundOffset / divisions;
+                        }
+                        changes.push({ measureIndex, offset: playbackOffset, tempoBpm });
                     }
                     continue;
                 }
@@ -894,19 +969,25 @@ function _tempoChanges(partEls) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
-                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                            const units = offset * divisions;
+                            const exactUnits =
+                                offsetError === 0 &&
+                                Number.isSafeInteger(units) &&
+                                Number.isSafeInteger(length);
+                            if (
+                                exactUnits
+                                    ? units <= length
+                                    : _compareTempoOffsets(offset, beats) <= 0
+                            ) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {
-                                // Subtract in the current division units before converting back.
-                                const units = offset * divisions;
-                                const nearestUnit = Math.round(units);
-                                const stableUnits =
-                                    Math.abs(units - nearestUnit) <=
-                                    Number.EPSILON * 2 * Math.abs(units)
-                                        ? nearestUnit
-                                        : units;
-                                offset = (stableUnits - length) / divisions;
+                                offset = _subtractTempoDuration(
+                                    offset,
+                                    offsetError,
+                                    length,
+                                    divisions
+                                );
                                 offsetError = 0;
                             }
                         } else {
