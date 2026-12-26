@@ -1513,8 +1513,10 @@ class Painter {
      * (color, blockname etc) should be reset
      * @param resetPosition - boolean value regarding whether the turtle's
      * position (orientation, x, y etc) should be reset
+     * @param preserveScrollBuffer - boolean value; when true, keep canvas1
+     * pixels and scroll offsets intact (used during viewport resize)
      */
-    doClear(resetPen, resetSkin, resetPosition) {
+    doClear(resetPen, resetSkin, resetPosition, preserveScrollBuffer = false) {
         const turtles = this.turtles;
 
         // Reset turtle
@@ -1522,7 +1524,9 @@ class Painter {
             this.turtle.x = 0;
             this.turtle.y = 0;
             this.turtle.orientation = 0.0;
-            this._centerScroll();
+            if (!preserveScrollBuffer) {
+                this._centerScroll();
+            }
         }
 
         const i = turtles.getIndexOfTurtle(this.turtle) % 10;
@@ -1590,14 +1594,15 @@ class Painter {
         this.turtle.penstrokes.image = null;
         this.turtle.ctx.beginPath();
         this.turtle.ctx.clearRect(0, 0, this.turtle.canvas.width, this.turtle.canvas.height);
-        if (turtles.c1ctx) {
+        if (turtles.c1ctx && !preserveScrollBuffer) {
+            const clearWidth = turtles.canvas1
+                ? turtles.canvas1.width
+                : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.width;
+            const clearHeight = turtles.canvas1
+                ? turtles.canvas1.height
+                : (SCROLL_CANVAS_SCALE - 1) * this.turtle.canvas.height;
             turtles.c1ctx.beginPath();
-            turtles.c1ctx.clearRect(
-                0,
-                0,
-                SCROLL_CANVAS_SCALE * this.turtle.canvas.width,
-                SCROLL_CANVAS_SCALE * this.turtle.canvas.height
-            );
+            turtles.c1ctx.clearRect(0, 0, clearWidth, clearHeight);
         }
         this.turtle.penstrokes.image = this.turtle.canvas;
         this._scheduleCanvasUpdate();
@@ -1618,6 +1623,151 @@ class Painter {
     }
 
     /**
+     * Creates a transient scratch canvas sized to (width, height) for shifting
+     * scroll buffer contents without CPU pixel readbacks. Callers must release
+     * its backing store (width = 0, height = 0) immediately after use.
+     *
+     * @param {number} width
+     * @param {number} height
+     * @returns {{ canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D }|null}
+     */
+    _createScrollScratch(width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+            canvas.width = 0;
+            canvas.height = 0;
+            return null;
+        }
+        return { canvas, ctx };
+    }
+
+    /**
+     * Releases a transient scratch canvas's backing store immediately.
+     *
+     * @param {HTMLCanvasElement} canvas
+     */
+    _releaseScrollScratch(canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+
+    /**
+     * Creates or enlarges the scroll buffer so it always holds at least
+     * (SCROLL_CANVAS_SCALE - 1)x the current visible canvas dimensions.
+     *
+     * @param {number} viewWidth
+     * @param {number} viewHeight
+     */
+    _ensureScrollBuffer(viewWidth, viewHeight) {
+        const turtles = this.turtles;
+        const requiredWidth = (SCROLL_CANVAS_SCALE - 1) * viewWidth;
+        const requiredHeight = (SCROLL_CANVAS_SCALE - 1) * viewHeight;
+
+        if (!turtles.canvas1) {
+            turtles.canvas1 = document.createElement("canvas");
+            // Use 2x viewport instead of 3x to save ~40 MB of memory.
+            // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
+            turtles.canvas1.width = requiredWidth;
+            turtles.canvas1.height = requiredHeight;
+            this._centerScroll();
+            turtles.c1ctx = turtles.canvas1.getContext("2d");
+            turtles.c1ctx.rect(0, 0, requiredWidth, requiredHeight);
+            turtles.c1ctx.fillStyle = "#F9F9F9";
+            turtles.c1ctx.fill();
+            return;
+        }
+
+        const oldWidth = turtles.canvas1.width;
+        const oldHeight = turtles.canvas1.height;
+        if (oldWidth >= requiredWidth && oldHeight >= requiredHeight) {
+            return;
+        }
+
+        const scratch = this._createScrollScratch(oldWidth, oldHeight);
+        if (!scratch) {
+            // Preserve the existing buffer instead of wiping it when no scratch context is available.
+            return;
+        }
+
+        const nextWidth = Math.max(oldWidth, requiredWidth);
+        const nextHeight = Math.max(oldHeight, requiredHeight);
+        const offsetX = Math.floor((nextWidth - oldWidth) / 2);
+        const offsetY = Math.floor((nextHeight - oldHeight) / 2);
+
+        try {
+            const prevScratchSmoothing = scratch.ctx.imageSmoothingEnabled;
+            scratch.ctx.imageSmoothingEnabled = false;
+            try {
+                scratch.ctx.clearRect(0, 0, oldWidth, oldHeight);
+                scratch.ctx.drawImage(turtles.canvas1, 0, 0);
+            } finally {
+                scratch.ctx.imageSmoothingEnabled = prevScratchSmoothing;
+            }
+
+            turtles.canvas1.width = nextWidth;
+            turtles.canvas1.height = nextHeight;
+            turtles.c1ctx = turtles.canvas1.getContext("2d");
+            turtles.c1ctx.rect(0, 0, nextWidth, nextHeight);
+            turtles.c1ctx.fillStyle = "#F9F9F9";
+            turtles.c1ctx.fill();
+            const prevBufferSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+            turtles.c1ctx.imageSmoothingEnabled = false;
+            try {
+                // Clear the old buffer region so #F9F9F9 stays only in new margins
+                // and transparent/semi-transparent pixels from scratch are preserved.
+                turtles.c1ctx.clearRect(offsetX, offsetY, oldWidth, oldHeight);
+                turtles.c1ctx.drawImage(scratch.canvas, offsetX, offsetY);
+            } finally {
+                turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
+            }
+            turtles.gx += offsetX;
+            turtles.gy += offsetY;
+        } finally {
+            this._releaseScrollScratch(scratch.canvas);
+        }
+    }
+
+    /**
+     * Restores the visible region of the retained scroll buffer onto the current
+     * viewport canvas after a resize clears overlayCanvas.
+     */
+    restoreScrollBuffer() {
+        const turtles = this.turtles;
+        if (!turtles.canvas1 || !turtles.c1ctx) {
+            return;
+        }
+        const viewWidth = this.turtle.ctx.canvas.width;
+        const viewHeight = this.turtle.ctx.canvas.height;
+        this._ensureScrollBuffer(viewWidth, viewHeight);
+
+        const readX = Math.trunc(turtles.gx);
+        const readY = Math.trunc(turtles.gy);
+        const prevComposite = this.turtle.ctx.globalCompositeOperation;
+        const prevSmoothing = this.turtle.ctx.imageSmoothingEnabled;
+        this.turtle.ctx.globalCompositeOperation = "copy";
+        this.turtle.ctx.imageSmoothingEnabled = false;
+        try {
+            this.turtle.ctx.drawImage(
+                turtles.canvas1,
+                readX,
+                readY,
+                viewWidth,
+                viewHeight,
+                0,
+                0,
+                viewWidth,
+                viewHeight
+            );
+        } finally {
+            this.turtle.ctx.globalCompositeOperation = prevComposite;
+            this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
+        }
+    }
+
+    /**
      * As the canvas scrolls the turtle is drawn under.
      *
      * @param dx - change in x coordinate
@@ -1629,89 +1779,128 @@ class Painter {
             return;
         }
 
-        // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
-
-        const imgData = this.turtle.ctx.getImageData(
-            0,
-            0,
-            this.turtle.ctx.canvas.width,
-            this.turtle.ctx.canvas.height
-        );
-
         const turtles = this.turtles;
-        if (!turtles.canvas1) {
-            turtles.canvas1 = document.createElement("canvas");
-            // Use 2x viewport instead of 3x to save ~40 MB of memory.
-            // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
-            turtles.canvas1.width = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width;
-            turtles.canvas1.height = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height;
-            this._centerScroll();
-            turtles.c1ctx = turtles.canvas1.getContext("2d", { willReadFrequently: true });
-            turtles.c1ctx.rect(
-                0,
-                0,
-                (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width,
-                (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height
-            );
-            turtles.c1ctx.fillStyle = "#F9F9F9";
-            turtles.c1ctx.fill();
+        const viewWidth = this.turtle.ctx.canvas.width;
+        const viewHeight = this.turtle.ctx.canvas.height;
+        this._ensureScrollBuffer(viewWidth, viewHeight);
+
+        // Truncate blit coordinates to integers (matching putImageData/getImageData
+        // ToInt32 semantics) so repeated fractional scrolls stay pixel-crisp while
+        // preserving fractional logical state in turtles.gx / turtles.gy.
+        const writeX = Math.trunc(turtles.gx);
+        const writeY = Math.trunc(turtles.gy);
+
+        // Clear the destination region before drawing with source-over so transparent
+        // pixels on overlayCanvas replace stale buffer pixels (exact putImageData
+        // replacement semantics) without wiping the rest of canvas1. Disable smoothing
+        // so Chrome/Skia cannot subpixel-filter 1:1 blits after vector stroke() calls.
+        const prevBufferComposite = turtles.c1ctx.globalCompositeOperation;
+        const prevBufferSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+        turtles.c1ctx.globalCompositeOperation = "source-over";
+        turtles.c1ctx.imageSmoothingEnabled = false;
+        try {
+            turtles.c1ctx.clearRect(writeX, writeY, viewWidth, viewHeight);
+            turtles.c1ctx.drawImage(this.turtle.ctx.canvas, writeX, writeY);
+        } finally {
+            turtles.c1ctx.globalCompositeOperation = prevBufferComposite;
+            turtles.c1ctx.imageSmoothingEnabled = prevBufferSmoothing;
         }
 
-        turtles.c1ctx.putImageData(imgData, turtles.gx, turtles.gy);
-
+        const prevGx = turtles.gx;
+        const prevGy = turtles.gy;
         turtles.gy -= dy;
         turtles.gx -= dx;
         // When the visible area would leave the buffer canvas on an axis, move the
         // buffer's contents by whole pixels so that axis is back in the middle,
         // keeping its fraction, and keep scrolling
-        const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
-        const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
+        const maxScrollX = turtles.canvas1.width - viewWidth;
+        const maxScrollY = turtles.canvas1.height - viewHeight;
         const recenterShift = (offset, max) =>
             offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
         const shiftX = recenterShift(turtles.gx, maxScrollX);
         const shiftY = recenterShift(turtles.gy, maxScrollY);
+        let scrollApplied = true;
         if (shiftX !== 0 || shiftY !== 0) {
-            const bufferData = turtles.c1ctx.getImageData(
-                0,
-                0,
-                turtles.canvas1.width,
-                turtles.canvas1.height
-            );
-            turtles.c1ctx.clearRect(0, 0, turtles.canvas1.width, turtles.canvas1.height);
-            turtles.c1ctx.putImageData(bufferData, shiftX, shiftY);
-            turtles.gx += shiftX;
-            turtles.gy += shiftY;
+            const bufWidth = turtles.canvas1.width;
+            const bufHeight = turtles.canvas1.height;
+            const scratch = this._createScrollScratch(bufWidth, bufHeight);
+            if (scratch) {
+                try {
+                    const prevScratchSmoothing = scratch.ctx.imageSmoothingEnabled;
+                    scratch.ctx.imageSmoothingEnabled = false;
+                    try {
+                        scratch.ctx.clearRect(0, 0, bufWidth, bufHeight);
+                        scratch.ctx.drawImage(turtles.canvas1, 0, 0);
+                    } finally {
+                        scratch.ctx.imageSmoothingEnabled = prevScratchSmoothing;
+                    }
+                    const prevRecenterSmoothing = turtles.c1ctx.imageSmoothingEnabled;
+                    turtles.c1ctx.imageSmoothingEnabled = false;
+                    try {
+                        turtles.c1ctx.clearRect(0, 0, bufWidth, bufHeight);
+                        turtles.c1ctx.drawImage(scratch.canvas, shiftX, shiftY);
+                    } finally {
+                        turtles.c1ctx.imageSmoothingEnabled = prevRecenterSmoothing;
+                    }
+                    turtles.gx += shiftX;
+                    turtles.gy += shiftY;
+                } finally {
+                    this._releaseScrollScratch(scratch.canvas);
+                }
+            } else {
+                // Scratch allocation failed: restore offsets so the viewport read
+                // matches the buffer written above and stays within bounds.
+                turtles.gx = prevGx;
+                turtles.gy = prevGy;
+                scrollApplied = false;
+            }
         }
 
-        const newImgData = turtles.c1ctx.getImageData(
-            turtles.gx,
-            turtles.gy,
-            this.turtle.ctx.canvas.width,
-            this.turtle.ctx.canvas.height
-        );
+        const readX = Math.trunc(turtles.gx);
+        const readY = Math.trunc(turtles.gy);
+        const prevComposite = this.turtle.ctx.globalCompositeOperation;
+        const prevSmoothing = this.turtle.ctx.imageSmoothingEnabled;
+        this.turtle.ctx.globalCompositeOperation = "copy";
+        this.turtle.ctx.imageSmoothingEnabled = false;
+        try {
+            this.turtle.ctx.drawImage(
+                turtles.canvas1,
+                readX,
+                readY,
+                viewWidth,
+                viewHeight,
+                0,
+                0,
+                viewWidth,
+                viewHeight
+            );
+        } finally {
+            this.turtle.ctx.globalCompositeOperation = prevComposite;
+            this.turtle.ctx.imageSmoothingEnabled = prevSmoothing;
+        }
 
-        this.turtle.ctx.putImageData(newImgData, 0, 0);
-
-        // Draw under the turtle as the canvas moves
-        for (let t = 0; t < turtles.getTurtleCount(); t++) {
-            const turtle = turtles.getTurtle(t);
-            if (turtle.inTrash) {
-                continue;
-            }
-
-            if (turtle.painter.penState) {
-                turtle.painter._processColor();
-                if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
-                    this.turtle.ctx.lineWidth = turtle.painter.stroke;
+        // Draw under the turtle as the canvas moves (skip if recenter was cancelled)
+        if (scrollApplied) {
+            for (let t = 0; t < turtles.getTurtleCount(); t++) {
+                const turtle = turtles.getTurtle(t);
+                if (turtle.inTrash) {
+                    continue;
                 }
-                if (this.turtle.ctx.lineCap !== "round") {
-                    this.turtle.ctx.lineCap = "round";
+
+                if (turtle.painter.penState) {
+                    turtle.painter._processColor();
+                    if (this.turtle.ctx.lineWidth !== turtle.painter.stroke) {
+                        this.turtle.ctx.lineWidth = turtle.painter.stroke;
+                    }
+                    if (this.turtle.ctx.lineCap !== "round") {
+                        this.turtle.ctx.lineCap = "round";
+                    }
+                    this.turtle.ctx.beginPath();
+                    this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
+                    this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
+                    this.turtle.ctx.stroke();
+                    this.turtle.ctx.closePath();
                 }
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(turtle.container.x + dx, turtle.container.y + dy);
-                this.turtle.ctx.lineTo(turtle.container.x, turtle.container.y);
-                this.turtle.ctx.stroke();
-                this.turtle.ctx.closePath();
             }
         }
 

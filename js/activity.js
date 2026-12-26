@@ -1990,7 +1990,7 @@ class Activity {
             }
 
             for (let turtle = 0; turtle < this.turtles.getTurtleCount(); turtle++) {
-                this.turtles.getTurtle(turtle).painter.doClear(false, false, true);
+                this.turtles.getTurtle(turtle).painter.doClear(false, false, true, true);
             }
 
             const artcanvas = document.getElementById("overlayCanvas");
@@ -2001,6 +2001,10 @@ class Activity {
             } else {
                 artcanvas.width = w;
                 artcanvas.height = h;
+            }
+
+            if (this.turtles.getTurtleCount() > 0) {
+                this.turtles.getTurtle(0).painter.restoreScrollBuffer();
             }
 
             this.blocks.checkBounds();
