@@ -600,6 +600,28 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
         });
 
+        test("serializes overlapping offline saves and records the last acknowledgement", async () => {
+            const acknowledgements = [];
+            const wait = jest
+                .spyOn(gitDropdown, "_waitForMessage")
+                .mockImplementation(() => new Promise(resolve => acknowledgements.push(resolve)));
+            const first = gitDropdown._saveOfflineDraft("repo", "key", [], "First");
+            const second = gitDropdown._saveOfflineDraft("repo", "key", [], "Second");
+            expect(wait).toHaveBeenCalledTimes(1);
+            acknowledgements[0]({ success: true, draftId: "first" });
+            expect(await first).toBe(true);
+            expect(wait).toHaveBeenCalledTimes(2);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "first"
+            );
+            acknowledgements[1]({ success: true, draftId: "second" });
+            expect(await second).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "second"
+            );
+            expect(gitDropdown._pendingOfflineSave).toBeNull();
+        });
+
         test("preserves a Time Travel restore made while an offline save is pending", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
             let acknowledge;

@@ -853,7 +853,19 @@ class GitDropdownUI {
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+    _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+        const save = () =>
+            this._performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId);
+        const pending = this._pendingOfflineSave;
+        const operation = pending ? pending.then(save, save) : save();
+        const queued = operation.finally(() => {
+            if (this._pendingOfflineSave === queued) this._pendingOfflineSave = null;
+        });
+        this._pendingOfflineSave = queued;
+        return queued;
+    }
+
+    async _performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
