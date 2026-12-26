@@ -20,6 +20,16 @@
 /* exported setupVolumeBlocks */
 
 function setupVolumeBlocks(activity) {
+    const cleanupTurtleListener = (logo, tur, listenerName, listener) => {
+        if (logo?.stage && typeof logo.stage.removeEventListener === "function") {
+            logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
     const normalizeDrumName = name =>
         name
             .trim()
@@ -497,10 +507,16 @@ function setupVolumeBlocks(activity) {
                 Singer.setSynthVolume(logo, turtle, synth, arg1);
             }
 
-            const listenerName = "_synthvolume_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("synthvolume", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let cleanedUp = false;
             const __listener = event => {
+                if (cleanedUp) {
+                    return;
+                }
+                cleanedUp = true;
+                cleanupTurtleListener(logo, tur, listenerName, __listener);
                 tur.singer.synthVolume[synth].pop();
                 // Restore previous volume
                 if (
@@ -786,10 +802,16 @@ function setupVolumeBlocks(activity) {
                 Singer.setMasterVolume(logo, arg);
             }
 
-            const listenerName = "_volume_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("volume", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let cleanedUp = false;
             const __listener = event => {
+                if (cleanedUp) {
+                    return;
+                }
+                cleanedUp = true;
+                cleanupTurtleListener(logo, tur, listenerName, __listener);
                 Singer.masterVolume.pop();
                 // Restore previous volume
                 if (tur.singer.justCounting.length === 0 && Singer.masterVolume.length > 0) {

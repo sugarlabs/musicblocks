@@ -1200,16 +1200,29 @@ class Logo {
     }
 
     static dispatchClampSignals(signals, stage) {
-        // Recursive Duplicate calls share an end block. Each visit ends one call.
-        let finishedDuplicate = false;
+        // Recursive clamp calls share an end block. Each visit ends at most one
+        // active invocation per clamp scope so an inner exit cannot finish an
+        // outer invocation that is still running.
+        const dispatchedScopes = new Set();
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
-                if (finishedDuplicate) break;
-                finishedDuplicate = true;
+            let scopeKey = null;
+            if (typeof signal === "string") {
+                if (signal.startsWith("_duplicate_")) {
+                    scopeKey = "_duplicate_";
+                } else {
+                    const match = signal.match(/^(_(?:synthvolume|volume)_[^_]+_.+)_\d+$/);
+                    if (match) {
+                        scopeKey = match[1];
+                    }
+                }
+            }
+            if (scopeKey !== null) {
+                if (dispatchedScopes.has(scopeKey)) break;
+                dispatchedScopes.add(scopeKey);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            if (signal !== null && signal !== undefined && stage) stage.dispatchEvent(signal);
         }
     }
 
@@ -1898,12 +1911,7 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                while (turtle.endOfClampSignals[popped.blk].length > 0) {
-                    const signal = turtle.endOfClampSignals[popped.blk].pop();
-                    if (signal !== null && signal !== undefined && this.stage) {
-                        this.stage.dispatchEvent(signal);
-                    }
-                }
+                Logo.dispatchClampSignals(turtle.endOfClampSignals[popped.blk], this.stage);
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
                 Queue.recycle(popped);
@@ -3228,12 +3236,10 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }

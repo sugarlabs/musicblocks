@@ -1219,6 +1219,36 @@ describe("Logo doBreak", () => {
         expect(signalSpy).toHaveBeenCalledWith("end-of-clamp-signal");
     });
 
+    test("doBreak only dispatches the inner recursive volume signal and preserves the outer signal", () => {
+        const signalSpy = jest.fn();
+        logo.stage = { dispatchEvent: signalSpy };
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const tur = {
+            queue: [
+                { blk: 2, parentBlk: null },
+                { blk: 1, parentBlk: 0 },
+                { blk: 2, parentBlk: 1 }
+            ],
+            endOfClampSignals: {
+                2: [outerVol, innerVol]
+            },
+            parentFlowQueue: []
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if" },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(signalSpy).toHaveBeenCalledTimes(1);
+        expect(signalSpy).toHaveBeenCalledWith(innerVol);
+        expect(tur.endOfClampSignals[2]).toEqual([outerVol]);
+        expect(tur.queue).toEqual([{ blk: 2, parentBlk: null }]);
+    });
+
     test("breaks forever loop identified by parentBlk and flushes from queue", () => {
         const tur = {
             queue: [{ blk: 1, parentBlk: 0 }],
@@ -1449,6 +1479,72 @@ describe("Logo setDispatchBlock", () => {
         mockActivity.blocks.sameGeneration.mockReturnValue(true);
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
+    });
+
+    test("dispatchClampSignals scopes recursive volume exits to one invocation per visit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const signals = [outerVol, innerVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol]);
+        expect(signals).toEqual([outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
+
+    test("dispatchClampSignals dispatches distinct volume clamps sharing an end block together", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerSynthVol = Logo.constructListenerName("synthvolume", 6, 0);
+        const signals = [outerVol, innerSynthVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerSynthVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
+
+    test("dispatchClampSignals keeps outer volume pending while a distinct clamp and inner volume exit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const distinctClamp = Logo.constructListenerName("synthvolume", 6, 0);
+        const signals = [outerVol, innerVol, distinctClamp];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([distinctClamp, innerVol]);
+        expect(signals).toEqual([outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([distinctClamp, innerVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
+
+    test("dispatchClampSignals preserves outer distinct clamp behind a recursive volume exit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const distinctClamp = Logo.constructListenerName("synthvolume", 6, 0);
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const signals = [distinctClamp, outerVol, innerVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol]);
+        expect(signals).toEqual([distinctClamp, outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol, outerVol, distinctClamp]);
+        expect(signals).toEqual([]);
     });
 });
 
@@ -6774,6 +6870,40 @@ describe("Logo.processSpeak", () => {
 
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
+        });
+
+        test("return unwind only dispatches the inner recursive volume signal and preserves the outer signal", () => {
+            const returnBlock = {
+                ...makeFlowBlock("return", [null, null, true]),
+                connections: [null, null, 1]
+            };
+            const clampEndBlock = {
+                ...makeFlowBlock("note"),
+                connections: [0, null, null]
+            };
+            let signalsDuringOuterBody = null;
+            let dispatchedDuringOuterBody = null;
+            const outerBodyBlock = makeFlowBlock("print");
+            outerBodyBlock.protoblock.flow = jest.fn(() => {
+                signalsDuringOuterBody = [...tur.endOfClampSignals[1]];
+                dispatchedDuringOuterBody = logo.stage.dispatchEvent.mock.calls.map(c => c[0]);
+            });
+            logo.blockList = [returnBlock, clampEndBlock, outerBodyBlock];
+            const tur = logo.turtles.ithTurtle(0);
+            const outerVol = Logo.constructListenerName("synthvolume", 5, 0);
+            const innerVol = Logo.constructListenerName("synthvolume", 5, 0);
+            tur.queue = [new Queue(1, 1, null, null), new Queue(2, 1, null, null)];
+            tur.actionBoundaries = [2];
+            tur.endOfClampSignals[1] = [outerVol, innerVol];
+            logo.stage = { dispatchEvent: jest.fn() };
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            expect(dispatchedDuringOuterBody).toEqual([innerVol]);
+            expect(signalsDuringOuterBody).toEqual([outerVol]);
+            expect(logo.stage.dispatchEvent).toHaveBeenCalledWith(innerVol);
+            expect(logo.stage.dispatchEvent).toHaveBeenCalledWith(outerVol);
+            expect(tur.endOfClampSignals[1]).toEqual([]);
         });
     });
 });
