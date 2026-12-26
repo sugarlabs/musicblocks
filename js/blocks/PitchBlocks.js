@@ -1701,11 +1701,19 @@ function setupPitchBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
             tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1;
 
-            const listenerName = "_flat_" + turtle;
+            const listenerName = logo.constructListenerName("flat", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1);
+            let done = false;
+            const __listener = event => {
+                if (done) return;
+                done = true;
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                const owner = activity.turtles.ithTurtle(turtle);
+                if (owner?.listeners?.[listenerName] === __listener)
+                    delete owner.listeners[listenerName];
+                tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1;
+            };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
 
@@ -1741,11 +1749,19 @@ function setupPitchBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
             tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1;
 
-            const listenerName = "_sharp_" + turtle;
+            const listenerName = logo.constructListenerName("sharp", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1);
+            let done = false;
+            const __listener = event => {
+                if (done) return;
+                done = true;
+                logo.stage?.removeEventListener?.(listenerName, __listener, false);
+                const owner = activity.turtles.ithTurtle(turtle);
+                if (owner?.listeners?.[listenerName] === __listener)
+                    delete owner.listeners[listenerName];
+                tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1;
+            };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
 

@@ -2014,6 +2014,30 @@ describe("setupPitchBlocks", () => {
                 }
             });
 
+            it("Sharp inside Sharp: each clamp undoes its own half step once", () => {
+                const block = createdBlocks["sharp"];
+                let count = 0;
+                logo.constructListenerName = (prefix, blk, turtle) =>
+                    `_${prefix}_${turtle}_${blk}_${++count}`;
+                const tur = activity.turtles.ithTurtle(0);
+                tur.singer.invertList = [];
+                tur.singer.transposition = 0;
+                logo.setTurtleListener.mockClear();
+
+                block.flow(["child"], logo, 0, 10);
+                block.flow(["child"], logo, 0, 11);
+                expect(tur.singer.transposition).toBe(2);
+
+                const [[, outerName, outerEnd], [, innerName, innerEnd]] =
+                    logo.setTurtleListener.mock.calls;
+                expect(outerName).not.toBe(innerName);
+                innerEnd();
+                innerEnd();
+                expect(tur.singer.transposition).toBe(1);
+                outerEnd();
+                expect(tur.singer.transposition).toBe(0);
+            });
+
             it("AccidentalNameBlock arg", () => {
                 const block = createdBlocks["accidentalname"];
                 if (block && block.arg) {

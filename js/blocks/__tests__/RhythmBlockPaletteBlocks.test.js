@@ -129,6 +129,8 @@ const dummyLogo = {
     phraseMaker: { addColBlock: jest.fn() },
     clearNoteParams: jest.fn(),
     clearTurtleRun: jest.fn(),
+    // The real one appends a counter; the old fixed name keeps these lookups readable.
+    constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
     setDispatchBlock: jest.fn(),
     setTurtleListener: jest.fn(),
     addingNotesToTuplet: false,
