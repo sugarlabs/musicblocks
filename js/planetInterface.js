@@ -229,19 +229,38 @@ class PlanetInterface {
             // First, hide the palettes as they will need updating.
             this.activity.blocks.palettes._hideMenus(true);
 
-            const __afterLoad = () => {
+            let loadToken = null;
+            const belongsToThisLoad = payload =>
+                loadToken === null ||
+                loadToken === undefined ||
+                !payload ||
+                payload.token === undefined ||
+                payload.token === loadToken;
+            const stopWatching = () => {
                 pubsub.off("finishedLoading", __afterLoad);
-                if (
-                    !merge &&
-                    this.activity &&
-                    this.activity.save &&
-                    typeof this.activity.save.markSaved === "function"
-                ) {
-                    this.activity.save.markSaved();
+                pubsub.off("loadFailed", __onLoadFailed);
+            };
+            const __afterLoad = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
+                if (!this.activity || !this.activity.save) return;
+                if (!merge && this._isLoadedSnapshotPersisted(data)) {
+                    if (typeof this.activity.save.markSaved === "function") {
+                        this.activity.save.markSaved();
+                    }
+                } else if (typeof this.activity.save.markUnsaved === "function") {
+                    this.activity.save.markUnsaved();
+                } else if (typeof this.activity.save.markSaveFailed === "function") {
+                    this.activity.save.markSaveFailed();
                 }
+            };
+            const __onLoadFailed = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
             };
 
             pubsub.on("finishedLoading", __afterLoad);
+            pubsub.on("loadFailed", __onLoadFailed);
 
             try {
                 if (
@@ -261,16 +280,56 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj, merge);
+                        loadToken = this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
-                pubsub.off("finishedLoading", __afterLoad);
+                stopWatching();
                 this.activity.errorMsg(e);
             }
 
             this.activity.loading = false;
             document.body.style.cursor = "default";
+        };
+
+        /**
+         * Returns true when the loaded workspace snapshot matches a clean persisted record
+         * in ProjectStorage (used to distinguish openProject/replacement loads from
+         * unpersisted merge/fork/failed-save loads).
+         * @param {*} data - Project payload passed to loadProjectFromData.
+         * @returns {boolean}
+         */
+        this._isLoadedSnapshotPersisted = data => {
+            const projectStorage = this._getProjectStorage();
+            if (
+                !projectStorage ||
+                projectStorage._lastSaveFailed ||
+                projectStorage._saveInProgress
+            ) {
+                return false;
+            }
+            if (typeof projectStorage.getCurrentProjectID !== "function") {
+                return false;
+            }
+            const currentId = projectStorage.getCurrentProjectID();
+            const currentRecord =
+                currentId !== undefined && projectStorage.data && projectStorage.data.Projects
+                    ? projectStorage.data.Projects[currentId]
+                    : undefined;
+            if (!currentRecord) {
+                return false;
+            }
+            if (currentRecord.ProjectData === data) {
+                return true;
+            }
+            const isEmptyLoadData =
+                data === null ||
+                data === undefined ||
+                data === "undefined" ||
+                data === "null" ||
+                data === "[]" ||
+                (typeof data === "string" && data.trim() === "");
+            return currentRecord.ProjectData === null && isEmptyLoadData;
         };
 
         /**
@@ -314,12 +373,13 @@ class PlanetInterface {
 
             return initialization.then(projectID => {
                 document.title = this.getCurrentProjectName();
-                if (
-                    this.activity &&
-                    this.activity.save &&
-                    typeof this.activity.save.syncTimeLastSaved === "function"
-                ) {
-                    this.activity.save.syncTimeLastSaved();
+                if (this.activity && this.activity.save) {
+                    if (typeof this.activity.save.syncTimeLastSaved === "function") {
+                        this.activity.save.syncTimeLastSaved();
+                    }
+                    if (typeof this.activity.save.markUnsaved === "function") {
+                        this.activity.save.markUnsaved();
+                    }
                 }
                 return projectID;
             });
@@ -402,14 +462,21 @@ class PlanetInterface {
                 return false;
             };
             const markProjectSaved = result => {
-                if (this.activity && this.activity.save) {
-                    if (result === false) {
-                        if (typeof this.activity.save.markSaveFailed === "function") {
-                            this.activity.save.markSaveFailed();
-                        }
-                    } else if (typeof this.activity.save.markSaved === "function") {
-                        this.activity.save.markSaved(data);
-                    }
+                if (result === false) {
+                    markProjectSaveFailed();
+                    const skippedError = new Error(
+                        "Project write was skipped because the target project does not exist."
+                    );
+                    reportSaveError(skippedError);
+                    if (rejectOnProjectSaveError) throw skippedError;
+                    return false;
+                }
+                if (
+                    this.activity &&
+                    this.activity.save &&
+                    typeof this.activity.save.markSaved === "function"
+                ) {
+                    this.activity.save.markSaved(data);
                 }
                 return result;
             };

@@ -2571,6 +2571,89 @@ describe("beforeunload warning", () => {
         savedHandler({ preventDefault });
         expect(preventDefault).toHaveBeenCalled();
     });
+
+    it("detects edits before the first save using recorded starter baseline", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        let currentExport = '[{"name":"start"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => -1
+            }
+        });
+
+        const cleanPreventDefault = jest.fn();
+        savedHandler({ preventDefault: cleanPreventDefault });
+        expect(cleanPreventDefault).not.toHaveBeenCalled();
+
+        currentExport = '[{"name":"start"},{"name":"note"}]';
+        const dirtyPreventDefault = jest.fn();
+        savedHandler({ preventDefault: dirtyPreventDefault });
+        expect(dirtyPreventDefault).toHaveBeenCalled();
+    });
+
+    it("keeps recovered sessions marked unsaved until persisted even when timestamps match", () => {
+        let savedHandler;
+
+        global.jQuery = jest.fn(() => ({
+            on: jest.fn((event, handler) => {
+                if (event === "beforeunload") {
+                    savedHandler = handler;
+                }
+            }),
+            trigger: jest.fn()
+        }));
+
+        let currentExport = '[{"name":"recovered"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => currentExport,
+            planet: {
+                getTimeLastSaved: () => 500
+            }
+        });
+
+        // No _lastSavedData yet, matching Planet timestamp, marked explicitly dirty on recovery.
+        instance.markUnsaved();
+        expect(instance.hasUnsavedChanges()).toBe(true);
+
+        const initialPreventDefault = jest.fn();
+        savedHandler({ preventDefault: initialPreventDefault });
+        expect(initialPreventDefault).toHaveBeenCalled();
+
+        // Further workspace edits before Planet persistence stay detected.
+        currentExport = '[{"name":"recovered"},{"name":"edit"}]';
+        expect(instance.hasUnsavedChanges()).toBe(true);
+
+        // Saving clears the dirty flag.
+        instance.markSaved(currentExport);
+        expect(instance.hasUnsavedChanges()).toBe(false);
+    });
+
+    it("fails safe to unsaved when prepareExport throws during comparison", () => {
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => {
+                throw new Error("export failure");
+            },
+            planet: {
+                getTimeLastSaved: () => 100
+            }
+        });
+        instance.markSaved('[{"name":"start"}]');
+        expect(instance.hasUnsavedChanges()).toBe(true);
+    });
 });
 
 describe("saveLilypond Methods", () => {

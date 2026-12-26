@@ -2410,12 +2410,24 @@ describe("PlanetInterface", () => {
         function setupWiredSave() {
             let exported = '[{"name":"start"}]';
             let timeLastSaved = -1;
+            let currentProjectId = "proj-1";
             const storage = {
-                getCurrentProjectID: () => "proj-1",
+                data: {
+                    Projects: {
+                        "proj-1": { ProjectData: exported }
+                    }
+                },
+                _lastSaveFailed: false,
+                _saveInProgress: false,
+                getCurrentProjectID: () => currentProjectId,
                 get TimeLastSaved() {
                     return timeLastSaved;
                 },
-                saveLocally: jest.fn(async () => {
+                saveLocally: jest.fn(async data => {
+                    if (data !== undefined && storage.data.Projects[currentProjectId]) {
+                        storage.data.Projects[currentProjectId].ProjectData = data;
+                    }
+                    storage._lastSaveFailed = false;
                     timeLastSaved = Date.now();
                 }),
                 saveThumbnail: jest.fn(async () => {
@@ -2436,6 +2448,12 @@ describe("PlanetInterface", () => {
                 storage,
                 setExport: next => {
                     exported = next;
+                },
+                setCurrentProject: (id, recordData) => {
+                    currentProjectId = id;
+                    if (recordData !== undefined) {
+                        storage.data.Projects[id] = { ProjectData: recordData };
+                    }
                 },
                 setTimeLastSaved: t => {
                     timeLastSaved = t;
@@ -2468,7 +2486,7 @@ describe("PlanetInterface", () => {
             expect(fireBeforeUnload()).toHaveBeenCalled();
         });
 
-        test("triggers beforeunload warning when Planet persistence fails", async () => {
+        test("triggers beforeunload warning when Planet persistence fails or returns false", async () => {
             doSVG.mockReturnValue("");
             global._ = jest.fn(str => str);
             const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -2489,19 +2507,34 @@ describe("PlanetInterface", () => {
             ).rejects.toThrow("still failing");
             expect(fireBeforeUnload()).toHaveBeenCalled();
 
+            // Missing target project returns explicit false from ProjectStorage.saveLocally.
+            storage.saveLocally.mockResolvedValueOnce(false);
+            mockActivity.textMsg.mockClear();
+            const skippedResult = await planetInterface.saveLocally();
+            expect(skippedResult).toBe(false);
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("Could not save your project.");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            storage.saveLocally.mockResolvedValueOnce(false);
+            await expect(
+                planetInterface.saveLocally({ rejectOnProjectSaveError: true })
+            ).rejects.toThrow("Project write was skipped");
+
             consoleErrorSpy.mockRestore();
         });
 
         test("keeps save-state synchronized when switching active Planet project", async () => {
             doSVG.mockReturnValue("");
-            const { fireBeforeUnload, setExport, setTimeLastSaved } = setupWiredSave();
+            const { fireBeforeUnload, setExport, setCurrentProject, setTimeLastSaved } =
+                setupWiredSave();
 
             await planetInterface.saveLocally();
             expect(fireBeforeUnload()).not.toHaveBeenCalled();
 
-            // Simulate LocalPlanet.openProject advancing TimeLastSaved and loading another project.
-            setTimeLastSaved(999999);
+            // Simulate LocalPlanet.openProject advancing TimeLastSaved and persisting proj-2.
             const nextProjectData = '[{"name":"project-b"}]';
+            setCurrentProject("proj-2", nextProjectData);
+            setTimeLastSaved(999999);
             setExport(nextProjectData);
             planetInterface.loadProjectFromData(nextProjectData, false);
             global.pubsub.emit("finishedLoading");
@@ -2511,6 +2544,58 @@ describe("PlanetInterface", () => {
             // Subsequent edit to the newly opened project triggers beforeunload warning.
             setExport('[{"name":"project-b"},{"name":"edit"}]');
             expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("keeps workspace dirty when non-merge load target is unpersisted or prior save failed", async () => {
+            doSVG.mockReturnValue("");
+            const { storage, fireBeforeUnload, setExport, setCurrentProject } = setupWiredSave();
+
+            // Case 1: mergeProject(id) on empty project creates record with ProjectData: null
+            // and calls loadProjectFromData(sourceData) with merge=false.
+            const sourceData = '[{"name":"source-project"}]';
+            setCurrentProject("proj-empty", null);
+            setExport(sourceData);
+            planetInterface.loadProjectFromData(sourceData, false);
+            global.pubsub.emit("finishedLoading");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+
+            // Saving persists sourceData to proj-empty and clears warning.
+            await planetInterface.saveLocally();
+            expect(fireBeforeUnload()).not.toHaveBeenCalled();
+
+            // Case 2: prior storage write failed (_lastSaveFailed = true); reopening does not clear warning.
+            storage._lastSaveFailed = true;
+            planetInterface.loadProjectFromData(sourceData, false);
+            global.pubsub.emit("finishedLoading");
+            expect(fireBeforeUnload()).toHaveBeenCalled();
+        });
+
+        test("scopes loadProjectFromData listeners by token so failed load cannot mark later merge clean", async () => {
+            doSVG.mockReturnValue("");
+            const { fireBeforeUnload, setExport } = setupWiredSave();
+            const originalLoadNewBlocks = mockActivity.blocks.loadNewBlocks;
+
+            try {
+                await planetInterface.saveLocally();
+
+                mockActivity.blocks.loadNewBlocks = jest
+                    .fn()
+                    .mockReturnValueOnce(1)
+                    .mockReturnValueOnce(2);
+
+                // First non-merge load fails via loadFailed for token 1.
+                planetInterface.loadProjectFromData('[{"name":"bad"}]', false);
+                global.pubsub.emit("loadFailed", { token: 1 });
+
+                // Subsequent merge load finishes with token 2; workspace must remain dirty.
+                setExport('[{"name":"start"},{"name":"merged"}]');
+                planetInterface.loadProjectFromData('[{"name":"merged"}]', true);
+                global.pubsub.emit("finishedLoading", { token: 2 });
+
+                expect(fireBeforeUnload()).toHaveBeenCalled();
+            } finally {
+                mockActivity.blocks.loadNewBlocks = originalLoadNewBlocks;
+            }
         });
 
         test("marks workspace dirty when merging project data into the active project", async () => {

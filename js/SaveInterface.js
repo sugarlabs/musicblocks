@@ -286,11 +286,18 @@ class SaveInterface {
          */
         this._lastSavedData = undefined;
         /**
-         * Tracks whether a Planet save attempt failed since the last clean state
+         * Baseline serialized state for an unedited starter workspace before its first save
+         * @member {string|undefined}
+         * @private
+         */
+        this._baselineData = undefined;
+        /**
+         * Tracks whether a Planet save attempt failed or unpersisted recovery state exists
          * @member {boolean}
          * @private
          */
         this._hasUnsavedSaveError = false;
+        this.recordBaseline();
 
         /**
          * HTML template for saving projects.
@@ -395,6 +402,18 @@ class SaveInterface {
         }
     }
 
+    recordBaseline(baselineData) {
+        if (baselineData !== undefined) {
+            this._baselineData = baselineData;
+        } else if (this.activity && typeof this.activity.prepareExport === "function") {
+            try {
+                this._baselineData = this.activity.prepareExport();
+            } catch (e) {
+                this._baselineData = undefined;
+            }
+        }
+    }
+
     markSaved(savedData) {
         this.syncTimeLastSaved();
         this._hasUnsavedSaveError = false;
@@ -404,13 +423,20 @@ class SaveInterface {
             try {
                 this._lastSavedData = this.activity.prepareExport();
             } catch (e) {
-                // Best-effort snapshot when export fails.
+                this._lastSavedData = undefined;
             }
+        }
+        if (this._lastSavedData !== undefined) {
+            this._baselineData = this._lastSavedData;
         }
     }
 
-    markSaveFailed() {
+    markUnsaved() {
         this._hasUnsavedSaveError = true;
+    }
+
+    markSaveFailed() {
+        this.markUnsaved();
     }
 
     hasUnsavedChanges() {
@@ -432,15 +458,17 @@ class SaveInterface {
             return true;
         }
 
+        const baselineData =
+            this._lastSavedData !== undefined ? this._lastSavedData : this._baselineData;
         if (
-            this._lastSavedData !== undefined &&
+            baselineData !== undefined &&
             this.activity &&
             typeof this.activity.prepareExport === "function"
         ) {
             try {
-                return this.activity.prepareExport() !== this._lastSavedData;
+                return this.activity.prepareExport() !== baselineData;
             } catch (e) {
-                return false;
+                return true;
             }
         }
 

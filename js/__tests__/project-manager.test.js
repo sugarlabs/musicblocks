@@ -506,34 +506,90 @@ describe("_loadStart", () => {
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
     });
 
-    it("marks SaveInterface clean after loading a Planet session but not a local crash-recovery session", async () => {
-        const markSaved = jest.fn();
-        const planetActivity = makeActivity({
-            planet: {
-                openCurrentProject: jest.fn(async () => JSON.stringify([{ name: "start" }]))
-            },
-            save: { markSaved }
-        });
-        const pmPlanet = new ProjectManager(planetActivity);
-        await pmPlanet._loadStart(planetActivity);
-        pubsub.emit("finishedLoading");
-        await Promise.resolve();
-        expect(markSaved).toHaveBeenCalledTimes(1);
+    it("marks SaveInterface clean for a Planet session, dirty for recovery sessions, and detects edits on fresh projects", async () => {
+        const savedJQuery = global.jQuery;
+        const savedTitle = global.TITLESTRING;
+        const savedGuide = global.GUIDEURL;
+        let unloadHandler = null;
+        try {
+            global.TITLESTRING = "Music Blocks";
+            global.GUIDEURL = "Docs/guide/guide.html";
+            global.jQuery = jest.fn(() => ({
+                on: jest.fn((event, handler) => {
+                    if (event === "beforeunload") {
+                        unloadHandler = handler;
+                    }
+                }),
+                trigger: jest.fn()
+            }));
+            const { SaveInterface } = require("../SaveInterface");
 
-        markSaved.mockClear();
-        const localActivity = makeActivity({
-            storage: {
-                currentProject: "Test",
-                ["SESSIONTest"]: JSON.stringify([{ name: "start" }]),
-                removeItem: jest.fn()
-            },
-            save: { markSaved }
-        });
-        const pmLocal = new ProjectManager(localActivity);
-        await pmLocal._loadStart(localActivity);
-        pubsub.emit("finishedLoading");
-        await Promise.resolve();
-        expect(markSaved).not.toHaveBeenCalled();
+            // 1. Clean Planet session
+            let exported = JSON.stringify([{ name: "planet" }]);
+            const planetActivity = makeActivity({
+                prepareExport: () => exported,
+                planet: {
+                    getTimeLastSaved: () => 1000,
+                    openCurrentProject: jest.fn(async () => exported)
+                }
+            });
+            planetActivity.save = new SaveInterface(planetActivity);
+            await new ProjectManager(planetActivity)._loadStart(planetActivity);
+            pubsub.emit("finishedLoading");
+            await Promise.resolve();
+            expect(planetActivity.save.hasUnsavedChanges()).toBe(false);
+
+            // Editing after clean Planet load makes workspace dirty
+            exported = JSON.stringify([{ name: "planet" }, { name: "note" }]);
+            expect(planetActivity.save.hasUnsavedChanges()).toBe(true);
+
+            // 2. Crash recovery from idb when Planet has no data: stays dirty until Planet save
+            let recoveryExport = JSON.stringify([{ name: "recovered" }]);
+            const recoveryActivity = makeActivity({
+                prepareExport: () => recoveryExport,
+                planet: {
+                    getTimeLastSaved: () => 1000,
+                    openCurrentProject: jest.fn(async () => null)
+                },
+                sessionStorageManager: {
+                    loadSession: jest.fn(async () => ({
+                        data: recoveryExport,
+                        timestamp: 5000
+                    }))
+                }
+            });
+            recoveryActivity.save = new SaveInterface(recoveryActivity);
+            await new ProjectManager(recoveryActivity)._loadStart(recoveryActivity);
+            pubsub.emit("finishedLoading");
+            await Promise.resolve();
+
+            expect(recoveryActivity.save.hasUnsavedChanges()).toBe(true);
+            const preventDefault = jest.fn();
+            unloadHandler({ preventDefault });
+            expect(preventDefault).toHaveBeenCalled();
+
+            // 3. Fresh starter session: clean before edits, dirty after first edit
+            let freshExport = JSON.stringify([{ name: "start" }]);
+            const freshActivity = makeActivity({
+                prepareExport: () => freshExport,
+                planet: {
+                    getTimeLastSaved: () => -1,
+                    openCurrentProject: jest.fn(async () => null)
+                }
+            });
+            freshActivity.save = new SaveInterface(freshActivity);
+            await new ProjectManager(freshActivity)._loadStart(freshActivity);
+            pubsub.emit("finishedLoading");
+            await Promise.resolve();
+
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(false);
+            freshExport = JSON.stringify([{ name: "start" }, { name: "forward" }]);
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(true);
+        } finally {
+            global.jQuery = savedJQuery;
+            global.TITLESTRING = savedTitle;
+            global.GUIDEURL = savedGuide;
+        }
     });
 
     it("calls justLoadStart when sessionData is 'undefined'", async () => {

@@ -31,6 +31,7 @@ class ProjectStorage {
         this.VersionKey = "StorageVersion";
         this.Version = "v2";
         this.TimeLastSaved = -1;
+        this._lastSaveFailed = false;
         this._autoSaveInterval = null;
         this._saveInProgress = false;
         this._saveQueue = Promise.resolve();
@@ -58,11 +59,11 @@ class ProjectStorage {
     }
 
     async saveLocally(data, image, projectId) {
-        if (!this.data || !this.data.Projects) return;
+        if (!this.data || !this.data.Projects) return false;
 
         if (projectId !== undefined) {
             if (this.data.Projects[projectId] === undefined) {
-                return;
+                return false;
             }
             if (data !== undefined) {
                 this.data.Projects[projectId].ProjectData = data;
@@ -512,6 +513,10 @@ class ProjectStorage {
 
                 await this.set(this.LocalStorageKey, this.data);
                 this.TimeLastSaved = Date.now();
+                this._lastSaveFailed = false;
+            } catch (err) {
+                this._lastSaveFailed = true;
+                throw err;
             } finally {
                 this._saveInProgress = false;
             }

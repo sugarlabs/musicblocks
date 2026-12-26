@@ -406,6 +406,24 @@ describe("LocalPlanet", () => {
             expect(localPlanet.currentProjectImage).toBeNull();
             expect(mockPlanet.ProjectStorage.setCurrentProjectID).toHaveBeenCalledWith("testProj2");
         });
+
+        it("should notify and skip opening when the project card refers to a missing project", async () => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            localPlanet.updateProjects = jest.fn();
+            localPlanet.ProjectTable = {};
+
+            await localPlanet.openProject("deletedProj");
+
+            expect(mockPlanet.ProjectStorage.setCurrentProjectID).not.toHaveBeenCalled();
+            expect(mockPlanet.loadProjectFromData).not.toHaveBeenCalled();
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "This project is no longer available.",
+                true
+            );
+            expect(localPlanet.updateProjects).toHaveBeenCalled();
+            errorSpy.mockRestore();
+        });
     });
 
     describe("mergeProject", () => {

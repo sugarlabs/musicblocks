@@ -628,12 +628,20 @@ class ProjectManager {
             that.keyboardEnableFlag = 1;
 
             pubsub.off("finishedLoading", __afterLoad);
-            if (
-                sessionSource === "planet" &&
-                that.save &&
-                typeof that.save.markSaved === "function"
-            ) {
-                that.save.markSaved();
+            if (that.save) {
+                if (sessionSource === "planet") {
+                    if (typeof that.save.markSaved === "function") {
+                        that.save.markSaved();
+                    }
+                } else if (sessionSource === "idb" || sessionSource === "local") {
+                    if (typeof that.save.markUnsaved === "function") {
+                        that.save.markUnsaved();
+                    } else if (typeof that.save.markSaveFailed === "function") {
+                        that.save.markSaveFailed();
+                    }
+                } else if (typeof that.save.recordBaseline === "function") {
+                    that.save.recordBaseline();
+                }
             }
         };
 
