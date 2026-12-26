@@ -251,7 +251,8 @@ def evaluate(pr, rules, order):
     author_times = [ts(commit["committedDate"])] if commit else []
     other_times = []
     for r in pr["latestReviews"]["nodes"]:
-        if human(r):
+        # An approval alone needs no reply. Inline comments are checked separately.
+        if human(r) and r["state"] != "APPROVED":
             (author_times if r["author"]["login"] == author else other_times).append((ts(r["submittedAt"]), r["author"]["login"]))
     inline = [t["comments"]["nodes"][-1] for t in pr.get("reviewThreads", {}).get("nodes", []) if t["comments"]["nodes"]]
     for c in pr["comments"]["nodes"] + inline:

@@ -11,6 +11,7 @@
 import importlib.util
 import pathlib
 import unittest
+from datetime import timedelta
 
 
 SCRIPT = pathlib.Path(__file__).with_name("pr-dashboard.py")
@@ -25,6 +26,7 @@ def check(name, conclusion="SUCCESS", app="github-actions"):
 
 def approved_pr(number=1):
     now = dashboard.NOW.isoformat()
+    created = (dashboard.NOW - timedelta(hours=1)).isoformat()
     rollup = {
         "state": "SUCCESS",
         "contexts": {
@@ -34,7 +36,7 @@ def approved_pr(number=1):
     }
     return {
         "number": number, "title": "Example", "url": f"https://example.org/pull/{number}",
-        "author": {"login": "author", "__typename": "User"}, "createdAt": now,
+        "author": {"login": "author", "__typename": "User"}, "createdAt": created,
         "isDraft": False, "mergeable": "MERGEABLE", "reviewDecision": "APPROVED",
         "commits": {"nodes": [{"commit": {"committedDate": now, "statusCheckRollup": rollup}}]},
         "files": {"nodes": [], "totalCount": 0}, "labels": {"nodes": []},
@@ -49,6 +51,26 @@ def route(pr):
 
 
 class ReadinessTests(unittest.TestCase):
+    def test_approval_after_last_commit_respects_ci(self):
+        for state, expected in (("SUCCESS", "ready"), ("PENDING", "waiting"), ("FAILURE", "author")):
+            with self.subTest(state=state):
+                pr = approved_pr()
+                commit = pr["commits"]["nodes"][0]["commit"]
+                commit["committedDate"] = (dashboard.NOW - timedelta(minutes=5)).isoformat()
+                commit["statusCheckRollup"]["state"] = state
+                self.assertEqual(route(pr), expected)
+
+    def test_approval_does_not_hide_unanswered_comment(self):
+        pr = approved_pr()
+        pr["commits"]["nodes"][0]["commit"]["committedDate"] = (dashboard.NOW - timedelta(minutes=5)).isoformat()
+        pr["comments"]["nodes"].append({
+            "author": {"login": "reviewer", "__typename": "User"},
+            "createdAt": (dashboard.NOW - timedelta(minutes=2)).isoformat(),
+        })
+        result = dashboard.evaluate(pr, [], ["Other"])
+        self.assertEqual(result["route"], "author")
+        self.assertEqual(result["waiting"], "<kbd>reply to</kbd> reviewer")
+
     def test_requires_successful_rollup(self):
         for state in ("PENDING", "EXPECTED", None):
             with self.subTest(state=state):
