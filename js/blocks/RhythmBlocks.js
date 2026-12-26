@@ -587,6 +587,9 @@ function setupRhythmBlocks(activity) {
             if (factor === null || typeof factor !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 factor = 2;
+            } else if (!Number.isFinite(factor)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                factor = 2;
             } else if (factor <= 0) {
                 activity.errorMsg(_("Multiply note value must be greater than 0."), blk);
                 factor = 2;
