@@ -202,6 +202,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "Ọ bụghị aha ọkwa dị mma"
 
@@ -11088,360 +11090,360 @@ msgstr "imiri"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "Iji detuo ihe nlele, ị ga-ebughari wijetị, bubata ihe nlele ọzọ, wee bupu ya."
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "Iji detuo ihe nlele, ị ga-ebughari wijetị, bubata ihe nlele ọzọ, wee bupu ya."
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "Njehie: Enweghị ike ịchekwa n'ihi na nchekwa mpaghara agwụla gị. Gbalịa ihichapụ ụfọdụ ọrụ echekwara."
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "Njehie: Enweghị ike ịchekwa n'ihi na nchekwa mpaghara agwụla gị. Gbalịa ihichapụ ụfọdụ ọrụ echekwara."
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "Turtle Blocks bụ nduru sitere n'ike mmụọ nsọ nke Logo na-ese foto mara mma yana mgbochi mmemme a na-ahụ anya."
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "Turtle Blocks bụ nduru sitere n'ike mmụọ nsọ nke Logo na-ese foto mara mma yana mgbochi mmemme a na-ahụ anya."
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "Ihe mgbochi egwu bụ nchịkọta ngwaọrụ maka inyocha echiche egwu bụ isi n'ụzọ na-atọ ụtọ."
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "Ihe mgbochi egwu bụ nchịkọta ngwaọrụ maka inyocha echiche egwu bụ isi n'ụzọ na-atọ ụtọ."
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "Na-egosiputa ozi enyemaka maka isi na ogwe ihe inyeaka, pịa nri nri gburugburu menu maka ngọngọ na kwaaji, na palettes."
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "Na-egosiputa ozi enyemaka maka isi na ogwe ihe inyeaka, pịa nri nri gburugburu menu maka ngọngọ na kwaaji, na palettes."
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "Pịa igodo Tab na ahụigodo gị ka ịwụli elu n'ụzọ anwansi n'etiti oghere ọrụ, ogwe ngwaọrụ na palette!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "Pịa igodo Tab na ahụigodo gị ka ịwụli elu n'ụzọ anwansi n'etiti oghere ọrụ, ogwe ngwaọrụ na palette!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "Ngwá ọrụ a nwere bọtịnụ palette gụnyere Rhythm Pitch Tone Action na ndị ọzọ."
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "Ngwá ọrụ a nwere bọtịnụ palette gụnyere Rhythm Pitch Tone Action na ndị ọzọ."
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "Pịa egosi na palettes nke blocks na ikpuru blocks si palettes na na kwaaji na-eji ha."
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "Pịa egosi na palettes nke blocks na ikpuru blocks si palettes na na kwaaji na-eji ha."
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Turtle Blocks bụ nchịkọta akụrụngwa mepere emepe maka inyocha echiche egwu."
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Turtle Blocks bụ nchịkọta akụrụngwa mepere emepe maka inyocha echiche egwu."
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "Enwere ike ịchọta ndepụta ndị ntinye aka na ebe nchekwa Turtle Blocks GitHub."
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "Enwere ike ịchọta ndepụta ndị ntinye aka na ebe nchekwa Turtle Blocks GitHub."
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "Ihe mgbochi egwu bụ nchịkọta akụrụngwa mepere emepe maka inyocha echiche egwu."
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "Ihe mgbochi egwu bụ nchịkọta akụrụngwa mepere emepe maka inyocha echiche egwu."
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "Enwere ike ịchọta ndepụta zuru oke nke ndị ntinye aka na ebe nchekwa Music Blocks GitHub."
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "Enwere ike ịchọta ndepụta zuru oke nke ndị ntinye aka na ebe nchekwa Music Blocks GitHub."
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "Iji rụọ ọrụ a, mepee ihe mgbochi egwu na ihe nchọgharị weebụ wee dọrọ na dobe faịlụ a n'ime mpio ihe nchọgharị."
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "Iji rụọ ọrụ a, mepee ihe mgbochi egwu na ihe nchọgharị weebụ wee dọrọ na dobe faịlụ a n'ime mpio ihe nchọgharị."
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "Achọpụtara loop ebighi ebi n'ime ngọngọ uru ndetu. Ihe ndị a na-atụghị anya ya nwere ike ime."
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "Achọpụtara loop ebighi ebi n'ime ngọngọ uru ndetu. Ihe ndị a na-atụghị anya ya nwere ike ime."
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "Ị nwere ike kee naanị ndetu nke otu pitch. Ị pụtara iji slur?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "Ị nwere ike kee naanị ndetu nke otu pitch. Ị pụtara iji slur?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "synth enweghị ike ịkpọ ụdọ."
+#~ msgid "synth cannot play chords."
+#~ msgstr "synth enweghị ike ịkpọ ụdọ."
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "Data klipbọọdụ ezighi ezi. Iji mado ngọngọ, buru ụzọ detuo ha na kwaaji Music Blocks. Iji mado ederede, pịa n'ime mpaghara ntinye."
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "Data klipbọọdụ ezighi ezi. Iji mado ngọngọ, buru ụzọ detuo ha na kwaaji Music Blocks. Iji mado ederede, pịa n'ime mpaghara ntinye."
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "Ngwa mgbakwunye a nwere koodu nke a ga-eme n'ihe nchọgharị gị. Ebubeghi ya na ndekọ plugins arụnyere na ọ nwere ike ịnwe koodu adịghị mma."
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "Ngwa mgbakwunye a nwere koodu nke a ga-eme n'ihe nchọgharị gị. Ebubeghi ya na ndekọ plugins arụnyere na ọ nwere ike ịnwe koodu adịghị mma."
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ Agbanyụrụ ụda!\n\nBiko lelee ntọala ihe nchọgharị gị (Ntọala saịtị> ụda) iji kwe ka ọdịyo maka ngọngọ egwu."
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ Agbanyụrụ ụda!\n\nBiko lelee ntọala ihe nchọgharị gị (Ntọala saịtị> ụda) iji kwe ka ọdịyo maka ngọngọ egwu."
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "Ihe mgbochi karịrị nke ukwuu na-alaghachi ezi ma ọ bụrụ na ọnụọgụ elu karịrị nọmba ala."
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "Ihe mgbochi karịrị nke ukwuu na-alaghachi ezi ma ọ bụrụ na ọnụọgụ elu karịrị nọmba ala."
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "Ihe mgbochi na-erughị ala na-alaghachi ezi ma ọ bụrụ na ọnụọgụ elu erughị nọmba ala."
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "Ihe mgbochi na-erughị ala na-alaghachi ezi ma ọ bụrụ na ọnụọgụ elu erughị nọmba ala."
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "Ihe na-erughị-ma ọ bụ nha nha-iji gbochie na-alaghachi n'eziokwu ma ọ bụrụ na ọnụ ọgụgụ elu erughị ma ọ bụ ha nhata na nọmba ala."
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "Ihe na-erughị-ma ọ bụ nha nha-iji gbochie na-alaghachi n'eziokwu ma ọ bụrụ na ọnụ ọgụgụ elu erughị ma ọ bụ ha nhata na nọmba ala."
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "Nnukwu karịa-ma ọ bụ nha nha-igbochi ga-alaghachi Ezi ma ọ bụrụ na ọnụọgụ elu karịrị ma ọ bụ ha nhata na nọmba ala."
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "Nnukwu karịa-ma ọ bụ nha nha-igbochi ga-alaghachi Ezi ma ọ bụrụ na ọnụọgụ elu karịrị ma ọ bụ ha nhata na nọmba ala."
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "Ihe na-adịghị nhata-na ngọngọ na-alaghachi ezi ma ọ bụrụ na ọnụọgụ abụọ ahụ abaghị na ibe ha."
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "Ihe na-adịghị nhata-na ngọngọ na-alaghachi ezi ma ọ bụrụ na ọnụọgụ abụọ ahụ abaghị na ibe ha."
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "Ihe ngọngọ Show- ọkọwa okwu na-egosiputa ọdịnaya nke akwụkwọ ọkọwa okwu n'elu ihuenyo."
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "Ihe ngọngọ Show- ọkọwa okwu na-egosiputa ọdịnaya nke akwụkwọ ọkọwa okwu n'elu ihuenyo."
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "Ihe mgbochi drum Set ga-ahọrọ ụda drum iji dochie ọkwa ndetu ọ bụla nwere."
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "Ihe mgbochi drum Set ga-ahọrọ ụda drum iji dochie ọkwa ndetu ọ bụla nwere."
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "Ihe mgbochi ikpo okwu index nke Mouse na-eweghachite uru dị n'okpo ahụ n'ebe a kapịrị ọnụ maka òké akọwapụtara."
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "Ihe mgbochi ikpo okwu index nke Mouse na-eweghachite uru dị n'okpo ahụ n'ebe a kapịrị ọnụ maka òké akọwapụtara."
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "Ngwongwo mkpọ mkpọ ebe Turtle na-eweghachi uru dị n'okpo ahụ n'otu ebe a kapịrị ọnụ maka nduru a kapịrị ọnụ."
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "Ngwongwo mkpọ mkpọ ebe Turtle na-eweghachi uru dị n'okpo ahụ n'otu ebe a kapịrị ọnụ maka nduru a kapịrị ọnụ."
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "Ihe ngọngọ Set òké na-eziga ọtụtụ ngọngọ nke òké a kapịrị ọnụ ga-arụ."
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "Ihe ngọngọ Set òké na-eziga ọtụtụ ngọngọ nke òké a kapịrị ọnụ ga-arụ."
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "Ihe nkpuchi Set turtle na-ezipụ nchịkọta nke nduru ndị a kapịrị ọnụ ga-agba."
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "Ihe nkpuchi Set turtle na-ezipụ nchịkọta nke nduru ndị a kapịrị ọnụ ga-agba."
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "Ihe mgbochi ndetu agafeela na-eweghachi ọnụọgụ ndetu nke òké akpọpụtara akpọre."
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "Ihe mgbochi ndetu agafeela na-eweghachi ọnụọgụ ndetu nke òké akpọpụtara akpọre."
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "Mgbochi ndetu nke Turtle na-eweghachite ọnụọgụ ndetu nke mbe akpọpụtara akpọre."
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "Mgbochi ndetu nke Turtle na-eweghachite ọnụọgụ ndetu nke mbe akpọpụtara akpọre."
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "Mgbochi pitch nke Mouse na-eweghachite nọmba pitch ugbu a nke òké akọwapụtara na-akpọ."
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "Mgbochi pitch nke Mouse na-eweghachite nọmba pitch ugbu a nke òké akọwapụtara na-akpọ."
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "Ihe mgbochi Turtle pitch na-eweghachi nọmba pitch ugbu a nke nduru akpọpụtara na-akpọ."
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "Ihe mgbochi Turtle pitch na-eweghachi nọmba pitch ugbu a nke nduru akpọpụtara na-akpọ."
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "Ihe ngọngọ òké achọtara ga-alaghachi n'eziokwu ma ọ bụrụ na enwere ike ịchọta òké akọwapụtara."
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "Ihe ngọngọ òké achọtara ga-alaghachi n'eziokwu ma ọ bụrụ na enwere ike ịchọta òké akọwapụtara."
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "Ihe mgbochi nduru achọtara ga-alaghachi n'eziokwu ma ọ bụrụ na enwere ike ịhụ nduru ahụ akọwapụtara."
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "Ihe mgbochi nduru achọtara ga-alaghachi n'eziokwu ma ọ bụrụ na enwere ike ịhụ nduru ahụ akọwapụtara."
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "Ihe mgbochi mkpuchi ahụ na-enyere ma ọ bụ gbanyụọ mkpuchi ihuenyo maka omume eserese dị n'ime ya."
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "Ihe mgbochi mkpuchi ahụ na-enyere ma ọ bụ gbanyụọ mkpuchi ihuenyo maka omume eserese dị n'ime ya."
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "Ihe ngọngọ Show-heap na-egosiputa ọdịnaya nke ikpo okwu n'elu ihuenyo ahụ."
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "Ihe ngọngọ Show-heap na-egosiputa ọdịnaya nke ikpo okwu n'elu ihuenyo ahụ."
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "Ihe ngọngọ Beat na-eweghachite nha nke uru ndetu na uru ndetu mita."
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "Ihe ngọngọ Beat na-eweghachite nha nke uru ndetu na uru ndetu mita."
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11451,173 +11453,173 @@ msgstr "imiri"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "Na ọnụ ọgụgụ ahụ, a na-eji ya mee ihe na iti mbụ nke ọ bụla."
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "Na ọnụ ọgụgụ ahụ, a na-eji ya mee ihe na iti mbụ nke ọ bụla."
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "Nna-ukwu na-akụ kwa nkeji ngọngọ na-edobe ọnụọgụ 1/4 ndetu kwa nkeji maka olu ọ bụla."
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "Nna-ukwu na-akụ kwa nkeji ngọngọ na-edobe ọnụọgụ 1/4 ndetu kwa nkeji maka olu ọ bụla."
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "A na-eji ngọngọ Pickup nabata ndetu ọ bụla batara tupu akua ya."
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "A na-eji ngọngọ Pickup nabata ndetu ọ bụla batara tupu akua ya."
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "A na-ekpebi ịkụ egwu egwu site na ngọngọ mita (site na ndabara, ndetu 4 1/4 kwa nha)."
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "A na-ekpebi ịkụ egwu egwu site na ngọngọ mita (site na ndabara, ndetu 4 1/4 kwa nha)."
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "Ihe mgbochi Slur na-agbatị nkwado ndetu ka ọ na-edobe uru rhythmic akọwapụtara nke ndetu."
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Ihe mgbochi Slur na-agbatị nkwado ndetu ka ọ na-edobe uru rhythmic akọwapụtara nke ndetu."
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "Ihe mgbochi Staccato na-ebelata ogologo nke ndetu n'ezie ka ọ na-edobe uru edetu akọwapụtara nke ọma."
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "Ihe mgbochi Staccato na-ebelata ogologo nke ndetu n'ezie ka ọ na-edobe uru edetu akọwapụtara nke ọma."
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "Set synth volume block ga-agbanwe olu nke otu synth, eg guitar violin snare drum wdg."
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "Set synth volume block ga-agbanwe olu nke otu synth, eg guitar violin snare drum wdg."
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Ihe mgbochi Decrescendo ga-ebelata olu ndetu ndị dị n'ime ya site na ego a kapịrị ọnụ maka ndetu ọ bụla a na-egwu."
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Ihe mgbochi Decrescendo ga-ebelata olu ndetu ndị dị n'ime ya site na ego a kapịrị ọnụ maka ndetu ọ bụla a na-egwu."
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "Dịka ọmụmaatụ ma ọ bụrụ na ị nwere ndetu 7 n'usoro nke dị na ngọngọ Decrescendo na uru nke 5 nke ikpeazụ ga-adị na 35% na-erughị olu mmalite."
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "Dịka ọmụmaatụ ma ọ bụrụ na ị nwere ndetu 7 n'usoro nke dị na ngọngọ Decrescendo na uru nke 5 nke ikpeazụ ga-adị na 35% na-erughị olu mmalite."
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "Ihe mgbochi Crescendo ga-abawanye olu ndetu ndị dị n'ime ya site na ego a kapịrị ọnụ maka ndetu ọ bụla a na-akpọ."
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "Ihe mgbochi Crescendo ga-abawanye olu ndetu ndị dị n'ime ya site na ego a kapịrị ọnụ maka ndetu ọ bụla a na-akpọ."
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "Dịka ọmụmaatụ ọ bụrụ na ị nwere ndetu 7 n'usoro dị na ngọngọ Crescendo nwere uru nke 5 ndetu ikpeazụ ga-adị na 35% karịa olu mmalite."
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "Dịka ọmụmaatụ ọ bụrụ na ị nwere ndetu 7 n'usoro dị na ngọngọ Crescendo nwere uru nke 5 ndetu ikpeazụ ga-adị na 35% karịa olu mmalite."
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "Ihe mgbochi ụdị omenala na-emepe ngwá ọrụ iji nyochaa ọnọdụ egwu (ohere nke ndetu na ọnụ ọgụgụ)."
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "Ihe mgbochi ụdị omenala na-emepe ngwá ọrụ iji nyochaa ọnọdụ egwu (ohere nke ndetu na ọnụ ọgụgụ)."
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "Ị ga-enwerịrị opekata mpe otu ngọngọ pitch na otu ngọngọ drum na matriks."
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "Ị ga-enwerịrị opekata mpe otu ngọngọ pitch na otu ngọngọ drum na matriks."
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "Ihe mgbochi ahụigodo egwu na-emepe ahụigodo piano nke enwere ike iji mepụta ndetu."
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "Ihe mgbochi ahụigodo egwu na-emepe ahụigodo piano nke enwere ike iji mepụta ndetu."
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "Ị ga-enwerịrị opekata mpe otu ngọngọ pitch na otu ngọngọ ụda na matriks."
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "Ị ga-enwerịrị opekata mpe otu ngọngọ pitch na otu ngọngọ ụda na matriks."
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "Ihe ngọngọ ọnọdụ na-emepe ngwá ọrụ maka nyochaa ọkwa nke Music Blocks ka ọ na-agba ọsọ."
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "Ihe ngọngọ ọnọdụ na-emepe ngwá ọrụ maka nyochaa ọkwa nke Music Blocks ka ọ na-agba ọsọ."
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "Ihe ngọngọ uru ndetu bụ uru nke ogologo oge ndetu a na-akpọ ugbu a."
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "Ihe ngọngọ uru ndetu bụ uru nke ogologo oge ndetu a na-akpọ ugbu a."
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "Ihe mgbochi Milliseconds yiri ngọngọ Note belụsọ na ọ na-eji oge (na MS) kọwaa oge ndetu."
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "Ihe mgbochi Milliseconds yiri ngọngọ Note belụsọ na ọ na-eji oge (na MS) kọwaa oge ndetu."
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "Ihe ngọngọ Swing na-arụ ọrụ na ụzọ abụọ nke ndetu (kpọpụtara site na uru ndetu), na-agbakwunye oge ụfọdụ (kpọpụtara site na uru swing) na ndetu mbụ wee were otu ego ahụ site na ndetu nke abụọ."
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "Ihe ngọngọ Swing na-arụ ọrụ na ụzọ abụọ nke ndetu (kpọpụtara site na uru ndetu), na-agbakwunye oge ụfọdụ (kpọpụtara site na uru swing) na ndetu mbụ wee were otu ego ahụ site na ndetu nke abụọ."
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "Ihe ngọngọ ọnụọgụ ndetu ọtụtụ na-agbanwe oge ndetu site na ịgbanwe ụkpụrụ ndetu ha."
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "Ihe ngọngọ ọnụọgụ ndetu ọtụtụ na-agbanwe oge ndetu site na ịgbanwe ụkpụrụ ndetu ha."
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "Enwere ike wulite oge uru ndetu fọdụrụ n'ime ya site na iji ngọngọ mechie."
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "Enwere ike wulite oge uru ndetu fọdụrụ n'ime ya site na iji ngọngọ mechie."
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "A na-eji ngọngọ Set temperament ahọrọ usoro nlegharị anya nke egwu egwu na-eji."
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "A na-eji ngọngọ Set temperament ahọrọ usoro nlegharị anya nke egwu egwu na-eji."
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "Mgbochi ọnụ ọgụgụ etiti oge na-eweghachi ọnụọgụ nke nzọụkwụ scalar n'ime oge dị ugbu a."
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "Mgbochi ọnụ ọgụgụ etiti oge na-eweghachi ọnụọgụ nke nzọụkwụ scalar n'ime oge dị ugbu a."
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "Ihe mgbochi oge dị ugbu a na-eweghachi aha nzọụkwụ scalar na oge dị ugbu a."
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "Ihe mgbochi oge dị ugbu a na-eweghachi aha nzọụkwụ scalar na oge dị ugbu a."
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "Ihe mgbochi nkeji ọkara ụda na-atụ anya n'etiti ndetu abụọ na ọkara ụda."
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "Ihe mgbochi nkeji ọkara ụda na-atụ anya n'etiti ndetu abụọ na ọkara ụda."
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "Ihe mgbochi oge Scalar na-atụ anya anya n'etiti ndetu abụọ na igodo na ọnọdụ dị ugbu a."
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "Ihe mgbochi oge Scalar na-atụ anya anya n'etiti ndetu abụọ na igodo na ọnọdụ dị ugbu a."
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "Ihe mgbochi nkeji ọkara ụda na-agbakọ nkeji oge dabere na ọkara nzọụkwụ."
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "Ihe mgbochi nkeji ọkara ụda na-agbakọ nkeji oge dabere na ọkara nzọụkwụ."
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "Ihe mgbochi Arpeggio ga-agba ọsọ ngọngọ ndetu ọ bụla ọtụtụ oge, na-agbakwunye ntụgharị dabere na ụdọ akọwapụtara."
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "Ihe mgbochi Arpeggio ga-agba ọsọ ngọngọ ndetu ọ bụla ọtụtụ oge, na-agbakwunye ntụgharị dabere na ụdọ akọwapụtara."
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "Ihe mgbochi Scalar na-agbakọ nkeji oge dabere na ọnọdụ dị ugbu a, na-amapụ ndetu niile na mpụga ọnọdụ ahụ."
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "Ihe mgbochi Scalar na-agbakọ nkeji oge dabere na ọnọdụ dị ugbu a, na-amapụ ndetu niile na mpụga ọnọdụ ahụ."
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "Ihe ngọngọ kọwapụta nke ọnọdụ na-enye gị ohere ịkọwapụta ụdịdị omenala site n'ịkọwa ọnụọgụgụ."
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "Ihe ngọngọ kọwapụta nke ọnọdụ na-enye gị ohere ịkọwapụta ụdịdị omenala site n'ịkọwa ọnụọgụgụ."
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "Mgbe Movable do bụ ụgha, aha ndetu solfege na-ejikọta ya na ọkwa dị iche iche, dịka \"do\" na-abụkarị \"C-natural\" mgbe Movable na-eme bụ eziokwu, aha ndetu solfege na-ekenye ya n'ogo ogo \"ime\" bụ mgbe niile ogo mbụ nke nnukwu ọnụ ọgụgụ."
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "Mgbe Movable do bụ ụgha, aha ndetu solfege na-ejikọta ya na ọkwa dị iche iche, dịka \"do\" na-abụkarị \"C-natural\" mgbe Movable na-eme bụ eziokwu, aha ndetu solfege na-ekenye ya n'ogo ogo \"ime\" bụ mgbe niile ogo mbụ nke nnukwu ọnụ ọgụgụ."
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "Mgbochi ogologo oge temperament na-eweghachite ọnụ ọgụgụ ọkwa dị na sistemu iwe dị ugbu a. Dịka ọmụmaatụ, 12 maka ọnọdụ nha nha nhata ma ọ bụ 31 maka ụda 31."
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "Mgbochi ogologo oge temperament na-eweghachite ọnụ ọgụgụ ọkwa dị na sistemu iwe dị ugbu a. Dịka ọmụmaatụ, 12 maka ọnọdụ nha nha nhata ma ọ bụ 31 maka ụda 31."
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "Nsonaazụ nke ihe atụ bụ: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol, Sol."
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "Nsonaazụ nke ihe atụ bụ: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol, Sol."
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11627,268 +11629,268 @@ msgstr "imiri"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "Ọnọdụ na-eme ka mmemme gị mee omume dị iche iche dabere na ọnọdụ ahụ."
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "Ọnọdụ na-eme ka mmemme gị mee omume dị iche iche dabere na ọnọdụ ahụ."
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "N'ihe atụ a ma ọ bụrụ na a pịa bọtịnụ òké, ịgbà ọnyà ga-akụ, ọzọ, ịgbà ịgba agba ga-akụ."
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "N'ihe atụ a ma ọ bụrụ na a pịa bọtịnụ òké, ịgbà ọnyà ga-akụ, ọzọ, ịgbà ịgba agba ga-akụ."
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "N'ihe atụ a nke igwe ịgba egwu dị mfe, ịkụ ọkpọ ga-egwu 1/4 ndetu ruo mgbe ebighị ebi."
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "N'ihe atụ a nke igwe ịgba egwu dị mfe, ịkụ ọkpọ ga-egwu 1/4 ndetu ruo mgbe ebighị ebi."
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "N'ihe atụ a, òké na-aga n'ihu ruo mgbe ọ ruru n'akụkụ aka nri nke akwaaji; mgbe ahụ ọ ga-apụta n'aka ekpe nke kwaaji ahụ."
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "N'ihe atụ a, òké na-aga n'ihu ruo mgbe ọ ruru n'akụkụ aka nri nke akwaaji; mgbe ahụ ọ ga-apụta n'aka ekpe nke kwaaji ahụ."
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "N'ihe atụ a, nduru na-aga n'ụzọ ziri ezi ruo mgbe ọ ruru n'akụkụ aka nri nke kwaaji; mgbe ahụ ọ ga-apụta n'aka ekpe nke kwaaji ahụ."
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "N'ihe atụ a, nduru na-aga n'ụzọ ziri ezi ruo mgbe ọ ruru n'akụkụ aka nri nke kwaaji; mgbe ahụ ọ ga-apụta n'aka ekpe nke kwaaji ahụ."
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "N'ihe atụ a, òké na-agbago elu ruo mgbe ọ ruru n'elu nsọtụ nke kwaaji; mgbe ahụ ọ ga-apụta na ala nke kwaaji."
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "N'ihe atụ a, òké na-agbago elu ruo mgbe ọ ruru n'elu nsọtụ nke kwaaji; mgbe ahụ ọ ga-apụta na ala nke kwaaji."
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "N'ihe atụ a, mbe na-arịgo elu ruo mgbe ọ ruru n'elu nsọtụ nke kwaaji; mgbe ahụ ọ ga-apụta na ala nke kwaaji."
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "N'ihe atụ a, mbe na-arịgo elu ruo mgbe ọ ruru n'elu nsọtụ nke kwaaji; mgbe ahụ ọ ga-apụta na ala nke kwaaji."
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "A na-eji ngọngọ akụkụ ahụ dị arọ iji kọwaa akụkụ ndị metụtara timbre."
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "A na-eji ngọngọ akụkụ ahụ dị arọ iji kọwaa akụkụ ndị metụtara timbre."
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "Ọnụego ahụ (arụmụka mbụ) na-achịkwa ka ụda ụda na-agba ọsọ ọsọ (cycles kwa sekọnd)."
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "Ọnụego ahụ (arụmụka mbụ) na-achịkwa ka ụda ụda na-agba ọsọ ọsọ (cycles kwa sekọnd)."
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "Ihe omimi (arụmụka nke abụọ) na-achịkwa ike nke mmetụta pulsing (0-100%)."
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "Ihe omimi (arụmụka nke abụọ) na-achịkwa ike nke mmetụta pulsing (0-100%)."
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "Ọnụego ahụ (arụmụka nke mbụ) na-achịkwa ọsọ nke modulation chorus (cycles kwa nkeji)."
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "Ọnụego ahụ (arụmụka nke mbụ) na-achịkwa ọsọ nke modulation chorus (cycles kwa nkeji)."
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "Oge igbu oge (arụmụka nke abụọ) na-edobe igbu oge n'etiti olu olu (millisekọnd)."
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "Oge igbu oge (arụmụka nke abụọ) na-edobe igbu oge n'etiti olu olu (millisekọnd)."
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "Ike (arụmụka mbụ) na-achịkwa ole ọkwa dị iche iche (semitones)."
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "Ike (arụmụka mbụ) na-achịkwa ole ọkwa dị iche iche (semitones)."
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "Ọnụego ahụ (arụmụka nke abụọ) na-achịkwa ọsọ nke mgbanwe pitch (cycles kwa nkeji)."
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "Ọnụego ahụ (arụmụka nke abụọ) na-achịkwa ọsọ nke mgbanwe pitch (cycles kwa nkeji)."
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "Ngwongwo akụrụngwa edobere na-agbanwe ngwa ndabara site na synth eletrọnịkị gaa na ngwa ị họọrọ."
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "Ngwongwo akụrụngwa edobere na-agbanwe ngwa ndabara site na synth eletrọnịkị gaa na ngwa ị họọrọ."
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "Ihe ngọngọ ngwaọrụ setịpụrụ na-ahọrọ olu maka synthesizer, dịka violin guitar ma ọ bụ cello."
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "Ihe ngọngọ ngwaọrụ setịpụrụ na-ahọrọ olu maka synthesizer, dịka violin guitar ma ọ bụ cello."
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "Ihe ngọngọ Comment na-ebipụta okwu n'elu ihuenyo mgbe mmemme ahụ na-agba ọsọ na obere ọnọdụ."
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "Ihe ngọngọ Comment na-ebipụta okwu n'elu ihuenyo mgbe mmemme ahụ na-agba ọsọ na obere ọnọdụ."
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "Ihe ngbochi nbipu na-agbakwunye ebe nbibi na koodu gị. Mgbe ruru, ogbugbu ga-akwụsịtụ ma ị nwere ike nyochaa mgbanwe."
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "Ihe ngbochi nbipu na-agbakwunye ebe nbibi na koodu gị. Mgbe ruru, ogbugbu ga-akwụsịtụ ma ị nwere ike nyochaa mgbanwe."
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "Ihe mgbochi Anya na-eweghachi ebe dị n'etiti isi ihe abụọ. Dịka ọmụmaatụ, n'etiti òké na etiti ihuenyo ahụ."
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "Ihe mgbochi Anya na-eweghachi ebe dị n'etiti isi ihe abụọ. Dịka ọmụmaatụ, n'etiti òké na etiti ihuenyo ahụ."
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "Ihe mgbochi Scalar na-eweghachite ọnụọgụ nke ọkara ụda ruo na ndetu gara aga na igodo na ọnọdụ dị ugbu a."
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "Ihe mgbochi Scalar na-eweghachite ọnụọgụ nke ọkara ụda ruo na ndetu gara aga na igodo na ọnọdụ dị ugbu a."
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "Ihe mgbochi Scalar na-eweghachite ọnụọgụ nke ọkara ụda ruo na ndetu na-esote na igodo na ọnọdụ dị ugbu a."
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "Ihe mgbochi Scalar na-eweghachite ọnụọgụ nke ọkara ụda ruo na ndetu na-esote na igodo na ọnọdụ dị ugbu a."
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "Mgbanwe na ngọngọ pitch bụ ihe dị iche (na ọkara nzọụkwụ) n'etiti ọkwa a na-egwu ugbu a na ọkwa ọkwa gara aga."
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "Mgbanwe na ngọngọ pitch bụ ihe dị iche (na ọkara nzọụkwụ) n'etiti ọkwa a na-egwu ugbu a na ọkwa ọkwa gara aga."
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "Ihe ngọngọ nọmba Pitch bụ uru nke ọkwa ọkwa nke ndetu a na-akpọ ugbu a."
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "Ihe ngọngọ nọmba Pitch bụ uru nke ọkwa ọkwa nke ndetu a na-akpọ ugbu a."
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "The Pitch na Hertz ngọngọ bụ uru dị na Hertz nke pitch nke ndetu a na-akpọ ugbu a."
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "The Pitch na Hertz ngọngọ bụ uru dị na Hertz nke pitch nke ndetu a na-akpọ ugbu a."
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "A na-eji ngọngọ Pitch dị ugbu a na ngọngọ Pitch Converter. N'ihe atụ dị n'elu, a na-egosipụta pitch ugbu a, Sol 4, dị ka 392 hertz."
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "A na-eji ngọngọ Pitch dị ugbu a na ngọngọ Pitch Converter. N'ihe atụ dị n'elu, a na-egosipụta pitch ugbu a, Sol 4, dị ka 392 hertz."
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "Ihe mgbochi a na-atụgharị ọnụ ahịa ọkwa nke ndetu ikpeazụ a na-egwu n'ụdị dị iche iche dị ka hertz, aha mkpụrụedemede, nọmba pitch, et al."
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "Ihe mgbochi a na-atụgharị ọnụ ahịa ọkwa nke ndetu ikpeazụ a na-egwu n'ụdị dị iche iche dị ka hertz, aha mkpụrụedemede, nọmba pitch, et al."
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "A na-eji ngọngọ defe nọmba Set pitch iji tọọ nkwụghachi maka ịdepụta nọmba pitch ka pitch na octave."
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "A na-eji ngọngọ defe nọmba Set pitch iji tọọ nkwụghachi maka ịdepụta nọmba pitch ka pitch na octave."
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "Y na ngọngọ pitch ga-agbanwe ọnọdụ y nke ndị ọrụ ka ọ bụrụ akara ọkwa kwekọrọ."
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "Y na ngọngọ pitch ga-agbanwe ọnọdụ y nke ndị ọrụ ka ọ bụrụ akara ọkwa kwekọrọ."
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "A na-eji ngọngọ ahọpụtara ihe mberede họrọ n'etiti nkọ abụọ, nkọ, eke, dị larịị, na okpukpu abụọ."
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "A na-eji ngọngọ ahọpụtara ihe mberede họrọ n'etiti nkọ abụọ, nkọ, eke, dị larịị, na okpukpu abụọ."
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "Ihe ngọngọ Register na-enye ụzọ dị mfe iji gbanwee ndekọ (octave) nke ndetu na-eso ya."
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "Ihe ngọngọ Register na-enye ụzọ dị mfe iji gbanwee ndekọ (octave) nke ndetu na-eso ya."
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "Ihe mgbochi ntụgharị nke Semi-tone ga-atụgharị olulu dị n'ime ihe mgbochi ndetu elu (ma ọ bụ ala) site na ọkara nzọụkwụ."
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "Ihe mgbochi ntụgharị nke Semi-tone ga-atụgharị olulu dị n'ime ihe mgbochi ndetu elu (ma ọ bụ ala) site na ọkara nzọụkwụ."
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "Ntugharị site na ngọngọ Ratio ga-atụgharị olulu dị n'ime ihe mgbochi Note elu (ma ọ bụ ala) site na oke."
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "Ntugharị site na ngọngọ Ratio ga-atụgharị olulu dị n'ime ihe mgbochi Note elu (ma ọ bụ ala) site na oke."
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "Ihe mgbochi ntụgharị Scalar ga-atụgharị olulu ndị dị n'ime Note blocks elu (ma ọ bụ ala) ọnụ ọgụgụ."
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "Ihe mgbochi ntụgharị Scalar ga-atụgharị olulu ndị dị n'ime Note blocks elu (ma ọ bụ ala) ọnụ ọgụgụ."
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "Ihe mgbochi Hertz (na nchikota ya na ngọngọ ọnụọgụ) ga-akpọ ụda na ugboro ole akọwapụtara."
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "Ihe mgbochi Hertz (na nchikota ya na ngọngọ ọnụọgụ) ga-akpọ ụda na ugboro ole akọwapụtara."
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "Mgbochi Nọmba Pitch ga-akpọ ọkwa nke jikọtara ọnụ ọgụgụ ya, dịka ọmụmaatụ. 0 maka C na 7 maka G."
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "Mgbochi Nọmba Pitch ga-akpọ ọkwa nke jikọtara ọnụ ọgụgụ ya, dịka ọmụmaatụ. 0 maka C na 7 maka G."
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "nth Modal Pitch na-ewere ụkpụrụ nke pitches na semitones maka ọnọdụ ma mee ka isi ihe ọ bụla bụrụ ogo nke ọnọdụ ahụ,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "nth Modal Pitch na-ewere ụkpụrụ nke pitches na semitones maka ọnọdụ ma mee ka isi ihe ọ bụla bụrụ ogo nke ọnọdụ ahụ,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "malite na 1 na n'agbanyeghị ụda ụda (ya bụ, ọ bụghị mgbe niile 8 ndetu na octave)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "malite na 1 na n'agbanyeghị ụda ụda (ya bụ, ọ bụghị mgbe niile 8 ndetu na octave)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "Nth Modal Pitch na-ewere ọnụọgụ dị ka ntinye dị ka ogo nth maka ọnọdụ enyere. 0 bụ ọnọdụ mbụ, 1 bụ nke abụọ, -1 bụ ndetu tupu nke mbụ wdg."
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "Nth Modal Pitch na-ewere ọnụọgụ dị ka ntinye dị ka ogo nth maka ọnọdụ enyere. 0 bụ ọnọdụ mbụ, 1 bụ nke abụọ, -1 bụ ndetu tupu nke mbụ wdg."
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "Ọkpụkpụ ndị ahụ na-agbanwe dabere na ọnọdụ akọwapụtara na-enweghị mkpa ọ bụla maka ntụgharị."
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "Ọkpụkpụ ndị ahụ na-agbanwe dabere na ọnọdụ akọwapụtara na-enweghị mkpa ọ bụla maka ntụgharị."
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "Ọkwa ogo bụ mgbakọ a na-ahụkarị na egwu. Ogo ogo na-enye ọnọdụ asaa enwere ike na nha (1-7) enwere ike gbanwee site na mberede."
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "Ọkwa ogo bụ mgbakọ a na-ahụkarị na egwu. Ogo ogo na-enye ọnọdụ asaa enwere ike na nha (1-7) enwere ike gbanwee site na mberede."
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "Ọkwa ogo 1 na-abụkarị ọkwa mbụ n'ọtụtụ enyere, n'agbanyeghị octave."
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "Ọkwa ogo 1 na-abụkarị ọkwa mbụ n'ọtụtụ enyere, n'agbanyeghị octave."
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "Mgbochi Scalar Stepb (na ngwakọta na ọnụọgụ ọnụọgụ) ga-egwu ọkwa na-esote n'ọtụtụ,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "Mgbochi Scalar Stepb (na ngwakọta na ọnụọgụ ọnụọgụ) ga-egwu ọkwa na-esote n'ọtụtụ,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "Ihe mgbochi Pitch na-akọwapụta aha pitch na octave nke ndetu nke na-ekpebi ugboro nke ndetu."
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "Ihe mgbochi Pitch na-akọwapụta aha pitch na octave nke ndetu nke na-ekpebi ugboro nke ndetu."
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr ""
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "Ihe ngọngọ Run na-agba ngọngọ. Ọ na-anabata ụdị arụmụka abụọ: nọmba ngọngọ ma ọ bụ aha ngọngọ."
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "Ihe ngọngọ Run na-agba ngọngọ. Ọ na-anabata ụdị arụmụka abụọ: nọmba ngọngọ ma ọ bụ aha ngọngọ."
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11896,423 +11898,423 @@ msgstr "imiri"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "Biko tinye URL ọrụ dị irè (dịka ọmụmaatụ: /index.html?id=123&run=true)."
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "Biko tinye URL ọrụ dị irè (dịka ọmụmaatụ: /index.html?id=123&run=true)."
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "Naanị njikọ ihe mgbochi egwu ka anabatara (otu saịtị, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "Naanị njikọ ihe mgbochi egwu ka anabatara (otu saịtị, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "A na-eji ngọngọ Tuplet mepụta otu ndetu egwu egwu na obere oge."
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "A na-eji ngọngọ Tuplet mepụta otu ndetu egwu egwu na obere oge."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "Iji tuplet eme ka ọ dị mfe ịmepụta otu ndetu na-adabereghị na ike nke 2."
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "Iji tuplet eme ka ọ dị mfe ịmepụta otu ndetu na-adabereghị na ike nke 2."
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "Cursor over block na-akpalite mmemme mgbe ebufere cursor n'elu òké."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "Cursor over block na-akpalite mmemme mgbe ebufere cursor n'elu òké."
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "Cursor over block na-ebute ihe omume mgbe a na-ebugharị cursor n'elu nduru."
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "Cursor over block na-ebute ihe omume mgbe a na-ebugharị cursor n'elu nduru."
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "Ihe mgbochi cursor na-akpalite mmemme mgbe ebupụrụ cursor na òké."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "Ihe mgbochi cursor na-akpalite mmemme mgbe ebupụrụ cursor na òké."
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "Ihe mgbochi cursor na-akpalite mmemme mgbe ebupụrụ cursor na mbe."
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "Ihe mgbochi cursor na-akpalite mmemme mgbe ebupụrụ cursor na mbe."
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "Ihe mgbochi bọtịnụ cursor na-ebute ihe omume mgbe ịpịrị bọtịnụ cursor na òké."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "Ihe mgbochi bọtịnụ cursor na-ebute ihe omume mgbe ịpịrị bọtịnụ cursor na òké."
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "Ihe mgbochi bọtịnụ cursor na-ebute ihe omume mgbe ịpịrị bọtịnụ cursor na mbe."
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "Ihe mgbochi bọtịnụ cursor na-ebute ihe omume mgbe ịpịrị bọtịnụ cursor na mbe."
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "Bọtịnụ cursor elu ngọngọ na-akpalite ihe omume mgbe ewepụtara bọtịnụ cursor ka ọ nọ n'elu òké."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "Bọtịnụ cursor elu ngọngọ na-akpalite ihe omume mgbe ewepụtara bọtịnụ cursor ka ọ nọ n'elu òké."
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "Bọtịnụ cursor elu ngọngọ na-akpalite ihe omume mgbe ewepụtara bọtịnụ cursor mgbe ọ gafere nduru."
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "Bọtịnụ cursor elu ngọngọ na-akpalite ihe omume mgbe ewepụtara bọtịnụ cursor mgbe ọ gafere nduru."
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "Oge mgbochi na-eweghachite ọnụọgụ sekọnd nke mmemme ahụ nọ na-agba."
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "Oge mgbochi na-eweghachite ọnụọgụ sekọnd nke mmemme ahụ nọ na-agba."
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "Ihe mgbochi Get red weghachi akụkụ uhie nke pikselụ n'okpuru òké."
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "Ihe mgbochi Get red weghachi akụkụ uhie nke pikselụ n'okpuru òké."
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "Ihe mgbochi Get red weghachi akụkụ uhie nke pikselụ n'okpuru mbe."
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "Ihe mgbochi Get red weghachi akụkụ uhie nke pikselụ n'okpuru mbe."
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "Ihe mgbochi Get green na-eweghachi akụkụ akwụkwọ ndụ akwụkwọ ndụ nke pixel n'okpuru òké."
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "Ihe mgbochi Get green na-eweghachi akụkụ akwụkwọ ndụ akwụkwọ ndụ nke pixel n'okpuru òké."
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "Ihe mgbochi Get green na-eweghachi akụkụ akwụkwọ ndụ akwụkwọ ndụ nke pikselụ n'okpuru mbe."
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "Ihe mgbochi Get green na-eweghachi akụkụ akwụkwọ ndụ akwụkwọ ndụ nke pikselụ n'okpuru mbe."
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "Ihe mgbochi Get blue na-eweghachi akụkụ acha anụnụ anụnụ nke pixel n'okpuru òké."
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "Ihe mgbochi Get blue na-eweghachi akụkụ acha anụnụ anụnụ nke pixel n'okpuru òké."
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "Ihe mgbochi Get acha anụnụ anụnụ na-eweghachi akụkụ na-acha anụnụ anụnụ nke pixel n'okpuru mbe."
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "Ihe mgbochi Get acha anụnụ anụnụ na-eweghachi akụkụ na-acha anụnụ anụnụ nke pixel n'okpuru mbe."
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "Ihe mgbochi mmalite niile na-agba n'otu oge mgbe ịpịrị bọtịnụ Play."
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "Ihe mgbochi mmalite niile na-agba n'otu oge mgbe ịpịrị bọtịnụ Play."
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "A na-eji ngọngọ Action chịkọta blocks ọnụ ka enwere ike iji ha karịa otu ugboro."
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "A na-eji ngọngọ Action chịkọta blocks ọnụ ka enwere ike iji ha karịa otu ugboro."
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "Ntugharị Scalar hà nhata ngbanwe nke Semitone maka ọnọdụ omenala."
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "Ntugharị Scalar hà nhata ngbanwe nke Semitone maka ọnọdụ omenala."
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "Anya dropper na-arụ ọrụ - fesa n'elu onyonyo ka ịhụchalụ agba, pịa ka ịhọrọ agba ndabere."
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "Anya dropper na-arụ ọrụ - fesa n'elu onyonyo ka ịhụchalụ agba, pịa ka ịhọrọ agba ndabere."
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "AI Debugger ga-eziga data ọrụ gị ugbu a na sava mpụga maka nyocha. A ga-ekekọrịta ngọngọ na nhazi ọrụ gị:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "AI Debugger ga-eziga data ọrụ gị ugbu a na sava mpụga maka nyocha. A ga-ekekọrịta ngọngọ na nhazi ọrụ gị:"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "AI Debugger adịghị na onye ọbịa a. Enweghị ike ikpebi URL azụ azụ."
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "AI Debugger adịghị na onye ọbịa a. Enweghị ike ikpebi URL azụ azụ."
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "Bricks LEGO - Onye na-eme akpaokwu nwere ahịrị %s pitch (ahaziri site na ugboro ole, ngwa)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "Bricks LEGO - Onye na-eme akpaokwu nwere ahịrị %s pitch (ahaziri site na ugboro ole, ngwa)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "Biko tọọ igodo Groq API gị site na iji bọtịnụ ntọala (akara ngosi wrench) nke mbụ."
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "Biko tọọ igodo Groq API gị site na iji bọtịnụ ntọala (akara ngosi wrench) nke mbụ."
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "Malite site na ịdọrọ ngọngọ site na ogwe aka ekpe wee jikọọ ya na ngọngọ mmalite."
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "Malite site na ịdọrọ ngọngọ site na ogwe aka ekpe wee jikọọ ya na ngọngọ mmalite."
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "Ntugharị ngọngọ JavaScript adịghị n'ihi na faịlụ nhazi ya erubeghị."
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "Ntugharị ngọngọ JavaScript adịghị n'ihi na faịlụ nhazi ya erubeghị."
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "Daalụ maka ịkọ ọrụ a. Onye nhazi ga-enyocha ọrụ ahụ n'oge na-adịghị anya, iji chọpụta mmebi nke Usoro Omume Labs Sugar."
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "Daalụ maka ịkọ ọrụ a. Onye nhazi ga-enyocha ọrụ ahụ n'oge na-adịghị anya, iji chọpụta mmebi nke Usoro Omume Labs Sugar."
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "Lelee oru ngo ebipụtara"
+#~ msgid "View published project"
+#~ msgstr "Lelee oru ngo ebipụtara"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "Dezie oru ngo"
+#~ msgid "Edit project"
+#~ msgstr "Dezie oru ngo"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "Hichapụ oru ngo"
+#~ msgid "Delete project"
+#~ msgstr "Hichapụ oru ngo"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "Budata oru ngo"
+#~ msgid "Download project"
+#~ msgstr "Budata oru ngo"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "Oru ngo oyiri"
+#~ msgid "Duplicate project"
+#~ msgstr "Oru ngo oyiri"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "Kpesa ọrụ ndị na-emebi <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\"> Usoro ụkpụrụ omume ụlọ nyocha shuga</a>."
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "Kpesa ọrụ ndị na-emebi <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\"> Usoro ụkpụrụ omume ụlọ nyocha shuga</a>."
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "Nkọwa ndị ọzọ"
+#~ msgid "More Details"
+#~ msgstr "Nkọwa ndị ọzọ"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "Kekọrịta oru ngo"
+#~ msgid "Share project"
+#~ msgstr "Kekọrịta oru ngo"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "Detuo njikọ na klipbọọdụ"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "Detuo njikọ na klipbọọdụ"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "Gbaa oru ngo na mmalite."
+#~ msgid "Run project on startup."
+#~ msgstr "Gbaa oru ngo na mmalite."
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "Gosi ngọngọ koodu na mmalite."
+#~ msgid "Show code blocks on startup."
+#~ msgstr "Gosi ngọngọ koodu na mmalite."
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "Kwatuo ngọngọ koodu na mmalite."
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "Kwatuo ngọngọ koodu na mmalite."
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "Nhọrọ dị elu"
+#~ msgid "Advanced Options"
+#~ msgstr "Nhọrọ dị elu"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "matrix"
+#~ msgid "matrix"
+#~ msgstr "matrix"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "Ịdọba ngọngọ egwu agaghị. Biko megharịa ibe ahụ."
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "Ịdọba ngọngọ egwu agaghị. Biko megharịa ibe ahụ."
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "Ịmalite isi ihe ngọngọ egwu agaghị. Biko megharịa ibe ahụ.\n\nNjehie: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "Ịmalite isi ihe ngọngọ egwu agaghị. Biko megharịa ibe ahụ.\n\nNjehie: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "Tinye igodo API Groq: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "Tinye igodo API Groq: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "Pịa na ihe mmịfe ahụ iji mepụta ngọngọ ndetu."
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "Pịa na ihe mmịfe ahụ iji mepụta ngọngọ ndetu."
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "Chọọ ọrụ"
+#~ msgid "Search for a project"
+#~ msgstr "Chọọ ọrụ"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "Kacha ọhụrụ"
+#~ msgid "Most recent"
+#~ msgstr "Kacha ọhụrụ"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "Bugharịa ngọngọ na-arụ ọrụ, pịgharịa palette, dozie wijetị nwa oge, ma ọ bụ kpachie oghere ọrụ dabere na onodu ya."
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "Bugharịa ngọngọ na-arụ ọrụ, pịgharịa palette, dozie wijetị nwa oge, ma ọ bụ kpachie oghere ọrụ dabere na onodu ya."
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "Ụzọ mkpirisi nwere mmetụta gburugburu. Ụfọdụ na-arụ ọrụ naanị mgbe otu panel, wijetị ma ọ bụ ọnọdụ metụtara na-arụ ọrụ. Windows/Linux na Mac dakọtara ka egosiri ọnụ."
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "Ụzọ mkpirisi nwere mmetụta gburugburu. Ụfọdụ na-arụ ọrụ naanị mgbe otu panel, wijetị ma ọ bụ ọnọdụ metụtara na-arụ ọrụ. Windows/Linux na Mac dakọtara ka egosiri ọnụ."
 
 #: js/toolbar-ui.js:139
 
@@ -12322,8 +12324,8 @@ msgstr "imiri"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "Chọta wee kesaa ọrụ"
+#~ msgid "Find and share projects"
+#~ msgstr "Chọta wee kesaa ọrụ"
 
 #: js/toolbar-ui.js:140
 
@@ -12333,291 +12335,291 @@ msgstr "imiri"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "Na-anọghị n'ịntanetị. Ịkekọrịta adịghị"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "Na-anọghị n'ịntanetị. Ịkekọrịta adịghị"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "a ga-ewepụ plugins ma malitegharịa."
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "a ga-ewepụ plugins ma malitegharịa."
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "onye ọchịchị"
+#~ msgid "ruler"
+#~ msgstr "onye ọchịchị"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "Ndozi cents"
+#~ msgid "Cents Adjustment"
+#~ msgstr "Ndozi cents"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "Mgbochi Kwuonụ na-ewepụtapụta ederede-gaa-na-okwu"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "Mgbochi Kwuonụ na-ewepụtapụta ederede-gaa-na-okwu"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "mapper-ịgba"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "mapper-ịgba"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "Uru Staccato ga-abụrịrị efu."
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "Uru Staccato ga-abụrịrị efu."
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "Uru slur ga-abụrịrị efu."
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "Uru slur ga-abụrịrị efu."
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "Tinye aha ngwa mgbakwunye arụnyere, ma ọ bụ hapụ oghere ka ị bulite faịlụ ngwa mgbakwunye:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "Tinye aha ngwa mgbakwunye arụnyere, ma ọ bụ hapụ oghere ka ị bulite faịlụ ngwa mgbakwunye:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "Nyochaa oru m"
+#~ msgid "Analyze my project"
+#~ msgstr "Nyochaa oru m"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "A maliteghị nyocha AI. Ị nwere ike pịnye ajụjụ n'okpuru, mana agaghị ezipụ data ọrụ ruo mgbe ị kwenyere."
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "A maliteghị nyocha AI. Ị nwere ike pịnye ajụjụ n'okpuru, mana agaghị ezipụ data ọrụ ruo mgbe ị kwenyere."
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI na-ebu. Nke a nwere ike were oge dabere na ọnụọgụ ndetu dị na egwu ahụ"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI na-ebu. Nke a nwere ike were oge dabere na ọnụọgụ ndetu dị na egwu ahụ"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "izipu ozi agaghị."
+#~ msgid "Failed to send message."
+#~ msgstr "izipu ozi agaghị."
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "Ngwunye 12 niile adịlarị na ahụigodo. Na-agbakwụnye oyiri."
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "Ngwunye 12 niile adịlarị na ahụigodo. Na-agbakwụnye oyiri."
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "laghachi na 2:1 octave oghere"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "laghachi na 2:1 octave oghere"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "dezie"
+#~ msgid "edit"
+#~ msgstr "dezie"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "cents"
+#~ msgid "cents"
+#~ msgstr "cents"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "enweghị scalar"
+#~ msgid "non scalar"
+#~ msgstr "enweghị scalar"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "Ọnụọgụ nke nkewa buru oke ibu."
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "Ọnụọgụ nke nkewa buru oke ibu."
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "Tebụl"
+#~ msgid "Table"
+#~ msgstr "Tebụl"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "Tinye ọkwa"
+#~ msgid "Add pitches"
+#~ msgstr "Tinye ọkwa"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "Planet"
+#~ msgid "Planet"
+#~ msgstr "Planet"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "Gosi mkpado ndị ọzọ"
+#~ msgid "Show more tags"
+#~ msgstr "Gosi mkpado ndị ọzọ"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "Echekwara! Lelee folda nbudata gị."
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "Echekwara! Lelee folda nbudata gị."
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "Aha ngwa mgbakwunye ezighi ezi. Naanị mkpụrụedemede mkpụrụedemede, akara akara na akara ka anabatara."
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "Aha ngwa mgbakwunye ezighi ezi. Naanị mkpụrụedemede mkpụrụedemede, akara akara na akara ka anabatara."
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "Ị nwere ike pịnye d ka ịmepụta do block na r ka ịmepụta re block wdg."
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "Ị nwere ike pịnye d ka ịmepụta do block na r ka ịmepụta re block wdg."
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "Kpachaa"
+#~ msgid "Trim"
+#~ msgstr "Kpachaa"
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr ""
+#~ msgid "beats per minute is"
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to"
-#~msgstr ""
+#~ msgid "Theme switched to"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: %"
-#~msgstr ""
+#~ msgid "Source: %"
+#~ msgstr ""
 
 #: js/activity.js:7597
 
-#~msgid "Copy selected stack"
-#~msgstr ""
+#~ msgid "Copy selected stack"
+#~ msgstr ""
 
 #: js/activity.js:7601
 
-#~msgid "Paste previous stack"
-#~msgstr ""
+#~ msgid "Paste previous stack"
+#~ msgstr ""
 
 #: js/activity.js:7605
 
-#~msgid "Open the JSON paste box"
-#~msgstr ""
+#~ msgid "Open the JSON paste box"
+#~ msgstr ""
 
 #: js/activity.js:7609
 
-#~msgid "Paste JSON when the paste box is focused"
-#~msgstr ""
+#~ msgid "Paste JSON when the paste box is focused"
+#~ msgstr ""
 
 #: js/activity.js:7613
 
-#~msgid "Extract the active block"
-#~msgstr ""
+#~ msgid "Extract the active block"
+#~ msgstr ""
 
 #: js/activity.js:7621
 
-#~msgid "Save block artwork"
-#~msgstr ""
+#~ msgid "Save block artwork"
+#~ msgstr ""
 
 #: js/activity.js:7634
 
-#~msgid "Move focus between the toolbar, palettes, and workspace"
-#~msgstr ""
+#~ msgid "Move focus between the toolbar, palettes, and workspace"
+#~ msgstr ""
 
 #: js/activity.js:7638
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
-#~msgstr ""
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
+#~ msgstr ""
 
 #: js/activity.js:7644
 
-#~msgid "Pan workspace right when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace right when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7648
 
-#~msgid "Pan workspace left when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace left when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7660
 
-#~msgid "Move focus within the current toolbar"
-#~msgstr ""
+#~ msgid "Move focus within the current toolbar"
+#~ msgstr ""
 
 #: js/activity.js:7667
 
-#~msgid "Move focus between main and auxiliary toolbars"
-#~msgstr ""
+#~ msgid "Move focus between main and auxiliary toolbars"
+#~ msgstr ""
 
 #: js/activity.js:7671
 
-#~msgid "Activate the focused toolbar button"
-#~msgstr ""
+#~ msgid "Activate the focused toolbar button"
+#~ msgstr ""
 
 #: js/activity.js:7675
 
-#~msgid "Exit toolbar keyboard navigation"
-#~msgstr ""
+#~ msgid "Exit toolbar keyboard navigation"
+#~ msgstr ""
 
 #: js/activity.js:7684
 
-#~msgid "Close the focused widget window"
-#~msgstr ""
+#~ msgid "Close the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7688
 
-#~msgid "Maximize or restore the focused widget window"
-#~msgstr ""
+#~ msgid "Maximize or restore the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7700
 
-#~msgid "Move between help pages when Help is open"
-#~msgstr ""
+#~ msgid "Move between help pages when Help is open"
+#~ msgstr ""
 
 #: js/activity.js:7704
 
-#~msgid "Adjust pitch by semitone when Pitch Slider is open"
-#~msgstr ""
+#~ msgid "Adjust pitch by semitone when Pitch Slider is open"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed:"
-#~msgstr ""
+#~ msgid "Recording failed:"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source:"
-#~msgstr ""
+#~ msgid "Source:"
+#~ msgstr ""
 
 #: js/blocks/ToneBlocks.js:926
 
 #: js/blocks/ToneBlocks.js:960
 
-#~msgid "eg guitar piano violin or cello."
-#~msgstr ""
+#~ msgid "eg guitar piano violin or cello."
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:531
 
-#~msgid "The Set synth volume block will change the volume of a particular synth,"
-#~msgstr ""
+#~ msgid "The Set synth volume block will change the volume of a particular synth,"
+#~ msgstr ""
 
 #: js/blocks/VolumeBlocks.js:533
 
-#~msgid "eg guitar violin snare drum etc."
-#~msgstr ""
+#~ msgid "eg guitar violin snare drum etc."
+#~ msgstr ""
 
 #: js/blocks/IntervalsBlocks.js:1495
 
-#~msgid "eg C Major"
-#~msgstr ""
+#~ msgid "eg C Major"
+#~ msgstr ""
 
 #: js/turtleactions/MeterActions.js:120
 
 #: js/turtleactions/MeterActions.js:158
 
-#~msgid "beats per minute must be greater than"
-#~msgstr ""
+#~ msgid "beats per minute must be greater than"
+#~ msgstr ""
 
 #: js/turtleactions/ToneActions.js:379
 
@@ -12627,85 +12629,85 @@ msgstr "imiri"
 
 #: js/widgets/timbre.js:815
 
-#~msgid "Unable to use synth due to existing oscillator"
-#~msgstr ""
+#~ msgid "Unable to use synth due to existing oscillator"
+#~ msgstr ""
 
 #: js/turtleactions/DictActions.js:260
 
-#~msgid "Key with this name does not exist in "
-#~msgstr ""
+#~ msgid "Key with this name does not exist in "
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:645
 
-#~msgid "New start block generated"
-#~msgstr ""
+#~ msgid "New start block generated"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error:"
-#~msgstr ""
+#~ msgid "Synth error:"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:713
 
-#~msgid "Generating Audio... (It may take up to 1 minute)"
-#~msgstr ""
+#~ msgid "Generating Audio... (It may take up to 1 minute)"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:716
 
-#~msgid "Generating Audio..."
-#~msgstr ""
+#~ msgid "Generating Audio..."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:731
 
-#~msgid "Failed to generate audio"
-#~msgstr ""
+#~ msgid "Failed to generate audio"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:736
 
-#~msgid "Error occurred"
-#~msgstr ""
+#~ msgid "Error occurred"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:997
 
 #: js/widgets/sampler.js:1190
 
-#~msgid "Tuner stopped"
-#~msgstr ""
+#~ msgid "Tuner stopped"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:1188
 
-#~msgid "Tuner started"
-#~msgstr ""
+#~ msgid "Tuner started"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:334
 
-#~msgid "LEGO Bricks - Phrase Maker with"
-#~msgstr ""
+#~ msgid "LEGO Bricks - Phrase Maker with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with"
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data:"
-#~msgstr ""
+#~ msgid "Exporting phrase data:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied:"
-#~msgstr ""
+#~ msgid "Webcam access denied:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected:"
-#~msgstr ""
+#~ msgid "Background color selected:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1347
 
-#~msgid "Could not sample color - please try clicking on the image"
-#~msgstr ""
+#~ msgid "Could not sample color - please try clicking on the image"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -12713,30 +12715,30 @@ msgstr "imiri"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to:"
-#~msgstr ""
+#~ msgid "Instrument changed to:"
+#~ msgstr ""
 
 #: js/widgets/reflection.js:375
 
 #: js/widgets/reflection.js:618
 
-#~msgid "Failed to send message"
-#~msgstr ""
+#~ msgid "Failed to send message"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament:"
-#~msgstr ""
+#~ msgid "Invalid temperament:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid "Skipping to next temperament."
-#~msgstr ""
+#~ msgid "Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note"
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note"
+#~ msgstr ""
 
 #: js/SaveInterface.js:614
 
@@ -12744,8 +12746,8 @@ msgstr "imiri"
 
 #: js/logo.js:2142
 
-#~msgid "Error generating ABC output. "
-#~msgstr ""
+#~ msgid "Error generating ABC output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:844
 
@@ -12753,28 +12755,28 @@ msgstr "imiri"
 
 #: js/logo.js:2130
 
-#~msgid "Error generating Lilypond output. "
-#~msgstr ""
+#~ msgid "Error generating Lilypond output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:927
 
-#~msgid "The Lilypond code is copied to clipboard. You can paste it here: "
-#~msgstr ""
+#~ msgid "The Lilypond code is copied to clipboard. You can paste it here: "
+#~ msgstr ""
 
 #: js/turtledefs.js:647
 
-#~msgid "To delete a block, right-click on it. Then you will see the delete option"
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. Then you will see the delete option"
+#~ msgstr ""
 
 #: js/turtledefs.js:652
 
-#~msgid "To copy a block, right-click on it. Then you will see the copy option"
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. Then you will see the copy option"
+#~ msgstr ""
 
 #: js/turtledefs.js:657
 
-#~msgid "To extract a block, right-click on it. Then you will see the extract option"
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. Then you will see the extract option"
+#~ msgstr ""
 
 #: js/toolbar.js:146
 
@@ -12784,8 +12786,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:360
 
-#~msgid "High Contrast Mode"
-#~msgstr ""
+#~ msgid "High Contrast Mode"
+#~ msgstr ""
 
 #: js/toolbar.js:167
 
@@ -12795,8 +12797,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:375
 
-#~msgid "English (United States)"
-#~msgstr ""
+#~ msgid "English (United States)"
+#~ msgstr ""
 
 #: js/toolbar.js:168
 
@@ -12806,8 +12808,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:376
 
-#~msgid "English (United Kingdom)"
-#~msgstr ""
+#~ msgid "English (United Kingdom)"
+#~ msgstr ""
 
 #: js/toolbar.js:169
 
@@ -12817,13 +12819,13 @@ msgstr "imiri"
 
 #: js/toolbar.js:377
 
-#~msgid "日本語"
-#~msgstr ""
+#~ msgid "日本語"
+#~ msgstr ""
 
 #: js/toolbar.js:170
 
-#~msgid "한국어"
-#~msgstr ""
+#~ msgid "한국어"
+#~ msgstr ""
 
 #: js/toolbar.js:171
 
@@ -12833,8 +12835,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:379
 
-#~msgid "español"
-#~msgstr ""
+#~ msgid "español"
+#~ msgstr ""
 
 #: js/toolbar.js:172
 
@@ -12844,8 +12846,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:380
 
-#~msgid "português"
-#~msgstr ""
+#~ msgid "português"
+#~ msgstr ""
 
 #: js/toolbar.js:173
 
@@ -12855,8 +12857,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:381
 
-#~msgid "にほんご"
-#~msgstr ""
+#~ msgid "にほんご"
+#~ msgstr ""
 
 #: js/toolbar.js:174
 
@@ -12866,8 +12868,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:382
 
-#~msgid "中文"
-#~msgstr ""
+#~ msgid "中文"
+#~ msgstr ""
 
 #: js/toolbar.js:175
 
@@ -12877,8 +12879,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:383
 
-#~msgid "ภาษาไทย"
-#~msgstr ""
+#~ msgid "ภาษาไทย"
+#~ msgstr ""
 
 #: js/toolbar.js:176
 
@@ -12888,8 +12890,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:384
 
-#~msgid "Turkish"
-#~msgstr ""
+#~ msgid "Turkish"
+#~ msgstr ""
 
 #: js/toolbar.js:177
 
@@ -12899,8 +12901,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:385
 
-#~msgid "aymara"
-#~msgstr ""
+#~ msgid "aymara"
+#~ msgstr ""
 
 #: js/toolbar.js:178
 
@@ -12910,8 +12912,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:386
 
-#~msgid "quechua"
-#~msgstr ""
+#~ msgid "quechua"
+#~ msgstr ""
 
 #: js/toolbar.js:179
 
@@ -12921,8 +12923,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:387
 
-#~msgid "guarani"
-#~msgstr ""
+#~ msgid "guarani"
+#~ msgstr ""
 
 #: js/toolbar.js:180
 
@@ -12932,8 +12934,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:388
 
-#~msgid "हिंदी"
-#~msgstr ""
+#~ msgid "हिंदी"
+#~ msgstr ""
 
 #: js/toolbar.js:181
 
@@ -12943,8 +12945,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:390
 
-#~msgid "igbo"
-#~msgstr ""
+#~ msgid "igbo"
+#~ msgstr ""
 
 #: js/toolbar.js:182
 
@@ -12954,8 +12956,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:391
 
-#~msgid "عربى"
-#~msgstr ""
+#~ msgid "عربى"
+#~ msgstr ""
 
 #: js/toolbar.js:183
 
@@ -12965,15 +12967,15 @@ msgstr "imiri"
 
 #: js/toolbar.js:389
 
-#~msgid "తెలుగు"
-#~msgstr ""
+#~ msgid "తెలుగు"
+#~ msgstr ""
 
 #: js/toolbar.js:184
 
 #: js/toolbar.js:326
 
-#~msgid "বাংলা"
-#~msgstr ""
+#~ msgid "বাংলা"
+#~ msgstr ""
 
 #: js/toolbar.js:185
 
@@ -12983,8 +12985,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:392
 
-#~msgid "עִברִית"
-#~msgstr ""
+#~ msgid "עִברִית"
+#~ msgstr ""
 
 #: js/toolbar.js:186
 
@@ -12994,8 +12996,8 @@ msgstr "imiri"
 
 #: js/toolbar.js:393
 
-#~msgid "اردو"
-#~msgstr ""
+#~ msgid "اردو"
+#~ msgstr ""
 
 #: js/toolbar.js:248
 
@@ -13003,78 +13005,78 @@ msgstr "imiri"
 
 #: js/toolbar.js:378
 
-#~msgid "한국인"
-#~msgstr ""
+#~ msgid "한국인"
+#~ msgstr ""
 
 #: js/activity.js:1588
 
-#~msgid "Set the max blocks to generate :"
-#~msgstr ""
+#~ msgid "Set the max blocks to generate :"
+#~ msgstr ""
 
 #: js/activity.js:1647
 
-#~msgid "Clear Workspace"
-#~msgstr ""
+#~ msgid "Clear Workspace"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed: "
-#~msgstr ""
+#~ msgid "Recording failed: "
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to \" + this._theme + \" mode."
-#~msgstr ""
+#~ msgid "Theme switched to \" + this._theme + \" mode."
+#~ msgstr ""
 
 #: js/utils/musicutils.js:1172
 
-#~msgid "harmoiunm"
-#~msgstr ""
+#~ msgid "harmoiunm"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: "
-#~msgstr ""
+#~ msgid "Source: "
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1386
 
-#~msgid "Warning: block argument type unhandled: "
-#~msgstr ""
+#~ msgid "Warning: block argument type unhandled: "
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:2118
 
-#~msgid "Debugger"
-#~msgstr ""
+#~ msgid "Debugger"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error: "
-#~msgstr ""
+#~ msgid "Synth error: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with "
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid " notes"
-#~msgstr ""
+#~ msgid " notes"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data: "
-#~msgstr ""
+#~ msgid "Exporting phrase data: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied: "
-#~msgstr ""
+#~ msgid "Webcam access denied: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected: "
-#~msgstr ""
+#~ msgid "Background color selected: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1911
 
@@ -13082,128 +13084,128 @@ msgstr "imiri"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to: "
-#~msgstr ""
+#~ msgid "Instrument changed to: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1922
 
-#~msgid "Electronic Synth"
-#~msgstr ""
+#~ msgid "Electronic Synth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1923
 
-#~msgid "Piano"
-#~msgstr ""
+#~ msgid "Piano"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1924
 
-#~msgid "Guitar"
-#~msgstr ""
+#~ msgid "Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1925
 
-#~msgid "Acoustic Guitar"
-#~msgstr ""
+#~ msgid "Acoustic Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1926
 
-#~msgid "Electric Guitar"
-#~msgstr ""
+#~ msgid "Electric Guitar"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1927
 
-#~msgid "Violin"
-#~msgstr ""
+#~ msgid "Violin"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1928
 
-#~msgid "Viola"
-#~msgstr ""
+#~ msgid "Viola"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1929
 
-#~msgid "Cello"
-#~msgstr ""
+#~ msgid "Cello"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1930
 
-#~msgid "Bass"
-#~msgstr ""
+#~ msgid "Bass"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1931
 
-#~msgid "Flute"
-#~msgstr ""
+#~ msgid "Flute"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1932
 
-#~msgid "Clarinet"
-#~msgstr ""
+#~ msgid "Clarinet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1933
 
-#~msgid "Saxophone"
-#~msgstr ""
+#~ msgid "Saxophone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1934
 
-#~msgid "Trumpet"
-#~msgstr ""
+#~ msgid "Trumpet"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1935
 
-#~msgid "Trombone"
-#~msgstr ""
+#~ msgid "Trombone"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1936
 
-#~msgid "Oboe"
-#~msgstr ""
+#~ msgid "Oboe"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1937
 
-#~msgid "Tuba"
-#~msgstr ""
+#~ msgid "Tuba"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1938
 
-#~msgid "Banjo"
-#~msgstr ""
+#~ msgid "Banjo"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1939
 
-#~msgid "Sine"
-#~msgstr ""
+#~ msgid "Sine"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1940
 
-#~msgid "Square"
-#~msgstr ""
+#~ msgid "Square"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1941
 
-#~msgid "Sawtooth"
-#~msgstr ""
+#~ msgid "Sawtooth"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1942
 
-#~msgid "Triangle"
-#~msgstr ""
+#~ msgid "Triangle"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament: "
-#~msgstr ""
+#~ msgid "Invalid temperament: "
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid ". Skipping to next temperament."
-#~msgstr ""
+#~ msgid ". Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note "
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note "
+#~ msgstr ""
 
 #: js/SaveInterface.js:59
 
@@ -13211,18 +13213,18 @@ msgstr "imiri"
 
 #: js/SaveInterface.js:93
 
-#~msgid "Music Blocks Project"
-#~msgstr ""
+#~ msgid "Music Blocks Project"
+#~ msgstr ""
 
 #: js/activity.js:1598
 
-#~msgid "Click on stop saving"
-#~msgstr ""
+#~ msgid "Click on stop saving"
+#~ msgstr ""
 
 #: js/activity.js:6493
 
-#~msgid "Could not parse JSON input."
-#~msgstr ""
+#~ msgid "Could not parse JSON input."
+#~ msgstr ""
 
 #: js/toolbar.js:52
 
@@ -13240,61 +13242,61 @@ msgstr "imiri"
 
 #: js/toolbar.js:251
 
-#~msgid "Full screen"
-#~msgstr ""
+#~ msgid "Full screen"
+#~ msgstr ""
 
 #: js/turtledefs.js:703
 
-#~msgid "To delete a block, right-click on it. You will see the delete option."
-#~msgstr ""
+#~ msgid "To delete a block, right-click on it. You will see the delete option."
+#~ msgstr ""
 
 #: js/turtledefs.js:709
 
-#~msgid "To copy a block, right-click on it. You will see the copy option."
-#~msgstr ""
+#~ msgid "To copy a block, right-click on it. You will see the copy option."
+#~ msgstr ""
 
 #: js/turtledefs.js:715
 
-#~msgid "To extract a block, right-click on it. You will see the extract option."
-#~msgstr ""
+#~ msgid "To extract a block, right-click on it. You will see the extract option."
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1410
 
-#~msgid "Please enter a valid URL."
-#~msgstr ""
+#~ msgid "Please enter a valid URL."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:682
 
-#~msgid "The Number to pitch block will convert a pitch number to a pich name."
-#~msgstr ""
+#~ msgid "The Number to pitch block will convert a pitch number to a pich name."
+#~ msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:266
 
-#~msgid "Ignoring pitch numbers less than zero or greater than eleven."
-#~msgstr ""
+#~ msgid "Ignoring pitch numbers less than zero or greater than eleven."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:44
 
-#~msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:45
 
-#~msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:65
 
-#~msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas and toolbars"
-#~msgstr "Dee kanvas na ngụ oru ọ rụ"
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "Dee kanvas na ngụ oru ọ rụ"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas only"
-#~msgstr "Dee kanvas naani"
+#~ msgid "Record canvas only"
+#~ msgstr "Dee kanvas naani"
 

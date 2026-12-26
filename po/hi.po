@@ -183,6 +183,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "एक वैध पिच नाम नहीं"
 
@@ -11069,360 +11071,360 @@ msgstr "जल"
 
 #: js/svgAssetSelector.js:83
 
-#~msgid "Built-in images"
-#~msgstr ""
+#~ msgid "Built-in images"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:92
 
-#~msgid "Upload from device"
-#~msgstr ""
+#~ msgid "Upload from device"
+#~ msgstr ""
 
 #: js/svgAssetSelector.js:156
 
-#~msgid "Choose file"
-#~msgstr ""
+#~ msgid "Choose file"
+#~ msgstr ""
 
 #: js/piemenu-block-context.js:205
 
-#~msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~msgstr "सैंपल कॉपी करने के लिए, आपको विजेट को फिर से लोड करना होगा, सैंपल को पुनः आयात करना होगा, और फिर इसे निर्यात करना होगा।"
+#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+#~ msgstr "सैंपल कॉपी करने के लिए, आपको विजेट को फिर से लोड करना होगा, सैंपल को पुनः आयात करना होगा, और फिर इसे निर्यात करना होगा।"
 
 #: js/gitDropdown.js:450
 
-#~msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~msgstr ""
+#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+#~ msgstr ""
 
 #: js/gitDropdown.js:604
 
-#~msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~msgstr ""
+#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+#~ msgstr ""
 
 #: js/gitDropdown.js:893
 
-#~msgid "Start tracking your project first (while online), then you can save offline."
-#~msgstr ""
+#~ msgid "Start tracking your project first (while online), then you can save offline."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1652
 
-#~msgid "What did you change or add? Saving a moment before you time travel."
-#~msgstr ""
+#~ msgid "What did you change or add? Saving a moment before you time travel."
+#~ msgstr ""
 
 #: js/gitDropdown.js:1687
 
-#~msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~msgstr ""
+#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
+#~ msgstr ""
 
 #: js/gitDropdown.js:1974
 
-#~msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~msgstr ""
+#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
+#~ msgstr ""
 
 #: js/planetInterface.js:371
 
-#~msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~msgstr "त्रुटि: सहेजने में असमर्थ क्योंकि आपका स्थानीय संग्रहण समाप्त हो गया है। कुछ सहेजे गए प्रोजेक्ट हटाने का प्रयास करें।"
+#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+#~ msgstr "त्रुटि: सहेजने में असमर्थ क्योंकि आपका स्थानीय संग्रहण समाप्त हो गया है। कुछ सहेजे गए प्रोजेक्ट हटाने का प्रयास करें।"
 
 #: js/turtledefs.js:450
 
-#~msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~msgstr "टर्टल ब्लॉक्स एक लोगो-प्रेरित कछुआ है जो स्नैप-टूगेदर विजुअल-प्रोग्रामिंग ब्लॉक के साथ रंगीन तस्वीरें बनाता है।"
+#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+#~ msgstr "टर्टल ब्लॉक्स एक लोगो-प्रेरित कछुआ है जो स्नैप-टूगेदर विजुअल-प्रोग्रामिंग ब्लॉक के साथ रंगीन तस्वीरें बनाता है।"
 
 #: js/turtledefs.js:470
 
-#~msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~msgstr "म्यूज़िक ब्लॉक्स संगीत के मौलिक अवधारणाओं का अन्वेषण करने के लिए एक मजेदार तरीके से सुझाव देता है।"
+#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+#~ msgstr "म्यूज़िक ब्लॉक्स संगीत के मौलिक अवधारणाओं का अन्वेषण करने के लिए एक मजेदार तरीके से सुझाव देता है।"
 
 #: js/turtledefs.js:580
 
-#~msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~msgstr "मुख्य और सहायक टूलबार, ब्लॉक्स और कैनवास के राइट-क्लिक संदर्भ मेनू, और पैलेट्स के लिए सहायता संदेश दिखाता है।"
+#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+#~ msgstr "मुख्य और सहायक टूलबार, ब्लॉक्स और कैनवास के राइट-क्लिक संदर्भ मेनू, और पैलेट्स के लिए सहायता संदेश दिखाता है।"
 
 #: js/turtledefs.js:682
 
-#~msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~msgstr "कार्यस्थल, टूलबार और पैलेट के बीच जादुई तरीके से कूदने के लिए अपने कीबोर्ड पर टैब कुंजी दबाएं!"
+#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+#~ msgstr "कार्यस्थल, टूलबार और पैलेट के बीच जादुई तरीके से कूदने के लिए अपने कीबोर्ड पर टैब कुंजी दबाएं!"
 
 #: js/turtledefs.js:761
 
-#~msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~msgstr "यह टूलबार रिद्धि पिच टोन क्रिया और अन्य सहित पैलेट बटन्स को शामिल करता है।"
+#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+#~ msgstr "यह टूलबार रिद्धि पिच टोन क्रिया और अन्य सहित पैलेट बटन्स को शामिल करता है।"
 
 #: js/turtledefs.js:765
 
-#~msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~msgstr "ब्लॉक और पैलेट्स के पैलेट्स दिखाने के लिए क्लिक करें और इन्हें कैनवास पर खींचें ताकि आप उन्हें इस्तेमाल कर सकें।"
+#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+#~ msgstr "ब्लॉक और पैलेट्स के पैलेट्स दिखाने के लिए क्लिक करें और इन्हें कैनवास पर खींचें ताकि आप उन्हें इस्तेमाल कर सकें।"
 
 #: js/turtledefs.js:781
 
-#~msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "टर्टल ब्लॉक्स एक संगीत सिद्धांतों की खोज के लिए एक ओपन सोर्स संग्रह है।"
+#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "टर्टल ब्लॉक्स एक संगीत सिद्धांतों की खोज के लिए एक ओपन सोर्स संग्रह है।"
 
 #: js/turtledefs.js:785
 
-#~msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~msgstr "टर्टल ब्लॉक्स गिटहब रिपॉजिटरी में सभी योगदानकर्ताओं की पूरी सूची मिल सकती है।"
+#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+#~ msgstr "टर्टल ब्लॉक्स गिटहब रिपॉजिटरी में सभी योगदानकर्ताओं की पूरी सूची मिल सकती है।"
 
 #: js/turtledefs.js:806
 
-#~msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~msgstr "म्यूज़िक ब्लॉक्स एक संगीत सिद्धांतों की खोज के लिए एक ओपन सोर्स संग्रह है।"
+#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+#~ msgstr "म्यूज़िक ब्लॉक्स एक संगीत सिद्धांतों की खोज के लिए एक ओपन सोर्स संग्रह है।"
 
 #: js/turtledefs.js:810
 
-#~msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~msgstr "म्यूज़िक ब्लॉक्स गिटहब रिपॉजिटरी में सभी योगदानकर्ताओं की पूरी सूची मिल सकती है।"
+#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+#~ msgstr "म्यूज़िक ब्लॉक्स गिटहब रिपॉजिटरी में सभी योगदानकर्ताओं की पूरी सूची मिल सकती है।"
 
 #: js/SaveInterface.js:306
 
-#~msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~msgstr "इस प्रोजेक्ट को चलाने के लिए, वेब ब्राउज़र में म्यूज़िक ब्लॉक खोलें और इस फ़ाइल को ब्राउज़र विंडो में खींचें और छोड़ें।"
+#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+#~ msgstr "इस प्रोजेक्ट को चलाने के लिए, वेब ब्राउज़र में म्यूज़िक ब्लॉक खोलें और इस फ़ाइल को ब्राउज़र विंडो में खींचें और छोड़ें।"
 
 #: js/SaveInterface.js:1163
 
-#~msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~msgstr ""
+#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+#~ msgstr ""
 
 #: js/block.js:5980
 
-#~msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5988
 
-#~msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/block.js:5996
 
-#~msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~msgstr ""
+#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+#~ msgstr ""
 
 #: js/blocks.js:5256
 
-#~msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~msgstr "नोट वैल्यू ब्लॉक के अंदर एक अनंत लूप पाया गया है। अप्रत्याशित चीज़ें हो सकती हैं।"
+#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+#~ msgstr "नोट वैल्यू ब्लॉक के अंदर एक अनंत लूप पाया गया है। अप्रत्याशित चीज़ें हो सकती हैं।"
 
 #: js/blocks.js:8603
 
-#~msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~msgstr ""
+#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+#~ msgstr ""
 
 #: js/gitTutorial.js:154
 
-#~msgid "When you are ready, you can share your project with others and work on it together!"
-#~msgstr ""
+#~ msgid "When you are ready, you can share your project with others and work on it together!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:159
 
-#~msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~msgstr ""
+#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:171
 
-#~msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~msgstr ""
+#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+#~ msgstr ""
 
 #: js/gitTutorial.js:178
 
-#~msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~msgstr ""
+#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:193
 
-#~msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~msgstr ""
+#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
+#~ msgstr ""
 
 #: js/gitTutorial.js:201
 
-#~msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~msgstr ""
+#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+#~ msgstr ""
 
 #: js/gitTutorial.js:207
 
-#~msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~msgstr ""
+#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:212
 
-#~msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~msgstr ""
+#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:224
 
-#~msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~msgstr ""
+#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+#~ msgstr ""
 
 #: js/gitTutorial.js:231
 
-#~msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~msgstr ""
+#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+#~ msgstr ""
 
 #: js/gitTutorial.js:236
 
-#~msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~msgstr ""
+#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+#~ msgstr ""
 
 #: js/turtle-singer.js:2633
 
-#~msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~msgstr "आप केवल एक ही पिच के नोट्स बाँध सकते हैं। क्या आप अपशब्द का प्रयोग करना चाहते थे?"
+#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+#~ msgstr "आप केवल एक ही पिच के नोट्स बाँध सकते हैं। क्या आप अपशब्द का प्रयोग करना चाहते थे?"
 
 #: js/turtle-singer.js:3393
 
-#~msgid "synth cannot play chords."
-#~msgstr "सिंथ कोड नहीं बजा सकता है।"
+#~ msgid "synth cannot play chords."
+#~ msgstr "सिंथ कोड नहीं बजा सकता है।"
 
 #: js/activity.js:1852
 
-#~msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~msgstr ""
+#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+#~ msgstr ""
 
 #: js/activity.js:2632
 
-#~msgid "Could not load plugin:"
-#~msgstr ""
+#~ msgid "Could not load plugin:"
+#~ msgstr ""
 
 #: js/activity.js:2699
 
-#~msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~msgstr "अमान्य क्लिपबोर्ड डेटा। ब्लॉक चिपकाने के लिए, पहले उन्हें म्यूज़िक ब्लॉक कैनवास से कॉपी करें। टेक्स्ट पेस्ट करने के लिए, इनपुट फ़ील्ड के अंदर क्लिक करें।"
+#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+#~ msgstr "अमान्य क्लिपबोर्ड डेटा। ब्लॉक चिपकाने के लिए, पहले उन्हें म्यूज़िक ब्लॉक कैनवास से कॉपी करें। टेक्स्ट पेस्ट करने के लिए, इनपुट फ़ील्ड के अंदर क्लिक करें।"
 
 #: js/utils/ai-widget-lifecycle.js:220
 
-#~msgid "Agreeing counts for all the AI tools until you reload the page."
-#~msgstr ""
+#~ msgid "Agreeing counts for all the AI tools until you reload the page."
+#~ msgstr ""
 
 #: js/utils/play-only-mode.js:32
 
-#~msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~msgstr ""
+#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+#~ msgstr ""
 
 #: js/utils/plugin-utils.js:108
 
-#~msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~msgstr "इस प्लगइन में कोड है जो आपके ब्राउज़र में निष्पादित किया जाएगा। इसे अंतर्निहित प्लगइन्स निर्देशिका से लोड नहीं किया गया है और इसमें असुरक्षित कोड हो सकता है।"
+#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+#~ msgstr "इस प्लगइन में कोड है जो आपके ब्राउज़र में निष्पादित किया जाएगा। इसे अंतर्निहित प्लगइन्स निर्देशिका से लोड नहीं किया गया है और इसमें असुरक्षित कोड हो सकता है।"
 
 #: js/utils/synthutils.js:2826
 
-#~msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~msgstr "⚠️ ध्वनि अक्षम है!\n\nम्यूज़िक ब्लॉक के लिए ऑडियो की अनुमति देने के लिए कृपया अपनी ब्राउज़र सेटिंग्स (साइट सेटिंग्स> ध्वनि) की जांच करें।"
+#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+#~ msgstr "⚠️ ध्वनि अक्षम है!\n\nम्यूज़िक ब्लॉक के लिए ऑडियो की अनुमति देने के लिए कृपया अपनी ब्राउज़र सेटिंग्स (साइट सेटिंग्स> ध्वनि) की जांच करें।"
 
 #: js/blocks/BooleanBlocks.js:391
 
-#~msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~msgstr "ग्रेटर-थैन ब्लॉक टॉप नंबर बॉटम नंबर से अधिक है तो True लौटाता है।"
+#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+#~ msgstr "ग्रेटर-थैन ब्लॉक टॉप नंबर बॉटम नंबर से अधिक है तो True लौटाता है।"
 
 #: js/blocks/BooleanBlocks.js:496
 
-#~msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~msgstr "लेस-थैन ब्लॉक टॉप नंबर बॉटम नंबर से कम है तो True लौटाता है।"
+#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
+#~ msgstr "लेस-थैन ब्लॉक टॉप नंबर बॉटम नंबर से कम है तो True लौटाता है।"
 
 #: js/blocks/BooleanBlocks.js:596
 
-#~msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~msgstr "लेस-थन-या-बराबर ब्लॉक True लौटाता है यदि ऊपर का नंबर नीचे के नंबर से छोटा या बराबर हो।"
+#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+#~ msgstr "लेस-थन-या-बराबर ब्लॉक True लौटाता है यदि ऊपर का नंबर नीचे के नंबर से छोटा या बराबर हो।"
 
 #: js/blocks/BooleanBlocks.js:696
 
-#~msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~msgstr "ग्रेटर-थन-ऑर-इक्वल-टू ब्लॉक सही लौटाता है यदि ऊपर का नंबर नीचे के नंबर से बड़ा या बराबर हो।"
+#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+#~ msgstr "ग्रेटर-थन-ऑर-इक्वल-टू ब्लॉक सही लौटाता है यदि ऊपर का नंबर नीचे के नंबर से बड़ा या बराबर हो।"
 
 #: js/blocks/BooleanBlocks.js:901
 
-#~msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~msgstr "नॉट-इक्वल-टू ब्लॉक तब ट्रू लौटाता है जब दो नंबर एक-दूसरे के बराबर न हों।"
+#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+#~ msgstr "नॉट-इक्वल-टू ब्लॉक तब ट्रू लौटाता है जब दो नंबर एक-दूसरे के बराबर न हों।"
 
 #: js/blocks/DictBlocks.js:62
 
-#~msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~msgstr "शो-डिक्शनरी ब्लॉक डिक्शनरी की सामग्री को स्क्रीन के शीर्ष पर प्रदर्शित करता है।"
+#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+#~ msgstr "शो-डिक्शनरी ब्लॉक डिक्शनरी की सामग्री को स्क्रीन के शीर्ष पर प्रदर्शित करता है।"
 
 #: js/blocks/DictBlocks.js:468
 
-#~msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~msgstr ""
+#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+#~ msgstr ""
 
 #: js/blocks/DrumBlocks.js:406
 
 #: js/blocks/DrumBlocks.js:415
 
-#~msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~msgstr "सेट ड्रम ब्लॉक किसी भी शामिल नोट्स की पिच को बदलने के लिए एक ड्रम ध्वनि का चयन करेगा।"
+#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+#~ msgstr "सेट ड्रम ब्लॉक किसी भी शामिल नोट्स की पिच को बदलने के लिए एक ड्रम ध्वनि का चयन करेगा।"
 
 #: js/blocks/EnsembleBlocks.js:104
 
-#~msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~msgstr "माउस इंडेक्स हीप ब्लॉक एक निर्दिष्ट स्थान पर एक निर्दिष्ट माउस के लिए हीप में एक मूल्य लौटाता है।"
+#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+#~ msgstr "माउस इंडेक्स हीप ब्लॉक एक निर्दिष्ट स्थान पर एक निर्दिष्ट माउस के लिए हीप में एक मूल्य लौटाता है।"
 
 #: js/blocks/EnsembleBlocks.js:111
 
-#~msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~msgstr "टर्टल इंडेक्स हीप ब्लॉक एक निर्दिष्ट स्थान पर एक निर्दिष्ट कछुआ के लिए हीप में एक मूल्य लौटाता है।"
+#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+#~ msgstr "टर्टल इंडेक्स हीप ब्लॉक एक निर्दिष्ट स्थान पर एक निर्दिष्ट कछुआ के लिए हीप में एक मूल्य लौटाता है।"
 
 #: js/blocks/EnsembleBlocks.js:433
 
-#~msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:450
 
-#~msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~msgstr ""
+#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+#~ msgstr ""
 
 #: js/blocks/EnsembleBlocks.js:497
 
-#~msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~msgstr "सेट माउस ब्लॉक एक स्टैक ब्लॉक को निर्दिष्ट माउस द्वारा चलाए जाने के लिए भेजता है।"
+#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+#~ msgstr "सेट माउस ब्लॉक एक स्टैक ब्लॉक को निर्दिष्ट माउस द्वारा चलाए जाने के लिए भेजता है।"
 
 #: js/blocks/EnsembleBlocks.js:512
 
-#~msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~msgstr "सेट कछुआ ब्लॉक एक स्टैक ब्लॉक को निर्दिष्ट कछुआ द्वारा चलाए जाने के लिए भेजता है।"
+#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+#~ msgstr "सेट कछुआ ब्लॉक एक स्टैक ब्लॉक को निर्दिष्ट कछुआ द्वारा चलाए जाने के लिए भेजता है।"
 
 #: js/blocks/EnsembleBlocks.js:646
 
-#~msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~msgstr "माउस इलैप्स स्वर ब्लॉक निर्दिष्ट माउस द्वारा बजाए गए स्वरों की संख्या वापस करता है।"
+#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+#~ msgstr "माउस इलैप्स स्वर ब्लॉक निर्दिष्ट माउस द्वारा बजाए गए स्वरों की संख्या वापस करता है।"
 
 #: js/blocks/EnsembleBlocks.js:662
 
-#~msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~msgstr "कछुआ इलैप्स स्वर ब्लॉक निर्दिष्ट कछुए द्वारा बजाए गए स्वरों की संख्या वापस करता है।"
+#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+#~ msgstr "कछुआ इलैप्स स्वर ब्लॉक निर्दिष्ट कछुए द्वारा बजाए गए स्वरों की संख्या वापस करता है।"
 
 #: js/blocks/EnsembleBlocks.js:700
 
-#~msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~msgstr "माउस पिच ब्लॉक विशिष्ट माउस द्वारा बजाए जा रहे वर्तमान पिच नंबर को वापस करता है।"
+#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+#~ msgstr "माउस पिच ब्लॉक विशिष्ट माउस द्वारा बजाए जा रहे वर्तमान पिच नंबर को वापस करता है।"
 
 #: js/blocks/EnsembleBlocks.js:716
 
-#~msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~msgstr "टर्टल पिच ब्लॉक विशिष्ट कछुआ द्वारा बजाए जा रहे वर्तमान पिच नंबर को वापस करता है।"
+#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+#~ msgstr "टर्टल पिच ब्लॉक विशिष्ट कछुआ द्वारा बजाए जा रहे वर्तमान पिच नंबर को वापस करता है।"
 
 #: js/blocks/EnsembleBlocks.js:970
 
-#~msgid "The Found mouse block will return true if the specified mouse can be found."
-#~msgstr "फाउंड माउस ब्लॉक विशिष्ट माउस को पहचाना जा सकता है तो सत्य वापस करेगा।"
+#~ msgid "The Found mouse block will return true if the specified mouse can be found."
+#~ msgstr "फाउंड माउस ब्लॉक विशिष्ट माउस को पहचाना जा सकता है तो सत्य वापस करेगा।"
 
 #: js/blocks/EnsembleBlocks.js:988
 
-#~msgid "The Found turtle block will return true if the specified turtle can be found."
-#~msgstr "फाउंड टर्टल ब्लॉक विशिष्ट कछुआ को पहचाना जा सकता है तो सत्य वापस करेगा।"
+#~ msgid "The Found turtle block will return true if the specified turtle can be found."
+#~ msgstr "फाउंड टर्टल ब्लॉक विशिष्ट कछुआ को पहचाना जा सकता है तो सत्य वापस करेगा।"
 
 #: js/blocks/GraphicsBlocks.js:1211
 
-#~msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~msgstr "रैप ब्लॉक इसके भीतर ग्राफिक्स क्रियाओं के लिए स्क्रीन रैपिंग को सक्षम या अक्षम करता है।"
+#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+#~ msgstr "रैप ब्लॉक इसके भीतर ग्राफिक्स क्रियाओं के लिए स्क्रीन रैपिंग को सक्षम या अक्षम करता है।"
 
 #: js/blocks/HeapBlocks.js:127
 
-#~msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~msgstr "Show-heap ब्लॉक हीप की सामग्री को स्क्रीन के शीर्ष पर प्रदर्शित करता है।"
+#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+#~ msgstr "Show-heap ब्लॉक हीप की सामग्री को स्क्रीन के शीर्ष पर प्रदर्शित करता है।"
 
 #: js/blocks/MeterBlocks.js:117
 
-#~msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~msgstr "बीट फैक्टर ब्लॉक नोट मूल्य का मीटर नोट मूल्य से अनुपात लौटाता है।"
+#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+#~ msgstr "बीट फैक्टर ब्लॉक नोट मूल्य का मीटर नोट मूल्य से अनुपात लौटाता है।"
 
 #: js/blocks/MeterBlocks.js:349
 
@@ -11432,173 +11434,173 @@ msgstr "जल"
 
 #: js/blocks/MeterBlocks.js:633
 
-#~msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~msgstr "चित्र में, इसका उपयोग प्रत्येक माप की पहली बीट पर कार्रवाई करने के लिए किया जाता है।"
+#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
+#~ msgstr "चित्र में, इसका उपयोग प्रत्येक माप की पहली बीट पर कार्रवाई करने के लिए किया जाता है।"
 
 #: js/blocks/MeterBlocks.js:996
 
-#~msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~msgstr "मास्टर बीट्स प्रति मिनट ब्लॉक प्रत्येक आवाज के लिए प्रति मिनट 1/4 नोट्स की संख्या निर्धारित करता है।"
+#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+#~ msgstr "मास्टर बीट्स प्रति मिनट ब्लॉक प्रत्येक आवाज के लिए प्रति मिनट 1/4 नोट्स की संख्या निर्धारित करता है।"
 
 #: js/blocks/MeterBlocks.js:1384
 
-#~msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~msgstr "पिकअप ब्लॉक का उपयोग बीट से पहले आने वाले किसी भी नोट को समायोजित करने के लिए किया जाता है।"
+#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+#~ msgstr "पिकअप ब्लॉक का उपयोग बीट से पहले आने वाले किसी भी नोट को समायोजित करने के लिए किया जाता है।"
 
 #: js/blocks/MeterBlocks.js:1454
 
-#~msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~msgstr "संगीत की ताल मीटर ब्लॉक द्वारा निर्धारित की जाती है (डिफ़ॉल्ट रूप से, प्रति माप 4 1/4 नोट)।"
+#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+#~ msgstr "संगीत की ताल मीटर ब्लॉक द्वारा निर्धारित की जाती है (डिफ़ॉल्ट रूप से, प्रति माप 4 1/4 नोट)।"
 
 #: js/blocks/OrnamentBlocks.js:630
 
-#~msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~msgstr "स्लर ब्लॉक नोट्स के सस्तेन को बढ़ाता है जबकि नोट्स के निर्दिष्ट ताल मूल्य को बनाए रखता है।"
+#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+#~ msgstr "स्लर ब्लॉक नोट्स के सस्तेन को बढ़ाता है जबकि नोट्स के निर्दिष्ट ताल मूल्य को बनाए रखता है।"
 
 #: js/blocks/OrnamentBlocks.js:696
 
-#~msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~msgstr "स्टाकेटो ब्लॉक वास्तविक नोट की लंबाई को कम करता है जबकि सुनिश्चित करता है कि नोट्स का निर्दिष्ट तालमूल्य बना रहता है।"
+#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+#~ msgstr "स्टाकेटो ब्लॉक वास्तविक नोट की लंबाई को कम करता है जबकि सुनिश्चित करता है कि नोट्स का निर्दिष्ट तालमूल्य बना रहता है।"
 
 #: js/blocks/VolumeBlocks.js:568
 
-#~msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~msgstr "सेट सिंथ वॉल्यूम ब्लॉक किसी विशेष सिंथ की मात्रा को बदल देगा, उदाहरण के लिए गिटार वायलिन स्नेयर ड्रम आदि।"
+#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+#~ msgstr "सेट सिंथ वॉल्यूम ब्लॉक किसी विशेष सिंथ की मात्रा को बदल देगा, उदाहरण के लिए गिटार वायलिन स्नेयर ड्रम आदि।"
 
 #: js/blocks/VolumeBlocks.js:880
 
-#~msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~msgstr "डिक्रेसेंडो ब्लॉक में शामिल नोट्स की आवाज़ हर बजाए गए नोट पर एक निर्दिष्ट मात्रा से कम होगी।"
+#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "डिक्रेसेंडो ब्लॉक में शामिल नोट्स की आवाज़ हर बजाए गए नोट पर एक निर्दिष्ट मात्रा से कम होगी।"
 
 #: js/blocks/VolumeBlocks.js:884
 
-#~msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~msgstr "उदाहरण के लिए, यदि आपके पास एक डेक्रेसेंडो ब्लॉक में 5 की मान के साथ एक क्रम में 7 नोट्स हैं, तो अंतिम नोट प्रारंभ वॉल्यूम से 35% कम होगा।"
+#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+#~ msgstr "उदाहरण के लिए, यदि आपके पास एक डेक्रेसेंडो ब्लॉक में 5 की मान के साथ एक क्रम में 7 नोट्स हैं, तो अंतिम नोट प्रारंभ वॉल्यूम से 35% कम होगा।"
 
 #: js/blocks/VolumeBlocks.js:947
 
-#~msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~msgstr "रेसेन्डो ब्लॉक में शामिल नोट्स की आवाज़ हर बजाए गए नोट पर एक निर्दिष्ट मात्रा से बढ़ेगी।"
+#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+#~ msgstr "रेसेन्डो ब्लॉक में शामिल नोट्स की आवाज़ हर बजाए गए नोट पर एक निर्दिष्ट मात्रा से बढ़ेगी।"
 
 #: js/blocks/VolumeBlocks.js:951
 
-#~msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~msgstr "उदाहरण के लिए, यदि आपके पास 7 नोट्स के साथ एक क्रम में 5 की मान के साथ क्रेशेंडो ब्लॉक है, तो अंतिम नोट प्रारंभ वॉल्यूम से 35% ज्यादा होगा।"
+#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+#~ msgstr "उदाहरण के लिए, यदि आपके पास 7 नोट्स के साथ एक क्रम में 5 की मान के साथ क्रेशेंडो ब्लॉक है, तो अंतिम नोट प्रारंभ वॉल्यूम से 35% ज्यादा होगा।"
 
 #: js/blocks/WidgetBlocks.js:939
 
-#~msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~msgstr "कस्टम मोड ब्लॉक एक उपकरण खोलता है जिससे संगीतिक मोड (स्केल में नोट्स की जगह) का अन्वेषण किया जा सकता है।"
+#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+#~ msgstr "कस्टम मोड ब्लॉक एक उपकरण खोलता है जिससे संगीतिक मोड (स्केल में नोट्स की जगह) का अन्वेषण किया जा सकता है।"
 
 #: js/blocks/WidgetBlocks.js:1014
 
-#~msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~msgstr ""
+#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1357
 
-#~msgid "You must have at least one pitch block and one drum block in the matrix."
-#~msgstr "मैट्रिक्स में कम से कम एक पिच ब्लॉक और एक ड्रम ब्लॉक होना चाहिए।"
+#~ msgid "You must have at least one pitch block and one drum block in the matrix."
+#~ msgstr "मैट्रिक्स में कम से कम एक पिच ब्लॉक और एक ड्रम ब्लॉक होना चाहिए।"
 
 #: js/blocks/WidgetBlocks.js:1541
 
-#~msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~msgstr "संगीत कीबोर्ड ब्लॉक एक पियानो कीबोर्ड खोलता है जिससे नोट बनाने के लिए उपयोग किया जा सकता है।"
+#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+#~ msgstr "संगीत कीबोर्ड ब्लॉक एक पियानो कीबोर्ड खोलता है जिससे नोट बनाने के लिए उपयोग किया जा सकता है।"
 
 #: js/blocks/WidgetBlocks.js:2090
 
-#~msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~msgstr "मैट्रिक्स में कम से कम एक पिच ब्लॉक और एक रिदम ब्लॉक होना चाहिए।"
+#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
+#~ msgstr "मैट्रिक्स में कम से कम एक पिच ब्लॉक और एक रिदम ब्लॉक होना चाहिए।"
 
 #: js/blocks/WidgetBlocks.js:2152
 
-#~msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~msgstr "स्थिति ब्लॉक एक उपकरण खोलता है जिससे चल रहे म्यूज़िक ब्लॉक्स की स्थिति की जाँच की जा सकती है।"
+#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+#~ msgstr "स्थिति ब्लॉक एक उपकरण खोलता है जिससे चल रहे म्यूज़िक ब्लॉक्स की स्थिति की जाँच की जा सकती है।"
 
 #: js/blocks/RhythmBlocks.js:62
 
-#~msgid "The Note value block is the value of the duration of the note currently being played."
-#~msgstr "नोट वैल्यू ब्लॉक वर्तमान में चल रहे नोट की अवधि का मान है।"
+#~ msgid "The Note value block is the value of the duration of the note currently being played."
+#~ msgstr "नोट वैल्यू ब्लॉक वर्तमान में चल रहे नोट की अवधि का मान है।"
 
 #: js/blocks/RhythmBlocks.js:174
 
-#~msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~msgstr "मिलीसेकंड्स ब्लॉक एक नोट ब्लॉक के समान है सिवाय इसके कि यह नोट की अवधि निर्दिष्ट करने के लिए समय (एमएस में) का उपयोग करता है।"
+#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+#~ msgstr "मिलीसेकंड्स ब्लॉक एक नोट ब्लॉक के समान है सिवाय इसके कि यह नोट की अवधि निर्दिष्ट करने के लिए समय (एमएस में) का उपयोग करता है।"
 
 #: js/blocks/RhythmBlocks.js:365
 
-#~msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~msgstr "स्विंग ब्लॉक नोट्स की जोड़ी पर काम करता है (नोट वैल्यू द्वारा निर्दिष्ट), पहले नोट में कुछ अवधि (स्विंग वैल्यू द्वारा निर्दिष्ट) जोड़ता है और दूसरे नोट से समान मात्रा लेता है।"
+#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+#~ msgstr "स्विंग ब्लॉक नोट्स की जोड़ी पर काम करता है (नोट वैल्यू द्वारा निर्दिष्ट), पहले नोट में कुछ अवधि (स्विंग वैल्यू द्वारा निर्दिष्ट) जोड़ता है और दूसरे नोट से समान मात्रा लेता है।"
 
 #: js/blocks/RhythmBlocks.js:550
 
-#~msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~msgstr "मल्टीप्लाई नोट वैल्यू ब्लॉक उनके नोट मानों को बदलकर नोट्स की अवधि बदलता है।"
+#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
+#~ msgstr "मल्टीप्लाई नोट वैल्यू ब्लॉक उनके नोट मानों को बदलकर नोट्स की अवधि बदलता है।"
 
 #: js/blocks/RhythmBlocks.js:789
 
-#~msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~msgstr "निर्दिष्ट नोट मूल्य अवधि की शांति ब्लॉक का उपयोग करके बना सकते हैं।"
+#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
+#~ msgstr "निर्दिष्ट नोट मूल्य अवधि की शांति ब्लॉक का उपयोग करके बना सकते हैं।"
 
 #: js/blocks/IntervalsBlocks.js:55
 
-#~msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~msgstr "सेट ताम्बुल ब्लॉक का उपयोग म्यूज़िक ब्लॉक्स द्वारा उपयोग किए जाने वाले सुर सिस्टम को चुनने के लिए किया जाता है।"
+#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+#~ msgstr "सेट ताम्बुल ब्लॉक का उपयोग म्यूज़िक ब्लॉक्स द्वारा उपयोग किए जाने वाले सुर सिस्टम को चुनने के लिए किया जाता है।"
 
 #: js/blocks/IntervalsBlocks.js:281
 
-#~msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~msgstr "इंटरवल नंबर ब्लॉक वर्तमान इंटरवल में स्केलर कदमों की संख्या लौटाता है।"
+#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
+#~ msgstr "इंटरवल नंबर ब्लॉक वर्तमान इंटरवल में स्केलर कदमों की संख्या लौटाता है।"
 
 #: js/blocks/IntervalsBlocks.js:339
 
-#~msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~msgstr "करेंट इंटरवल ब्लॉक वर्तमान इंटरवल में स्केलर स्टेप्स के नाम लौटाता है।"
+#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
+#~ msgstr "करेंट इंटरवल ब्लॉक वर्तमान इंटरवल में स्केलर स्टेप्स के नाम लौटाता है।"
 
 #: js/blocks/IntervalsBlocks.js:397
 
-#~msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~msgstr "सेमी-टोन इंटरवल ब्लॉक दो नोट्स के बीच की दूरी को सेमी-टोन में मापता है।"
+#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+#~ msgstr "सेमी-टोन इंटरवल ब्लॉक दो नोट्स के बीच की दूरी को सेमी-टोन में मापता है।"
 
 #: js/blocks/IntervalsBlocks.js:540
 
-#~msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~msgstr "स्केलर इंटरवल ब्लॉक वर्तमान कुंजी और मोड में दो नोट्स के बीच की दूरी को मापता है।"
+#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+#~ msgstr "स्केलर इंटरवल ब्लॉक वर्तमान कुंजी और मोड में दो नोट्स के बीच की दूरी को मापता है।"
 
 #: js/blocks/IntervalsBlocks.js:748
 
-#~msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~msgstr "सेमी-टोन इंटरवल ब्लॉक आधारित है जो आधे कदमों पर आधारित है।"
+#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+#~ msgstr "सेमी-टोन इंटरवल ब्लॉक आधारित है जो आधे कदमों पर आधारित है।"
 
 #: js/blocks/IntervalsBlocks.js:803
 
-#~msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~msgstr "आर्पेजियो ब्लॉक हर नोट ब्लॉक को कई बार चलाएगा, जिसमें निर्दिष्ट किए गए स्वर के आधार पर एक ट्रांसपोज़िशन जोड़ा जाएगा।"
+#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+#~ msgstr "आर्पेजियो ब्लॉक हर नोट ब्लॉक को कई बार चलाएगा, जिसमें निर्दिष्ट किए गए स्वर के आधार पर एक ट्रांसपोज़िशन जोड़ा जाएगा।"
 
 #: js/blocks/IntervalsBlocks.js:1135
 
-#~msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~msgstr "स्केलर इंटरवल ब्लॉक मौजूदा मोड पर आधारित एक सापेक्ष इंटरवल की गणना करता है, जो मोड के बाहर के सभी स्वरों को छोड़ता है।"
+#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+#~ msgstr "स्केलर इंटरवल ब्लॉक मौजूदा मोड पर आधारित एक सापेक्ष इंटरवल की गणना करता है, जो मोड के बाहर के सभी स्वरों को छोड़ता है।"
 
 #: js/blocks/IntervalsBlocks.js:1188
 
-#~msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~msgstr "डिफ़ाइन मोड ब्लॉक आपको पिच नंबर की विशेषण करके एक कस्टम मोड को निर्धारित करने की अनुमति देता है।"
+#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+#~ msgstr "डिफ़ाइन मोड ब्लॉक आपको पिच नंबर की विशेषण करके एक कस्टम मोड को निर्धारित करने की अनुमति देता है।"
 
 #: js/blocks/IntervalsBlocks.js:1254
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "जब मूवेबल डू गलत होता है, तो सॉलफेज नोट नाम हमेशा विशिष्ट पिचों से बंधे होते हैं, उदाहरण के लिए \"डू\" हमेशा \"सी-नेचुरल\" होता है, जब मूवेबल डू सत्य होता है, तो सॉलफेज नोट नाम स्केल डिग्री के लिए निर्दिष्ट होते हैं, \"डू\" हमेशा प्रमुख स्केल की पहली डिग्री होती है।"
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "जब मूवेबल डू गलत होता है, तो सॉलफेज नोट नाम हमेशा विशिष्ट पिचों से बंधे होते हैं, उदाहरण के लिए \"डू\" हमेशा \"सी-नेचुरल\" होता है, जब मूवेबल डू सत्य होता है, तो सॉलफेज नोट नाम स्केल डिग्री के लिए निर्दिष्ट होते हैं, \"डू\" हमेशा प्रमुख स्केल की पहली डिग्री होती है।"
 
 #: js/blocks/IntervalsBlocks.js:1602
 
-#~msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~msgstr "टेम्परामेंट लेंथ ब्लॉक वर्तमान टेम्परामेंट प्रणाली में पिचों की संख्या लौटाता है। उदाहरण के लिए, मानक समान स्वभाव के लिए 12 या 31-टोन स्वभाव के लिए 31।"
+#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+#~ msgstr "टेम्परामेंट लेंथ ब्लॉक वर्तमान टेम्परामेंट प्रणाली में पिचों की संख्या लौटाता है। उदाहरण के लिए, मानक समान स्वभाव के लिए 12 या 31-टोन स्वभाव के लिए 31।"
 
 #: js/blocks/FlowBlocks.js:132
 
-#~msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~msgstr "उदाहरण का आउटपुट है: सोल, सोल, सोल, सोल, रे, रे, रे, रे, सोल, सोल, सोल, सोल।"
+#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+#~ msgstr "उदाहरण का आउटपुट है: सोल, सोल, सोल, सोल, रे, रे, रे, रे, सोल, सोल, सोल, सोल।"
 
 #: js/blocks/FlowBlocks.js:934
 
@@ -11608,268 +11610,268 @@ msgstr "जल"
 
 #: js/blocks/FlowBlocks.js:1010
 
-#~msgid "Conditionals lets your program take different actions depending on the condition."
-#~msgstr "शर्ताओं से आपका प्रोग्राम शर्त के आधार पर विभिन्न क्रियाएँ कर सकता है।"
+#~ msgid "Conditionals lets your program take different actions depending on the condition."
+#~ msgstr "शर्ताओं से आपका प्रोग्राम शर्त के आधार पर विभिन्न क्रियाएँ कर सकता है।"
 
 #: js/blocks/FlowBlocks.js:949
 
-#~msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~msgstr "इस उदाहरण में यदि माउस बटन दबाया जाता है तो एक स्नेयर ड्रम बजेगा, अन्यथा एक किक ड्रम बजेगा।"
+#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+#~ msgstr "इस उदाहरण में यदि माउस बटन दबाया जाता है तो एक स्नेयर ड्रम बजेगा, अन्यथा एक किक ड्रम बजेगा।"
 
 #: js/blocks/FlowBlocks.js:1117
 
-#~msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~msgstr "इस उदाहरण में, एक साधारण ड्रम मशीन में किक ड्रम हमेशा 1/4 नोट्स बजेगा।"
+#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+#~ msgstr "इस उदाहरण में, एक साधारण ड्रम मशीन में किक ड्रम हमेशा 1/4 नोट्स बजेगा।"
 
 #: js/blocks/MediaBlocks.js:47
 
 #: js/blocks/MediaBlocks.js:131
 
-#~msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "इस उदाहरण में, माउस दाएं जाता है जब तक यह कैनवास के दाएं किनारे तक पहुंचता है; फिर यह कैनवास के बाएं में पुनः प्रकट होता है।"
+#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "इस उदाहरण में, माउस दाएं जाता है जब तक यह कैनवास के दाएं किनारे तक पहुंचता है; फिर यह कैनवास के बाएं में पुनः प्रकट होता है।"
 
 #: js/blocks/MediaBlocks.js:58
 
 #: js/blocks/MediaBlocks.js:142
 
-#~msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~msgstr "इस उदाहरण में, कछुआ दाएं जाता है जब तक यह कैनवास के दाएं किनारे तक पहुंचता है; फिर यह कैनवास के बाएं में पुनः प्रकट होता है।"
+#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+#~ msgstr "इस उदाहरण में, कछुआ दाएं जाता है जब तक यह कैनवास के दाएं किनारे तक पहुंचता है; फिर यह कैनवास के बाएं में पुनः प्रकट होता है।"
 
 #: js/blocks/MediaBlocks.js:216
 
 #: js/blocks/MediaBlocks.js:299
 
-#~msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "इस उदाहरण में, माउस ऊपर जाता है जब तक यह कैनवास के शीर्ष किनारे तक पहुंचता है; फिर यह कैनवास के नीचे पुनः प्रकट होता है।"
+#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "इस उदाहरण में, माउस ऊपर जाता है जब तक यह कैनवास के शीर्ष किनारे तक पहुंचता है; फिर यह कैनवास के नीचे पुनः प्रकट होता है।"
 
 #: js/blocks/MediaBlocks.js:227
 
 #: js/blocks/MediaBlocks.js:310
 
-#~msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~msgstr "इस उदाहरण में, कछुआ ऊपर जाता है जब तक यह कैनवास के शीर्ष किनारे तक पहुंचता है; फिर यह कैनवास के नीचे पुनः प्रकट होता है।"
+#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+#~ msgstr "इस उदाहरण में, कछुआ ऊपर जाता है जब तक यह कैनवास के शीर्ष किनारे तक पहुंचता है; फिर यह कैनवास के नीचे पुनः प्रकट होता है।"
 
 #: js/blocks/ToneBlocks.js:331
 
-#~msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~msgstr "वेटेड-पार्शियल्स ब्लॉक एक टिम्बर के साथ संबंधित पार्शियल्स को निर्दिष्ट करने के लिए उपयोग किया जाता है।"
+#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+#~ msgstr "वेटेड-पार्शियल्स ब्लॉक एक टिम्बर के साथ संबंधित पार्शियल्स को निर्दिष्ट करने के लिए उपयोग किया जाता है।"
 
 #: js/blocks/ToneBlocks.js:514
 
-#~msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~msgstr "दर (पहला तर्क) नियंत्रित करता है कि ध्वनि स्पंदन कितनी तेज़ है (प्रति सेकंड चक्र)।"
+#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+#~ msgstr "दर (पहला तर्क) नियंत्रित करता है कि ध्वनि स्पंदन कितनी तेज़ है (प्रति सेकंड चक्र)।"
 
 #: js/blocks/ToneBlocks.js:518
 
-#~msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~msgstr "गहराई (दूसरा तर्क) स्पंदन प्रभाव की ताकत (0-100%) को नियंत्रित करती है।"
+#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+#~ msgstr "गहराई (दूसरा तर्क) स्पंदन प्रभाव की ताकत (0-100%) को नियंत्रित करती है।"
 
 #: js/blocks/ToneBlocks.js:663
 
-#~msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~msgstr "दर (पहला तर्क) कोरस मॉड्यूलेशन (प्रति सेकंड चक्र) की गति को नियंत्रित करता है।"
+#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+#~ msgstr "दर (पहला तर्क) कोरस मॉड्यूलेशन (प्रति सेकंड चक्र) की गति को नियंत्रित करता है।"
 
 #: js/blocks/ToneBlocks.js:667
 
-#~msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~msgstr "विलंब (दूसरा तर्क) कोरस आवाज़ों (मिलीसेकंड) के बीच समय विलंब निर्धारित करता है।"
+#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+#~ msgstr "विलंब (दूसरा तर्क) कोरस आवाज़ों (मिलीसेकंड) के बीच समय विलंब निर्धारित करता है।"
 
 #: js/blocks/ToneBlocks.js:741
 
-#~msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~msgstr "तीव्रता (पहला तर्क) नियंत्रित करती है कि पिच कितनी भिन्न होती है (सेमीटोन)।"
+#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+#~ msgstr "तीव्रता (पहला तर्क) नियंत्रित करती है कि पिच कितनी भिन्न होती है (सेमीटोन)।"
 
 #: js/blocks/ToneBlocks.js:745
 
-#~msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~msgstr "दर (दूसरा तर्क) पिच भिन्नता की गति (प्रति सेकंड चक्र) को नियंत्रित करती है।"
+#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+#~ msgstr "दर (दूसरा तर्क) पिच भिन्नता की गति (प्रति सेकंड चक्र) को नियंत्रित करती है।"
 
 #: js/blocks/ToneBlocks.js:938
 
-#~msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~msgstr "सेट डिफ़ॉल्ट इंस्ट्रुमेंट ब्लॉक डिफ़ॉल्ट इलेक्ट्रॉनिक सिंथ से आपके चयन के इंस्ट्रुमेंट पर बदलता है।"
+#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+#~ msgstr "सेट डिफ़ॉल्ट इंस्ट्रुमेंट ब्लॉक डिफ़ॉल्ट इलेक्ट्रॉनिक सिंथ से आपके चयन के इंस्ट्रुमेंट पर बदलता है।"
 
 #: js/blocks/ToneBlocks.js:994
 
 #: js/blocks/ToneBlocks.js:1028
 
-#~msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~msgstr "सेट इंस्ट्रूमेंट ब्लॉक सिंथेसाइज़र के लिए एक आवाज़ का चयन करता है, उदाहरण के लिए गिटार पियानो वायलिन या सेलो।"
+#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+#~ msgstr "सेट इंस्ट्रूमेंट ब्लॉक सिंथेसाइज़र के लिए एक आवाज़ का चयन करता है, उदाहरण के लिए गिटार पियानो वायलिन या सेलो।"
 
 #: js/blocks/ExtrasBlocks.js:92
 
-#~msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~msgstr ""
+#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:125
 
-#~msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~msgstr ""
+#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:167
 
-#~msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~msgstr ""
+#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:270
 
-#~msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~msgstr ""
+#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+#~ msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:519
 
-#~msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~msgstr "कमेंट ब्लॉक कार्यक्रम धीमे मोड में चल रहा है जब स्क्रीन के शीर्ष पर एक कमेंट प्रिंट करता है।"
+#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+#~ msgstr "कमेंट ब्लॉक कार्यक्रम धीमे मोड में चल रहा है जब स्क्रीन के शीर्ष पर एक कमेंट प्रिंट करता है।"
 
 #: js/blocks/ExtrasBlocks.js:953
 
-#~msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~msgstr "डिबग ब्लॉक आपके कोड में एक डिबग पॉइंट जोड़ता है। जब यह पहुंचता है, तो निष्पादन रुक जाएगा और आप वेरिएबल्स की जांच कर सकते हैं।"
+#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+#~ msgstr "डिबग ब्लॉक आपके कोड में एक डिबग पॉइंट जोड़ता है। जब यह पहुंचता है, तो निष्पादन रुक जाएगा और आप वेरिएबल्स की जांच कर सकते हैं।"
 
 #: js/blocks/NumberBlocks.js:375
 
-#~msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~msgstr "डिस्टेंस ब्लॉक दो बिंदुओं के बीच की दूरी लौटाता है। उदाहरण के लिए, माउस और स्क्रीन के केंद्र के बीच।"
+#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+#~ msgstr "डिस्टेंस ब्लॉक दो बिंदुओं के बीच की दूरी लौटाता है। उदाहरण के लिए, माउस और स्क्रीन के केंद्र के बीच।"
 
 #: js/blocks/NumberBlocks.js:966
 
-#~msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~msgstr ""
+#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:178
 
-#~msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~msgstr "स्केलर स्टेप डाउन ब्लॉक वर्तमान कुंजी और मोड में पिछले नोट तक की सेमी-टोन की संख्या लौटाता है।"
+#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+#~ msgstr "स्केलर स्टेप डाउन ब्लॉक वर्तमान कुंजी और मोड में पिछले नोट तक की सेमी-टोन की संख्या लौटाता है।"
 
 #: js/blocks/PitchBlocks.js:202
 
-#~msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~msgstr "स्केलर स्टेप अप ब्लॉक वर्तमान कुंजी और मोड में अगले नोट तक की सेमी-टोन की संख्या लौटाता है।"
+#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+#~ msgstr "स्केलर स्टेप अप ब्लॉक वर्तमान कुंजी और मोड में अगले नोट तक की सेमी-टोन की संख्या लौटाता है।"
 
 #: js/blocks/PitchBlocks.js:226
 
-#~msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~msgstr "चेंज इन पिच ब्लॉक वह अंतर है (हैफ स्टेप में) जो वर्तमान पिच बजा रहा है और पिछले पिच बजा रहा है।"
+#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+#~ msgstr "चेंज इन पिच ब्लॉक वह अंतर है (हैफ स्टेप में) जो वर्तमान पिच बजा रहा है और पिछले पिच बजा रहा है।"
 
 #: js/blocks/PitchBlocks.js:261
 
-#~msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~msgstr ""
+#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+#~ msgstr ""
 
 #: js/blocks/PitchBlocks.js:280
 
-#~msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~msgstr "पिच नंबर ब्लॉक वह मूल्य है जो वर्तमान में बजा रहे नोट के स्वर का है।"
+#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
+#~ msgstr "पिच नंबर ब्लॉक वह मूल्य है जो वर्तमान में बजा रहे नोट के स्वर का है।"
 
 #: js/blocks/PitchBlocks.js:377
 
-#~msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~msgstr "पिच इन हर्ट्ज ब्लॉक वर्तमान में बज रहे नोट के स्वर का हर्ट्ज में मूल्य है।"
+#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+#~ msgstr "पिच इन हर्ट्ज ब्लॉक वर्तमान में बज रहे नोट के स्वर का हर्ट्ज में मूल्य है।"
 
 #: js/blocks/PitchBlocks.js:422
 
-#~msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~msgstr "वर्तमान पिच ब्लॉक का उपयोग पिच कनवर्टर ब्लॉक के साथ किया जाता है। ऊपर दिए गए उदाहरण में, वर्तमान पिच, सोल 4, 392 हर्ट्ज के रूप में प्रदर्शित होता है।"
+#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+#~ msgstr "वर्तमान पिच ब्लॉक का उपयोग पिच कनवर्टर ब्लॉक के साथ किया जाता है। ऊपर दिए गए उदाहरण में, वर्तमान पिच, सोल 4, 392 हर्ट्ज के रूप में प्रदर्शित होता है।"
 
 #: js/blocks/PitchBlocks.js:468
 
-#~msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~msgstr "यह ब्लॉक बजाए गए आखिरी नोट के स्वर मूल्य को हर्ट्ज, अक्षर नाम, स्वर संख्या, आदि के रूप में परिवर्तित करता है।"
+#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+#~ msgstr "यह ब्लॉक बजाए गए आखिरी नोट के स्वर मूल्य को हर्ट्ज, अक्षर नाम, स्वर संख्या, आदि के रूप में परिवर्तित करता है।"
 
 #: js/blocks/PitchBlocks.js:729
 
-#~msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~msgstr "सेट पिच नंबर ऑफसेट ब्लॉक का उपयोग पिच और ऑक्टेव के मैपिंग के लिए ऑफसेट सेट करने के लिए किया जाता है।"
+#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+#~ msgstr "सेट पिच नंबर ऑफसेट ब्लॉक का उपयोग पिच और ऑक्टेव के मैपिंग के लिए ऑफसेट सेट करने के लिए किया जाता है।"
 
 #: js/blocks/PitchBlocks.js:825
 
-#~msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~msgstr "वाय टू पिच ब्लॉक एक स्टाफ वाय स्थिति को संबंधित पिच संकेत में परिवर्तित करेगा।"
+#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+#~ msgstr "वाय टू पिच ब्लॉक एक स्टाफ वाय स्थिति को संबंधित पिच संकेत में परिवर्तित करेगा।"
 
 #: js/blocks/PitchBlocks.js:1001
 
-#~msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~msgstr "एक्सीडेंटल सिलेक्टर ब्लॉक का उपयोग डबल-शार्प, शार्प, नैचुरल, फ्लैट, और डबल-फ्लैट के बीच चयन करने के लिए किया जाता है।"
+#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+#~ msgstr "एक्सीडेंटल सिलेक्टर ब्लॉक का उपयोग डबल-शार्प, शार्प, नैचुरल, फ्लैट, और डबल-फ्लैट के बीच चयन करने के लिए किया जाता है।"
 
 #: js/blocks/PitchBlocks.js:1203
 
-#~msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~msgstr "रजिस्टर ब्लॉक निर्दिष्ट किए गए नोट के रजिस्टर (ऑक्टेव) को संशोधित करने का एक आसान तरीका प्रदान करता है।"
+#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+#~ msgstr "रजिस्टर ब्लॉक निर्दिष्ट किए गए नोट के रजिस्टर (ऑक्टेव) को संशोधित करने का एक आसान तरीका प्रदान करता है।"
 
 #: js/blocks/PitchBlocks.js:1257
 
-#~msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~msgstr "सेमी-टोन स्थानांतरण ब्लॉक नोट ब्लॉक्स में शामिल पिच को आधे कदम से ऊपर (या नीचे) करेगा।"
+#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+#~ msgstr "सेमी-टोन स्थानांतरण ब्लॉक नोट ब्लॉक्स में शामिल पिच को आधे कदम से ऊपर (या नीचे) करेगा।"
 
 #: js/blocks/PitchBlocks.js:1307
 
-#~msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~msgstr "ट्रांसपोज़ बाय रेशियो ब्लॉक नोट ब्लॉक्स में शामिल पिच को एक अनुपात से ऊपर (या नीचे) करेगा"
+#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+#~ msgstr "ट्रांसपोज़ बाय रेशियो ब्लॉक नोट ब्लॉक्स में शामिल पिच को एक अनुपात से ऊपर (या नीचे) करेगा"
 
 #: js/blocks/PitchBlocks.js:1588
 
-#~msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~msgstr "स्केलर स्थानांतरण ब्लॉक नोट ब्लॉक्स में शामिल पिच को स्केल के अनुसार ऊपर (या नीचे) करेगा।"
+#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+#~ msgstr "स्केलर स्थानांतरण ब्लॉक नोट ब्लॉक्स में शामिल पिच को स्केल के अनुसार ऊपर (या नीचे) करेगा।"
 
 #: js/blocks/PitchBlocks.js:1764
 
-#~msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~msgstr "हर्ट्ज ब्लॉक (नंबर ब्लॉक के साथ मेल करके) निर्दिष्ट ताक़त पर ध्वनि बजाएगा।"
+#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+#~ msgstr "हर्ट्ज ब्लॉक (नंबर ब्लॉक के साथ मेल करके) निर्दिष्ट ताक़त पर ध्वनि बजाएगा।"
 
 #: js/blocks/PitchBlocks.js:1867
 
-#~msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~msgstr "पिच नंबर ब्लॉक उसकी संख्या से जुड़े एक पिच को बजाएगा, उदाहरण के लिए सी के लिए 0 और जी के लिए 7।"
+#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+#~ msgstr "पिच नंबर ब्लॉक उसकी संख्या से जुड़े एक पिच को बजाएगा, उदाहरण के लिए सी के लिए 0 और जी के लिए 7।"
 
 #: js/blocks/PitchBlocks.js:1904
 
-#~msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~msgstr "एनथ मोडल पिच एक मोड के लिए सेमिटोन में पिचों के पैटर्न को लेता है और प्रत्येक बिंदु को मोड की एक डिग्री बनाता है,"
+#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+#~ msgstr "एनथ मोडल पिच एक मोड के लिए सेमिटोन में पिचों के पैटर्न को लेता है और प्रत्येक बिंदु को मोड की एक डिग्री बनाता है,"
 
 #: js/blocks/PitchBlocks.js:1908
 
-#~msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~msgstr "1 से शुरू होकर और स्वर संरचना की परवाह किए बिना (अर्थात हमेशा ऑक्टेव में 8 नोट्स नहीं होतीं)"
+#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+#~ msgstr "1 से शुरू होकर और स्वर संरचना की परवाह किए बिना (अर्थात हमेशा ऑक्टेव में 8 नोट्स नहीं होतीं)"
 
 #: js/blocks/PitchBlocks.js:1952
 
-#~msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~msgstr "एनथ मोडल पिच एक संख्या को इनपुट के रूप में लेता है जो दिए गए मोड के लिए एनथ डिग्री होती है। 0 पहला स्थान है, 1 दूसरा है, -1 पहले के पहले का नोट है आदि।"
+#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+#~ msgstr "एनथ मोडल पिच एक संख्या को इनपुट के रूप में लेता है जो दिए गए मोड के लिए एनथ डिग्री होती है। 0 पहला स्थान है, 1 दूसरा है, -1 पहले के पहले का नोट है आदि।"
 
 #: js/blocks/PitchBlocks.js:1956
 
-#~msgid "The pitches change according to the mode specified without any need for respellings."
-#~msgstr "नोट्स दुबारा लिखने की आवश्यकता के बिना जिस प्रकार के मोड ने निर्दिष्ट किया है, उसके अनुसार बदल जाते हैं।"
+#~ msgid "The pitches change according to the mode specified without any need for respellings."
+#~ msgstr "नोट्स दुबारा लिखने की आवश्यकता के बिना जिस प्रकार के मोड ने निर्दिष्ट किया है, उसके अनुसार बदल जाते हैं।"
 
 #: js/blocks/PitchBlocks.js:1999
 
-#~msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~msgstr "स्केल डिग्री संगीत में एक सामान्य सम्मिलन है। स्केल डिग्री स्केल में सात संभावित स्थान (1-7) प्रदान करती है और एक्सीडेंटल्स के माध्यम से संशोधित की जा सकती है।"
+#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+#~ msgstr "स्केल डिग्री संगीत में एक सामान्य सम्मिलन है। स्केल डिग्री स्केल में सात संभावित स्थान (1-7) प्रदान करती है और एक्सीडेंटल्स के माध्यम से संशोधित की जा सकती है।"
 
 #: js/blocks/PitchBlocks.js:2003
 
-#~msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~msgstr "स्केल डिग्री 1 हमेशा एक दिए गए स्केल में पहला पिच है, ऑक्टेव की परवाह किए बिना।"
+#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+#~ msgstr "स्केल डिग्री 1 हमेशा एक दिए गए स्केल में पहला पिच है, ऑक्टेव की परवाह किए बिना।"
 
 #: js/blocks/PitchBlocks.js:2033
 
-#~msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~msgstr "स्केलर स्टेप ब्लॉक (नंबर ब्लॉक के साथ मेल करके) स्केल में अगला पिच बजाएगा,"
+#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+#~ msgstr "स्केलर स्टेप ब्लॉक (नंबर ब्लॉक के साथ मेल करके) स्केल में अगला पिच बजाएगा,"
 
 #: js/blocks/PitchBlocks.js:2074
 
-#~msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~msgstr "पिच ब्लॉक किसी नोट का पिच नाम और ऑक्टेव निर्धारित करता है, जो मिलकर उस नोट की आवृत्ति तय करते हैं।"
+#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+#~ msgstr "पिच ब्लॉक किसी नोट का पिच नाम और ऑक्टेव निर्धारित करता है, जो मिलकर उस नोट की आवृत्ति तय करते हैं।"
 
 #: js/blocks/PitchBlocks.js:2078
 
-#~msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~msgstr "ऑक्टेव की संख्या बदलने पर नोट का नाम वही रहता है, पर आवाज़ ऊँची या नीची हो जाती है।"
+#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+#~ msgstr "ऑक्टेव की संख्या बदलने पर नोट का नाम वही रहता है, पर आवाज़ ऊँची या नीची हो जाती है।"
 
 #: js/blocks/ProgramBlocks.js:1061
 
-#~msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~msgstr "रन ब्लॉक ब्लॉक एक ब्लॉक चलाता है। यह दो प्रकार के तर्कों को स्वीकार करता है: ब्लॉक संख्या या ब्लॉक नाम।"
+#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+#~ msgstr "रन ब्लॉक ब्लॉक एक ब्लॉक चलाता है। यह दो प्रकार के तर्कों को स्वीकार करता है: ब्लॉक संख्या या ब्लॉक नाम।"
 
 #: js/blocks/ProgramBlocks.js:1736
 
@@ -11877,423 +11879,423 @@ msgstr "जल"
 
 #: js/blocks/ProgramBlocks.js:1761
 
-#~msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~msgstr "कृपया एक मान्य प्रोजेक्ट URL दर्ज करें (उदाहरण के लिए: /index.html?id=123&run=true)।"
+#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+#~ msgstr "कृपया एक मान्य प्रोजेक्ट URL दर्ज करें (उदाहरण के लिए: /index.html?id=123&run=true)।"
 
 #: js/blocks/ProgramBlocks.js:1776
 
-#~msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~msgstr "केवल म्यूज़िक ब्लॉक्स प्रोजेक्ट लिंक की अनुमति है (वही साइट, म्यूज़िकब्लॉक्स।सुगरलैब्स।ओआरजी, म्यूज़िकब्लॉक्स।नेट)।"
+#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+#~ msgstr "केवल म्यूज़िक ब्लॉक्स प्रोजेक्ट लिंक की अनुमति है (वही साइट, म्यूज़िकब्लॉक्स।सुगरलैब्स।ओआरजी, म्यूज़िकब्लॉक्स।नेट)।"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:779
 
-#~msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~msgstr "टुपलेट ब्लॉक का उपयोग संक्षेपित समय में बजाए जाने वाले नोट्स के समूह बनाने के लिए किया जाता है।"
+#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+#~ msgstr "टुपलेट ब्लॉक का उपयोग संक्षेपित समय में बजाए जाने वाले नोट्स के समूह बनाने के लिए किया जाता है।"
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:1117
 
-#~msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~msgstr "टुपलेट्स का उपयोग करके वे नोट्स के समूह बनाना आसान होता है जो 2 के गुणनक पर आधारित नहीं हैं।"
+#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+#~ msgstr "टुपलेट्स का उपयोग करके वे नोट्स के समूह बनाना आसान होता है जो 2 के गुणनक पर आधारित नहीं हैं।"
 
 #: js/blocks/SensorsBlocks.js:200
 
-#~msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~msgstr ""
+#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+#~ msgstr ""
 
 #: js/blocks/SensorsBlocks.js:372
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~msgstr "कर्सर ओवर ब्लॉक जब कर्सर माउस पर चलाया जाता है तो एक घटना को ट्रिगर करता है।"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+#~ msgstr "कर्सर ओवर ब्लॉक जब कर्सर माउस पर चलाया जाता है तो एक घटना को ट्रिगर करता है।"
 
 #: js/blocks/SensorsBlocks.js:381
 
-#~msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~msgstr "कर्सर ओवर ब्लॉक जब कर्सर कछुआ पर चलाया जाता है तो एक घटना को ट्रिगर करता है।"
+#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+#~ msgstr "कर्सर ओवर ब्लॉक जब कर्सर कछुआ पर चलाया जाता है तो एक घटना को ट्रिगर करता है।"
 
 #: js/blocks/SensorsBlocks.js:418
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~msgstr "कर्सर आउट ब्लॉक जब कर्सर माउस से हटाया जाता है तो एक घटना को ट्रिगर करता है।"
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+#~ msgstr "कर्सर आउट ब्लॉक जब कर्सर माउस से हटाया जाता है तो एक घटना को ट्रिगर करता है।"
 
 #: js/blocks/SensorsBlocks.js:428
 
-#~msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~msgstr "कर्सर आउट ब्लॉक जब कर्सर कछुआ से हटाया जाता है तो एक घटना को ट्रिगर करता है।"
+#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+#~ msgstr "कर्सर आउट ब्लॉक जब कर्सर कछुआ से हटाया जाता है तो एक घटना को ट्रिगर करता है।"
 
 #: js/blocks/SensorsBlocks.js:463
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~msgstr "कर्सर बटन डाउन ब्लॉक तब इवेंट ट्रिगर करता है जब माउस पर कर्सर बटन दबाया जाता है।"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+#~ msgstr "कर्सर बटन डाउन ब्लॉक तब इवेंट ट्रिगर करता है जब माउस पर कर्सर बटन दबाया जाता है।"
 
 #: js/blocks/SensorsBlocks.js:472
 
-#~msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~msgstr "कर्सर बटन डाउन ब्लॉक तब इवेंट ट्रिगर करता है जब कछुए पर कर्सर बटन दबाया जाता है।"
+#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+#~ msgstr "कर्सर बटन डाउन ब्लॉक तब इवेंट ट्रिगर करता है जब कछुए पर कर्सर बटन दबाया जाता है।"
 
 #: js/blocks/SensorsBlocks.js:507
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~msgstr "कर्सर बटन अप ब्लॉक जब माउस पर होकर बटन रिलीज़ होता है तो एक घटना को ट्रिगर करता है।"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+#~ msgstr "कर्सर बटन अप ब्लॉक जब माउस पर होकर बटन रिलीज़ होता है तो एक घटना को ट्रिगर करता है।"
 
 #: js/blocks/SensorsBlocks.js:516
 
-#~msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~msgstr "कर्सर बटन अप ब्लॉक\" एक घटना को ट्रिगर करता है जब कर्सर बटन टर्टिल के ऊपर होते हुए रिलीज़ होता है"
+#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+#~ msgstr "कर्सर बटन अप ब्लॉक\" एक घटना को ट्रिगर करता है जब कर्सर बटन टर्टिल के ऊपर होते हुए रिलीज़ होता है"
 
 #: js/blocks/SensorsBlocks.js:766
 
-#~msgid "The Time block returns the number of seconds that the program has been running."
-#~msgstr "टाइम ब्लॉक प्रोग्राम के चलने के समय की सेकंड्स की संख्या वापस करता है।"
+#~ msgid "The Time block returns the number of seconds that the program has been running."
+#~ msgstr "टाइम ब्लॉक प्रोग्राम के चलने के समय की सेकंड्स की संख्या वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1050
 
-#~msgid "The Get red block returns the red component of the pixel under the mouse."
-#~msgstr "गेट रेड ब्लॉक माउस के नीचे पिक्सेल का लाल घटक वापस करता है।"
+#~ msgid "The Get red block returns the red component of the pixel under the mouse."
+#~ msgstr "गेट रेड ब्लॉक माउस के नीचे पिक्सेल का लाल घटक वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1053
 
-#~msgid "The Get red block returns the red component of the pixel under the turtle."
-#~msgstr "गेट रेड ब्लॉक कछुआ के नीचे पिक्सेल का लाल घटक वापस करता है।"
+#~ msgid "The Get red block returns the red component of the pixel under the turtle."
+#~ msgstr "गेट रेड ब्लॉक कछुआ के नीचे पिक्सेल का लाल घटक वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1061
 
-#~msgid "The Get green block returns the green component of the pixel under the mouse."
-#~msgstr "गेट ग्रीन ब्लॉक माउस के नीचे पिक्सेल का हरित घटक वापस करता है।"
+#~ msgid "The Get green block returns the green component of the pixel under the mouse."
+#~ msgstr "गेट ग्रीन ब्लॉक माउस के नीचे पिक्सेल का हरित घटक वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1064
 
-#~msgid "The Get green block returns the green component of the pixel under the turtle."
-#~msgstr "गेट ग्रीन ब्लॉक कछुआ के नीचे पिक्सेल का हरित घटक वापस करता है।"
+#~ msgid "The Get green block returns the green component of the pixel under the turtle."
+#~ msgstr "गेट ग्रीन ब्लॉक कछुआ के नीचे पिक्सेल का हरित घटक वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1072
 
-#~msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~msgstr "गेट ब्लू ब्लॉक माउस के नीचे पिक्सेल का नीला घटक वापस करता है।"
+#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
+#~ msgstr "गेट ब्लू ब्लॉक माउस के नीचे पिक्सेल का नीला घटक वापस करता है।"
 
 #: js/blocks/SensorsBlocks.js:1075
 
-#~msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~msgstr "गेट ब्लू ब्लॉक कछुआ के नीचे पिक्सेल का नीला घटक वापस करता है।"
+#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
+#~ msgstr "गेट ब्लू ब्लॉक कछुआ के नीचे पिक्सेल का नीला घटक वापस करता है।"
 
 #: js/blocks/ActionBlocks.js:1232
 
-#~msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~msgstr "सभी स्टार्ट ब्लॉक्स एक साथ चलते हैं जब प्ले बटन दबाया जाता है।"
+#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
+#~ msgstr "सभी स्टार्ट ब्लॉक्स एक साथ चलते हैं जब प्ले बटन दबाया जाता है।"
 
 #: js/blocks/ActionBlocks.js:1323
 
-#~msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~msgstr "एक्शन ब्लॉक ब्लॉक्स को समूह में जोड़ने के लिए किया जाता है ताकि उन्हें एक से अधिक बार उपयोग किया जा सके।"
+#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
+#~ msgstr "एक्शन ब्लॉक ब्लॉक्स को समूह में जोड़ने के लिए किया जाता है ताकि उन्हें एक से अधिक बार उपयोग किया जा सके।"
 
 #: js/turtleactions/PitchActions.js:368
 
-#~msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~msgstr "कस्टम स्वभाव के लिए स्केलर ट्रांसपोज़िशन सेमिटोन ट्रांसपोज़िशन के बराबर हैं।"
+#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+#~ msgstr "कस्टम स्वभाव के लिए स्केलर ट्रांसपोज़िशन सेमिटोन ट्रांसपोज़िशन के बराबर हैं।"
 
 #: js/turtleactions/RhythmActions.js:100
 
-#~msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:103
 
-#~msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~msgstr ""
+#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:195
 
-#~msgid "Neighbor note value is too large for the current note duration."
-#~msgstr ""
+#~ msgid "Neighbor note value is too large for the current note duration."
+#~ msgstr ""
 
 #: js/turtleactions/RhythmActions.js:493
 
-#~msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~msgstr ""
+#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
+#~ msgstr ""
 
 #: js/widgets/LegoBricksEyeDropper.js:85
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~msgstr "आई ड्रॉपर सक्रिय - रंगों का पूर्वावलोकन करने के लिए छवि पर होवर करें, पृष्ठभूमि रंग का चयन करने के लिए क्लिक करें।"
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+#~ msgstr "आई ड्रॉपर सक्रिय - रंगों का पूर्वावलोकन करने के लिए छवि पर होवर करें, पृष्ठभूमि रंग का चयन करने के लिए क्लिक करें।"
 
 #: js/widgets/ReflectionBackend.js:48
 
-#~msgid "Reflection is not available on this host. The backend URL could not be determined."
-#~msgstr ""
+#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
+#~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
 
-#~msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr ""
+#~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:688
 
-#~msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:691
 
-#~msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~msgstr ""
+#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1029
 
 #: js/widgets/aidebugger.js:1283
 
-#~msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~msgstr ""
+#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
+#~ msgstr ""
 
 #: js/widgets/aidebugger.js:1144
 
-#~msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
-#~msgstr "एआई डिबगर आपके वर्तमान प्रोजेक्ट डेटा को विश्लेषण के लिए एक बाहरी सर्वर पर भेजेगा। आपके प्रोजेक्ट ब्लॉक और संरचना इनके साथ साझा की जाएगी:"
+#~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
+#~ msgstr "एआई डिबगर आपके वर्तमान प्रोजेक्ट डेटा को विश्लेषण के लिए एक बाहरी सर्वर पर भेजेगा। आपके प्रोजेक्ट ब्लॉक और संरचना इनके साथ साझा की जाएगी:"
 
 #: js/widgets/aidebugger.js:1216
 
-#~msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~msgstr "इस होस्ट पर AI डिबगर उपलब्ध नहीं है। बैकएंड यूआरएल निर्धारित नहीं किया जा सका।"
+#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+#~ msgstr "इस होस्ट पर AI डिबगर उपलब्ध नहीं है। बैकएंड यूआरएल निर्धारित नहीं किया जा सका।"
 
 #: js/widgets/legobricks.js:224
 
-#~msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~msgstr "लेगो ब्रिक्स - %s पिच पंक्तियों के साथ वाक्यांश निर्माता (आवृत्ति, उपकरण के अनुसार क्रमबद्ध)"
+#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+#~ msgstr "लेगो ब्रिक्स - %s पिच पंक्तियों के साथ वाक्यांश निर्माता (आवृत्ति, उपकरण के अनुसार क्रमबद्ध)"
 
 #: js/widgets/SamplerTuner.js:311
 
-#~msgid "Detected Pitch:"
-#~msgstr ""
+#~ msgid "Detected Pitch:"
+#~ msgstr ""
 
 #: js/widgets/SamplerTuner.js:320
 
-#~msgid "Note:"
-#~msgstr ""
+#~ msgid "Note:"
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:706
 
-#~msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~msgstr "कृपया पहले सेटिंग बटन (रिंच आइकन) का उपयोग करके अपनी ग्रोक एपीआई कुंजी सेट करें।"
+#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+#~ msgstr "कृपया पहले सेटिंग बटन (रिंच आइकन) का उपयोग करके अपनी ग्रोक एपीआई कुंजी सेट करें।"
 
 #: js/widgets/phrasemaker.js:3028
 
-#~msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-#~msgstr ""
+#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1729
 
 #: js/widgets/modewidget.js:1681
 
-#~msgid "Error reading JSON file:"
-#~msgstr ""
+#~ msgid "Error reading JSON file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1760
 
 #: js/widgets/modewidget.js:1694
 
-#~msgid "Error reading .scl file:"
-#~msgstr ""
+#~ msgid "Error reading .scl file:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1842
 
-#~msgid "Temperament imported:"
-#~msgstr ""
+#~ msgid "Temperament imported:"
+#~ msgstr ""
 
 #: js/widgets/help.js:92
 
-#~msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~msgstr "बाएं पैनल से एक ब्लॉक को खींचकर प्रारंभ करें और इसे स्टार्ट ब्लॉक से कनेक्ट करें।"
+#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
+#~ msgstr "बाएं पैनल से एक ब्लॉक को खींचकर प्रारंभ करें और इसे स्टार्ट ब्लॉक से कनेक्ट करें।"
 
 #: js/widgets/jseditor.js:1204
 
-#~msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~msgstr "जावास्क्रिप्ट ब्लॉक रूपांतरण अनुपलब्ध है क्योंकि इसकी कॉन्फ़िगरेशन फ़ाइल लोड होने में विफल रही।"
+#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+#~ msgstr "जावास्क्रिप्ट ब्लॉक रूपांतरण अनुपलब्ध है क्योंकि इसकी कॉन्फ़िगरेशन फ़ाइल लोड होने में विफल रही।"
 
 #: js/widgets/jseditor.js:1224
 
-#~msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~msgstr ""
+#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1545
 
-#~msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+#~ msgstr ""
 
 #: js/widgets/jseditor.js:1559
 
-#~msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~msgstr ""
+#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:236
 
-#~msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~msgstr ""
+#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:688
 
-#~msgid "Cannot overwrite built-in mode:"
-#~msgstr ""
+#~ msgid "Cannot overwrite built-in mode:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:855
 
-#~msgid "Mode saved:"
-#~msgstr ""
+#~ msgid "Mode saved:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:887
 
-#~msgid "Mode deleted:"
-#~msgstr ""
+#~ msgid "Mode deleted:"
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1703
 
-#~msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~msgstr ""
+#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+#~ msgstr ""
 
 #: js/widgets/modewidget.js:1733
 
-#~msgid "Mode imported:"
-#~msgstr ""
+#~ msgid "Mode imported:"
+#~ msgstr ""
 
 #: planet/js/ProjectViewer.js:30
 
-#~msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~msgstr "इस परियोजना की रिपोर्ट करने के लिए धन्यवाद। एक मॉडरेटर जल्दी ही परियोजना की समीक्षा करेगा, ताकि यह सुगर लैब्स कोड ऑफ कंडक्ट का उल्लंघन सत्यापित किया जा सके।"
+#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+#~ msgstr "इस परियोजना की रिपोर्ट करने के लिए धन्यवाद। एक मॉडरेटर जल्दी ही परियोजना की समीक्षा करेगा, ताकि यह सुगर लैब्स कोड ऑफ कंडक्ट का उल्लंघन सत्यापित किया जा सके।"
 
 #: planet/js/LocalCard.js:37
 
-#~msgid "View published project"
-#~msgstr "प्रकाशित परियोजना देखें"
+#~ msgid "View published project"
+#~ msgstr "प्रकाशित परियोजना देखें"
 
 #: planet/js/LocalCard.js:42
 
-#~msgid "Being tracked"
-#~msgstr ""
+#~ msgid "Being tracked"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:63
 
-#~msgid "Project name"
-#~msgstr ""
+#~ msgid "Project name"
+#~ msgstr ""
 
 #: planet/js/LocalCard.js:70
 
-#~msgid "Edit project"
-#~msgstr "परियोजना संपादित करें"
+#~ msgid "Edit project"
+#~ msgstr "परियोजना संपादित करें"
 
 #: planet/js/LocalCard.js:73
 
-#~msgid "Delete project"
-#~msgstr "परियोजना हटाएं"
+#~ msgid "Delete project"
+#~ msgstr "परियोजना हटाएं"
 
 #: planet/js/LocalCard.js:76
 
-#~msgid "Download project"
-#~msgstr "परियोजना डाउनलोड करें"
+#~ msgid "Download project"
+#~ msgstr "परियोजना डाउनलोड करें"
 
 #: planet/js/LocalCard.js:82
 
-#~msgid "Duplicate project"
-#~msgstr "परियोजना की प्रतिलिपि बनाएं"
+#~ msgid "Duplicate project"
+#~ msgstr "परियोजना की प्रतिलिपि बनाएं"
 
 #: planet/js/LocalPlanet.js:400
 
 #: planet/js/LocalPlanet.js:430
 
-#~msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~msgstr ""
+#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+#~ msgstr ""
 
 #: planet/js/Publisher.js:620
 
-#~msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~msgstr ""
+#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:101
 
-#~msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~msgstr "उन परियोजनाओं की रिपोर्ट करें जो <a href='https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md' target=”_blank” rel=”noopener noreferrer”>शुगर लैब्स आचार संहिता</a> का उल्लंघन करती हैं।"
+#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+#~ msgstr "उन परियोजनाओं की रिपोर्ट करें जो <a href='https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md' target=”_blank” rel=”noopener noreferrer”>शुगर लैब्स आचार संहिता</a> का उल्लंघन करती हैं।"
 
 #: planet/js/GlobalCard.js:56
 
-#~msgid "More Details"
-#~msgstr "अधिक जानकारी"
+#~ msgid "More Details"
+#~ msgstr "अधिक जानकारी"
 
 #: planet/js/GlobalCard.js:73
 
-#~msgid "Share project"
-#~msgstr "प्रोजेक्ट साझा करें"
+#~ msgid "Share project"
+#~ msgstr "प्रोजेक्ट साझा करें"
 
 #: planet/js/GlobalCard.js:81
 
-#~msgid "Copy link to clipboard"
-#~msgstr "लिंक को क्लिपबोर्ड पर कॉपी करें"
+#~ msgid "Copy link to clipboard"
+#~ msgstr "लिंक को क्लिपबोर्ड पर कॉपी करें"
 
 #: planet/js/GlobalCard.js:86
 
-#~msgid "Run project on startup."
-#~msgstr "स्टार्टअप पर प्रोजेक्ट चलाएँ।"
+#~ msgid "Run project on startup."
+#~ msgstr "स्टार्टअप पर प्रोजेक्ट चलाएँ।"
 
 #: planet/js/GlobalCard.js:89
 
-#~msgid "Show code blocks on startup."
-#~msgstr "स्टार्टअप पर कोड ब्लॉक दिखाएं।"
+#~ msgid "Show code blocks on startup."
+#~ msgstr "स्टार्टअप पर कोड ब्लॉक दिखाएं।"
 
 #: planet/js/GlobalCard.js:92
 
-#~msgid "Collapse code blocks on startup."
-#~msgstr "स्टार्टअप पर कोड ब्लॉक संक्षिप्त करें।"
+#~ msgid "Collapse code blocks on startup."
+#~ msgstr "स्टार्टअप पर कोड ब्लॉक संक्षिप्त करें।"
 
 #: planet/js/GlobalCard.js:99
 
-#~msgid "Advanced Options"
-#~msgstr "उन्नत विकल्प"
+#~ msgid "Advanced Options"
+#~ msgstr "उन्नत विकल्प"
 
 #: js/block.js:1809
 
-#~msgid "matrix"
-#~msgstr "मैट्रिक्स"
+#~ msgid "matrix"
+#~ msgstr "मैट्रिक्स"
 
 #: js/loader.js:799
 
-#~msgid "Failed to load Music Blocks. Please refresh the page."
-#~msgstr "संगीत ब्लॉक लोड करने में विफल। कृपया पृष्ठ को ताज़ा करें।"
+#~ msgid "Failed to load Music Blocks. Please refresh the page."
+#~ msgstr "संगीत ब्लॉक लोड करने में विफल। कृपया पृष्ठ को ताज़ा करें।"
 
 #: js/loader.js:806
 
-#~msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
-#~msgstr "संगीत ब्लॉक कोर प्रारंभ करने में विफल। कृपया पृष्ठ को ताज़ा करें।\n\nत्रुटि: %s"
+#~ msgid "Failed to initialize Music Blocks core. Please refresh the page.\n\nError: %s"
+#~ msgstr "संगीत ब्लॉक कोर प्रारंभ करने में विफल। कृपया पृष्ठ को ताज़ा करें।\n\nत्रुटि: %s"
 
 #: js/project-manager.js:1534
 
 #: js/project-manager.js:1741
 
-#~msgid "Cannot find project data in this HTML file."
-#~msgstr ""
+#~ msgid "Cannot find project data in this HTML file."
+#~ msgstr ""
 
 #: js/widgets/aiwidget.js:372
 
-#~msgid "Enter your Groq API Key: %s"
-#~msgstr "अपनी ग्रोक एपीआई कुंजी दर्ज करें: %s"
+#~ msgid "Enter your Groq API Key: %s"
+#~ msgstr "अपनी ग्रोक एपीआई कुंजी दर्ज करें: %s"
 
 #: js/widgets/pitchslider.js:291
 
-#~msgid "Click on the slider to create a note block."
-#~msgstr "नोट ब्लॉक बनाने के लिए स्लाइडर पर क्लिक करें।"
+#~ msgid "Click on the slider to create a note block."
+#~ msgstr "नोट ब्लॉक बनाने के लिए स्लाइडर पर क्लिक करें।"
 
 #: planet/js/StringHelper.js:35
 
-#~msgid "Search for a project"
-#~msgstr "परियोजना के लिए खोजें"
+#~ msgid "Search for a project"
+#~ msgstr "परियोजना के लिए खोजें"
 
 #: planet/js/StringHelper.js:56
 
-#~msgid "Most recent"
-#~msgstr "सबसे हाल का"
+#~ msgid "Most recent"
+#~ msgstr "सबसे हाल का"
 
 #: js/help-controller.js:186
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~msgstr "सक्रिय ब्लॉक को स्थानांतरित करें, पैलेट स्क्रॉल करें, टेम्पो विजेट समायोजित करें, या संदर्भ के आधार पर कार्यक्षेत्र को पैन करें।"
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+#~ msgstr "सक्रिय ब्लॉक को स्थानांतरित करें, पैलेट स्क्रॉल करें, टेम्पो विजेट समायोजित करें, या संदर्भ के आधार पर कार्यक्षेत्र को पैन करें।"
 
 #: js/help-controller.js:284
 
-#~msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~msgstr "शॉर्टकट संदर्भ-संवेदनशील होते हैं। कुछ केवल तभी काम करते हैं जब संबंधित पैनल, विजेट या मोड सक्रिय होता है। विंडोज़/लिनक्स और मैक समकक्ष एक साथ दिखाए गए हैं।"
+#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+#~ msgstr "शॉर्टकट संदर्भ-संवेदनशील होते हैं। कुछ केवल तभी काम करते हैं जब संबंधित पैनल, विजेट या मोड सक्रिय होता है। विंडोज़/लिनक्स और मैक समकक्ष एक साथ दिखाए गए हैं।"
 
 #: js/toolbar-ui.js:139
 
@@ -12303,8 +12305,8 @@ msgstr "जल"
 
 #: js/toolbar-ui.js:342
 
-#~msgid "Find and share projects"
-#~msgstr "परियोजनाएं खोजें और साझा करें"
+#~ msgid "Find and share projects"
+#~ msgstr "परियोजनाएं खोजें और साझा करें"
 
 #: js/toolbar-ui.js:140
 
@@ -12314,291 +12316,291 @@ msgstr "जल"
 
 #: js/toolbar-ui.js:343
 
-#~msgid "Offline. Sharing is unavailable"
-#~msgstr "ऑफ़लाइन। साझा करना अस्वीकृत है"
+#~ msgid "Offline. Sharing is unavailable"
+#~ msgstr "ऑफ़लाइन। साझा करना अस्वीकृत है"
 
 #: js/activity.js:1110
 
-#~msgid "plugins will be removed upon restart."
-#~msgstr "प्लगइन्स को पुनरारंभ पर हटा दिया जाएगा।"
+#~ msgid "plugins will be removed upon restart."
+#~ msgstr "प्लगइन्स को पुनरारंभ पर हटा दिया जाएगा।"
 
 #: js/block.js:1709
 
-#~msgid "ruler"
-#~msgstr "रूलर"
+#~ msgid "ruler"
+#~ msgstr "रूलर"
 
 #: js/utils/synthutils.js:3787
 
-#~msgid "Cents Adjustment"
-#~msgstr "सेंट समायोजन"
+#~ msgid "Cents Adjustment"
+#~ msgstr "सेंट समायोजन"
 
 #: js/blocks/MediaBlocks.js:579
 
-#~msgid "The Speak block outputs to the text-to-speech synthesizer"
-#~msgstr "स्पीक ब्लॉक टेक्स्ट-टू-स्पीच सिंथेसाइज़र को आउटपुट करता है।"
+#~ msgid "The Speak block outputs to the text-to-speech synthesizer"
+#~ msgstr "स्पीक ब्लॉक टेक्स्ट-टू-स्पीच सिंथेसाइज़र को आउटपुट करता है।"
 
 #: js/blocks/WidgetBlocks.js:977
 
-#~msgid "pitch-drum mapper"
-#~msgstr "पिच-ड्रम मैपर"
+#~ msgid "pitch-drum mapper"
+#~ msgstr "पिच-ड्रम मैपर"
 
 #: js/turtleactions/OrnamentActions.js:49
 
-#~msgid "Staccato value must be non-zero."
-#~msgstr "स्टैकाटो मान गैर-शून्य होना चाहिए।"
+#~ msgid "Staccato value must be non-zero."
+#~ msgstr "स्टैकाटो मान गैर-शून्य होना चाहिए।"
 
 #: js/turtleactions/OrnamentActions.js:79
 
-#~msgid "Slur value must be non-zero."
-#~msgstr "स्लर मान शून्य नहीं होना चाहिए।"
+#~ msgid "Slur value must be non-zero."
+#~ msgstr "स्लर मान शून्य नहीं होना चाहिए।"
 
 #: js/widgets/plugin-dialog.js:76
 
-#~msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
-#~msgstr "अंतर्निहित प्लगइन का नाम दर्ज करें, या प्लगइन फ़ाइल अपलोड करने के लिए खाली छोड़ दें:"
+#~ msgid "Enter the name of a built-in plugin, or leave blank to upload a plugin file:"
+#~ msgstr "अंतर्निहित प्लगइन का नाम दर्ज करें, या प्लगइन फ़ाइल अपलोड करने के लिए खाली छोड़ दें:"
 
 #: js/widgets/aidebugger.js:570
 
-#~msgid "Analyze my project"
-#~msgstr "मेरे प्रोजेक्ट का विश्लेषण करें"
+#~ msgid "Analyze my project"
+#~ msgstr "मेरे प्रोजेक्ट का विश्लेषण करें"
 
 #: js/widgets/aidebugger.js:599
 
-#~msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
-#~msgstr "एआई विश्लेषण प्रारंभ नहीं किया गया था। आप नीचे एक प्रश्न टाइप कर सकते हैं, लेकिन जब तक आप सहमत नहीं होंगे तब तक प्रोजेक्ट डेटा नहीं भेजा जाएगा।"
+#~ msgid "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+#~ msgstr "एआई विश्लेषण प्रारंभ नहीं किया गया था। आप नीचे एक प्रश्न टाइप कर सकते हैं, लेकिन जब तक आप सहमत नहीं होंगे तब तक प्रोजेक्ट डेटा नहीं भेजा जाएगा।"
 
 #: js/widgets/aiwidget.js:651
 
-#~msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
-#~msgstr "MIDI लोड हो रहा है। इसमें ट्रैक में नोट्स की संख्या के आधार पर कुछ समय लग सकता है"
+#~ msgid "MIDI loading. This may take some time depending upon the number of notes in the track"
+#~ msgstr "MIDI लोड हो रहा है। इसमें ट्रैक में नोट्स की संख्या के आधार पर कुछ समय लग सकता है"
 
 #: js/widgets/reflection.js:378
 
 #: js/widgets/reflection.js:626
 
-#~msgid "Failed to send message."
-#~msgstr "संदेश भेजने में विफल।"
+#~ msgid "Failed to send message."
+#~ msgstr "संदेश भेजने में विफल।"
 
 #: js/widgets/musickeyboard.js:2296
 
-#~msgid "All 12 pitches are already in the keyboard. Adding duplicate."
-#~msgstr "सभी 12 पिचें पहले से ही कीबोर्ड में हैं। डुप्लिकेट जोड़ा जा रहा है।"
+#~ msgid "All 12 pitches are already in the keyboard. Adding duplicate."
+#~ msgstr "सभी 12 पिचें पहले से ही कीबोर्ड में हैं। डुप्लिकेट जोड़ा जा रहा है।"
 
 #: js/widgets/temperament.js:391
 
-#~msgid "back to 2:1 octave space"
-#~msgstr "2:1 ऑक्टेव स्थान पर वापस जाएं"
+#~ msgid "back to 2:1 octave space"
+#~ msgstr "2:1 ऑक्टेव स्थान पर वापस जाएं"
 
 #: js/widgets/temperament.js:534
 
-#~msgid "edit"
-#~msgstr "संपादित करें"
+#~ msgid "edit"
+#~ msgstr "संपादित करें"
 
 #: js/widgets/temperament.js:657
 
-#~msgid "cents"
-#~msgstr "सेंट"
+#~ msgid "cents"
+#~ msgstr "सेंट"
 
 #: js/widgets/temperament.js:946
 
-#~msgid "non scalar"
-#~msgstr "गैर स्केलर"
+#~ msgid "non scalar"
+#~ msgstr "गैर स्केलर"
 
 #: js/widgets/temperament.js:1129
 
-#~msgid "The Number of divisions is too large."
-#~msgstr "डिवीजनों की संख्या बहुत बड़ी है।"
+#~ msgid "The Number of divisions is too large."
+#~ msgstr "डिवीजनों की संख्या बहुत बड़ी है।"
 
 #: js/widgets/temperament.js:2563
 
-#~msgid "Table"
-#~msgstr "तालिका"
+#~ msgid "Table"
+#~ msgstr "तालिका"
 
 #: js/widgets/temperament.js:2694
 
-#~msgid "Add pitches"
-#~msgstr "स्वर जोड़ें"
+#~ msgid "Add pitches"
+#~ msgstr "स्वर जोड़ें"
 
 #: planet/js/StringHelper.js:29
 
-#~msgid "Planet"
-#~msgstr "ग्रह"
+#~ msgid "Planet"
+#~ msgstr "ग्रह"
 
 #: planet/js/StringHelper.js:51
 
 #: planet/js/helper.js:149
 
-#~msgid "Show more tags"
-#~msgstr "और टैग दिखाएं"
+#~ msgid "Show more tags"
+#~ msgstr "और टैग दिखाएं"
 
 #: js/utils/utils-logic.js:324
 
-#~msgid "Invalid input passed to rationalSum"
-#~msgstr ""
+#~ msgid "Invalid input passed to rationalSum"
+#~ msgstr ""
 
 #: js/activity.js:2082
 
-#~msgid "Saved! Check your Downloads folder."
-#~msgstr "सहेजा गया! अपना डाउनलोड फ़ोल्डर जांचें।"
+#~ msgid "Saved! Check your Downloads folder."
+#~ msgstr "सहेजा गया! अपना डाउनलोड फ़ोल्डर जांचें।"
 
 #: js/activity.js:7080
 
-#~msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
-#~msgstr "अमान्य प्लगइन नाम। केवल अल्फ़ान्यूमेरिक वर्ण, हाइफ़न और अंडरस्कोर की अनुमति है।"
+#~ msgid "Invalid plugin name. Only alphanumeric characters, hyphens, and underscores are allowed."
+#~ msgstr "अमान्य प्लगइन नाम। केवल अल्फ़ान्यूमेरिक वर्ण, हाइफ़न और अंडरस्कोर की अनुमति है।"
 
 #: js/activity.js:7586
 
-#~msgid "You can type d to create a do block and r to create a re block etc."
-#~msgstr "आप डू ब्लॉक बनाने के लिए डी और रे ब्लॉक बनाने के लिए आर इत्यादि टाइप कर सकते हैं।"
+#~ msgid "You can type d to create a do block and r to create a re block etc."
+#~ msgstr "आप डू ब्लॉक बनाने के लिए डी और रे ब्लॉक बनाने के लिए आर इत्यादि टाइप कर सकते हैं।"
 
 #: js/widgets/sampler.js:615
 
-#~msgid "Trim"
-#~msgstr "काट-छांट करना"
+#~ msgid "Trim"
+#~ msgstr "काट-छांट करना"
 
 #: js/turtleactions/MeterActions.js:148
 
-#~msgid "beats per minute is"
-#~msgstr "प्रति मिनट बीट"
+#~ msgid "beats per minute is"
+#~ msgstr "प्रति मिनट बीट"
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to"
-#~msgstr ""
+#~ msgid "Theme switched to"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: %"
-#~msgstr ""
+#~ msgid "Source: %"
+#~ msgstr ""
 
 #: js/activity.js:7597
 
-#~msgid "Copy selected stack"
-#~msgstr ""
+#~ msgid "Copy selected stack"
+#~ msgstr ""
 
 #: js/activity.js:7601
 
-#~msgid "Paste previous stack"
-#~msgstr ""
+#~ msgid "Paste previous stack"
+#~ msgstr ""
 
 #: js/activity.js:7605
 
-#~msgid "Open the JSON paste box"
-#~msgstr ""
+#~ msgid "Open the JSON paste box"
+#~ msgstr ""
 
 #: js/activity.js:7609
 
-#~msgid "Paste JSON when the paste box is focused"
-#~msgstr ""
+#~ msgid "Paste JSON when the paste box is focused"
+#~ msgstr ""
 
 #: js/activity.js:7613
 
-#~msgid "Extract the active block"
-#~msgstr ""
+#~ msgid "Extract the active block"
+#~ msgstr ""
 
 #: js/activity.js:7621
 
-#~msgid "Save block artwork"
-#~msgstr ""
+#~ msgid "Save block artwork"
+#~ msgstr ""
 
 #: js/activity.js:7634
 
-#~msgid "Move focus between the toolbar, palettes, and workspace"
-#~msgstr ""
+#~ msgid "Move focus between the toolbar, palettes, and workspace"
+#~ msgstr ""
 
 #: js/activity.js:7638
 
-#~msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
-#~msgstr ""
+#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context"
+#~ msgstr ""
 
 #: js/activity.js:7644
 
-#~msgid "Pan workspace right when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace right when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7648
 
-#~msgid "Pan workspace left when horizontal scrolling is enabled"
-#~msgstr ""
+#~ msgid "Pan workspace left when horizontal scrolling is enabled"
+#~ msgstr ""
 
 #: js/activity.js:7660
 
-#~msgid "Move focus within the current toolbar"
-#~msgstr ""
+#~ msgid "Move focus within the current toolbar"
+#~ msgstr ""
 
 #: js/activity.js:7667
 
-#~msgid "Move focus between main and auxiliary toolbars"
-#~msgstr ""
+#~ msgid "Move focus between main and auxiliary toolbars"
+#~ msgstr ""
 
 #: js/activity.js:7671
 
-#~msgid "Activate the focused toolbar button"
-#~msgstr ""
+#~ msgid "Activate the focused toolbar button"
+#~ msgstr ""
 
 #: js/activity.js:7675
 
-#~msgid "Exit toolbar keyboard navigation"
-#~msgstr ""
+#~ msgid "Exit toolbar keyboard navigation"
+#~ msgstr ""
 
 #: js/activity.js:7684
 
-#~msgid "Close the focused widget window"
-#~msgstr ""
+#~ msgid "Close the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7688
 
-#~msgid "Maximize or restore the focused widget window"
-#~msgstr ""
+#~ msgid "Maximize or restore the focused widget window"
+#~ msgstr ""
 
 #: js/activity.js:7700
 
-#~msgid "Move between help pages when Help is open"
-#~msgstr ""
+#~ msgid "Move between help pages when Help is open"
+#~ msgstr ""
 
 #: js/activity.js:7704
 
-#~msgid "Adjust pitch by semitone when Pitch Slider is open"
-#~msgstr ""
+#~ msgid "Adjust pitch by semitone when Pitch Slider is open"
+#~ msgstr ""
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed:"
-#~msgstr ""
+#~ msgid "Recording failed:"
+#~ msgstr ""
 
 #: js/utils/utils.js:627
 
-#~msgid "Source:"
-#~msgstr ""
+#~ msgid "Source:"
+#~ msgstr ""
 
 #: js/blocks/ToneBlocks.js:926
 
 #: js/blocks/ToneBlocks.js:960
 
-#~msgid "eg guitar piano violin or cello."
-#~msgstr "जैसे गिटार पियानो वायलिन या चेलो।"
+#~ msgid "eg guitar piano violin or cello."
+#~ msgstr "जैसे गिटार पियानो वायलिन या चेलो।"
 
 #: js/blocks/VolumeBlocks.js:531
 
-#~msgid "The Set synth volume block will change the volume of a particular synth,"
-#~msgstr "सेट सिंथ वॉल्यूम ब्लॉक एक विशिष्ट सिंथ की वॉल्यूम बदलेगा,"
+#~ msgid "The Set synth volume block will change the volume of a particular synth,"
+#~ msgstr "सेट सिंथ वॉल्यूम ब्लॉक एक विशिष्ट सिंथ की वॉल्यूम बदलेगा,"
 
 #: js/blocks/VolumeBlocks.js:533
 
-#~msgid "eg guitar violin snare drum etc."
-#~msgstr "जैसे गिटार वायलिन स्नेयर ड्रम आदि।"
+#~ msgid "eg guitar violin snare drum etc."
+#~ msgstr "जैसे गिटार वायलिन स्नेयर ड्रम आदि।"
 
 #: js/blocks/IntervalsBlocks.js:1495
 
-#~msgid "eg C Major"
-#~msgstr "जैसे C मेजर"
+#~ msgid "eg C Major"
+#~ msgstr "जैसे C मेजर"
 
 #: js/turtleactions/MeterActions.js:120
 
 #: js/turtleactions/MeterActions.js:158
 
-#~msgid "beats per minute must be greater than"
-#~msgstr "प्रति मिनट बीट 30 से अधिक होना चाहिए"
+#~ msgid "beats per minute must be greater than"
+#~ msgstr "प्रति मिनट बीट 30 से अधिक होना चाहिए"
 
 #: js/turtleactions/ToneActions.js:379
 
@@ -12608,85 +12610,85 @@ msgstr "जल"
 
 #: js/widgets/timbre.js:815
 
-#~msgid "Unable to use synth due to existing oscillator"
-#~msgstr "मौजूदा ऑस्किलेटर के कारण सिंथ का उपयोग नहीं किया जा सकता"
+#~ msgid "Unable to use synth due to existing oscillator"
+#~ msgstr "मौजूदा ऑस्किलेटर के कारण सिंथ का उपयोग नहीं किया जा सकता"
 
 #: js/turtleactions/DictActions.js:260
 
-#~msgid "Key with this name does not exist in "
-#~msgstr "इस नाम की कुंजी इसमें मौजूद नहीं है "
+#~ msgid "Key with this name does not exist in "
+#~ msgstr "इस नाम की कुंजी इसमें मौजूद नहीं है "
 
 #: js/widgets/aiwidget.js:645
 
-#~msgid "New start block generated"
-#~msgstr "नया स्टार्ट ब्लॉक उत्पन्न हुआ"
+#~ msgid "New start block generated"
+#~ msgstr "नया स्टार्ट ब्लॉक उत्पन्न हुआ"
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error:"
-#~msgstr ""
+#~ msgid "Synth error:"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:713
 
-#~msgid "Generating Audio... (It may take up to 1 minute)"
-#~msgstr ""
+#~ msgid "Generating Audio... (It may take up to 1 minute)"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:716
 
-#~msgid "Generating Audio..."
-#~msgstr ""
+#~ msgid "Generating Audio..."
+#~ msgstr ""
 
 #: js/widgets/sampler.js:731
 
-#~msgid "Failed to generate audio"
-#~msgstr ""
+#~ msgid "Failed to generate audio"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:736
 
-#~msgid "Error occurred"
-#~msgstr ""
+#~ msgid "Error occurred"
+#~ msgstr ""
 
 #: js/widgets/sampler.js:997
 
 #: js/widgets/sampler.js:1190
 
-#~msgid "Tuner stopped"
-#~msgstr "ट्यूनर बंद हो गया"
+#~ msgid "Tuner stopped"
+#~ msgstr "ट्यूनर बंद हो गया"
 
 #: js/widgets/sampler.js:1188
 
-#~msgid "Tuner started"
-#~msgstr "ट्यूनर शुरू हुआ"
+#~ msgid "Tuner started"
+#~ msgstr "ट्यूनर शुरू हुआ"
 
 #: js/widgets/legobricks.js:334
 
-#~msgid "LEGO Bricks - Phrase Maker with"
-#~msgstr ""
+#~ msgid "LEGO Bricks - Phrase Maker with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with"
-#~msgstr ""
+#~ msgid "LEGO phrase saved as action blocks with"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data:"
-#~msgstr ""
+#~ msgid "Exporting phrase data:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied:"
-#~msgstr ""
+#~ msgid "Webcam access denied:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected:"
-#~msgstr ""
+#~ msgid "Background color selected:"
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:1347
 
-#~msgid "Could not sample color - please try clicking on the image"
-#~msgstr "रंग सैंपल नहीं कर सके - कृपया छवि पर क्लिक करने का प्रयास करें"
+#~ msgid "Could not sample color - please try clicking on the image"
+#~ msgstr "रंग सैंपल नहीं कर सके - कृपया छवि पर क्लिक करने का प्रयास करें"
 
 #: js/widgets/legobricks.js:1911
 
@@ -12694,30 +12696,30 @@ msgstr "जल"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to:"
-#~msgstr ""
+#~ msgid "Instrument changed to:"
+#~ msgstr ""
 
 #: js/widgets/reflection.js:375
 
 #: js/widgets/reflection.js:618
 
-#~msgid "Failed to send message"
-#~msgstr "संदेश भेजने में विफल"
+#~ msgid "Failed to send message"
+#~ msgstr "संदेश भेजने में विफल"
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament:"
-#~msgstr ""
+#~ msgid "Invalid temperament:"
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid "Skipping to next temperament."
-#~msgstr ""
+#~ msgid "Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note"
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note"
+#~ msgstr ""
 
 #: js/SaveInterface.js:614
 
@@ -12725,8 +12727,8 @@ msgstr "जल"
 
 #: js/logo.js:2142
 
-#~msgid "Error generating ABC output. "
-#~msgstr ""
+#~ msgid "Error generating ABC output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:844
 
@@ -12734,28 +12736,28 @@ msgstr "जल"
 
 #: js/logo.js:2130
 
-#~msgid "Error generating Lilypond output. "
-#~msgstr ""
+#~ msgid "Error generating Lilypond output. "
+#~ msgstr ""
 
 #: js/SaveInterface.js:927
 
-#~msgid "The Lilypond code is copied to clipboard. You can paste it here: "
-#~msgstr "लिलीपॉंड कोड को क्लिपबोर्ड पर कॉपी किया गया है। आप इसे यहाँ पेस्ट कर सकते हैं:"
+#~ msgid "The Lilypond code is copied to clipboard. You can paste it here: "
+#~ msgstr "लिलीपॉंड कोड को क्लिपबोर्ड पर कॉपी किया गया है। आप इसे यहाँ पेस्ट कर सकते हैं:"
 
 #: js/turtledefs.js:647
 
-#~msgid "To delete a block, right-click on it. Then you will see the delete option"
-#~msgstr "ब्लॉक को हटाने के लिए, उस पर राइट-क्लिक करें। फिर आप हटाने का विकल्प देखेंगे।"
+#~ msgid "To delete a block, right-click on it. Then you will see the delete option"
+#~ msgstr "ब्लॉक को हटाने के लिए, उस पर राइट-क्लिक करें। फिर आप हटाने का विकल्प देखेंगे।"
 
 #: js/turtledefs.js:652
 
-#~msgid "To copy a block, right-click on it. Then you will see the copy option"
-#~msgstr "ब्लॉक को कॉपी करने के लिए, उस पर राइट-क्लिक करें। फिर आप कॉपी विकल्प देखेंगे।"
+#~ msgid "To copy a block, right-click on it. Then you will see the copy option"
+#~ msgstr "ब्लॉक को कॉपी करने के लिए, उस पर राइट-क्लिक करें। फिर आप कॉपी विकल्प देखेंगे।"
 
 #: js/turtledefs.js:657
 
-#~msgid "To extract a block, right-click on it. Then you will see the extract option"
-#~msgstr "ब्लॉक को निकालने के लिए, उस पर राइट-क्लिक करें। फिर आप एक्स्ट्रैक्ट विकल्प देखेंगे।"
+#~ msgid "To extract a block, right-click on it. Then you will see the extract option"
+#~ msgstr "ब्लॉक को निकालने के लिए, उस पर राइट-क्लिक करें। फिर आप एक्स्ट्रैक्ट विकल्प देखेंगे।"
 
 #: js/toolbar.js:146
 
@@ -12765,8 +12767,8 @@ msgstr "जल"
 
 #: js/toolbar.js:360
 
-#~msgid "High Contrast Mode"
-#~msgstr ""
+#~ msgid "High Contrast Mode"
+#~ msgstr ""
 
 #: js/toolbar.js:167
 
@@ -12776,8 +12778,8 @@ msgstr "जल"
 
 #: js/toolbar.js:375
 
-#~msgid "English (United States)"
-#~msgstr ""
+#~ msgid "English (United States)"
+#~ msgstr ""
 
 #: js/toolbar.js:168
 
@@ -12787,8 +12789,8 @@ msgstr "जल"
 
 #: js/toolbar.js:376
 
-#~msgid "English (United Kingdom)"
-#~msgstr ""
+#~ msgid "English (United Kingdom)"
+#~ msgstr ""
 
 #: js/toolbar.js:169
 
@@ -12798,13 +12800,13 @@ msgstr "जल"
 
 #: js/toolbar.js:377
 
-#~msgid "日本語"
-#~msgstr ""
+#~ msgid "日本語"
+#~ msgstr ""
 
 #: js/toolbar.js:170
 
-#~msgid "한국어"
-#~msgstr ""
+#~ msgid "한국어"
+#~ msgstr ""
 
 #: js/toolbar.js:171
 
@@ -12814,8 +12816,8 @@ msgstr "जल"
 
 #: js/toolbar.js:379
 
-#~msgid "español"
-#~msgstr ""
+#~ msgid "español"
+#~ msgstr ""
 
 #: js/toolbar.js:172
 
@@ -12825,8 +12827,8 @@ msgstr "जल"
 
 #: js/toolbar.js:380
 
-#~msgid "português"
-#~msgstr ""
+#~ msgid "português"
+#~ msgstr ""
 
 #: js/toolbar.js:173
 
@@ -12836,8 +12838,8 @@ msgstr "जल"
 
 #: js/toolbar.js:381
 
-#~msgid "にほんご"
-#~msgstr ""
+#~ msgid "にほんご"
+#~ msgstr ""
 
 #: js/toolbar.js:174
 
@@ -12847,8 +12849,8 @@ msgstr "जल"
 
 #: js/toolbar.js:382
 
-#~msgid "中文"
-#~msgstr ""
+#~ msgid "中文"
+#~ msgstr ""
 
 #: js/toolbar.js:175
 
@@ -12858,8 +12860,8 @@ msgstr "जल"
 
 #: js/toolbar.js:383
 
-#~msgid "ภาษาไทย"
-#~msgstr ""
+#~ msgid "ภาษาไทย"
+#~ msgstr ""
 
 #: js/toolbar.js:176
 
@@ -12869,8 +12871,8 @@ msgstr "जल"
 
 #: js/toolbar.js:384
 
-#~msgid "Turkish"
-#~msgstr ""
+#~ msgid "Turkish"
+#~ msgstr ""
 
 #: js/toolbar.js:177
 
@@ -12880,8 +12882,8 @@ msgstr "जल"
 
 #: js/toolbar.js:385
 
-#~msgid "aymara"
-#~msgstr ""
+#~ msgid "aymara"
+#~ msgstr ""
 
 #: js/toolbar.js:178
 
@@ -12891,8 +12893,8 @@ msgstr "जल"
 
 #: js/toolbar.js:386
 
-#~msgid "quechua"
-#~msgstr ""
+#~ msgid "quechua"
+#~ msgstr ""
 
 #: js/toolbar.js:179
 
@@ -12902,8 +12904,8 @@ msgstr "जल"
 
 #: js/toolbar.js:387
 
-#~msgid "guarani"
-#~msgstr ""
+#~ msgid "guarani"
+#~ msgstr ""
 
 #: js/toolbar.js:180
 
@@ -12913,8 +12915,8 @@ msgstr "जल"
 
 #: js/toolbar.js:388
 
-#~msgid "हिंदी"
-#~msgstr ""
+#~ msgid "हिंदी"
+#~ msgstr ""
 
 #: js/toolbar.js:181
 
@@ -12924,8 +12926,8 @@ msgstr "जल"
 
 #: js/toolbar.js:390
 
-#~msgid "igbo"
-#~msgstr ""
+#~ msgid "igbo"
+#~ msgstr ""
 
 #: js/toolbar.js:182
 
@@ -12935,8 +12937,8 @@ msgstr "जल"
 
 #: js/toolbar.js:391
 
-#~msgid "عربى"
-#~msgstr ""
+#~ msgid "عربى"
+#~ msgstr ""
 
 #: js/toolbar.js:183
 
@@ -12946,15 +12948,15 @@ msgstr "जल"
 
 #: js/toolbar.js:389
 
-#~msgid "తెలుగు"
-#~msgstr ""
+#~ msgid "తెలుగు"
+#~ msgstr ""
 
 #: js/toolbar.js:184
 
 #: js/toolbar.js:326
 
-#~msgid "বাংলা"
-#~msgstr ""
+#~ msgid "বাংলা"
+#~ msgstr ""
 
 #: js/toolbar.js:185
 
@@ -12964,8 +12966,8 @@ msgstr "जल"
 
 #: js/toolbar.js:392
 
-#~msgid "עִברִית"
-#~msgstr ""
+#~ msgid "עִברִית"
+#~ msgstr ""
 
 #: js/toolbar.js:186
 
@@ -12975,8 +12977,8 @@ msgstr "जल"
 
 #: js/toolbar.js:393
 
-#~msgid "اردو"
-#~msgstr ""
+#~ msgid "اردو"
+#~ msgstr ""
 
 #: js/toolbar.js:248
 
@@ -12984,78 +12986,78 @@ msgstr "जल"
 
 #: js/toolbar.js:378
 
-#~msgid "한국인"
-#~msgstr ""
+#~ msgid "한국인"
+#~ msgstr ""
 
 #: js/activity.js:1588
 
-#~msgid "Set the max blocks to generate :"
-#~msgstr "बनाने के लिए अधिकतम ब्लॉक्स सेट करें:"
+#~ msgid "Set the max blocks to generate :"
+#~ msgstr "बनाने के लिए अधिकतम ब्लॉक्स सेट करें:"
 
 #: js/activity.js:1647
 
-#~msgid "Clear Workspace"
-#~msgstr "वर्कस्पेस साफ़ करें"
+#~ msgid "Clear Workspace"
+#~ msgstr "वर्कस्पेस साफ़ करें"
 
 #: js/activity.js:2211
 
-#~msgid "Recording failed: "
-#~msgstr ""
+#~ msgid "Recording failed: "
+#~ msgstr ""
 
 #: js/themebox.js:375
 
-#~msgid "Theme switched to \" + this._theme + \" mode."
-#~msgstr ""
+#~ msgid "Theme switched to \" + this._theme + \" mode."
+#~ msgstr ""
 
 #: js/utils/musicutils.js:1172
 
-#~msgid "harmoiunm"
-#~msgstr "harmoiunm"
+#~ msgid "harmoiunm"
+#~ msgstr "harmoiunm"
 
 #: js/utils/utils.js:627
 
-#~msgid "Source: "
-#~msgstr ""
+#~ msgid "Source: "
+#~ msgstr ""
 
 #: js/blocks/ProgramBlocks.js:1386
 
-#~msgid "Warning: block argument type unhandled: "
-#~msgstr ""
+#~ msgid "Warning: block argument type unhandled: "
+#~ msgstr ""
 
 #: js/blocks/WidgetBlocks.js:2118
 
-#~msgid "Debugger"
-#~msgstr "डीबगर"
+#~ msgid "Debugger"
+#~ msgstr "डीबगर"
 
 #: js/widgets/aiwidget.js:868
 
-#~msgid "Synth error: "
-#~msgstr ""
+#~ msgid "Synth error: "
+#~ msgstr ""
 
 #: js/widgets/legobricks.js:906
 
-#~msgid "LEGO phrase saved as action blocks with "
-#~msgstr "लेगो वाक्यांश को क्रिया ब्लॉक्स के रूप में सहेजा गया है जिसमें"
+#~ msgid "LEGO phrase saved as action blocks with "
+#~ msgstr "लेगो वाक्यांश को क्रिया ब्लॉक्स के रूप में सहेजा गया है जिसमें"
 
 #: js/widgets/legobricks.js:906
 
-#~msgid " notes"
-#~msgstr "नोट्स"
+#~ msgid " notes"
+#~ msgstr "नोट्स"
 
 #: js/widgets/legobricks.js:1127
 
-#~msgid "Exporting phrase data: "
-#~msgstr "वाक्यांश डेटा निर्यात किया जा रहा है:"
+#~ msgid "Exporting phrase data: "
+#~ msgstr "वाक्यांश डेटा निर्यात किया जा रहा है:"
 
 #: js/widgets/legobricks.js:1230
 
-#~msgid "Webcam access denied: "
-#~msgstr "वेबकैम एक्सेस अस्वीकृत:"
+#~ msgid "Webcam access denied: "
+#~ msgstr "वेबकैम एक्सेस अस्वीकृत:"
 
 #: js/widgets/legobricks.js:1345
 
-#~msgid "Background color selected: "
-#~msgstr "पृष्ठभूमि रंग चुना गया:"
+#~ msgid "Background color selected: "
+#~ msgstr "पृष्ठभूमि रंग चुना गया:"
 
 #: js/widgets/legobricks.js:1911
 
@@ -13063,145 +13065,145 @@ msgstr "जल"
 
 #: js/widgets/legobricks.js:2078
 
-#~msgid "Instrument changed to: "
-#~msgstr "वाद्य यंत्र बदला गया:"
+#~ msgid "Instrument changed to: "
+#~ msgstr "वाद्य यंत्र बदला गया:"
 
 #: js/widgets/legobricks.js:1922
 
-#~msgid "Electronic Synth"
-#~msgstr "इलेक्ट्रॉनिक सिंथ"
+#~ msgid "Electronic Synth"
+#~ msgstr "इलेक्ट्रॉनिक सिंथ"
 
 #: js/widgets/legobricks.js:1923
 
-#~msgid "Piano"
-#~msgstr "पियानो"
+#~ msgid "Piano"
+#~ msgstr "पियानो"
 
 #: js/widgets/legobricks.js:1924
 
-#~msgid "Guitar"
-#~msgstr "गिटार"
+#~ msgid "Guitar"
+#~ msgstr "गिटार"
 
 #: js/widgets/legobricks.js:1925
 
-#~msgid "Acoustic Guitar"
-#~msgstr "अकूस्टिक गिटार"
+#~ msgid "Acoustic Guitar"
+#~ msgstr "अकूस्टिक गिटार"
 
 #: js/widgets/legobricks.js:1926
 
-#~msgid "Electric Guitar"
-#~msgstr "इलेक्ट्रिक गिटार"
+#~ msgid "Electric Guitar"
+#~ msgstr "इलेक्ट्रिक गिटार"
 
 #: js/widgets/legobricks.js:1927
 
-#~msgid "Violin"
-#~msgstr "वायलिन"
+#~ msgid "Violin"
+#~ msgstr "वायलिन"
 
 #: js/widgets/legobricks.js:1928
 
-#~msgid "Viola"
-#~msgstr "विओला"
+#~ msgid "Viola"
+#~ msgstr "विओला"
 
 #: js/widgets/legobricks.js:1929
 
-#~msgid "Cello"
-#~msgstr "सेलो"
+#~ msgid "Cello"
+#~ msgstr "सेलो"
 
 #: js/widgets/legobricks.js:1930
 
-#~msgid "Bass"
-#~msgstr "बेस"
+#~ msgid "Bass"
+#~ msgstr "बेस"
 
 #: js/widgets/legobricks.js:1931
 
-#~msgid "Flute"
-#~msgstr "बांसुरी"
+#~ msgid "Flute"
+#~ msgstr "बांसुरी"
 
 #: js/widgets/legobricks.js:1932
 
-#~msgid "Clarinet"
-#~msgstr "क्लैरिनेट"
+#~ msgid "Clarinet"
+#~ msgstr "क्लैरिनेट"
 
 #: js/widgets/legobricks.js:1933
 
-#~msgid "Saxophone"
-#~msgstr "सैक्सोफोन"
+#~ msgid "Saxophone"
+#~ msgstr "सैक्सोफोन"
 
 #: js/widgets/legobricks.js:1934
 
-#~msgid "Trumpet"
-#~msgstr "ट्रंपेट"
+#~ msgid "Trumpet"
+#~ msgstr "ट्रंपेट"
 
 #: js/widgets/legobricks.js:1935
 
-#~msgid "Trombone"
-#~msgstr "ट्रोम्बोन"
+#~ msgid "Trombone"
+#~ msgstr "ट्रोम्बोन"
 
 #: js/widgets/legobricks.js:1936
 
-#~msgid "Oboe"
-#~msgstr "ओबो"
+#~ msgid "Oboe"
+#~ msgstr "ओबो"
 
 #: js/widgets/legobricks.js:1937
 
-#~msgid "Tuba"
-#~msgstr "टूबा"
+#~ msgid "Tuba"
+#~ msgstr "टूबा"
 
 #: js/widgets/legobricks.js:1938
 
-#~msgid "Banjo"
-#~msgstr "बैंजो"
+#~ msgid "Banjo"
+#~ msgstr "बैंजो"
 
 #: js/widgets/legobricks.js:1939
 
-#~msgid "Sine"
-#~msgstr "साइन"
+#~ msgid "Sine"
+#~ msgstr "साइन"
 
 #: js/widgets/legobricks.js:1940
 
-#~msgid "Square"
-#~msgstr "स्क्वेयर"
+#~ msgid "Square"
+#~ msgstr "स्क्वेयर"
 
 #: js/widgets/legobricks.js:1941
 
-#~msgid "Sawtooth"
-#~msgstr "सॉटूथ"
+#~ msgid "Sawtooth"
+#~ msgstr "सॉटूथ"
 
 #: js/widgets/legobricks.js:1942
 
-#~msgid "Triangle"
-#~msgstr "ट्रायंगल"
+#~ msgid "Triangle"
+#~ msgstr "ट्रायंगल"
 
 #: js/widgets/temperament.js:1880
 
-#~msgid "Invalid temperament: "
-#~msgstr ""
+#~ msgid "Invalid temperament: "
+#~ msgstr ""
 
 #: js/widgets/temperament.js:1882
 
-#~msgid ". Skipping to next temperament."
-#~msgstr ""
+#~ msgid ". Skipping to next temperament."
+#~ msgstr ""
 
 #: js/widgets/temperament.js:2655
 
-#~msgid "Invalid temperament interval data. Skipping note "
-#~msgstr ""
+#~ msgid "Invalid temperament interval data. Skipping note "
+#~ msgstr ""
 
 #: js/SaveInterface.js:59
 
 #: js/SaveInterface.js:61
 
-#~msgid "Music Blocks Project"
-#~msgstr "म्यूज़िक ब्लॉक्स परियोजना"
+#~ msgid "Music Blocks Project"
+#~ msgstr "म्यूज़िक ब्लॉक्स परियोजना"
 
 #: js/activity.js:1649
 
-#~msgid "Click on stop saving"
-#~msgstr "सहेजना रोकने पर क्लिक करें"
+#~ msgid "Click on stop saving"
+#~ msgstr "सहेजना रोकने पर क्लिक करें"
 
 #: js/activity.js:5938
 
-#~msgid "Could not parse JSON input."
-#~msgstr "JSON इनपुट को पार्स नहीं कर सका।"
+#~ msgid "Could not parse JSON input."
+#~ msgstr "JSON इनपुट को पार्स नहीं कर सका।"
 
 #: js/toolbar.js:52
 
@@ -13219,87 +13221,87 @@ msgstr "जल"
 
 #: js/toolbar.js:256
 
-#~msgid "Full screen"
-#~msgstr "पूर्ण स्क्रीन"
+#~ msgid "Full screen"
+#~ msgstr "पूर्ण स्क्रीन"
 
 #: js/blocks/IntervalsBlocks.js:1161
 
-#~msgid "When Movable do is false, the solfege note names are always tied to specific pitches,"
-#~msgstr "जब मूवेबल डू झूठा होता है, तो सोल्फेज नोट नाम हमेशा विशिष्ट पिच से जुड़े होते हैं,"
+#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches,"
+#~ msgstr "जब मूवेबल डू झूठा होता है, तो सोल्फेज नोट नाम हमेशा विशिष्ट पिच से जुड़े होते हैं,"
 
 #: js/blocks/IntervalsBlocks.js:1163
 
-#~msgid "eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~msgstr "जैसे 'डू' हमेशा 'C-नेचुरल' होता है; जब मूवेबल डू सच होता है, तो सोल्फेज नोट नाम स्केल डिग्री को सौंपे जाते हैं, 'डू' हमेशा मेजर स्केल की पहली डिग्री होती है।"
+#~ msgid "eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+#~ msgstr "जैसे 'डू' हमेशा 'C-नेचुरल' होता है; जब मूवेबल डू सच होता है, तो सोल्फेज नोट नाम स्केल डिग्री को सौंपे जाते हैं, 'डू' हमेशा मेजर स्केल की पहली डिग्री होती है।"
 
 #: js/blocks/ProgramBlocks.js:1408
 
-#~msgid "Please enter a valid URL."
-#~msgstr "कृपया एक मान्य URL दर्ज करें।"
+#~ msgid "Please enter a valid URL."
+#~ msgstr "कृपया एक मान्य URL दर्ज करें।"
 
 #: js/blocks/PitchBlocks.js:682
 
-#~msgid "The Number to pitch block will convert a pitch number to a pich name."
-#~msgstr "नंबर टू पिच ब्लॉक पिच नंबर को पिच नाम में बदल देगा।"
+#~ msgid "The Number to pitch block will convert a pitch number to a pich name."
+#~ msgstr "नंबर टू पिच ब्लॉक पिच नंबर को पिच नाम में बदल देगा।"
 
 #: js/turtleactions/IntervalsActions.js:266
 
-#~msgid "Ignoring pitch numbers less than zero or greater than eleven."
-#~msgstr "0 से कम या 11 से अधिक स्वर संख्याओं को अनदेखा कर रहा है।"
+#~ msgid "Ignoring pitch numbers less than zero or greater than eleven."
+#~ msgstr "0 से कम या 11 से अधिक स्वर संख्याओं को अनदेखा कर रहा है।"
 
 #: js/widgets/legobricks.js:271
 
-#~msgid "LEGO Bricks - Phrase Maker with ' + this.rowLabels.length + ' pitch rows (sorted by frequency, Instrument: ' + this.selectedInstrument + "
-#~msgstr "लेगो ब्रिक्स - फ्रेज़ मेकर जिसमें ' + this.rowLabels.length + ' पिच पंक्तियाँ हैं (फ्रीक्वेंसी के अनुसार क्रमबद्ध, वाद्य यंत्र: ' + this.selectedInstrument"
+#~ msgid "LEGO Bricks - Phrase Maker with ' + this.rowLabels.length + ' pitch rows (sorted by frequency, Instrument: ' + this.selectedInstrument + "
+#~ msgstr "लेगो ब्रिक्स - फ्रेज़ मेकर जिसमें ' + this.rowLabels.length + ' पिच पंक्तियाँ हैं (फ्रीक्वेंसी के अनुसार क्रमबद्ध, वाद्य यंत्र: ' + this.selectedInstrument"
 
 #: js/widgets/legobricks.js:1190
 
-#~msgid "Eye dropper active - hover over image to preview colors, click to select background color"
-#~msgstr "आइ ड्रॉपर सक्रिय - रंग पूर्वावलोकन के लिए छवि पर होवर करें, पृष्ठभूमि रंग चुनने के लिए क्लिक करें"
+#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color"
+#~ msgstr "आइ ड्रॉपर सक्रिय - रंग पूर्वावलोकन के लिए छवि पर होवर करें, पृष्ठभूमि रंग चुनने के लिए क्लिक करें"
 
 #: planet/js/StringHelper.js:44
 
-#~msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Delete \\"<span id=\\"deleter-title\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:45
 
-#~msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
-#~msgstr ""
+#~ msgid "Permanently delete project \\"<span id=\\"deleter-name\\"></span>\\"?"
+#~ msgstr ""
 
 #: planet/js/StringHelper.js:65
 
-#~msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
-#~msgstr ""
+#~ msgid "Report projects which violate the <a href=\\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\\" target=\\"_blank\\" rel=\\"noopener noreferrer\\">Sugar Labs Code of Conduct</a>."
+#~ msgstr ""
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
-#~msgstr "पाठ फ़ाइल लोड नहीं हो सकी। कृपया js/practiceLessons/practiceLessons.json जाँचें।"
+#~ msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
+#~ msgstr "पाठ फ़ाइल लोड नहीं हो सकी। कृपया js/practiceLessons/practiceLessons.json जाँचें।"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
-#~msgstr "बीट को कुछ गूँजें सुनाई देती हैं, पर पत्थर की पट्टिका A A B A का इंतज़ार कर रही है। पुल का गीत दोबारा आज़माओ, फिर मेरा काम जाँचें दबाओ।"
+#~ msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
+#~ msgstr "बीट को कुछ गूँजें सुनाई देती हैं, पर पत्थर की पट्टिका A A B A का इंतज़ार कर रही है। पुल का गीत दोबारा आज़माओ, फिर मेरा काम जाँचें दबाओ।"
 
 #: js/practiceLessons/practiceUI.js
 
 #: js/practiceLessons/practiceManager.js
 
-#~msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
-#~msgstr "कैप्टन कैडेंस तुम्हारा पन्ना सहेज लेते हैं। इसे बाद में सहायता > अन्वेषक डायरी से बदल सकते हो।"
+#~ msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
+#~ msgstr "कैप्टन कैडेंस तुम्हारा पन्ना सहेज लेते हैं। इसे बाद में सहायता > अन्वेषक डायरी से बदल सकते हो।"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas and toolbars"
-#~msgstr "कैनवास और टूलबार रिकॉर्ड करें"
+#~ msgid "Record canvas and toolbars"
+#~ msgstr "कैनवास और टूलबार रिकॉर्ड करें"
 
 #: index.html (record dropdown)
 
-#~msgid "Record canvas only"
-#~msgstr "केवल कैनवास रिकॉर्ड करें"
+#~ msgid "Record canvas only"
+#~ msgstr "केवल कैनवास रिकॉर्ड करें"
 
