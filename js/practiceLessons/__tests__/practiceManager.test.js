@@ -45,6 +45,8 @@ beforeEach(() => {
     localStorage.clear();
     PracticeManager.progress = {};
     PracticeManager.journal = { version: 1, pages: {}, generalNotes: [] };
+    PracticeManager._journalStorageRaw = null;
+    PracticeManager._journalSaveFailed = false;
 });
 
 describe("PracticeManager progress records", () => {
@@ -354,6 +356,27 @@ describe("PracticeManager journal storage recovery", () => {
         expect(manager.journal.generalNotes).toEqual([]);
     });
 
+    test("does not replace malformed initial storage with an empty journal and new notes", () => {
+        const original = "{bad-journal";
+        localStorage.setItem(JOURNAL_STORAGE_KEY, original);
+        const manager = loadFresh();
+
+        expect(manager.getGeneralNotes()).toEqual([]);
+        expect(manager.createGeneralNote("New", "Text")).toBeNull();
+        expect(manager.saveJournalNote(makeProblem(1), "Text", "Why?")).toBeNull();
+        manager.ensureJournalPage(makeProblem(1));
+        expect(localStorage.getItem(JOURNAL_STORAGE_KEY)).toBe(original);
+
+        // A deliberate clear or repaired journal permits new work again.
+        localStorage.removeItem(JOURNAL_STORAGE_KEY);
+        expect(manager.createGeneralNote("New", "Text")).not.toBeNull();
+        expect(
+            loadFresh()
+                .getGeneralNotes()
+                .map(note => note.title)
+        ).toEqual(["New"]);
+    });
+
     test("adds the general notes list to a journal saved before that feature existed", () => {
         localStorage.setItem(
             JOURNAL_STORAGE_KEY,
@@ -429,5 +452,197 @@ describe("PracticeManager save error tolerance", () => {
         expect(setItem).toHaveBeenCalledWith(JOURNAL_STORAGE_KEY, expect.any(String));
 
         setItem.mockRestore();
+    });
+});
+
+describe("Explorer Journal across tabs", () => {
+    // Separate module instances model two open tabs sharing one localStorage.
+    const openTab = () => {
+        let manager;
+        jest.isolateModules(() => {
+            manager = require("../practiceManager").PracticeManager;
+        });
+        return manager;
+    };
+
+    test("saving different general notes from already-open tabs preserves both", () => {
+        const a = openTab();
+        const b = openTab();
+        const clock = jest.spyOn(Date, "now").mockReturnValue(1798045000000);
+        try {
+            const first = a.createGeneralNote("Tab A", "first");
+            const second = b.createGeneralNote("Tab B", "second");
+            expect(first.id).not.toBe(second.id);
+            expect(
+                openTab()
+                    .getGeneralNotes()
+                    .map(n => n.title)
+                    .sort()
+            ).toEqual(["Tab A", "Tab B"]);
+            expect(
+                a
+                    .getGeneralNotes()
+                    .map(n => n.title)
+                    .sort()
+            ).toEqual(["Tab A", "Tab B"]);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    test("saving into the same lesson preserves earlier notes and a different lesson", () => {
+        const a = openTab();
+        const b = openTab();
+        a.saveJournalNote(makeProblem(1), "A", "Why?");
+        b.saveJournalNote(makeProblem(1), "B", "Why?");
+        a.saveJournalNote(makeProblem(2), "C", "Why?");
+        const fresh = openTab();
+        expect(fresh.getJournalPage(1).artifacts.notes.map(n => n.text)).toEqual(["A", "B"]);
+        expect(fresh.getJournalPage(2).artifacts.notes.map(n => n.text)).toEqual(["C"]);
+    });
+
+    test("renaming and editing an entry from one tab leaves the other tab's addition intact", () => {
+        const a = openTab();
+        const note = a.createGeneralNote("Before", "original");
+        const entry = note.artifacts.notes[0].id;
+        const b = openTab();
+        a.saveGeneralNoteEntry(note.id, "another thought");
+        b.updateGeneralNoteTitle(note.id, "After");
+        b.saveGeneralNoteEntry(note.id, "revised", entry);
+        const result = openTab().getGeneralNote(note.id);
+        expect(result.title).toBe("After");
+        expect(result.artifacts.notes.map(n => n.text)).toEqual(["revised", "another thought"]);
+    });
+
+    test("deleting entries in one tab does not resurrect them in another tab", () => {
+        const a = openTab();
+        const problem = makeProblem(1);
+        const page = a.saveJournalNote(problem, "old", "Why?");
+        const lessonId = page.artifacts.notes[0].id;
+        const note = a.createGeneralNote("Ideas", "old");
+        const generalId = note.artifacts.notes[0].id;
+        const b = openTab();
+        expect(a.deleteJournalNote(problem, lessonId)).toBe(true);
+        expect(a.deleteGeneralNoteEntry(note.id, generalId)).toBe(true);
+        expect(b.saveJournalNote(problem, "stale edit", "Why?", lessonId)).toBeNull();
+        expect(b.saveGeneralNoteEntry(note.id, "stale edit", generalId)).toBeNull();
+        b.createGeneralNote("Other", "keep");
+        const fresh = openTab();
+        expect(fresh.getJournalPage(1).artifacts.notes).toEqual([]);
+        expect(fresh.getGeneralNote(note.id).artifacts.notes).toEqual([]);
+    });
+
+    test("deleting a page or clearing storage is not undone by a stale tab", () => {
+        const a = openTab();
+        const page = a.createGeneralNote("Remove");
+        const b = openTab();
+        expect(a.deleteGeneralNote(page.id)).toBe(true);
+        expect(b.updateGeneralNoteTitle(page.id, "stale title")).toBeNull();
+        b.createGeneralNote("Keep");
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+        ).toEqual(["Keep"]);
+        localStorage.removeItem(JOURNAL_STORAGE_KEY);
+        a.createGeneralNote("After clear");
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+        ).toEqual(["After clear"]);
+    });
+
+    test("loads a legacy journal written after another tab opened", () => {
+        const a = openTab();
+        localStorage.setItem(
+            JOURNAL_STORAGE_KEY,
+            JSON.stringify({ version: 1, pages: { 3: { level: 3, title: "Legacy" } } })
+        );
+        a.createGeneralNote("Current");
+        expect(openTab().getJournalPage(3).title).toBe("Legacy");
+    });
+
+    test("changed malformed storage neither replaces memory nor gets overwritten", () => {
+        const a = openTab();
+        a.createGeneralNote("Keep");
+        const valid = localStorage.getItem(JOURNAL_STORAGE_KEY);
+        localStorage.setItem(JOURNAL_STORAGE_KEY, "{broken");
+        expect(a.getGeneralNotes().map(n => n.title)).toEqual(["Keep"]);
+        expect(a.createGeneralNote("New")).toBeNull();
+        expect(a.saveJournalNote(makeProblem(3), "Keep this text", "Why?")).toBeNull();
+        a.ensureJournalPage(makeProblem(3));
+        expect(a.getJournalPage(3)).toBeNull();
+        expect(localStorage.getItem(JOURNAL_STORAGE_KEY)).toBe("{broken");
+
+        // A restored good value lets the tab resume normal operations.
+        localStorage.setItem(JOURNAL_STORAGE_KEY, valid);
+        expect(a.createGeneralNote("New")).not.toBeNull();
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+                .sort()
+        ).toEqual(["Keep", "New"]);
+    });
+
+    test("a failed lesson-note write does not permanently create a blank page", () => {
+        const a = openTab();
+        const storage = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(a.saveJournalNote(makeProblem(1), "First note", "Why?")).toBeNull();
+            expect(a.getJournalPage(1)).toBeNull();
+            expect(a.ensureJournalPage(makeProblem(1)).artifacts.notes).toEqual([]);
+            expect(a.getJournalPage(1)).toBeNull();
+        } finally {
+            storage.mockRestore();
+        }
+        a.saveJournalNote(makeProblem(1), "First note", "Why?");
+        expect(
+            openTab()
+                .getJournalPage(1)
+                .artifacts.notes.map(note => note.text)
+        ).toEqual(["First note"]);
+    });
+
+    test("does not overwrite data when another tab saves after this tab read", () => {
+        const a = openTab();
+        const b = openTab();
+        a.journal.generalNotes.push({ id: "local-draft", title: "Unsaved" });
+        b.createGeneralNote("Remote");
+        expect(a.saveJournal()).toBe(false);
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+        ).toEqual(["Remote"]);
+        expect(a.getGeneralNotes().map(n => n.title)).toEqual(["Unsaved"]);
+        expect(a.createGeneralNote("Do not overwrite")).toBeNull();
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+        ).toEqual(["Remote"]);
+    });
+
+    test("rolls back a failed explicit creation so retry creates only one note", () => {
+        const a = openTab();
+        const storage = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            expect(a.createGeneralNote("Unsaved", "some text")).toBeNull();
+            expect(a.getGeneralNotes()).toEqual([]);
+        } finally {
+            storage.mockRestore();
+        }
+        expect(a.createGeneralNote("Unsaved", "some text")).not.toBeNull();
+        expect(
+            openTab()
+                .getGeneralNotes()
+                .map(n => n.title)
+        ).toEqual(["Unsaved"]);
     });
 });
