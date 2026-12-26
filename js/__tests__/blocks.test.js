@@ -4380,6 +4380,7 @@ describe("Blocks Foundation", () => {
             ["neighbor2", 2],
             ["phaser", 3],
             ["setdrum", 1],
+            ["setsynthvolume2", 2],
             ["settimbre", 1],
             ["tremolo", 2]
         ])("hidden block after a %s clamp", (name, argCount) => {
@@ -4486,6 +4487,97 @@ describe("Blocks Foundation", () => {
                 project.push([end, "print", 0, 0, [1, end + 1, null]]);
                 project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
                 expect(Blocks.getRepairedParentIndices(project).has(end)).toBe(true);
+            });
+        });
+
+        describe("legacy 4-connection setsynthvolume2 and post-repair cycle guard", () => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", "setsynthvolume2", "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            it("inserts an empty clamp-body slot when upgrading a 4-connection setsynthvolume2 with a continuation", () => {
+                const project = [
+                    [0, "start", 100, 100, [null, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, 4]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]],
+                    [4, "print", 0, 0, [1, 5, null]],
+                    [5, ["text", { value: "after" }], 0, 0, [4]]
+                ];
+
+                const built = load(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                expect(built[1]).toEqual(["setsynthvolume2", [0, 2, 3, null, 6]]);
+                expect(built[4]).toEqual(["print", [6, 5, null]]);
+                expect(built[6]).toEqual(["hidden", [1, 4]]);
+            });
+
+            it("inserts an empty clamp-body slot when upgrading a 4-connection setsynthvolume2 ending in null", () => {
+                const project = [
+                    [0, "start", 100, 100, [null, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, null]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]]
+                ];
+
+                const built = load(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                expect(built[1]).toEqual(["setsynthvolume2", [0, 2, 3, null, 4]]);
+                expect(built[4]).toEqual(["hidden", [1, null]]);
+            });
+
+            it("aborts and preserves the session if clamp repair introduces a parent cycle", async () => {
+                const project = [
+                    [0, "start", 100, 100, [4, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, null, 4]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]],
+                    [4, "print", 0, 0, [99, 5, null]],
+                    [5, ["text", { value: "after" }], 0, 0, [4]]
+                ];
+                expect(Blocks.hasCycle(project, { ignoreRepairedParents: true })).toBe(false);
+
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", "setsynthvolume2", "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+
+                let failedPayload = null;
+                const onFailed = payload => {
+                    failedPayload = payload;
+                };
+                global.pubsub.on("loadFailed", onFailed);
+                try {
+                    blocks.loadNewBlocks(project);
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                } finally {
+                    global.pubsub.off("loadFailed", onFailed);
+                }
+
+                expect(mockActivity.errorMsg).toHaveBeenCalled();
+                expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+                expect(failedPayload).not.toBeNull();
+                expect(failedPayload.error.preserveSession).toBe(true);
             });
         });
 
