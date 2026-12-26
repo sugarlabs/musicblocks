@@ -79,7 +79,7 @@ class HelpWidget {
                 document.removeEventListener("keydown", this._keydownHandler);
                 this._keydownHandler = null;
             }
-            announceToScreenReader(_("Help closed"));
+            announceToScreenReader(_("Help closed"), { interrupt: true, source: "help-tour" });
             widgetWindow.destroy();
             // Trigger the hint only if they were on the first page of the tour
             if (
@@ -737,7 +737,15 @@ class HelpWidget {
         }
 
         helpBody.append(bodyFragment);
-        this._highlightTourTarget(title, HELPCONTENT[page][1]);
+        const highlightedTarget = this._highlightTourTarget(title, HELPCONTENT[page][1]);
+        if (typeof announceToScreenReader === "function") {
+            const label = highlightedTarget
+                ? // TRANS: Announced by screen readers on a Take a Tour slide when a UI control is highlighted. Example: "4/37: Play, highlighted"
+                  _("%s: %s, highlighted").replace("%s", pageCount).replace("%s", title)
+                : // TRANS: Announced by screen readers on a Take a Tour slide without a highlighted control. Example: "1/37: Welcome to Music Blocks"
+                  _("%s: %s").replace("%s", pageCount).replace("%s", title);
+            announceToScreenReader(label, { interrupt: true, source: "help-tour" });
+        }
 
         this.widgetWindow.takeFocus();
     }
@@ -951,13 +959,39 @@ class HelpWidget {
      * @returns {boolean}
      */
     _isElementVisible(el) {
-        if (!el || !el.style) return false;
-        return el.style.display !== "none" && el.style.visibility !== "hidden";
+        if (!el) return false;
+        let current = el;
+        while (current) {
+            if (current.id === "aux-toolbar") {
+                // Controls inside #aux-toolbar are revealed automatically by _highlightTourTarget.
+                break;
+            }
+            if (
+                current.style &&
+                (current.style.display === "none" || current.style.visibility === "hidden")
+            ) {
+                return false;
+            }
+            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                const computed = window.getComputedStyle(current);
+                if (
+                    computed &&
+                    (computed.display === "none" ||
+                        computed.visibility === "hidden" ||
+                        computed.visibility === "collapse")
+                ) {
+                    return false;
+                }
+            }
+            if (current === document.body) break;
+            current = current.parentElement;
+        }
+        return true;
     }
 
     /**
-     * Returns the first visible element from candidates, falling back to the
-     * first existing element if none is marked visible.
+     * Returns the first visible element from candidates, or null when all
+     * candidates are missing or hidden.
      * @private
      * @param {...(HTMLElement|null|undefined)} candidates
      * @returns {HTMLElement|null}
@@ -965,7 +999,7 @@ class HelpWidget {
     _pickVisibleElement(...candidates) {
         const existing = candidates.filter(Boolean);
         if (existing.length === 0) return null;
-        return existing.find(el => this._isElementVisible(el)) || existing[0];
+        return existing.find(el => this._isElementVisible(el)) || null;
     }
 
     /**
@@ -1169,12 +1203,13 @@ class HelpWidget {
      * @returns {void}
      */
     _highlightTourTarget(title, description) {
-        const target = this._resolveTourTarget(title, description);
+        const resolved = this._resolveTourTarget(title, description);
+        const target = resolved && this._isElementVisible(resolved) ? resolved : null;
         const auxToolbar = this._byId("aux-toolbar");
         const needsAuxToolbar = !!(target && auxToolbar && auxToolbar.contains(target));
 
         this._clearTourHighlight(!needsAuxToolbar);
-        if (!target) return;
+        if (!target) return null;
 
         if (needsAuxToolbar && auxToolbar.style.display !== "block") {
             const toggleAuxBtn = this._byId("toggleAuxBtn");
@@ -1185,10 +1220,14 @@ class HelpWidget {
                 toggleAuxBtn.addEventListener("click", this._onManualAuxToggle);
                 this._auxToggleBtn = toggleAuxBtn;
             }
+            if (auxToolbar.style.display !== "block") {
+                return null;
+            }
         }
 
         target.classList.add("help-tour-highlighted");
         this._highlightedElement = target;
+        return target;
     }
 
     /**

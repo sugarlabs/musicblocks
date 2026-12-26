@@ -235,7 +235,10 @@ describe("HelpWidget", () => {
 
             mockWidgetWindow.onclose();
 
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", {
+                interrupt: true,
+                source: "help-tour"
+            });
         });
 
         test("onclose calls widgetWindow.destroy", () => {
@@ -1002,7 +1005,10 @@ describe("HelpWidget", () => {
             // the hint silently overwrite "Help closed" before it's read.
             const announceOrder = announceToScreenReader.mock.invocationCallOrder[0];
             const textMsgOrder = activity.textMsg.mock.invocationCallOrder[0];
-            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed", {
+                interrupt: true,
+                source: "help-tour"
+            });
             expect(activity.textMsg).toHaveBeenCalledWith(
                 "Start by dragging a block from the left panel and connect it to the Start block."
             );
@@ -2106,6 +2112,106 @@ describe("Take a tour element highlighting", () => {
 
         mockWidgetWindow.onclose();
         expect(document.querySelector(".help-tour-highlighted")).toBeNull();
+        expect(auxToolbar.style.display).toBe("none");
+    });
+
+    test("skips stylesheet-hidden candidates and returns null when all are hidden", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        saveBeg.style.display = "";
+        saveAdv.style.display = "";
+
+        const computedSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(el => {
+            if (el === saveBeg) return { display: "none", visibility: "visible" };
+            if (el === saveAdv) return { display: "block", visibility: "hidden" };
+            return { display: "block", visibility: "visible" };
+        });
+
+        try {
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(2); // Save project -> both hidden by computed style
+            expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
+        } finally {
+            computedSpy.mockRestore();
+        }
+    });
+
+    test("announces slide count, title, and highlight state to screen readers", () => {
+        setupTourDOM();
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        global.announceToScreenReader.mockClear();
+
+        help._showPage(1); // Play (2/8)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("2/8: Play, highlighted", {
+            interrupt: true,
+            source: "help-tour"
+        });
+
+        global.announceToScreenReader.mockClear();
+        help._showPage(7); // About (8/8, no target)
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("8/8: About", {
+            interrupt: true,
+            source: "help-tour"
+        });
+    });
+
+    test("selects computed-visible alternative and rejects collapsed visibility", () => {
+        const { saveBeg, saveAdv } = setupTourDOM();
+        saveBeg.style.display = "";
+        saveAdv.style.display = "";
+
+        const computedSpy = jest.spyOn(window, "getComputedStyle").mockImplementation(el => {
+            if (el === saveBeg) return { display: "none", visibility: "visible" };
+            if (el === saveAdv) return { display: "block", visibility: "visible" };
+            return { display: "block", visibility: "visible" };
+        });
+
+        try {
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(2); // Save project -> saveBeg hidden by CSS, saveAdv visible
+            expect(saveBeg.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
+
+            computedSpy.mockImplementation(el => {
+                if (el === saveBeg) return { display: "none", visibility: "visible" };
+                if (el === saveAdv) return { display: "block", visibility: "collapse" };
+                return { display: "block", visibility: "visible" };
+            });
+            expect(help._pickVisibleElement(saveBeg, saveAdv)).toBeNull();
+        } finally {
+            computedSpy.mockRestore();
+        }
+    });
+
+    test("rejects hidden ancestor and hidden target before expanding aux-toolbar", () => {
+        const { auxToolbar, runSlowly } = setupTourDOM();
+        runSlowly.style.display = "none";
+
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "none";
+        const hiddenSave = document.createElement("a");
+        hiddenSave.id = "saveButton";
+        wrapper.appendChild(hiddenSave);
+        document.body.appendChild(wrapper);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        expect(help._isElementVisible(hiddenSave)).toBe(false);
+        expect(help._pickVisibleElement(hiddenSave)).toBeNull();
+
+        help._showPage(3); // Run slowly (hidden inside collapsed aux-toolbar)
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
         expect(auxToolbar.style.display).toBe("none");
     });
 });
