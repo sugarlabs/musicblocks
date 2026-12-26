@@ -4294,11 +4294,10 @@ const piemenuGrid = activity => {
             "imgsrc: images/grid/blank.svg",
             "imgsrc: images/grid/Cartesian.svg",
             "imgsrc: images/grid/Cartesian polar.svg",
-            "imgsrc: images/grid/Polar.svg",
-            ""
+            "imgsrc: images/grid/Polar.svg"
         ];
 
-        gridLabels = ["none", "Cartesian", "Cartesian/Polar", "polar", "none"];
+        gridLabels = ["none", "Cartesian", "Cartesian/Polar", "polar"];
     } else {
         grids = [
             "imgsrc: images/grid/blank.svg",
