@@ -33,6 +33,10 @@
 const BUTTONDIVWIDTH = 430;
 const MAIN_WHEEL_RADIUS = 150;
 const INNER_WHEEL_RADIUS = 128;
+const NARROW_SLICE_DEGREES = 11;
+const EQUAL_EDIT_INSET = "80px";
+const RATIO_EDIT_INSET = "100px";
+const OCTAVE_EDIT_INSET = "70px";
 
 // ---------------------------------------------------------------------------
 // Private UI helpers (module-level)
@@ -184,7 +188,7 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
     }
 
     let menuRadius = (2 * Math.PI * radius) / pitchNumber / 3;
-    if (widths !== null && widths.some(width => width < 11)) {
+    if (widths !== null && widths.some(width => width < NARROW_SLICE_DEGREES)) {
         menuRadius = (2 * Math.PI * radius) / pitchNumber / 6;
     }
     if (menuRadius > 29) {
@@ -756,7 +760,7 @@ const TemperamentUI = {
         divisions.title = _("Maximum 57 divisions");
         divisions.value = tw.pitchNumber;
         equalEdit.appendChild(divisions);
-        equalEdit.style.paddingLeft = "80px";
+        equalEdit.style.paddingLeft = EQUAL_EDIT_INSET;
 
         const divAppend = document.createElement("div");
 
@@ -766,7 +770,7 @@ const TemperamentUI = {
          * @returns {void}
          */
         function addDivision(preview) {
-            _addPreviewDoneButtonPair(divAppend, equalEdit, "-80px", preview);
+            _addPreviewDoneButtonPair(divAppend, equalEdit, "-" + EQUAL_EDIT_INSET, preview);
         }
 
         addDivision(false);
@@ -803,8 +807,7 @@ const TemperamentUI = {
                 Math.max(fromPitchInput, toPitchInput) > maxPitch
             ) {
                 tw.activity.errorMsg(
-                    _("Please enter pitch numbers between 0 and %s.").replace("%s", maxPitch),
-                    3000
+                    _("Please enter pitch numbers between 0 and %s.").replace("%s", maxPitch)
                 );
                 return;
             }
@@ -813,7 +816,7 @@ const TemperamentUI = {
             const upperPitch = Math.max(fromPitchInput, toPitchInput);
             const numDivs = Number(divisionField.value);
             if (!Number.isFinite(numDivs) || !Number.isInteger(numDivs) || numDivs < 1) {
-                tw.activity.errorMsg(_("Please enter a valid number of divisions."), 3000);
+                tw.activity.errorMsg(_("Please enter a valid number of divisions."));
                 return;
             }
             const rangeSize = upperPitch - lowerPitch;
@@ -856,7 +859,7 @@ const TemperamentUI = {
             if (event.target.textContent === _("done")) {
                 _commitEqualEdit(tw, nextPitchNumber, compareRatios, editType, editDivisions);
             } else if (event.target.textContent === _("preview")) {
-                if (!_mountPreviewWheel(tw, nextPitchNumber, addDivision, "80px")) return;
+                if (!_mountPreviewWheel(tw, nextPitchNumber, addDivision, EQUAL_EDIT_INSET)) return;
 
                 const ratios = tw.tempRatios.slice();
                 const baseFrequency = tw.frequencies[0];
@@ -916,7 +919,7 @@ const TemperamentUI = {
         recursion.id = "recursion";
         recursion.value = "1";
         ratioEdit.appendChild(recursion);
-        ratioEdit.style.paddingLeft = "100px";
+        ratioEdit.style.paddingLeft = RATIO_EDIT_INSET;
 
         const divAppend = document.createElement("div");
 
@@ -926,7 +929,7 @@ const TemperamentUI = {
          * @returns {void}
          */
         function addButtons(preview) {
-            _addPreviewDoneButtonPair(divAppend, ratioEdit, "-100px", preview);
+            _addPreviewDoneButtonPair(divAppend, ratioEdit, "-" + RATIO_EDIT_INSET, preview);
         }
 
         addButtons(false);
@@ -941,7 +944,7 @@ const TemperamentUI = {
             const rec = Number(recursionField.value);
             const baseRatio = numerator / denominator;
             if (!Number.isInteger(rec) || rec < 1 || rec > 56) {
-                tw.activity.errorMsg(_("Please enter a recursion between 1 and 56."), 3000);
+                tw.activity.errorMsg(_("Please enter a recursion between 1 and 56."));
                 return;
             }
             if (
@@ -957,8 +960,7 @@ const TemperamentUI = {
                 denominator > numerator * tw.powerBase
             ) {
                 tw.activity.errorMsg(
-                    _("Please enter a valid ratio (e.g. 3:2) within the octave space."),
-                    3000
+                    _("Please enter a valid ratio (e.g. 3:2) within the octave space.")
                 );
                 return;
             }
@@ -998,8 +1000,7 @@ const TemperamentUI = {
                 // An overflowed or underflowed ratio would never leave the fold loops.
                 if (!Number.isFinite(ratio[i]) || ratio[i] <= 0) {
                     tw.activity.errorMsg(
-                        _("Please enter a valid ratio (e.g. 3:2) within the octave space."),
-                        3000
+                        _("Please enter a valid ratio (e.g. 3:2) within the octave space.")
                     );
                     return;
                 }
@@ -1013,7 +1014,7 @@ const TemperamentUI = {
             if (event.target.textContent === _("done")) {
                 _commitRatioEdit(tw, tw.tempRatios);
             } else if (event.target.textContent === _("preview")) {
-                if (!_mountPreviewWheel(tw, pitchNumber, addButtons, "100px")) return;
+                if (!_mountPreviewWheel(tw, pitchNumber, addButtons, RATIO_EDIT_INSET)) return;
 
                 // Only Done should change the temperament identity used by Save.
                 tw.NEqTempPitchNumber = pitchNumber;
@@ -1130,9 +1131,9 @@ const TemperamentUI = {
         octaveSpaceEdit.appendChild(endNote);
         octaveSpaceEdit.appendChild(document.createElement("br"));
         octaveSpaceEdit.appendChild(document.createElement("br"));
-        octaveSpaceEdit.style.paddingLeft = "70px";
+        octaveSpaceEdit.style.paddingLeft = OCTAVE_EDIT_INSET;
 
-        const divAppend = _createDoneButton(octaveSpaceEdit, "-70px");
+        const divAppend = _createDoneButton(octaveSpaceEdit, "-" + OCTAVE_EDIT_INSET);
 
         divAppend.onclick = function () {
             const startField = docById("startNote");
@@ -1142,16 +1143,13 @@ const TemperamentUI = {
             const endRatio = Number(endField.value);
             const ratio = startRatio / endRatio;
             if (!(startRatio > 0) || !(endRatio > 0) || !Number.isFinite(ratio) || ratio <= 1) {
-                tw.activity.errorMsg(
-                    _("Please enter an octave ratio greater than 1 (e.g. 2:1)."),
-                    3000
-                );
+                tw.activity.errorMsg(_("Please enter an octave ratio greater than 1 (e.g. 2:1)."));
                 return;
             }
             if (ratio !== 2) {
                 tw.activity.textMsg(
                     _("The octave ratio has changed. This changes temperament significantly."),
-                    3000
+                    tw.MESSAGE_DURATION_MS
                 );
             }
             const pitchPositions = [];

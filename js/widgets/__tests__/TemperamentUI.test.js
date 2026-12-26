@@ -245,6 +245,7 @@ describe("TemperamentUI module", () => {
             _refreshInnerWheel: jest.fn(),
             temperamentTableDiv: document.getElementById("temperamentTableDiv"),
             MAX_DIVISIONS: 57,
+            MESSAGE_DURATION_MS: 3000,
             overDivisionCap: jest.fn(() => false),
             ratioToCents: jest.fn((r, b) => (1200 * Math.log(r)) / Math.log(b)),
             trustedKey: jest.fn(t => t),
@@ -777,8 +778,7 @@ describe("TemperamentUI module", () => {
             document.getElementById("divisions").value = "0";
             mockTW.performEqualEdit({ target: { textContent: "done" } });
             expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                "Please enter a valid number of divisions.",
-                3000
+                "Please enter a valid number of divisions."
             );
 
             document.getElementById("divisions").value = "invalid";
@@ -938,6 +938,18 @@ describe("TemperamentUI module", () => {
             mockTW.pitchNumber = 12;
         };
 
+        test("partial Equal preview keeps its inset at the 57-pitch boundary", () => {
+            useTwelveEdo();
+            TemperamentUI.equalEdit(mockTW);
+            document.getElementById("octaveIn").value = "0";
+            document.getElementById("octaveOut").value = "1";
+            document.getElementById("divisions").value = "46";
+            document.getElementById("preview").click();
+            expect(mockTW.eqTempPitchNumber).toBe(57);
+            expect(mockTW.eqTempHzs).toHaveLength(57);
+            expect(document.getElementById("preview").style.marginLeft).toBe("80px");
+        });
+
         const runEqualEdit = (from, to, divisions) => {
             TemperamentUI.equalEdit(mockTW);
             document.getElementById("octaveIn").value = from;
@@ -986,8 +998,7 @@ describe("TemperamentUI module", () => {
             runEqualEdit(from, to, "2");
 
             expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                "Please enter pitch numbers between 0 and 12.",
-                3000
+                "Please enter pitch numbers between 0 and 12."
             );
             expect(mockTW.ratios).toEqual(ratios);
             expect(mockTW.pitchNumber).toBe(12);
@@ -1135,8 +1146,7 @@ describe("TemperamentUI module", () => {
             divAppend.onclick({ target: { textContent: "done" } });
 
             expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                "Please enter a valid ratio (e.g. 3:2) within the octave space.",
-                3000
+                "Please enter a valid ratio (e.g. 3:2) within the octave space."
             );
             expect(mockTW.ratios).toEqual([1, 2]);
             expect(mockTW.frequencies).toEqual([440, 880]);
@@ -1229,8 +1239,7 @@ describe("TemperamentUI module", () => {
                 runRatioEdit("2", "3", recursion);
 
                 expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                    "Please enter a recursion between 1 and 56.",
-                    3000
+                    "Please enter a recursion between 1 and 56."
                 );
                 expect(mockTW.ratios).toEqual([1, 1.5, 2]);
                 expect(mockTW._visualizerView).not.toHaveBeenCalled();
@@ -1244,8 +1253,7 @@ describe("TemperamentUI module", () => {
             runRatioEdit("1e299", "1", "2");
 
             expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                "Please enter a valid ratio (e.g. 3:2) within the octave space.",
-                3000
+                "Please enter a valid ratio (e.g. 3:2) within the octave space."
             );
             expect(mockTW.ratios).toEqual([1, 1e300]);
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
@@ -1787,8 +1795,7 @@ describe("TemperamentUI module", () => {
             document.getElementById("divAppend").onclick();
 
             expect(mockTW.activity.errorMsg).toHaveBeenCalledWith(
-                "Please enter an octave ratio greater than 1 (e.g. 2:1).",
-                3000
+                "Please enter an octave ratio greater than 1 (e.g. 2:1)."
             );
             expect(mockTW.powerBase).toBe(2);
             expect(mockTW.ratios).toEqual(ratios);
