@@ -772,5 +772,59 @@ describe("LanguageBox Class", () => {
                 "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
             );
         });
+
+        it("should treat omitted kanaPreference as Kanji when languagePreference is 'ja'", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            delete mockActivity.storage.kanaPreference;
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+        });
+
+        it("should still request a refresh for Kana when languagePreference is 'ja' and kanaPreference is omitted", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            delete mockActivity.storage.kanaPreference;
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+            );
+        });
+
+        it("should restore previous kanaPreference if saving languagePreference fails", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            const originalStorage = mockActivity.storage;
+            let currentKana = "kanji";
+            mockActivity.storage = {
+                get kanaPreference() {
+                    return currentKana;
+                },
+                set kanaPreference(val) {
+                    currentKana = val;
+                },
+                set languagePreference(_) {
+                    throw new DOMException("Quota exceeded", "QuotaExceededError");
+                }
+            };
+
+            try {
+                languageBox.kana_onclick();
+                expect(currentKana).toBe("kanji");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
     });
 });

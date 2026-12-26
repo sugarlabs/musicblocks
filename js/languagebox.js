@@ -62,7 +62,7 @@ class LanguageBox {
         this._language = "ja-kanji";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
-            previousKana = this.activity.storage.kanaPreference;
+            previousKana = this.activity.storage.kanaPreference ?? null;
             this.activity.storage.kanaPreference = "kanji";
         } catch (e) {
             // Continue switching language even if preference cannot be persisted.
@@ -82,7 +82,7 @@ class LanguageBox {
         this._language = "ja-kana";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
-            previousKana = this.activity.storage.kanaPreference;
+            previousKana = this.activity.storage.kanaPreference ?? null;
             this.activity.storage.kanaPreference = "kana";
         } catch (e) {
             // Continue switching language even if preference cannot be persisted.
@@ -378,7 +378,7 @@ class LanguageBox {
 
         const isSameJapanese =
             savedLanguagePreference === "ja" &&
-            ((this._language === "ja-kanji" && previousKana === "kanji") ||
+            ((this._language === "ja-kanji" && previousKana !== "kana") ||
                 (this._language === "ja-kana" && previousKana === "kana"));
 
         if (savedLanguagePreference === this._language || isSameJapanese) {
@@ -388,6 +388,23 @@ class LanguageBox {
             try {
                 this.activity.storage.languagePreference = this._language;
             } catch (e) {
+                if (previousKana !== undefined) {
+                    try {
+                        if (previousKana === null) {
+                            delete this.activity.storage.kanaPreference;
+                        } else {
+                            this.activity.storage.kanaPreference = previousKana;
+                        }
+                    } catch (restoreError) {
+                        // Storage is restricted; ignore rollback failure.
+                    }
+                    if (
+                        typeof window !== "undefined" &&
+                        typeof window._resetKanaCache === "function"
+                    ) {
+                        window._resetKanaCache();
+                    }
+                }
                 this.activity.textMsg(_("Could not save language preference."));
                 return;
             }
