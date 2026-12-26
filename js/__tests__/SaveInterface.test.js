@@ -2654,6 +2654,34 @@ describe("beforeunload warning", () => {
         instance.markSaved('[{"name":"start"}]');
         expect(instance.hasUnsavedChanges()).toBe(true);
     });
+
+    it("treats an uncaptured baseline as unsaved even when timestamps match and export later succeeds", () => {
+        let shouldThrow = true;
+        let currentExport = '[{"name":"edited"}]';
+        const instance = new SaveInterface({
+            beginnerMode: false,
+            prepareExport: () => {
+                if (shouldThrow) {
+                    throw new Error("temporary export failure");
+                }
+                return currentExport;
+            },
+            planet: {
+                getTimeLastSaved: () => 100
+            }
+        });
+
+        shouldThrow = false;
+        expect(instance.hasUnsavedChanges()).toBe(true);
+
+        shouldThrow = true;
+        instance.markSaved();
+        shouldThrow = false;
+        expect(instance.hasUnsavedChanges()).toBe(true);
+
+        instance.markSaved();
+        expect(instance.hasUnsavedChanges()).toBe(false);
+    });
 });
 
 describe("saveLilypond Methods", () => {
