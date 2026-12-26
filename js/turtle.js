@@ -54,6 +54,9 @@ class Turtle {
         importMembers(this, "", [activity, id, name, turtles, startBlock]);
 
         this.activity = activity;
+        if (activity.gifAnimator && this.canvas) {
+            activity.gifAnimator.attachCanvas(this.canvas, () => activity.refreshCanvas());
+        }
         this.singer = new Singer(this); // for music logic
         this.painter = new Painter(this); // for drawing logic
 
@@ -722,12 +725,13 @@ Turtle.TurtleView = class {
                 const scaledSize = Number(size);
                 const gifId = await gifAnimator.createAnimation(
                     myImage,
-                    this._canvas, // overlay canvas
+                    this._canvas,
                     this.container.x,
                     this.container.y,
                     scaledSize,
                     scaledSize,
-                    this.orientation
+                    this.orientation,
+                    () => this.activity.refreshCanvas()
                 );
 
                 if (gifAnimator.generation !== animatorGeneration) {
@@ -745,6 +749,13 @@ Turtle.TurtleView = class {
                         return;
                     }
 
+                    // Movement may have occurred while the decoder was loading.
+                    gifAnimator.updatePosition(
+                        gifId,
+                        this.container.x,
+                        this.container.y,
+                        this.orientation
+                    );
                     // Register as the ONLY active GIF for this turtle
                     this._activeGifId = gifId;
 
@@ -793,7 +804,7 @@ Turtle.TurtleView = class {
     }
 
     /**
-     * Stops this turtle's animated GIF, if any, and clears its pixels.
+     * Stops this turtle's animated GIF, if any, and restores its underlying artwork.
      * @private
      */
     _stopActiveGif() {
@@ -812,16 +823,6 @@ Turtle.TurtleView = class {
         this._media = this._media.filter(
             item => !(item.type === "gif" && item.id === this._activeGifId)
         );
-
-        //Clear the old GIF pixels from overlay canvas
-        const ctx = this._ctx;
-        ctx.save();
-        ctx.translate(this.container.x, this.container.y);
-        ctx.rotate((this.orientation * Math.PI) / 180);
-
-        // Clear slightly larger region to remove ghosts
-        ctx.clearRect(-500, -500, 1000, 1000);
-        ctx.restore();
 
         this._activeGifId = null;
     }

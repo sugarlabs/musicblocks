@@ -571,6 +571,15 @@ Turtles.TurtlesModel = class {
                 turtle.interval = undefined;
             }
 
+            // Reject image loads still in flight and release an active GIF
+            // before its image container is detached from the stage.
+            if (typeof turtle._imageRequestId === "number") {
+                turtle._imageRequestId += 1;
+            }
+            if (typeof turtle._stopActiveGif === "function") {
+                turtle._stopActiveGif();
+            }
+
             // addTurtle() attaches three children to the stage for every
             // turtle: imageContainer, penstrokes and container. Detach them
             // here, otherwise a removed turtle keeps costing a display-list
