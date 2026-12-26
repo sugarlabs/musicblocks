@@ -247,11 +247,20 @@ class ChordBuilderAudio {
      * Stops any currently playing progression and resets state.
      */
     stop() {
+        const wasPlaying = this.isPlaying;
         this._clearTimers();
         this.isPlaying = false;
         this.activeStep = -1;
 
-        if (this.logo && this.logo.synth && typeof this.logo.synth.stop === "function") {
+        // The synth is shared with the workspace, so only stop it when
+        // this widget was actually playing; an idle edit must not stall
+        // a running project.
+        if (
+            wasPlaying &&
+            this.logo &&
+            this.logo.synth &&
+            typeof this.logo.synth.stop === "function"
+        ) {
             this.logo.synth.stop();
         }
 
