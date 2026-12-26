@@ -701,6 +701,15 @@ describe("Block Foundation", () => {
                 expect(translate).toHaveBeenCalledWith("phrase maker");
                 expect(translate).not.toHaveBeenCalledWith("matrix");
             });
+
+            it("should translate the just keyboard widget label", () => {
+                const { block, translate } = generateCollapsedLabel("justkeyboard", {
+                    "just keyboard": "translated just keyboard"
+                });
+
+                expect(block.collapseText.text).toBe("translated just keyboard");
+                expect(translate).toHaveBeenCalledWith("just keyboard");
+            });
         });
 
         describe("load cleanup for collapsible blocks", () => {
