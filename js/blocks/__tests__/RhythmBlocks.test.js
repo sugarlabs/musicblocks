@@ -21,6 +21,8 @@
  */
 
 const { setupRhythmBlocks } = jest.requireActual("../RhythmBlocks");
+const setupRhythmActions = require("../../turtleactions/RhythmActions");
+const { Logo } = require("../../logo");
 
 // Use the real BlockDragController so the Blocks constructor can attach
 // drag delegation methods (blocks.js calls setupBlockDragController(this)).
@@ -1273,24 +1275,104 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.skipFactor).toBe(0);
         });
 
-        test("RhythmicDotBlock flow and listener update beatFactor", () => {
-            let capturedListener;
-            logo.setTurtleListener.mockImplementation((t, name, fn) => {
-                capturedListener = fn;
-            });
-            turtle.singer.dotCount = 0;
-            turtle.singer.beatFactor = 1;
-            const block = getBlock("rhythmicdot");
-            const result = block.flow([0.25, 1], logo, 0, 5);
-            expect(logo.setDispatchBlock).toHaveBeenCalled();
-            expect(result).toEqual([0.25, 1]);
-            capturedListener({});
-            expect(turtle.singer.dotCount).toBeDefined();
+        test("legacy Dot applies one dot and returns its child flow", () => {
+            expect(getBlock("rhythmicdot").flow([7], logo, 0, 5)).toEqual([7, 1]);
+            expect(Singer.RhythmActions.doRhythmicDot).toHaveBeenCalledWith(1, 0, 5);
         });
         test("RhythmicDotBlock calls errorMsg when arg is null", () => {
             const block = getBlock("rhythmicdot");
             block.flow([null, 1], logo, 0, 5);
             expect(activity.errorMsg).toHaveBeenCalledWith(global.NOINPUTERRORMSG, 5);
+        });
+    });
+
+    describe("timing clamps interrupted by Stop", () => {
+        const mockedActions = Singer.RhythmActions;
+
+        beforeEach(() => {
+            activity.logo = logo;
+            setupRhythmActions(activity);
+            Object.assign(turtle.singer, {
+                beatFactorValues: [],
+                backward: [],
+                dropPendingNotes: jest.fn()
+            });
+            turtle.listeners = {};
+            turtle.endOfClampSignals = {};
+            turtle.butNotThese = {};
+            Object.assign(logo, {
+                turtles: activity.turtles,
+                blockList: activity.blocks.blockList,
+                deps: { utils: { last: global.last } },
+                stage: {
+                    addEventListener: jest.fn(),
+                    removeEventListener: jest.fn(),
+                    dispatchEvent: name => turtle.listeners[name]()
+                },
+                stepQueue: {},
+                _invalidateTurtleRun: jest.fn(),
+                setDispatchBlock: Logo.prototype.setDispatchBlock,
+                setTurtleListener: Logo.prototype.setTurtleListener,
+                dispatchUnissuedSignals: Logo.prototype.dispatchUnissuedSignals
+            });
+        });
+
+        afterEach(() => {
+            Singer.RhythmActions = mockedActions;
+        });
+
+        test.each([
+            ["multiplybeatfactor", 2, 10, 20],
+            ["multiplybeatfactor", 2, 20, 10],
+            ["rhythmicdot2", 1, 10, 20],
+            ["rhythmicdot2", 1, 20, 10]
+        ])(
+            "Stop Mouse restores %s(%i) around legacy Dot with exits %i and %i",
+            (name, value, outer, inner) => {
+                logo.blockList[1] = { connections: [null, null, 2, outer] };
+                logo.blockList[2] = { connections: [1, 3, inner] };
+                getBlock(name).flow([value, 2], logo, 0, 1);
+                getBlock("rhythmicdot").flow([3], logo, 0, 2);
+                expect(turtle.singer.dotCount).toBe(name === "rhythmicdot2" ? 2 : 1);
+
+                Logo.prototype.stopTurtleRun.call(logo, 0);
+                expect(turtle.singer.dotCount).toBe(0);
+                expect(turtle.singer.beatFactor).toBe(1);
+                expect(turtle.singer.beatFactorValues).toEqual([]);
+            }
+        );
+
+        test.each([0, 1])("Global Stop retires Dot(%i) on every restart", dots => {
+            logo.turtles.turtleList = [turtle];
+            logo.turtles.markAllAsStopped = jest.fn();
+            logo.deps.config = {};
+            Object.assign(logo, {
+                synth: {},
+                blocks: { bringToTop: jest.fn() },
+                _timerManager: { clearAll: jest.fn() },
+                _cancelSpeech: jest.fn(),
+                clearTurtleListeners: Logo.prototype.clearTurtleListeners,
+                _resetExportSteps: Logo.prototype._resetExportSteps,
+                _cleanupAfterCompletion: jest.fn(),
+                onStopTurtle: jest.fn(),
+                _restoreConnections: jest.fn()
+            });
+            logo.blockList[1] = { connections: [null, null, 2, 10] };
+            logo.blockList[2] = { connections: [1, null, 3, 20] };
+            const { singer } = turtle;
+            singer.beatFactor = 1.25;
+            for (let run = 0; run < 3; run++) {
+                getBlock("rhythmicdot2").flow([dots, 2], logo, 0, 1);
+                if (dots) getBlock("multiplybeatfactor").flow([2, 3], logo, 0, 2);
+                expect(singer.beatFactorValues).toHaveLength(dots ? 2 : 1);
+
+                Logo.prototype.doStopTurtles.call(logo);
+                expect(turtle.listeners).toEqual({});
+                expect(turtle.endOfClampSignals).toEqual({});
+                expect(singer.beatFactorValues).toEqual([]);
+                expect(singer.dotCount).toBe(0);
+                expect(singer.beatFactor).toBe(1.25);
+            }
         });
     });
 

@@ -2268,6 +2268,14 @@ class Logo {
                 turtle.painter._wrapStack = [];
             }
             if (turtle.singer) {
+                // Global Stop discards clamp exits. Restore timing from before the
+                // outermost active Dot or Multiply and release all pending frames.
+                const timing = turtle.singer.beatFactorValues;
+                if (timing?.length) {
+                    turtle.singer.beatFactor = timing[0].previous;
+                    turtle.singer.dotCount = timing[0].dotCount;
+                    timing.length = 0;
+                }
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;
                 turtle.singer.tieCarryOver = 0;

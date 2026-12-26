@@ -52,6 +52,7 @@ function createTurtle() {
     return {
         singer: {
             beatFactor: 1,
+            beatFactorValues: [],
             dotCount: 0,
             drumStyle: [],
             pitchDrumTable: {},
@@ -168,13 +169,14 @@ describe("nested clamps of the same kind", () => {
     test("dot: each end restores its own dot count", () => {
         run("rhythmicdot2", 1, 2, Singer.RhythmActions.doRhythmicDot, () => [
             turtle.singer.dotCount,
-            turtle.singer.beatFactor
+            turtle.singer.beatFactor,
+            turtle.singer.beatFactorValues.length
         ]);
 
         expect(snapshots).toEqual([
-            [3, 1 / 1.875],
-            [1, 1 / 1.5],
-            [0, 1]
+            [3, 1 / 1.875, 2],
+            [1, 1 / 1.5, 1],
+            [0, 1, 0]
         ]);
     });
 
