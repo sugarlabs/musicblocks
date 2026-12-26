@@ -80,7 +80,7 @@ function setupNumberBlocks(activity) {
         if (noteBlock !== null && activity.blocks.blockList[noteBlock]) {
             return activity.blocks.blockList[noteBlock].value;
         }
-        return undefined;
+        return "sol";
     };
 
     /**
