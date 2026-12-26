@@ -221,7 +221,67 @@ class OfflineCommitManager {
      * @param {Object} pendingCreation  the pendingRepoCreation object from ProjectStorage
      * @returns {Promise<{ success: boolean, synced: number }>}
      */
+    getUnconfirmedOperation(projectId) {
+        const project = this.storage.data?.Projects?.[projectId];
+        if (!project || project.recoveredPendingOperations) return null;
+        if (project.pendingRepoCreation?.creationUnconfirmed) return project.pendingRepoCreation;
+        return Array.isArray(project.commitDrafts)
+            ? project.commitDrafts.find(
+                  draft => draft?.status === "pending" && draft.replayUnconfirmed
+              ) || null
+            : null;
+    }
+
+    async resolveUnconfirmedOperation(projectId, expected, resolution) {
+        const resolve = async () => {
+            if (!expected || this.getUnconfirmedOperation(projectId) !== expected) return false;
+            const project = this.storage.data.Projects[projectId];
+            const priorRepo = project.GitRepoData;
+            const priorPending = project.pendingRepoCreation;
+            if (expected === priorPending) {
+                if (resolution !== "retry" || priorRepo?.hashedKey) return false;
+                const repoName = this._buildRepoName(expected.projectName || "untitled");
+                const replacement = { ...expected, repoName };
+                delete replacement.creationUnconfirmed;
+                project.pendingRepoCreation = replacement;
+                project.GitRepoData = { ...priorRepo, repoName, hashedKey: "" };
+            } else {
+                if (resolution !== "retry" && resolution !== "synced") return false;
+                delete expected.replayUnconfirmed;
+                if (resolution === "synced") expected.status = "synced";
+            }
+            try {
+                await this.storage.save();
+            } catch (error) {
+                if (expected === priorPending) {
+                    project.pendingRepoCreation = priorPending;
+                    project.GitRepoData = priorRepo;
+                } else {
+                    expected.replayUnconfirmed = true;
+                    expected.status = "pending";
+                }
+                throw error;
+            }
+            return true;
+        };
+        const changed = navigator.locks
+            ? await navigator.locks.request("musicblocks-planet-replay", resolve)
+            : await resolve();
+        if (changed) await this.triggerSync();
+        return changed;
+    }
+
     async _createPendingRepo(projectId, pendingCreation) {
+        const project = this.storage.data?.Projects?.[projectId];
+        if (!this.isOnline) {
+            return { success: false, synced: 0, error: "OFFLINE_RETRY_REQUIRED" };
+        }
+        if (project?.recoveredPendingOperations) {
+            return { success: false, synced: 0, error: "RECOVERED_OPERATIONS_PAUSED" };
+        }
+        if (pendingCreation.creationUnconfirmed) {
+            return { success: false, synced: 0, error: "CREATE_UNCONFIRMED" };
+        }
         // Sort drafts oldest-first; the first draft's data becomes the initial commit
         const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
             .filter(d => d.status === "pending")
@@ -245,15 +305,39 @@ class OfflineCommitManager {
             repoName: pendingCreation.repoName // pre-generated, GitHub-safe
         });
 
+        const creationStillCurrent = () =>
+            this.storage.data?.Projects?.[projectId] === project &&
+            project?.pendingRepoCreation === pendingCreation &&
+            !project?.recoveredPendingOperations;
+        if (
+            this.storage.recordReplayOutcome &&
+            !(await this.storage.recordReplayOutcome(projectId, pendingCreation, {
+                creationUnconfirmed: true
+            }))
+        )
+            return { success: false, synced: 0 };
+        if (!creationStillCurrent()) return { success: false, synced: 0 };
         const result = await new Promise(resolve => {
-            this.server.addProject(payload, resolve);
+            Promise.resolve(this.server.addProject(payload, resolve, true, true)).catch(() =>
+                resolve({ success: false, error: "CREATE_UNCONFIRMED" })
+            );
         });
 
-        if (!result || !result.success) {
+        if (!result?.success || result.offline || !result.repository || !result.key) {
+            if (creationStillCurrent() && result?.error === "OFFLINE_RETRY_REQUIRED")
+                await this.storage.recordReplayOutcome?.(projectId, pendingCreation, {
+                    creationUnconfirmed: false
+                });
             console.error(
                 `[OfflineCommitManager] Failed to create pending repo for project ${projectId}:`,
                 result?.error
             );
+            return { success: false, synced: 0 };
+        }
+        if (
+            this.storage.data?.Projects?.[projectId] !== project ||
+            project?.pendingRepoCreation !== pendingCreation
+        ) {
             return { success: false, synced: 0 };
         }
 
@@ -272,16 +356,22 @@ class OfflineCommitManager {
         }
 
         // Update GitRepoData: repoName is confirmed, hashedKey is now known
-        await this.storage.addGitRepoData(
-            projectId,
-            actualRepoName,
-            pendingCreation.description || "",
-            pendingCreation.tags || [],
-            realKey
-        );
-
-        // Clear the pending creation flag
-        await this.storage.clearPendingRepoCreation(projectId);
+        if (this.storage.recordReplayOutcome) {
+            const linked = await this.storage.recordReplayOutcome(projectId, pendingCreation, {
+                repoName: actualRepoName,
+                hashedKey: realKey
+            });
+            if (!linked) return { success: false, synced: 0 };
+        } else {
+            await this.storage.addGitRepoData(
+                projectId,
+                actualRepoName,
+                pendingCreation.description || "",
+                pendingCreation.tags || [],
+                realKey
+            );
+            await this.storage.clearPendingRepoCreation(projectId);
+        }
 
         // All drafts (including the first) are pushed as proper named commits
         // via syncPending — do NOT mark any draft as synced here.
@@ -319,6 +409,10 @@ class OfflineCommitManager {
      */
     async triggerSync() {
         if (!this.isOnline) return;
+        if (this._syncingAll) {
+            this._syncRequested = true;
+            return;
+        }
         return this._onOnline();
     }
 
@@ -333,90 +427,109 @@ class OfflineCommitManager {
         if (this._syncingAll) return;
         this._syncingAll = true;
         try {
-            const projects = this.storage.data?.Projects || {};
-            let syncedCount = 0;
-            let publishedCount = 0;
+            if (navigator.locks) {
+                return await navigator.locks.request("musicblocks-planet-replay", () =>
+                    this._replayProjects()
+                );
+            }
+            return await this._replayProjects();
+        } finally {
+            this._syncingAll = false;
+            if (this._syncRequested) {
+                this._syncRequested = false;
+                await this.triggerSync();
+            }
+        }
+    }
 
-            // Pass 1 — create any pending repos first (each triggers its own syncPending)
-            for (const id of Object.keys(projects)) {
-                if (this._hasPendingRepo(id)) {
-                    const pending = projects[id].pendingRepoCreation;
-                    try {
-                        const result = await this._createPendingRepo(id, pending);
-                        syncedCount += result?.synced || 0;
-                        if (!this._hasPendingRepo(id)) publishedCount++;
-                    } catch (err) {
-                        console.error(
-                            `[OfflineCommitManager] Pending repo creation failed for ${id}:`,
-                            err
-                        );
-                    }
+    async _replayProjects() {
+        const currentLibrary =
+            !this.storage.isCurrentLibrary || (await this.storage.isCurrentLibrary());
+        if (!currentLibrary && !this.storage.getPersistedReplayState) return;
+        const projects = this.storage.data?.Projects || {};
+        let syncedCount = 0;
+        let publishedCount = 0;
+
+        // Pass 1 — create any pending repos first (each triggers its own syncPending)
+        for (const id of Object.keys(projects)) {
+            if (!currentLibrary) break;
+            if (!this.isOnline) break;
+            if (this._hasPendingRepo(id)) {
+                if (this.storage.isCurrentLibrary && !(await this.storage.isCurrentLibrary()))
+                    break;
+                const pending = this.storage.data?.Projects?.[id]?.pendingRepoCreation;
+                if (pending?.status !== "pending") continue;
+                try {
+                    const result = await this._createPendingRepo(id, pending);
+                    syncedCount += result?.synced || 0;
+                    if (!this._hasPendingRepo(id)) publishedCount++;
+                } catch (err) {
+                    console.error(
+                        `[OfflineCommitManager] Pending repo creation failed for ${id}:`,
+                        err
+                    );
                 }
             }
+        }
 
-            // Pass 2 — sync pending commits for projects with existing real repos
-            for (const id of Object.keys(projects)) {
-                // Skip projects whose repo is still being created (Pass 1 handles them)
-                if (this._hasPendingRepo(id)) continue;
+        // Pass 2 — sync pending commits for projects with existing real repos
+        for (const id of Object.keys(projects)) {
+            if (!this.isOnline) break;
+            // Skip projects whose repo is still being created (Pass 1 handles them)
+            if (this._hasPendingRepo(id)) continue;
 
-                const hasPending = (projects[id].commitDrafts || []).some(
-                    d => d.status === "pending"
+            const project = this.storage.data?.Projects?.[id];
+            if (!Array.isArray(project?.commitDrafts)) continue;
+            if (!project.commitDrafts.some(d => d?.status === "pending")) continue;
+
+            const gitData = project.GitRepoData;
+
+            if (!gitData?.repoName || !gitData?.hashedKey) {
+                console.warn(
+                    `[OfflineCommitManager] Project ${id} has pending drafts but no repo. ` +
+                        "Drafts are safe — publish the project first to sync them."
                 );
-                if (!hasPending) continue;
+                continue;
+            }
 
-                const gitData = projects[id].GitRepoData;
-
-                if (!gitData?.repoName || !gitData?.hashedKey) {
-                    console.warn(
-                        `[OfflineCommitManager] Project ${id} has pending drafts but no repo. ` +
-                            "Drafts are safe — publish the project first to sync them."
-                    );
-                    continue;
-                }
-
-                const result = await this.syncPending(
-                    id,
-                    gitData.repoName,
-                    gitData.hashedKey
-                ).catch(err => {
+            const result = await this.syncPending(id, gitData.repoName, gitData.hashedKey).catch(
+                err => {
                     console.error(
                         `[OfflineCommitManager] Auto-sync failed for project ${id}:`,
                         err
                     );
                     return null;
-                });
-
-                if (result && result.synced > 0) {
-                    syncedCount += result.synced;
                 }
+            );
+
+            if (result && result.synced > 0) {
+                syncedCount += result.synced;
             }
+        }
 
-            // Notify the parent window (gitDropdown.js) so the Time Travel panel
-            // can auto-refresh and remove "Sync Pending" badges from synced commits.
-            if (syncedCount > 0) {
-                try {
-                    window.parent?.postMessage(
-                        { type: "MB_SYNC_COMPLETE", synced: syncedCount },
-                        window.location.origin
-                    );
-                } catch (_) {
-                    /* cross-origin guard */
-                }
-
-                console.debug(
-                    `[OfflineCommitManager] Auto-sync complete: ${syncedCount} commit(s) pushed to GitHub.`
+        // Notify the parent window (gitDropdown.js) so the Time Travel panel
+        // can auto-refresh and remove "Sync Pending" badges from synced commits.
+        if (syncedCount > 0) {
+            try {
+                window.parent?.postMessage(
+                    { type: "MB_SYNC_COMPLETE", synced: syncedCount },
+                    window.location.origin
                 );
+            } catch (_) {
+                /* cross-origin guard */
             }
-            // A new repo may be published without any queued commit drafts.
-            if ((syncedCount > 0 || publishedCount > 0) && this._onSyncComplete) {
-                try {
-                    this._onSyncComplete();
-                } catch (err) {
-                    console.warn("[OfflineCommitManager] Sync completion handler failed:", err);
-                }
+
+            console.debug(
+                `[OfflineCommitManager] Auto-sync complete: ${syncedCount} commit(s) pushed to GitHub.`
+            );
+        }
+        // A new repo may be published without any queued commit drafts.
+        if ((syncedCount > 0 || publishedCount > 0) && this._onSyncComplete) {
+            try {
+                this._onSyncComplete();
+            } catch (err) {
+                console.warn("[OfflineCommitManager] Sync completion handler failed:", err);
             }
-        } finally {
-            this._syncingAll = false;
         }
     }
 
@@ -451,7 +564,9 @@ class OfflineCommitManager {
         }
 
         console.debug(`[OfflineCommitManager] Draft saved for project ${projectId}:`, draft.id);
-        return { saved: true };
+        return this.storage.data?.Projects?.[projectId]?.recoveredPendingOperations
+            ? { saved: true, reason: "RECOVERED_OPERATIONS_PAUSED" }
+            : { saved: true };
     }
 
     /**
@@ -464,6 +579,9 @@ class OfflineCommitManager {
      * @returns {Promise<{ success: boolean, synced: number, error?: string }>}
      */
     async syncPending(projectId, repoName, hashedKey) {
+        if (this.storage.data?.Projects?.[projectId]?.recoveredPendingOperations) {
+            return { success: false, synced: 0, error: "RECOVERED_OPERATIONS_PAUSED" };
+        }
         if (this._syncingProjects[projectId]) {
             console.debug(
                 `[OfflineCommitManager] Sync already in progress for project ${projectId}, skipping.`
@@ -472,7 +590,8 @@ class OfflineCommitManager {
         }
 
         // Fall back to GitRepoData if explicit values not provided
-        const gitData = this.storage.data?.Projects?.[projectId]?.GitRepoData;
+        const project = this.storage.data?.Projects?.[projectId];
+        const gitData = project?.GitRepoData;
         const repo = repoName || gitData?.repoName;
         const key = hashedKey || gitData?.hashedKey;
 
@@ -491,16 +610,65 @@ class OfflineCommitManager {
         let syncedCount = 0;
 
         try {
-            const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
+            const drafts = (project?.commitDrafts || [])
                 .filter(d => d.status === "pending")
                 .sort((a, b) => a.timestamp - b.timestamp); // oldest first
 
             for (const draft of drafts) {
+                if (this.storage.isCurrentLibrary && !(await this.storage.isCurrentLibrary())) {
+                    const persisted = await this.storage.getPersistedReplayState?.(
+                        projectId,
+                        repo,
+                        key,
+                        draft
+                    );
+                    if (persisted?.status === "synced") {
+                        draft.status = "synced";
+                        if (persisted.sha) draft.sha = persisted.sha;
+                        continue;
+                    }
+                    if (!persisted) {
+                        return { success: false, synced: syncedCount, error: "project_changed" };
+                    }
+                }
+                const draftStillCurrent = () => {
+                    const current = this.storage.data?.Projects?.[projectId];
+                    return (
+                        current === project &&
+                        current.GitRepoData?.repoName === gitData?.repoName &&
+                        current.GitRepoData?.hashedKey === gitData?.hashedKey &&
+                        !current.recoveredPendingOperations &&
+                        current.commitDrafts?.includes(draft) &&
+                        draft.status === "pending"
+                    );
+                };
+                if (!draftStillCurrent()) {
+                    return { success: false, synced: syncedCount, error: "project_changed" };
+                }
+                if (draft.replayUnconfirmed) {
+                    return { success: false, synced: syncedCount, error: "EDIT_UNCONFIRMED" };
+                }
+                if (
+                    this.storage.setReplayInFlight &&
+                    !(await this.storage.setReplayInFlight(projectId, repo, key, draft, true))
+                ) {
+                    return { success: false, synced: syncedCount, error: "project_changed" };
+                }
+                if (!draftStillCurrent()) {
+                    return { success: false, synced: syncedCount, error: "project_changed" };
+                }
                 const result = await new Promise(resolve => {
-                    this.server.editProject(repo, key, draft.data, draft.message, resolve);
+                    this.server.editProject(repo, key, draft.data, draft.message, resolve, true);
                 });
 
+                if (result?.error === "EDIT_UNCONFIRMED") {
+                    await this.storage.updateDraftStatus(projectId, draft.id, "pending", null, {
+                        replayUnconfirmed: true
+                    });
+                }
                 if (!result || !result.success) {
+                    if (result?.error !== "EDIT_UNCONFIRMED")
+                        await this.storage.setReplayInFlight?.(projectId, repo, key, draft, false);
                     console.warn(
                         `[OfflineCommitManager] Sync failed on draft ${draft.id}:`,
                         result?.error
@@ -524,8 +692,10 @@ class OfflineCommitManager {
                 );
             }
 
-            // Refresh local commit cache after a full successful sync
-            await this.refreshCache(projectId, repo);
+            // Acknowledgements can survive a conflict without making this tab current.
+            if (!this.storage.isCurrentLibrary || (await this.storage.isCurrentLibrary())) {
+                await this.refreshCache(projectId, repo);
+            }
 
             return { success: true, synced: syncedCount };
         } finally {

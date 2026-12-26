@@ -20,12 +20,24 @@
    ProjectStorage
 */
 
+function isValidProjectStorage(data) {
+    return (
+        data !== null &&
+        typeof data === "object" &&
+        !Array.isArray(data) &&
+        data.Projects !== null &&
+        typeof data.Projects === "object" &&
+        !Array.isArray(data.Projects)
+    );
+}
+
 class ProjectStorage {
     constructor(Planet) {
         this.Planet = Planet;
         this.defaultProjectName = _("My Project");
         this.LocalStorage = null;
         this.data = null;
+        this._restoredFromBackup = false;
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -243,9 +255,8 @@ class ProjectStorage {
      * @returns {Promise<void>}
      */
     async setPendingRepoCreation(id, details) {
-        // Auto-initialise the project slot if it doesn't exist yet.
-        if (!this.data.Projects[id]) {
-            this.data.Projects[id] = {
+        await this._withStorageLock(() => {
+            const project = (this.data.Projects[id] ??= {
                 ProjectName: this.defaultProjectName,
                 ProjectData: null,
                 ProjectImage: null,
@@ -255,9 +266,11 @@ class ProjectStorage {
                 cachedCommits: [],
                 pendingRepoCreation: null,
                 DateLastModified: Date.now()
-            };
-        }
-        this.data.Projects[id].pendingRepoCreation = { ...details, status: "pending" };
+            });
+            if (project.GitRepoData?.hashedKey)
+                throw new Error("The project already has a repository.");
+            project.pendingRepoCreation = { ...details, status: "pending" };
+        });
         await this.save();
     }
 
@@ -267,9 +280,81 @@ class ProjectStorage {
      * @returns {Promise<void>}
      */
     async clearPendingRepoCreation(id) {
-        if (!this.data.Projects[id]) return;
-        this.data.Projects[id].pendingRepoCreation = null;
-        await this.save();
+        const changed = await this._withStorageLock(() => {
+            const project = this.data.Projects[id];
+            if (!project?.pendingRepoCreation) return false;
+            project.pendingRepoCreation = null;
+            return true;
+        });
+        if (changed) await this.save();
+    }
+
+    async recordReplayOutcome(id, pending, outcome) {
+        return this._withStorageLock(async () => {
+            const local = this.data.Projects[id];
+            if (local?.pendingRepoCreation !== pending) return false;
+            const expected = JSON.stringify(pending);
+            const library = await this.get(this.LocalStorageKey);
+            const latest = library?.Projects?.[id];
+            if (
+                !latest ||
+                latest.recoveredPendingOperations ||
+                latest.GitRepoData?.hashedKey ||
+                JSON.stringify(latest.pendingRepoCreation) !== expected
+            ) {
+                return false;
+            }
+            const wasCurrent = JSON.stringify(library) === this._loadedPrimary;
+            if (outcome.creationUnconfirmed === true) {
+                latest.pendingRepoCreation.creationUnconfirmed = true;
+                // Preserve the dispatch marker even if the primary can no longer be read.
+                await this.set(this.BackupStorageKey, library);
+            } else if (outcome.creationUnconfirmed === false) {
+                delete latest.pendingRepoCreation.creationUnconfirmed;
+            } else {
+                latest.GitRepoData = {
+                    repoName: outcome.repoName,
+                    hashedKey: outcome.hashedKey,
+                    description: pending.description || "",
+                    tags: pending.tags || []
+                };
+                latest.pendingRepoCreation = null;
+            }
+            await this.set(this.LocalStorageKey, library, wasCurrent);
+            if (this.data.Projects[id] !== local || local.pendingRepoCreation !== pending)
+                return false;
+            if (outcome.creationUnconfirmed === true) pending.creationUnconfirmed = true;
+            if (outcome.creationUnconfirmed === false) delete pending.creationUnconfirmed;
+            if (outcome.creationUnconfirmed === undefined) {
+                local.GitRepoData = latest.GitRepoData;
+                local.pendingRepoCreation = latest.pendingRepoCreation;
+            }
+            return true;
+        });
+    }
+
+    async getPersistedReplayState(id, repo, key, draft) {
+        const library = await this.get(this.LocalStorageKey);
+        const project = library?.Projects?.[id];
+        if (
+            !project ||
+            project.recoveredPendingOperations ||
+            project.GitRepoData?.repoName !== repo ||
+            project.GitRepoData?.hashedKey !== key ||
+            !Array.isArray(project.commitDrafts)
+        )
+            return null;
+        const saved = project.commitDrafts.find(item => item?.id === draft.id);
+        if (!saved || saved.replayUnconfirmed) return null;
+        if (JSON.stringify(saved) === JSON.stringify(draft)) return { status: "pending" };
+        if (
+            saved.status === "synced" &&
+            saved.timestamp === draft.timestamp &&
+            saved.message === draft.message &&
+            JSON.stringify(saved.data) === JSON.stringify(draft.data)
+        )
+            return { status: "synced", sha: saved.sha };
+        return null;
     }
 
     /**
@@ -304,8 +389,15 @@ class ProjectStorage {
             return false;
         }
 
-        this.data.Projects[id].commitDrafts.push(draft);
-        await this.save();
+        const drafts = this.data.Projects[id].commitDrafts;
+        drafts.push(draft);
+        try {
+            await this.save();
+        } catch (error) {
+            const index = drafts.indexOf(draft);
+            if (index !== -1) drafts.splice(index, 1);
+            throw error;
+        }
         return true;
     }
 
@@ -315,7 +407,38 @@ class ProjectStorage {
      * @returns {Array}
      */
     getCachedCommits(id) {
-        return this.data.Projects[id]?.cachedCommits || [];
+        const cached = this.data.Projects[id]?.cachedCommits;
+        return Array.isArray(cached) ? cached : [];
+    }
+
+    async setReplayInFlight(id, repo, key, draft, inFlight) {
+        return this._withStorageLock(async () => {
+            const library = await this.get(this.LocalStorageKey);
+            const project = library?.Projects?.[id];
+            const local = this.data.Projects[id];
+            const saved = Array.isArray(project?.commitDrafts)
+                ? project.commitDrafts.find(item => item?.id === draft.id)
+                : null;
+            if (
+                !saved ||
+                saved.status !== "pending" ||
+                project.recoveredPendingOperations ||
+                project.GitRepoData?.repoName !== repo ||
+                project.GitRepoData?.hashedKey !== key ||
+                !local?.commitDrafts?.includes(draft) ||
+                JSON.stringify(saved) !== JSON.stringify(draft)
+            )
+                return false;
+            const wasCurrent = JSON.stringify(library) === this._loadedPrimary;
+            if (inFlight) {
+                saved.replayUnconfirmed = true;
+                await this.set(this.BackupStorageKey, library);
+            } else delete saved.replayUnconfirmed;
+            await this.set(this.LocalStorageKey, library, wasCurrent);
+            if (inFlight) draft.replayUnconfirmed = true;
+            else delete draft.replayUnconfirmed;
+            return true;
+        });
     }
 
     /**
@@ -342,13 +465,41 @@ class ProjectStorage {
      * @param {string} [sha]     GitHub commit SHA (set after successful sync)
      * @returns {Promise<void>}
      */
-    async updateDraftStatus(id, draftId, status, sha) {
-        if (!this.data.Projects[id]) return;
-        const draft = (this.data.Projects[id].commitDrafts || []).find(d => d.id === draftId);
+    async updateDraftStatus(id, draftId, status, sha, flags) {
+        const project = this.data.Projects[id];
+        if (!project) return;
+        const draft = (project.commitDrafts || []).find(d => d.id === draftId);
         if (!draft) return;
         draft.status = status;
+        if (status === "synced") delete draft.replayUnconfirmed;
         if (sha) draft.sha = sha;
-        await this.save();
+        if (flags?.replayUnconfirmed) draft.replayUnconfirmed = true;
+        try {
+            await this.save();
+        } catch (error) {
+            if (
+                error.code !== "PLANET_STORAGE_CONFLICT" ||
+                (status !== "synced" && !flags?.replayUnconfirmed)
+            )
+                throw error;
+            // Keep the other tab's changes and record only the acknowledged draft.
+            await this._withStorageLock(async () => {
+                const library = await this.get(this.LocalStorageKey);
+                const latest = library?.Projects?.[id];
+                if (
+                    latest?.GitRepoData?.repoName !== project.GitRepoData?.repoName ||
+                    latest?.GitRepoData?.hashedKey !== project.GitRepoData?.hashedKey
+                )
+                    return;
+                const savedDraft = latest?.commitDrafts?.find(item => item?.id === draftId);
+                if (savedDraft?.status !== "pending") return;
+                savedDraft.status = status;
+                if (status === "synced") delete savedDraft.replayUnconfirmed;
+                if (sha) savedDraft.sha = sha;
+                if (flags?.replayUnconfirmed) savedDraft.replayUnconfirmed = true;
+                await this.set(this.LocalStorageKey, library, false);
+            });
+        }
     }
 
     /**
@@ -469,10 +620,18 @@ class ProjectStorage {
 
     // Ancillary Functions
 
-    async set(key, obj) {
+    async set(key, obj, updateBaseline = key === this.LocalStorageKey) {
         const jsonobj = JSON.stringify(obj);
         await this.LocalStorage.setItem(key, jsonobj);
-        const savedjsonobj = await this.LocalStorage.getItem(key);
+        if (updateBaseline) this._loadedPrimary = jsonobj;
+        let savedjsonobj;
+        try {
+            savedjsonobj = await this.LocalStorage.getItem(key);
+        } catch (error) {
+            if (key !== this.LocalStorageKey) throw error;
+            console.warn("[ProjectStorage] Primary write verification unavailable:", error);
+            return;
+        }
 
         //  prevent unnecessary crashing
 
@@ -495,14 +654,33 @@ class ProjectStorage {
     }
 
     async save() {
-        const run = this._saveQueue.then(async () => {
+        const write = async () => {
             this._saveInProgress = true;
             try {
                 // Write backup of current persisted data before overwriting primary.
                 // Best-effort: if the backup slot hits quota, do not block saving
                 // the primary library or locking out startup recovery.
                 const existing = await this.get(this.LocalStorageKey);
-                if (existing !== null) {
+                let backupCandidate = existing;
+                if (typeof backupCandidate === "string") {
+                    try {
+                        backupCandidate = JSON.parse(backupCandidate);
+                    } catch (_) {
+                        backupCandidate = null;
+                    }
+                }
+                if (
+                    this._loadedPrimary !== undefined &&
+                    JSON.stringify(existing) !== this._loadedPrimary
+                ) {
+                    throw Object.assign(
+                        new Error(
+                            "Planet storage changed in another tab. Reopen Planet to reload it."
+                        ),
+                        { code: "PLANET_STORAGE_CONFLICT" }
+                    );
+                }
+                if (isValidProjectStorage(backupCandidate)) {
                     try {
                         await this.set(this.BackupStorageKey, existing);
                     } catch (backupErr) {
@@ -515,7 +693,8 @@ class ProjectStorage {
             } finally {
                 this._saveInProgress = false;
             }
-        });
+        };
+        const run = this._saveQueue.then(() => this._withStorageLock(write));
 
         // Keep the queue chain alive for later saves; callers observe the
         // failure through the returned promise.
@@ -526,14 +705,45 @@ class ProjectStorage {
         return run;
     }
 
+    _withStorageLock(operation) {
+        return navigator.locks
+            ? navigator.locks.request("musicblocks-planet-storage", operation)
+            : operation();
+    }
+
+    async isCurrentLibrary() {
+        return (
+            this._loadedPrimary === undefined ||
+            JSON.stringify(await this.get(this.LocalStorageKey)) === this._loadedPrimary
+        );
+    }
+
     async restore() {
-        let currentData = await this.get(this.LocalStorageKey);
+        return this._withStorageLock(() => this._restoreLibrary());
+    }
+
+    async _restoreLibrary() {
+        this._restoredFromBackup = false;
+        const currentData = await this.get(this.LocalStorageKey);
+        this._loadedPrimary = JSON.stringify(currentData);
 
         try {
             this.data = typeof currentData === "string" ? JSON.parse(currentData) : currentData;
+            if (!isValidProjectStorage(this.data)) this.data = null;
         } catch (e) {
             console.error("[ProjectStorage] Primary data corrupted, attempting backup restore:", e);
             this.data = null;
+        }
+        if (this.data) {
+            for (const project of Object.values(this.data.Projects)) {
+                if (
+                    project?.pendingRepoCreation?.status === "pending" &&
+                    project.GitRepoData?.hashedKey &&
+                    project.GitRepoData.repoName === project.pendingRepoCreation.repoName
+                ) {
+                    project.pendingRepoCreation = null;
+                }
+            }
         }
 
         // If primary data is missing or corrupted, attempt recovery from backup.
@@ -541,15 +751,74 @@ class ProjectStorage {
             try {
                 const backupData = await this.get(this.BackupStorageKey);
                 if (backupData !== null && backupData !== undefined) {
-                    this.data =
+                    const recovered =
                         typeof backupData === "string" ? JSON.parse(backupData) : backupData;
-                    console.warn("[ProjectStorage] Restored from backup successfully.");
-                    // Re-persist recovered data as primary.
-                    await this.set(this.LocalStorageKey, this.data);
+                    if (isValidProjectStorage(recovered)) {
+                        for (const [id, project] of Object.entries(recovered.Projects)) {
+                            if (!project || typeof project !== "object" || Array.isArray(project)) {
+                                delete recovered.Projects[id];
+                                continue;
+                            }
+                            if (Array.isArray(project.commitDrafts)) {
+                                const seenDraftIds = new Set();
+                                project.commitDrafts = project.commitDrafts.filter(draft => {
+                                    const draftId = draft?.id;
+                                    if (
+                                        typeof draftId !== "string" ||
+                                        !draftId.trim() ||
+                                        !Number.isFinite(draft.timestamp) ||
+                                        !Number.isFinite(new Date(draft.timestamp).getTime()) ||
+                                        seenDraftIds.has(draftId)
+                                    ) {
+                                        return false;
+                                    }
+                                    seenDraftIds.add(draftId);
+                                    return true;
+                                });
+                            } else if (project.commitDrafts !== undefined) {
+                                project.commitDrafts = [];
+                            }
+                            if (
+                                project.cachedCommits !== undefined &&
+                                !Array.isArray(project.cachedCommits)
+                            ) {
+                                project.cachedCommits = [];
+                            }
+                            if (
+                                project.pendingRepoCreation?.status === "pending" &&
+                                project.GitRepoData?.hashedKey &&
+                                project.GitRepoData.repoName ===
+                                    project.pendingRepoCreation.repoName
+                            ) {
+                                project.pendingRepoCreation = null;
+                            }
+                            if (
+                                project.pendingRepoCreation?.status === "pending" ||
+                                (Array.isArray(project.commitDrafts) &&
+                                    project.commitDrafts.some(draft => draft.status === "pending"))
+                            ) {
+                                project.recoveredPendingOperations = true;
+                            }
+                        }
+                        if (!Object.hasOwn(recovered.Projects, recovered.CurrentProject)) {
+                            delete recovered.CurrentProject;
+                        }
+                        this.data = recovered;
+                        this._restoredFromBackup = true;
+                        console.warn("[ProjectStorage] Restored from backup successfully.");
+                        // Re-persist recovered data as primary.
+                        try {
+                            await this.set(this.LocalStorageKey, this.data);
+                        } catch (writeError) {
+                            console.error(
+                                "[ProjectStorage] Could not persist recovered data:",
+                                writeError
+                            );
+                        }
+                    }
                 }
             } catch (backupError) {
                 console.error("[ProjectStorage] Backup restore also failed:", backupError);
-                this.data = null;
             }
         }
     }
@@ -581,7 +850,12 @@ class ProjectStorage {
         // Only persist if we already had data or this is a genuine first run.
         // Avoid overwriting backup with empty data on corruption.
         if (hadData) {
-            await this.save();
+            try {
+                await this.save();
+            } catch (error) {
+                if (!this._restoredFromBackup) throw error;
+                console.error("[ProjectStorage] Could not persist recovered data:", error);
+            }
         }
     }
 
@@ -785,4 +1059,5 @@ class ProjectStorage {
 // Export for use in tests
 if (typeof module !== "undefined" && module.exports) {
     module.exports = ProjectStorage;
+    module.exports.isValidProjectStorage = isValidProjectStorage;
 }

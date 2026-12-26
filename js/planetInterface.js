@@ -593,6 +593,9 @@ class PlanetInterface {
                     ? gitData.hashedKey || localStorage.getItem("mb_git_key_" + repoName) || ""
                     : "",
                 displayName: project ? project.ProjectName : "",
+                ...(project?.recoveredPendingOperations
+                    ? { recoveredPendingOperations: true }
+                    : {}),
                 remixedFrom: (project && project.RemixedFrom) || null
             };
         };

@@ -257,7 +257,7 @@ class ServerInterface {
      * @param {boolean}        [withTimeout=false] Apply the request deadline.
      * @returns {Promise<any|null>}
      */
-    async _post(path, body, method = "POST", withTimeout = false) {
+    async _post(path, body, method = "POST", withTimeout = false, unconfirmed = null) {
         const controller = withTimeout ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
         try {
@@ -271,18 +271,22 @@ class ServerInterface {
                 ...(controller ? { signal: controller.signal } : {})
             });
             if (!res.ok) {
+                if (unconfirmed && res.status >= 500) return unconfirmed;
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
                 try {
-                    return JSON.parse(text);
+                    const data = JSON.parse(text);
+                    return unconfirmed
+                        ? { error: data?.error || data?.message || `HTTP_${res.status}` }
+                        : data;
                 } catch (_) {
-                    return null;
+                    return unconfirmed ? { error: `HTTP_${res.status}` } : null;
                 }
             }
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
-            return null;
+            return unconfirmed;
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -767,13 +771,17 @@ class ServerInterface {
      * @param {string}   serialisedProjectJSON  JSON string from Publisher
      * @param {Function} callback               called with { success, key, repository }
      */
-    async addProject(serialisedProjectJSON, callback) {
+    async addProject(serialisedProjectJSON, callback, onlineOnly = false, replay = false) {
         // ── Offline guard ────────────────────────────────────────────────
         // If we have no internet, queue the repo creation locally.
         // A placeholder repo ID is assigned so offline commits can still be saved.
         // When back online, _createPendingRepo() will replay POST /create
         // and push all pending commits in order.
         if (this.offlineManager && !this.offlineManager.isOnline) {
+            if (onlineOnly) {
+                callback({ success: false, error: "OFFLINE_RETRY_REQUIRED" });
+                return;
+            }
             let projectObj;
             try {
                 projectObj = JSON.parse(serialisedProjectJSON);
@@ -824,10 +832,15 @@ class ServerInterface {
                 thumbnail: projectObj.thumbnail || projectObj.ProjectImage || ""
             };
 
-            const response = await this._post("/create", body);
+            const response = replay
+                ? await this._post("/create", body, "POST", true, { error: "CREATE_UNCONFIRMED" })
+                : await this._post("/create", body);
 
             if (!response || !response.key || !response.repository) {
-                callback({ success: false, error: response?.error || "CREATE_FAILED" });
+                callback({
+                    success: false,
+                    error: response?.error || (replay ? "CREATE_UNCONFIRMED" : "CREATE_FAILED")
+                });
                 return;
             }
 
@@ -927,16 +940,24 @@ class ServerInterface {
      * @param {string}   commitMessage
      * @param {Function} callback
      */
-    async editProject(repoName, key, projectData, commitMessage, callback) {
+    async editProject(repoName, key, projectData, commitMessage, callback, replay = false) {
         try {
             const response = await this._post(
                 "/edit",
                 { repoName, key, projectData, commitMessage },
-                "PUT"
+                "PUT",
+                ...(replay ? [true, { error: "EDIT_UNCONFIRMED" }] : [])
             );
 
-            if (!response || response.error) {
-                callback({ success: false, error: response?.error || "EDIT_FAILED" });
+            if (
+                !response ||
+                response.error ||
+                (replay && response.message !== "Project updated successfully")
+            ) {
+                callback({
+                    success: false,
+                    error: response?.error || (replay ? "EDIT_UNCONFIRMED" : "EDIT_FAILED")
+                });
                 return;
             }
 
@@ -1173,7 +1194,9 @@ class ServerInterface {
         callback,
         forceOffline = false
     ) {
-        const offline = forceOffline || !this.offlineManager?.isOnline;
+        const recoveryPaused =
+            this.Planet?.ProjectStorage?.data?.Projects?.[projectId]?.recoveredPendingOperations;
+        const offline = forceOffline || recoveryPaused || !this.offlineManager?.isOnline;
 
         if (!offline) {
             // ── Online path ──────────────────────────────────────────────
@@ -1224,15 +1247,30 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        let result;
+        try {
+            result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        } catch (error) {
+            callback({
+                success: false,
+                offline: true,
+                error: error.code === "PLANET_STORAGE_CONFLICT" ? error.code : "OFFLINE_SAVE_FAILED"
+            });
+            return;
+        }
 
         if (result.saved) {
-            callback({ success: true, offline: true });
+            callback({
+                success: true,
+                offline: true,
+                ...(result.reason ? { reason: result.reason } : {})
+            });
         } else if (result.reason === "cap") {
             callback({
                 success: false,
                 offline: true,
                 error: "OFFLINE_DRAFT_CAP_REACHED",
+                ...(recoveryPaused ? { reason: "RECOVERED_OPERATIONS_PAUSED" } : {}),
                 message:
                     "You have reached the maximum of 5 offline saves. Please connect to the internet to sync your changes before saving again."
             });

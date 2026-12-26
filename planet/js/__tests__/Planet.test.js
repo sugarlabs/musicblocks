@@ -828,6 +828,39 @@ describe("Planet", () => {
             document.body.innerHTML = "";
         });
 
+        it.each([false, true])(
+            "requires a user decision before replaying recovered operations: %s",
+            async approved => {
+                const project = { ProjectName: "Song", recoveredPendingOperations: true };
+                mockProjectStorage.data = { Projects: { p: project } };
+                mockProjectStorage.save = jest.fn().mockResolvedValue();
+                const confirm = jest.spyOn(window, "confirm").mockReturnValue(approved);
+                try {
+                    await planet.init();
+                    expect(confirm).toHaveBeenCalledWith(
+                        expect.stringContaining("overwrite newer work")
+                    );
+                    expect(!!project.recoveredPendingOperations).toBe(!approved);
+                    expect(mockProjectStorage.save).toHaveBeenCalledTimes(approved ? 1 : 0);
+                } finally {
+                    confirm.mockRestore();
+                }
+            }
+        );
+
+        it("keeps recovered operations paused when saving the retry decision fails", async () => {
+            const project = { ProjectName: "Song", recoveredPendingOperations: true };
+            mockProjectStorage.data = { Projects: { p: project } };
+            mockProjectStorage.save = jest.fn().mockRejectedValue(new Error("quota"));
+            const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+            try {
+                await planet.init();
+                expect(project.recoveredPendingOperations).toBe(true);
+            } finally {
+                confirm.mockRestore();
+            }
+        });
+
         it("should initialize dependencies and set up event listeners", async () => {
             await planet.init();
 
