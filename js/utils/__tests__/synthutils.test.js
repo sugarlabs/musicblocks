@@ -3320,6 +3320,243 @@ describe("Utility Functions (logic-only)", () => {
             expect(mockSynth.triggerAttackRelease).toHaveBeenCalled();
             expect(mockSynth.setNote).not.toHaveBeenCalled();
         });
+
+        it("should glide on a PolySynth using a reusable monophonic voice without onsilence", async () => {
+            const createdVoiceOptions = [];
+            const glideVoice = {
+                portamento: 0,
+                volume: { value: 0 },
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn(function () {
+                    this.disposed = true;
+                })
+            };
+            const mockPolySynth = {
+                voice: jest.fn(opts => {
+                    createdVoiceOptions.push(opts);
+                    return glideVoice;
+                }),
+                options: {
+                    harmonicity: 3,
+                    onsilence: jest.fn()
+                },
+                volume: { value: -6 },
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            const customOutput = { node: "panner" };
+            Synth.inTemperament = "equal";
+
+            const paramsEffects = {
+                doPortamento: true,
+                portamento: 0.05
+            };
+
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                "C4",
+                2.0,
+                paramsEffects,
+                null,
+                false,
+                0,
+                customOutput
+            );
+
+            expect(mockPolySynth.voice).toHaveBeenCalledTimes(1);
+            expect(createdVoiceOptions[0].harmonicity).toBe(3);
+            expect(createdVoiceOptions[0].onsilence).toBeUndefined();
+            expect(glideVoice.volume.value).toBe(-6);
+            expect(glideVoice.portamento).toBe(0.05);
+            expect(glideVoice.connect).toHaveBeenCalledWith(customOutput);
+            expect(glideVoice.triggerAttackRelease).toHaveBeenCalledWith(
+                "C4",
+                2.0,
+                expect.any(Number)
+            );
+            expect(mockPolySynth.triggerAttackRelease).not.toHaveBeenCalled();
+
+            mockPolySynth.volume.value = -12;
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                "G4",
+                1.0,
+                paramsEffects,
+                null,
+                true,
+                0,
+                customOutput
+            );
+
+            expect(mockPolySynth.voice).toHaveBeenCalledTimes(1);
+            expect(glideVoice.volume.value).toBe(-12);
+            expect(glideVoice.portamento).toBe(0.05);
+            expect(glideVoice.setNote).toHaveBeenCalledWith("G4");
+            expect(glideVoice.triggerAttackRelease).toHaveBeenCalledTimes(1);
+
+            Synth.disposeAllInstruments();
+            expect(glideVoice.dispose).toHaveBeenCalledTimes(1);
+        });
+
+        it("should unwrap single-note arrays for PolySynth glide and keep chords on PolySynth", async () => {
+            const glideVoice = {
+                portamento: 0,
+                volume: { value: 0 },
+                disposed: false,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                dispose: jest.fn()
+            };
+            const mockPolySynth = {
+                voice: jest.fn(() => glideVoice),
+                options: {},
+                volume: { value: 0 },
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0.05 };
+
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                ["C4"],
+                2.0,
+                paramsEffects,
+                null,
+                false,
+                0
+            );
+            expect(glideVoice.triggerAttackRelease).toHaveBeenCalledWith(
+                "C4",
+                2.0,
+                expect.any(Number)
+            );
+
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                ["C4", "E4"],
+                1.0,
+                paramsEffects,
+                null,
+                false,
+                0
+            );
+            expect(mockPolySynth.triggerAttackRelease).toHaveBeenCalledWith(
+                ["C4", "E4"],
+                1.0,
+                expect.any(Number)
+            );
+            expect(glideVoice.triggerAttackRelease).toHaveBeenCalledTimes(1);
+
+            Synth.disposeAllInstruments();
+        });
+
+        it("should set portamento and call setNote on monophonic synths without oscillator (e.g. DuoSynth)", async () => {
+            const mockDuoSynth = {
+                portamento: 0,
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0.08 };
+
+            await _performNotes.call(Synth, mockDuoSynth, "C4", 2.0, paramsEffects, null, false, 0);
+            expect(mockDuoSynth.portamento).toBe(0.08);
+            expect(mockDuoSynth.triggerAttackRelease).toHaveBeenCalledWith(
+                "C4",
+                2.0,
+                expect.any(Number)
+            );
+
+            await _performNotes.call(Synth, mockDuoSynth, "G4", 1.0, paramsEffects, null, true, 0);
+            expect(mockDuoSynth.portamento).toBe(0.08);
+            expect(mockDuoSynth.setNote).toHaveBeenCalledWith("G4");
+            expect(mockDuoSynth.triggerAttackRelease).toHaveBeenCalledTimes(1);
+        });
+
+        it("should trigger non-gliding instruments normally when setNote is true", async () => {
+            const mockSampler = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0.05 };
+
+            await _performNotes.call(Synth, mockSampler, "G4", 1.0, paramsEffects, null, true, 0);
+
+            expect(mockSampler.triggerAttackRelease).toHaveBeenCalledWith(
+                "G4",
+                1.0,
+                expect.any(Number)
+            );
+        });
+
+        it("should fall back to triggerAttackRelease on PolySynth when portamento is 0 and setNote is true", async () => {
+            const mockPolySynth = {
+                voice: jest.fn(),
+                options: {},
+                triggerAttackRelease: jest.fn(),
+                toDestination: jest.fn().mockReturnThis(),
+                chain: jest.fn().mockReturnThis(),
+                disconnect: jest.fn(),
+                connect: jest.fn()
+            };
+            Synth.inTemperament = "equal";
+            const paramsEffects = { doPortamento: true, portamento: 0 };
+
+            await _performNotes.call(
+                Synth,
+                mockPolySynth,
+                "C4",
+                2.0,
+                paramsEffects,
+                null,
+                false,
+                0
+            );
+            await _performNotes.call(Synth, mockPolySynth, "G4", 1.0, paramsEffects, null, true, 0);
+
+            expect(mockPolySynth.voice).not.toHaveBeenCalled();
+            expect(mockPolySynth.triggerAttackRelease).toHaveBeenNthCalledWith(
+                1,
+                "C4",
+                2.0,
+                expect.any(Number)
+            );
+            expect(mockPolySynth.triggerAttackRelease).toHaveBeenNthCalledWith(
+                2,
+                "G4",
+                1.0,
+                expect.any(Number)
+            );
+        });
     });
 
     describe("_performNotes effects routing and cleanup", () => {
