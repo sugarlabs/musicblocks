@@ -46,11 +46,11 @@
           </p>
           <hr>
           <h2><a name="PROGRAMMING-WITH-MUSIC">3. Programming with Music</a></h2>
-	  <p><a href="#2-making-sounds">Previous Section (2. Making Sounds)</a> | <a href="#table-of-contents">Back to Table of
-	      Contents</a> | <a href="#4-widgets">Next Section (4. Widgets)</a></p>
+	  <p><a href="02-making-sounds.html#NOTES">Previous Section (2. Making Sounds)</a> | <a href="index.html#TOC">Back to Table of
+	      Contents</a> | <a href="04-widgets.html#WIDGETS">Next Section (4. Widgets)</a></p>
 	  <p>This section of the guide discusses how to use chunks of notes to
 	    program music. Note that you can program with chunks you create by
-	    hand or use <a href="#42-generating-chunks-of-notes"><em>The Phrase Maker</em></a>
+	    hand or use <a href="04-widgets.html#GENERATION"><em>The Phrase Maker</em></a>
 	    widget to help you get started.</p>
 	  <h3><a name="ACTIONS">3.1 Actions</a></h3>
 	  <p><img alt="action" src="./chunk-2.svg" title="working of action stack" /></p>
@@ -81,7 +81,7 @@
 	    block to execute them sequentially.</p>
 	  <p><img alt="action" src="./chunk-3.svg" title="usage of multiple`c action blocks" /></p>
 	  <p><img alt="repeat action" src="./chunk-4.svg" title="usage of Repeat block" /></p>
-	  <p>You can <a href="#333-repeating-notes">repeat</a> actions either by using
+	  <p>You can <a href="#REPETITION">repeat</a> actions either by using
 	    multiple <em>Action</em> blocks or using a <em>Repeat</em> block.
 	    <a href="https://musicblocks.sugarlabs.org/index.html?id=1725788849659637&amp;run=True">RUN LIVE</a></p>
 	  <p><img alt="multiple actions" src="./chunk-6.svg" title="multiple action stacks" /></p>
@@ -107,7 +107,7 @@
 	  <p>Another way to move up and down notes in a scale is to use the <em>Scalar
 	      Step Up</em> and <em>Scalar Step Down</em> blocks. These blocks calculate the
 	    number of half-steps to the next note in the current mode. (You can
-	    read more about <a href="#44-musical-modes">Musical Modes</a> below.) Note that
+	    read more about <a href="04-widgets.html#modes">Musical Modes</a> below.) Note that
 	    the <em>Mouse Pitch Number</em> block returns the pitch number of the most
 	    recent note played.</p>
 	  <p>In this example, we are using the <em>Mode length</em> block, which returns
@@ -116,7 +116,7 @@
 	  <h4><a name="SHARPS-AND-FLATS">3.2.2 Sharps And Flats</a></h4>
 	  <p><img alt="sharp and flat" src="./transform1.svg" title="Using Sharp and Flat blocks" /></p>
 	  <p>The <em>Accidental</em> block can be wrapped around <em>Pitch</em> blocks, <em>Note
-	      value</em> blocks, or chunks of notes inside of <a href="#31-actions"><em>Action</em></a>
+	      value</em> blocks, or chunks of notes inside of <a href="#ACTIONS"><em>Action</em></a>
 	    blocks. A sharp will raise the pitch by one half step. A flat will
 	    lower by one half step. In the example, on the left, just the <em>Pitch</em>
 	    block <code>re</code> is lowered by one half step; on the right, both <em>Pitch</em>
@@ -1279,7 +1279,7 @@
 	    will result in the equivalent of a <code>1/4</code> note.
 	    <a href="https://musicblocks.sugarlabs.org/index.html?id=1733894227395433&amp;run=True">RUN LIVE</a></p>
 	  <p><img alt="drums" src="./drum4.svg" title="speeding up drum beats over time" /></p>
-	  <p>In the above example, the sequence of <a href="#25-drums">drum</a> note values is
+	  <p>In the above example, the sequence of <a href="02-making-sounds.html#DRUMS">drum</a> note values is
 	    decreased over time, at each repetition.
 	    <a href="https://musicblocks.sugarlabs.org/index.html?id=1523106271018484&amp;run=True">RUN LIVE</a></p>
 	  <h4><a name="REPETITION">3.3.3 Repeating Notes</a></h4>
@@ -1324,7 +1324,7 @@
 	  <p>The <em>On-Beat-Do</em> and <em>Off-Beat-Do</em> blocks let you specify actions to
 	    take on specific beats. (Note that the action is run before any blocks
 	    inside the note block associated with the beat are run.)</p>
-	  <p>More examples can be found in the <a href="#36-adding-graphics">Graphics</a>
+	  <p>More examples can be found in the <a href="#GRAPHICS">Graphics</a>
 	    section below.</p>
 	  <h4><a name="BEAT-TRANSFORMATIONS">3.3.6 Staccato and Slur</a></h4>
 	  <p><img alt="slur" src="./transform17.svg" title="Staccato, and Slur blocks" /></p>
@@ -1378,7 +1378,7 @@
 	  <p>The default instrument is an electronic synthesizer, so by default,
 	    that is the instrument used when playing notes. You can override this
 	    default for a group of notes by using the <em>Set Instrument</em> block. It
-	    will select an <a href="#342-setting-instrument">instrument</a> for the
+	    will select an <a href="#SETTINGVOICE">instrument</a> for the
 	    synthesizer for any contained blocks, e.g., violin.
 	    <a href="https://musicblocks.sugarlabs.org/index.html?id=1725869548034418&amp;run=True">RUN LIVE</a></p>
 	  <p><img alt="default voice" src="../documentation/setdefaultinstrument_block.svg" title="Set Default Instrument" /></p>
@@ -1459,7 +1459,7 @@
 	    graphics commands inside of <em>Note value</em> blocks. <a href="https://musicblocks.sugarlabs.org/index.html?id=1734456316657915&amp;run=True">RUN LIVE</a></p>
 	  <p><img alt="graphics" src="./graphics5.svg" title="using beat to synchronize graphics" /></p>
 	  <p>Another approach to graphics is to modulate them based on the
-	    <a href="#335-beat">beat</a>. In the example above, we call the same graphics
+	    <a href="#BEAT">beat</a>. In the example above, we call the same graphics
 	    action for each note, but the parameters associated with the action,
 	    such as pen width, are dependent upon which beat we are on. On Beat 1,
 	    the pen size is set to <code>25</code> and the volume to <code>75</code>. On Beat <code>3</code>, the
