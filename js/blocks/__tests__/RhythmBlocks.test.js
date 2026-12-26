@@ -194,6 +194,7 @@ describe("RhythmBlocks", () => {
     let turtle;
 
     const makeTurtle = () => ({
+        listeners: {},
         singer: {
             skipFactor: 0,
             swing: [],
@@ -228,7 +229,12 @@ describe("RhythmBlocks", () => {
         };
 
         logo = {
+            constructListenerName: jest.fn(
+                (prefix, blk, turtle) =>
+                    `_${prefix}_${turtle}_${blk}_${logo.constructListenerName.mock.calls.length}`
+            ),
             setDispatchBlock: jest.fn(),
+            stage: { removeEventListener: jest.fn() },
             setTurtleListener: jest.fn(),
             inStatusMatrix: false,
             statusFields: []
@@ -632,7 +638,7 @@ describe("RhythmBlocks", () => {
             block.flow([2, true], logo, 0, 10);
 
             expect(turtle.singer.skipFactor).toBe(2);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_skip_0_10");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_skip_0_10_1");
         });
 
         test("handles null skip value", () => {
@@ -651,10 +657,39 @@ describe("RhythmBlocks", () => {
             block.flow([3, true], logo, 0, 10);
             block.flow([2, true], logo, 0, 11);
 
-            listeners._skip_0_11();
+            listeners._skip_0_11_2();
             expect(turtle.singer.skipFactor).toBe(4);
-            listeners._skip_0_10();
+            listeners._skip_0_10_1();
             expect(turtle.singer.skipFactor).toBe(1);
+        });
+
+        test.each([2, 3])("restores recursive skip state with inner factor %i", inner => {
+            const listeners = turtle.listeners;
+            logo.setTurtleListener.mockImplementation((t, name, fn) => (listeners[name] = fn));
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 4;
+            const block = getBlock("skipnotes");
+            block.flow([2, true], logo, 0, 10);
+            turtle.singer.skipIndex = 2;
+            block.flow([inner, true], logo, 0, 10);
+            turtle.singer.skipIndex = 3;
+
+            const [outerSignal, innerSignal] = Object.keys(listeners);
+            expect(outerSignal).not.toBe(innerSignal);
+            const innerListener = listeners[innerSignal];
+            innerListener();
+            expect(logo.stage.removeEventListener).toHaveBeenCalledWith(
+                innerSignal,
+                innerListener,
+                false
+            );
+            expect(Object.keys(listeners)).toEqual([outerSignal]);
+            expect(turtle.singer.skipFactor).toBe(3);
+            expect(turtle.singer.skipIndex).toBe(5);
+            listeners[outerSignal]();
+            expect(listeners).toEqual({});
+            expect(turtle.singer.skipFactor).toBe(1);
+            expect(turtle.singer.skipIndex).toBe(9);
         });
 
         // Mirrors the skip check in Singer.processNote (js/turtle-singer.js).

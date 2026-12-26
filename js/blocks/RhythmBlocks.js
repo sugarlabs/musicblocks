@@ -518,12 +518,14 @@ function setupRhythmBlocks(activity) {
             const outerSkipIndex = tur.singer.skipIndex;
             tur.singer.skipIndex = 0;
 
-            const listenerName = "_skip_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("skip", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Use the validated, floored `arg` so the listener undoes exactly
             // what was added above — no residual drift in skipFactor.
             const __listener = () => {
+                logo.stage.removeEventListener(listenerName, __listener, false);
+                delete tur.listeners[listenerName];
                 tur.singer.skipFactor -= arg;
                 tur.singer.skipIndex = outerSkipIndex + tur.singer.skipIndex;
             };

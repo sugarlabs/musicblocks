@@ -2411,6 +2411,65 @@ describe("Logo doStopTurtles", () => {
         expect(turtle.listeners["persistent"]).toBeUndefined();
     });
 
+    describe("recursive Skip Notes dispatch", () => {
+        test("dispatches a different clamp before deferring outer skip", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const volume = Logo.constructListenerName("volume", 11, 0);
+            const signals = [outer, inner, volume];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[volume], [inner]]);
+            expect(signals).toEqual([outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[volume], [inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
+        test("preserves outer clamp signals behind recursive skip", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const volume = Logo.constructListenerName("volume", 11, 0);
+            const signals = [volume, outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner]]);
+            expect(signals).toEqual([volume, outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer], [volume]]);
+            expect(signals).toEqual([]);
+        });
+
+        test("dispatches only one activation of the same skip clamp per visit", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner]]);
+            expect(signals).toEqual([outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
+        test("dispatches distinct skip clamps sharing an end block", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 11, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+    });
+
     describe("constructListenerName", () => {
         test("generates unique names for repeated calls with identical arguments", () => {
             const first = logo.constructListenerName("crescendo", 5, 0);
@@ -6754,6 +6813,38 @@ describe("Logo.processSpeak", () => {
 
             expect(forwardBlock.protoblock.flow).not.toHaveBeenCalled();
             expect(tur.queue).toEqual([new Queue(1, 1, null, null)]);
+        });
+
+        test("Return keeps the outer Skip Notes active until its own exit", () => {
+            const ret = makeFlowBlock("return", [null, null, true]);
+            ret.connections = [null, null, 1];
+            const end = makeFlowBlock("print");
+            end.connections = [0, null, null];
+            logo.blockList = [ret, end];
+            const tur = logo.turtles.ithTurtle(0);
+            // Both calls reach the same end block. Only the inner call returns early.
+            tur.queue = [new Queue(1, 1, null, null)];
+            tur.actionBoundaries = [1];
+            tur.endOfClampSignals[1] = ["_skip_0_10_1", "_skip_0_10_2"];
+            tur.singer.skipFactor = 6;
+            tur.singer.skipIndex = 3;
+            logo.stage = {
+                dispatchEvent: jest.fn(signal => {
+                    const inner = signal === "_skip_0_10_2";
+                    tur.singer.skipFactor -= inner ? 3 : 2;
+                    tur.singer.skipIndex += inner ? 2 : 4;
+                })
+            };
+            const resumed = [];
+            end.protoblock.flow = jest.fn(() => {
+                resumed.push([tur.singer.skipFactor, tur.singer.skipIndex]);
+            });
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            expect(resumed).toEqual([[3, 5]]);
+            expect(tur.singer.skipFactor).toBe(1);
+            expect(tur.singer.skipIndex).toBe(9);
         });
 
         test("dispatches endOfClampSignals when unwinding queued blocks on return", () => {

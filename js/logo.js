@@ -1202,11 +1202,17 @@ class Logo {
     static dispatchClampSignals(signals, stage) {
         // Recursive Duplicate calls share an end block. Each visit ends one call.
         let finishedDuplicate = false;
+        const finishedSkip = new Set();
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
             if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
                 if (finishedDuplicate) break;
                 finishedDuplicate = true;
+            }
+            if (typeof signal === "string" && signal.startsWith("_skip_")) {
+                const clamp = signal.slice(0, signal.lastIndexOf("_"));
+                if (finishedSkip.has(clamp)) break;
+                finishedSkip.add(clamp);
             }
             signals.pop();
             if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
@@ -3228,12 +3234,10 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }
