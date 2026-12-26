@@ -1483,7 +1483,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.swingTarget).toContain(0.25);
     });
 
-    it("calls notationSwing and leaves swing arrays untouched when output is suppressed", () => {
+    it("records notation swing and still applies swing when output is suppressed", () => {
         targetTurtle.singer.suppressOutput = true;
         targetTurtle.singer.swing = [99];
         targetTurtle.singer.swingTarget = [99];
@@ -1497,8 +1497,8 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.addSwing(2, 4, 0, 1);
 
         expect(activity.logo.notation.notationSwing).toHaveBeenCalledWith(0);
-        expect(targetTurtle.singer.swing).toEqual([99]);
-        expect(targetTurtle.singer.swingTarget).toEqual([99]);
+        expect(targetTurtle.singer.swing).toEqual([99, 0.5]);
+        expect(targetTurtle.singer.swingTarget).toEqual([99, 0.25]);
 
         listener();
 

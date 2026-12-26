@@ -269,10 +269,8 @@ function setupRhythmBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
-                if (!tur.singer.suppressOutput) {
-                    tur.singer.swingTarget.pop();
-                    tur.singer.swing.pop();
-                }
+                tur.singer.swingTarget.pop();
+                tur.singer.swing.pop();
 
                 tur.singer.swingCarryOver = 0;
             };
@@ -335,10 +333,8 @@ function setupRhythmBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
-                if (!tur.singer.suppressOutput) {
-                    tur.singer.swingTarget.pop();
-                    tur.singer.swing.pop();
-                }
+                tur.singer.swingTarget.pop();
+                tur.singer.swing.pop();
 
                 tur.singer.swingCarryOver = 0;
             };

@@ -1248,18 +1248,17 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("NewSwingBlock listener does not pop when suppressed", () => {
+        test("NewSwingBlock listener pops swing pushed during a suppressed run", () => {
             let capturedListener;
             logo.setTurtleListener.mockImplementation((t, name, fn) => {
                 capturedListener = fn;
             });
             const block = getBlock("newswing");
-            block.flow([24, 1], logo, 0, 5);
             turtle.singer.suppressOutput = true;
-            turtle.singer.swing.push(1);
-            turtle.singer.swingTarget.push(null);
+            block.flow([24, 1], logo, 0, 5);
             capturedListener({});
-            expect(turtle.singer.swing.length).toBeGreaterThan(0);
+            expect(turtle.singer.swing.length).toBe(0);
+            expect(turtle.singer.swingTarget.length).toBe(0);
         });
 
         test("SkipNotesBlock listener decrements skipFactor", () => {
@@ -1308,15 +1307,15 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("listener skips pop when suppressOutput is true", () => {
+        test("listener pops swing pushed during a suppressed run", () => {
             const block = getBlock("swing");
-            block.flow([32, true], logo, 0, 10);
             turtle.singer.suppressOutput = true;
+            block.flow([32, true], logo, 0, 10);
             const listenerCall = logo.setTurtleListener.mock.calls[0];
             const listener = listenerCall[2];
             listener({});
-            expect(turtle.singer.swing.length).toBe(1);
-            expect(turtle.singer.swingTarget.length).toBe(1);
+            expect(turtle.singer.swing.length).toBe(0);
+            expect(turtle.singer.swingTarget.length).toBe(0);
         });
     });
 
@@ -1348,14 +1347,14 @@ describe("RhythmBlocks", () => {
             expect(turtle.singer.swingCarryOver).toBe(0);
         });
 
-        test("newswing listener skips pop when suppressOutput is true", () => {
+        test("newswing listener pops swing pushed during a suppressed run", () => {
             const block = getBlock("newswing");
-            block.flow([24, true], logo, 0, 10);
             turtle.singer.suppressOutput = true;
+            block.flow([24, true], logo, 0, 10);
             const listener = logo.setTurtleListener.mock.calls[0][2];
             listener({});
-            expect(turtle.singer.swing.length).toBe(1);
-            expect(turtle.singer.swingTarget.length).toBe(1);
+            expect(turtle.singer.swing.length).toBe(0);
+            expect(turtle.singer.swingTarget.length).toBe(0);
         });
     });
 
