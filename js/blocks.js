@@ -9081,7 +9081,7 @@ class Blocks {
          * @private
          * @returns {Promise}
          */
-        this._moveStack = async (action, dock, x, y, filler = null) => {
+        this._moveStack = async (action, dock, x, y, filler = null, argClamp = null) => {
             const { blockId: blk, bottom = null } = action;
             const parent = this.blockList[blk].connections[0];
             const parentBlock = this.blockList[parent];
@@ -9111,11 +9111,50 @@ class Blocks {
                 this.adjustDocks(this.findTopBlock(parent), true);
             }
 
-            if (!(await this._dockStack(blk, dock))) {
+            /**
+             * A redo whose slots cannot be put back inserts the block again: into the slot
+             * it had if that is free, otherwise onto the argument it was first dropped on.
+             */
+            const unrestored = argClamp ? this._snapshotArgSlots(argClamp.blk) : null;
+            const reinsert = argClamp && !this._restoreArgSlots(argClamp) && dock === action.to;
+            let target = dock;
+            let before = null;
+            if (reinsert) {
+                before = this._snapshotArgSlots(argClamp.blk);
+                const clamp = this.blockList[argClamp.blk];
+                const end = (clamp.isArgumentLikeBlock() ? 2 : 1) + before.slots.length;
+                const free = dock.slot < end && clamp.connections[dock.slot] === null;
+                target = { parent: argClamp.blk, slot: free ? dock.slot : dock.slot - 1 };
+            }
+
+            const docked = await this._dockStack(blk, target);
+            /** A dock can still refuse the block, such as one inside a collapsed stack. */
+            const refused =
+                argClamp &&
+                target.parent === argClamp.blk &&
+                this.blockList[blk].connections[0] === null;
+            if (refused) {
+                /** Take back the slots restored for a block that never arrived. */
+                this._restoreArgSlots(unrestored);
+            }
+            if (!docked || refused) {
                 this.moveBlock(blk, x, y);
+            } else if (
+                reinsert &&
+                this.blockList[blk].connections[0] === argClamp.blk &&
+                this.blockList[argClamp.blk].connections.includes(blk)
+            ) {
+                /** The next undo and redo start from what this insert did. */
+                action.to = this.dockOf(this.blockList[blk]);
+                action.argClampBefore = before;
+                action.argClampAfter = this._snapshotArgSlots(argClamp.blk, blk);
             }
 
             if (!parentBlock) {
+                if (argClamp) {
+                    this._adjustArgClampBlock([argClamp.blk]);
+                    this.adjustDocks(this.findTopBlock(argClamp.blk), true);
+                }
                 return;
             }
 
@@ -9135,6 +9174,54 @@ class Blocks {
             }
             this.adjustExpandableClampBlock();
             this.adjustDocks(this.findTopBlock(parent), true);
+        };
+
+        /**
+         * Record which arguments an arg clamp holds, and the size of each slot.
+         * @param {number} blk
+         * @param {number|null} without - an argument to record as an empty slot
+         * @private
+         * @returns {{blk: number, args: Array<number|null>, slots: number[]}}
+         */
+        this._snapshotArgSlots = (blk, without = null) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const slots = clamp.argClampSlots.slice();
+            const args = clamp.connections
+                .slice(first, first + slots.length)
+                .map(c => (c === without ? null : c));
+            return { blk, args, slots };
+        };
+
+        /**
+         * Put back the argument slots an insert into an occupied arg-clamp slot shifted.
+         * Delete extracts blocks without recording history, so a clamp that no longer
+         * holds the same arguments is left as it is.
+         * @param {{blk: number, args?: Array<number|null>, slots?: number[]}} saved
+         * @private
+         * @returns {boolean} false when the slots could not be put back
+         */
+        this._restoreArgSlots = ({ blk, args, slots }) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const count = clamp.argClampSlots.length;
+            /** Trash cleanup removes the saved arguments once one is gone for good. */
+            if (!args) {
+                return false;
+            }
+            const held = list =>
+                list
+                    .filter(c => c !== null)
+                    .sort((a, b) => a - b)
+                    .join();
+            if (held(clamp.connections.slice(first, first + count)) !== held(args)) {
+                return false;
+            }
+            const connections = clamp.connections.slice();
+            connections.splice(first, count, ...args);
+            clamp.connections = connections;
+            clamp.updateArgSlots(slots.slice());
+            return true;
         };
 
         /**
@@ -9216,6 +9303,15 @@ class Blocks {
                 this.actionHistory = this.actionHistory.filter(isStillRestorable);
                 this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
 
+                // A move outlives an argument its saved slots name; only the slots go.
+                for (const action of [...this.actionHistory, ...this.redoActionHistory]) {
+                    for (const key of ["argClampBefore", "argClampAfter"]) {
+                        if (action[key]?.args?.some(id => evictedIds.has(String(id)))) {
+                            action[key] = { blk: action[key].blk };
+                        }
+                    }
+                }
+
                 for (let i = 0; i < evictedGroup.length; i++) {
                     this.disposeBlock(evictedGroup[i]);
                 }
@@ -9248,7 +9344,8 @@ class Blocks {
                     action.from,
                     action.oldX,
                     action.oldY,
-                    action.displaced
+                    action.displaced,
+                    action.argClampBefore
                 );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
@@ -9289,7 +9386,14 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                await this._moveStack(action, action.to, action.newX, action.newY);
+                await this._moveStack(
+                    action,
+                    action.to,
+                    action.newX,
+                    action.newY,
+                    null,
+                    action.argClampAfter
+                );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];

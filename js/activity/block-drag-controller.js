@@ -1266,6 +1266,10 @@ class BlockDragController {
 
                         /** Get the current slot list. */
                         const slotList = blocks.blockList[newBlock].argClampSlots;
+                        /** Remember the slots as they were, so undo can put them back. */
+                        if (move) {
+                            move.argClampBefore = blocks._snapshotArgSlots(newBlock);
+                        }
                         /** Which slot is this block in? */
                         const ci = newConnection;
                         let si = ci - 1;
@@ -1614,6 +1618,9 @@ class BlockDragController {
         blocks.activity.refreshCanvas();
         if (move) {
             move.to = blocks.dockOf(myBlock);
+            if (move.argClampBefore) {
+                move.argClampAfter = blocks._snapshotArgSlots(move.argClampBefore.blk, thisBlock);
+            }
             const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
             if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
                 blocks.actionHistory.push(move);
