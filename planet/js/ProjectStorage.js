@@ -362,13 +362,13 @@ class ProjectStorage {
      * @param {Array<{message: string, date: string}>} commits  cached commits, newest first
      * @returns {Promise<void>}
      */
-    async removeSyncedDrafts(id, commits) {
+    matchSyncedDrafts(id, commits) {
         const drafts = this.data.Projects[id]?.commitDrafts;
-        if (!Array.isArray(drafts) || !Array.isArray(commits) || commits.length === 0) return;
+        const matches = new Map();
+        if (!Array.isArray(drafts) || !Array.isArray(commits)) return matches;
         const synced = drafts
             .filter(d => d.status === "synced")
             .sort((a, b) => b.timestamp - a.timestamp);
-        const remove = new Set();
         let before = Infinity;
         for (const commit of commits) {
             const committed = Date.parse(commit.date);
@@ -378,10 +378,18 @@ class ProjectStorage {
                     d.timestamp < before && d.timestamp <= committed && d.message === commit.message
             );
             if (match) {
-                remove.add(match);
+                matches.set(match, commit);
                 before = match.timestamp;
             }
         }
+        return matches;
+    }
+
+    async removeSyncedDrafts(id, commits) {
+        const drafts = this.data.Projects[id]?.commitDrafts;
+        const remove = new Set(
+            [...this.matchSyncedDrafts(id, commits).keys()].filter(d => !d.manuallyAcknowledged)
+        );
         if (remove.size === 0) return;
         this.data.Projects[id].commitDrafts = drafts.filter(d => !remove.has(d));
         await this.save();

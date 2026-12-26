@@ -886,6 +886,45 @@ describe("Planet", () => {
             }
         );
 
+        it.each(["saved", "no project"])(
+            "echoes the offline save request ID when %s",
+            async outcome => {
+                const addListener = jest.spyOn(window, "addEventListener");
+                mockProjectStorage.getCurrentProjectID = jest.fn(() => null);
+                mockServerInterface.commitProject = jest.fn((...args) =>
+                    args[5]({ success: true })
+                );
+                const reply = jest.spyOn(window.parent, "postMessage").mockImplementation(() => {});
+                let onMessage;
+                try {
+                    await planet.init();
+                    onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+                    const hasProject = outcome === "saved";
+                    await onMessage({
+                        origin: window.location.origin,
+                        source: window.parent,
+                        data: {
+                            type: "MB_OFFLINE_COMMIT",
+                            requestId: 42,
+                            projectId: hasProject ? "guitar" : null
+                        }
+                    });
+                    expect(reply).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            type: "MB_OFFLINE_COMMIT_RESULT",
+                            requestId: 42,
+                            success: hasProject
+                        }),
+                        "*"
+                    );
+                } finally {
+                    if (onMessage) window.removeEventListener("message", onMessage);
+                    addListener.mockRestore();
+                    reply.mockRestore();
+                }
+            }
+        );
+
         it("links a created repo to the project tracking started in", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
             mockProjectStorage.getCurrentProjectID = jest.fn(() => "copy");
