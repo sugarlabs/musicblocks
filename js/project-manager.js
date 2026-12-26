@@ -628,6 +628,21 @@ class ProjectManager {
             that.keyboardEnableFlag = 1;
 
             pubsub.off("finishedLoading", __afterLoad);
+            if (that.save) {
+                if (sessionSource === "planet") {
+                    if (typeof that.save.markSaved === "function") {
+                        that.save.markSaved();
+                    }
+                } else if (sessionSource === "idb" || sessionSource === "local") {
+                    if (typeof that.save.markUnsaved === "function") {
+                        that.save.markUnsaved();
+                    } else if (typeof that.save.markSaveFailed === "function") {
+                        that.save.markSaveFailed();
+                    }
+                } else if (typeof that.save.recordBaseline === "function") {
+                    that.save.recordBaseline();
+                }
+            }
         };
 
         that.keyboardEnableFlag = 0;
@@ -863,6 +878,7 @@ class ProjectManager {
 
             if (fallbackData) {
                 fallbackAttempted = true;
+                sessionSource = fallbackSource;
                 try {
                     that.sessionData = fallbackData;
                     const loadToken = tryParseAndLoad(fallbackData);
@@ -880,6 +896,7 @@ class ProjectManager {
                 }
             }
 
+            sessionSource = null;
             that.errorMsg(_("Your saved project could not be loaded. Starting a new project."));
             // Start the new project in its own Planet slot, so saving it
             // doesn't overwrite the project that failed to load.

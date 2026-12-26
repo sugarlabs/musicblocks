@@ -157,6 +157,19 @@ class LocalPlanet {
         this.currentProjectImage = null;
         const Planet = this.Planet;
 
+        const hasLiveProject =
+            this.ProjectTable?.[id] !== undefined &&
+            (!Planet.ProjectStorage.data?.Projects ||
+                Planet.ProjectStorage.data.Projects[id] !== undefined);
+        if (!hasLiveProject) {
+            console.error("[LocalPlanet] Attempted to open missing project:", id);
+            this._notify(_("This project is no longer available."), true);
+            if (typeof this.updateProjects === "function") {
+                this.updateProjects();
+            }
+            return;
+        }
+
         try {
             await Planet.ProjectStorage.setCurrentProjectID(id);
         } catch (e) {

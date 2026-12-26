@@ -506,6 +506,106 @@ describe("_loadStart", () => {
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([{ name: "start" }]);
     });
 
+    it("marks SaveInterface clean for a Planet session, dirty for recovery sessions, and detects edits on fresh projects", async () => {
+        const savedJQuery = global.jQuery;
+        const savedTitle = global.TITLESTRING;
+        const savedGuide = global.GUIDEURL;
+        let unloadHandler = null;
+        try {
+            global.TITLESTRING = "Music Blocks";
+            global.GUIDEURL = "Docs/guide/guide.html";
+            global.jQuery = jest.fn(() => ({
+                on: jest.fn((event, handler) => {
+                    if (event === "beforeunload") {
+                        unloadHandler = handler;
+                    }
+                }),
+                trigger: jest.fn()
+            }));
+            const { SaveInterface } = require("../SaveInterface");
+
+            // 1. Clean Planet session (starts empty before _loadStart loads blocks)
+            let exported = "[]";
+            const loadedPlanetProject = JSON.stringify([{ name: "planet" }]);
+            const planetActivity = makeActivity({
+                prepareExport: () => exported,
+                planet: {
+                    getTimeLastSaved: () => 1000,
+                    openCurrentProject: jest.fn(async () => loadedPlanetProject)
+                }
+            });
+            planetActivity.blocks.loadNewBlocks = jest.fn(() => {
+                exported = loadedPlanetProject;
+                return 42;
+            });
+            planetActivity.save = new SaveInterface(planetActivity);
+            await new ProjectManager(planetActivity)._loadStart(planetActivity);
+            pubsub.emit("finishedLoading", { token: 42 });
+            await Promise.resolve();
+            expect(planetActivity.save.hasUnsavedChanges()).toBe(false);
+
+            // Editing after clean Planet load makes workspace dirty
+            exported = JSON.stringify([{ name: "planet" }, { name: "note" }]);
+            expect(planetActivity.save.hasUnsavedChanges()).toBe(true);
+
+            // 2. Crash recovery from idb when Planet has no data: stays dirty until Planet save
+            let recoveryExport = "[]";
+            const recoveredProject = JSON.stringify([{ name: "recovered" }]);
+            const recoveryActivity = makeActivity({
+                prepareExport: () => recoveryExport,
+                planet: {
+                    getTimeLastSaved: () => 1000,
+                    openCurrentProject: jest.fn(async () => null)
+                },
+                sessionStorageManager: {
+                    loadSession: jest.fn(async () => ({
+                        data: recoveredProject,
+                        timestamp: 5000
+                    }))
+                }
+            });
+            recoveryActivity.blocks.loadNewBlocks = jest.fn(() => {
+                recoveryExport = recoveredProject;
+                return 43;
+            });
+            recoveryActivity.save = new SaveInterface(recoveryActivity);
+            await new ProjectManager(recoveryActivity)._loadStart(recoveryActivity);
+            pubsub.emit("finishedLoading", { token: 43 });
+            await Promise.resolve();
+
+            expect(recoveryActivity.save.hasUnsavedChanges()).toBe(true);
+            const preventDefault = jest.fn();
+            unloadHandler({ preventDefault });
+            expect(preventDefault).toHaveBeenCalled();
+
+            // 3. Fresh starter session: clean before edits, dirty after first edit
+            let freshExport = "[]";
+            const starterBlocks = JSON.stringify([{ name: "start" }]);
+            const freshActivity = makeActivity({
+                prepareExport: () => freshExport,
+                planet: {
+                    getTimeLastSaved: () => -1,
+                    openCurrentProject: jest.fn(async () => null)
+                }
+            });
+            freshActivity.justLoadStart = jest.fn(() => {
+                freshExport = starterBlocks;
+            });
+            freshActivity.save = new SaveInterface(freshActivity);
+            await new ProjectManager(freshActivity)._loadStart(freshActivity);
+            pubsub.emit("finishedLoading");
+            await Promise.resolve();
+
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(false);
+            freshExport = JSON.stringify([{ name: "start" }, { name: "forward" }]);
+            expect(freshActivity.save.hasUnsavedChanges()).toBe(true);
+        } finally {
+            global.jQuery = savedJQuery;
+            global.TITLESTRING = savedTitle;
+            global.GUIDEURL = savedGuide;
+        }
+    });
+
     it("calls justLoadStart when sessionData is 'undefined'", async () => {
         const activity = makeActivity({
             storage: {
