@@ -760,6 +760,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             };
             mockActivity.blocks.loadNewBlocks.mockReturnValue(7);
             localStorage.setItem("mbGitCurrentSha", "previous-sha");
+            localStorage.setItem("mbGitCurrentDraftId", "previous-draft");
+            localStorage.setItem("mbGitLastSavedHash", "previous-hash");
+            mockActivity.prepareExport.mockReturnValue("restored blocks");
 
             const restore = gitDropdown._restoreCommit({
                 sha: "target-sha-wait",
@@ -769,15 +772,24 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await Promise.resolve();
 
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+            expect(localStorage.getItem("mbGitCurrentDraftId")).toBe("previous-draft");
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("previous-hash");
 
             listeners.finishedLoading.forEach(handler => handler({ token: 6 }));
             await Promise.resolve();
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("previous-hash");
 
             listeners.finishedLoading.forEach(handler => handler({ token: 7 }));
+            // A queued load can change the workspace before the restore resumes.
+            mockActivity.prepareExport.mockReturnValue("queued blocks");
             await restore;
 
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-wait");
+            expect(localStorage.getItem("mbGitCurrentDraftId")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                gitDropdown._simpleHash("restored blocks")
+            );
             delete global.pubsub;
         });
 
@@ -792,6 +804,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             };
             mockActivity.blocks.loadNewBlocks.mockReturnValue(9);
             localStorage.setItem("mbGitCurrentSha", "previous-sha");
+            localStorage.setItem("mbGitCurrentDraftId", "previous-draft");
+            localStorage.setItem("mbGitLastSavedHash", "previous-hash");
+            const showToast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
 
             const restore = gitDropdown._restoreCommit({
                 sha: "target-sha-fail",
@@ -805,7 +820,38 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await restore;
 
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous-sha");
+            expect(localStorage.getItem("mbGitCurrentDraftId")).toBe("previous-draft");
+            expect(localStorage.getItem("mbGitLastSavedHash")).toBe("previous-hash");
+            expect(showToast).toHaveBeenCalledWith(
+                "Could not travel back to that version. Try again.",
+                "error"
+            );
+            expect(listeners.finishedLoading).toHaveLength(0);
+            expect(listeners.loadFailed).toHaveLength(0);
             delete global.pubsub;
+        });
+
+        test("_restoreCommit does not trash blocks if the project changes during the fetch", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+            let openProject = { projectId: "guitar" };
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => openProject);
+            localStorage.setItem("mbGitRepoName", "guitar-song");
+            global.fetch = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        openProject = { projectId: "drums" };
+                        resolve({
+                            ok: true,
+                            json: () => Promise.resolve(projectData)
+                        });
+                    })
+            );
+
+            await gitDropdown._restoreCommit("fetch-sha", "Moment fetch");
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha:drums")).toBeNull();
         });
 
         test("_restoreCommit loads project blocks from a JSON string", async () => {

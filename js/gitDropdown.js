@@ -173,10 +173,10 @@ class GitDropdownUI {
         }
     }
 
-    onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
+    onSaveLocally(projectId = this._getProjectGitData()?.projectId, exportedData) {
         if (!this._isOpenProject(projectId)) return;
         try {
-            const data = this.activity.prepareExport();
+            const data = exportedData !== undefined ? exportedData : this.activity.prepareExport();
             if (data) {
                 this._setLastSavedHash(this._simpleHash(data));
             }
@@ -1887,6 +1887,9 @@ class GitDropdownUI {
 
         try {
             this._showToast(_("Travelling back in time…"), "info");
+            // Capture the project before any await. A switch during the fetch
+            // must not trash or retag whichever project is open afterwards.
+            const projectId = this._getProjectGitData()?.projectId;
             const draftId =
                 typeof commitTarget === "object" && commitTarget !== null
                     ? commitTarget.draftId || null
@@ -1932,15 +1935,18 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            const projectId = this._getProjectGitData()?.projectId;
+            if (!this._isOpenProject(projectId)) {
+                throw new Error("The open project changed before the restore finished.");
+            }
 
             this.activity.sendAllToTrash(false, true);
             // Subscribe before loading: a load can finish before
             // loadNewBlocks() returns its token.
             const loadWait = this._beginBlockLoadWait();
+            let restoredExport;
             try {
                 const loadToken = this.activity.blocks.loadNewBlocks(parsedProjectData);
-                await loadWait.finish(loadToken);
+                restoredExport = await loadWait.finish(loadToken);
             } catch (loadError) {
                 loadWait.cancel();
                 throw loadError;
@@ -1952,7 +1958,7 @@ class GitDropdownUI {
                 throw new Error("The open project changed before the restore finished.");
             }
 
-            this.onSaveLocally(projectId);
+            this.onSaveLocally(projectId, restoredExport);
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
@@ -2012,14 +2018,24 @@ class GitDropdownUI {
             }
         };
         const matches = payload => loadToken !== null && payload && payload.token === loadToken;
+        // Snapshot during the completion event. Blocks starts any queued load
+        // before this wait resumes, so a later export can include that load.
+        const snapshotExport = () => {
+            try {
+                return this.activity.prepareExport();
+            } catch (e) {
+                return undefined;
+            }
+        };
         const onDone = payload => {
             if (loadToken === null) {
-                earlyEvent = { ok: true, payload };
+                earlyEvent = { ok: true, payload, exported: snapshotExport() };
                 return;
             }
             if (!matches(payload) || !settle) return;
+            const exported = snapshotExport();
             cleanup();
-            settle.resolve();
+            settle.resolve(exported);
         };
         const onFail = payload => {
             if (loadToken === null) {
@@ -2047,7 +2063,7 @@ class GitDropdownUI {
                 loadToken = token;
                 if (earlyEvent && earlyEvent.payload && earlyEvent.payload.token === token) {
                     cleanup();
-                    if (earlyEvent.ok) return Promise.resolve();
+                    if (earlyEvent.ok) return Promise.resolve(earlyEvent.exported);
                     const error = earlyEvent.payload.error;
                     return Promise.reject(
                         error instanceof Error
