@@ -671,28 +671,6 @@ class WidgetWindow {
 
         this._nonclosebuttons = this._create("div", "nonclosebuttons", this._nonclose);
         this._nonclosebuttons.style.display = "flex";
-        this._rollButton = this._create("div", "wftButton rollup", this._nonclosebuttons);
-        const rollButton = this._rollButton;
-        rollButton.title = _("Minimize");
-        rollButton.setAttribute("role", "button");
-        rollButton.setAttribute("aria-label", _("Roll up window"));
-        rollButton.setAttribute("aria-expanded", "true");
-        rollButton.setAttribute("tabindex", "0");
-        rollButton.onclick = e => {
-            if (this._rolled) {
-                this.unroll();
-            } else {
-                this._rollup();
-            }
-            this.takeFocus();
-            if (e && typeof e.preventDefault === "function") {
-                e.preventDefault();
-            }
-            if (e && typeof e.stopPropagation === "function") {
-                e.stopPropagation();
-            }
-        };
-        makeKeyboardAccessible(rollButton, _("Roll up window"));
 
         if (this._fullscreenEnabled) {
             const maxminButton = this._create("div", "wftButton wftMaxmin", this._nonclosebuttons);
@@ -721,6 +699,29 @@ class WidgetWindow {
             this._maxminIcon = this._create("img", undefined, maxminButton);
             this._maxminIcon.setAttribute("src", "header-icons/icon-expand.svg");
         }
+
+        this._rollButton = this._create("div", "wftButton rollup", this._nonclosebuttons);
+        const rollButton = this._rollButton;
+        rollButton.title = _("Minimize");
+        rollButton.setAttribute("role", "button");
+        rollButton.setAttribute("aria-label", _("Roll up window"));
+        rollButton.setAttribute("aria-expanded", "true");
+        rollButton.setAttribute("tabindex", "0");
+        rollButton.onclick = e => {
+            if (this._rolled) {
+                this.unroll();
+            } else {
+                this._rollup();
+            }
+            this.takeFocus();
+            if (e && typeof e.preventDefault === "function") {
+                e.preventDefault();
+            }
+            if (e && typeof e.stopPropagation === "function") {
+                e.stopPropagation();
+            }
+        };
+        makeKeyboardAccessible(rollButton, _("Roll up window"));
 
         this._body = this._create("div", "wfWinBody", this._frame);
         this._toolbar = this._create("div", "wfbToolbar", this._body);

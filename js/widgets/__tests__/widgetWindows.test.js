@@ -2936,6 +2936,37 @@ describe("widgetWindows", () => {
             expect(win._maximized).toBe(false);
         });
 
+        test("orders titlebar focus sequence as close, maximize, then minimize", () => {
+            const win = createTestWindow("Fullscreen Window", true);
+            const buttons = Array.from(win._drag.querySelectorAll('.wftButton[tabindex="0"]'));
+
+            expect(buttons).toEqual([win._closeButton, win._maxminButton, win._rollButton]);
+        });
+
+        test("keeps keyboard focus on visible rollButton after minimizing via keyboard", () => {
+            const win = createTestWindow("Fullscreen Window", true);
+            win._rollButton.focus();
+            expect(document.activeElement).toBe(win._rollButton);
+
+            win._rollButton.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+            );
+
+            expect(win._rolled).toBe(true);
+            expect(win._body.style.display).toBe("none");
+            expect(win._frame.style.display).not.toBe("none");
+            expect(win._drag.style.display).not.toBe("none");
+            expect(win._rollButton.style.display).not.toBe("none");
+            expect(win._rollButton.style.visibility).not.toBe("hidden");
+            expect(win._rollButton.style.opacity).not.toBe("0");
+            const rollStyle = window.getComputedStyle(win._rollButton);
+            expect(rollStyle.display).not.toBe("none");
+            expect(rollStyle.visibility).not.toBe("hidden");
+            expect(rollStyle.opacity).not.toBe("0");
+            expect(document.activeElement).toBe(win._rollButton);
+            expect(win._rollButton.getAttribute("aria-expanded")).toBe("false");
+        });
+
         test("ignores repeated keydown events when activation key is held down", () => {
             const win = createTestWindow();
             win.onclose = jest.fn();
