@@ -2387,6 +2387,7 @@ class Blocks {
                 cblk = this.blockList[parentblk].connections[2];
                 if (cblk === null) {
                     const newVspaceBlock = this.makeBlock("vspace", "__NOARG__");
+                    this.blockList[newVspaceBlock].fillsEmptyNote = true;
                     this.blockList[parentblk].connections[2] = newVspaceBlock;
                     this.blockList[newVspaceBlock].connections[0] = parentblk;
                     const newSilenceBlock = this.makeBlock("rest2", "__NOARG__");
@@ -9126,6 +9127,33 @@ class Blocks {
         };
 
         /**
+         * Take out the spacer and silence that addDefaultBlock put in a note
+         * when its contents left, before undo puts the contents back.
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @private
+         * @returns {void}
+         */
+        this._removeNoteFiller = ({ parent, slot } = {}) => {
+            const note = this.blockList[parent];
+            const spacer = this.blockList[note?.connections[slot]];
+            const silence = this.blockList[spacer?.connections[1]];
+            if (
+                note?.trash ||
+                !spacer?.fillsEmptyNote ||
+                silence?.name !== "rest2" ||
+                silence.connections[1] !== null
+            ) {
+                return;
+            }
+
+            for (const block of [spacer, silence]) {
+                block.hide();
+                block.trash = true;
+            }
+            note.connections[slot] = null;
+        };
+
+        /**
          * Dock a loose stack onto a connection, wherever that connection is now.
          * @param {number} blk
          * @param {{parent: number|null, slot: number|null}} dock
@@ -9231,6 +9259,7 @@ class Blocks {
                 if (displaced && displaced.trash) {
                     this.activity._restoreTrashById(action.displaced);
                 }
+                this._removeNoteFiller(action.from);
                 await this._moveStack(
                     action,
                     action.from,
@@ -9241,6 +9270,7 @@ class Blocks {
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                this._removeNoteFiller(action.from);
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
