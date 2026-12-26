@@ -102,12 +102,109 @@ app.use(
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 3000;
 let server;
+let serverInfo = null;
+let startPromise = null;
+let cancelPendingStart = null;
 let shuttingDown = false;
 
+function formatServerUrl(host, port) {
+    const connectHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+    const formattedHost = connectHost.includes(":") ? `[${connectHost}]` : connectHost;
+    return `http://${formattedHost}:${port}/`;
+}
+
+function startServer(port = PORT, host = HOST) {
+    if (server && server.listening && serverInfo) {
+        return Promise.resolve(serverInfo);
+    }
+
+    if (startPromise) {
+        return startPromise;
+    }
+
+    let settled = false;
+    let instance;
+    const promise = new Promise((resolve, reject) => {
+        const failStart = err => {
+            if (settled) return;
+            settled = true;
+            if (server === instance) {
+                server = null;
+                serverInfo = null;
+            }
+            if (startPromise === promise) {
+                startPromise = null;
+                cancelPendingStart = null;
+            }
+            reject(err);
+        };
+
+        cancelPendingStart = () => failStart(new Error("Server stopped before startup completed"));
+
+        instance = app.listen(port, host, err => {
+            if (err) {
+                failStart(err);
+                return;
+            }
+            if (settled) return;
+            settled = true;
+            instance.removeListener("error", failStart);
+            const address = instance.address();
+            const boundHost =
+                address && typeof address === "object" && address.address ? address.address : host;
+            const boundPort = address && typeof address === "object" ? address.port : port;
+            const url = formatServerUrl(boundHost, boundPort);
+            serverInfo = { server: instance, host: boundHost, port: boundPort, url };
+            console.log(`Music Blocks running at ${url}`);
+            console.log("Compression enabled");
+            resolve(serverInfo);
+        });
+
+        instance.once("error", failStart);
+        server = instance;
+    });
+
+    if (!settled) {
+        startPromise = promise;
+    }
+
+    return promise;
+}
+
+function stopServer() {
+    const activeServer = server;
+    const abortStart = cancelPendingStart;
+    server = null;
+    serverInfo = null;
+    startPromise = null;
+    cancelPendingStart = null;
+
+    if (typeof abortStart === "function") {
+        abortStart();
+    }
+
+    if (!activeServer) {
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+        if (typeof activeServer.closeIdleConnections === "function") {
+            activeServer.closeIdleConnections();
+        }
+        activeServer.close(err => {
+            if (err && err.code !== "ERR_SERVER_NOT_RUNNING") {
+                reject(err);
+                return;
+            }
+            resolve();
+        });
+    });
+}
+
 function listen() {
-    server = app.listen(PORT, HOST, () => {
-        console.log(`Music Blocks running at http://${HOST}:${PORT}/`);
-        console.log("Compression enabled");
+    return startServer().catch(err => {
+        console.error("Failed to start server:", err);
+        process.exit(1);
     });
 }
 
@@ -117,17 +214,23 @@ function shutdown(exitCode = 0) {
 
     if (server) {
         console.log("Shutting down server...");
-        if (typeof server.closeIdleConnections === "function") {
-            server.closeIdleConnections();
-        }
-        server.close(() => {
-            console.log("Server closed");
-            process.exit(exitCode);
-        });
-        setTimeout(() => {
+        const timer = setTimeout(() => {
             console.error("Forcing shutdown after timeout");
             process.exit(exitCode);
-        }, 10000).unref();
+        }, 10000);
+        timer.unref();
+
+        stopServer()
+            .then(() => {
+                clearTimeout(timer);
+                console.log("Server closed");
+                process.exit(exitCode);
+            })
+            .catch(err => {
+                clearTimeout(timer);
+                console.error("Error while shutting down server:", err);
+                process.exit(1);
+            });
     } else {
         process.exit(exitCode);
     }
@@ -139,5 +242,8 @@ if (require.main === module) {
     process.on("SIGTERM", () => shutdown(0));
     process.on("SIGINT", () => shutdown(0));
 }
+
+app.startServer = startServer;
+app.stopServer = stopServer;
 
 module.exports = app;
