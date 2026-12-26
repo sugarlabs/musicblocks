@@ -1105,7 +1105,7 @@ function setupIntervalsBlocks(activity) {
             }
 
             if (cblk !== null) {
-                if (r === null) {
+                if (r === null || r === undefined) {
                     activity.errorMsg(NOINPUTERRORMSG, blk);
                     r = 1;
                 } else if (typeof r !== "number" || !Number.isFinite(r)) {

@@ -582,7 +582,8 @@ describe("setupIntervalsBlocks", () => {
                 [-Infinity, NANERRORMSG],
                 [NaN, NANERRORMSG],
                 ["abc", NANERRORMSG],
-                [null, NOINPUTERRORMSG]
+                [null, NOINPUTERRORMSG],
+                [undefined, NOINPUTERRORMSG]
             ]) {
                 activity.errorMsg.mockClear();
                 Singer.IntervalsActions.setRatioInterval.mockClear();
