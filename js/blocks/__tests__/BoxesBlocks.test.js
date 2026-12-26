@@ -172,8 +172,22 @@ describe("setupBoxesBlocks", () => {
         test('should use SOLFEGENAMES branch when connection is "namedbox"', () => {
             activity.blocks.blockList[200] = { name: "namedbox", value: "do" };
             activity.blocks.blockSetter = jest.fn();
-            incrementBlock.flow([10, 2], logo, "turtle0", blkId);
+            incrementBlock.flow(["do", 2], logo, "turtle0", blkId);
             expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "mi", "turtle0");
+        });
+
+        test("increments solfege through a generic Box", () => {
+            activity.blocks.blockList[200] = { name: "box", value: "pitch" };
+            activity.blocks.blockSetter = jest.fn();
+            incrementBlock.flow(["do", 1], logo, "turtle0", blkId);
+            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "re", "turtle0");
+        });
+
+        test("keeps the existing fallback for fractional solfege increments", () => {
+            activity.blocks.blockList[200] = { name: "box", value: "pitch" };
+            activity.blocks.blockSetter = jest.fn();
+            incrementBlock.flow(["do", 0.5], logo, "turtle0", blkId);
+            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "do0.5", "turtle0");
         });
 
         test("should call blockSetter with default increment if no special case applies", () => {
