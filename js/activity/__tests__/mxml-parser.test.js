@@ -3260,6 +3260,37 @@ describe("Test 17: Repeats", () => {
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
+    it("translates the repeat ending expansion error message through _()", async () => {
+        const originalTranslate = global._;
+        global._ = jest.fn(msg => `[es] ${msg}`);
+        try {
+            const firstEnding = `<barline location="left"><ending number="1" type="start"/></barline>`;
+            const endFirstEnding = `<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>`;
+            const secondEnding = `<barline location="left"><ending number="2" type="start"/></barline>`;
+            const endSecondEnding = `<ending number="2" type="discontinue"/>`;
+            const levelCount = 10;
+            const xml = repeatedScore([
+                ...Array.from({ length: levelCount }, () => [BARLINE_FORWARD, "C", ""]),
+                ["", "D", ""],
+                ...Array.from({ length: levelCount }, () => [
+                    [firstEnding, "E", endFirstEnding],
+                    [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+                ]).flat()
+            ]);
+            const activity = makeActivity();
+
+            await expect(activity.parseMXML(xml)).resolves.toBeNull();
+            expect(global._).toHaveBeenCalledWith(
+                "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+            );
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "[es] Could not import the MusicXML file because its repeat endings expand to too many blocks."
+            );
+        } finally {
+            global._ = originalTranslate;
+        }
+    });
+
     it("keeps the latest key change across a tie into the first ending", async () => {
         const tied = type =>
             `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${type}"/></note>`;

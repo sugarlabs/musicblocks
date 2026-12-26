@@ -1198,6 +1198,31 @@ describe("transcribeMidi", () => {
             }
         );
 
+        it("translates the MIDI note limit message through _()", async () => {
+            const originalTranslate = global._;
+            global._ = jest.fn(msg => `[es] ${msg}`);
+            try {
+                const file = new Midi();
+                file.header.setTempo(120);
+                file.header.timeSignatures = Array.from({ length: 100 }, (_, i) => ({
+                    ticks: 480 * (i + 1),
+                    timeSignature: [i % 2 === 0 ? 3 : 4, 4]
+                }));
+                file.header.update();
+                file.addTrack().addNote({ midi: 62, ticks: 0, durationTicks: 480 * 101 });
+
+                await transcribeMidi(new Midi(file.toArray()), "100");
+                expect(global._).toHaveBeenCalledWith(
+                    "MIDI file is too large. Generating only %s noteblocks"
+                );
+                expect(activity.textMsg).toHaveBeenCalledWith(
+                    "[es] MIDI file is too large. Generating only 100 noteblocks"
+                );
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
         it("imports the complete split note at the exact note limit", async () => {
             const blocks = await importFile(
                 [{ ticks: 480, timeSignature: [3, 4] }],
