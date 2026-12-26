@@ -234,6 +234,21 @@ Queue._pool = [];
 // Shared across all Logo instances and never reset across stop/restart/cleanup.
 let _nextListenerId = 0;
 
+// Blocks whose value can change between running a Note's blocks and playing the note.
+// A graphics block in a Note keeps the values it was given. Blocks that read the mouse,
+// such as x or heading, are left out: they depend on the graphics before them in the note.
+const KEPT_VALUE_BLOCKS = new Set([
+    "box",
+    "namedbox",
+    "arg",
+    "namedarg",
+    "heap",
+    "pop",
+    "indexHeap",
+    "heapLength",
+    "heapEmpty"
+]);
+
 /**
  * @classdesc Logo owns global execution, scheduling, widget and session context, notation and
  * export, synth and transport, camera and shared resources, and orchestration state.
@@ -354,6 +369,10 @@ class Logo {
 
         this.eventList = {};
         this.receivedArg = null;
+        // Set while a graphics block in a Note reads its arguments: block id to value
+        this._keptValues = null;
+        // Filled while a block in a Note evaluates its arguments: block id to value
+        this._argValues = null;
 
         this.inputValues = {};
         this.boxes = {};
@@ -1336,15 +1355,21 @@ class Logo {
         const returns = this.returns[turtle];
         const returnsLength = returns.length;
         const returnedBefore = this.returned[turtle];
+        // The action's blocks, which can include the calling block, use their own values.
+        const { _keptValues: keptValues, _argValues: argValues } = this;
         let returned;
 
         this.returned[turtle] = false;
+        this._keptValues = null;
+        this._argValues = null;
         tur.calculating++;
         try {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
         } finally {
             returned = this.returned[turtle] === true;
             this.returned[turtle] = returnedBefore;
+            this._keptValues = keptValues;
+            this._argValues = argValues;
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
             tur.loopFrames = loopFrames;
@@ -1422,6 +1447,10 @@ class Logo {
             return null;
         }
 
+        if (logo._keptValues && logo._keptValues.has(blk)) {
+            return logo._keptValues.get(blk);
+        }
+
         const currentBlock = logo.blockList[blk];
         const proto = currentBlock.protoblock;
 
@@ -1433,7 +1462,11 @@ class Logo {
         }
 
         if (typeof proto.arg === "function") {
-            return (currentBlock.value = proto.arg(logo, turtle, blk, receivedArg));
+            currentBlock.value = proto.arg(logo, turtle, blk, receivedArg);
+            if (logo._argValues && KEPT_VALUE_BLOCKS.has(currentBlock.name)) {
+                logo._argValues.set(blk, currentBlock.value);
+            }
+            return currentBlock.value;
         }
 
         const blockName = currentBlock.name;
@@ -1694,11 +1727,17 @@ class Logo {
     runWithoutNotation(turtle, run) {
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
+        // The stack can run while a graphics block's arguments are read.
+        const { _keptValues: keptValues, _argValues: argValues } = this;
         this._midiData[turtle] = [];
+        this._keptValues = null;
+        this._argValues = null;
 
         try {
             run();
         } finally {
+            this._keptValues = keptValues;
+            this._argValues = argValues;
             this.notation.restoreStaging(turtle, staging);
             if (midi === undefined) {
                 delete this._midiData[turtle];
@@ -3068,6 +3107,11 @@ class Logo {
             const tur = logo.turtles.ithTurtle(turtle);
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
+            // In a beat action, graphics blocks join the note of the mouse that set
+            // the beat, and Print and Speak the note of the beat's own mouse.
+            const beatOwner = logo.turtles.turtleList?.find(t => t.companionTurtle === turtle);
+            const noteTurtles = [tur, beatOwner].filter(t => t?.singer.inNoteBlock?.length > 0);
+            logo._argValues = noteTurtles.length > 0 ? new Map() : null;
 
             if (proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
@@ -3091,6 +3135,9 @@ class Logo {
                     }
                 }
             }
+
+            const argValues = logo._argValues;
+            logo._argValues = null;
 
             /*
         ===========================================================================
@@ -3205,7 +3252,21 @@ class Logo {
                     // Clamp blocks will return the child flow.
                     res = logo.pluginReturnValue;
                 } else {
+                    const noteGraphics = noteTurtles.map(
+                        ({ singer }) =>
+                            singer.embeddedGraphics?.[logo.deps.utils.last(singer.inNoteBlock)]
+                    );
+                    const graphicsCounts = noteGraphics.map(graphics => graphics?.length);
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
+                    noteGraphics.forEach((graphics, i) => {
+                        if (
+                            graphics?.length > graphicsCounts[i] &&
+                            graphics.at(-1) === blk &&
+                            (argValues?.size > 0 || receivedArg)
+                        ) {
+                            graphics[graphics.length - 1] = { blk, values: argValues, receivedArg };
+                        }
+                    });
                 }
 
                 if (res) {
