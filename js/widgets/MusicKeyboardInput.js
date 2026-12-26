@@ -411,7 +411,10 @@ const MusicKeyboardInput = {
                 const currentEDO = getCurrentEDO(this.activity.logo.synth.inTemperament);
                 const octave = offset + Math.floor((num - 60) / currentEDO);
                 const noteNames = generateNoteNames(currentEDO);
-                const pitch1 = noteNames[num % currentEDO];
+                // Anchor the pitch class at middle C (60) too, like the
+                // octave above: num % currentEDO only lands on C when the
+                // EDO divides 60, so in 19-EDO middle C came out as D.
+                const pitch1 = noteNames[(((num - 60) % currentEDO) + currentEDO) % currentEDO];
                 return [pitch1, pitch1, octave];
             };
 
