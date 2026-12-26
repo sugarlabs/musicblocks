@@ -300,7 +300,7 @@
     "kana": "Offline save"
   },
   "You're offline. Connect to the network to view commits for this project.": {
-    "kanji": "オフラインです。このプロジェクトの履歴を見るにはネットワークに接続してください。",
+    "kanji": "オフラインです。コミットを見るにはネットワークに接続してください",
     "kana": "You're offline. Connect to the network to view commits for this project."
   },
   "Network Connection Required": {
@@ -308,11 +308,11 @@
     "kana": "Network Connection Required"
   },
   "No moments marked yet. Click \"Mark this moment\" to save your first one!": {
-    "kanji": "まだ保存された時点はありません。「この時点に印をつける」をクリックして最初の一つを保存しましょう！",
+    "kanji": "まだ時点が保存されていません。「この時点に印をつける」をクリックして、最初の記録を作りましょう",
     "kana": "No moments marked yet. Click \"Mark this moment\" to save your first one!"
   },
   "No Saved Moments Yet": {
-    "kanji": "保存された時点はまだありません",
+    "kanji": "まだ保存した時点がありません",
     "kana": "No Saved Moments Yet"
   },
   "Time Travel": {
@@ -320,11 +320,11 @@
     "kana": "Time Travel"
   },
   "Every save, forever yours": {
-    "kanji": "すべての保存を、いつでも見返せます",
+    "kanji": "保存したものは、ずっとあなたのもの",
     "kana": "Every save, forever yours"
   },
   "YOU ARE HERE": {
-    "kanji": "現在の位置",
+    "kanji": "いまここ",
     "kana": "YOU ARE HERE"
   },
   "Sync Pending": {
@@ -336,7 +336,7 @@
     "kana": "Latest"
   },
   "Undo my changes": {
-    "kanji": "変更を元に戻す",
+    "kanji": "変更をもとに戻す",
     "kana": "Undo my changes"
   },
   "Go back to this version": {
@@ -344,35 +344,35 @@
     "kana": "Go back to this version"
   },
   "The very beginning": {
-    "kanji": "いちばん最初",
+    "kanji": "一番はじめ",
     "kana": "The very beginning"
   },
   "Where your project started": {
-    "kanji": "プロジェクトが始まった時点",
+    "kanji": "プロジェクトが始まったところ",
     "kana": "Where your project started"
   },
   "Setting Up Tracking": {
-    "kanji": "記録を準備中",
+    "kanji": "記録の準備中",
     "kana": "Setting Up Tracking"
   },
   "Start point": {
-    "kanji": "開始地点",
+    "kanji": "スタート地点",
     "kana": "Start point"
   },
   "no more offline commits can be made": {
-    "kanji": "これ以上オフラインで保存できません",
+    "kanji": "オフラインでは、もうコミットできません",
     "kana": "no more offline commits can be made"
   },
   "1 more commit can be made": {
-    "kanji": "あと1回保存できます",
+    "kanji": "あと1回コミットできます",
     "kana": "1 more commit can be made"
   },
   "%s more commits can be made": {
-    "kanji": "あと%s回保存できます",
+    "kanji": "あと%s回コミットできます",
     "kana": "%s more commits can be made"
   },
   "Showing locally saved drafts": {
-    "kanji": "ローカルに保存された下書きを表示しています",
+    "kanji": "ローカルに保存した下書きを表示しています",
     "kana": "Showing locally saved drafts"
   },
   "Mark & Go Back": {
@@ -456,7 +456,7 @@
     "kana": "Saved at %1 on %2"
   },
   "Just now": {
-    "kanji": "たった今",
+    "kanji": "たったいま",
     "kana": "Just now"
   },
   "1 minute ago": {
