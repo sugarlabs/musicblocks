@@ -1,9 +1,12 @@
 const { defineConfig } = require("cypress");
+const { reportRetries } = require("./.github/scripts/cypress-retry-report");
 
 module.exports = defineConfig({
     e2e: {
-        setupNodeEvents(on, config) {
-            // implement node event listeners here
+        setupNodeEvents(on) {
+            // List tests that needed a retry (see `retries` below) in the CI
+            // job summary, so flaky tests are visible instead of hidden.
+            on("after:run", reportRetries);
         },
         viewportWidth: 1400,
         viewportHeight: 1000,
