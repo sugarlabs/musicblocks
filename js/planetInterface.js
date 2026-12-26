@@ -222,8 +222,16 @@ class PlanetInterface {
             // First, hide the palettes as they will need updating.
             this.activity.blocks.palettes._hideMenus(true);
 
+            const loadedProjectId = this.getCurrentGitRepoData?.()?.projectId;
             const __afterLoad = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                if (
+                    !merge &&
+                    this.activity.gitDropdownUI &&
+                    typeof this.activity.gitDropdownUI.initializeBaselineIfMissing === "function"
+                ) {
+                    this.activity.gitDropdownUI.initializeBaselineIfMissing(loadedProjectId);
+                }
             };
 
             pubsub.on("finishedLoading", __afterLoad);

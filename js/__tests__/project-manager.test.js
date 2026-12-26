@@ -689,6 +689,19 @@ describe("_loadStart", () => {
         expect(activity.keyboardEnableFlag).toBe(0);
     });
 
+    it("initializes missing git baseline when _loadStart finishes loading", async () => {
+        const initSpy = jest.fn();
+        const activity = makeActivity({
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading");
+
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("defaults to this.activity when that is falsy", async () => {
         const activity = makeActivity();
         const pm = new ProjectManager(activity);

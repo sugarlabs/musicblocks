@@ -616,6 +616,13 @@ class ProjectManager {
             }
             that.keyboardEnableFlag = 1;
 
+            if (
+                that.gitDropdownUI &&
+                typeof that.gitDropdownUI.initializeBaselineIfMissing === "function"
+            ) {
+                that.gitDropdownUI.initializeBaselineIfMissing();
+            }
+
             pubsub.off("finishedLoading", __afterLoad);
         };
 

@@ -1630,6 +1630,22 @@ describe("PlanetInterface", () => {
         offSpy.mockRestore();
     });
 
+    it("loadProjectFromData initializes missing git baseline only for non-merge loads", () => {
+        const initSpy = jest.fn();
+        mockActivity.gitDropdownUI = { initializeBaselineIfMissing: initSpy };
+        planetInterface.iframe = { style: { display: "" } };
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+        planetInterface.getCurrentGitRepoData = jest.fn(() => ({ projectId: "proj-1" }));
+
+        planetInterface.loadProjectFromData('{"test": 1}', true);
+        global.pubsub.emit("finishedLoading");
+        expect(initSpy).not.toHaveBeenCalled();
+
+        planetInterface.loadProjectFromData('{"test": 1}', false);
+        global.pubsub.emit("finishedLoading");
+        expect(initSpy).toHaveBeenCalledWith("proj-1");
+    });
+
     it("loadProjectFromData catches JSON parse errors and calls activity.errorMsg", () => {
         planetInterface.iframe = { style: { display: "" } };
         planetInterface.getCurrentProjectName = jest.fn(() => "foo");
