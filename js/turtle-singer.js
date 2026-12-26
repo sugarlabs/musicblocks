@@ -3143,6 +3143,15 @@ class Singer {
                             notes.push(note);
                         }
 
+                        // Map Pitch to Drum plays this pitch as its drum, as in the triggers
+                        // below, so the exports get that drum and not the pitch.
+                        const pitchDrum =
+                            typeof note === "string" &&
+                            tur.singer.drumStyle.length === 0 &&
+                            tur.singer.oscList[thisBlk].length === 0
+                                ? tur.singer.pitchDrumTable[normalizeNoteAccidentals(note)]
+                                : undefined;
+
                         if (duration > 0) {
                             if (carry > 0) {
                                 if (i === 0 && tur.singer.justCounting.length === 0) {
@@ -3151,7 +3160,16 @@ class Singer {
                             }
 
                             if (tur.singer.justCounting.length === 0) {
-                                if (tur.singer.noteDrums[thisBlk].length > 0) {
+                                if (pitchDrum !== undefined) {
+                                    for (const drum of [
+                                        pitchDrum,
+                                        ...tur.singer.noteDrums[thisBlk]
+                                    ]) {
+                                        if (!chordDrums.includes(drum)) {
+                                            chordDrums.push(drum);
+                                        }
+                                    }
+                                } else if (tur.singer.noteDrums[thisBlk].length > 0) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
@@ -3176,7 +3194,11 @@ class Singer {
                             }
                         } else if (tur.singer.tieCarryOver > 0) {
                             if (tur.singer.justCounting.length === 0) {
-                                if (courtesy[i]) {
+                                if (pitchDrum !== undefined) {
+                                    if (!chordDrums.includes(pitchDrum)) {
+                                        chordDrums.push(pitchDrum);
+                                    }
+                                } else if (courtesy[i]) {
                                     if (!chordNotes.includes(notationNote)) {
                                         chordNotes.push(notationNote);
                                     }
@@ -3205,6 +3227,12 @@ class Singer {
                                 if (continuedTieDuration && tur.singer.justCounting.length === 0) {
                                     activity.logo.notation.notationInsertTie(turtle);
                                 }
+                            }
+
+                            // A note whose pitches all play as drums is written as a rest
+                            // with those drums.
+                            if (chordNotes.length === 0 && chordDrums.length > 0) {
+                                chordNotes.push("R");
                             }
 
                             const exporting =

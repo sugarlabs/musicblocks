@@ -4286,6 +4286,72 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
         });
     });
+
+    describe("a pitch that Map Pitch to Drum maps to a drum", () => {
+        const blk = "mappedNoteBlk";
+        const recordNote = ({ pitches, drums = [], osc = [], drumStyle = [] }) => {
+            Object.assign(turtleMock.singer, {
+                inNoteBlock: [blk],
+                notePitches: { [blk]: pitches },
+                noteOctaves: { [blk]: pitches.map(() => 4) },
+                noteCents: { [blk]: pitches.map(() => 0) },
+                noteHertz: { [blk]: pitches.map(() => 0) },
+                noteDrums: { [blk]: drums },
+                noteBeatValues: { [blk]: [1] },
+                instrumentNames: ["piano"],
+                oscList: { [blk]: osc },
+                drumStyle,
+                pitchDrumTable: { C4: "snare drum" },
+                bpm: [90]
+            });
+            const savedGetNote = global.getNote;
+            global.getNote = jest.fn((note, octave) => [note, octave]);
+            try {
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            } finally {
+                global.getNote = savedGetNote;
+            }
+            return activityMock.logo.notationMIDI.mock.calls[0].slice(0, 2);
+        };
+
+        test("records the drum it plays instead of the pitch", () => {
+            turtleMock.singer.suppressOutput = false;
+            expect(recordNote({ pitches: ["C"] })).toEqual([["R"], ["snare drum"]]);
+            expect(activityMock.logo.synth.trigger.mock.calls[0][3]).toBe("snare drum");
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["R"], 4, 0, -1, [
+                "snare drum"
+            ]);
+        });
+
+        test("keeps the pitches of the chord that are not mapped", () => {
+            expect(recordNote({ pitches: ["C", "E"] })).toEqual([["E4"], ["snare drum"]]);
+        });
+
+        test("records the note's own drums with the drum it plays", () => {
+            expect(recordNote({ pitches: ["C"], drums: ["hi hat"] })).toEqual([
+                ["R"],
+                ["snare drum", "hi hat"]
+            ]);
+        });
+
+        test("records the drum it plays for the first note of a tie", () => {
+            turtleMock.singer.tie = true;
+            expect(recordNote({ pitches: ["C"] })).toEqual([["R"], ["snare drum"]]);
+            expect(turtleMock.singer.tieCarryOver).toBe(4);
+        });
+
+        test("keeps the pitch that an oscillator plays", () => {
+            expect(recordNote({ pitches: ["C"], osc: ["sine"] })).toEqual([["C4"], []]);
+        });
+
+        test("records the drum of a Set Drum around it instead", () => {
+            activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
+            expect(recordNote({ pitches: ["C"], drumStyle: ["kick drum"] })).toEqual([
+                ["R"],
+                ["kick drum"]
+            ]);
+        });
+    });
 });
 
 describe("processNote playback path avoids discarded ratio computation", () => {
