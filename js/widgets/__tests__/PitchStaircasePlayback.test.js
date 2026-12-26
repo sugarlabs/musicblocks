@@ -164,16 +164,38 @@ describe("PitchStaircasePlayback", () => {
             psc._playAll();
 
             expect(synth.trigger).not.toHaveBeenCalled();
+            expect(psc._isPlayingAll).toBe(false);
+            expect(psc._playAllButton.querySelector("img")).toBeNull();
+        });
+
+        test("handles rebuilt or closed table before chord timeout fires", () => {
+            psc._playAll();
+            psc._stepTables = [];
+            expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
+            expect(psc._isPlayingAll).toBe(false);
+
+            psc._makeStairs();
+            psc._playAll();
+            psc.closed = true;
+            expect(() => jest.advanceTimersByTime(1000)).not.toThrow();
         });
 
         test("_stopChord stops it early", () => {
             psc._playAll();
             psc._stopChord();
 
-            expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
+            expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", [330, 275, 220]);
             expect(psc._isPlayingAll).toBe(false);
             expect(psc._playAllTimeout).toBeNull();
             expect(iconOf(psc._playAllButton)).toBe("header-icons/play-chord.svg");
+        });
+
+        test("_stopChord handles missing step table entries without throwing", () => {
+            psc._playAll();
+            psc._stepTables = [];
+
+            expect(() => psc._stopChord()).not.toThrow();
+            expect(psc._isPlayingAll).toBe(false);
         });
     });
 
@@ -213,7 +235,7 @@ describe("PitchStaircasePlayback", () => {
             jest.advanceTimersByTime(10000);
 
             expect(synth.trigger).toHaveBeenCalledTimes(2);
-            expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
+            expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", [330, 275, 220]);
             expect(psc._isPlayingScale).toBe(false);
             [0, 1, 2].forEach(i => expect(stepCellOf(i).classList.contains("active")).toBe(false));
         });
@@ -224,6 +246,72 @@ describe("PitchStaircasePlayback", () => {
             jest.advanceTimersByTime(10000);
 
             expect(synth.trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("tracks scale timeouts even without a scale toolbar button", () => {
+            psc._playScaleButton = null;
+            psc.playUpAndDown();
+            jest.advanceTimersByTime(1000);
+            expect(psc._scaleStepTimeout).not.toBeNull();
+
+            psc._stopScale();
+            expect(psc._scaleStepTimeout).toBeNull();
+            expect(psc._isPlayingScale).toBe(false);
+
+            // Restart immediately so any uncancelled callback would interfere after _scaleStopped resets.
+            synth.trigger.mockClear();
+            psc.playUpAndDown();
+            jest.advanceTimersByTime(10000);
+
+            expect(playedFrequencies()).toEqual([[220], [275], [330], [330], [275], [220]]);
+            expect(psc._isPlayingScale).toBe(false);
+        });
+    });
+
+    describe("mode switching", () => {
+        test("starting chord stops active scale and single stair", () => {
+            psc.playUpAndDown();
+            psc._playAll();
+
+            expect(psc._isPlayingScale).toBe(false);
+            expect(iconOf(psc._playScaleButton)).toBe("header-icons/play-scale.svg");
+            expect(psc._isPlayingAll).toBe(true);
+
+            jest.advanceTimersByTime(1000);
+            expect(synth.trigger).toHaveBeenCalledTimes(2);
+            expect(psc._isPlayingAll).toBe(false);
+        });
+
+        test("starting scale stops active chord and single stair", () => {
+            psc._playOne(stepCellOf(0), playCellOf(0));
+            psc.playUpAndDown();
+
+            expect(psc._playingRowIndex).toBeNull();
+            expect(iconOf(playCellOf(0))).toBe("header-icons/play-button.svg");
+            expect(psc._isPlayingScale).toBe(true);
+
+            psc._stopScale();
+            psc._playAll();
+            psc.playUpAndDown();
+
+            expect(psc._isPlayingAll).toBe(false);
+            expect(iconOf(psc._playAllButton)).toBe("header-icons/play-chord.svg");
+        });
+
+        test("starting a single stair stops active chord and scale", () => {
+            psc._playAll();
+            psc._playOne(stepCellOf(1), playCellOf(1));
+
+            expect(psc._isPlayingAll).toBe(false);
+            expect(iconOf(psc._playAllButton)).toBe("header-icons/play-chord.svg");
+            expect(psc._playingRowIndex).toBe(1);
+
+            psc.playUpAndDown();
+            psc._playOne(stepCellOf(2), playCellOf(2));
+
+            expect(psc._isPlayingScale).toBe(false);
+            expect(iconOf(psc._playScaleButton)).toBe("header-icons/play-scale.svg");
+            expect(psc._playingRowIndex).toBe(2);
         });
     });
 });
