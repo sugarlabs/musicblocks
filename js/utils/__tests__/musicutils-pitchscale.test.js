@@ -438,3 +438,55 @@ describe("getScaleAndHalfSteps - SOLFMAPPER bounds", () => {
         }
     });
 });
+
+describe("getNoteFromInterval - lowercase roots and triple-accidental spellings", () => {
+    const { getNoteFromInterval } = pitchscale;
+    const { SHARP, DOUBLESHARP } = require("../musicutils-constants");
+
+    it("handles lowercase pitch letters identically to uppercase", () => {
+        expect(getNoteFromInterval("c4", "perfect 1")).toEqual(["C", 4]);
+        expect(getNoteFromInterval("c4", "major 3")).toEqual(["E", 4]);
+        expect(getNoteFromInterval("d4", "minor 3")).toEqual(["F", 4]);
+        expect(getNoteFromInterval(`e${DOUBLESHARP}4`, "major 3")).toEqual([
+            `G${DOUBLESHARP}${SHARP}`,
+            4
+        ]);
+    });
+
+    it("spells major and derived intervals from double-sharp roots without undefined", () => {
+        expect(getNoteFromInterval(`E${DOUBLESHARP}4`, "major 3")).toEqual([
+            `G${DOUBLESHARP}${SHARP}`,
+            4
+        ]);
+        expect(getNoteFromInterval(`B${DOUBLESHARP}4`, "major 3")).toEqual([
+            `D${DOUBLESHARP}${SHARP}`,
+            5
+        ]);
+        expect(getNoteFromInterval(`D${DOUBLESHARP}4`, "major 3")).toEqual([
+            `F${DOUBLESHARP}${SHARP}`,
+            4
+        ]);
+        expect(getNoteFromInterval(`E${DOUBLESHARP}4`, "minor 3")).toEqual([`G${DOUBLESHARP}`, 4]);
+        expect(getNoteFromInterval(`E${DOUBLESHARP}4`, "augmented 3")).toEqual([
+            `G${DOUBLESHARP}${SHARP}${SHARP}`,
+            4
+        ]);
+    });
+
+    it("defaults missing octave and handles outer octave boundaries cleanly", () => {
+        expect(getNoteFromInterval("C", "major 3")).toEqual(["E", 4]);
+        expect(getNoteFromInterval("B10", "major 2")).toEqual([`C${SHARP}`, 11]);
+        expect(getNoteFromInterval("C-1", "major 3")).toEqual(["E", -1]);
+    });
+
+    it("maps solfege roots to their letter and uses numberToPitch octave on non-letter fallback", () => {
+        expect(getNoteFromInterval("la4", "major 3")).toEqual([`C${SHARP}`, 5]);
+        expect(getNoteFromInterval("do#4", "major 3")).toEqual([`E${SHARP}`, 4]);
+        expect(getNoteFromInterval("sol♭4", "perfect 5")).toEqual(["D♭", 5]);
+        expect(getNoteFromInterval("ut4", "major 3")).toEqual(["E", 4]);
+        expect(getNoteFromInterval("si4", "major 2")).toEqual([`C${SHARP}`, 5]);
+        // Non-letter fallback: preserve octave rollover from numberToPitch instead of octave1.
+        expect(getNoteFromInterval("sa4", "perfect 8")).toEqual(["C", 5]);
+        expect(getNoteFromInterval("sa4", "augmented 8")).toEqual([`C${SHARP}`, 5]);
+    });
+});
