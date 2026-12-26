@@ -960,6 +960,64 @@ describe("Sampler Widget", () => {
             expect(announceToScreenReader).toHaveBeenCalledWith("Sampler closed");
         });
 
+        describe("Upload sample file dialog", () => {
+            let fileChooser;
+            let uploadButton;
+            let originalScroll;
+
+            beforeEach(() => {
+                originalScroll = window.scroll;
+                window.scroll = jest.fn();
+                widget.handleFiles = jest.fn();
+                widget.init(mockActivity, 1);
+                uploadButton = widgetWindow._buttons.find(btn => btn.tip === "Upload sample");
+                fileChooser = docById("myOpenAll");
+                fileChooser.click = jest.fn();
+                Object.defineProperty(fileChooser, "files", { value: [{ name: "notes.txt" }] });
+            });
+
+            afterEach(() => {
+                window.scroll = originalScroll;
+            });
+
+            test("loads the chosen file once", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+                expect(widget.handleFiles).toHaveBeenCalledWith({ name: "notes.txt" });
+            });
+
+            test("does not take a later upload after the dialog was cancelled", () => {
+                // Dismissing the OS dialog fires "cancel" and no "change".
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+
+                // An Open file block then uploads through the same shared input.
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+
+            test("loads a file chosen after an earlier dialog was cancelled", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+            });
+
+            test("does not take an upload after the Sampler is closed", () => {
+                uploadButton.onclick();
+                widgetWindow.onclose();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+        });
+
         test("init save button debounces and onclose cleans up", () => {
             widget.init(mockActivity, 1);
             const saveButton = widgetWindow._buttons.find(btn => btn.tip === "Save sample");
