@@ -54,10 +54,52 @@ class LanguageBox {
     }
 
     /**
+     * Safely reads the currently persisted kanaPreference from activity.storage.
+     * @private
+     * @returns {string|null}
+     */
+    _readKanaPreference() {
+        try {
+            return (
+                (this.activity && this.activity.storage && this.activity.storage.kanaPreference) ||
+                null
+            );
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Checks whether the newly selected language matches the currently saved
+     * language preference, accounting for loader/activity startup normalization
+     * that stores "ja-kanji" / "ja-kana" as languagePreference="ja" plus
+     * kanaPreference="kanji" | "kana".
+     * @private
+     * @param {string|null} savedLanguage - Previously saved languagePreference.
+     * @param {string|null} savedKana - Previously saved kanaPreference.
+     * @returns {boolean}
+     */
+    _isSameLanguage(savedLanguage, savedKana) {
+        if (savedLanguage === this._language) {
+            return true;
+        }
+        if (savedLanguage === "ja") {
+            if (this._language === "ja-kanji" && savedKana === "kanji") {
+                return true;
+            }
+            if (this._language === "ja-kana" && savedKana === "kana") {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * @public
      * @returns {void}
      */
     ja_onclick() {
+        this._previousKanaPreference = this._readKanaPreference();
         this._language = "ja-kanji";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
@@ -76,6 +118,7 @@ class LanguageBox {
      * @returns {void}
      */
     kana_onclick() {
+        this._previousKanaPreference = this._readKanaPreference();
         this._language = "ja-kana";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
@@ -372,16 +415,13 @@ class LanguageBox {
             // Fall back to null so language selection still proceeds.
         }
 
-        if (savedLanguagePreference === this._language) {
-            if (this._language.includes("ja")) {
-                this._language = this._language.split("-")[0];
-            }
+        const previousKanaPreference =
+            this._previousKanaPreference !== undefined
+                ? this._previousKanaPreference
+                : this._readKanaPreference();
+        this._previousKanaPreference = undefined;
 
-            try {
-                localStorage.setItem("languagePreference", this._language);
-            } catch (e) {
-                console.warn("Could not save language preference:", e);
-            }
+        if (this._isSameLanguage(savedLanguagePreference, previousKanaPreference)) {
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
             // Guard against SecurityError if activity.storage points to restricted storage.
@@ -394,15 +434,19 @@ class LanguageBox {
 
             if (
                 this._language === "ja-kana" ||
-                (this._language === "ja" && this.activity.storage.kanaPreference === "kana")
+                (this._language === "ja" && this._readKanaPreference() === "kana")
             ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {
-                if (this._language.includes("ja")) {
-                    this._language = this._language.split("-")[0];
-                }
+                const msgKey =
+                    typeof this._language === "string" && this._language.includes("ja")
+                        ? this._language.split("-")[0]
+                        : this._language;
+                const refreshMsg = Object.prototype.hasOwnProperty.call(MSG, msgKey)
+                    ? MSG[msgKey]
+                    : MSG.default;
 
-                this.activity.textMsg(MSGPrefix + MSG[this._language] + MSGSuffix);
+                this.activity.textMsg(MSGPrefix + refreshMsg + MSGSuffix);
             }
         }
 

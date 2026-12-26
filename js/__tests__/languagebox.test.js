@@ -691,5 +691,86 @@ describe("LanguageBox Class", () => {
                 "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
             );
         });
+
+        it("should report 'already set' when re-selecting Japanese Kanji after startup normalization", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kanji";
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+        });
+
+        it("should report 'already set' when re-selecting Japanese Kana after startup normalization", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("ja");
+        });
+
+        it("should still prompt to refresh when switching from Japanese Kanji to Japanese Kana", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kanji";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kana");
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+            );
+        });
+
+        it("should still prompt to refresh when switching from Japanese Kana to Japanese Kanji", () => {
+            localStorage.getItem.mockReturnValue("ja");
+            mockActivity.storage.languagePreference = "ja";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.ja_onclick();
+
+            expect(mockActivity.storage.languagePreference).toBe("ja-kanji");
+            expect(mockActivity.storage.kanaPreference).toBe("kanji");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>言語を変えるには、ブラウザをこうしんしてください。</a>"
+            );
+        });
+
+        it("should not overwrite saved ja-kana with ja when re-selected before refresh", () => {
+            localStorage.getItem.mockReturnValue("ja-kana");
+            mockActivity.storage.languagePreference = "ja-kana";
+            mockActivity.storage.kanaPreference = "kana";
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Music Blocks is already set to this language."
+            );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
+            expect(languageBox._language).toBe("ja-kana");
+        });
+
+        it("should fall back to the default refresh message for language codes not in MSG", () => {
+            localStorage.getItem.mockReturnValue("enUS");
+            languageBox._language = "zh_TW";
+
+            languageBox.hide();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
     });
 });
