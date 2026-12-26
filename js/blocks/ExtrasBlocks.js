@@ -61,7 +61,7 @@ function setupExtrasBlocks(activity) {
                 return "0/1";
             } else {
                 const a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-                if (typeof a === "number") {
+                if (typeof a === "number" && Number.isFinite(a)) {
                     return mixedNumber(a);
                 }
                 activity.errorMsg(NANERRORMSG, blk);
