@@ -618,6 +618,8 @@ Turtle.TurtleModel = class {
         this.butNotThese = {};
         // Calculate blocks running their action inside this turtle's flow
         this.calculating = 0;
+        // Queue depth floor of the active runFromBlockNow invocation
+        this.queueStart = 0;
 
         // Used to halt runtime during input
         this.delayTimeout = null;

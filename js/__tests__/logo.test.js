@@ -1290,6 +1290,8 @@ describe("Logo doBreak", () => {
             mockActivity = createMockActivity(turtle0);
             logo = new Logo(mockActivity);
             logo.turtleDelay = 0;
+            logo.returns = [[]];
+            logo.returned = [false];
             mockActivity.logo = logo;
         });
 
@@ -1413,6 +1415,134 @@ describe("Logo doBreak", () => {
 
             expect(log).toEqual(["afterOuter"]);
             expect(turtle0.actionBoundaries).toEqual([]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("Break inside Calculate without its own loop does not terminate caller Repeat loop", () => {
+            const log = [];
+            // 0: start -> 1: repeat(3) [2: record(calc(4))] -> 3: record("after_outer")
+            // 4: stop (doBreak) -> 5: return(99)
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 3], () => [2, 3]),
+                makeStep("print", [1, null], (lg, t) => {
+                    log.push(lg.runCalculation(t, 4, []));
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("after_outer");
+                }),
+                makeStep("stop", [null, 5], (lg, t) => {
+                    lg.doBreak(lg.turtles.ithTurtle(t));
+                }),
+                makeStep("return", [4, null], (lg, t) => {
+                    lg.returns[t].push(99);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual([undefined, undefined, undefined, "after_outer"]);
+            expect(turtle0.loopFrames).toEqual([]);
+            expect(turtle0.queueStart).toBeUndefined();
+        });
+
+        test("Break inside Calculate's own loop exits only the inner loop and preserves caller Repeat", () => {
+            const log = [];
+            // 0: start -> 1: repeat(2) [2: record(calc(4))] -> 3: record("after_outer")
+            // 4: repeat(3) [5: record("inner") -> 6: stop] -> 7: return(42)
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 3], () => [2, 2]),
+                makeStep("print", [1, null], (lg, t) => {
+                    log.push(lg.runCalculation(t, 4, []));
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("after_outer");
+                }),
+                makeStep("repeat", [null, null, 5, 7], () => [5, 3]),
+                makeStep("print", [4, 6], () => {
+                    log.push("inner");
+                }),
+                makeStep("stop", [5, null], (lg, t) => {
+                    lg.doBreak(lg.turtles.ithTurtle(t));
+                }),
+                makeStep("return", [4, null], (lg, t) => {
+                    lg.returns[t].push(42);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["inner", 42, "inner", 42, "after_outer"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("Nested Calculate: Break inside inner Calculate without a loop preserves outer Calculate's Repeat", () => {
+            const log = [];
+            // 0: start -> 1: repeat(2) [2: calc(3)]
+            // 3: repeat(3) [4: record(calc(5))]
+            // 5: stop (doBreak) -> 6: return("ok")
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, null], () => [2, 2]),
+                makeStep("print", [1, null], (lg, t) => {
+                    lg.runCalculation(t, 3, []);
+                }),
+                makeStep("repeat", [null, null, 4, null], () => [4, 3]),
+                makeStep("print", [3, null], (lg, t) => {
+                    log.push(lg.runCalculation(t, 5, []));
+                }),
+                makeStep("stop", [null, 6], (lg, t) => {
+                    lg.doBreak(lg.turtles.ithTurtle(t));
+                }),
+                makeStep("return", [5, null], (lg, t) => {
+                    lg.returns[t].push("ok");
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+            expect(turtle0.loopFrames).toEqual([]);
+            expect(turtle0.queueStart).toBeUndefined();
+        });
+
+        test("Nested runFromBlockNow sharing loopFrames at same queueFloor does not pop caller loopFrame", () => {
+            const log = [];
+            // 0: start -> 1: repeat(1) with no outflow [2: nested runFromBlockNow(..., queueStart=0) -> 3: stop; 4: afterNested]
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, null], () => [2, 1]),
+                makeStep("print", [1, 4], (lg, t) => {
+                    const tur = lg.turtles.ithTurtle(t);
+                    lg.runFromBlockNow(lg, t, 3, true, null, tur.queue.length);
+                    log.push(`frames:${tur.loopFrames.length}`);
+                }),
+                makeStep("stop", [null, null], (lg, t) => {
+                    lg.doBreak(lg.turtles.ithTurtle(t));
+                }),
+                makeStep("print", [2, null], () => {
+                    log.push("afterNested");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["frames:1", "afterNested"]);
             expect(turtle0.loopFrames).toEqual([]);
         });
     });
