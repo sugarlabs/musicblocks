@@ -383,6 +383,16 @@ describe("showContents", () => {
         document.getElementById.mockRestore();
     });
 
+    it("stops the slow startup timer when Music Blocks opens", () => {
+        window.stopSlowBootTimer = jest.fn();
+
+        const pm = new ProjectManager(makeActivity());
+        pm.showContents();
+
+        expect(window.stopSlowBootTimer).toHaveBeenCalledTimes(1);
+        delete window.stopSlowBootTimer;
+    });
+
     it("clears fallback timer globals when stopSplashLoadingText is absent", () => {
         delete window.stopSplashLoadingText;
         const timeoutSpy = jest.fn();
