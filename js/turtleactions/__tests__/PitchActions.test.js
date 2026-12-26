@@ -1966,6 +1966,63 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(typeof pitch).toBe("string");
             expect(typeof octave).toBe("number");
         });
+
+        // Number to pitch and Number to octave name the note Pitch Number plays.
+        const convert = number => [
+            Singer.PitchActions.numToPitch(number, "pitch", 0),
+            Singer.PitchActions.numToPitch(number, "octave", 0)
+        ];
+        const played = number => {
+            Singer.processPitch.mockClear();
+            Singer.PitchActions.playPitchNumber(number, 0, blkId);
+            return Singer.processPitch.mock.calls[0].slice(1, 3);
+        };
+        const setTemperament = temperament => {
+            activity.logo.synth.inTemperament = temperament;
+            activity.logo.synth.startingPitch = "C4";
+            turtle.singer.pitchNumberOffset = pitchToNumber("C", 4, "C major", temperament);
+        };
+
+        test.each([
+            "equal",
+            "equal19",
+            "equal31",
+            "just intonation",
+            "Pythagorean",
+            "1/3 comma meantone",
+            "1/4 comma meantone"
+        ])("names the note Pitch Number plays in %s", temperament => {
+            setTemperament(temperament);
+            expect(convert(0)).toEqual(["C", 4]);
+            for (const number of [-1, 1, 7, 12, 25]) {
+                expect(convert(number)).toEqual(played(number));
+            }
+        });
+
+        test("counts from the starting pitch of the temperament", () => {
+            setTemperament("just intonation");
+            activity.logo.synth.startingPitch = "C5";
+            expect(convert(0)).toEqual(["C", 5]);
+            expect(convert(7)).toEqual(["G", 5]);
+            expect(convert(7)).toEqual(played(7));
+        });
+
+        test("names the steps of an unevenly spaced custom temperament", () => {
+            TEMPERAMENT["uneven"] = {
+                0: [1, "C", 4],
+                1: [6 / 5, "E♭", 4],
+                2: [3 / 2, "G", 4],
+                pitchNumber: 3
+            };
+            try {
+                setTemperament("uneven");
+                expect(convert(1)).toEqual(["E♭", 4]);
+                expect(convert(5)).toEqual(["G", 5]);
+                expect(convert(-1)).toEqual(["G", 3]);
+            } finally {
+                delete TEMPERAMENT["uneven"];
+            }
+        });
     });
 
     describe("setPitchNumberOffset temperament awareness", () => {
