@@ -832,6 +832,7 @@ describe("Activity Toolbar Integration", () => {
         });
 
         test("restoring a saved moment stops the program first", async () => {
+            activity.blocks.runAfterLoad.mockImplementation(callback => callback());
             const GitDropdownUI = require("../gitDropdown");
             const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
                 activity,

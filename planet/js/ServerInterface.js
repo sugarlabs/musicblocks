@@ -249,6 +249,42 @@ class ServerInterface {
         return { data: rows.slice(skip, skip + limit) };
     }
 
+    async readEditResponse(res) {
+        const failedEdit = (status, data) => ({
+            success: false,
+            status,
+            error:
+                typeof data?.error === "string" && data.error
+                    ? data.error
+                    : typeof data?.message === "string" && data.message
+                      ? data.message
+                      : `HTTP_${status}`,
+            // /edit checks ownership (including a missing repo, 404) before
+            // writing. Failures in the write itself surface as 500.
+            ...([400, 401, 403, 404].includes(status) ? {} : { uncertain: true })
+        });
+        let data;
+        try {
+            data = res.ok ? await res.json() : JSON.parse(await res.text());
+        } catch (_) {
+            // Status still distinguishes pre-write rejection from a lost reply.
+        }
+        if (!res.ok) return failedEdit(res.status, data);
+        if (
+            data?.message === "Project updated successfully" &&
+            !data.error &&
+            data.success !== false
+        )
+            return { success: true };
+        return {
+            success: false,
+            status: res.status,
+            uncertain: true,
+            error:
+                typeof data?.error === "string" && data.error ? data.error : "EDIT_RESULT_UNCERTAIN"
+        };
+    }
+
     /**
      * Low-level POST / PUT — returns parsed JSON or null on network error.
      * @param {string}         path
@@ -260,6 +296,7 @@ class ServerInterface {
     async _post(path, body, method = "POST", withTimeout = false) {
         const controller = withTimeout ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
+        const isEdit = path === "/edit" && method === "PUT";
         try {
             const res = await fetch(this.BaseURL + path, {
                 method,
@@ -270,6 +307,7 @@ class ServerInterface {
                 body: JSON.stringify(body),
                 ...(controller ? { signal: controller.signal } : {})
             });
+            if (isEdit) return await this.readEditResponse(res);
             if (!res.ok) {
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
@@ -282,7 +320,7 @@ class ServerInterface {
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
-            return null;
+            return isEdit ? { ...this.ConnectionFailureData, uncertain: true } : null;
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -926,21 +964,39 @@ class ServerInterface {
      * @param {Object}   projectData
      * @param {string}   commitMessage
      * @param {Function} callback
+     * @param {boolean} [withTimeout=false] Bound queued offline replay requests.
      */
-    async editProject(repoName, key, projectData, commitMessage, callback) {
+    async editProject(
+        repoName,
+        key,
+        projectData,
+        commitMessage,
+        callback,
+        withTimeout = false,
+        thumbnail
+    ) {
         try {
             const response = await this._post(
                 "/edit",
-                { repoName, key, projectData, commitMessage },
-                "PUT"
+                { repoName, key, projectData, commitMessage, ...(thumbnail ? { thumbnail } : {}) },
+                "PUT",
+                withTimeout
             );
 
-            if (!response || response.error) {
-                callback({ success: false, error: response?.error || "EDIT_FAILED" });
+            if (!response || response.error || response.success === false) {
+                callback({
+                    success: false,
+                    error: response?.error || response?.message || "EDIT_FAILED",
+                    ...(response?.status ? { status: response.status } : {}),
+                    ...(response?.uncertain ? { uncertain: true } : {})
+                });
                 return;
             }
 
-            await this.refreshProjectGallery(repoName);
+            // A blocked IndexedDB upgrade must not hold the save queue.
+            this.refreshProjectGallery(repoName).catch(error =>
+                console.warn("[ServerInterface] Saved project cache invalidation failed:", error)
+            );
             callback({ success: true });
         } catch (err) {
             console.error("[ServerInterface] editProject error:", err);
@@ -994,6 +1050,12 @@ class ServerInterface {
         } catch (err) {
             console.warn("[ServerInterface] Could not refresh gallery:", err);
         }
+    }
+
+    // Matching content cannot prove a timed-out PUT completed: it may predate
+    // that request. Keep the queue blocked until the backend can identify writes.
+    async reconcileEditProject(repoName, projectData, callback) {
+        callback({ success: false, error: "EDIT_RESULT_UNCERTAIN", uncertain: true });
     }
 
     // ── Fork ───────────────────────────────────────────────────────────────
@@ -1171,23 +1233,135 @@ class ServerInterface {
         projectData,
         commitMessage,
         callback,
-        forceOffline = false
+        forceOffline = false,
+        saveOrder = this.offlineManager?.reserveSave?.(),
+        reconcileBeforeRetry = false,
+        bridgeSave
     ) {
         const offline = forceOffline || !this.offlineManager?.isOnline;
+        const thumbnail = bridgeSave?.thumbnail;
 
         if (!offline) {
             // ── Online path ──────────────────────────────────────────────
             try {
-                const result = await new Promise(resolve => {
-                    this.editProject(repoName, hashedKey, projectData, commitMessage, resolve);
-                });
+                const fallback = (reason = false) =>
+                    new Promise(resolve => {
+                        const uncertain = reason === true;
+                        const blockedUncertain = reason?.uncertain === true;
+                        const blockedStatus = blockedUncertain ? undefined : reason?.status;
+                        this.commitProject(
+                            projectId,
+                            repoName,
+                            hashedKey,
+                            projectData,
+                            commitMessage,
+                            result =>
+                                resolve({
+                                    ...result,
+                                    ...(blockedStatus ? { blockedStatus } : {}),
+                                    ...(blockedUncertain ? { blockedUncertain } : {})
+                                }),
+                            true,
+                            saveOrder,
+                            uncertain
+                        ).catch(error => {
+                            console.error("[ServerInterface] Offline fallback failed:", error);
+                            resolve({
+                                success: false,
+                                offline: true,
+                                error: "OFFLINE_DRAFT_SAVE_FAILED"
+                            });
+                        });
+                    });
+                const destinationMatches = () =>
+                    !bridgeSave ||
+                    this.Planet?.ProjectStorage?.data?.Projects?.[projectId]?.GitRepoData
+                        ?.repoName === repoName;
+                const save = async () => {
+                    if (!this.offlineManager.isOnline) return fallback();
+                    if (!destinationMatches()) {
+                        return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                    }
+                    let result;
+                    try {
+                        result = await this.offlineManager.dispatchOnline(
+                            projectId,
+                            projectData,
+                            commitMessage,
+                            saveOrder,
+                            () => {
+                                if (!destinationMatches()) {
+                                    return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                                }
+                                return new Promise((resolve, reject) => {
+                                    Promise.resolve(
+                                        this.editProject(
+                                            repoName,
+                                            hashedKey,
+                                            projectData,
+                                            commitMessage,
+                                            resolve,
+                                            true,
+                                            ...(thumbnail ? [thumbnail] : [])
+                                        )
+                                    ).catch(reject);
+                                });
+                            },
+                            repoName
+                        );
+                    } catch (_) {
+                        // Intent persistence failed before dispatch. Store the fallback
+                        // while this request still owns its place in the queue.
+                        return fallback();
+                    }
+                    if (
+                        result?.error === "LOCAL_COPY_NOT_KEPT" ||
+                        result?.error === "SAVE_REPOSITORY_CHANGED" ||
+                        ([400, 401, 403, 404].includes(result?.status) && !result.uncertain)
+                    )
+                        return result;
+                    return result?.success ? result : fallback(result?.uncertain === true);
+                };
+                const result = await this.offlineManager.commitAfterPending(
+                    projectId,
+                    repoName,
+                    hashedKey,
+                    save,
+                    saveOrder,
+                    fallback,
+                    destinationMatches
+                );
+
+                if (
+                    result?.offline ||
+                    result?.error === "SAVE_REPOSITORY_CHANGED" ||
+                    result?.error === "LOCAL_COPY_NOT_KEPT" ||
+                    ([400, 401, 403, 404].includes(result?.status) && !result.uncertain)
+                ) {
+                    callback(result);
+                    return;
+                }
 
                 if (result && result.success) {
-                    // Keep local cache fresh after a successful commit
-                    if (this.offlineManager) {
-                        await this.offlineManager.refreshCache(projectId, repoName);
-                    }
                     callback(result);
+                    // Keep local cache fresh after a successful commit
+                    if (this.offlineManager && !result.offline) {
+                        try {
+                            this.offlineManager
+                                .refreshCache(projectId, repoName)
+                                .catch(error =>
+                                    console.warn(
+                                        "[ServerInterface] Saved project cache refresh failed:",
+                                        error
+                                    )
+                                );
+                        } catch (error) {
+                            console.warn(
+                                "[ServerInterface] Saved project cache refresh failed:",
+                                error
+                            );
+                        }
+                    }
                     return;
                 }
 
@@ -1224,10 +1398,23 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        const result = await this.offlineManager.saveDraft(
+            projectId,
+            projectData,
+            commitMessage,
+            saveOrder,
+            reconcileBeforeRetry,
+            hashedKey ? repoName : undefined
+        );
 
         if (result.saved) {
-            callback({ success: true, offline: true });
+            callback({
+                success: true,
+                offline: true,
+                ...(reconcileBeforeRetry ? { uncertain: true } : {})
+            });
+        } else if (result.reason === "missing") {
+            callback({ success: false, offline: true, error: "PROJECT_MISSING" });
         } else if (result.reason === "cap") {
             callback({
                 success: false,
