@@ -820,6 +820,21 @@ describe("RhythmBlocks", () => {
                 10
             );
         });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "reports NANERRORMSG and falls back to 2 for non-finite factor %p",
+            nonFinite => {
+                const block = getBlock("multiplybeatfactor");
+                block.flow([nonFinite, true], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(global.global.Singer.RhythmActions.multiplyNoteValue).toHaveBeenCalledWith(
+                    2,
+                    0,
+                    10
+                );
+            }
+        );
     });
 
     describe("TieBlock", () => {
