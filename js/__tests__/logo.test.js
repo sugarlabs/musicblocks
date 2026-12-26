@@ -6025,6 +6025,7 @@ describe("Logo notationMIDI", () => {
 
         expect(logo._midiData[0]).toEqual([
             {
+                depth: 0,
                 note: ["C4", "E4"],
                 duration: 0.5,
                 bpm: 90,
@@ -6035,6 +6036,7 @@ describe("Logo notationMIDI", () => {
                 key: undefined
             },
             {
+                depth: 0,
                 note: "D4",
                 duration: 0.25,
                 bpm: 120,
@@ -6045,6 +6047,22 @@ describe("Logo notationMIDI", () => {
                 key: "B♭ minor"
             }
         ]);
+    });
+
+    test("records how many notes a note is inside", () => {
+        logo._midiData = {};
+        const { singer } = logo.turtles.ithTurtle(0);
+        const depthOf = state => {
+            Object.assign(singer, { tie: false, tieCarryOver: 0 }, state);
+            logo.notationMIDI(["C4"], null, 4, 0, 90, "piano");
+            return logo._midiData[0].at(-1).depth;
+        };
+
+        expect(depthOf({ inNoteBlock: [1] })).toBe(0);
+        expect(depthOf({ inNoteBlock: [1, 2, 3] })).toBe(2);
+        // The held note of a Tie, played because note 2 has another pitch.
+        expect(depthOf({ inNoteBlock: [2, 1], tieCarryOver: 4 })).toBe(0);
+        expect(depthOf({ inNoteBlock: [9, 1], tie: true, tieCarryOver: 4 })).toBe(1);
     });
 });
 
