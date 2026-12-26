@@ -73,6 +73,17 @@ const PLUGIN_OBJECT_SECTIONS = [
     "ONSTOP"
 ];
 
+const dictPendingOwners = new WeakMap();
+
+const getOwnerMap = targetDict => {
+    let map = dictPendingOwners.get(targetDict);
+    if (!map) {
+        map = new Map();
+        dictPendingOwners.set(targetDict, map);
+    }
+    return map;
+};
+
 /**
  * Processes plugin data and updates the activity based on the provided JSON-encoded dictionary.
  * @param {object} activity - The activity object to update.
@@ -164,16 +175,59 @@ const processPluginData = async (activity, pluginData, pluginSource) => {
         return null;
     }
 
+    const pendingRegistryEntries = [];
+
+    const queueRegistryEntry = (targetDict, name, registryName) => {
+        getOwnerMap(targetDict).set(name, registryName);
+        pendingRegistryEntries.push({ targetDict, name, registryName });
+    };
+
+    const clearPendingOwner = (targetDict, name) => {
+        dictPendingOwners.get(targetDict)?.delete(name);
+    };
+
+    const rollbackPendingEntries = () => {
+        for (const { targetDict, name, registryName } of pendingRegistryEntries) {
+            const owners = getOwnerMap(targetDict);
+            if (owners.get(name) === registryName) {
+                owners.delete(name);
+            }
+            if (window.__mb_plugin_registry) {
+                delete window.__mb_plugin_registry[registryName];
+            }
+        }
+    };
+
+    const resolvePendingEntries = () => {
+        for (const { targetDict, name, registryName } of pendingRegistryEntries) {
+            const owners = getOwnerMap(targetDict);
+            const hasFn =
+                window.__mb_plugin_registry &&
+                Object.prototype.hasOwnProperty.call(window.__mb_plugin_registry, registryName);
+            const fn = hasFn ? window.__mb_plugin_registry[registryName] : undefined;
+            if (window.__mb_plugin_registry) {
+                delete window.__mb_plugin_registry[registryName];
+            }
+            if (owners.get(name) === registryName) {
+                owners.delete(name);
+                if (hasFn) {
+                    targetDict[name] = fn;
+                }
+            }
+        }
+    };
+
     const registerPluginFn = (prefix, params, targetDict, name, code) => {
         if (isVettedPlugin(pluginSource)) {
             const registryName = `${prefix}_${name}_${Math.random().toString(36).slice(2, 11)}`;
             blobScriptContent += `
-window.__mb_plugin_registry["${registryName}"] = function(${params}) {
+window.__mb_plugin_registry[${JSON.stringify(registryName)}] = function(${params}) {
     ${code}
 };
 `;
-            targetDict[name] = registryName;
+            queueRegistryEntry(targetDict, name, registryName);
         } else {
+            clearPendingOwner(targetDict, name);
             targetDict[name] = code;
         }
     };
@@ -295,7 +349,7 @@ window.__mb_plugin_registry["${registryName}"] = function(${params}) {
             // Parameter code reports its result by assigning to `value`. The inner
             // block lets the code declare its own `value` without a redeclaration error.
             blobScriptContent += `
-window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
+window.__mb_plugin_registry[${JSON.stringify(registryName)}] = function(logo, turtle, blk) {
     var value;
     {
         ${paramCode}
@@ -303,8 +357,9 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
     return value;
 };
 `;
-            activity.logo.evalParameterDict[parameter] = registryName;
+            queueRegistryEntry(activity.logo.evalParameterDict, parameter, registryName);
         } else {
+            clearPendingOwner(activity.logo.evalParameterDict, parameter);
             activity.logo.evalParameterDict[parameter] = paramCode;
         }
     });
@@ -341,12 +396,17 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
         await new Promise((resolve, reject) => {
             script.onload = () => {
                 URL.revokeObjectURL(url);
-                document.head.removeChild(script);
+                if (script.parentNode) {
+                    script.parentNode.removeChild(script);
+                }
                 resolve();
             };
             script.onerror = e => {
+                rollbackPendingEntries();
                 URL.revokeObjectURL(url);
-                document.head.removeChild(script);
+                if (script.parentNode) {
+                    script.parentNode.removeChild(script);
+                }
                 const err = new Error(
                     "Failed to load plugin script" + (e && e.message ? ": " + e.message : "")
                 );
@@ -356,25 +416,7 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
             document.head.appendChild(script);
         });
 
-        // Map Registry back to dictionaries
-        const mapDict = dict => {
-            for (const key in dict) {
-                if (typeof dict[key] === "string" && dict[key].indexOf("_") !== -1) {
-                    const registryName = dict[key];
-                    if (window.__mb_plugin_registry[registryName]) {
-                        dict[key] = window.__mb_plugin_registry[registryName];
-                        delete window.__mb_plugin_registry[registryName];
-                    }
-                }
-            }
-        };
-
-        mapDict(activity.logo.evalFlowDict);
-        mapDict(activity.logo.evalArgDict);
-        mapDict(activity.logo.evalSetterDict);
-        mapDict(activity.logo.evalParameterDict);
-        mapDict(activity.logo.evalOnStartList);
-        mapDict(activity.logo.evalOnStopList);
+        resolvePendingEntries();
     }
 
     // Finally, execute safeEvals by creating new Blob scripts for each setup logic block.
@@ -386,7 +428,7 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
             .slice(2, 11)}`;
         const setupScript = `
 window.__mb_plugin_registry = window.__mb_plugin_registry || {};
-window.__mb_plugin_registry["${registryName}"] = function(activity, globalActivity) {
+window.__mb_plugin_registry[${JSON.stringify(registryName)}] = function(activity, globalActivity) {
     ${item.code}
 };
 `;
