@@ -47,8 +47,12 @@ class OfflineCommitManager {
         this._onReconnect = typeof onReconnect === "function" ? onReconnect : null;
         this._onSyncComplete = typeof onSyncComplete === "function" ? onSyncComplete : null;
 
-        // Per-project sync lock map — prevents concurrent syncPending for the same project
-        this._syncingProjects = {};
+        // Replay and foreground saves share a single queue per project.
+        this._projectOperations = new Map();
+        this._saveSequence = 0;
+        this._draftOrders = new Map();
+        this._draftWrites = new Map();
+        this._pendingStatusWrites = new Map();
 
         // Auto-trigger on reconnect
         this._monitor = new NetworkMonitor(() => {
@@ -330,7 +334,10 @@ class OfflineCommitManager {
      *  Pass 2: sync pending commits for projects that already had real repos
      */
     async _onOnline() {
-        if (this._syncingAll) return;
+        if (this._syncingAll) {
+            this._syncRequested = true;
+            return;
+        }
         this._syncingAll = true;
         try {
             const projects = this.storage.data?.Projects || {};
@@ -357,14 +364,18 @@ class OfflineCommitManager {
             // Pass 2 — sync pending commits for projects with existing real repos
             for (const id of Object.keys(projects)) {
                 // Skip projects whose repo is still being created (Pass 1 handles them)
-                if (this._hasPendingRepo(id)) continue;
+                const project = this.storage.data.Projects[id];
+                if (!project || this._hasPendingRepo(id)) continue;
 
-                const hasPending = (projects[id].commitDrafts || []).some(
-                    d => d.status === "pending"
-                );
-                if (!hasPending) continue;
+                const hasPending = (project.commitDrafts || []).some(d => d.status === "pending");
+                if (
+                    !hasPending &&
+                    !this._pendingStatusWrites.has(id) &&
+                    !this._projectOperations.has(id)
+                )
+                    continue;
 
-                const gitData = projects[id].GitRepoData;
+                const gitData = project.GitRepoData;
 
                 if (!gitData?.repoName || !gitData?.hashedKey) {
                     console.warn(
@@ -417,6 +428,10 @@ class OfflineCommitManager {
             }
         } finally {
             this._syncingAll = false;
+            if (this._syncRequested) {
+                this._syncRequested = false;
+                if (this.isOnline) await this._onOnline();
+            }
         }
     }
 
@@ -434,19 +449,40 @@ class OfflineCommitManager {
      * @param {string} message       commit message written by the student
      * @returns {Promise<{ saved: boolean, reason?: string }>}
      */
-    async saveDraft(projectId, data, message) {
+    async saveDraft(
+        projectId,
+        data,
+        message,
+        order = this.reserveSave(),
+        reconcileBeforeRetry = false,
+        repoName
+    ) {
         const draft = {
             id: this._uuid(),
             message: message || "Offline save",
             data: data,
-            timestamp: Date.now(),
+            timestamp: order,
             status: "pending",
             sha: null
         };
+        if (reconcileBeforeRetry) draft.reconcileBeforeRetry = true;
+        if (repoName) draft.repoName = repoName;
 
-        const saved = await this.storage.addCommitDraft(projectId, draft);
+        this._draftOrders.set(draft.id, order);
+        let saved;
+        try {
+            const write = this.storage.addCommitDraft(projectId, draft);
+            this._draftWrites.set(draft.id, { projectId, order, write });
+            saved = await write;
+        } catch (error) {
+            if (!this._pendingDraftIds(projectId).has(draft.id)) this._draftOrders.delete(draft.id);
+            throw error;
+        } finally {
+            this._draftWrites.delete(draft.id);
+        }
 
         if (!saved) {
+            this._draftOrders.delete(draft.id);
             return { saved: false, reason: "cap" };
         }
 
@@ -454,23 +490,413 @@ class OfflineCommitManager {
         return { saved: true };
     }
 
-    /**
-     * Syncs all pending drafts for a project to GitHub, oldest-first.
-     * Stops at the first failure. Per-project lock prevents concurrent calls.
-     *
-     * @param {string}   projectId
-     * @param {string}   repoName    GitHub repo slug (real, not placeholder)
-     * @param {string}   hashedKey   ownership key
-     * @returns {Promise<{ success: boolean, synced: number, error?: string }>}
-     */
-    async syncPending(projectId, repoName, hashedKey) {
-        if (this._syncingProjects[projectId]) {
-            console.debug(
-                `[OfflineCommitManager] Sync already in progress for project ${projectId}, skipping.`
-            );
-            return { success: false, error: "sync_in_progress" };
+    // A failed status write blocks uploads but must still allow local drafts.
+    async _queueProjectOperation(projectId, operation, localOnly = false, onFlushFailure) {
+        const previous = this._projectOperations.get(projectId) || Promise.resolve();
+        const current = previous
+            .catch(() => {})
+            .then(async () => {
+                try {
+                    await this._flushSaveStatus(projectId);
+                } catch (error) {
+                    if (onFlushFailure) return onFlushFailure(error);
+                    if (!localOnly) throw error;
+                }
+                return operation();
+            });
+        this._projectOperations.set(projectId, current);
+        try {
+            return await current;
+        } finally {
+            if (this._projectOperations.get(projectId) === current) {
+                this._projectOperations.delete(projectId);
+            }
         }
+    }
 
+    // ProjectStorage saves the entire project list. Another tab can restore an
+    // older copy of a draft without its in-flight flag during an upload.
+    _replayKey(projectId, draft) {
+        return "mbGitReplay:" + projectId + ":" + draft.id;
+    }
+
+    _clearReplay(projectId, draft) {
+        if (!draft.attemptId) return;
+        try {
+            const key = this._replayKey(projectId, draft);
+            if (localStorage.getItem(key) === draft.attemptId) localStorage.removeItem(key);
+        } catch (_) {
+            // A remaining marker conservatively requires reconciliation.
+        }
+    }
+
+    // Only a known outcome for this exact attempt can release a restored
+    // barrier. A retry of the same draft gets a fresh attempt ID.
+    async _flushSaveStatus(projectId) {
+        const prefix = "mbGitFinishedIntent:" + projectId;
+        const receipts = new Map();
+        try {
+            const keys = [prefix];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key?.startsWith(prefix + ":")) keys.push(key);
+            }
+            for (const key of keys) {
+                const raw = localStorage.getItem(key);
+                if (!raw) continue;
+                try {
+                    const receipt = raw.startsWith("{")
+                        ? JSON.parse(raw)
+                        : { id: raw, outcome: "remove" };
+                    if (receipt.projectId !== undefined && receipt.projectId !== projectId)
+                        continue;
+                    receipts.set(this._receiptKey(projectId, receipt), { key, raw, receipt });
+                } catch (_) {
+                    // A malformed receipt cannot confirm an upload.
+                }
+            }
+        } catch (_) {
+            // Disabled storage must not discard an in-memory outcome.
+        }
+        const pending = this._pendingStatusWrites.get(projectId);
+        if (pending) {
+            const key = this._receiptKey(projectId, pending);
+            receipts.set(key, { ...receipts.get(key), receipt: pending });
+        }
+        for (const { key, raw, receipt } of receipts.values()) {
+            const drafts = this.storage.data?.Projects?.[projectId]?.commitDrafts;
+            if (!receipt?.id || !["remove", "synced", "retry"].includes(receipt.outcome)) continue;
+            const draft = drafts?.find(
+                d =>
+                    d.id === receipt.id &&
+                    d.status === "pending" &&
+                    ((d.reconcileBeforeRetry && d.attemptId === receipt.attemptId) ||
+                        (!d.attemptId &&
+                            receipt.attemptId &&
+                            localStorage.getItem(this._replayKey(projectId, d)) ===
+                                receipt.attemptId))
+            );
+            // Another tab may still restore the matching intent. Retain its
+            // receipt until that attempt is present, or this tab must flush it.
+            if (
+                !draft &&
+                !receipt.historyChanged &&
+                !(pending?.id === receipt.id && pending?.attemptId === receipt.attemptId)
+            )
+                continue;
+            if (draft) {
+                if (receipt.outcome === "remove") drafts.splice(drafts.indexOf(draft), 1);
+                else {
+                    delete draft.reconcileBeforeRetry;
+                    delete draft.attemptId;
+                    if (receipt.outcome === "synced") {
+                        draft.status = "synced";
+                        if (receipt.repoName) draft.repoName = receipt.repoName;
+                        if (receipt.sha) draft.sha = receipt.sha;
+                        receipt.historyChanged = true;
+                    }
+                }
+            }
+            this._pendingStatusWrites.set(projectId, receipt);
+            await this.storage.save({
+                ...receipt,
+                projectId,
+                replayKey: this._replayKey(projectId, receipt)
+            });
+            this._pendingStatusWrites.delete(projectId);
+            this._clearReplay(projectId, receipt);
+            if (key && raw) {
+                try {
+                    if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+                } catch (_) {
+                    // A stale receipt cannot match another attempt.
+                }
+            }
+            if (receipt.historyChanged)
+                window.parent?.postMessage({ type: "MB_HISTORY_CHANGED", projectId }, "*");
+        }
+    }
+
+    _receiptKey(projectId, receipt) {
+        return (
+            "mbGitFinishedIntent:" + projectId + ":" + receipt.id + ":" + (receipt.attemptId || "")
+        );
+    }
+
+    // The request order survives an asynchronous online-to-offline fallback.
+    reserveSave() {
+        const projects = this.storage.data?.Projects;
+        if (projects && this._orderedProjects !== projects) {
+            for (const project of Object.values(projects)) {
+                for (const draft of project.commitDrafts || []) {
+                    if (Number.isFinite(draft.timestamp))
+                        this._saveSequence = Math.max(this._saveSequence, draft.timestamp);
+                }
+            }
+            this._orderedProjects = projects;
+        }
+        this._saveSequence = Math.max(Date.now(), this._saveSequence + 1);
+        return this._saveSequence;
+    }
+
+    _pendingDraftIds(projectId) {
+        return new Set(
+            (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
+                .filter(draft => draft.status === "pending")
+                .map(draft => draft.id)
+        );
+    }
+
+    hasUnconfirmedWrite(projectId) {
+        return (
+            this.storage.data?.Projects?.[projectId]?.commitDrafts?.some(
+                draft => draft.status === "pending" && draft.reconcileBeforeRetry
+            ) || false
+        );
+    }
+
+    // Called inside the project queue. A reload during dispatch must see the
+    // same barrier as an interrupted replay, including the original snapshot.
+    async dispatchOnline(projectId, data, message, order, send, repoName) {
+        const project = this.storage.data.Projects[projectId];
+        if (!project) throw new Error("Unknown project");
+        const drafts = (project.commitDrafts ??= []);
+        this._historyRequests?.delete(projectId);
+        const intent = {
+            id: this._uuid(),
+            attemptId: this._uuid(),
+            data,
+            message,
+            timestamp: order,
+            status: "pending",
+            reconcileBeforeRetry: true,
+            sha: null
+        };
+        if (repoName) intent.repoName = repoName;
+        this._draftOrders.set(intent.id, order);
+        drafts.push(intent);
+        const remove = () => {
+            project.commitDrafts = project.commitDrafts.filter(draft => draft.id !== intent.id);
+            this._draftOrders.delete(intent.id);
+        };
+        try {
+            await this.storage.save({ projectId, ...intent, outcome: "pending" });
+        } catch (error) {
+            remove();
+            try {
+                await this._persistOutcome(projectId, intent, "remove");
+            } catch (_) {
+                // The pending receipt retains the known pre-dispatch outcome.
+            }
+            throw Object.assign(new Error(error.message || "Could not store save intent"), {
+                beforeDispatch: true,
+                cause: error
+            });
+        }
+        if (
+            this.storage.data.Projects[projectId] !== project ||
+            !project.commitDrafts?.includes(intent)
+        ) {
+            this._draftOrders.delete(intent.id);
+            throw new Error("Project changed before upload");
+        }
+        let result;
+        if (this.isOnline && navigator.onLine !== false) {
+            try {
+                result = await send();
+            } catch (_) {
+                result = { uncertain: true };
+            }
+            if (!result || result.uncertain) {
+                if (
+                    this.storage.data.Projects[projectId] !== project ||
+                    !project.commitDrafts?.includes(intent)
+                )
+                    return { success: false, uncertain: true, error: "LOCAL_COPY_NOT_KEPT" };
+                return { success: true, offline: true, uncertain: true };
+            }
+        }
+        if (!result || result.skipped) {
+            delete intent.reconcileBeforeRetry;
+            result = { success: true, offline: true };
+        } else {
+            remove();
+        }
+        const durable = await this._persistOutcome(
+            projectId,
+            intent,
+            result.offline ? "retry" : "remove",
+            true,
+            result.success === true && !result.offline
+        );
+        if (
+            result.offline &&
+            (this.storage.data.Projects[projectId] !== project ||
+                !project.commitDrafts?.includes(intent))
+        )
+            return { success: false, error: "LOCAL_COPY_NOT_KEPT" };
+        if (result.offline && this.isOnline && durable) {
+            // Queue behind this save without awaiting our own queue slot.
+            clearTimeout(this._retryTimer);
+            this._retryTimer = setTimeout(() => {
+                this.triggerSync().catch(error => {
+                    if (typeof ErrorHandler !== "undefined")
+                        ErrorHandler.recoverable(error, { operation: "gitRetrySave" });
+                });
+            }, 0);
+        }
+        return durable ? result : { ...result, cleanupPending: true };
+    }
+
+    async _persistOutcome(projectId, draft, outcome, online = false, confirmed = false) {
+        const receipt = {
+            projectId,
+            id: draft.id,
+            attemptId: draft.attemptId,
+            replayKey: this._replayKey(projectId, draft),
+            outcome,
+            sha: draft.sha,
+            repoName: draft.repoName
+        };
+        this._pendingStatusWrites.set(projectId, receipt);
+        if (confirmed) {
+            // A remote acknowledgement must reach the editor even when IndexedDB is stalled.
+            // Keep the receipt until the serialized storage write has completed.
+            const key = this._receiptKey(projectId, receipt);
+            let recorded = false;
+            try {
+                localStorage.setItem(key, JSON.stringify(receipt));
+                recorded = true;
+            } catch (_) {
+                // The in-memory barrier still prevents a later upload from bypassing cleanup.
+            }
+            Promise.resolve()
+                .then(() => this.storage.save(receipt))
+                .then(() => {
+                    if (this._pendingStatusWrites.get(projectId) === receipt)
+                        this._pendingStatusWrites.delete(projectId);
+                    this._clearReplay(projectId, draft);
+                    if (recorded) localStorage.removeItem(key);
+                })
+                .catch(() => {
+                    // Retry cleanup in the project queue before any later upload.
+                });
+            return recorded;
+        }
+        try {
+            if (outcome === "synced")
+                await this.storage.updateDraftStatus(
+                    projectId,
+                    draft.id,
+                    "synced",
+                    draft.sha || null,
+                    receipt
+                );
+            else await this.storage.save(receipt);
+            this._pendingStatusWrites.delete(projectId);
+            this._clearReplay(projectId, draft);
+            return true;
+        } catch (error) {
+            try {
+                localStorage.setItem(this._receiptKey(projectId, receipt), JSON.stringify(receipt));
+                if (online) return true;
+            } catch (_) {
+                // Keep the in-memory persistence barrier if both stores fail.
+                if (online) return false;
+            }
+            throw error;
+        }
+    }
+
+    // Include earlier requests that fell back to a draft while this operation waited.
+    async _includeEarlierDrafts(projectId, pending, order) {
+        // ProjectStorage exposes a draft to replay only after persisting it.
+        const writes = [...this._draftWrites.values()]
+            .filter(draft => draft.projectId === projectId && draft.order < order)
+            .map(draft => draft.write);
+        if (writes.length) await Promise.allSettled(writes);
+        for (const id of this._pendingDraftIds(projectId)) {
+            if (this._draftOrders.get(id) < order) pending.add(id);
+        }
+    }
+
+    async commitAfterPending(
+        projectId,
+        repoName,
+        hashedKey,
+        commit,
+        order = this.reserveSave(),
+        fallback,
+        destinationMatches = () => true
+    ) {
+        const pending = this._pendingDraftIds(projectId);
+        return this._queueProjectOperation(
+            projectId,
+            async () => {
+                await this._includeEarlierDrafts(projectId, pending, order);
+                if (!destinationMatches()) {
+                    return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                }
+                if (pending.size > 0) {
+                    let result;
+                    try {
+                        result = await this._syncPending(
+                            projectId,
+                            repoName,
+                            hashedKey,
+                            pending,
+                            destinationMatches
+                        );
+                    } catch (error) {
+                        if (fallback) return fallback(error);
+                        throw error;
+                    }
+                    if (result.synced > 0) {
+                        try {
+                            window.parent?.postMessage(
+                                { type: "MB_SYNC_COMPLETE", synced: result.synced },
+                                "*"
+                            );
+                        } catch (_) {
+                            /* cross-origin guard */
+                        }
+                    }
+                    if (!result.success) {
+                        if (!destinationMatches() || result.error === "SAVE_REPOSITORY_CHANGED") {
+                            return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                        }
+                        const error = new Error(result.error || "Pending saves could not sync");
+                        if (result.uncertain) error.uncertain = true;
+                        if (fallback) return fallback(error);
+                        throw error;
+                    }
+                }
+                return destinationMatches()
+                    ? commit()
+                    : { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+            },
+            false,
+            fallback && (error => fallback(error, true))
+        );
+    }
+
+    async syncPending(projectId, repoName, hashedKey) {
+        const order = this.reserveSave();
+        const pending = this._pendingDraftIds(projectId);
+        const project = this.storage.data?.Projects?.[projectId];
+        const expectedRepo = project?.GitRepoData?.repoName;
+        const expectedKey = project?.GitRepoData?.hashedKey;
+        const destinationMatches = () =>
+            this.storage.data?.Projects?.[projectId] === project &&
+            project?.GitRepoData?.repoName === expectedRepo &&
+            project?.GitRepoData?.hashedKey === expectedKey;
+        return this._queueProjectOperation(projectId, async () => {
+            await this._includeEarlierDrafts(projectId, pending, order);
+            return this._syncPending(projectId, repoName, hashedKey, pending, destinationMatches);
+        });
+    }
+
+    async _syncPending(projectId, repoName, hashedKey, pending, destinationMatches = () => true) {
         // Fall back to GitRepoData if explicit values not provided
         const gitData = this.storage.data?.Projects?.[projectId]?.GitRepoData;
         const repo = repoName || gitData?.repoName;
@@ -487,20 +913,127 @@ class OfflineCommitManager {
             return { success: false, error: "missing_or_pending_key" };
         }
 
-        this._syncingProjects[projectId] = true;
         let syncedCount = 0;
 
         try {
-            const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
-                .filter(d => d.status === "pending")
-                .sort((a, b) => a.timestamp - b.timestamp); // oldest first
+            const project = this.storage.data?.Projects?.[projectId];
+            const drafts = (project?.commitDrafts || [])
+                .filter(d => d.status === "pending" && pending.has(d.id))
+                .sort((a, b) => {
+                    const aOrder = this._draftOrders.get(a.id);
+                    const bOrder = this._draftOrders.get(b.id);
+                    // Restored drafts precede this session's requests and retain timestamp order.
+                    if (aOrder === undefined && bOrder === undefined)
+                        return a.timestamp - b.timestamp;
+                    if (aOrder === undefined) return -1;
+                    if (bOrder === undefined) return 1;
+                    return aOrder - bOrder;
+                });
 
+            if (!drafts.length) return { success: true, synced: 0 };
             for (const draft of drafts) {
-                const result = await new Promise(resolve => {
-                    this.server.editProject(repo, key, draft.data, draft.message, resolve);
+                if (!destinationMatches()) {
+                    return {
+                        success: false,
+                        synced: syncedCount,
+                        error: "SAVE_REPOSITORY_CHANGED"
+                    };
+                }
+                if (draft.repoName && draft.repoName !== repo) {
+                    continue;
+                }
+                const replayKey = this._replayKey(projectId, draft);
+                const attempt = localStorage.getItem(replayKey);
+                if (attempt) {
+                    draft.attemptId = attempt;
+                    draft.reconcileBeforeRetry = true;
+                }
+                const reconcile = draft.reconcileBeforeRetry === true;
+                if (!reconcile) {
+                    draft.reconcileBeforeRetry = true;
+                    draft.attemptId = this._uuid();
+                    let owner;
+                    try {
+                        localStorage.setItem(replayKey, draft.attemptId);
+                        await this.storage.save();
+                        owner = localStorage.getItem(replayKey);
+                    } catch (error) {
+                        delete draft.reconcileBeforeRetry;
+                        try {
+                            await this._persistOutcome(projectId, draft, "retry");
+                        } catch (_) {
+                            // Retain the outcome in the receipt or in-memory persistence barrier.
+                        }
+                        throw error;
+                    }
+                    if (!this.isOnline || navigator.onLine === false) {
+                        delete draft.reconcileBeforeRetry;
+                        await this._persistOutcome(projectId, draft, "retry");
+                        return {
+                            success: false,
+                            synced: syncedCount,
+                            error: "ERROR_CONNECTION_FAILURE"
+                        };
+                    }
+                    if (
+                        this.storage.data.Projects[projectId] !== project ||
+                        !project.commitDrafts?.includes(draft)
+                    ) {
+                        this._clearReplay(projectId, draft);
+                        return { success: false, synced: syncedCount, error: "PROJECT_CHANGED" };
+                    }
+                    if (owner !== draft.attemptId) {
+                        if (owner) {
+                            draft.attemptId = owner;
+                            await this.storage.save();
+                        }
+                        return {
+                            success: false,
+                            synced: syncedCount,
+                            uncertain: true,
+                            error: "REPLAY_CHANGED"
+                        };
+                    }
+                }
+                if (
+                    !destinationMatches() ||
+                    (draft.repoName &&
+                        this.storage.data?.Projects?.[projectId]?.GitRepoData?.repoName !== repo)
+                ) {
+                    if (!reconcile) {
+                        delete draft.reconcileBeforeRetry;
+                        await this._persistOutcome(projectId, draft, "retry");
+                    }
+                    return {
+                        success: false,
+                        synced: syncedCount,
+                        error: "DRAFT_REPOSITORY_CHANGED"
+                    };
+                }
+                const result = await new Promise((resolve, reject) => {
+                    if (reconcile) {
+                        Promise.resolve(
+                            this.server.reconcileEditProject(repo, draft.data, resolve)
+                        ).catch(reject);
+                    } else {
+                        Promise.resolve(
+                            this.server.editProject(
+                                repo,
+                                key,
+                                draft.data,
+                                draft.message,
+                                resolve,
+                                true
+                            )
+                        ).catch(reject);
+                    }
                 });
 
                 if (!result || !result.success) {
+                    if (result && !result.uncertain && !reconcile) {
+                        delete draft.reconcileBeforeRetry;
+                        await this._persistOutcome(projectId, draft, "retry");
+                    }
                     console.warn(
                         `[OfflineCommitManager] Sync failed on draft ${draft.id}:`,
                         result?.error
@@ -508,28 +1041,41 @@ class OfflineCommitManager {
                     return {
                         success: false,
                         synced: syncedCount,
-                        error: result?.error || "edit_failed"
+                        error: result?.error || "edit_failed",
+                        ...(result?.uncertain ? { uncertain: true } : {})
                     };
                 }
 
-                await this.storage.updateDraftStatus(
-                    projectId,
-                    draft.id,
-                    "synced",
-                    result.sha || null
-                );
+                // An older history response cannot account for this snapshot.
+                this._historyRequests?.delete(projectId);
+                draft.repoName = repo;
+                draft.status = "synced";
+                if (result.sha) draft.sha = result.sha;
                 syncedCount++;
+                this._draftOrders.delete(draft.id);
+                await this._persistOutcome(projectId, draft, "synced");
                 console.debug(
                     `[OfflineCommitManager] Synced draft ${draft.id} (${syncedCount}/${drafts.length})`
                 );
             }
 
-            // Refresh local commit cache after a full successful sync
-            await this.refreshCache(projectId, repo);
+            this.refreshCache(projectId, repo).catch(error =>
+                console.warn("[OfflineCommitManager] History cache refresh failed:", error)
+            );
 
             return { success: true, synced: syncedCount };
-        } finally {
-            this._syncingProjects[projectId] = false;
+        } catch (error) {
+            if (syncedCount > 0) {
+                try {
+                    window.parent?.postMessage(
+                        { type: "MB_SYNC_COMPLETE", synced: syncedCount },
+                        "*"
+                    );
+                } catch (_) {
+                    /* cross-origin guard */
+                }
+            }
+            throw error;
         }
     }
 
@@ -581,14 +1127,24 @@ class OfflineCommitManager {
      * @returns {Promise<void>}
      */
     async refreshCache(projectId, repoName) {
-        const repo = repoName || this.storage.data?.Projects?.[projectId]?.GitRepoData?.repoName;
+        const project = this.storage.data?.Projects?.[projectId];
+        const binding = project?.GitRepoData?.repoName;
+        const repo = repoName || binding;
+        if (binding && binding !== repo) return;
+        const currentBinding = () =>
+            this.storage.data?.Projects?.[projectId] === project &&
+            project?.GitRepoData?.repoName === binding;
 
         // Don't try to fetch from GitHub if the repo hasn't been created yet
         if (!repo || this._hasPendingRepo(projectId)) return;
 
-        const result = await new Promise(resolve => {
-            this.server.getCommitHistory(repo, resolve);
+        this._historyRequests ??= new Map();
+        const request = {};
+        this._historyRequests.set(projectId, request);
+        const result = await new Promise((resolve, reject) => {
+            Promise.resolve(this.server.getCommitHistory(repo, resolve)).catch(reject);
         });
+        if (this._historyRequests.get(projectId) !== request || !currentBinding()) return;
 
         if (!result || !result.success || !Array.isArray(result.data)) return;
 
@@ -600,12 +1156,13 @@ class OfflineCommitManager {
         }));
 
         await this.storage.setCachedCommits(projectId, metaOnly);
+        if (this._historyRequests.get(projectId) !== request || !currentBinding()) return;
 
         // Synced drafts represented by the history just cached would show twice in the
         // offline timeline (PUT /edit returns no sha to match them by), each keeping a full
         // project copy. The cache holds only the newest 3 commits, so older synced drafts are
         // never matched and stay as the offline record of those saves.
-        await this.storage.removeSyncedDrafts(projectId, metaOnly);
+        await this.storage.removeSyncedDrafts(projectId, metaOnly, repo);
 
         console.debug(
             `[OfflineCommitManager] Cache refreshed for ${repo}: ${metaOnly.length} commits`
@@ -616,6 +1173,7 @@ class OfflineCommitManager {
 
     /** Removes event listeners. Call if the Planet iframe is torn down. */
     destroy() {
+        clearTimeout(this._retryTimer);
         this._monitor.destroy();
     }
 }
