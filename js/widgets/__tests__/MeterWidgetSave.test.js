@@ -50,6 +50,24 @@ describe("MeterWidgetSave", () => {
         expect(MeterWidget.prototype._save).toBe(MeterWidgetSave.prototype._save);
     });
 
+    test("calls the default action by its translated name", () => {
+        jest.spyOn(global, "_").mockImplementation(msg => (msg === "action" ? "acción" : msg));
+        widget._strongBeats = [true, true, true];
+
+        widget._save();
+
+        const names = loadNewBlocks.mock.calls[0][0]
+            .filter(([, block]) => block[0] === "text")
+            .map(([, block]) => block[1].value);
+        expect(names).toEqual(["acción", "acción", "acción"]);
+
+        widget._strongBeats = [true, false, false];
+
+        widget._save();
+
+        expect(loadNewBlocks.mock.calls[1][0][2][1]).toEqual(["text", { value: "acción" }]);
+    });
+
     test("makes one on strong beat do block for one strong beat", () => {
         widget._strongBeats = [false, false, true, false];
 
