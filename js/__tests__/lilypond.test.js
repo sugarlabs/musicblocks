@@ -719,6 +719,29 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("~");
     });
 
+    test("writes no tie between rests, or from a note to a rest", () => {
+        const rest = [["R"], 4, 0, null, 0, -1, false];
+        const c = [["C4"], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [rest, "tie", rest, c, "tie", rest];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).not.toContain("~");
+
+        const empty = [[], 4, 0, null, 0, -1, false];
+        const e = [["E4"], 4, 0, null, 0, -1, false];
+        logo.notationNotes[turtle] = "";
+        logo.notation.notationStaging[turtle] = [empty, "tie", c, "tie", empty, e];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("r4 c'4 r4 e'4 ");
+        expect(logo.notationNotes[turtle]).not.toContain("~");
+    });
+
+    test("still ties two notes", () => {
+        const c = [["C4"], 4, 0, null, 0, -1, false];
+        logo.notation.notationStaging[turtle] = [c, "tie", c];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("~");
+    });
+
     test("should append unrecognized command as is", () => {
         logo.notation.notationStaging[turtle] = ["unrecognized"];
         processLilypondNotes(lilypond, logo, turtle);

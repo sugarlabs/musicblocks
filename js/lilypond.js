@@ -321,6 +321,17 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
         }
     };
 
+    // A tie joins two notes, so a tie next to a rest isn't written.
+    const __tieTouchesRest = index => {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = index - 1;
+        while (before >= 0 && !Array.isArray(staging[turtle][before])) before--;
+        let after = index + 1;
+        while (after < staging[turtle].length && !Array.isArray(staging[turtle][after])) after++;
+        return isRest(staging[turtle][before]) || isRest(staging[turtle][after]);
+    };
+
     const __processTuplet = (logo, turtle, i, count) => {
         let j = 0;
         let k = 0;
@@ -371,7 +382,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else if (staging[turtle][i + j] === "tie") {
-                logo.notationNotes[turtle] += "~";
+                if (!__tieTouchesRest(i + j)) {
+                    logo.notationNotes[turtle] += "~";
+                }
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else {
@@ -501,7 +514,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\harmonicsOff ";
                     break;
                 case "tie":
-                    logo.notationNotes[turtle] += "~";
+                    if (!__tieTouchesRest(i)) {
+                        logo.notationNotes[turtle] += "~";
+                    }
                     break;
                 case "key": {
                     let wroteKey = false;
