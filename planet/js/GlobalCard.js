@@ -163,14 +163,16 @@ class GlobalCard {
         url.username = "";
         url.password = "";
 
+        const entryFilePattern = /\/[^/]+\.(?:s?html?|xhtml|php|aspx?|jsp)$/i;
+
         // Only strip Planet's own `/planet` route when not reading the parent app's path,
         // so a parent app deployed under `/planet/` keeps its deployment directory.
         if (!usingParent && /\/planet\/index\.html$/i.test(pathname)) {
             pathname = pathname.replace(/\/planet\/index\.html$/i, "/");
         } else if (!usingParent && /\/planet\/?$/i.test(pathname)) {
             pathname = pathname.replace(/\/planet\/?$/i, "/");
-        } else if (/\/[^/]+\.[^/.]+$/.test(pathname)) {
-            pathname = pathname.replace(/\/[^/]+\.[^/.]+$/, "/");
+        } else if (entryFilePattern.test(pathname)) {
+            pathname = pathname.replace(entryFilePattern, "/");
         } else if (!pathname.endsWith("/")) {
             pathname += "/";
         }

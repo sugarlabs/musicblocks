@@ -342,7 +342,10 @@ describe("GlobalCard", () => {
                 ["/planet", "/planet/index.html"],
                 ["/app.html", "/index.html"],
                 ["/musicblocks/app.html", "/musicblocks/index.html"],
-                ["/planet/app.html", "/planet/index.html"]
+                ["/planet/app.html", "/planet/index.html"],
+                ["/planet/app.html", "/planet/index.html"],
+                ["/musicblocks.v2", "/musicblocks.v2/index.html"],
+                ["/musicblocks.v2/app.html", "/musicblocks.v2/index.html"]
             ])("maps the parent path %j to %s", (pathname, expected) => {
                 setParent({ value: { location: { origin: "https://example.org", pathname } } });
                 card.init("test-id-1");
