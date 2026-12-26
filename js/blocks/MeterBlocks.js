@@ -891,7 +891,7 @@ function setupMeterBlocks(activity) {
             this.makeMacro((x, y) => {
                 return [
                     [0, ["everybeatdonew", {}], x, y, [null, 1, null]],
-                    [1, ["text", { value: "action" }], 0, 0, [0]]
+                    [1, ["text", { value: _("action") }], 0, 0, [0]]
                 ];
             });
         }
