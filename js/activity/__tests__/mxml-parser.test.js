@@ -4621,6 +4621,143 @@ describe("MusicXML pitched-note instrument selection", () => {
     });
 });
 
+describe("MusicXML accents", () => {
+    const marks = (...names) =>
+        `<notations><articulations>${names.map(name => `<${name}/>`).join("")}</articulations></notations>`;
+    const quarter = (step, opts = "") =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+        `<duration>8</duration><type>quarter</type>${opts}</note>`;
+
+    // The notes in playing order, each with the clamps around it, outermost first.
+    const clampedNotes = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const visited = new Set();
+        const walk = (id, clamps) => {
+            const notes = [];
+            for (let block = byId.get(id); block; block = byId.get(block[4].at(-1))) {
+                if (visited.has(block)) throw new Error("Cycle in imported flow");
+                visited.add(block);
+                const name = blockName(block);
+                if (name === "newnote") {
+                    const pitch = blocks.find(
+                        other => blockName(other) === "pitch" && other[4][0] === block[4][2]
+                    );
+                    notes.push([pitch ? byId.get(pitch[4][1])[1][1].value : "R", ...clamps]);
+                } else if (["articulation", "newstaccato"].includes(name)) {
+                    notes.push(...walk(block[4][2], [...clamps, name]));
+                }
+            }
+            return notes;
+        };
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        return walk(timbre[4][2], []);
+    };
+    const importMeasure = async measure => {
+        const { blocks } = await parseAndCapture(scorePartwise(measure));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+        return blocks;
+    };
+
+    it("puts an accented note in a set relative volume block of 25", async () => {
+        const blocks = await importMeasure(quarter("C", marks("accent")) + quarter("D"));
+        const [accent, ...others] = blocks.filter(block => blockName(block) === "articulation");
+
+        expect(others).toEqual([]);
+        expect(blocks.find(block => block[0] === accent[4][1])[1]).toEqual([
+            "number",
+            { value: 25 }
+        ]);
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"], ["D"]]);
+    });
+
+    it("keeps an accent and a staccato on one note", async () => {
+        const blocks = await importMeasure(
+            quarter("C", marks("accent", "staccato")) + quarter("D", marks("staccato"))
+        );
+
+        expect(clampedNotes(blocks)).toEqual([
+            ["C", "newstaccato", "articulation"],
+            ["D", "newstaccato"]
+        ]);
+    });
+
+    it("accents a chord once", async () => {
+        const chordNote = `<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${marks("accent")}</note>`;
+        const blocks = await importMeasure(quarter("C", marks("accent")) + chordNote);
+
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"]]);
+        expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["C", "E"]);
+    });
+
+    it("accents a chord whose accent is on a later note", async () => {
+        const chordNote = `<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${marks("accent")}</note>`;
+        const blocks = await importMeasure(quarter("F") + chordNote + quarter("D"));
+
+        expect(clampedNotes(blocks)).toEqual([["F", "articulation"], ["D"]]);
+        expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["F", "A", "D"]);
+    });
+
+    it("adds no block for an accent on a rest", async () => {
+        const blocks = await importMeasure(
+            `<note><rest/><duration>8</duration><type>quarter</type>${marks("accent")}</note>` +
+                quarter("D")
+        );
+
+        expect(clampedNotes(blocks)).toEqual([["R"], ["D"]]);
+    });
+
+    it("takes the accent of a tied note from the note that is struck", async () => {
+        const start = '<tie type="start"/>';
+        const stop = '<tie type="stop"/>';
+        const blocks = await importMeasure(
+            quarter("C", start + marks("accent")) +
+                quarter("C", stop) +
+                quarter("D", start) +
+                quarter("D", stop + marks("accent")) +
+                quarter("E")
+        );
+
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"], ["D"], ["E"]]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 2],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps the accent of a note tied into a first ending on both passes", async () => {
+        const blocks = await importMeasure(
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+                quarter("C", `<tie type="start"/>${marks("accent")}`) +
+                '<barline location="left"><ending number="1" type="start"/></barline>' +
+                quarter("C", `<tie type="stop"/>${marks("staccato")}`) +
+                '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                '<barline location="left"><ending number="2" type="start"/></barline>' +
+                quarter("F")
+        );
+
+        // The staccato is only in the first ending, so the second pass has the accent alone.
+        expect(clampedNotes(blocks)).toEqual([
+            ["C", "newstaccato", "articulation"],
+            ["C", "articulation"],
+            ["F"]
+        ]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps an accented first note linked to the instrument before it", async () => {
+        const blocks = await importMeasure(quarter("C", marks("accent")));
+        const accent = blocks.find(block => blockName(block) === "articulation");
+
+        expect(blockName(blocks.find(block => block[0] === accent[4][0]))).toBe("settimbre");
+    });
+});
+
 describe("MusicXML instrument selection and dynamics", () => {
     const score = (measures, name = "violin", midi = "") => `
         <score-partwise>

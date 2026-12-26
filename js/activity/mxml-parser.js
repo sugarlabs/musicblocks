@@ -1035,12 +1035,30 @@ function _mergeLyrics(existing, incoming) {
  * @param {number} prevId - the previous block's id, for this note's top connection
  * @param {Array<{number: string, text: string}>} lyrics - this note's verses
  * @param {boolean} staccato - whether to wrap the note in newstaccato
+ * @param {boolean} accent - whether to wrap the note in a set relative volume
+ *     clamp, the block Save as MusicXML writes an <accent> for, at its palette 25
  * @returns {Array} the pushed block literals
  */
-function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], staccato = false) {
+function _createNoteBlocks(
+    blockId,
+    duration,
+    content,
+    prevId,
+    lyrics = [],
+    staccato = false,
+    accent = false
+) {
     if (staccato) {
         const noteBlockId = blockId + 5;
-        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId + 4, lyrics);
+        const noteBlocks = _createNoteBlocks(
+            noteBlockId,
+            duration,
+            content,
+            blockId + 4,
+            lyrics,
+            false,
+            accent
+        );
         const hiddenId = noteBlockId + noteBlocks.length;
         noteBlocks[noteBlocks.length - 1][4][1] = null;
         return [
@@ -1049,6 +1067,19 @@ function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], stac
             [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
             [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
             [blockId + 4, "vspace", 0, 0, [blockId, noteBlockId]],
+            ...noteBlocks,
+            [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
+        ];
+    }
+
+    if (accent) {
+        const noteBlockId = blockId + 2;
+        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId, lyrics);
+        const hiddenId = noteBlockId + noteBlocks.length;
+        noteBlocks[noteBlocks.length - 1][4][1] = null;
+        return [
+            [blockId, "articulation", 0, 0, [prevId, blockId + 1, noteBlockId, hiddenId]],
+            [blockId + 1, ["number", { value: 25 }], 0, 0, [blockId]],
             ...noteBlocks,
             [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
         ];
@@ -1154,6 +1185,9 @@ function _setNoteDuration(blocks, noteId, duration) {
     let note = byId.get(noteId);
     if (note[1] === "newstaccato") {
         note = byId.get(byId.get(note[4][2])[4][1]);
+    }
+    if (note[1] === "articulation") {
+        note = byId.get(note[4][2]);
     }
     const divide = byId.get(note[4][1]);
     byId.get(divide[4][1])[1][1].value = duration[0];
@@ -2004,6 +2038,7 @@ function _processPart(
     let tieContent = null;
     let tieLyrics = [];
     let tieStaccato = false;
+    let tieAccent = false;
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
@@ -2023,7 +2058,7 @@ function _processPart(
         }
     }
 
-    const emitNote = (duration, content, lyrics = [], staccato = false) => {
+    const emitNote = (duration, content, lyrics = [], staccato = false, accent = false) => {
         let startId = blockId;
         let previousVolumeBlock = null;
         let keyBlock = null;
@@ -2045,7 +2080,15 @@ function _processPart(
         });
         pendingVolumes = [];
 
-        const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics, staccato);
+        const blocks = _createNoteBlocks(
+            blockId,
+            duration,
+            content,
+            prevId,
+            lyrics,
+            staccato,
+            accent
+        );
         if (keyBlock !== null)
             keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
         if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
@@ -2070,11 +2113,12 @@ function _processPart(
 
     const flushTie = () => {
         if (tieDuration !== null) {
-            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato);
+            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato, tieAccent);
             tieDuration = null;
             tieContent = null;
             tieLyrics = [];
             tieStaccato = false;
+            tieAccent = false;
         }
         if (firstEndingBodyTie === null) applyDeferredKey();
     };
@@ -2198,13 +2242,14 @@ function _processPart(
                                 instrumentMap,
                                 interval
                             );
-                        emitNote(tieDuration, tieContent, tieLyrics, staccato);
+                        emitNote(tieDuration, tieContent, tieLyrics, staccato, tieAccent);
                         firstEndingBodyTie = { index, duration, content, repeat };
                         repeat.bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
                         tieLyrics = [];
                         tieStaccato = false;
+                        tieAccent = false;
                     }
                     repeat.firstEndingStartIndex = noteStartIds.length;
                 }
@@ -2276,6 +2321,10 @@ function _processPart(
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
             const content = _noteContent(child, instrumentMap, interval);
+            const isAccented = note =>
+                note.querySelector(":scope > notations > articulations > accent") !== null;
+            // An accent on any note of a chord is for the whole chord. A rest has none.
+            let hasAccent = content !== null && isAccented(child);
 
             // The <chord/> notes that follow sound with this one (a triad, or a
             // kick and hi-hat on the same beat), so they join its content
@@ -2297,6 +2346,7 @@ function _processPart(
                             : content.type === "drum" && nextUnpitched !== null
                               ? { name: _drumName(next, instrumentMap) }
                               : null;
+                    if (member !== null && isAccented(next)) hasAccent = true;
                     // Each sounding note on its own: the lead's content.chord
                     // already holds the members pushed so far, and comparing
                     // the whole chord against one note would keep a doubled C.
@@ -2358,20 +2408,23 @@ function _processPart(
                 if (hasTieStart) {
                     tieDuration = combined;
                 } else {
-                    emitNote(combined, tieContent, tieLyrics, tieStaccato);
+                    emitNote(combined, tieContent, tieLyrics, tieStaccato, tieAccent);
                     tieDuration = null;
                     tieContent = null;
                     applyDeferredKey();
                     tieLyrics = [];
                     tieStaccato = false;
+                    tieAccent = false;
                 }
             } else if (hasTieStart && !hasTieStop) {
                 tieDuration = duration;
                 tieContent = content;
                 tieLyrics = lyrics;
                 tieStaccato = hasStaccato;
+                // Only the first note of a tie is struck, so an accent on a later one adds none.
+                tieAccent = hasAccent;
             } else {
-                emitNote(duration, content, lyrics, hasStaccato);
+                emitNote(duration, content, lyrics, hasStaccato, hasAccent);
             }
 
             advanceOffset((duration[0] * 4) / duration[1]);
