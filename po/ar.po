@@ -11785,7 +11785,7 @@ msgstr "Music Blocks عبارة عن مجموعة من الأدوات لاستك
 #: js/turtledefs.js:580
 
 msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-msgstr "يعرض رسائل المساعدة لشريط الأدوات الرئيسي والمساعدة، وانقر بزر الماوس الأيمن على القائمة السياقية للكتل واللوحات القماشية واللوحات."
+msgstr "يعرض رسائل المساعدة لشريط الأدوات الرئيسي وشريط الأدوات المساعد، وقائمة السياق الخاصة بالنقر بالزر الأيمن للكتل ولوحة الرسم، ولوحات الكتل."
 
 #: js/turtledefs.js:682
 
