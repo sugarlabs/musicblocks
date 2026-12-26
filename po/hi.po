@@ -494,7 +494,7 @@ msgstr "मेरे प्रोजेक्ट को ट्रैक कर�
 
 #: js/gitDropdown.js:450
 msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-msgstr ""
+msgstr "आप पहले से \"%s\" नाम का प्रोजेक्ट ट्रैक कर रहे हैं।\n\nकिसी नए प्रोजेक्ट को ट्रैक करने के लिए, पहले 'नया प्रोजेक्ट' (+ आइकन) से नई शुरुआत करें, फिर दोबारा कोशिश करें।"
 
 #: js/gitDropdown.js:453
 msgid "Your Project is Tracked"
@@ -575,7 +575,7 @@ msgstr "ट्रैकिंग की तैयारी हो रही ह�
 
 #: js/gitDropdown.js:604
 msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-msgstr ""
+msgstr "यह नाम पहले से लिया जा चुका है। इसे अलग बनाने के लिए कोई शब्द या संख्या जोड़ें (जैसे \"%s 2\")।"
 
 #: js/gitDropdown.js:607
 msgid "Name Already Taken"
@@ -644,7 +644,7 @@ msgstr "आप 5 बार ऑफ़लाइन सहेज चुके ह�
 
 #: js/gitDropdown.js:893
 msgid "Start tracking your project first (while online), then you can save offline."
-msgstr ""
+msgstr "पहले ऑनलाइन रहते हुए अपने प्रोजेक्ट को ट्रैक करना शुरू करें, फिर आप उसे ऑफ़लाइन सहेज सकेंगे।"
 
 #: js/gitDropdown.js:900
 msgid "Offline save failed — %s"
@@ -744,7 +744,7 @@ msgstr "इस डिवाइस पर सहेजे गए ड्राफ�
 
 #: js/gitDropdown.js:1652
 msgid "What did you change or add? Saving a moment before you time travel."
-msgstr ""
+msgstr "आपने क्या बदला या जोड़ा? समय यात्रा से पहले यह पल सहेजा जा रहा है।"
 
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
@@ -757,7 +757,7 @@ msgstr "अपने बदलाव हटाएं"
 
 #: js/gitDropdown.js:1687
 msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-msgstr ""
+msgstr "इससे आपके हाल के बदलाव हट जाएंगे और आप \"%s\" पर वापस पहुँच जाएंगे। क्या आप पहले इस पल को सहेजना चाहते हैं?"
 
 #: js/gitDropdown.js:1701
 #: js/gitDropdown.js:1988
@@ -795,7 +795,7 @@ msgstr "आपके कुछ बदलाव सहेजे नहीं ग�
 
 #: js/gitDropdown.js:1974
 msgid "Going back will replace what you are working on right now. What would you like to do?"
-msgstr ""
+msgstr "वापस जाने पर आपका अभी का काम बदल जाएगा। आप क्या करना चाहते हैं?"
 
 #: js/gitDropdown.js:1991
 msgid "Go back without saving changes"
@@ -2534,17 +2534,17 @@ msgstr "इस ब्लॉक को ले जाने के लिए क�
 #: js/block.js:5980
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
 msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s उठाया गया। जगह चुनने के लिए एरो कीज़, रखने के लिए Enter और रद्द करने के लिए Escape दबाएं।"
 
 #: js/block.js:5988
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
 msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s और उसके नीचे का 1 ब्लॉक उठाया गया। जगह चुनने के लिए एरो कीज़, रखने के लिए Enter और रद्द करने के लिए Escape दबाएं।"
 
 #: js/block.js:5996
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
 msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-msgstr ""
+msgstr "%s और उसके नीचे के %s ब्लॉक उठाए गए। जगह चुनने के लिए एरो कीज़, रखने के लिए Enter और रद्द करने के लिए Escape दबाएं।"
 
 #: js/block.js:6018
 msgid "Move cancelled."
@@ -2609,11 +2609,11 @@ msgstr "आप जब भी कोई पल सहेजते हैं, व�
 
 #: js/gitTutorial.js:154
 msgid "When you are ready, you can share your project with others and work on it together!"
-msgstr ""
+msgstr "जब आप तैयार हों, तो अपना प्रोजेक्ट दूसरों के साथ साझा करें और उस पर मिलकर काम करें!"
 
 #: js/gitTutorial.js:159
 msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-msgstr ""
+msgstr "हर प्रोजेक्ट के लिए यह सिर्फ़ एक बार करना होता है। उसके बाद आपका सहेजा हर पल हमेशा के लिए सुरक्षित रहता है!"
 
 #: js/gitTutorial.js:167
 msgid "Take a snapshot of your project right now!"
@@ -2621,11 +2621,11 @@ msgstr "अपने प्रोजेक्ट का अभी का रू�
 
 #: js/gitTutorial.js:171
 msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-msgstr ""
+msgstr "कुछ ऐसा बनाया जो आपको पसंद आया? अपने प्रोजेक्ट की इस समय की एक प्रति सहेजने के लिए %s पर क्लिक करें।"
 
 #: js/gitTutorial.js:178
 msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-msgstr ""
+msgstr "आपने क्या किया, इसके बारे में एक छोटा नोट लिखें। यह नोट आपको अपने बदलाव याद रखने में मदद करेगा, और बाद में कुछ बिगड़ जाए तो यह समझने में भी कि गड़बड़ी कहाँ हुई। प्रोग्रामर इसी तरह गलतियाँ ढूँढते और ठीक करते हैं!"
 
 #: js/gitTutorial.js:183
 msgid "Type a short note like \"added drums\" so you remember what you changed!"
@@ -2637,19 +2637,19 @@ msgstr "अपने प्रोजेक्ट के किसी भी स�
 
 #: js/gitTutorial.js:193
 msgid "Click %s to see every moment you have saved, from most recent to oldest."
-msgstr ""
+msgstr "अपने सहेजे हुए सभी पल, सबसे नए से सबसे पुराने तक, देखने के लिए %s पर क्लिक करें।"
 
 #: js/gitTutorial.js:201
 msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-msgstr ""
+msgstr "कोई ऐसा संस्करण दिखा जिस पर आप वापस जाना चाहते हैं? %s पर क्लिक करें और आपका प्रोजेक्ट सीधे उसी पल पर पहुँच जाएगा।"
 
 #: js/gitTutorial.js:207
 msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-msgstr ""
+msgstr "प्रोग्रामर इसी तरह गलतियाँ ढूँढते और ठीक करते हैं: वे समय में पीछे जाकर देखते हैं कि क्या बदला था!"
 
 #: js/gitTutorial.js:212
 msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-msgstr ""
+msgstr "सहेजा गया हर पल सुरक्षित रहता है। वापस जाएं, तुलना करें और पता लगाएं कि क्या बदला और क्यों!"
 
 #: js/gitTutorial.js:219
 #: js/gitTutorial.js:239
@@ -2662,7 +2662,7 @@ msgstr "दूसरों से सीखें। मिलकर कुछ �
 
 #: js/gitTutorial.js:224
 msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-msgstr ""
+msgstr "प्लैनेट पर कोई बढ़िया प्रोजेक्ट देखा? अपनी प्रति पाने के लिए किसी भी कार्ड पर %s पर क्लिक करें।"
 
 #: js/gitTutorial.js:227
 #: planet/js/GlobalCard.js:62
@@ -2671,11 +2671,11 @@ msgstr "प्रोजेक्ट रीमिक्स करें"
 
 #: js/gitTutorial.js:231
 msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-msgstr ""
+msgstr "देखें कि उन्होंने इसे कैसे बनाया। अपने विचारों से इसे रीमिक्स करें। धुन बदलें, नए वाद्ययंत्र जोड़ें, इसे एक नई दिशा दें। प्रोग्रामर इसी तरह मिलकर काम करते हैं: वे एक-दूसरे से सीखते हैं और कुछ और भी बेहतर बनाते हैं!"
 
 #: js/gitTutorial.js:236
 msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-msgstr ""
+msgstr "मूल प्रोजेक्ट हमेशा सुरक्षित रहता है। आप जो बनाएं, उसे प्लैनेट पर साझा करें ताकि दूसरे भी आपसे सीख सकें!"
 
 #: js/gitTutorial.js:252
 msgid "Step %s of %s"
@@ -2755,7 +2755,7 @@ msgstr "प्लगइन हटाया नहीं जा सका या 
 
 #: js/activity.js:1852
 msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-msgstr ""
+msgstr "कैनवास बहुत बड़ा होने के कारण Firefox धीमा चल सकता है। सबसे अच्छे अनुभव के लिए ब्राउज़र का ज़ूम 100% पर रीसेट करें।"
 
 #: js/activity.js:2362
 msgid "Program stopped."
@@ -2905,7 +2905,7 @@ msgstr "एबीसी आउटपुट उत्पन्न करने �
 
 #: js/SaveInterface.js:1169
 msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-msgstr ""
+msgstr "ABC निर्यात में हर्ट्ज़ वाली एक या अधिक पिच को सबसे नज़दीकी नोट में बदल दिया गया।"
 
 #: js/SaveInterface.js:1227
 #. TRANS: File name prompt for save as Lilypond
@@ -3138,7 +3138,7 @@ msgstr "प्रोजेक्ट लोड नहीं हो सकता: 
 
 #: js/blocks.js:8615
 msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-msgstr ""
+msgstr "इस प्रोजेक्ट के कुछ ब्लॉक समर्थित नहीं हैं, इसलिए उनकी जगह प्लेसहोल्डर लगाए गए हैं: %s"
 
 #: js/blocks.js:9329
 msgid "Nothing to undo."
@@ -3304,7 +3304,7 @@ msgstr "इससे पहले कि हम शुरू करें"
 
 #: js/utils/ai-widget-lifecycle.js:220
 msgid "Agreeing counts for all the AI tools until you reload the page."
-msgstr ""
+msgstr "आपकी सहमति सभी एआई टूल्स पर तब तक लागू रहेगी जब तक आप पेज को दोबारा लोड नहीं करते।"
 
 #: js/utils/ai-widget-lifecycle.js:234
 msgid "Agree and continue"
@@ -4401,7 +4401,7 @@ msgstr "पाइथागोरियन (3-सीमा JI)"
 
 #: js/utils/play-only-mode.js:32
 msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-msgstr ""
+msgstr "केवल चलाने वाला मोड चालू है। म्यूज़िक ब्लॉक्स के पूरे अनुभव के लिए बड़ी स्क्रीन का उपयोग करें।"
 
 #: js/utils/plugin-utils.js:106
 msgid "Security Warning"
@@ -4624,7 +4624,7 @@ msgstr "मूल्य सेट करें"
 
 #: js/blocks/DictBlocks.js:468
 msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-msgstr ""
+msgstr "कछुआ कुंजी ब्लॉक कछुए की डिक्शनरी से एक कुंजी चुनता है, जैसे पेन आकार या हेडिंग।"
 
 #: js/blocks/PenBlocks.js:30
 msgid "purple"
@@ -5155,7 +5155,7 @@ msgstr "माउस सेट करें"
 
 #: js/blocks/EnsembleBlocks.js:433
 msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-msgstr ""
+msgstr "सेट माउस ब्लॉक निर्दिष्ट माउस को किसी खास x और y निर्देशांक पर रखता है।"
 
 #: js/blocks/EnsembleBlocks.js:444
 #: js/blocks/EnsembleBlocks.js:461
@@ -5189,7 +5189,7 @@ msgstr "कछुआ सेट करें"
 
 #: js/blocks/EnsembleBlocks.js:450
 msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-msgstr ""
+msgstr "सेट कछुआ ब्लॉक निर्दिष्ट कछुए को किसी खास x और y निर्देशांक पर रखता है।"
 
 #: js/blocks/EnsembleBlocks.js:497
 msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
@@ -6230,7 +6230,7 @@ msgstr "कस्टम मोड"
 
 #: js/blocks/WidgetBlocks.js:1014
 msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-msgstr ""
+msgstr "'कॉर्ड का क्रम' ब्लॉक डायटोनिक कॉर्ड समझने और संगीत के लिए कॉर्ड के क्रम बनाने का टूल खोलता है।"
 
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
@@ -7102,11 +7102,11 @@ msgstr "नोटेशन रिकॉर्ड करें"
 
 #: js/blocks/ExtrasBlocks.js:92
 msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-msgstr ""
+msgstr "'नोटेशन रिकॉर्ड करें' ब्लॉक बजते हुए संगीत को रिकॉर्ड करता है ताकि उसे शीट संगीत के रूप में सहेजा जा सके।"
 
 #: js/blocks/ExtrasBlocks.js:125
 msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-msgstr ""
+msgstr "'ABC के रूप में सहेजें' ब्लॉक, 'नोटेशन रिकॉर्ड करें' ब्लॉक से रिकॉर्ड किए गए नोट्स को ABC फ़ाइल के रूप में सहेजता है।"
 
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
@@ -7121,7 +7121,7 @@ msgstr "शीर्षक"
 
 #: js/blocks/ExtrasBlocks.js:167
 msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-msgstr ""
+msgstr "'Lilypond के रूप में सहेजें' ब्लॉक, 'नोटेशन रिकॉर्ड करें' ब्लॉक से रिकॉर्ड किए गए नोट्स को Lilypond फ़ाइल के रूप में सहेजता है।"
 
 #: js/blocks/ExtrasBlocks.js:175
 msgid "save as Lilypond"
@@ -7137,7 +7137,7 @@ msgstr "SVG के रूप में सहेजें"
 
 #: js/blocks/ExtrasBlocks.js:270
 msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-msgstr ""
+msgstr "'MusicXML के रूप में सहेजें' ब्लॉक, 'नोटेशन रिकॉर्ड करें' ब्लॉक से रिकॉर्ड किए गए नोट्स को MusicXML फ़ाइल के रूप में सहेजता है।"
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
@@ -7312,7 +7312,7 @@ msgstr "नंबर ब्लॉक एक संख्या को धार�
 
 #: js/blocks/NumberBlocks.js:966
 msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-msgstr ""
+msgstr "'सीमा में रखें' ब्लॉक किसी संख्या को न्यूनतम और अधिकतम सीमा के बीच रखता है।"
 
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
@@ -7677,7 +7677,7 @@ msgstr "इनपुट-मूल्य ब्लॉक इनपुट को �
 
 #: js/blocks/SensorsBlocks.js:200
 msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-msgstr ""
+msgstr "पिच ब्लॉक माइक्रोफ़ोन से पहचानी गई सबसे प्रबल आवृत्ति हर्ट्ज़ में लौटाता है।"
 
 #: js/blocks/SensorsBlocks.js:263
 msgid "loudness"
@@ -8039,7 +8039,7 @@ msgstr "अनुपात इंटरवल"
 #: js/blocks/IntervalsBlocks.js:1115
 #: js/turtleactions/IntervalsActions.js:667
 msgid "Ratio must be a number greater than 0"
-msgstr ""
+msgstr "अनुपात 0 से बड़ी संख्या होनी चाहिए"
 
 #: js/blocks/IntervalsBlocks.js:1140
 msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
@@ -8151,7 +8151,7 @@ msgstr "स्केलर स्वर में परिवर्तन"
 
 #: js/blocks/PitchBlocks.js:261
 msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-msgstr ""
+msgstr "'स्केलर स्वर में परिवर्तन' ब्लॉक अभी बज रही पिच और पिछली बजाई गई पिच के बीच का अंतर (स्केल के चरणों में) है।"
 
 #: js/blocks/PitchBlocks.js:274
 #: js/blocks/PitchBlocks.js:492
@@ -8549,15 +8549,15 @@ msgstr "सिंथ नहीं मिला: %s"
 
 #: js/turtleactions/RhythmActions.js:100
 msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-msgstr ""
+msgstr "यह नोट बजाने के लिए बहुत लंबा है। मिलीसेकंड कम करें, या 'नोट मान को गुणा करें' ब्लॉक में छोटी संख्या डालें।"
 
 #: js/turtleactions/RhythmActions.js:103
 msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-msgstr ""
+msgstr "यह नोट बजाने के लिए बहुत लंबा है। छोटा नोट चुनें, या 'नोट मान को गुणा करें' ब्लॉक में बड़ी संख्या डालें।"
 
 #: js/turtleactions/RhythmActions.js:195
 msgid "Neighbor note value is too large for the current note duration."
-msgstr ""
+msgstr "पड़ोसी नोट का मान अभी के नोट की अवधि के लिए बहुत बड़ा है।"
 
 #: js/turtleactions/RhythmActions.js:278
 #: js/turtleactions/RhythmActions.js:296
@@ -8571,7 +8571,7 @@ msgstr "-1 का एक तर्क एक नोट मूल्य का �
 
 #: js/turtleactions/RhythmActions.js:493
 msgid "The number in the Multiply note value block is too small. Try a bigger number."
-msgstr ""
+msgstr "'नोट मान को गुणा करें' ब्लॉक की संख्या बहुत छोटी है। बड़ी संख्या डालकर देखें।"
 
 #: js/turtleactions/IntervalsActions.js:257
 msgid "one"
@@ -8771,7 +8771,7 @@ msgstr "पूर्ववत् करें"
 
 #: js/widgets/ReflectionBackend.js:48
 msgid "Reflection is not available on this host. The backend URL could not be determined."
-msgstr ""
+msgstr "इस होस्ट पर सोच-विचार उपलब्ध नहीं है। बैकएंड यूआरएल निर्धारित नहीं किया जा सका।"
 
 #: js/widgets/ReflectionReport.js:71
 msgid "No conversation to save."
@@ -8899,7 +8899,7 @@ msgstr "कोड पढ़ा जा रहा है"
 
 #: js/widgets/ReflectionSession.js:151
 msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
-msgstr ""
+msgstr "सोच-विचार आपके मौजूदा प्रोजेक्ट का डेटा विश्लेषण के लिए एक बाहरी सर्वर पर भेजेगा। आपके प्रोजेक्ट के ब्लॉक और उसकी संरचना इनके साथ साझा की जाएगी: "
 
 #: js/widgets/ReflectionSession.js:159
 #: js/widgets/aidebugger.js:1156
@@ -9179,11 +9179,11 @@ msgstr "इस प्रोजेक्ट से लिया जा रहा 
 
 #: js/widgets/aidebugger.js:688
 msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr ""
+msgstr "म्यूज़िक ब्लॉक्स डीबगर में आपका स्वागत है! अपने प्रोजेक्ट के बारे में कुछ भी पूछें, या आप जो चाहते हैं वह लिखें और 'मेरा प्रोजेक्ट बदलें' या 'नया प्रोजेक्ट बनाएं' दबाएं।"
 
 #: js/widgets/aidebugger.js:691
 msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-msgstr ""
+msgstr "टर्टल ब्लॉक्स डीबगर में आपका स्वागत है! अपने प्रोजेक्ट के बारे में कुछ भी पूछें, या आप जो चाहते हैं वह लिखें और 'मेरा प्रोजेक्ट बदलें' या 'नया प्रोजेक्ट बनाएं' दबाएं।"
 
 #: js/widgets/aidebugger.js:710
 msgid "Why won't my project play?"
@@ -9246,7 +9246,7 @@ msgstr "सर्वर त्रुटि: एआई बैकएंड से 
 #: js/widgets/aidebugger.js:1029
 #: js/widgets/aidebugger.js:1283
 msgid "Could not reach the AI assistant. Please check your connection and try again."
-msgstr ""
+msgstr "एआई सहायक से संपर्क नहीं हो सका। कृपया अपना इंटरनेट कनेक्शन जाँचें और फिर से कोशिश करें।"
 
 #: js/widgets/aidebugger.js:1070
 msgid "Debugger is typing..."
@@ -9258,7 +9258,7 @@ msgstr "डीबगर लिख रहा है"
 
 #: js/widgets/aidebugger.js:1144
 msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
-msgstr ""
+msgstr "एआई डीबगर आपके मौजूदा प्रोजेक्ट का डेटा विश्लेषण के लिए एक बाहरी सर्वर पर भेजेगा। आपके प्रोजेक्ट के ब्लॉक और उसकी संरचना इनके साथ साझा की जाएगी: "
 
 #: js/widgets/aidebugger.js:1175
 msgid "Debugger error: Invalid project data format."
@@ -9863,7 +9863,7 @@ msgstr "फ्रेज मेकर बंद किया गया"
 
 #: js/widgets/phrasemaker.js:3028
 msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
-msgstr ""
+msgstr "निर्यात विंडो नहीं खुल सकी। ऐसा अक्सर ब्राउज़र के पॉपअप ब्लॉकर के कारण होता है — अपनी सेटिंग जाँचें और फिर से कोशिश करें।"
 
 #: js/widgets/phrasemaker.js:3037
 #: js/widgets/phrasemaker.js:3041
@@ -10454,7 +10454,7 @@ msgstr "इस कोड से कोई सही ब्लॉक नहीं
 
 #: js/widgets/jseditor.js:1224
 msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-msgstr ""
+msgstr "यह कोड बनने के बाद ब्लॉक बदल गए हैं। इसे फिर से बनाने के लिए 'कोड रीसेट करें' दबाएं।"
 
 #: js/widgets/jseditor.js:1331
 msgid "Kept as blocks, not in the code:"
@@ -10462,11 +10462,11 @@ msgstr "ब्लॉक के रूप में रखे गए, कोड �
 
 #: js/widgets/jseditor.js:1545
 msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-msgstr ""
+msgstr "लाइन %s पर ब्रेकपॉइंट नहीं जोड़ा जा सकता। ब्रेकपॉइंट केवल '{' या ';' पर खत्म होने वाली लाइनों के बाद जोड़े जा सकते हैं"
 
 #: js/widgets/jseditor.js:1559
 msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-msgstr ""
+msgstr "लाइन %s पर ब्रेकपॉइंट नहीं जोड़ा जा सकता क्योंकि उसके ठीक पास की लाइन पर पहले से एक ब्रेकपॉइंट है।"
 
 #: js/widgets/jseditor.js:1584
 msgid "Debugger added to line %s"
@@ -10506,7 +10506,7 @@ msgstr "संगीतिक मोड के लिए नोट्स का 
 
 #: js/widgets/modewidget.js:236
 msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-msgstr ""
+msgstr "यह टेम्पेरमेंट EDO नहीं है: मोड इसकी पिचों की संख्या का उपयोग करते हैं; ट्यूनिंग बदलने पर यह टेम्पेरमेंट बदल जाता है।"
 
 #: js/widgets/modewidget.js:440
 msgid "Switching tuning replaces the current non-EDO temperament."
@@ -10555,7 +10555,7 @@ msgstr "निर्यात करने के लिए कोई मोड 
 
 #: js/widgets/modewidget.js:1703
 msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-msgstr ""
+msgstr "यह सही EDO मोड नहीं है। आयात के लिए ऐसा मोड चाहिए जो सप्तक के बराबर हिस्सों में बैठता हो।"
 
 #: js/widgets/modewidget.js:1707
 msgid "For a ratio-based tuning, import the file in the temperament widget."
@@ -11040,7 +11040,7 @@ msgstr "अगला पाठ"
 
 #: js/practiceLessons/practiceUI.js:592
 msgid "Starting the next lesson will clear the blocks on your canvas. Continue?"
-msgstr ""
+msgstr "अगला पाठ शुरू करने पर आपके कैनवास के सभी ब्लॉक हट जाएंगे। क्या आप जारी रखना चाहते हैं?"
 
 #: js/practiceLessons/practiceUI.js:724
 msgid "Quest Rewards"
@@ -11430,7 +11430,7 @@ msgstr "प्रकाशित परियोजना देखें"
 
 #: planet/js/LocalCard.js:42
 msgid "Being tracked"
-msgstr ""
+msgstr "ट्रैक हो रहा है"
 
 #: planet/js/LocalCard.js:57
 #: planet/js/Publisher.js:255
@@ -11440,7 +11440,7 @@ msgstr "परियोजना प्रकाशित करें"
 
 #: planet/js/LocalCard.js:63
 msgid "Project name"
-msgstr ""
+msgstr "प्रोजेक्ट का नाम"
 
 #: planet/js/LocalCard.js:70
 msgid "Edit project"
@@ -11529,7 +11529,7 @@ msgstr "बैकअप निर्यात नहीं हो सका।"
 #: planet/js/LocalPlanet.js:400
 #: planet/js/LocalPlanet.js:430
 msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-msgstr ""
+msgstr "बैकअप फ़ाइल आयात नहीं हो सकी। कृपया म्यूज़िक ब्लॉक्स की बैकअप (.zip या .json) फ़ाइल चुनें।"
 
 #: planet/js/LocalPlanet.js:417
 msgid "Imported {n} project(s) ({s} skipped)."
@@ -11590,7 +11590,7 @@ msgstr "पुनः प्रयास करें"
 
 #: planet/js/Publisher.js:620
 msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-msgstr ""
+msgstr "आप अभी ऑफ़लाइन हैं। आप फिर भी जानकारी भर सकते हैं — आपका प्रोजेक्ट कतार में रहेगा और इंटरनेट से दोबारा जुड़ने पर अपने आप प्रकाशित हो जाएगा।"
 
 #: planet/js/StringHelper.js:30
 msgid "Close Planet"
@@ -11734,7 +11734,7 @@ msgstr "म्यूज़िक ब्लॉक्स में खोलें
 #: planet/js/GlobalCard.js:68
 #: planet/js/GlobalCard.js:581
 msgid "Like project"
-msgstr ""
+msgstr "प्रोजेक्ट को लाइक करें"
 
 #: planet/js/GlobalCard.js:73
 msgid "Share project"
@@ -11774,7 +11774,7 @@ msgstr "क्लिपबोर्ड पर लिंक कॉपी कर�
 
 #: planet/js/GlobalCard.js:581
 msgid "Unlike project"
-msgstr ""
+msgstr "प्रोजेक्ट से लाइक हटाएं"
 
 #: planet/js/SaveInterface.js:37
 msgid "Open in Turtle Blocks"
