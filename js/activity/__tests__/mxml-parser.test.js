@@ -1896,7 +1896,12 @@ describe("Test 12: Tempo", () => {
                 "<divisions>1125899906842624</divisions>"
             )
         );
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const [, tempo] = blocks.filter(b => blockName(b) === "setbpm3");
         expect(tempos(blocks)).toEqual([60, 90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
     const hugeDivisions = `1${"0".repeat(308)}`;
