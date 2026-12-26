@@ -527,6 +527,41 @@ class BlockDragController {
                     });
                 }
             }
+
+            // Add sibling argument docks for keyboard navigation when appropriate
+            // This enables arrow key movement between blocks within the same parent block
+            const myDockType = myBlock.docks[0][2];
+            
+            // Check if we have inline blocks in both flow directions (top/bottom)
+            const hasInlineInFlowTop = 
+                myDockType === "vspacein" &&
+                targetBlock.docks.some(dock => ["out", "vspaceout", "caseout"].includes(dock[2]) && dock[2] === "inline");
+            
+            const hasInlineInFlowBottom = 
+                myDockType === "vspaceout" &&
+                targetBlock.docks.some(dock => ["in", "vspacein", "casein"].includes(dock[2]) && dock[2] === "inline");
+            
+            const blockHasInlineArgs = hasInlineInFlowTop || hasInlineInFlowBottom;
+
+            if (blockHasInlineArgs) {
+                const myConnections = [];
+                for (let i = start; i < targetBlock.docks.length; i++) {
+                    if (i >= targetBlock.connections.length) break;
+
+                    if (this._isUsableTargetDock(targetBlock, i, blkType)) {
+                        myConnections.push(i);
+                    }
+                }
+
+                for (const idx of myConnections) {
+                    targets.push({
+                        targetBlock: b,
+                        connectionIndex: idx,
+                        dockX: targetBlock.container.x + targetBlock.docks[idx][0],
+                        dockY: targetBlock.container.y + targetBlock.docks[idx][1]
+                    });
+                }
+            }
         }
 
         const isConnected =

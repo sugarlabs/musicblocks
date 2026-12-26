@@ -5778,6 +5778,234 @@ class Block {
     }
 
     /**
+     * Checks whether a block can currently receive workspace keyboard focus.
+     * @param {number} blockIndex
+     * @private
+     * @returns {boolean}
+     */
+    _isKeyboardNavigableBlock(blockIndex) {
+        const block = this.blocks?.blockList?.[blockIndex];
+        return Boolean(
+            block &&
+            block.name !== "hidden" &&
+            block.name !== "hiddennoflow" &&
+            !block.inCollapsed &&
+            !block.trash &&
+            block.accessibleElement
+        );
+    }
+
+    /**
+     * Resolves a connection through hidden flow connectors to its first focusable block.
+     * @param {number|null} blockIndex
+     * @param {Set<number>} visited
+     * @private
+     * @returns {number|null}
+     */
+    _getVisibleKeyboardChildIndex(blockIndex, visited) {
+        const blockList = this.blocks && this.blocks.blockList;
+        if (
+            blockIndex === null ||
+            blockIndex === undefined ||
+            !Array.isArray(blockList) ||
+            visited.has(blockIndex) ||
+            !blockList[blockIndex]
+        ) {
+            return null;
+        }
+
+        visited.add(blockIndex);
+        const block = blockList[blockIndex];
+        if (block.name !== "hidden" && block.name !== "hiddennoflow") {
+            return this._isKeyboardNavigableBlock(blockIndex) ? blockIndex : null;
+        }
+        if (!Array.isArray(block.connections) || !Array.isArray(block.docks)) {
+            return null;
+        }
+
+        for (let i = 1; i < block.connections.length; i++) {
+            if (!FLOW_DOCK_TYPES.has(block.docks[i] && block.docks[i][2])) {
+                continue;
+            }
+            const childIndex = this._getVisibleKeyboardChildIndex(block.connections[i], visited);
+            if (childIndex !== null) {
+                return childIndex;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds the parent block connected to this block.
+     * @private
+     * @returns {number|null}
+     */
+    _getKeyboardParentIndex() {
+        if (!Array.isArray(this.connections) || this.connections.length === 0) {
+            return null;
+        }
+
+        let parentIndex = this.connections[0];
+        const visited = new Set();
+        while (
+            parentIndex !== null &&
+            parentIndex !== undefined &&
+            this.blocks &&
+            this.blocks.blockList &&
+            this.blocks.blockList[parentIndex] &&
+            !visited.has(parentIndex)
+        ) {
+            visited.add(parentIndex);
+            const parent = this.blocks.blockList[parentIndex];
+            if (
+                parent.name !== "hidden" &&
+                parent.name !== "hiddennoflow" &&
+                this._isKeyboardNavigableBlock(parentIndex)
+            ) {
+                return parentIndex;
+            }
+            parentIndex =
+                Array.isArray(parent.connections) && parent.connections.length > 0
+                    ? parent.connections[0]
+                    : null;
+        }
+        return null;
+    }
+
+    /**
+     * Finds the first focusable child of this block.
+     * @private
+     * @returns {number|null}
+     */
+    _getKeyboardChildIndex() {
+        if (!Array.isArray(this.connections) || !this.blocks || !this.blocks.blockList) {
+            return null;
+        }
+
+        for (let i = 1; i < this.connections.length; i++) {
+            const childIndex = this._getVisibleKeyboardChildIndex(this.connections[i], new Set());
+
+            if (childIndex !== null) {
+                return childIndex;
+            }
+        }
+
+        return null;
+    }
+
+    _getKeyboardSiblingIndex(direction) {
+        const parentIndex = this._getKeyboardParentIndex();
+        if (
+            parentIndex === null ||
+            !this.blocks ||
+            !Array.isArray(this.blocks.blockList) ||
+            !this.blocks.blockList[parentIndex]
+        ) {
+            return null;
+        }
+
+        const parent = this.blocks.blockList[parentIndex];
+        if (!Array.isArray(parent.connections)) {
+            return null;
+        }
+
+        const siblings = [];
+        for (let i = 1; i < parent.connections.length; i++) {
+            if (!FLOW_DOCK_TYPES.has(parent.docks?.[i]?.[2])) {
+                continue;
+            }
+
+            const siblingIndex = this._getVisibleKeyboardChildIndex(
+                parent.connections[i],
+                new Set()
+            );
+            if (siblingIndex !== null) {
+                siblings.push(siblingIndex);
+            }
+        }
+
+        const currentPosition = siblings.indexOf(this.blockIndex);
+        if (currentPosition === -1) {
+            return null;
+        }
+
+        const offset = direction === "previous" ? -1 : 1;
+        const siblingIndex = siblings[currentPosition + offset];
+        return siblingIndex === undefined ? null : siblingIndex;
+    }
+
+    /**
+     * Moves keyboard focus through the block structure and announces the destination.
+     * DOM-element neighbors remain a fallback for detached blocks and existing projects.
+     * @param {"parent"|"child"|"previous"|"next"} direction
+     * @param {HTMLElement} element
+     * @private
+     * @returns {void}
+     */
+    _navigateKeyboardStructure(direction, element) {
+        let targetIndex = null;
+        if (direction === "parent") {
+            targetIndex = this._getKeyboardParentIndex();
+        } else if (direction === "child") {
+            targetIndex = this._getKeyboardChildIndex();
+        } else {
+            targetIndex = this._getKeyboardSiblingIndex(direction);
+        }
+
+        let targetElement = null;
+        if (targetIndex !== null) {
+            targetElement = document.getElementById("accessible-block-" + targetIndex);
+        }
+        const structuralTarget = Boolean(
+            targetElement && typeof targetElement.focus === "function"
+        );
+        const hasConnectedStructure =
+            Array.isArray(this.connections) &&
+            this.connections.some(connection => connection !== null && connection !== undefined);
+
+        if (!structuralTarget && (targetIndex !== null || !hasConnectedStructure)) {
+            const neighbor =
+                direction === "parent" || direction === "previous"
+                    ? element.previousElementSibling
+                    : element.nextElementSibling;
+            if (neighbor && typeof neighbor.focus === "function") {
+                targetElement = neighbor;
+            }
+        }
+
+        if (targetElement && typeof targetElement.focus === "function") {
+            targetElement.focus();
+            const targetLabel = structuralTarget
+                ? this.blocks.blockList[targetIndex].getAccessibleLabel()
+                : targetElement.getAttribute("aria-label");
+            if (targetLabel) {
+                if (structuralTarget) {
+                    const labels = {
+                        parent: _("Parent: %s"),
+                        child: _("Child: %s"),
+                        previous: _("Previous sibling: %s"),
+                        next: _("Next sibling: %s")
+                    };
+                    this._announceScreenReader(_formatMessage(labels[direction], targetLabel), {
+                        interrupt: true
+                    });
+                } else {
+                    this._announceScreenReader(targetLabel, { interrupt: true });
+                }
+            }
+            return;
+        }
+
+        const boundaries = {
+            parent: _("No parent block."),
+            child: _("No child block."),
+            previous: _("No previous sibling."),
+            next: _("No next sibling.")
+        };
+        this._announceScreenReader(boundaries[direction], { interrupt: true });
+    }
+
+    /**
      * Formats a keyboard drop target into a whole-sentence screen-reader label.
      * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean }} target
      * @private
@@ -6187,18 +6415,18 @@ class Block {
                 event.preventDefault();
                 event.stopPropagation();
                 this._startKeyboardMove();
-            } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+            } else if (event.key === "ArrowDown") {
                 event.preventDefault();
-                const next = el.nextElementSibling;
-                if (next && typeof next.focus === "function") {
-                    next.focus();
-                }
-            } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                this._navigateKeyboardStructure("child", el);
+            } else if (event.key === "ArrowRight") {
                 event.preventDefault();
-                const prev = el.previousElementSibling;
-                if (prev && typeof prev.focus === "function") {
-                    prev.focus();
-                }
+                this._navigateKeyboardStructure("next", el);
+            } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                this._navigateKeyboardStructure("parent", el);
+            } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                this._navigateKeyboardStructure("previous", el);
             }
         });
 
