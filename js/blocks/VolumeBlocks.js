@@ -399,19 +399,20 @@ function setupVolumeBlocks(activity) {
 
     /**
      * Represents a SetSynthVolume2Block.
-     * Extends FlowBlock.
+     * Extends FlowClampBlock.
      * @class
-     * @extends FlowBlock
+     * @extends FlowClampBlock
      */
-    class SetSynthVolume2Block extends FlowBlock {
+    class SetSynthVolume2Block extends FlowClampBlock {
         /**
          * Creates an instance of SetSynthVolume2Block.
          */
         constructor() {
-            super("setsynthvolume2", _("set synth volume"));
+            super("setsynthvolume2");
             this.setPalette("volume", activity);
             this.setHelpString();
             this.formBlock({
+                name: _("set synth volume"),
                 args: 2,
                 defaults: [DEFAULTVOICE, 50],
                 argTypes: ["textin", "numberin"],

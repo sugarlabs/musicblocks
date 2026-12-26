@@ -550,6 +550,26 @@ describe("save HTML methods", () => {
         expect(unescapeHTML(extracted)).toBe(data);
     });
 
+    it("should not expand placeholders written inside project text in prepareHTML", () => {
+        const si = new SaveInterface({
+            PlanetInterface: {
+                getCurrentProjectName: jest.fn(() => "{{ data }} tune"),
+                getCurrentProjectDescription: jest.fn(
+                    () => "see {{ project_name }} and {{ project_image }}"
+                ),
+                getCurrentProjectImage: jest.fn(() => "mock-image.png")
+            },
+            prepareExport: jest.fn(() => "Mock Exported Data")
+        });
+
+        const html = si.prepareHTML();
+
+        expect(html).toContain("<title>{{ data }} tune</title>");
+        expect(html).toContain("<p>see {{ project_name }} and {{ project_image }}</p>");
+        expect(html.split("Mock Exported Data")).toHaveLength(2);
+        expect(html).toContain('src="mock-image.png"');
+    });
+
     it("escapeHTML should encode all five HTML special characters", () => {
         expect(escapeHTML("&<>\"'")).toBe("&amp;&lt;&gt;&quot;&#039;");
     });
@@ -655,7 +675,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(mockPrepareHTML).toHaveBeenCalled();
         expect(mockGetProjectName).toHaveBeenCalled();
@@ -674,7 +693,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith(
             "Planet Project.html",
@@ -691,7 +709,6 @@ describe("save HTML methods", () => {
         };
 
         instance.saveHTMLNoPrompt(activity);
-        jest.runAllTimers();
 
         expect(activity.save.downloadURL).toHaveBeenCalledWith("My_Project.html", "blob:mock-html");
     });

@@ -44,9 +44,9 @@ Additional background on why we combine music and programming can be found
 
 **Refer to the following sections to get familiar with this application:**
 
-- [Running Music Blocks](#RUNNING-MUSIC-BLOCKS)
-- [How to set up a local server](#HOW-TO-SET-UP-A-LOCAL-SERVER)
-- [Using Music Blocks](#USING-MUSIC-BLOCKS)
+- [Running Music Blocks](#running-music-blocks)
+- [How to set up a local server](#how-to-set-up-a-local-server)
+- [Using Music Blocks](#using-music-blocks)
 - [Using the Kokoro voice](./Docs/KOKORO_SPEECH.md)
 
 **Turtle Blocks**
@@ -60,16 +60,16 @@ welcome to participate in the evolution of Music Blocks.
 
 **Refer to the following sections to get an idea:**
 
-- [Code of Conduct](#CODE-OF-CONDUCT)
-- [Contributing](#CONTRIBUTING)
-- [Modifying Music Blocks](#MODIFYING-MUSIC-BLOCKS)
-- [Reporting Bugs](#REPORTING-BUGS)
+- [Code of Conduct](#code-of-conduct)
+- [Contributing](#contributing)
+- [Modifying Music Blocks](#modifying-music-blocks)
+- [Reporting Bugs](#reporting-bugs)
 
 **Refer to the following for more information regarding the evolution
 of this project:**
 
-- [Credits](#CREDITS)
-- [Music Blocks in Japan](#MUSIC-BLOCKS-IN-JAPAN)
+- [Credits](#credits)
+- [Music Blocks in Japan](#music-blocks-in-japan)
 
 ## <a name="RUNNING_MUSIC_BLOCKS"></a>Running Music Blocks
 
@@ -265,7 +265,7 @@ changes, test them, and only then make a pull request.
 [Contributing
 Code](https://github.com/sugarlabs/sugar-docs/blob/master/src/contributing.md)
 provides a general overview of Sugar Lab's guidelines. See
-[Contributing](#CONTRIBUTING) section for specific details about this
+[Contributing](#contributing) section for specific details about this
 repository.
 
 ### Containerized Development Environment

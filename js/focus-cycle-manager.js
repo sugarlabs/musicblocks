@@ -252,7 +252,15 @@ class FocusCycleManager {
         }
 
         if (clickedWorkspace) {
-            this._focusWorkspaceFromMouse();
+            // Number/text boxes live in #labelDiv, inside #canvasHolder, but must
+            // keep focus or the native spinner arrows blur the box and close it.
+            const clickedLabelInput =
+                typeof e.target.closest === "function" && Boolean(e.target.closest("#labelDiv"));
+            if (clickedLabelInput) {
+                this._currentZone = "workspace";
+            } else {
+                this._focusWorkspaceFromMouse();
+            }
             return;
         }
 

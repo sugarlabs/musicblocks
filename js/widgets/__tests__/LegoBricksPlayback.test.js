@@ -349,7 +349,8 @@ describe("LegoBricksPlayback", () => {
             widget.colorData = [];
             widget.scanningLines = [
                 { rowIndex: 0, currentColor: { name: "red" }, colorStartTime: 1000 },
-                { rowIndex: 1, currentColor: { name: "blue" }, colorStartTime: 4500 }
+                { rowIndex: 1, currentColor: { name: "blue" }, colorStartTime: 4500 },
+                { rowIndex: 2, currentColor: { name: "yellow" }, colorStartTime: 4000 }
             ];
             widget._setWidgetTimeout = jest.fn();
 
@@ -359,6 +360,9 @@ describe("LegoBricksPlayback", () => {
                 expect.objectContaining({ color: "red", duration: 4000 })
             ]);
             expect(widget.colorData[1]).toBeUndefined();
+            expect(widget.colorData[2].colorSegments).toEqual([
+                expect.objectContaining({ color: "yellow", duration: 1000 })
+            ]);
             expect(widget.hasGeneratedVisualization).toBe(true);
             expect(widget._setWidgetTimeout).toHaveBeenCalledTimes(1);
         });
@@ -438,6 +442,56 @@ describe("LegoBricksPlayback", () => {
             await first;
 
             expect(widget.synth.trigger).not.toHaveBeenCalled();
+        });
+
+        test("plays exact 1000ms non-background columns", async () => {
+            const colorData = [
+                {
+                    note: "C4",
+                    colorSegments: [
+                        { color: "red", duration: 1000 },
+                        { color: "green", duration: 1000 }
+                    ]
+                }
+            ];
+            widget.colorData = colorData;
+
+            const done = widget.playColorMusicPolyphonic(colorData);
+            await jest.advanceTimersByTimeAsync(1000);
+            await done;
+
+            expect(widget.synth.trigger).toHaveBeenCalledTimes(1);
+            expect(widget.synth.trigger).toHaveBeenCalledWith(
+                0,
+                "C4",
+                999,
+                "electronic synth",
+                null,
+                null,
+                false,
+                0
+            );
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", "C4");
+        });
+
+        test("plays a note when adjacent non-background segments fill a merged column", async () => {
+            const colorData = [
+                {
+                    note: "C4",
+                    colorSegments: [
+                        { color: "red", duration: 600 },
+                        { color: "blue", duration: 600 }
+                    ]
+                }
+            ];
+            widget.colorData = colorData;
+
+            const done = widget.playColorMusicPolyphonic(colorData);
+            await jest.advanceTimersByTimeAsync(1200);
+            await done;
+
+            expect(widget.synth.trigger).toHaveBeenCalledTimes(1);
+            expect(widget.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", "C4");
         });
     });
 });

@@ -6721,14 +6721,14 @@ const MUNSELL = [
  * @param {string} hex1 - The first hex color value.
  * @param {string} hex2 - The second hex color value.
  * @param {number} p - The interpolation parameter (between 0 and 1).
- * @returns {string} The interpolated color as a CSS rgba() string (e.g., "rgba(255, 0, 0, 1)").
+ * @returns {string|null} The interpolated color as a CSS rgba() string (e.g., "rgba(255, 0, 0, 1)"), or null if both colors are missing.
  */
 const interpColor = (hex1, hex2, p) => {
-    if (hex1 === undefined && hex2 === undefined) {
-        null;
-    } else if (hex1 === undefined) {
+    if ((hex1 === undefined || hex1 === null) && (hex2 === undefined || hex2 === null)) {
+        return null;
+    } else if (hex1 === undefined || hex1 === null) {
         hex1 = hex2;
-    } else if (hex2 === undefined) {
+    } else if (hex2 === undefined || hex2 === null) {
         hex2 = hex1;
     }
 
@@ -6767,6 +6767,9 @@ let getMunsellColor = (hue, value, chroma) => {
     // We linear-interpret value.
     // A modulo, not a loop that adds 40: -Infinity would never get out of the loop.
     const h = ((Math.round(hue / 2.5) % 40) + 40) % 40;
+    if (isNaN(h)) {
+        return undefined;
+    }
 
     let v1 = Math.floor(value / 10);
     let v2 = v1 + 1;
@@ -6802,19 +6805,15 @@ let getMunsellColor = (hue, value, chroma) => {
  * @returns {Array} An array containing value, chroma, and RGB components of the color.
  */
 let getcolor = color => {
-    let h1 = Math.floor(color / 2.5);
-    let h2 = h1 + 1;
-    const p = h2 - color / 2.5;
-
-    h1 %= 40; // doesn't guarentee it will be positive.
-    while (h1 < 0) {
-        h1 += 40;
+    if (typeof color !== "number" || !Number.isFinite(color)) {
+        color = 0;
     }
 
-    h2 = h1 + 1;
-    if (h2 === 40) {
-        h2 = 0;
-    }
+    // Wrap into [0, 100) before computing h1/h2/p so huge magnitudes keep exact weights.
+    const wrapped = ((color % 100) + 100) % 100;
+    const h1 = Math.floor(wrapped / 2.5) % 40;
+    const h2 = (h1 + 1) % 40;
+    const p = Math.floor(wrapped / 2.5) + 1 - wrapped / 2.5;
 
     const v = Math.floor(COLORS40[h1][0] * p + COLORS40[h2][0] * (1 - p));
     const c = Math.floor(COLORS40[h1][1] * p + COLORS40[h2][1] * (1 - p));

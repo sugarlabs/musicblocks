@@ -336,7 +336,9 @@ describe("ModeWidget", () => {
                 })
             },
             blocks: {
-                blockList: []
+                blockList: [],
+                isLoading: jest.fn(() => false),
+                runAfterLoad: jest.fn(callback => callback())
             },
             storage: {},
             textMsg: jest.fn(),
@@ -1785,13 +1787,96 @@ describe("ModeWidget", () => {
             expect(svg.style.pointerEvents).toBe("auto");
         });
 
-        test("closing the widget still cancels a pending export", () => {
+        test.each(["managed", "fallback"])(
+            "closing right after Save still adds the Define Mode block with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                modeWidget._save();
+                modeWidget.widgetWindow.onclose();
+                jest.advanceTimersByTime(2000);
+
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                expect(exported[0][1][0]).toBe("definemode");
+            }
+        );
+
+        test("Save does not add the Define Mode block to a project opened meanwhile", () => {
+            modeWidget.activity.workspaceClears = 0;
             modeWidget.blocks.loadNewBlocks = jest.fn();
             modeWidget._save();
             modeWidget.widgetWindow.onclose();
-            jest.runAllTimers();
+            // New Project, Load or a lesson clears the workspace.
+            modeWidget.activity.workspaceClears += 1;
+            jest.advanceTimersByTime(2000);
 
             expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save waits for a load in progress and checks again before adding Define Mode", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            // A lesson clears the workspace before the other load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            waiting.forEach(callback => callback());
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("Save still adds Define Mode when a load in progress fails", () => {
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn((callback, onFailure) =>
+                waiting.push({ callback, onFailure })
+            );
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // The other load fails, which drops the waiting callback.
+            waiting.shift().onFailure(new Error("load failed"));
+            jest.advanceTimersByTime(0);
+            expect(waiting).toHaveLength(1);
+            waiting.shift().callback();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(modeWidget.blocks.loadNewBlocks.mock.calls[1][0][0][1][0]).toBe("definemode");
+        });
+
+        test("Save waits again if another callback starts a load first", () => {
+            modeWidget.activity.workspaceClears = 0;
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            const waiting = [];
+            modeWidget.blocks.runAfterLoad = jest.fn(callback => waiting.push(callback));
+            modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            // An earlier callback started a load before this one ran.
+            modeWidget.blocks.isLoading = jest.fn(() => true);
+            waiting.shift()();
+            expect(waiting).toHaveLength(1);
+
+            // A lesson clears the workspace before that load finishes.
+            modeWidget.activity.workspaceClears += 1;
+            modeWidget.blocks.isLoading = jest.fn(() => false);
+            waiting.shift()();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        });
+
+        test("closing the widget still cancels its own timers", () => {
+            modeWidget._rotateRight();
+            expect(modeWidget._timerManager.activeTimeoutCount).toBeGreaterThan(0);
+            modeWidget.widgetWindow.onclose();
+
             expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
         });
     });

@@ -69,6 +69,21 @@ describe("SaveInterface", () => {
             expect(html).toContain("A cool project");
         });
 
+        it("should not expand placeholders written inside project text", () => {
+            const html = saveInterface.prepareHTML(
+                "{{ data }} tune",
+                "Mock Data",
+                "mock-image.png",
+                "see {{ project_name }} and {{ project_button }}",
+                "abc-123"
+            );
+
+            expect(html).toContain("<title>{{ data }} tune</title>");
+            expect(html).toContain("<p>see {{ project_name }} and {{ project_button }}</p>");
+            expect(html.split("Mock Data")).toHaveLength(2);
+            expect(html.split("abc-123")).toHaveLength(2);
+        });
+
         it("should escape HTML to prevent script injection", () => {
             const html = saveInterface.prepareHTML('<script>alert("xss")</script>', "", "", "", "");
             expect(html).not.toContain("<script>");

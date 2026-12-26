@@ -40,18 +40,24 @@ global.platformThemes = {
         background: "#F9F9F9",
         header: "#4DA6FF",
         selectorSelected: "#1A8CFF",
+        paletteBackground: "#FFFFFF",
+        paletteText: "#666666",
         paletteColors: {}
     },
     dark: {
         background: "#303030",
         header: "#1E88E5",
         selectorSelected: "#1E88E5",
+        paletteBackground: "#1C1C1C",
+        paletteText: "#BDBDBD",
         paletteColors: {}
     },
     highcontrast: {
         background: "#000000",
         header: "#00FFFF",
         selectorSelected: "#00CCCC",
+        paletteBackground: "#000000",
+        paletteText: "#FFFFFF",
         paletteColors: {}
     }
 };
@@ -241,6 +247,53 @@ describe("ThemeBox", () => {
         themeBox.light_onclick();
         expect(document.body.classList.contains("light")).toBe(true);
         expect(document.body.classList.contains("dark")).toBe(false);
+    });
+
+    test("OS theme change does not overwrite explicit highcontrast mode", () => {
+        const originalMatchMedia = window.matchMedia;
+        let capturedHandler;
+        const mockMq = {
+            matches: false,
+            addEventListener: jest.fn((_, handler) => {
+                capturedHandler = handler;
+            }),
+            addListener: jest.fn()
+        };
+        window.matchMedia = jest.fn().mockReturnValue(mockMq);
+
+        try {
+            // Startup in highcontrast mode
+            themeBox._theme = "highcontrast";
+            themeBox.initializeTheme();
+            mockActivity.textMsg.mockClear();
+
+            capturedHandler({ matches: true });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(document.body.classList.contains("dark")).toBe(false);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+
+            capturedHandler({ matches: false });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(document.body.classList.contains("light")).toBe(false);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+
+            // Switching to light resumes OS auto-switching; returning to highcontrast locks it again
+            themeBox.light_onclick();
+            capturedHandler({ matches: true });
+            expect(themeBox._theme).toBe("dark");
+
+            themeBox.highcontrast_onclick();
+            mockActivity.textMsg.mockClear();
+            capturedHandler({ matches: false });
+            expect(themeBox._theme).toBe("highcontrast");
+            expect(document.body.classList.contains("highcontrast")).toBe(true);
+            expect(mockActivity.textMsg).not.toHaveBeenCalled();
+        } finally {
+            window.matchMedia = originalMatchMedia;
+            document.body.classList.remove("highcontrast", "light", "dark");
+        }
     });
 
     // Regression test for #7172: applyThemeInstantly must read from
@@ -598,5 +651,77 @@ describe("ThemeBox", () => {
             themeBox.refreshUIComponents();
             expect(refresh).not.toHaveBeenCalled();
         });
+    });
+
+    test("applyThemeInstantly() repaints sidebar palette buttons immediately (fixes #5825)", () => {
+        global.PALETTEICONS = { search: "<svg></svg>", rhythm: "<svg></svg>" };
+        global.MULTIPALETTEICONS = [];
+        global.makePaletteIcons = jest.fn(() => ({ src: "data:image/svg+xml," }));
+
+        // Build the DOM the palette refresh actually walks — two tables
+        // inside #palette > div, where the second table holds the search row
+        // and the per-palette buttons. One row uses a label that does not map
+        // to a PALETTEICONS key (custom/plugin palette, translated label),
+        // which is the precise scenario the old gate skipped.
+        // Avoid indented innerHTML — the resulting whitespace text node
+        // becomes paletteElement.childNodes[0] and trips an unrelated
+        // existing call elsewhere in refreshUIComponents.
+        const palette = document.getElementById("palette");
+        palette.innerHTML =
+            "<div>" +
+            "<table><thead><tr></tr></thead></table>" +
+            "<table><tbody>" +
+            '<tr id="row-search"><td><img src=""></td><td style="color: #000">Search</td></tr>' +
+            '<tr id="row-rhythm" style="background-color: #FFFFFF"><td><img src=""></td><td style="color: #000">Rhythm</td></tr>' +
+            '<tr id="row-custom" style="background-color: #FFFFFF"><td><img src=""></td><td style="color: #000">Plugin Palette</td></tr>' +
+            "</tbody></table>" +
+            "</div>";
+
+        mockActivity.palettes = { cellSize: 32, dict: {}, activePalette: null };
+
+        themeBox._theme = "dark";
+        themeBox.applyThemeInstantly();
+
+        // Both rows — including the one whose label doesn't match
+        // PALETTEICONS — must reflect the dark theme's palette background.
+        const darkBg = "rgb(28, 28, 28)"; // #1C1C1C
+        const rhythmRow = document.getElementById("row-rhythm");
+        const customRow = document.getElementById("row-custom");
+        expect(rhythmRow.style.backgroundColor).toBe(darkBg);
+        expect(customRow.style.backgroundColor).toBe(darkBg);
+
+        // And switching back to light must repaint both rows again, not leave
+        // them on the dark color until the user hovers.
+        themeBox._theme = "light";
+        themeBox.applyThemeInstantly();
+        const lightBg = "rgb(255, 255, 255)";
+        expect(rhythmRow.style.backgroundColor).toBe(lightBg);
+        expect(customRow.style.backgroundColor).toBe(lightBg);
+    });
+
+    test("applyThemeInstantly() repaints the palette selector tab background", () => {
+        global.PALETTEICONS = { music: "<svg></svg>" };
+        global.MULTIPALETTEICONS = ["music"];
+        global.makePaletteIcons = jest.fn(() => ({ src: "data:image/svg+xml," }));
+
+        const palette = document.getElementById("palette");
+        palette.innerHTML =
+            "<div>" +
+            "<table><thead><tr>" +
+            '<td id="tab-music" style="background-color: #FFFFFF"><img src=""><div></div></td>' +
+            "</tr></thead></table>" +
+            "<table><tbody></tbody></table>" +
+            "</div>";
+
+        mockActivity.palettes = { cellSize: 32, dict: {}, activePalette: null };
+        const tab = document.getElementById("tab-music");
+
+        themeBox._theme = "dark";
+        themeBox.applyThemeInstantly();
+        expect(tab.style.backgroundColor).toBe("rgb(28, 28, 28)");
+
+        themeBox._theme = "light";
+        themeBox.applyThemeInstantly();
+        expect(tab.style.backgroundColor).toBe("rgb(255, 255, 255)");
     });
 });

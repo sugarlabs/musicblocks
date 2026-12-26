@@ -463,6 +463,34 @@ describe("saveMxmlOutput", () => {
         expect(duration).toBeGreaterThan(0);
     });
 
+    it("writes triplet 128th notes at their true length", () => {
+        const triplet128th = pitch => [[pitch], 1, 0, [3, 64], 128, false, false, null, null];
+        const logo = {
+            notation: {
+                notationStaging: {
+                    0: [
+                        triplet128th("C4"),
+                        triplet128th("D4"),
+                        triplet128th("E4"),
+                        [["F4"], 4, 0, null, null, false, false, null, null]
+                    ]
+                }
+            }
+        };
+
+        const output = saveMxmlOutput(logo);
+        const divisions = Number(output.match(/<divisions>(\d+)<\/divisions>/)[1]);
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(m =>
+            Number(m[1])
+        );
+
+        expect(durations).toHaveLength(4);
+        durations.slice(0, 3).forEach(duration => {
+            expect(duration * 48).toBe(divisions);
+        });
+        expect(durations[3]).toBe(divisions);
+    });
+
     it("should scale divisions to satisfy every distinct tuplet ratio in a voice", () => {
         // A note reducing to a 3:2 tuplet and one reducing to a 5:2 tuplet in the same
         // voice both need to divide the voice's divisions-per-whole-note evenly;

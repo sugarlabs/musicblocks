@@ -325,6 +325,16 @@ describe("setupVolumeBlocks", () => {
     });
 
     describe("SetSynthVolume2Block", () => {
+        it("extends FlowClampBlock and defines its display name in formBlock", () => {
+            const setSynthVol2Block = createdBlocks["setsynthvolume2"];
+            expect(setSynthVol2Block).toBeInstanceOf(FlowClampBlock);
+            expect(setSynthVol2Block.blockParams).toMatchObject({
+                name: "set synth volume",
+                args: 2,
+                argTypes: ["textin", "numberin"]
+            });
+        });
+
         it("should return undefined if third argument is undefined", () => {
             const setSynthVol2Block = createdBlocks["setsynthvolume2"];
             const ret = setSynthVol2Block.flow(["piano", 80], logo, turtleIndex, "blkSSV2");

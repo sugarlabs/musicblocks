@@ -57,7 +57,10 @@ function normalizeLanguageCode(language) {
     // the language alone, except Chinese: zh_CN is Simplified and zh_TW Traditional.
     // A one-character subtag starts an extension or private use (-u-, -x-), so
     // nothing from there on names a script or region.
-    const [base, ...subtags] = language.replace(/-[a-z0-9](-.*)?$/i, "").split("-");
+    const [base, ...subtags] = language
+        .replace(/_/g, "-")
+        .replace(/-[a-z0-9](-.*)?$/i, "")
+        .split("-");
     if (base.toLowerCase() === "en" && subtags.some(tag => tag.toLowerCase() === "gb")) {
         return "en_GB";
     }
@@ -65,7 +68,7 @@ function normalizeLanguageCode(language) {
         const traditional = subtags.some(tag => TRADITIONAL_CHINESE_SUBTAGS.has(tag.toLowerCase()));
         return traditional ? "zh_TW" : "zh_CN";
     }
-    return base;
+    return base.toLowerCase();
 }
 
 const LanguageUtils = {

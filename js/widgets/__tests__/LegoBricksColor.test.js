@@ -242,6 +242,18 @@ describe("LegoBricksColor", () => {
             ]);
         });
 
+        test("saves a previous color segment of exactly 1000ms", () => {
+            const l = line();
+            widget._sampleAndDetectColor(l, 1000);
+            pixel = [0, 0, 255, 255];
+
+            widget._sampleAndDetectColor(l, 2000);
+            expect(l.currentColor.name).toBe("blue");
+            expect(widget.colorData[0].colorSegments).toEqual([
+                expect.objectContaining({ color: "red", duration: 1000 })
+            ]);
+        });
+
         test("ignores transparent pixels", () => {
             pixel = [255, 0, 0, 0];
             const l = line();

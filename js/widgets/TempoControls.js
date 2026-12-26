@@ -83,6 +83,36 @@ class TempoControls {
     }
 
     /**
+     * One limit of a row whose beat value isn't 1/4, in the row's beats: "1/8 beats per minute
+     * must be greater than 60" or
+     * "maximum 1/8 beats per minute is 2000".
+     * @private
+     * @param {number} i - The row.
+     * @param {boolean} tooFast - Whether to name the highest BPM rather than the lowest.
+     * @returns {string} The limit.
+     */
+    _bpmLimitMessage(i, tooFast) {
+        const [minBPM, maxBPM] = this._bpmLimits(i);
+        const obj = rationalToFraction(this._beatValue(i));
+        const beat = obj[0] + "/" + obj[1];
+        // Round a fractional limit to 2 places, as the BPM blocks do: the maximum
+        // for a beat value of 300 reads 0.83, not 0.8333333333333334. A limit too
+        // small for 2 places (0.0025 for a beat value of 100000) keeps 2 significant
+        // figures instead, so the message never names a maximum or minimum of 0.
+        const shown = limit => {
+            const rounded = Math.round(limit * 100) / 100;
+            return rounded === 0 && limit > 0 ? Number(limit.toPrecision(2)) : rounded;
+        };
+        // One whole sentence per limit, so a translation can put the beat value (%1) and the
+        // BPM (%2) wherever its word order needs them.
+        const sentence = tooFast
+            ? _("maximum %1 beats per minute is %2")
+            : _("%1 beats per minute must be greater than %2");
+        const limit = String(shown(tooFast ? maxBPM : minBPM));
+        return sentence.replace(/%1/g, () => beat).replace(/%2/g, () => limit);
+    }
+
+    /**
      * Tells the user a row's BPM was out of range: msg for a beat value of 1/4, else the limit
      * in the row's beats, in the words the BPM blocks use.
      * @private
@@ -92,28 +122,8 @@ class TempoControls {
      * @returns {void}
      */
     _bpmRangeError(i, msg, tooFast) {
-        const beatValue = this._beatValue(i);
-        if (beatValue !== 0.25) {
-            const [minBPM, maxBPM] = this._bpmLimits(i);
-            const obj = rationalToFraction(beatValue);
-            const beat = obj[0] + "/" + obj[1];
-            // Round a fractional limit to 2 places, as the BPM blocks do: the maximum
-            // for a beat value of 300 reads 0.83, not 0.8333333333333334. A limit too
-            // small for 2 places (0.0025 for a beat value of 100000) keeps 2 significant
-            // figures instead, so the message never names a maximum or minimum of 0.
-            const shown = limit => {
-                const rounded = Math.round(limit * 100) / 100;
-                return rounded === 0 && limit > 0 ? Number(limit.toPrecision(2)) : rounded;
-            };
-            msg = tooFast
-                ? _("maximum") +
-                  " " +
-                  beat +
-                  " " +
-                  _("beats per minute is %s").replace(/%s/g, () => shown(maxBPM))
-                : beat +
-                  " " +
-                  _("beats per minute must be greater than %s").replace(/%s/g, () => shown(minBPM));
+        if (this._beatValue(i) !== 0.25) {
+            msg = this._bpmLimitMessage(i, tooFast);
         }
         this.activity.errorMsg(msg, null, null, 3000);
     }
@@ -172,12 +182,13 @@ class TempoControls {
 
         // isNaN("") is false and Number("") is 0, so an empty input would set the slowest tempo.
         if (isNaN(input) || String(input).trim() === "") {
-            this.activity.errorMsg(
-                _("Please enter a number between 30 and 1000"),
-                null,
-                null,
-                3000
-            );
+            // 30 to 1000 holds only for a beat value of 1/4: at 1/8 the row allows 60 to 2000,
+            // so name both of the row's own limits, as the out-of-range messages do.
+            const msg =
+                this._beatValue(i) === 0.25
+                    ? _("Please enter a number between 30 and 1000")
+                    : this._bpmLimitMessage(i, false) + "; " + this._bpmLimitMessage(i, true);
+            this.activity.errorMsg(msg, null, null, 3000);
             return;
         }
 

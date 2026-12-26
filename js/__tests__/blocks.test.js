@@ -3625,6 +3625,99 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
         });
 
+        it("loads a Turtle Blocks file that ends with turtle and font scale rows", async () => {
+            // The last two rows of a file saved by Turtle Blocks.
+            const turtleRow = [-1, ["turtle", "Yertle"], -1144.79, 980.36, 100.0, 78, 99, 25.0];
+            const fontScaleRow = [-1, "_saved_font_scale", 0, 0, 2.0];
+            expect(Blocks.isLegacyMetadataEntry(turtleRow)).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, ["turtle", "Yertle"], 0, 0, [null]])).toBe(
+                false
+            );
+            expect(Blocks.isLegacyMetadataEntry([-1, ["turtle", "Yertle"], 0, 0, "90"])).toBe(
+                false
+            );
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                forward: { hasCapability: () => false, dockTypes: [] },
+                number: { hasCapability: () => false, dockTypes: [] }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks.updateBlockText = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn((name, offset, conns, post, args) => {
+                blocks.blockList.push({ name, connections: conns, container: { x: 0, y: 0 } });
+                if (post) {
+                    post(args);
+                }
+            });
+
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, 1, null]],
+                [1, ["number", { value: 25 }], 160, 100, [0]],
+                turtleRow,
+                fontScaleRow
+            ]);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.blockList.map(b => [b.name, b.connections])).toEqual([
+                ["forward", [null, 1, null]],
+                ["number", [0]]
+            ]);
+            // The load now waits on the two blocks only, not on the metadata rows.
+            expect(blocks._loadCounter).toBe(2);
+
+            // Each block calls cleanupAfterLoad() once its artwork is drawn.
+            const { PubSub } = require("../pubsub");
+            const savedPubsub = global.pubsub;
+            global.pubsub = new PubSub();
+            const loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            try {
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                const finished = jest.fn();
+                global.pubsub.on("finishedLoading", finished);
+
+                await blocks.cleanupAfterLoad();
+                await blocks.cleanupAfterLoad();
+
+                expect(finished).toHaveBeenCalledTimes(1);
+                expect(blocks.isLoading()).toBe(false);
+            } finally {
+                loadContainer.remove();
+                global.pubsub = savedPubsub;
+            }
+        });
+
+        it.each([
+            [
+                "a connections array",
+                [null, 99],
+                "Cannot load project: invalid block connection detected."
+            ],
+            [
+                "a heading that is not a number",
+                "90",
+                "Cannot load project: malformed block structure detected."
+            ]
+        ])("still rejects a trailing turtle row with %s", (_label, slot, message) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks([
+                [0, "forward", 100, 100, [null, null, null]],
+                [1, ["turtle", "Yertle"], 0, 0, slot]
+            ]);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(message);
+            expect(blocks.blockList).toEqual([]);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],
@@ -3652,6 +3745,84 @@ describe("Blocks Foundation", () => {
                 "Cannot load project: circular block connection detected."
             );
             expect(blocks.blockList).toEqual([]);
+        });
+
+        // The repair moves the block after a clamp under a new hidden block, so
+        // the check has to follow that new parent, not skip the parent pointer.
+        it("rejects a parent cycle that the clamp repair would close", () => {
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [1, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(closedByRepair);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+        });
+
+        it("rejects a longer parent cycle that the clamp repair would close", () => {
+            // The clamp hangs below the block after the block after it.
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [2, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, 2]],
+                [2, "forward", 0, 0, [1, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+        });
+
+        it("accepts a stale parent cycle that the clamp repair removes", () => {
+            // 2 and 3 are each other's parent until the repair puts 2 below the clamp.
+            const repairable = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "vibrato", 0, 0, [0, null, null, null, 2]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            expect(Blocks.hasCycle(repairable)).toBe(true);
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+        });
+
+        it("accepts stale parent cycles that the Note and Action repairs remove", () => {
+            // In each project 2 and 3 are each other's parent until the repair
+            // puts 2 below block 1 (Note) or block 0 (Action).
+            const noteArgument = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 4 }], 0, 0, [3]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const noteClamp = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, null, 2, null]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const actionFirstBlock = [
+                [0, "action", 0, 0, [null, 1, 2, null]],
+                [1, ["text", { value: "action" }], 0, 0, [0]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            for (const repairable of [noteArgument, noteClamp, actionFirstBlock]) {
+                expect(Blocks.hasCycle(repairable)).toBe(true);
+                expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            }
+        });
+
+        it("follows repaired parents by array position, not by the stored block id", () => {
+            const renumbered = [
+                [10, "backward", 0, 0, [null, 1]],
+                [0, "forward", 0, 0, [99, null]]
+            ];
+            expect(Blocks.hasCycle(renumbered, { ignoreRepairedParents: true })).toBe(false);
         });
 
         it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
@@ -4250,6 +4421,7 @@ describe("Blocks Foundation", () => {
             ["neighbor2", 2],
             ["phaser", 3],
             ["setdrum", 1],
+            ["setsynthvolume2", 2],
             ["settimbre", 1],
             ["tremolo", 2]
         ])("hidden block after a %s clamp", (name, argCount) => {
@@ -4356,6 +4528,97 @@ describe("Blocks Foundation", () => {
                 project.push([end, "print", 0, 0, [1, end + 1, null]]);
                 project.push([end + 1, ["text", { value: "after" }], 0, 0, [end]]);
                 expect(Blocks.getRepairedParentIndices(project).has(end)).toBe(true);
+            });
+        });
+
+        describe("legacy 4-connection setsynthvolume2 and post-repair cycle guard", () => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", "setsynthvolume2", "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            it("inserts an empty clamp-body slot when upgrading a 4-connection setsynthvolume2 with a continuation", () => {
+                const project = [
+                    [0, "start", 100, 100, [null, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, 4]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]],
+                    [4, "print", 0, 0, [1, 5, null]],
+                    [5, ["text", { value: "after" }], 0, 0, [4]]
+                ];
+
+                const built = load(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                expect(built[1]).toEqual(["setsynthvolume2", [0, 2, 3, null, 6]]);
+                expect(built[4]).toEqual(["print", [6, 5, null]]);
+                expect(built[6]).toEqual(["hidden", [1, 4]]);
+            });
+
+            it("inserts an empty clamp-body slot when upgrading a 4-connection setsynthvolume2 ending in null", () => {
+                const project = [
+                    [0, "start", 100, 100, [null, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, null]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]]
+                ];
+
+                const built = load(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                expect(built[1]).toEqual(["setsynthvolume2", [0, 2, 3, null, 4]]);
+                expect(built[4]).toEqual(["hidden", [1, null]]);
+            });
+
+            it("aborts and preserves the session if clamp repair introduces a parent cycle", async () => {
+                const project = [
+                    [0, "start", 100, 100, [4, 1, null]],
+                    [1, "setsynthvolume2", 0, 0, [0, 2, 3, null, 4]],
+                    [2, ["voicename", { value: "piano" }], 0, 0, [1]],
+                    [3, ["number", { value: 10 }], 0, 0, [1]],
+                    [4, "print", 0, 0, [99, 5, null]],
+                    [5, ["text", { value: "after" }], 0, 0, [4]]
+                ];
+                expect(Blocks.hasCycle(project, { ignoreRepairedParents: true })).toBe(false);
+
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const known of ["start", "setsynthvolume2", "print", "hidden"]) {
+                    blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+
+                let failedPayload = null;
+                const onFailed = payload => {
+                    failedPayload = payload;
+                };
+                global.pubsub.on("loadFailed", onFailed);
+                try {
+                    blocks.loadNewBlocks(project);
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                } finally {
+                    global.pubsub.off("loadFailed", onFailed);
+                }
+
+                expect(mockActivity.errorMsg).toHaveBeenCalled();
+                expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+                expect(failedPayload).not.toBeNull();
+                expect(failedPayload.error.preserveSession).toBe(true);
             });
         });
 
@@ -7239,7 +7502,7 @@ describe("Blocks Foundation", () => {
 
             window.removeEventListener("error", onWindowError);
 
-            expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+            expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
             expect(activity.errorMsg).toHaveBeenCalled();
 
             // The fallback's own load (DATAOBJS) must have found the flag
@@ -10516,5 +10779,404 @@ describe("adjustDocks - customNote preservation", () => {
         expect(blocks.blockList[0].value).toBe("D(+30¢)");
         expect(blocks.blockList[0].customID).toBe("temp_b");
         expect(blocks.updateBlockText).toHaveBeenCalledWith(0);
+    });
+});
+
+describe("Undo and redo of an insert into an occupied arg-clamp slot", () => {
+    const makeArg = (value, extra = {}) => ({
+        name: "number",
+        value,
+        trash: false,
+        inCollapsed: false,
+        collapsed: false,
+        container: { x: 0, y: 0 },
+        docks: [[0, 0, "numberout"]],
+        connections: [null],
+        text: { text: "" },
+        isArgBlock: () => true,
+        isArgumentLikeBlock: () => false,
+        isArgFlowClampBlock: () => false,
+        isInlineCollapsible: () => false,
+        isCollapsible: () => false,
+        isNoHitBlock: () => false,
+        isArgClamp: () => false,
+        highlight: jest.fn(),
+        unhighlight: jest.fn(),
+        ...extra
+    });
+
+    // Slots are listed by the block each holds: foo(1, 2) is blocks 2 and 3.
+    const setup = name => {
+        const isMakeBlock = name === "makeblock";
+        const activity = {
+            storage: {},
+            trashcan: {},
+            boundary: {},
+            macroDict: {},
+            palettes: {
+                dict: { action: { hideMenu: jest.fn() } },
+                show: jest.fn(),
+                hide: jest.fn(),
+                updatePalettes: jest.fn(),
+                removeActionPrototype: jest.fn()
+            },
+            logo: { synth: { loadSynth: jest.fn() }, doStopTurtles: jest.fn() },
+            blocksContainer: {
+                x: 0,
+                y: 0,
+                addChild: jest.fn(),
+                removeChild: jest.fn(),
+                setChildIndex: jest.fn(),
+                children: []
+            },
+            canvas: { width: 800, height: 600 },
+            turtles: { running: jest.fn(() => false) },
+            refreshCanvas: jest.fn(),
+            errorMsg: jest.fn(),
+            textMsg: jest.fn(),
+            setSelectionMode: jest.fn(),
+            stopLoadAnimation: jest.fn(),
+            setHomeContainers: jest.fn(),
+            __tick: jest.fn()
+        };
+        const blocks = new Blocks(activity);
+        const target = makeArg(null, {
+            name,
+            docks: isMakeBlock
+                ? [
+                      [0, -40, "anyout"],
+                      [0, 0, "textin"],
+                      [0, 40, "numberin"],
+                      [0, 80, "numberin"]
+                  ]
+                : [
+                      [0, -40, "out"],
+                      [0, 0, "textin"],
+                      [0, 40, "numberin"],
+                      [0, 80, "numberin"],
+                      [0, 120, "in"]
+                  ],
+            connections: isMakeBlock ? [null, 1, 2, 3] : [null, 1, 2, 3, null],
+            argClampSlots: [1, 1],
+            isArgBlock: () => isMakeBlock,
+            isArgClamp: () => true,
+            isArgumentLikeBlock: () => true,
+            isArgFlowClampBlock: () => !isMakeBlock,
+            updateArgSlots: jest.fn(function (slots) {
+                this.argClampSlots = slots;
+            })
+        });
+        blocks.blockList = [
+            target,
+            makeArg("foo", { connections: [0] }),
+            makeArg(1, { connections: [0], container: { x: 500, y: 500 } }),
+            makeArg(2, { connections: [0], container: { x: 600, y: 600 } }),
+            makeArg(9, { container: { x: 0, y: 40 } })
+        ];
+        blocks.blockList.forEach((blk, i) => {
+            blk.blockIndex = i;
+        });
+        Object.assign(blocks, {
+            _getNearbyBlocks: () => [0, 1, 2, 3, 4],
+            _updateSpatialGrid: jest.fn(),
+            _beginDeferCheckBounds: jest.fn(),
+            _endDeferCheckBounds: jest.fn(),
+            scheduleCheckBounds: jest.fn(),
+            adjustDocks: jest.fn(),
+            raiseStackToTop: jest.fn(),
+            findTopBlock: jest.fn(blk => blk),
+            findBottomBlock: jest.fn(blk => blk),
+            insideExpandableBlock: jest.fn(() => null),
+            _insideNoteBlock: jest.fn(() => null),
+            addDefaultBlock: jest.fn(),
+            adjustExpandableClampBlock: jest.fn(),
+            _countBlocksInStack: jest.fn(() => 1),
+            _addRemoveVspaceBlock: jest.fn(),
+            _adjustExpandableTwoArgBlock: jest.fn(),
+            _getBlockSize: jest.fn(() => 1),
+            _newLocalArgBlock: jest.fn(),
+            hideSnapIndicator: jest.fn(),
+            showSnapIndicator: jest.fn(),
+            reInitWidget: jest.fn(),
+            moveBlock: jest.fn((blk, x, y) => {
+                blocks.blockList[blk].container.x = x;
+                blocks.blockList[blk].container.y = y;
+            })
+        });
+        blocks.dragStartX = 700;
+        blocks.dragStartY = 700;
+        return { blocks, target };
+    };
+
+    const state = target => ({
+        connections: target.connections.slice(),
+        slots: target.argClampSlots.slice()
+    });
+
+    // Slot heights follow each block's size, and a clamp is as tall as its slots say.
+    const useRealSizes = blocks => {
+        blocks.blockList.forEach(blk => {
+            blk.size = blk.size ?? 1;
+        });
+        blocks._getBlockSize = blk => blocks.blockList[blk].size;
+    };
+
+    it.each(["doArg", "makeblock"])("restores %s on undo and reapplies it on redo", async name => {
+        const { blocks, target } = setup(name);
+        const before = state(target);
+
+        await blocks.blockMoved(4);
+        const after = state(target);
+        expect(after.connections.slice(2, 5)).toEqual([2, 4, 3]);
+        expect(after.slots).toHaveLength(3);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+    });
+
+    it("reuses an empty slot below and keeps each argument's height", async () => {
+        const { blocks, target } = setup("doArg");
+        target.connections = [null, 1, 2, null, null];
+        blocks.blockList[2].size = 3;
+        blocks.blockList[4].size = 2;
+        target.argClampSlots = [3, 1];
+        useRealSizes(blocks);
+        const before = state(target);
+
+        await blocks.blockMoved(4);
+        const after = state(target);
+        expect(after).toEqual({ connections: [null, 1, 2, 4, null], slots: [3, 2] });
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual(before);
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(after);
+    });
+
+    it("leaves a clamp alone when Delete took an argument out of it", async () => {
+        const { blocks, target } = setup("doArg");
+        await blocks.blockMoved(4);
+
+        // Delete detaches both ends of the link and records nothing.
+        target.connections[2] = null;
+        blocks.blockList[2].connections[0] = null;
+
+        await blocks.undoAction();
+        expect(target.connections).toEqual([null, 1, null, null, 3, null]);
+        expect(blocks.blockList[2].connections[0]).toBeNull();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+    });
+
+    it.each([2, 3])("keeps the move once argument %s is evicted from the trash", async id => {
+        const { blocks, target } = setup("doArg");
+        await blocks.blockMoved(4);
+        // The argument was trashed, so the clamp had already let go of it.
+        target.connections[target.connections.indexOf(id)] = null;
+        const trashed = target.connections.slice();
+        blocks.trashPreviews = {};
+        blocks.findDragGroup = jest.fn(blk => {
+            blocks.dragGroup = [blk];
+        });
+        blocks.disposeBlock = jest.fn(blk => {
+            blocks.blockList[blk] = null;
+        });
+        // 101 stacks, so the oldest one, the argument, can no longer be restored.
+        blocks.trashStacks = [id, ...Array.from({ length: 100 }, (_, i) => i + 100)];
+
+        blocks.trimTrashHistory();
+
+        expect(blocks.actionHistory).toEqual([
+            expect.objectContaining({
+                blockId: 4,
+                argClampBefore: { blk: 0 },
+                argClampAfter: { blk: 0 }
+            })
+        ]);
+
+        await blocks.undoAction();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+        expect(target.connections).not.toContain(id);
+
+        await blocks.redoAction();
+        expect(target.connections).toEqual(trashed);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+    });
+
+    // Undo an insert that added a dock, then Delete an argument, so redo has to reinsert.
+    const setupReinsert = async () => {
+        const { blocks, target } = setup("makeblock");
+        // Like a real clamp, it has one dock for each argument slot.
+        target.updateArgSlots = jest.fn(function (slots) {
+            this.argClampSlots = slots;
+            this.docks = [
+                ...this.docks.slice(0, 2),
+                ...slots.map((s, i) => [0, 40 * (i + 1), "numberin"])
+            ];
+        });
+        // Drop 9 onto the 2, the last argument, which adds a dock.
+        blocks.blockList[4].container = { x: 0, y: 80 };
+        await blocks.blockMoved(4);
+        await blocks.undoAction();
+
+        // Delete detaches both ends of the link and records nothing.
+        target.connections[2] = null;
+        blocks.blockList[2].connections[0] = null;
+        return { blocks, target };
+    };
+
+    it("reinserts the block on redo when Delete ran after the undo", async () => {
+        const { blocks, target } = await setupReinsert();
+
+        await blocks.redoAction();
+        const redone = state(target);
+        expect(redone.connections).toEqual([null, 1, null, 3, 4]);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+
+        await blocks.undoAction();
+        expect(state(target)).toEqual({ connections: [null, 1, null, 3], slots: [1, 1] });
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+
+        await blocks.redoAction();
+        expect(state(target)).toEqual(redone);
+    });
+
+    it("keeps the saved destination when the reinsert cannot attach", async () => {
+        const { blocks, target } = await setupReinsert();
+        const saved = { ...blocks.redoActionHistory[0] };
+
+        // A collapsed stack refuses new connections.
+        target.inCollapsed = true;
+        await blocks.redoAction();
+        expect(blocks.blockList[4].connections[0]).toBeNull();
+        expect(target.connections).not.toContain(4);
+        expect(blocks.actionHistory[0]).toEqual(saved);
+
+        // Once it is expanded, the same entry still knows where the block goes.
+        target.inCollapsed = false;
+        await blocks.undoAction();
+        await blocks.redoAction();
+        expect(target.connections).toEqual([null, 1, null, 3, 4]);
+        expect(blocks.blockList[4].connections[0]).toBe(0);
+    });
+
+    it.each(["doArg", "makeblock"])(
+        "keeps %s unshifted when a collapsed stack refuses the redo",
+        async name => {
+            const { blocks, target } = setup(name);
+            await blocks.blockMoved(4);
+            const after = state(target);
+            await blocks.undoAction();
+            const before = state(target);
+
+            target.inCollapsed = true;
+            await blocks.redoAction();
+            expect(state(target)).toEqual(before);
+            expect(blocks.blockList[4].connections[0]).toBeNull();
+
+            target.inCollapsed = false;
+            await blocks.undoAction();
+            await blocks.redoAction();
+            expect(state(target)).toEqual(after);
+            expect(blocks.blockList[4].connections[0]).toBe(0);
+        }
+    );
+
+    // foo(1, reporter, 3) is block 0 and bar(4, 5) is block 4; the reporter is two rows tall.
+    const setupTwoClamps = () => {
+        const { blocks, target: foo } = setup("doArg");
+        const bar = {
+            ...foo,
+            connections: [null, 5, 6, 7, null],
+            argClampSlots: [1, 1],
+            container: { x: 1000, y: 0 }
+        };
+        const arg = (value, parent, extra) => makeArg(value, { connections: [parent], ...extra });
+        foo.connections = [null, 1, 2, 3, 8, null];
+        foo.argClampSlots = [1, 2, 1];
+        foo.docks = [...foo.docks.slice(0, 4), [0, 160, "numberin"], [0, 200, "in"]];
+        const far = x => ({ container: { x, y: 500 } });
+        blocks.blockList = [
+            foo,
+            arg("foo", 0, far(100)),
+            arg(1, 0, far(200)),
+            arg("reporter", 0, { ...far(300), size: 2 }),
+            bar,
+            arg("bar", 4, far(400)),
+            arg(4, 4, far(500)),
+            arg(5, 4, far(600)),
+            arg(3, 0, far(700))
+        ];
+        blocks.blockList.forEach((blk, i) => {
+            blk.blockIndex = i;
+        });
+        blocks._getNearbyBlocks = () => [0, 4];
+        useRealSizes(blocks);
+        // Dragging the reporter out resizes the clamp it came from.
+        blocks.insideExpandableBlock = jest.fn(blk => (blk === 3 ? 0 : null));
+        blocks.adjustExpandableClampBlock = jest.fn(() => {
+            for (const [blk] of (blocks.clampBlocksToCheck ?? []).splice(0)) {
+                blocks._adjustArgClampBlock([blk]);
+            }
+        });
+        return { blocks, foo, bar };
+    };
+
+    it("moves a reporter between two full clamps and back, twice", async () => {
+        const { blocks, foo, bar } = setupTwoClamps();
+        const reporter = blocks.blockList[3];
+        const snapshot = () => ({
+            foo: state(foo),
+            bar: state(bar),
+            reporterParent: reporter.connections[0]
+        });
+        // Every argument points back at the clamp that lists it, and each slot is its height.
+        // Loading a saved project rebuilds the heights from these links in the same way.
+        const expectConsistent = () => {
+            for (const clamp of [foo, bar]) {
+                const args = clamp.connections.slice(2, -1);
+                args.forEach(c => {
+                    if (c !== null) {
+                        expect(blocks.blockList[c].connections[0]).toBe(clamp.blockIndex);
+                    }
+                });
+                expect(clamp.argClampSlots).toEqual(
+                    args.map(c => (c === null ? 1 : blocks.blockList[c].size))
+                );
+            }
+        };
+        const start = snapshot();
+
+        // Pick the reporter up and drop it on the 4 in bar.
+        blocks.dragStartX = reporter.container.x;
+        blocks.dragStartY = reporter.container.y;
+        reporter.container = { x: 1000, y: 40 };
+        await blocks.blockMoved(3);
+        const moved = snapshot();
+        expect(moved.foo).toEqual({ connections: [null, 1, 2, null, 8, null], slots: [1, 1, 1] });
+        expect(moved.bar).toEqual({ connections: [null, 5, 6, 3, 7, null], slots: [1, 2, 1] });
+        expect(moved.reporterParent).toBe(4);
+        expectConsistent();
+
+        for (let round = 0; round < 2; round++) {
+            await blocks.undoAction();
+            expect(snapshot()).toEqual(start);
+            expectConsistent();
+
+            await blocks.redoAction();
+            expect(snapshot()).toEqual(moved);
+            expectConsistent();
+        }
     });
 });

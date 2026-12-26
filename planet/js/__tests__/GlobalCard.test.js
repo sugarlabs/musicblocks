@@ -278,10 +278,100 @@ describe("GlobalCard", () => {
             expect(likeIcon.textContent).toBe("favorite_border");
         });
 
+        it.each([
+            [true, "Unlike project"],
+            [false, "Like project"]
+        ])("should set the like tooltip from the saved state (liked: %s)", (liked, text) => {
+            mockPlanet.ProjectStorage.isLiked.mockReturnValue(liked);
+            card.init("test-id-1");
+            card.render();
+
+            const button = document.getElementById("global-project-like-test-id-1");
+            expect(button.getAttribute("data-tooltip")).toBe(text);
+            expect(global._).toHaveBeenCalledWith(text);
+        });
+
         it("should call updateCheckboxes after rendering", () => {
             card.init("test-id-1");
             card.render();
             expect(global.updateCheckboxes).toHaveBeenCalledWith("global-sharebox-test-id-1");
+        });
+
+        it("builds the share URL from the current host", () => {
+            card.init("test-id-1");
+            card.render();
+
+            const shareInput = document.querySelector("#global-sharebox-test-id-1 .shareurlinput");
+            const copyButton = document.querySelector("#global-sharebox-test-id-1 .copyshareurl");
+            const expectedBase = `${window.location.origin}/index.html?repo=test-id-1`;
+
+            expect(shareInput.getAttribute("data-originalurl")).toBe(expectedBase);
+            expect(copyButton.getAttribute("data-clipboard-text")).toBe(`${expectedBase}&run=True`);
+            expect(shareInput.getAttribute("data-originalurl")).not.toContain(
+                "musicblocks.sugarlabs.org"
+            );
+        });
+
+        describe("share URL when Planet is opened directly", () => {
+            const originalPath = window.location.pathname;
+
+            afterEach(() => window.history.replaceState(null, "", originalPath));
+
+            it.each([
+                ["/planet/index.html", "/index.html"],
+                ["/planet/", "/index.html"],
+                ["/planet", "/index.html"],
+                ["/musicblocks/planet/index.html", "/musicblocks/index.html"]
+            ])("maps the Planet path %s to %s", (pathname, expected) => {
+                window.history.replaceState(null, "", pathname);
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}${expected}?repo=test-id-1`
+                );
+            });
+        });
+
+        describe("share URL inside the Music Blocks iframe", () => {
+            const originalParent = Object.getOwnPropertyDescriptor(window, "parent");
+
+            afterEach(() => {
+                Object.defineProperty(window, "parent", originalParent);
+            });
+
+            function setParent(descriptor) {
+                Object.defineProperty(window, "parent", { configurable: true, ...descriptor });
+            }
+
+            it.each([
+                ["/", "/index.html"],
+                ["/index.html", "/index.html"],
+                ["/musicblocks", "/musicblocks/index.html"],
+                ["/musicblocks/index.html", "/musicblocks/index.html"],
+                ["", "/index.html"]
+            ])("maps the parent path %j to %s", (pathname, expected) => {
+                setParent({ value: { location: { origin: "https://example.org", pathname } } });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `https://example.org${expected}?repo=test-id-1`
+                );
+            });
+
+            it("falls back to its own location when the parent's cannot be read", () => {
+                setParent({
+                    value: {
+                        get location() {
+                            throw new Error("Blocked a cross-origin frame");
+                        }
+                    }
+                });
+                card.init("test-id-1");
+
+                expect(card._getProjectShareUrl()).toBe(
+                    `${window.location.origin}/index.html?repo=test-id-1`
+                );
+            });
         });
 
         it("should initialize ClipboardJS", () => {
@@ -748,6 +838,11 @@ describe("GlobalCard", () => {
 
             expect(document.getElementById("global-project-likes-test-id-1").textContent).toBe("5");
             expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", false);
+            expect(
+                document
+                    .getElementById("global-project-like-test-id-1")
+                    .getAttribute("data-tooltip")
+            ).toBe("Like project");
         });
 
         it("should unlike when project is already liked", () => {
@@ -800,6 +895,15 @@ describe("GlobalCard", () => {
             const icon = document.getElementById("global-like-icon-test-id-1");
             expect(likes.textContent).toBe("4");
             expect(icon.textContent).toBe("favorite_border");
+        });
+
+        it("should update the like tooltip when the state changes", () => {
+            const button = document.getElementById("global-project-like-test-id-1");
+            card.setLike(true);
+            expect(button.getAttribute("data-tooltip")).toBe("Unlike project");
+            expect(global.jQuery).toHaveBeenLastCalledWith(button);
+            card.setLike(false);
+            expect(button.getAttribute("data-tooltip")).toBe("Like project");
         });
     });
 });

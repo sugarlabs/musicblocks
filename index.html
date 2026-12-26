@@ -190,8 +190,8 @@
              not here. They are only used to draw the pie menus, which need a
              block interaction to exist, and as defer scripts they had to run
              before DOMContentLoaded and so before anything could be painted. -->
-        <script src="lib/codejar/codejar.min.js" defer></script>
-        <script src="lib/codejar/highlight.pack.js" defer></script>
+        <!-- acorn, astring, codejar, and highlight.pack.js are loaded on demand
+             by js/utils/jsEditorLoader.js when the JavaScript Editor opens. -->
         <link
             rel="preload"
             href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/atom-one-dark.min.css"
@@ -220,15 +220,12 @@
      decoding and drawing GIF frames onto the turtle's overlay canvas.
      Canvas refreshing is handled separately by CreateJS Ticker. -->
         <script src="js/gif-animator.js" defer></script>
-        <script src="js/utils/syntax-highlighting.js" defer></script>
-        <script src="lib/astring.min.js" defer></script>
         <script src="lib/purify.min.js" defer></script>
         <script src="js/utils/sessionManager.js" defer></script>
         <script src="js/utils/mb-dialog.js" defer></script>
         <script src="js/gitDropdown.js" defer></script>
         <script src="js/gitTutorial.js" defer></script>
         <script src="js/svgAssetSelector.js" defer></script>
-        <script src="lib/acorn.min.js" defer></script>
         <script src="env.js" defer></script>
         <script src="js/utils/language-utils.js" defer></script>
         <link rel="stylesheet" href="js/practiceLessons/practice.css" />

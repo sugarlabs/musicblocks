@@ -660,7 +660,7 @@ function setupPitchActions(activity) {
          * @returns {void}
          */
         static setRatioTranspose(value, turtle, blk) {
-            if (!Number.isFinite(value)) return;
+            if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return;
             const tur = activity.turtles.ithTurtle(turtle);
             tur.singer.transpositionRatios.push(value);
 
@@ -794,12 +794,12 @@ function setupPitchActions(activity) {
          */
         static numToPitch(number, outType, turtle) {
             if (number !== null && typeof number === "number") {
+                const { pitchNumberOffset } = activity.turtles.ithTurtle(turtle).singer;
                 const obj = numberToPitch(
-                    Math.floor(number) +
-                        activity.turtles.ithTurtle(turtle).singer.pitchNumberOffset,
+                    Math.floor(number) + pitchNumberOffset,
                     activity.logo.synth.inTemperament,
-                    undefined,
-                    undefined,
+                    activity.logo.synth.startingPitch,
+                    pitchNumberOffset,
                     activity
                 );
                 if (outType === "pitch") {

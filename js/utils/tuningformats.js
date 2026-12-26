@@ -34,7 +34,7 @@ const parseSclFile = content => {
     // anywhere, including between the pitch count and the pitch values.
     // The first non-comment line is the description, even if empty or numeric.
     const lines = content
-        .split("\n")
+        .split(/\r\n?|\n/)
         .map(l => l.trim())
         .filter(l => !l.startsWith("!"))
         .filter((l, i) => i === 0 || l.length > 0);

@@ -254,7 +254,7 @@ function LegoBricksColor() {
                     // Increased from 200ms for consistency
                     if (line.currentColor && line.colorStartTime) {
                         const duration = now - line.colorStartTime;
-                        if (duration > 1000) {
+                        if (duration >= 1000) {
                             // Increased from 400ms to match main detection
                             this._addColorSegment(line.rowIndex, line.currentColor, duration);
                         }
@@ -393,7 +393,7 @@ function LegoBricksColor() {
                 // Color changed - save previous segment if it existed
                 if (line.currentColor && line.colorStartTime) {
                     const duration = now - line.colorStartTime;
-                    if (duration > 1000) {
+                    if (duration >= 1000) {
                         // Increased minimum duration from 400ms to 1000ms
                         this._addColorSegment(line.rowIndex, line.currentColor, duration);
                     }

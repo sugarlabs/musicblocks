@@ -7179,6 +7179,11 @@ describe("generateNoteNames EDO length contract", () => {
 // ---------------------------------------------------------------------------
 describe("parseNoteString", () => {
     // ── Happy-path: regex fast-path ─────────────────────────────────────────
+    it("returns an empty note and NaN octave for non-string input", () => {
+        for (const value of [440, true, {}, ["C4"], null, undefined]) {
+            expect(parseNoteString(value)).toEqual(["", NaN]);
+        }
+    });
 
     it("parses a plain Western note (C4)", () => {
         expect(parseNoteString("C4")).toEqual(["C", 4]);

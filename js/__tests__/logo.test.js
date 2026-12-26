@@ -429,6 +429,14 @@ describe("Queue Class", () => {
         expect(Queue._pool.length).toBe(0);
     });
 
+    test("a reused entry is not marked as an event run", () => {
+        const queue1 = new Queue(1, 1, 0, null);
+        queue1.fromEvent = true;
+        Queue.recycle(queue1);
+
+        expect(Queue.obtain(2, 1, 0, null).fromEvent).toBe(false);
+    });
+
     test("recycle ignores invalid items and caps pool at 512", () => {
         Queue.recycle(null);
         Queue.recycle({});
@@ -5270,6 +5278,32 @@ describe("Logo parseArg", () => {
     });
 
     describe("block type branches", () => {
+        test.each([
+            ["dectofrac", null, "0.5"],
+            ["dectofrac", 99, "0.5"],
+            ["hue", null, 75],
+            ["hue", 99, 75]
+        ])("evaluates %s in status mode with no parent block (%s)", (name, parent, expected) => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name,
+                    connections: name === "dectofrac" ? [parent, 1] : [parent],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 0, null, null)).toBe(expected);
+            expect(logo.statusFields).toEqual([]);
+        });
+
         test("covers dectofrac, hue status mode, and returnValue branches", () => {
             logo.statusFields = [];
             logo.inStatusMatrix = false;

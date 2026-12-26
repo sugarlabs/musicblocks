@@ -568,12 +568,18 @@ class SaveInterface {
             image = planet.getCurrentProjectImage();
         }
 
-        // Function replacers keep "$&", "$$", etc. in user data from being expanded.
-        file = file
-            .replace(/{{ project_description }}/g, () => escapeHTML(description))
-            .replace(/{{ project_name }}/g, () => escapeHTML(name))
-            .replace(/{{ data }}/g, () => escapeHTML(data))
-            .replace(/{{ project_image }}/g, () => escapeHTML(sanitizeImageURL(image)));
+        // One pass, so placeholder text inside project text is left as written.
+        // The function replacer also keeps "$&", "$$", etc. from being expanded.
+        const values = {
+            project_description: escapeHTML(description),
+            project_name: escapeHTML(name),
+            data: escapeHTML(data),
+            project_image: escapeHTML(sanitizeImageURL(image))
+        };
+        file = file.replace(
+            /{{ (project_description|project_name|data|project_image) }}/g,
+            (match, key) => values[key]
+        );
 
         return file;
     }
@@ -599,7 +605,7 @@ class SaveInterface {
      * Save HTML representation of an activity without prompting the user.
      *
      * This method generates and downloads the HTML representation of the provided activity without
-     * prompting the user. It uses a setTimeout to delay the execution by 500 milliseconds.
+     * prompting the user.
      *
      * @param {SaveInterface} activity - The activity object to save.
      * @returns {void}
@@ -608,18 +614,16 @@ class SaveInterface {
      * @instance
      */
     saveHTMLNoPrompt(activity) {
-        setTimeout(() => {
-            const blob = new Blob([activity.save.prepareHTML()], {
-                type: "text/html;charset=utf-8"
-            });
-            const url = URL.createObjectURL(blob);
-            const planet = this.getPlanetInterface(activity);
-            if (planet && typeof planet.getCurrentProjectName === "function") {
-                activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
-            } else {
-                activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
-            }
-        }, 500);
+        const blob = new Blob([activity.save.prepareHTML()], {
+            type: "text/html;charset=utf-8"
+        });
+        const url = URL.createObjectURL(blob);
+        const planet = this.getPlanetInterface(activity);
+        if (planet && typeof planet.getCurrentProjectName === "function") {
+            activity.save.downloadURL(planet.getCurrentProjectName() + ".html", url);
+        } else {
+            activity.save.downloadURL(STR_MY_PROJECT.replace(" ", "_") + ".html", url);
+        }
     }
 
     /**

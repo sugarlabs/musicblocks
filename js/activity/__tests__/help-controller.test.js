@@ -16,6 +16,7 @@ if (typeof global._ !== "function") {
 }
 
 global.lazyLoad = jest.fn(() => Promise.resolve());
+global.ensureJSEditorLibs = jest.fn(() => Promise.resolve());
 global.getMacroExpansion = jest.fn(() => []);
 global.debugLog = jest.fn();
 
@@ -391,6 +392,25 @@ describe("HelpController.toggleJSEditor", () => {
             expect.arrayContaining(["widgets/jseditor", "activity/js-export/export"])
         );
         expect(JSEditorMock.instances).toEqual([activity]);
+    });
+
+    test("does not create the JSEditor if loader is missing and globals are absent", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        const originalLoader = global.ensureJSEditorLibs;
+        delete global.ensureJSEditorLibs;
+        delete window.acorn;
+        delete window.astring;
+        delete window.CodeJar;
+
+        try {
+            await expect(controller.toggleJSEditor()).rejects.toThrow(
+                "JavaScript Editor libraries are unavailable."
+            );
+            expect(JSEditorMock.instances).toEqual([]);
+        } finally {
+            global.ensureJSEditorLibs = originalLoader;
+        }
     });
 
     test("does not recreate the JSEditor if already open", async () => {

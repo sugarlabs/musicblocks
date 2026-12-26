@@ -222,6 +222,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
+            item.fromEvent = false;
             Queue._pool.push(item);
         }
     }
@@ -1461,7 +1462,7 @@ class Logo {
                 case "dectofrac":
                     if (
                         logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
+                        logo.blockList[currentBlock.connections[0]]?.name === "print"
                     ) {
                         logo.statusFields.push([blk, "dectofrac"]);
                     } else {
@@ -1484,7 +1485,7 @@ class Logo {
                 case "hue":
                     if (
                         logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
+                        logo.blockList[currentBlock.connections[0]]?.name === "print"
                     ) {
                         logo.statusFields.push([blk, "color"]);
                     } else {
@@ -3217,8 +3218,15 @@ class Logo {
                                 tur.actionBoundaries && tur.actionBoundaries.length > 0
                                     ? tur.actionBoundaries.pop()
                                     : queueStart;
+                            // An action that On event queued is a run of its own, not
+                            // part of the action returning here, so keep it.
+                            const queuedEvents = [];
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
+                                if (popped?.fromEvent) {
+                                    queuedEvents.unshift(popped);
+                                    continue;
+                                }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
                                     while (tur.endOfClampSignals[popped.blk].length > 0) {
                                         const signal = tur.endOfClampSignals[popped.blk].pop();
@@ -3238,6 +3246,7 @@ class Logo {
                                     tur.loopFrames.pop();
                                 }
                             }
+                            tur.queue.push(...queuedEvents);
                         } else {
                             if (profilingEnabled) {
                                 Logo._recordBlockTiming(logo, blk, profilingStart);
@@ -3379,12 +3388,19 @@ class Logo {
                 nextBlock = lastQueue.blk;
                 parentBlk = lastQueue.parentBlk;
                 passArg = lastQueue.args;
+                const fromEvent = lastQueue.fromEvent === true;
 
                 if (lastQueue.count === 1) {
                     tur.queue.pop();
                     Queue.recycle(lastQueue);
                 } else {
                     lastQueue.count--;
+                }
+
+                // An action that On event queued starts like a Do call, so a
+                // Return in it stops at what was queued before it.
+                if (fromEvent) {
+                    tur.actionBoundaries.push(tur.queue.length);
                 }
             }
 

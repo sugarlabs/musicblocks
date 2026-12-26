@@ -566,6 +566,13 @@ class MusicBlocks {
         }
 
         let idx = Math.floor(index);
+        // Reject NaN / non-finite indices before < 1 and > 1000 checks,
+        // which both evaluate to false for NaN and would write heap["NaN"].
+        if (!Number.isFinite(idx)) {
+            JSEditor.logConsole("Index must be a finite number.", "maroon");
+            return;
+        }
+
         if (idx < 1) {
             JSEditor.logConsole("Index must be > 0.", "maroon");
             idx = 1;

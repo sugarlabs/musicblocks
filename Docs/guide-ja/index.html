@@ -120,7 +120,7 @@
 <li><a href="#チャンク">チャンク</a></li>
 <li><a href="#転化">音楽的の転化</a><ol>
 <li><a href="#音符動き">音符動きのブロック</a></li>
-<li><a href="#シャープ(嬰">シャープ(嬰)とフラット(変)</a>とフラット(変))</li>
+<li><a href="#シャープ(嬰)とフラット(変)">シャープ(嬰)とフラット(変)</a></li>
 <li><a href="#移調をアジャスト">移調をアジャストのブロック</a></li>
 <li><a href="#付点音符（ドット）">付点音符</a></li>
 <li><a href="#かけることと割ること">演算で音価をかけ割ること</a></li>
@@ -172,7 +172,7 @@
 <li>音の関係 <a href="#初めに">前のトピック (1. 初めに)</a> | <a href="#table-of-contents">目次に戻す</a> |
 <a href="#音楽でプログラミング">次のトピック (3. 音楽でプログラミング)</a></li>
 </ol>
-<p>ミュージック・ブロックスは音楽の基本の色々があります。例えば、<a href="#ピッチ">ピッチ</a>, <a href="#リズム・ブロック">リズム</a>, <a href="#他の転化">音量</a>,<a href="#シンセ">音色とシンセ</a>のツールもあります。</p>
+<p>ミュージック・ブロックスは音楽の基本の色々があります。例えば、<a href="#ピッチ">ピッチ</a>, <a href="#リズム・ブロック">リズム</a>, <a href="#他の転化">音量</a>,<a href="#音色と調の設定">音色とシンセ</a>のツールもあります。</p>
 <h3 id="table-of-contents"><a name="音価"></a></h3>
 <p>2.1 音価のブロック</p>
 <p>ミュージック・ブロックスの一番基本なブロックは<em>音価</em>ブロックです。<em>音価</em>ブロックの中に<a href="#ピッチ"><em>ピッチ</em>ブロック</a>が入られることができます。音価ブロックはピッチの長さがどのぐらいか決めます。</p>
@@ -311,7 +311,7 @@ note.</p>
 <h4 id="-a-name-a-3-2-13-"><a name= "音色と調の設定"></a>3.2.13 音色と調の設定</h4>
 <p><img src="./transform12.svg" alt="alt tag" title="シンセと音階/モードを設定するツールが「シンセを設定」パレットにあります"></p>
 <p>(needs to be changed in English version as well: Set synth and set keys has been moved, right???)</p>
-<p><em>シンセを設定</em>ブロックで入られているスタート(声部)の<a href="#シンセ">シンセ</a>を決めます。例えばバイオリンとチェロの音色のシンセを選ぶことができます。</p>
+<p><em>シンセを設定</em>ブロックで入られているスタート(声部)の<a href="#音色と調の設定">シンセ</a>を決めます。例えばバイオリンとチェロの音色のシンセを選ぶことができます。</p>
 <p><img src="./transform10.svg" alt="alt tag" title="音階/モードを設定"></p>
 <p>The <em>音階/モードを設定</em>ブロックは block will change the key and mode of the mapping
 between solfege, e.g., <code>ド</code>, <code>レ</code>, <code>ミ</code>, to note names, e.g., <code>C</code>,
@@ -608,7 +608,7 @@ counter-clockwise, transforming it into <em>Locrian</em>.</p>
 <p><img src="./mode5.svg" alt="alt tag" title="creating Phrygian mode"></p>
 <p>In the above example, the <em>Major</em> mode has been 転回ed, transforming
 it into <em>Phrygian</em>.</p>
-<p>Note: The build-in 音階とモード in ミュージック・ブロックス can be found in <a href="https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils.js#L68">musicutils.js</a>.</p>
+<p>Note: The build-in 音階とモード in ミュージック・ブロックス can be found in <a href="https://github.com/sugarlabs/musicblocks/blob/master/js/utils/musicutils-constants.js">musicutils-constants.js</a> (<code>PITCH_COLLECTIONS</code>).</p>
 <p><img src="./mode6.svg" alt="alt tag" title="ピッチ・タイム行列 block"></p>
 <p>The <em>Save</em> button exports a stack of blocks representing the mode that
 can be used inside the <em>ピッチ・タイム行列</em> block.</p>
