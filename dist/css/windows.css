@@ -199,7 +199,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 56px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -210,7 +210,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 15px;
     background: none;
     border-radius: 0;
@@ -220,29 +220,38 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.wftMaxmin {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton.wftMaxmin {
     display: none;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.rollup {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton.rollup {
     display: none;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.rollup::before {
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.rollup::before {
     width: 40%;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.close::before,
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton.close::after {
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.close::before,
+  #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftButton.close::after {
     width: 50%;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.5em;
@@ -260,7 +269,11 @@
      extra element selector (body) keeps identical id/class specificity
      to that rule while adding one more selector segment, so this wins
      the cascade regardless of stylesheet load order. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
@@ -311,7 +324,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 56px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -322,7 +335,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 10px;
     background: none;
     border-radius: 0;
@@ -332,12 +345,12 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.2em;
@@ -349,7 +362,11 @@
   }
 
   /* See the 600px breakpoint above for why this override is needed. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
@@ -391,7 +408,7 @@
     flex-direction: column;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar {
     height: 48px;
     background-color: var(--color-widget-titlebar-bg);
     border: none;
@@ -402,7 +419,7 @@
     min-width: auto;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton {
     padding: 0 8px;
     background: none;
     border-radius: 0;
@@ -412,12 +429,12 @@
     margin: 0;
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftButton:hover {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftButton:hover {
     opacity: 1;
     background-color: rgba(0, 0, 0, 0.1);
   }
 
-  #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  #floatingWindows > .windowFrame:not(.keyboard-shortcuts-frame) > .wfTopBar .wftTitle {
     flex-grow: 1;
     color: var(--color-widget-titlebar-text);
     font-size: 1.1em;
@@ -429,7 +446,11 @@
   }
 
   /* See the 600px breakpoint above for why this override is needed. */
-  body.dark #floatingWindows > .windowFrame > .wfTopBar .wftTitle {
+  body.dark
+    #floatingWindows
+    > .windowFrame:not(.keyboard-shortcuts-frame)
+    > .wfTopBar
+    .wftTitle {
     color: var(--color-widget-titlebar-text);
   }
 
