@@ -172,8 +172,12 @@ function setupPitchActions(activity) {
             // pitchname-octave and the notevalue, e.g., ["C3", 8]
             // We only care about the pitchname and octave.
             if (typeof lastNotePlayed[0] === "number") {
-                // Convert freq to pitch.
-                lastNotePlayed = frequencyToPitch(lastNotePlayed[0]);
+                // Convert freq to pitch. The step is tuned in this temperament, so its cents
+                // have to be counted from there too.
+                lastNotePlayed = frequencyToPitch(
+                    lastNotePlayed[0],
+                    activity.logo.synth.inTemperament
+                );
                 pitchName = lastNotePlayed[0];
                 octave = lastNotePlayed[1];
                 cents = lastNotePlayed[2];
@@ -507,19 +511,8 @@ function setupPitchActions(activity) {
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(obj[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(obj[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(obj[2]);
-                if (obj[2] !== 0) {
-                    tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(
-                        pitchToFrequency(
-                            obj[0],
-                            obj[1],
-                            obj[2],
-                            tur.singer.keySignature,
-                            activity.logo.synth.inTemperament
-                        )
-                    );
-                } else {
-                    tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(0);
-                }
+                // The name is the nearest 12-EDO note, which other temperaments tune differently.
+                tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(hertz);
 
                 tur.singer.noteBeatValues[last(tur.singer.inNoteBlock)].push(tur.singer.beatFactor);
                 tur.singer.pushedNote = true;
