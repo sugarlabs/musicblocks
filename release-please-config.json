@@ -2,7 +2,7 @@
     "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
     "last-release-sha": "971b63fad2a28c44c05f9cce29c8d2b97a216e18",
     "commit-search-depth": 3000,
-    "separate-pull-requests": false,
+    "separate-pull-requests": true,
     "pull-request-title-pattern": "chore(release): v${version}",
     "packages": {
         ".": {

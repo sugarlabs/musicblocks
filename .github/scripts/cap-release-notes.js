@@ -119,7 +119,8 @@ function capNotes(notes, { changelogUrl, limit = GITHUB_RELEASE_BODY_LIMIT - MAR
 
 /**
  * Caps the notes inside the `<details>` block of release-please's
- * release-notes.md, leaving its header, footer and markup as they are.
+ * release-notes.md, leaving its header, footer and markup as they are. A file
+ * without that block is read as a single release (see capSingleReleaseFile).
  *
  * @param {string} text - the file's contents
  * @param {(version: string) => string} changelogUrlFor
@@ -127,7 +128,7 @@ function capNotes(notes, { changelogUrl, limit = GITHUB_RELEASE_BODY_LIMIT - MAR
  */
 function capNotesFile(text, changelogUrlFor) {
     const match = /<details><summary>([^<]*)<\/summary>\n\n([\s\S]*?)\n<\/details>/.exec(text);
-    if (!match) return { text, version: null, dropped: 0 };
+    if (!match) return capSingleReleaseFile(text, changelogUrlFor);
 
     const [block, summary, notes] = match;
     // The summary is "<component> <version>" or just "<version>".
@@ -138,6 +139,42 @@ function capNotesFile(text, changelogUrlFor) {
     const replaced = block.replace(notes, () => capped.notes);
     return {
         text: text.slice(0, match.index) + replaced + text.slice(match.index + block.length),
+        version,
+        dropped: capped.dropped
+    };
+}
+
+/**
+ * Caps release-notes.md when it holds one release without a `<details>`
+ * block. That is how release-please writes the notes of a release PR that has
+ * a single package (separate-pull-requests: true): the notes sit between the
+ * first and last `---` line, and start with the "## VERSION (date)" heading
+ * that release-please reads the version from.
+ *
+ * @param {string} text - the file's contents
+ * @param {(version: string) => string} changelogUrlFor
+ * @returns {{text: string, version: string|null, dropped: number}}
+ */
+function capSingleReleaseFile(text, changelogUrlFor) {
+    const lines = text.split("\n");
+    const first = lines.indexOf("---");
+    const last = lines.lastIndexOf("---");
+    if (first === -1 || last === first) return { text, version: null, dropped: 0 };
+
+    const content = lines.slice(first + 1, last).join("\n");
+    const notes = content.trim();
+    // Same pattern release-please uses to find the version of a single release.
+    const heading = /^#{2,} \[?(\d+\.\d+\.\d+[^\]\s]*)\]?/.exec(notes);
+    if (!heading) return { text, version: null, dropped: 0 };
+
+    const version = heading[1];
+    const capped = capNotes(notes, { changelogUrl: changelogUrlFor(version) });
+    if (capped.dropped === 0) return { text, version, dropped: 0 };
+
+    const start = content.indexOf(notes);
+    const newContent = content.slice(0, start) + capped.notes + content.slice(start + notes.length);
+    return {
+        text: [...lines.slice(0, first + 1), newContent, ...lines.slice(last)].join("\n"),
         version,
         dropped: capped.dropped
     };
@@ -190,7 +227,7 @@ async function run({ github, context, core }) {
         // release-please changed how it stores the notes. Say so loudly rather
         // than skip quietly, since a long release would then fail to publish.
         core.warning(
-            `${NOTES_FILE} on ${branch} has no <details><summary>VERSION</summary> block, so ` +
+            `${NOTES_FILE} on ${branch} has no release notes in a layout this script knows, so ` +
                 `the release body was not checked or trimmed (${text.length} characters). ` +
                 `If it is over ${GITHUB_RELEASE_BODY_LIMIT}, creating the release will fail.`
         );
