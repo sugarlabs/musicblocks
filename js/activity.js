@@ -1886,6 +1886,7 @@ class Activity {
             const gridCenterY =
                 this.canvas.height / (2 * this.turtleBlocksScale) + this.toolbarHeight;
             const newY = gridCenterY - 450;
+            const dx = newX - this.grandBitmap.x;
             this.cartesianBitmap.x = newX;
             this.cartesianBitmap.y = newY;
             this.polarBitmap.x = newX;
@@ -1902,20 +1903,20 @@ class Activity {
             this.tenorBitmap.y = newY;
             this.bassBitmap.x = newX;
             this.bassBitmap.y = newY;
-            // The accidental overlays
+            // The accidental overlays keep the spacing the staff on screen gave them.
             for (let i = 0; i < 7; i++) {
-                this.grandSharpBitmap[i].x = newX;
-                this.grandFlatBitmap[i].x = newX;
-                this.trebleSharpBitmap[i].x = newX;
-                this.trebleFlatBitmap[i].x = newX;
-                this.sopranoSharpBitmap[i].x = newX;
-                this.sopranoFlatBitmap[i].x = newX;
-                this.altoSharpBitmap[i].x = newX;
-                this.altoFlatBitmap[i].x = newX;
-                this.tenorSharpBitmap[i].x = newX;
-                this.tenorFlatBitmap[i].x = newX;
-                this.bassSharpBitmap[i].x = newX;
-                this.bassFlatBitmap[i].x = newX;
+                this.grandSharpBitmap[i].x += dx;
+                this.grandFlatBitmap[i].x += dx;
+                this.trebleSharpBitmap[i].x += dx;
+                this.trebleFlatBitmap[i].x += dx;
+                this.sopranoSharpBitmap[i].x += dx;
+                this.sopranoFlatBitmap[i].x += dx;
+                this.altoSharpBitmap[i].x += dx;
+                this.altoFlatBitmap[i].x += dx;
+                this.tenorSharpBitmap[i].x += dx;
+                this.tenorFlatBitmap[i].x += dx;
+                this.bassSharpBitmap[i].x += dx;
+                this.bassFlatBitmap[i].x += dx;
             }
             // Position the sharps and flats
             this.grandSharpBitmap[0].y = newY;
