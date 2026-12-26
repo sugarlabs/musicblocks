@@ -918,6 +918,30 @@ body.highcontrast .toolbar-pill-group > li > a:hover svg circle {
     background-color: rgba(255, 255, 255, 0.3) !important;
 }
 
+/* Undo and redo keep their place in the toolbar when the history is empty,
+   but read as unavailable and do not react to the pointer. */
+.toolbar-pill-group > li > a[aria-disabled="true"] {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+}
+
+.toolbar-pill-group > li > a[aria-disabled="true"]:hover,
+.toolbar-pill-group > li > a[aria-disabled="true"]:active {
+    background-color: transparent !important;
+    transform: none !important;
+}
+
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:hover,
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:active {
+    background-color: transparent !important;
+    color: #ffffff !important;
+}
+
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:hover .material-icons,
+body.highcontrast .toolbar-pill-group > li > a[aria-disabled="true"]:active .material-icons {
+    color: #ffffff !important;
+}
+
 .toolbar-pill-group > li > a:focus-visible,
 .toolbar-pill-group > li > a.toolbar-btn-focused {
     outline: 2px solid #ffffff !important;
@@ -1439,6 +1463,17 @@ body.highcontrast #themedropdown li > a:hover {
     }
     #aux-toolbar .aux-nav-container::-webkit-scrollbar {
         display: none;
+    }
+}
+
+/* Below this width the app is in play only mode (see play-only-mode.js), and
+   the toolbar has no room for Undo and Redo. The buttons are hidden as well as
+   their group because arrow-key navigation checks each button's own display. */
+@media (max-width: 767px) {
+    .history-group,
+    #undoButton,
+    #redoButton {
+        display: none !important;
     }
 }
 

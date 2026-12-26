@@ -617,6 +617,26 @@ describe("FocusCycleManager module", () => {
             manager.dispose();
         });
 
+        test("re-entering the toolbar skips a button disabled since it was last focused", () => {
+            mountChrome();
+            const toolbars = document.getElementById("toolbars");
+            toolbars.innerHTML = `<a id="redo" role="button" aria-disabled="true"></a>
+                 <a id="play" role="button" tabindex="0"></a>`;
+            // jsdom has no layout, so give the buttons a width to count as visible.
+            toolbars.querySelectorAll("a").forEach(button => {
+                Object.defineProperty(button, "offsetWidth", { value: 24 });
+            });
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._lastFocusedButton = document.getElementById("redo");
+            pressTab(false);
+
+            expect(document.activeElement).toBe(document.getElementById("play"));
+
+            manager.dispose();
+        });
+
         test("entering the palette zone syncs palette.js state and pre-focuses a block row", () => {
             mountChrome({ rows: 3 });
 

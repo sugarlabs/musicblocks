@@ -2255,6 +2255,7 @@ class Activity {
             this.blocks._endDeferCheckBounds();
             this.blocks.actionHistory = [];
             this.blocks.redoActionHistory = [];
+            this.blocks._historyChanged?.();
             this.blocks.trimTrashHistory();
 
             // A new or opened project starts with its blocks shown, even if
@@ -2970,6 +2971,7 @@ class Activity {
             this.toolbar.renderLogoIcon(this.showAboutPage);
             this.toolbar.renderPlayIcon(doFastButton);
             this.toolbar.renderStopIcon(doHardStopButton);
+            this.toolbar.renderUndoRedoIcons();
             this.toolbar.renderNewProjectIcon(() => this.projectManager.newProject());
             this.toolbar.renderLoadIcon(() => this.projectManager.doLoad());
             this.toolbar.renderSaveIcons(

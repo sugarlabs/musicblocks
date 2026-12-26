@@ -2719,6 +2719,7 @@ class Palette {
                             blockId: topBlk
                         });
                         this.activity.blocks.redoActionHistory = [];
+                        this.activity.blocks._historyChanged?.();
                     }
                 });
             } else if (this.name === "myblocks") {
@@ -2806,6 +2807,7 @@ class Palette {
                             blockId: topBlk
                         });
                         this.activity.blocks.redoActionHistory = [];
+                        this.activity.blocks._historyChanged?.();
                     }
                 });
             } else {
@@ -2834,6 +2836,7 @@ class Palette {
                         blockId: newBlock
                     });
                     this.activity.blocks.redoActionHistory = [];
+                    this.activity.blocks._historyChanged?.();
                 }
             }
         }
