@@ -143,6 +143,32 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         gitDropdown.init(mockActivity);
     });
 
+    test("keeps the project menu inside a narrow viewport and below its trigger", () => {
+        const menu = {
+            style: { left: "300px", top: "64px" },
+            getBoundingClientRect: () => ({ left: 300, top: 64, width: 240, height: 300 })
+        };
+        const originalGet = document.getElementById;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        mockBtn.getBoundingClientRect = () => ({ right: 312, bottom: 64 });
+        document.getElementById = jest.fn(id => (id === "gitdropdown" ? menu : originalGet(id)));
+        try {
+            window.innerWidth = 320;
+            window.innerHeight = 240;
+            gitDropdown._positionMenu();
+            expect(menu.style.left).toBe("72px");
+            expect(menu.style.top).toBe("64px");
+            expect(menu.style.maxWidth).toBe("304px");
+            expect(menu.style.maxHeight).toBe("168px");
+            expect(menu.style.overflowY).toBe("auto");
+        } finally {
+            document.getElementById = originalGet;
+            window.innerWidth = width;
+            window.innerHeight = height;
+        }
+    });
+
     // ── 1. Toolbar State & Dynamic Tooltips ──────────────────────────────────
     describe("Toolbar Button & Tooltip Sync", () => {
         test("displays 'Start tracking my project' and create item when project is untracked", () => {
