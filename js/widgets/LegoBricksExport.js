@@ -341,6 +341,12 @@ function LegoBricksExport() {
             }
         }
 
+        // The last boundary is the end of the scan, so merge towards it rather than dropping it
+        if (mergedBoundaries.length > 1) {
+            mergedBoundaries[mergedBoundaries.length - 1] =
+                sortedBoundaries[sortedBoundaries.length - 1];
+        }
+
         return mergedBoundaries;
     };
 
