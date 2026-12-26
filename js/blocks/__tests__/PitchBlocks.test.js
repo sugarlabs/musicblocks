@@ -374,25 +374,210 @@ describe("setupPitchBlocks", () => {
     });
 
     describe("Invert Blocks", () => {
-        it("Invert2Block listener coverage", () => {
-            const block = createdBlocks["invert2"];
-            if (block instanceof DummyFlowClampBlock) return;
+        const { Logo, Queue } = require("../../logo");
 
-            let listenerCallback;
-            logo.setTurtleListener.mockImplementation((turtle, name, cb) => {
-                listenerCallback = cb;
+        function setupInversion(name, stage) {
+            const owner = turtles.ithTurtle(0);
+            owner.listeners = {};
+            owner.endOfClampSignals = {};
+            owner.singer.backward = [];
+            activity.blocks.blockList[10] = { name, connections: [null, 1, 2, 15, 20] };
+            Object.assign(logo, {
+                turtles,
+                blocks: activity.blocks,
+                blockList: activity.blocks.blockList,
+                deps: { utils: { last: array => array[array.length - 1] } },
+                stage,
+                constructListenerName: Logo.constructListenerName,
+                setDispatchBlock: Logo.prototype.setDispatchBlock
+            });
+            return owner;
+        }
+
+        function enterInversion(name) {
+            const owner = setupInversion(name, { dispatchEvent: jest.fn() });
+            createdBlocks[name].flow(["sol", 4, 15], logo, 0, 10);
+            owner.queue = [new Queue(20, 1, 10, null)];
+
+            // A second caller shares the singer but owns a separate exit queue.
+            const other = turtles.ithTurtle(1);
+            other.endOfClampSignals = {};
+            other.singer.backward = [];
+            turtles.companionTurtle.mockReturnValue(0);
+            logo.blockList[11] = { name: "invert2", connections: [null, 3, 4, 16, 30] };
+            createdBlocks.invert2.flow(["mi", 5, 16], logo, 1, 11);
+            expect(owner.singer.invertList).toHaveLength(2);
+            return owner;
+        }
+
+        function expectPrivateExit(owner) {
+            expect(owner.singer.invertList).toEqual([["mi", 5, "odd"]]);
+            expect(turtles.ithTurtle(1).endOfClampSignals[30]).toHaveLength(1);
+            expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+        }
+
+        it("Break unwinds the Invert exit inside the discarded loop", () => {
+            const owner = enterInversion("invert");
+            logo.blockList[5] = { name: "repeat" };
+            owner.loopFrames = [{ blk: 5, floor: 0 }];
+            Logo.prototype.doBreak.call(logo, owner);
+            expect(owner.queue).toEqual([]);
+            expectPrivateExit(owner);
+        });
+
+        function runReturn(owner, boundary) {
+            owner.actionBoundaries = [boundary];
+            owner.singer.justCounting = [];
+            logo._lastNoteTimeout = null;
+            logo._iterationBudget = 10;
+            logo.evalFlowDict = {};
+            logo._finishTurtle = jest.fn();
+            logo.blockList[15] = {
+                name: "return",
+                connections: [10, null, null],
+                isArgBlock: () => false,
+                isValueBlock: () => false,
+                protoblock: { args: 0, flow: () => [null, null, true] }
+            };
+            Logo.prototype.runFromBlockNow.call(logo, logo, 0, 15, true, null, boundary);
+        }
+
+        it("Return unwinds the Invert2 exit at the action boundary", () => {
+            const owner = enterInversion("invert2");
+            runReturn(owner, 0);
+            expect(owner.queue).toEqual([]);
+            expectPrivateExit(owner);
+        });
+
+        it.each(["Break", "Return"])(
+            "%s preserves the outer recursive Invert until its own exit",
+            command => {
+                const owner = setupInversion("invert", { dispatchEvent: jest.fn() });
+                createdBlocks.invert.flow(["sol", 4, 15], logo, 0, 10);
+                const outer = new Queue(20, 1, 10, null);
+                owner.queue = [outer];
+                createdBlocks.invert.flow(["mi", 5, 15], logo, 0, 10);
+                owner.queue.push(new Queue(20, 1, 10, null));
+                const signals = owner.endOfClampSignals[20];
+                const [outerExit] = signals;
+                expect(signals).toHaveLength(2);
+
+                if (command === "Break") {
+                    logo.blockList[5] = { name: "repeat" };
+                    owner.loopFrames = [{ blk: 5, floor: 1 }];
+                    Logo.prototype.doBreak.call(logo, owner);
+                } else {
+                    runReturn(owner, 1);
+                }
+
+                expect(owner.queue).toEqual([outer]);
+                expect(owner.singer.invertList).toEqual([["sol", 4, "even"]]);
+                expect(signals).toEqual([outerExit]);
+                Logo.dispatchClampSignals(signals, logo.stage, owner.listeners);
+                expect(owner.singer.invertList).toEqual([]);
+                expect(logo.stage.dispatchEvent).not.toHaveBeenCalled();
+            }
+        );
+
+        it("single-turtle Stop unwinds only the stopped turtle's Invert exit", () => {
+            const owner = enterInversion("invert");
+            const other = turtles.ithTurtle(1);
+            const stoppedExit = jest.spyOn(owner.endOfClampSignals[20][0], "onExit");
+            const otherExit = jest.spyOn(other.endOfClampSignals[30][0], "onExit");
+            owner.butNotThese = {};
+            owner.singer.dropPendingNotes = jest.fn();
+            owner.delayTimeout = null;
+            owner._transportEventId = null;
+            logo.stepQueue = {};
+            logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals;
+            logo._invalidateTurtleRun = Logo.prototype._invalidateTurtleRun;
+            Logo.prototype.stopTurtleRun.call(logo, 0);
+            expect(stoppedExit).toHaveBeenCalledTimes(1);
+            expect(otherExit).not.toHaveBeenCalled();
+            expectPrivateExit(owner);
+        });
+
+        it("unwinds distinct Invert blocks sharing an exit in one visit", () => {
+            const outer = Logo.constructListenerName("pitchinvert", 10, 0);
+            const inner = Logo.constructListenerName("pitchinvert", 11, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage, {
+                [outer]: { clampBlock: 10 },
+                [inner]: { clampBlock: 11 }
             });
 
-            turtles.ithTurtle(0).singer.invertList = [];
-            activity.blocks.blockList[10].name = "invert";
-            block.flow(["sol", 4, 15], logo, 0, 10);
-
-            expect(logo.setTurtleListener).toHaveBeenCalled();
-            if (listenerCallback) {
-                listenerCallback();
-                expect(turtles.ithTurtle(0).singer.invertList).toHaveLength(0);
-            }
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
         });
+
+        it("does not group unrelated signals that resemble generated Invert names", () => {
+            const signals = ["_pitchinvert_10_0_1", "_pitchinvert_10_0_2"];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage, {});
+            expect(stage.dispatchEvent).toHaveBeenCalledTimes(2);
+            expect(signals).toEqual([]);
+        });
+
+        it.each([
+            ["invert", "even", 0, "inner"],
+            ["invert2", "odd", 1, "inner"],
+            ["invert2", "odd", 0, "outer"]
+        ])(
+            "isolates %s (%s) on companion %i when %s exits first",
+            (name, mode, companion, first) => {
+                const owner = setupInversion(name, new EventTarget());
+                const singer = turtles.ithTurtle(companion).singer;
+                turtles.companionTurtle.mockReturnValue(companion);
+
+                const block = createdBlocks[name];
+                if (companion === 1) {
+                    // Recursive calls must unwind correctly even with opaque unique names.
+                    logo.constructListenerName = jest
+                        .fn()
+                        .mockReturnValueOnce("outer")
+                        .mockReturnValueOnce("inner");
+                }
+                expect(block.flow(["sol", 4, 15], logo, 0, 10)).toEqual([15, 1]);
+                block.flow(["mi", 5, 15], logo, 0, 10);
+                const [outer, inner] = owner.endOfClampSignals[20];
+                expect(inner.name).not.toBe(outer.name);
+                expect(owner.listeners).toEqual({});
+                expect(singer.invertList).toEqual([
+                    ["sol", 4, mode],
+                    ["mi", 5, mode]
+                ]);
+
+                const signals = owner.endOfClampSignals[20];
+                const stage = { dispatchEvent: name => logo.stage.dispatchEvent(new Event(name)) };
+                // A project Broadcast can use the exact name of a scheduled exit.
+                const onBroadcast = jest.fn();
+                logo.stage.addEventListener(outer.name, onBroadcast);
+                stage.dispatchEvent(outer.name);
+                expect(onBroadcast).toHaveBeenCalledTimes(1);
+                expect(singer.invertList).toHaveLength(2);
+                const exit = first === "inner" ? inner : outer;
+                const retained = first === "inner" ? ["sol", 4, mode] : ["mi", 5, mode];
+                if (first === "inner") {
+                    Logo.dispatchClampSignals(signals, stage, owner.listeners);
+                    expect(signals).toEqual([outer]);
+                } else {
+                    owner.butNotThese = { 20: [1] };
+                    Logo.prototype.dispatchUnissuedSignals.call(logo, owner);
+                    expect(signals).toEqual([null, inner]);
+                }
+                expect(singer.invertList).toEqual([retained]);
+                Logo.dispatchClampSignal(exit, stage);
+                expect(singer.invertList).toEqual([retained]);
+
+                Logo.dispatchClampSignals(signals, stage, owner.listeners);
+                expect(signals).toEqual([]);
+                expect(onBroadcast).toHaveBeenCalledTimes(1);
+                expect(owner.listeners).toEqual({});
+                expect(singer.invertList).toEqual([]);
+            }
+        );
     });
 
     describe("TranspositionFactorBlock", () => {
