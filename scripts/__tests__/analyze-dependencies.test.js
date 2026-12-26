@@ -20,7 +20,11 @@ function resolvePythonCommand() {
     const candidates = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
     for (const cmd of candidates) {
         try {
-            execFileSync(cmd, ["--version"], { stdio: "ignore" });
+            execFileSync(
+                cmd,
+                ["-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 6) else 1)"],
+                { stdio: "ignore" }
+            );
             return cmd;
         } catch {
             // Try next candidate
