@@ -415,7 +415,7 @@ msgstr "శ్రుతి"
 #: js/turtledefs.js:131
 #: js/turtledefs.js:229
 msgid "tone"
-msgstr " టోన్"
+msgstr "టోన్"
 
 #: js/rubrics.js:530
 #: js/lilypond.js:844
@@ -1036,7 +1036,7 @@ msgstr "మోడు పేరు"
 #: js/palette.js:1722
 #: js/activity/search-controller.js:75
 msgid "voice name"
-msgstr " ధ్వని పేరు"
+msgstr "ధ్వని పేరు"
 
 #: js/palette.js:1725
 #: js/blocks/PitchBlocks.js:1383
@@ -1059,7 +1059,7 @@ msgstr "మానఃస్వారూపము"
 
 #: js/palette.js:1733
 msgid "accidental"
-msgstr " అక్కిడెంటల్"
+msgstr "అక్కిడెంటల్"
 
 #: js/palette.js:1739
 #: js/activity/search-controller.js:105
@@ -1088,7 +1088,7 @@ msgstr "నిజమైన"
 #: js/palette.js:1757
 #: js/blocks/PitchBlocks.js:460
 msgid "pitch converter"
-msgstr "శ్రుతి రూపకారి "
+msgstr "శ్రుతి రూపకారి"
 
 #: js/palette.js:1763
 #: js/palette.js:1768
@@ -1445,7 +1445,7 @@ msgstr "రికార్డ్"
 #: js/toolbar-ui.js:131
 #: js/toolbar-ui.js:215
 msgid "Record options"
-msgstr ""
+msgstr "రికార్డ్ ఎంపికలు"
 
 #: js/toolbar-ui.js:132
 #: js/toolbar-ui.js:133
@@ -1507,7 +1507,7 @@ msgstr ""
 #: js/toolbar-ui.js:140
 #: js/toolbar-ui.js:224
 msgid "Offline. Git Planet is unavailable"
-msgstr ""
+msgstr "ఆఫ్‌లైన్‌లో ఉన్నారు. Git Planet అందుబాటులో లేదు"
 
 #: js/toolbar-ui.js:142
 #: js/toolbar-ui.js:226
@@ -1529,13 +1529,13 @@ msgstr "కీబోర్డ్ శార్ట్‌కట్లు"
 #: js/toolbar-ui.js:146
 #: js/toolbar-ui.js:230
 msgid "Practice levels"
-msgstr ""
+msgstr "సాధన స్థాయిలు"
 
 #: js/toolbar-ui.js:147
 #: js/toolbar-ui.js:231
 #: js/practiceLessons/practiceUI.js:908
 msgid "Explorer Journal"
-msgstr ""
+msgstr "అన్వేషకుడి దినచర్య"
 
 #: js/toolbar-ui.js:148
 #: js/toolbar-ui.js:232
@@ -1629,7 +1629,7 @@ msgstr "జావాస్క్రిప్ట్ ఎడిటర్"
 #: js/toolbar-ui.js:162
 #: js/toolbar-ui.js:245
 msgid "Code Map"
-msgstr ""
+msgstr "కోడ్ మ్యాప్"
 
 #: js/toolbar-ui.js:163
 #: js/toolbar-ui.js:246
@@ -1706,21 +1706,21 @@ msgstr "బ్లాక్ కళాకృతిని PNG గా సేవ్ �
 #: js/gitTutorial.js:143
 #: js/gitTutorial.js:507
 msgid "Track my project"
-msgstr ""
+msgstr "నా ప్రాజెక్ట్‌ను ట్రాక్ చేయండి"
 
 #: js/toolbar-ui.js:180
 #: js/toolbar-ui.js:258
 #: js/gitTutorial.js:166
 #: js/gitTutorial.js:174
 msgid "Mark this moment"
-msgstr ""
+msgstr "ఈ క్షణాన్ని గుర్తుంచుకోండి"
 
 #: js/toolbar-ui.js:181
 #: js/toolbar-ui.js:259
 #: js/gitTutorial.js:188
 #: js/gitTutorial.js:196
 msgid "Time travel"
-msgstr ""
+msgstr "టైమ్ ట్రావెల్"
 
 #: js/toolbar-ui.js:211
 msgid "About Turtle Blocks"
@@ -1753,7 +1753,7 @@ msgstr "మీరు తప్పకుండా కొత్త ప్రాజ
 
 #: js/toolbar-ui.js:604
 msgid "New project confirmation"
-msgstr ""
+msgstr "కొత్త ప్రాజెక్ట్ నిర్ధారణ"
 
 #: js/toolbar-ui.js:796
 #: js/toolbar-ui.js:808
@@ -2485,7 +2485,7 @@ msgstr "ఫ్రేస్ మేకర్"
 
 #: js/block.js:1907
 msgid "chords"
-msgstr ""
+msgstr "కార్డ్స్"
 
 #: js/block.js:1914
 #: js/blocks/WidgetBlocks.js:2160
@@ -2614,7 +2614,7 @@ msgstr "సైలెన్స్ బ్లాక్‌ను తీసివే�
 
 #: js/block.js:3887
 msgid "picked up"
-msgstr ""
+msgstr "ఎంచుకోబడింది"
 
 #: js/block.js:4877
 #: js/blocks.js:3008
@@ -2705,11 +2705,11 @@ msgstr "ఆఫ్"
 
 #: js/block.js:5403
 msgid "Renaming"
-msgstr ""
+msgstr "పేరు మారుస్తోంది"
 
 #: js/block.js:5403
 msgid "to avoid name collision"
-msgstr ""
+msgstr "పేరు ఘర్షణను నివారించడానికి"
 
 #: js/block.js:5481
 msgid "Not a number"
@@ -2721,77 +2721,77 @@ msgstr "సంఖ్యలు గరిష్టంగా 10 అంకెలు 
 
 #: js/block.js:5698
 msgid "Workspace Blocks"
-msgstr ""
+msgstr "వర్క్‌స్పేస్ బ్లాక్‌లు"
 
 #: js/block.js:5791
 msgid "where it is now"
-msgstr ""
+msgstr "ఇప్పుడు ఉన్న చోట"
 
 #: js/block.js:5794
 msgid "on its own, as a new stack"
-msgstr ""
+msgstr "తనంతట తానే, కొత్త స్టాక్‌గా"
 
 #: js/block.js:5845
 #. TRANS: where a moved block will go, e.g., after note block
 msgid "after %s"
-msgstr ""
+msgstr "%s తర్వాత"
 
 #: js/block.js:5861
 #. TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
 msgid "inside %s, section %s, at the start"
-msgstr ""
+msgstr "%s లోపల, విభాగం %s, ప్రారంభంలో"
 
 #: js/block.js:5867
 #. TRANS: where a moved block will go, e.g., inside repeat block, at the start
 msgid "inside %s, at the start"
-msgstr ""
+msgstr "%s లోపల, ప్రారంభంలో"
 
 #: js/block.js:5905
 #. TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
 msgid "argument %s of %s, below %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది, %s క్రింద"
 
 #: js/block.js:5913
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
 msgid "argument %s of %s, replacing %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది, %s స్థానంలో"
 
 #: js/block.js:5920
 #. TRANS: where a moved block will go, e.g., argument 1 of repeat block
 msgid "argument %s of %s"
-msgstr ""
+msgstr "ఆర్గ్యుమెంట్ %s, %s కు చెందినది"
 
 #: js/block.js:5962
 msgid "Nowhere to move this block."
-msgstr ""
+msgstr "ఈ బ్లాక్‌ను తరలించడానికి ఎక్కడా చోటు లేదు."
 
 #: js/block.js:6018
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
 msgid "Move cancelled."
-msgstr ""
+msgstr "తరలింపు రద్దు చేయబడింది."
 
 #: js/block.js:6045
 msgid "That place is no longer available. Move cancelled."
-msgstr ""
+msgstr "ఆ స్థలం ఇకపై అందుబాటులో లేదు. తరలింపు రద్దు చేయబడింది."
 
 #: js/block.js:6049
 msgid "Left where it was."
-msgstr ""
+msgstr "అది ఉన్న చోటే వదిలివేయబడింది."
 
 #: js/block.js:6051
 msgid "Moved to its own stack."
-msgstr ""
+msgstr "సొంత స్టాక్‌కు తరలించబడింది."
 
 #: js/block.js:6055
 #. TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
 msgid "Dropped %s: %s."
-msgstr ""
+msgstr "%s ఉంచబడింది: %s."
 
 #: js/block.js:6149
 msgid "Could not move the block."
-msgstr ""
+msgstr "బ్లాక్‌ను తరలించలేకపోయాము."
 
 #: js/blocks.js:2873
 #: js/blocks.js:2877
@@ -2871,40 +2871,40 @@ msgstr "నమూనా"
 #: js/blocks.js:6211
 #: js/widgets/modewidget.js:648
 msgid "Could not save the custom mode. Local storage is full or unavailable."
-msgstr ""
+msgstr "కస్టమ్ మోడ్‌ను సేవ్ చేయలేకపోయాము. లోకల్ స్టోరేజ్ నిండిపోయింది లేదా అందుబాటులో లేదు."
 
 #: js/blocks.js:6518
 msgid "Cannot load project: invalid project structure."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: చెల్లని ప్రాజెక్ట్ నిర్మాణం."
 
 #: js/blocks.js:6528
 #: js/blocks.js:6556
 #: js/blocks.js:6597
 #: js/blocks.js:7098
 msgid "Cannot load project: malformed block structure detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: తప్పుడు బ్లాక్ నిర్మాణం గుర్తించబడింది."
 
 #: js/blocks.js:6615
 #: js/blocks.js:7129
 #: js/blocks.js:7371
 msgid "Cannot load project: invalid block connection detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: చెల్లని బ్లాక్ కనెక్షన్ గుర్తించబడింది."
 
 #: js/blocks.js:6625
 msgid "Cannot load project: circular block connection detected."
-msgstr ""
+msgstr "ప్రాజెక్ట్‌ను లోడ్ చేయలేకపోయాము: వలయాకార బ్లాక్ కనెక్షన్ గుర్తించబడింది."
 
 #: js/blocks.js:9221
 msgid "Nothing to undo."
-msgstr ""
+msgstr "వెనక్కి మార్చడానికి ఏమీ లేదు."
 
 #: js/blocks.js:9271
 msgid "Nothing to redo."
-msgstr ""
+msgstr "మళ్లీ చేయడానికి ఏమీ లేదు."
 
 #: js/blocks.js:9432
 msgid "block sent to trash"
-msgstr ""
+msgstr "బ్లాక్ చెత్తబుట్టలోకి పంపబడింది"
 
 #: js/focus-cycle-manager.js:458
 msgid "Workspace active"
@@ -3025,32 +3025,32 @@ msgstr "క్షితిజసమాంతర స్క్రోలింగ�
 
 #: js/activity.js:1200
 msgid "Please open a plugin palette before clicking delete."
-msgstr ""
+msgstr "తొలగించు బటన్‌ను నొక్కే ముందు దయచేసి ప్లగిన్ ప్యాలెట్‌ను తెరవండి."
 
 #: js/activity.js:1264
 msgid "Plugin deleted successfully."
-msgstr ""
+msgstr "ప్లగిన్ విజయవంతంగా తొలగించబడింది."
 
 #: js/activity.js:1266
 msgid "Plugin could not be deleted or was not found."
-msgstr ""
+msgstr "ప్లగిన్‌ను తొలగించలేకపోయాము లేదా అది కనుగొనబడలేదు."
 
 #: js/activity.js:2362
 msgid "Program stopped."
-msgstr ""
+msgstr "ప్రోగ్రామ్ ఆపబడింది."
 
 #: js/activity.js:2382
 msgid "Program running."
-msgstr ""
+msgstr "ప్రోగ్రామ్ నడుస్తోంది."
 
 #: js/activity.js:2621
 #: js/activity.js:2649
 msgid "Plugin added"
-msgstr ""
+msgstr "ప్లగిన్ జోడించబడింది"
 
 #: js/activity.js:2632
 msgid "Could not load plugin: "
-msgstr ""
+msgstr "ప్లగిన్‌ను లోడ్ చేయలేకపోయాము: "
 
 #: js/loader.js:864
 msgid "Failed to load EaselJS. Please refresh the page."
@@ -4671,7 +4671,7 @@ msgstr "స్టోర్-ఇన్ బ్లాక్ ఒక బాక్స�
 #: js/blocks/BoxesBlocks.js:570
 #: js/blocks/BoxesBlocks.js:651
 msgid "The box name is reserved."
-msgstr ""
+msgstr "ఈ బాక్స్ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/BoxesBlocks.js:626
 #: js/blocks/EnsembleBlocks.js:444
@@ -5254,7 +5254,7 @@ msgstr "బేజియర్"
 
 #: js/blocks/GraphicsBlocks.js:613
 msgid "The Arc block moves the mouse in an arc."
-msgstr ""
+msgstr "Arc బ్లాక్ మౌస్‌ను వక్రమార్గంలో (ఆర్క్‌లో) కదిలిస్తుంది."
 
 #: js/blocks/GraphicsBlocks.js:620
 msgid "The Arc block moves the turtle in an arc."
@@ -5650,13 +5650,13 @@ msgstr "ప్రతిసారి నోటుకు 1/4 నోటుల స�
 #: js/turtleactions/MeterActions.js:167
 #: js/turtleactions/MeterActions.js:193
 msgid "BPM must be a positive number."
-msgstr ""
+msgstr "BPM ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/MeterBlocks.js:1261
 #: js/turtleactions/MeterActions.js:172
 #: js/turtleactions/MeterActions.js:198
 msgid "Beat value must be a positive number."
-msgstr ""
+msgstr "బీట్ విలువ ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/MeterBlocks.js:1377
 #. TRANS: anacrusis
@@ -5665,7 +5665,7 @@ msgstr "పికప్"
 
 #: js/blocks/MeterBlocks.js:1425
 msgid "Pickup value cannot be negative."
-msgstr ""
+msgstr "పికప్ విలువ రుణాత్మకంగా ఉండకూడదు."
 
 #: js/blocks/MeterBlocks.js:1469
 msgid "number of beats"
@@ -5798,7 +5798,7 @@ msgstr "క్రిస్సెండో"
 
 #: js/blocks/WidgetBlocks.js:118
 msgid "The widget could not be loaded. Check your connection and try again."
-msgstr ""
+msgstr "విడ్జెట్‌ను లోడ్ చేయలేకపోయాము. మీ ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
 
 #: js/blocks/WidgetBlocks.js:288
 #: js/widgets/timbre.js:427
@@ -5918,7 +5918,7 @@ msgstr "కస్టమ్ మోడ్"
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
 msgid "chord progression"
-msgstr ""
+msgstr "కార్డ్ ప్రోగ్రెషన్"
 
 #: js/blocks/WidgetBlocks.js:1103
 msgid "The Tempo block opens a metronome to visualize the beat."
@@ -5940,7 +5940,7 @@ msgstr "పిచ్ డ్రమ్ మ్యాట్రిక్స్ పి
 #: js/blocks/WidgetBlocks.js:1287
 #. TRANS: makes a mapping between pitches and drum sounds
 msgid "pitch drum"
-msgstr ""
+msgstr "పిచ్ డ్రమ్"
 
 #: js/blocks/WidgetBlocks.js:1389
 msgid "The Pitch slider tool to is used to generate pitches at selected frequencies."
@@ -6049,7 +6049,7 @@ msgstr "స్వింగ్ విల్యూ"
 
 #: js/blocks/RhythmBlocks.js:420
 msgid "Swing value must be greater than 0."
-msgstr ""
+msgstr "స్వింగ్ విలువ 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:446
 msgid "The Skip notes block will cause notes to be skipped."
@@ -6062,11 +6062,11 @@ msgstr "స్కిప్ నోట్స్"
 
 #: js/blocks/RhythmBlocks.js:498
 msgid "Skip factor must be a positive number greater than 0."
-msgstr ""
+msgstr "స్కిప్ కారకం 0 కంటే పెద్ద ధనాత్మక సంఖ్య అయి ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:507
 msgid "Skip factor must be a whole number. Rounded down to %s."
-msgstr ""
+msgstr "స్కిప్ కారకం పూర్ణ సంఖ్య అయి ఉండాలి. %s కు రౌండ్ డౌన్ చేయబడింది."
 
 #: js/blocks/RhythmBlocks.js:560
 #. TRANS: speed up note duration by some factor, e.g. convert 1/4 to 1/8 notes by using a factor of 2
@@ -6075,7 +6075,7 @@ msgstr "నోట్ విల్యూను ఎటువంటిని గట
 
 #: js/blocks/RhythmBlocks.js:591
 msgid "Multiply note value must be greater than 0."
-msgstr ""
+msgstr "గుణకార స్వర విలువ 0 కంటే ఎక్కువ ఉండాలి."
 
 #: js/blocks/RhythmBlocks.js:616
 msgid "The Tie block works on pairs of notes, combining them into one note."
@@ -6303,7 +6303,7 @@ msgstr "డ్యూప్లికేట్ బ్లాక్ ప్రతి 
 
 #: js/blocks/FlowBlocks.js:172
 msgid "Duplicate value must be at least 1."
-msgstr ""
+msgstr "డూప్లికేట్ విలువ కనీసం 1 అయి ఉండాలి."
 
 #: js/blocks/FlowBlocks.js:341
 msgid "The Default block is used inside of a Switch to define the default action."
@@ -6369,7 +6369,7 @@ msgstr "ఈ పరిస్థితి నిజమేనంతలే విర
 
 #: js/blocks/FlowBlocks.js:856
 msgid "while"
-msgstr "రాయు "
+msgstr "అయినంతవరకు"
 
 #: js/blocks/FlowBlocks.js:938
 #: js/blocks/FlowBlocks.js:1003
@@ -6468,7 +6468,7 @@ msgstr "మాట్లాడు"
 
 #: js/blocks/MediaBlocks.js:624
 msgid "The Speak block reads its text aloud using the built-in speech synthesizer."
-msgstr ""
+msgstr "Speak బ్లాక్ అంతర్నిర్మిత స్పీచ్ సింథసైజర్ ఉపయోగించి తన టెక్స్ట్‌ను బిగ్గరగా చదువుతుంది."
 
 #: js/blocks/MediaBlocks.js:674
 msgid "camera"
@@ -6796,7 +6796,7 @@ msgstr "ఫ్లోట్ను భాగంగా మార్చు"
 
 #: js/blocks/ExtrasBlocks.js:89
 msgid "record notation"
-msgstr ""
+msgstr "నొటేషన్ రికార్డ్ చేయి"
 
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
@@ -6815,7 +6815,7 @@ msgstr "లిలీపాండ్ రూపంలో భద్రపరచు"
 
 #: js/blocks/ExtrasBlocks.js:209
 msgid "The Save as SVG block saves the mouse artwork as an SVG file."
-msgstr ""
+msgstr "Save as SVG బ్లాక్ మౌస్ ఆర్ట్‌వర్క్‌ను SVG ఫైల్‌గా సేవ్ చేస్తుంది."
 
 #: js/blocks/ExtrasBlocks.js:215
 msgid "save as SVG"
@@ -6823,7 +6823,7 @@ msgstr "SVG రూపంలో భద్రపరచు"
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
-msgstr ""
+msgstr "MusicXML గా సేవ్ చేయి"
 
 #: js/blocks/ExtrasBlocks.js:309
 msgid "no background"
@@ -6982,7 +6982,7 @@ msgstr "నంబర్ బ్లాక్ ఒక సంఖ్యను ఉం�
 
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
-msgstr ""
+msgstr "క్లాంప్"
 
 #: js/blocks/PitchBlocks.js:143
 #. TRANS: musical transposition (adjustment of pitch up or down)
@@ -7178,7 +7178,7 @@ msgstr "రేషియో ద్వారా ట్రాన్స్పోజ�
 
 #: js/blocks/PitchBlocks.js:1356
 msgid "Ratio must be greater than 0"
-msgstr ""
+msgstr "నిష్పత్తి 0 కంటే ఎక్కువ ఉండాలి"
 
 #: js/blocks/PitchBlocks.js:1413
 #. TRANS: down sixth means the note is five scale degrees below current note
@@ -7266,7 +7266,7 @@ msgstr "అప్‌ను నుండి హీప్ కంటెంట్‌
 #: js/blocks/ProgramBlocks.js:93
 #: js/blocks/ProgramBlocks.js:197
 msgid "The heap name is reserved."
-msgstr ""
+msgstr "ఈ హీప్ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/ProgramBlocks.js:105
 #: js/blocks/ProgramBlocks.js:204
@@ -7337,7 +7337,7 @@ msgstr "డిక్షనరీను లోడ్ చేయండి"
 #: js/blocks/ProgramBlocks.js:574
 #: js/turtleactions/DictActions.js:363
 msgid "The dictionary name is reserved."
-msgstr ""
+msgstr "ఈ డిక్షనరీ పేరు రిజర్వ్ చేయబడింది."
 
 #: js/blocks/ProgramBlocks.js:492
 msgid "The file you selected does not contain a valid dictionary."
@@ -7437,7 +7437,7 @@ msgstr "కనెక్షన్ సంఖ్య"
 
 #: js/blocks/ProgramBlocks.js:1313
 msgid "Cannot connect a block to its own ancestor."
-msgstr ""
+msgstr "ఒక బ్లాక్‌ను దాని పూర్వీక బ్లాక్‌కు కనెక్ట్ చేయలేము."
 
 #: js/blocks/ProgramBlocks.js:1403
 msgid "The Make block block creates a new block."
@@ -7480,11 +7480,11 @@ msgstr "దయచేసి ఈ సైట్ కోసం పాప్‌అప�
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:44
 msgid "Number of notes must be at least 1."
-msgstr ""
+msgstr "స్వరాల సంఖ్య కనీసం 1 అయి ఉండాలి."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:50
 msgid "Maximum number of notes is %s."
-msgstr ""
+msgstr "గరిష్ట స్వరాల సంఖ్య %s."
 
 #: js/blocks/RhythmBlockPaletteBlocks.js:119
 #: js/blocks/RhythmBlockPaletteBlocks.js:353
@@ -7772,7 +7772,7 @@ msgstr "అది చిక్కగా ప్రతిపాదన చేసే
 
 #: js/blocks/ActionBlocks.js:1329
 msgid "You can rename an Action block to give a music chunk a helpful name."
-msgstr ""
+msgstr "సంగీత భాగానికి ఉపయోగకరమైన పేరు ఇవ్వడానికి మీరు Action బ్లాక్ పేరును మార్చవచ్చు."
 
 #: js/blocks/ActionBlocks.js:1519
 msgid "define temperament"
