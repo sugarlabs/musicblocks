@@ -3737,6 +3737,112 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
     });
 
+    // Plays a quarter note in a Neighbor of one step up, in sixteenths, and returns the
+    // pitches, drums and note value of each note written to MIDI.
+    const playInNeighbor = ({ pitches, octaves, drums = [], neighbors = ["D4"] }) => {
+        const blk = "neighborNoteBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: pitches };
+        turtleMock.singer.noteOctaves = { [blk]: octaves };
+        turtleMock.singer.noteCents = { [blk]: pitches.map(() => 0) };
+        turtleMock.singer.noteHertz = { [blk]: pitches.map(() => 0) };
+        turtleMock.singer.noteDrums = { [blk]: drums };
+        turtleMock.singer.noteBeatValues = { [blk]: pitches.map(() => 1) };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+
+        turtleMock.singer.inNeighbor = ["neighborBlk"];
+        turtleMock.singer.neighborArgNote1 = neighbors.map(() => "C4");
+        turtleMock.singer.neighborArgNote2 = [...neighbors];
+        turtleMock.singer.neighborArgBeat = [16];
+        turtleMock.singer.neighborArgCurrentBeat = [8];
+
+        // Each pitch keeps its own name, so a chord stays a chord.
+        const originalGetNote = global.getNote;
+        global.getNote = jest.fn((note, octave) => [note, octave]);
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
+
+        return activityMock.logo.notationMIDI.mock.calls.map(call => call.slice(0, 3));
+    };
+
+    test("writes a note in a Neighbor to MIDI as the three notes it plays", () => {
+        expect(playInNeighbor({ pitches: ["C"], octaves: [4] })).toEqual([
+            [["C4"], [], 16],
+            [["D4"], [], 16],
+            [["C4"], [], 8]
+        ]);
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledTimes(1);
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
+    });
+
+    test("writes a rest in a Neighbor to MIDI as one rest", () => {
+        expect(playInNeighbor({ pitches: ["rest"], octaves: [4], neighbors: [] })).toEqual([
+            [["R"], [], 4]
+        ]);
+    });
+
+    test("writes a silent note that still has a neighbor pitch to MIDI as one rest", () => {
+        expect(playInNeighbor({ pitches: ["rest"], octaves: [4] })).toEqual([[["R"], [], 4]]);
+    });
+
+    test("writes a chord in a Neighbor to MIDI as the three chords it plays", () => {
+        expect(
+            playInNeighbor({ pitches: ["C", "E"], octaves: [4, 4], neighbors: ["D4", "F4"] })
+        ).toEqual([
+            [["C4", "E4"], [], 16],
+            [["F4", "D4"], [], 16],
+            [["C4", "E4"], [], 8]
+        ]);
+    });
+
+    test("writes two equal pitches in a Neighbor to MIDI as the three notes they play", () => {
+        expect(
+            playInNeighbor({ pitches: ["C", "C"], octaves: [4, 4], neighbors: ["D4", "D4"] })
+        ).toEqual([
+            [["C4"], [], 16],
+            [["D4"], [], 16],
+            [["C4"], [], 8]
+        ]);
+    });
+
+    test.each([
+        ["an oscillator, with no neighbor", ["C"], [4], [], ["C4"]],
+        ["an interval, with one neighbor for two pitches", ["C", "E"], [4, 4], ["D4"], ["C4", "E4"]]
+    ])(
+        "writes a note in a Neighbor from %s to MIDI as one note",
+        (_case, pitches, octaves, neighbors, written) => {
+            expect(playInNeighbor({ pitches, octaves, neighbors })).toEqual([[written, [], 4]]);
+        }
+    );
+
+    test("writes a note in a Neighbor that Swing lengthens to MIDI as one note", () => {
+        turtleMock.singer.swing = [8];
+        turtleMock.singer.swingTarget = [null];
+        turtleMock.singer.swingCarryOver = 0;
+        expect(playInNeighbor({ pitches: ["C"], octaves: [4] })).toEqual([[["C4"], [], 8 / 3]]);
+    });
+
+    test("writes a note that Skip Notes silences in a Neighbor to MIDI as one rest", () => {
+        turtleMock.singer.skipFactor = 2;
+        turtleMock.singer.skipIndex = 1;
+        expect(playInNeighbor({ pitches: ["C"], octaves: [4] })).toEqual([[["R"], [], 4]]);
+    });
+
+    test("writes a note with a drum in a Neighbor to MIDI as one note, for the drum", () => {
+        const calls = playInNeighbor({
+            pitches: ["C", "C"],
+            octaves: [4, 2],
+            drums: ["snare drum"]
+        });
+        expect(calls).toHaveLength(1);
+        expect(calls[0].slice(1)).toEqual([["snare drum"], 4]);
+    });
+
     test("passes every drum in a note to the notation", () => {
         const blk = "twoDrumsNoteBlk";
         turtleMock.singer.inNoteBlock = [blk];
