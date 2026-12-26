@@ -108,9 +108,7 @@ global.docById = function (id) {
 
 // --- Dummy Utility Functions ---
 
-global.toFixed2 = function (value) {
-    return Number(value).toFixed(2);
-};
+global.toFixed2 = require("../../utils/utils-logic.js").toFixed2;
 
 global.isValidHex = require("../../utils/utils-logic.js").isValidHex;
 global.hexToRGB = require("../../utils/utils-logic.js").hexToRGB;
@@ -483,6 +481,12 @@ describe("setupSensorsBlocks", () => {
             });
             expect(DummyFlowBlock.createdBlocks["getgreen"].arg(logo, turtleIndex)).toBe(50);
         });
+
+        it("should update parameter formatted to two decimals", () => {
+            activity.blocks.blockList["blkRed"] = { value: 12.3456 };
+            const redBlock = DummyFlowBlock.createdBlocks["getred"];
+            expect(redBlock.updateParameter(logo, turtleIndex, "blkRed")).toEqual("12.35");
+        });
     });
 
     describe("InputBlock", () => {
@@ -616,6 +620,7 @@ describe("setupSensorsBlocks", () => {
         });
         it("should call errorMsg and return 0 if no input value", () => {
             const inputValueBlock = DummyFlowBlock.createdBlocks["inputvalue"];
+            expect(inputValueBlock.updateParameter(logo, turtleIndex)).toEqual(0);
             const ret = inputValueBlock.arg(logo, turtleIndex, "blkIV");
             expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkIV");
             expect(ret).toEqual(0);
@@ -640,6 +645,12 @@ describe("setupSensorsBlocks", () => {
                 ""
             ]);
         });
+
+        it("should return formatted block value in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["pitchness"];
+            activity.blocks.blockList["blkPitch"] = { value: 440.123 };
+            expect(block.updateParameter(logo, turtleIndex, "blkPitch")).toEqual("440.12");
+        });
     });
 
     describe("LoudnessBlock", () => {
@@ -650,6 +661,12 @@ describe("setupSensorsBlocks", () => {
             const loudnessBlock = DummyFlowBlock.createdBlocks["loudness"];
             const loudness = loudnessBlock.arg(logo);
             expect(typeof loudness).toEqual("number");
+        });
+
+        it("should return formatted block value in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["loudness"];
+            activity.blocks.blockList["blkLoud"] = { value: 75.8 };
+            expect(block.updateParameter(logo, turtleIndex, "blkLoud")).toEqual("75.8");
         });
     });
 
@@ -662,11 +679,49 @@ describe("setupSensorsBlocks", () => {
         });
     });
 
+    describe("MyCursoroverBlock", () => {
+        it("should return CursorOver with turtle id", () => {
+            activity.turtles.getTurtle = jest.fn(() => ({ id: "TurtleA" }));
+            const block = DummyFlowBlock.createdBlocks["mycursorover"];
+            expect(block.arg(logo, turtleIndex)).toEqual("CursorOverTurtleA");
+        });
+    });
+
+    describe("MyCursoroutBlock", () => {
+        it("should return CursorOut with turtle id", () => {
+            activity.turtles.getTurtle = jest.fn(() => ({ id: "TurtleB" }));
+            const block = DummyFlowBlock.createdBlocks["mycursorout"];
+            expect(block.arg(logo, turtleIndex)).toEqual("CursorOutTurtleB");
+        });
+    });
+
+    describe("MyCursordownBlock", () => {
+        it("should return CursorDown with turtle id", () => {
+            activity.turtles.getTurtle = jest.fn(() => ({ id: "TurtleC" }));
+            const block = DummyFlowBlock.createdBlocks["mycursordown"];
+            expect(block.arg(logo, turtleIndex)).toEqual("CursorDownTurtleC");
+        });
+    });
+
+    describe("MyCursorupBlock", () => {
+        it("should return CursorUp with turtle id", () => {
+            activity.turtles.getTurtle = jest.fn(() => ({ id: "TurtleD" }));
+            const block = DummyFlowBlock.createdBlocks["mycursorup"];
+            expect(block.arg(logo, turtleIndex)).toEqual("CursorUpTurtleD");
+        });
+    });
+
     describe("MouseYBlock", () => {
         it("should return stage Y position", () => {
             const mouseYBlock = DummyFlowBlock.createdBlocks["mousey"];
             const ret = mouseYBlock.arg(logo, turtleIndex, "blkMY");
             expect(ret).toEqual(dummyStageY());
+        });
+
+        it("should return block value directly in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["mousey"];
+            activity.blocks.blockList["blkY"] = { value: 200 };
+            expect(block.updateParameter(logo, turtleIndex, "blkY")).toEqual(200);
         });
     });
 
@@ -710,6 +765,12 @@ describe("setupSensorsBlocks", () => {
             expect(ret).toBe("A");
             logo.inStatusMatrix = false;
         });
+
+        it("should return block value directly in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["toascii"];
+            activity.blocks.blockList["blkAscii"] = { value: 65 };
+            expect(block.updateParameter(logo, turtleIndex, "blkAscii")).toEqual(65);
+        });
     });
 
     describe("KeyboardBlock", () => {
@@ -722,6 +783,12 @@ describe("setupSensorsBlocks", () => {
             expect(ret).toEqual(66);
             expect(activity.clearCurrentKeyCode).toHaveBeenCalled();
         });
+
+        it("should return block value directly in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["keyboard"];
+            activity.blocks.blockList["blkKb"] = { value: 13 };
+            expect(block.updateParameter(logo, turtleIndex, "blkKb")).toEqual(13);
+        });
     });
 
     describe("TimeBlock", () => {
@@ -732,6 +799,12 @@ describe("setupSensorsBlocks", () => {
             expect(ret).toBeGreaterThanOrEqual(4.9);
             expect(ret).toBeLessThanOrEqual(5.1);
         });
+
+        it("should return block value directly in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["time"];
+            activity.blocks.blockList["blkTime"] = { value: 123 };
+            expect(block.updateParameter(logo, turtleIndex, "blkTime")).toEqual(123);
+        });
     });
 
     describe("MouseXBlock", () => {
@@ -740,6 +813,12 @@ describe("setupSensorsBlocks", () => {
             const ret = mouseXBlock.arg(logo, turtleIndex, "blkMX");
             expect(ret).toEqual(dummyStageX());
         });
+
+        it("should return block value directly in updateParameter", () => {
+            const block = DummyFlowBlock.createdBlocks["mousex"];
+            activity.blocks.blockList["blkX"] = { value: 150 };
+            expect(block.updateParameter(logo, turtleIndex, "blkX")).toEqual(150);
+        });
     });
 
     describe("MouseButtonBlock", () => {
@@ -747,6 +826,14 @@ describe("setupSensorsBlocks", () => {
             const mouseButtonBlock = DummyFlowBlock.createdBlocks["mousebutton"];
             const ret = mouseButtonBlock.arg(logo);
             expect(ret).toEqual(dummyStageMouseDown());
+        });
+
+        it("should return true or false string in updateParameter", () => {
+            const mouseButtonBlock = DummyFlowBlock.createdBlocks["mousebutton"];
+            activity.blocks.blockList["blkMB1"] = { value: true };
+            expect(mouseButtonBlock.updateParameter(logo, turtleIndex, "blkMB1")).toEqual("true");
+            activity.blocks.blockList["blkMB2"] = { value: false };
+            expect(mouseButtonBlock.updateParameter(logo, turtleIndex, "blkMB2")).toEqual("false");
         });
     });
 });
