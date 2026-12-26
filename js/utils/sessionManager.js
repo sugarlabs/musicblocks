@@ -31,17 +31,62 @@ class SessionStorageManager {
         this.storeName = "sessions";
         this.version = 1;
         this.db = null;
+        this._initPromise = null;
     }
 
     /**
-     * Initializes the IndexedDB connection.
+     * Attaches lifecycle handlers so unexpected closures or cross-tab
+     * version upgrades invalidate the cached database reference.
+     * @param {IDBDatabase} db - The opened IndexedDB connection.
+     */
+    _attachDbLifecycle(db) {
+        if (!db || typeof db !== "object") return;
+        db.onclose = () => {
+            if (this.db === db) {
+                this.db = null;
+            }
+        };
+        db.onversionchange = () => {
+            if (this.db === db) {
+                this.db = null;
+            }
+            if (typeof db.close === "function") {
+                db.close();
+            }
+        };
+    }
+
+    /**
+     * Returns whether an error indicates a closed/closing IndexedDB handle.
+     * @param {*} error - Caught error object.
+     * @returns {boolean}
+     */
+    _isClosedConnectionError(error) {
+        if (!error) return false;
+        if (error.name === "InvalidStateError") return true;
+        return typeof error.message === "string" && /closing|closed/i.test(error.message);
+    }
+
+    /**
+     * Initializes the IndexedDB connection. Deduplicates concurrent callers
+     * and clears stale state on close, versionchange, error, or block.
      * @returns {Promise<IDBDatabase>}
      */
     async init() {
         if (this.db) return this.db;
+        if (this._initPromise) return this._initPromise;
 
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open(this.dbName, this.version);
+        let settled = false;
+        const promise = new Promise((resolve, reject) => {
+            let request;
+            try {
+                request = indexedDB.open(this.dbName, this.version);
+            } catch (error) {
+                settled = true;
+                this._initPromise = null;
+                reject(error);
+                return;
+            }
 
             request.onupgradeneeded = event => {
                 const db = event.target.result;
@@ -51,15 +96,76 @@ class SessionStorageManager {
             };
 
             request.onsuccess = event => {
-                this.db = event.target.result;
-                resolve(this.db);
+                settled = true;
+                const db = event.target.result;
+                this.db = db;
+                this._attachDbLifecycle(db);
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
+                resolve(db);
             };
 
             request.onerror = event => {
+                settled = true;
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
                 console.error("[SessionStorageManager] Failed to open IndexedDB", event);
                 reject(event.target.error);
             };
+
+            request.onblocked = () => {
+                settled = true;
+                if (this._initPromise === promise) {
+                    this._initPromise = null;
+                }
+                reject(new Error("IndexedDB open request was blocked"));
+            };
         });
+
+        if (!settled) {
+            this._initPromise = promise;
+        }
+
+        return promise;
+    }
+
+    /**
+     * Executes an IndexedDB transaction, recovering once if the cached
+     * database connection was closed unexpectedly.
+     * @param {"readonly"|"readwrite"} mode - Transaction mode.
+     * @param {(store: IDBObjectStore, resolve: Function, reject: Function, transaction: IDBTransaction) => void} work
+     * @returns {Promise<*>}
+     */
+    async _runTransaction(mode, work) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const db = await this.init();
+            try {
+                return await new Promise((resolve, reject) => {
+                    const transaction = db.transaction([this.storeName], mode);
+                    const store = transaction.objectStore(this.storeName);
+
+                    transaction.onerror = event => reject(event.target.error || transaction.error);
+                    transaction.onabort = event =>
+                        reject(
+                            (event && event.target && event.target.error) ||
+                                transaction.error ||
+                                new Error("Transaction aborted")
+                        );
+
+                    work(store, resolve, reject, transaction);
+                });
+            } catch (error) {
+                if (attempt === 0 && this._isClosedConnectionError(error)) {
+                    if (this.db === db) {
+                        this.db = null;
+                    }
+                    continue;
+                }
+                throw error;
+            }
+        }
     }
 
     /**
@@ -71,21 +177,9 @@ class SessionStorageManager {
      */
     async saveSession(key, data, timestamp = Date.now()) {
         try {
-            const db = await this.init();
-            return await new Promise((resolve, reject) => {
-                const transaction = db.transaction([this.storeName], "readwrite");
-                const store = transaction.objectStore(this.storeName);
-
+            return await this._runTransaction("readwrite", (store, resolve, _reject, tx) => {
                 store.put({ key, data, timestamp });
-
-                transaction.oncomplete = () => resolve();
-                transaction.onerror = event => reject(event.target.error || transaction.error);
-                transaction.onabort = event =>
-                    reject(
-                        (event && event.target && event.target.error) ||
-                            transaction.error ||
-                            new Error("Transaction aborted")
-                    );
+                tx.oncomplete = () => resolve();
             });
         } catch (error) {
             console.error("[SessionStorageManager] Error saving session:", error);
@@ -100,24 +194,12 @@ class SessionStorageManager {
      */
     async loadSession(key) {
         try {
-            const db = await this.init();
-            return await new Promise((resolve, reject) => {
-                const transaction = db.transaction([this.storeName], "readonly");
-                const store = transaction.objectStore(this.storeName);
-
+            return await this._runTransaction("readonly", (store, resolve, reject) => {
                 const request = store.get(key);
-
                 request.onsuccess = event => {
                     resolve(event.target.result || null);
                 };
                 request.onerror = event => reject(event.target.error);
-                transaction.onerror = event => reject(event.target.error || transaction.error);
-                transaction.onabort = event =>
-                    reject(
-                        (event && event.target && event.target.error) ||
-                            transaction.error ||
-                            new Error("Transaction aborted")
-                    );
             });
         } catch (error) {
             console.error("[SessionStorageManager] Error loading session:", error);
@@ -133,21 +215,9 @@ class SessionStorageManager {
      */
     async deleteSession(key) {
         try {
-            const db = await this.init();
-            return await new Promise((resolve, reject) => {
-                const transaction = db.transaction([this.storeName], "readwrite");
-                const store = transaction.objectStore(this.storeName);
-
+            return await this._runTransaction("readwrite", (store, resolve, _reject, tx) => {
                 store.delete(key);
-
-                transaction.oncomplete = () => resolve();
-                transaction.onerror = event => reject(event.target.error || transaction.error);
-                transaction.onabort = event =>
-                    reject(
-                        (event && event.target && event.target.error) ||
-                            transaction.error ||
-                            new Error("Transaction aborted")
-                    );
+                tx.oncomplete = () => resolve();
             });
         } catch (error) {
             console.error("[SessionStorageManager] Error deleting session:", error);
@@ -161,21 +231,9 @@ class SessionStorageManager {
      */
     async clearAllSessions() {
         try {
-            const db = await this.init();
-            return await new Promise((resolve, reject) => {
-                const transaction = db.transaction([this.storeName], "readwrite");
-                const store = transaction.objectStore(this.storeName);
-
+            return await this._runTransaction("readwrite", (store, resolve, _reject, tx) => {
                 store.clear();
-
-                transaction.oncomplete = () => resolve();
-                transaction.onerror = event => reject(event.target.error || transaction.error);
-                transaction.onabort = event =>
-                    reject(
-                        (event && event.target && event.target.error) ||
-                            transaction.error ||
-                            new Error("Transaction aborted")
-                    );
+                tx.oncomplete = () => resolve();
             });
         } catch (error) {
             console.error("[SessionStorageManager] Error clearing sessions:", error);
