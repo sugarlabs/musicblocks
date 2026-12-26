@@ -4540,7 +4540,7 @@ describe("Blocks Foundation", () => {
                 expect(built[4]).toEqual(["hidden", [1, null]]);
             });
 
-            it("aborts and preserves the session if clamp repair introduces a parent cycle", async () => {
+            it("aborts and preserves the session if clamp repair closes a parent cycle", async () => {
                 const project = [
                     [0, "start", 100, 100, [4, 1, null]],
                     [1, "setsynthvolume2", 0, 0, [0, 2, 3, null, 4]],
@@ -4549,7 +4549,7 @@ describe("Blocks Foundation", () => {
                     [4, "print", 0, 0, [99, 5, null]],
                     [5, ["text", { value: "after" }], 0, 0, [4]]
                 ];
-                expect(Blocks.hasCycle(project, { ignoreRepairedParents: true })).toBe(false);
+                expect(Blocks.hasCycle(project, { ignoreRepairedParents: true })).toBe(true);
 
                 const blocks = new Blocks(mockActivity);
                 blocks.blockList = [];
