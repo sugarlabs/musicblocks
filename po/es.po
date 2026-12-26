@@ -1632,7 +1632,7 @@ msgstr "Envolver"
 #: js/turtledefs.js:44
 #. TRANS: put the URL to the guide here, e.g., Docs/guide/index.html
 msgid "guide url"
-msgstr "https://github.com/sugarlabs/musicblocks/tree/master/guide-es/README.md"
+msgstr "Docs/guide-es/index.html"
 
 #: js/turtledefs.js:93
 msgid "Turtle Blocks"
