@@ -150,15 +150,64 @@ class GitDropdownUI {
                 gitStorage.removeItem("mbGitCurrentDraftId");
                 gitStorage.removeItem("mbGitCurrentProjectId");
                 this.clearForNewProject();
+            } else if (
+                e.data.type === "MB_SYNC_UNAVAILABLE" &&
+                this._isOpenProject(e.data.projectId)
+            ) {
+                this._showToast(
+                    _("Offline saves are kept locally. Sync is unavailable in this browser."),
+                    "info"
+                );
+            } else if (e.data.type === "MB_SYNC_RECOVERY_NEEDED") {
+                const { projectId, kind, repoName, draftId, attemptId } = e.data;
+                if (!this._isOpenProject(projectId)) return;
+                const message =
+                    kind === "create"
+                        ? _(
+                              "GitHub did not confirm repository setup. Keep the project and drafts local so you can set up tracking again?"
+                          )
+                        : _(
+                              "GitHub did not confirm this save. Keep a local copy and continue syncing later drafts?"
+                          );
+                if (window.confirm(message) && this._isOpenProject(projectId)) {
+                    planetIframeWin.postMessage(
+                        {
+                            type: "MB_KEEP_UNCONFIRMED_LOCAL",
+                            projectId,
+                            kind,
+                            repoName,
+                            draftId,
+                            attemptId
+                        },
+                        window.location.origin
+                    );
+                }
+            } else if (
+                e.data.type === "MB_SYNC_RECOVERY_FAILED" &&
+                this._isOpenProject(e.data.projectId)
+            ) {
+                this._showToast(_("Could not keep the save locally. Please try again."), "error");
+            } else if (
+                e.data.type === "MB_LOCAL_RECOVERY_COPY" &&
+                this._isOpenProject(e.data.projectId)
+            ) {
+                this._showToast(
+                    _(
+                        "This project was deleted in another tab. Your open work is now a local copy."
+                    ),
+                    "info"
+                );
             } else if (e.data.type === "MB_SYNC_COMPLETE") {
                 // OfflineCommitManager finished pushing drafts to GitHub.
                 // 1. Show a success toast so the student knows their offline saves landed.
                 const count = e.data.synced || 0;
-                const synced =
-                    count === 1
-                        ? _("1 offline save synced to GitHub")
-                        : _("%s offline saves synced to GitHub").replace(/%s/g, count);
-                this._showToast(synced + " ✔", "success");
+                if (count > 0) {
+                    const synced =
+                        count === 1
+                            ? _("1 offline save synced to GitHub")
+                            : _("%s offline saves synced to GitHub").replace(/%s/g, count);
+                    this._showToast(synced + " ✔", "success");
+                }
                 // 2. Invalidate the prefetch cache so the panel shows live data.
                 this._prefetchPromise = null;
                 this._prefetchCommits();

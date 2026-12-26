@@ -550,6 +550,38 @@ class Planet {
                 return;
             }
 
+            if (e.data.type === "MB_KEEP_UNCONFIRMED_LOCAL" && e.source === window.parent) {
+                const { projectId, kind } = e.data;
+                if (
+                    projectId !== this.ProjectStorage.getCurrentProjectID() ||
+                    !["create", "edit"].includes(kind)
+                )
+                    return;
+                try {
+                    const kept = await this.OfflineCommitManager?.keepUnconfirmedLocal(
+                        projectId,
+                        e.data
+                    );
+                    if (kept) {
+                        this._postGitState(projectId);
+                        this.LocalPlanet?.updateProjects();
+                        window.parent.postMessage(
+                            { type: "MB_SYNC_COMPLETE", synced: 0 },
+                            window.location.origin
+                        );
+                        await this.OfflineCommitManager.triggerSync();
+                        return;
+                    }
+                } catch (error) {
+                    console.warn("[Planet] Could not keep the unconfirmed save locally:", error);
+                }
+                window.parent.postMessage(
+                    { type: "MB_SYNC_RECOVERY_FAILED", projectId },
+                    window.location.origin
+                );
+                return;
+            }
+
             // ── Trigger active sync — posted when online connectivity is confirmed ─
             if (e.data.type === "MB_TRIGGER_SYNC") {
                 if (this.OfflineCommitManager) {

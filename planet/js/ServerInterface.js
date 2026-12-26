@@ -254,12 +254,16 @@ class ServerInterface {
      * @param {string}         path
      * @param {Object}         body
      * @param {"POST"|"PUT"}   method
-     * @param {boolean}        [withTimeout=false] Apply the request deadline.
+     * @param {boolean|number} [withTimeout=false] Use the default timeout or an absolute deadline.
      * @returns {Promise<any|null>}
      */
     async _post(path, body, method = "POST", withTimeout = false) {
+        const replayEdit = path === "/edit" && withTimeout;
+        const timeout =
+            typeof withTimeout === "number" ? withTimeout - Date.now() : this.RequestTimeout;
+        if (replayEdit && timeout <= 0) return { error: "EDIT_REPLAY_EXPIRED", uncertain: false };
         const controller = withTimeout ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
         try {
             const res = await fetch(this.BaseURL + path, {
                 method,
@@ -273,6 +277,12 @@ class ServerInterface {
             if (!res.ok) {
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
+                if (replayEdit) {
+                    return {
+                        error: `HTTP_${res.status}`,
+                        uncertain: ![400, 401, 403, 404].includes(res.status)
+                    };
+                }
                 try {
                     return JSON.parse(text);
                 } catch (_) {
@@ -282,7 +292,7 @@ class ServerInterface {
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
-            return null;
+            return replayEdit ? { error: "EDIT_RESULT_UNCERTAIN", uncertain: true } : null;
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -296,6 +306,14 @@ class ServerInterface {
             localStorage.setItem(this._KEY_PREFIX + repoName, key);
         } catch (e) {
             console.warn("[ServerInterface] Could not save key to localStorage:", e);
+        }
+    }
+
+    getRecoveredRepoName(requested) {
+        try {
+            return localStorage.getItem("mbGitCreatedRepo:" + requested) || requested;
+        } catch (_) {
+            return requested;
         }
     }
 
@@ -766,14 +784,19 @@ class ServerInterface {
      *
      * @param {string}   serialisedProjectJSON  JSON string from Publisher
      * @param {Function} callback               called with { success, key, repository }
+     * @param {boolean}  [recovering=false]      bound replay requests
      */
-    async addProject(serialisedProjectJSON, callback) {
+    async addProject(serialisedProjectJSON, callback, recovering = false) {
         // ── Offline guard ────────────────────────────────────────────────
         // If we have no internet, queue the repo creation locally.
         // A placeholder repo ID is assigned so offline commits can still be saved.
         // When back online, _createPendingRepo() will replay POST /create
         // and push all pending commits in order.
         if (this.offlineManager && !this.offlineManager.isOnline) {
+            if (recovering) {
+                callback({ ...this.ConnectionFailureData, notSent: true });
+                return;
+            }
             let projectObj;
             try {
                 projectObj = JSON.parse(serialisedProjectJSON);
@@ -824,7 +847,9 @@ class ServerInterface {
                 thumbnail: projectObj.thumbnail || projectObj.ProjectImage || ""
             };
 
-            const response = await this._post("/create", body);
+            const response = recovering
+                ? await this._post("/create", body, "POST", true)
+                : await this._post("/create", body);
 
             if (!response || !response.key || !response.repository) {
                 callback({ success: false, error: response?.error || "CREATE_FAILED" });
@@ -832,6 +857,13 @@ class ServerInterface {
             }
 
             this.saveKey(response.repository, response.key);
+            if (recovering && response.repository !== body.repoName) {
+                try {
+                    localStorage.setItem("mbGitCreatedRepo:" + body.repoName, response.repository);
+                } catch (_) {
+                    // The current session can still confirm the returned binding.
+                }
+            }
 
             callback({ success: true, key: response.key, repository: response.repository });
         } catch (err) {
@@ -926,25 +958,42 @@ class ServerInterface {
      * @param {Object}   projectData
      * @param {string}   commitMessage
      * @param {Function} callback
+     * @param {boolean|number} [recovering=false] Use the replay timeout or an absolute deadline.
      */
-    async editProject(repoName, key, projectData, commitMessage, callback) {
+    async editProject(repoName, key, projectData, commitMessage, callback, recovering = false) {
         try {
             const response = await this._post(
                 "/edit",
                 { repoName, key, projectData, commitMessage },
-                "PUT"
+                "PUT",
+                ...(recovering ? [recovering] : [])
             );
 
-            if (!response || response.error) {
-                callback({ success: false, error: response?.error || "EDIT_FAILED" });
+            if (!response || response.error || response.success === false) {
+                callback({
+                    success: false,
+                    error: response?.error || "EDIT_FAILED",
+                    ...(recovering && (!response || response.uncertain !== false)
+                        ? { uncertain: true }
+                        : {})
+                });
                 return;
             }
 
-            await this.refreshProjectGallery(repoName);
+            const refresh = this.refreshProjectGallery(repoName);
+            if (recovering)
+                refresh.catch(error =>
+                    console.warn("[ServerInterface] Could not refresh saved project:", error)
+                );
+            else await refresh;
             callback({ success: true });
         } catch (err) {
             console.error("[ServerInterface] editProject error:", err);
-            callback(this.ConnectionFailureData);
+            callback(
+                recovering
+                    ? { ...this.ConnectionFailureData, uncertain: true }
+                    : this.ConnectionFailureData
+            );
         }
     }
 
@@ -1237,7 +1286,8 @@ class ServerInterface {
                     "You have reached the maximum of 5 offline saves. Please connect to the internet to sync your changes before saving again."
             });
         } else {
-            callback({ success: false, offline: true, error: "OFFLINE_SAVE_FAILED" });
+            const error = result.reason === "missing" ? "PROJECT_NOT_FOUND" : "OFFLINE_SAVE_FAILED";
+            callback({ success: false, offline: true, error });
         }
     }
 

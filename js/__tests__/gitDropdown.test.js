@@ -2695,6 +2695,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 6. Iframe Message Handlers ──────────────────────────────────────────
     describe("Iframe Message Listeners", () => {
+        afterEach(() => {
+            gitDropdown._historyPanelOpen = false;
+        });
+
         test("MB_GIT_STATE updates active repo credentials and syncs menu", () => {
             window.dispatchEvent(
                 new MessageEvent("message", {
@@ -2845,8 +2849,92 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(doCommitSpy).not.toHaveBeenCalled();
         });
 
-        test("MB_SYNC_COMPLETE invalidates prefetch cache and triggers commits refresh", () => {
+        test.each([true, false])(
+            "keeps an uncertain edit locally only after confirmation: %s",
+            confirmed => {
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({
+                    projectId: "song"
+                });
+                const confirmation = jest.spyOn(window, "confirm").mockReturnValue(confirmed);
+                const send = jest.spyOn(mockIframe.contentWindow, "postMessage");
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_SYNC_RECOVERY_NEEDED",
+                            projectId: "song",
+                            kind: "edit",
+                            draftId: "draft",
+                            attemptId: "held"
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+                expect(confirmation).toHaveBeenCalledTimes(1);
+                if (confirmed) {
+                    expect(send).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            type: "MB_KEEP_UNCONFIRMED_LOCAL",
+                            projectId: "song",
+                            kind: "edit",
+                            draftId: "draft",
+                            attemptId: "held"
+                        }),
+                        window.location.origin
+                    );
+                } else expect(send).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([false, true])(
+            "skips recovery when the current project differs: %s",
+            changesDuringConfirmation => {
+                const projectId = "recovery-guard-" + changesDuringConfirmation;
+                const current = jest
+                    .spyOn(gitDropdown, "_getProjectGitData")
+                    .mockReturnValue({ projectId: "different" });
+                if (changesDuringConfirmation) current.mockReturnValueOnce({ projectId });
+                const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+                const send = jest.spyOn(mockIframe.contentWindow, "postMessage");
+                try {
+                    window.dispatchEvent(
+                        new MessageEvent("message", {
+                            data: { type: "MB_SYNC_RECOVERY_NEEDED", projectId, kind: "edit" },
+                            origin: window.location.origin,
+                            source: mockIframe.contentWindow
+                        })
+                    );
+                    expect(confirm).toHaveBeenCalledTimes(changesDuringConfirmation ? 1 : 0);
+                    expect(send).not.toHaveBeenCalled();
+                } finally {
+                    confirm.mockRestore();
+                }
+            }
+        );
+
+        test.each([true, false])("shows unavailable sync only for the open project: %s", isOpen => {
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "song" });
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: { type: "MB_SYNC_UNAVAILABLE", projectId: isOpen ? "song" : "other" },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            if (isOpen)
+                expect(toast).toHaveBeenCalledWith(
+                    "Offline saves are kept locally. Sync is unavailable in this browser.",
+                    "info"
+                );
+            else expect(toast).not.toHaveBeenCalled();
+        });
+
+        test.each([0, 2])("MB_SYNC_COMPLETE refreshes history after %i uploads", synced => {
             const prefetchSpy = jest.spyOn(gitDropdown, "_prefetchCommits");
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            const history = jest.spyOn(gitDropdown, "_showHistoryPanel").mockResolvedValue();
+            gitDropdown._historyPanelOpen = true;
 
             localStorage.setItem("mbGitRepoName", "synced-repo");
 
@@ -2854,7 +2942,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 new MessageEvent("message", {
                     data: {
                         type: "MB_SYNC_COMPLETE",
-                        synced: 2
+                        synced
                     },
                     origin: window.location.origin,
                     source: mockIframe.contentWindow
@@ -2862,6 +2950,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
 
             expect(prefetchSpy).toHaveBeenCalled();
+            expect(toast).toHaveBeenCalledTimes(synced > 0 ? 1 : 0);
+            expect(history).toHaveBeenCalledTimes(1);
         });
     });
 
