@@ -319,7 +319,8 @@ const MusicKeyboardInput = {
             // it is held does not change what is stopped and recorded. The clock is
             // the one the mouse and computer keyboard use, so all recorded notes
             // sort together.
-            const activeNotes = new Map();
+            const activeNotes = this._midiActiveNotes || new Map();
+            this._midiActiveNotes = activeNotes;
             const __heldNotes = event => {
                 const input = event.currentTarget || null;
                 if (!activeNotes.has(input)) activeNotes.set(input, {});
@@ -401,6 +402,54 @@ const MusicKeyboardInput = {
             };
 
             /**
+             * Finalizes any notes still held by a disconnected input. The device
+             * can no longer send a note-off, so the note is stopped and recorded
+             * here to avoid leaving it sounding.
+             * @param {MIDIInput} input - The disconnected MIDI input.
+             */
+            const __finalizeHeldNotes = input => {
+                const held = activeNotes.get(input);
+                if (!held) return;
+                // Another input may still hold the same key/voice/pitch.
+                const stillHeld = note =>
+                    Array.from(activeNotes.values()).some(notes =>
+                        Object.values(notes).some(
+                            other =>
+                                other.objId === note.objId &&
+                                other.voice === note.voice &&
+                                other.noteOctave === note.noteOctave
+                        )
+                    );
+                for (const noteId of Object.keys(held)) {
+                    const note = held[noteId];
+                    delete held[noteId];
+                    if (!stillHeld(note)) {
+                        const element = this._mkbEl(note.objId);
+                        if (element) {
+                            if (note.objId.includes("blackRow")) {
+                                element.style.backgroundColor = "black";
+                            } else {
+                                element.style.backgroundColor = "white";
+                            }
+                        }
+                        this.activity.logo.synth.stopSound(0, note.voice, note.noteOctave);
+                    }
+                    let duration = (new Date().getTime() - note.startTime) / 1000;
+                    duration = this._roundNoteDuration(this._secondsToNoteValue(duration));
+                    this._notesPlayed.push({
+                        startTime: note.startTime,
+                        noteOctave: note.noteOctave,
+                        objId: note.objId,
+                        duration: duration,
+                        voice: note.voice,
+                        blockNumber: note.blockNumber
+                    });
+                    this._createTable();
+                }
+                activeNotes.delete(input);
+            };
+
+            /**
              * Converts a MIDI note number to a pitch and octave.
              * @param {number} num - The MIDI note number.
              * @returns {Array<string>} An array containing two possible pitch names and the octave.
@@ -448,34 +497,98 @@ const MusicKeyboardInput = {
             };
 
             /**
+             * Attaches message listeners to the inputs currently connected and
+             * detaches them from inputs that have gone away. Keeps the widget
+             * state in sync with the available inputs.
+             * @param {MIDIAccess} midiAccess - The current MIDI access object.
+             * @memberof MusicKeyboard
+             */
+            const __syncInputs = midiAccess => {
+                if (!midiAccess || !midiAccess.inputs) return;
+
+                this._midiInputs = this._midiInputs || new Set();
+
+                const connected = [];
+                midiAccess.inputs.forEach(input => {
+                    if (input.state === "disconnected") return;
+                    connected.push(input);
+                    if (this._midiInputs.has(input)) return;
+                    input.addEventListener("midimessage", this._midiHandler);
+                    this._midiInputs.add(input);
+                });
+
+                // An unplugged device no longer sends through the listener we
+                // attached, so detach it and stop tracking it.
+                const connectedSet = new Set(connected);
+                this._midiInputs.forEach(input => {
+                    if (connectedSet.has(input)) return;
+                    __finalizeHeldNotes(input);
+                    input.removeEventListener("midimessage", this._midiHandler || onMIDIMessage);
+                    this._midiInputs.delete(input);
+                });
+
+                if (this.midiButton) {
+                    this.midiButton.style.background = connected.length ? "#00FF00" : "";
+                }
+                if (connected.length) {
+                    this.activity.textMsg(_("MIDI device present."), 3000);
+                    this.midiON = true;
+                } else {
+                    this.activity.textMsg(_("No MIDI device found."), 3000);
+                    this.midiON = false;
+                }
+            };
+
+            /**
              * Success callback function triggered upon receiving MIDI access.
              * Initializes MIDI widget and sets up MIDI event handlers.
              * @param {MIDIAccess} midiAccess - The MIDI access object containing MIDI inputs and outputs.
              * @memberof MusicKeyboard
              */
             const onMIDISuccess = midiAccess => {
+                const previousAccess = this.midiAccess;
                 this.midiAccess = midiAccess;
                 if (this._midiClosed) return;
-                // re-init widget
-                if (this.midiON) {
-                    this.midiButton.style.background = "#00FF00";
-                    this.activity.textMsg(_("MIDI device present."), 3000);
+
+                // Re-init: keep the existing handler/sync closure so the session
+                // that owns the held notes also reconciles the new access.
+                if (this._midiHandler) {
+                    const syncInputs = this._midiSyncInputs || __syncInputs;
+                    if (!this._midiStateChangeHandler) {
+                        this._midiStateChangeHandler = () => {
+                            if (!this._midiClosed) syncInputs(this.midiAccess);
+                        };
+                    }
+                    if (
+                        previousAccess &&
+                        this._midiStateChangeHandler &&
+                        typeof previousAccess.removeEventListener === "function"
+                    ) {
+                        previousAccess.removeEventListener(
+                            "statechange",
+                            this._midiStateChangeHandler
+                        );
+                    }
+                    if (
+                        midiAccess &&
+                        this._midiStateChangeHandler &&
+                        typeof midiAccess.addEventListener === "function"
+                    ) {
+                        midiAccess.addEventListener("statechange", this._midiStateChangeHandler);
+                    }
+                    syncInputs(midiAccess);
                     return;
                 }
+
                 this._midiHandler = onMIDIMessage;
-                this._midiInputs = this._midiInputs || new Set();
-                midiAccess.inputs.forEach(input => {
-                    if (this._midiInputs.has(input)) return;
-                    input.addEventListener("midimessage", onMIDIMessage);
-                    this._midiInputs.add(input);
-                });
-                if (midiAccess.inputs.size) {
-                    this.midiButton.style.background = "#00FF00";
-                    this.activity.textMsg(_("MIDI device present."), 3000);
-                    this.midiON = true;
-                } else {
-                    this.activity.textMsg(_("No MIDI device found."), 3000);
+                this._midiSyncInputs = __syncInputs;
+                this._midiStateChangeHandler = () => {
+                    if (!this._midiClosed) __syncInputs(this.midiAccess);
+                };
+                if (midiAccess && typeof midiAccess.addEventListener === "function") {
+                    midiAccess.addEventListener("statechange", this._midiStateChangeHandler);
                 }
+                __syncInputs(midiAccess);
             };
 
             /**
@@ -498,7 +611,17 @@ const MusicKeyboardInput = {
                 onMIDIFailure();
                 return;
             }
-            navigator.requestMIDIAccess().then(onMIDISuccess, onMIDIFailure);
+            const request = navigator.requestMIDIAccess();
+            const isStale = () => this._midiClosed || this._midiRequest !== request;
+            this._midiRequest = request;
+            request.then(
+                midiAccess => {
+                    if (!isStale()) onMIDISuccess(midiAccess);
+                },
+                () => {
+                    if (!isStale()) onMIDIFailure();
+                }
+            );
         };
 
         /**
