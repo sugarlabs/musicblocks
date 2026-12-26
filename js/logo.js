@@ -1671,6 +1671,10 @@ class Logo {
             this._midiData[turtle] = [];
         }
         const drums = drum && drum.length > 0 ? [...drum] : null;
+        // MIDI has no staccato mark, so keep the part of the note that sounds. A slur is
+        // left out: a longer note would cut off the next one when it repeats the pitch.
+        const { staccato } = this.turtles.ithTurtle(turtle).singer;
+        const articulation = staccato?.length > 0 ? staccato[staccato.length - 1] : 0;
         this._midiData[turtle].push({
             note,
             duration,
@@ -1679,7 +1683,8 @@ class Logo {
             drum: drums,
             meter,
             volume,
-            key
+            key,
+            sounding: articulation > duration ? duration / articulation : undefined
         });
     }
 
