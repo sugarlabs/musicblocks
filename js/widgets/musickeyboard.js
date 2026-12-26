@@ -768,6 +768,14 @@ function MusicKeyboard(activity) {
                 });
                 this._midiInputs.clear();
             }
+            if (
+                this.midiAccess &&
+                this._midiStateChangeHandler &&
+                typeof this.midiAccess.removeEventListener === "function"
+            ) {
+                this.midiAccess.removeEventListener("statechange", this._midiStateChangeHandler);
+            }
+            this._midiStateChangeHandler = null;
             this._midiHandler = null;
             this._midiClosed = true;
             this.midiON = false;
