@@ -191,7 +191,6 @@ function createMockTurtle(overrides = {}) {
         singer: {
             synthVolume: {},
             backward: [],
-            inDuplicate: false,
             notesPlayed: [5, 1],
             pickup: 0,
             noteValuePerBeat: 1,
@@ -1451,7 +1450,7 @@ describe("Logo setDispatchBlock", () => {
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
     });
 
-    test("ends a note in a Backward clamp at the block above it, inside Duplicate too", () => {
+    test("ends a note in a Backward clamp at the block above it", () => {
         logo.blockList = [
             { name: "backward", connections: [null, 1, null] },
             { name: "hidden", connections: [0, 2] },
@@ -1461,12 +1460,8 @@ describe("Logo setDispatchBlock", () => {
         mockActivity.blocks.sameGeneration.mockImplementation(first => first === 1);
         turtle0.singer.backward = [0];
 
-        for (const inDuplicate of [false, true]) {
-            turtle0.endOfClampSignals = {};
-            turtle0.singer.inDuplicate = inDuplicate;
-            logo.setDispatchBlock(2, 0, "_playnote");
-            expect(turtle0.endOfClampSignals).toEqual({ 1: ["_playnote"] });
-        }
+        logo.setDispatchBlock(2, 0, "_playnote");
+        expect(turtle0.endOfClampSignals).toEqual({ 1: ["_playnote"] });
     });
 });
 

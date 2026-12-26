@@ -123,7 +123,6 @@ function makeTurSinger(overrides = {}) {
         notesPlayed: 0,
         firstPitch: [60, 64],
         lastPitch: [67, 71],
-        inDuplicate: false,
         duplicateFactor: 1,
         arpeggio: [],
         keySignature: "",
