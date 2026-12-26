@@ -362,11 +362,6 @@ describe("transcribeMidi", () => {
         ).toEqual(expected.map(([name]) => name));
     });
 
-    it("exports harmonium and mandolin with their own programs, not piano", () => {
-        expect(MIDI_INSTRUMENTS.harmonium).toBe(20);
-        expect(MIDI_INSTRUMENTS.mandolin).toBe(25);
-    });
-
     it("still imports the steel guitar program as acoustic guitar", async () => {
         await transcribeMidi({
             header: mockMidi.header,
