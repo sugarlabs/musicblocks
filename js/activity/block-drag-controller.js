@@ -805,9 +805,10 @@ class BlockDragController {
      * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
      *   block ends up docked somewhere else without having moved on the canvas, as happens
      *   when a keyboard drop lands on a dock at the block's own position.
-     * @param {{ targetBlock: number, connectionIndex: number } | null} [preferredTarget] - The dock
+     * @param {{ targetBlock: number, connectionIndex: number, exact?: boolean } | null} [preferredTarget] - The dock
      *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
-     *   of the first one found; pointer drops leave it unset and keep nearest-dock selection.
+     *   of the first one found. Trash restoration sets exact to exclude all other docks.
+     *   Pointer drops leave the target unset and keep nearest-dock selection.
      * @public
      * @returns {void}
      */
@@ -1008,7 +1009,9 @@ class BlockDragController {
         let insertAfterDefault = true;
 
         // Use spatial grid for O(1) neighbor lookup instead of full blockList scan
-        const nearby = blocks._getNearbyBlocks(x1, y1);
+        const nearby = preferredTarget?.exact
+            ? [preferredTarget.targetBlock]
+            : blocks._getNearbyBlocks(x1, y1);
 
         for (let bi = 0; bi < nearby.length; bi++) {
             const b = nearby[bi];
@@ -1106,6 +1109,9 @@ class BlockDragController {
                      */
                     continue;
                 }
+
+                // Trash recovery must not snap to a different, nearby socket.
+                if (preferredTarget?.exact && i !== preferredTarget.connectionIndex) continue;
 
                 /** Look for available connections. */
                 if (blocks._testConnectionType(blkType, blocks.blockList[b].docks[i][2])) {
