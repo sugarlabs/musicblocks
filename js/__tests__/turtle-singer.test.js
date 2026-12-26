@@ -255,9 +255,12 @@ describe("Singer Class", () => {
             singer.inCrescendo = [true];
             singer.notesPlayed = [5, 10];
             singer.activeVoices.add("piano");
+            // A run stopped inside a Sharp or Flat block
+            singer.accidentalSteps = 1;
 
             singer.reset(false);
 
+            expect(singer.accidentalSteps).toBe(0);
             expect(singer.register).toBe(0);
             expect(singer.currentOctave).toBe(4);
             expect(singer.beatFactor).toBe(1);
