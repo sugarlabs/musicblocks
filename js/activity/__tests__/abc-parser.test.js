@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const { setupActivityAbcParser } = require("../abc-parser.js");
 const ABCJS = require("../../../lib/abc.min.js");
+const { LETTER_SEMITONES } = require("../../utils/musicutils-constants.js");
 const { toFraction } = require("../../utils/utils-logic.js");
 
 // ---------------------------------------------------------------------------
@@ -98,6 +99,7 @@ function blocksOfType(blocks, type) {
 // Use the same fraction conversion as the importer at runtime.
 // ---------------------------------------------------------------------------
 beforeAll(() => {
+    global.LETTER_SEMITONES = LETTER_SEMITONES;
     global.toFraction = toFraction;
 });
 
@@ -2683,6 +2685,80 @@ describe("octave-transposing ABC clefs", () => {
             ["F♯", 1],
             ["C", 4]
         ]);
+    });
+});
+
+describe("transpose= on a K: or V: field", () => {
+    const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
+    const valueOf = (blocks, id) => blocks.find(block => block[0] === id)[1][1].value;
+    const pitchesOf = blocks =>
+        blocksOfType(blocks, "pitch").map(
+            block => valueOf(blocks, block[4][1]) + valueOf(blocks, block[4][2])
+        );
+    const keysOf = blocks =>
+        blocksOfType(blocks, "setkey2").map(
+            block => `${valueOf(blocks, block[4][1])} ${valueOf(blocks, block[4][2])}`
+        );
+
+    test.each([
+        ["D transpose=-2", ["C4", "D4", "E4", "F4"], "C major"],
+        ["C transpose=-2", ["C4", "D4", "E♭4", "F4"], "B♭ major"],
+        ["Em transpose=-2", ["C4", "D4", "E4", "F4"], "D minor"],
+        ["C transpose=3", ["F4", "G4", "A♭4", "B♭4"], "E♭ major"],
+        ["Gb transpose=-2", ["B3", "C♯4", "D♯4", "E4"], "E major"],
+        ["F# transpose=-12", ["D♯3", "E♯3", "F♯3", "G♯3"], "F♯ major"],
+        ["C transpose=-14", ["C3", "D3", "E♭3", "F3"], "B♭ major"],
+        ["C transpose=0", ["D4", "E4", "F4", "G4"], "C major"]
+    ])("imports K:%s at sounding pitch", async (key, pitches, sounding) => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key}\nDEFG|\n`);
+        expect(pitchesOf(blocks)).toEqual(pitches);
+        expect(keysOf(blocks)).toEqual([sounding]);
+    });
+
+    test("transposes accidentals, chords and notes across an octave", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C transpose=-2\n^F [C_EG] c B|\n");
+        expect(pitchesOf(blocks)).toEqual(["E4", "B♭3", "D♭4", "F4", "B♭4", "A4"]);
+    });
+
+    test("spells a note that would need a triple sharp from the next letter", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C transpose=2\n^^B|\n");
+        expect(pitchesOf(blocks)).toEqual(["D♯5"]);
+    });
+
+    test("keeps a quarter tone's cents", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C transpose=-2\n^/C D|\n");
+        expect(blocksOfType(blocks, "customNote").map(block => block[1][1].value)).toEqual([
+            "B♭(+50¢)"
+        ]);
+    });
+
+    test("transposes only the voice that asks for it, on every line", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nV:1\nV:2 transpose=-3\nK:C\n[V:1]CD|\n[V:2]CD|\n[V:1]EF|\n[V:2]EF|\n"
+        );
+        expect(pitchesOf(blocks)).toEqual(["C4", "D4", "E4", "F4", "A3", "B3", "C♯4", "D4"]);
+        expect(keysOf(blocks)).toEqual(["C major", "A major"]);
+    });
+
+    test("follows a change of transposition inside a line", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\nCD|[K:C clef=treble transpose=-2]CD|[K:C clef=treble transpose=0]CD|\n"
+        );
+        expect(pitchesOf(blocks)).toEqual(["C4", "D4", "B♭3", "C4", "C4", "D4"]);
+        expect(keysOf(blocks)).toEqual(["C major", "B♭ major", "C major"]);
+    });
+
+    test("does not add an octave clef and transpose=-12 together", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C clef=treble-8 transpose=-12\nCD|\n");
+        expect(pitchesOf(blocks)).toEqual(["C3", "D3"]);
+    });
+
+    test("transposes both pieces of a note split by a tempo change", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2 transpose=-2\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D/2 E|\n[V:2] G A|"
+        );
+        expect(pitchesOf(blocks).slice(-3)).toEqual(["F4", "F4", "G4"]);
     });
 });
 
