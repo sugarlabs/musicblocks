@@ -580,17 +580,33 @@ describe("compact view", () => {
                             {
                                 voices: [
                                     [
-                                        { el_type: "note", abselem: { elemset: [pitch], x: 10 } },
+                                        {
+                                            el_type: "note",
+                                            startChar: 5,
+                                            abselem: { elemset: [pitch], x: 10 }
+                                        },
                                         { el_type: "bar" },
-                                        { el_type: "note", abselem: { elemset: [], x: 40 } }
+                                        {
+                                            el_type: "note",
+                                            startChar: 7,
+                                            abselem: { elemset: [], x: 40 }
+                                        }
                                     ]
                                 ]
                             },
                             {
                                 voices: [
                                     [
-                                        { el_type: "note", abselem: { elemset: [], x: 12 } },
-                                        { el_type: "note", abselem: { elemset: [kick], x: 42 } }
+                                        {
+                                            el_type: "note",
+                                            startChar: 15,
+                                            abselem: { elemset: [], x: 12 }
+                                        },
+                                        {
+                                            el_type: "note",
+                                            startChar: 17,
+                                            abselem: { elemset: [kick], x: 42 }
+                                        }
                                     ]
                                 ]
                             }
@@ -598,10 +614,14 @@ describe("compact view", () => {
                     }
                 ]
             };
-            widget._collectNotes(tune, [
-                { turtle: "0", staff: 0, voice: 0 },
-                { turtle: "0", staff: 1, voice: 0 }
-            ]);
+            widget._collectNotes(
+                tune,
+                [
+                    { turtle: "0", id: "t1" },
+                    { turtle: "0", id: "t2" }
+                ],
+                "V:t1\nC | z\nV:t2\nz B"
+            );
             expect(widget._notesByTurtle[0]).toEqual([[pitch], [kick]]);
             expect(widget._placedXs[0]).toEqual([10, 40]);
             expect(pitch.getAttribute("fill")).toBe("#E53935");
@@ -619,14 +639,20 @@ describe("compact view", () => {
                         staff: [
                             {
                                 voices: [
-                                    [{ el_type: "note", abselem: { elemset: [pitch], x: 10 } }]
+                                    [
+                                        {
+                                            el_type: "note",
+                                            startChar: 5,
+                                            abselem: { elemset: [pitch], x: 10 }
+                                        }
+                                    ]
                                 ]
                             }
                         ]
                     }
                 ]
             };
-            widget._collectNotes(tune, [{ turtle: "0", staff: 0, voice: 0 }]);
+            widget._collectNotes(tune, [{ turtle: "0", id: "t1" }], "V:t1\nC");
             expect(widget._notesByTurtle[0]).toEqual([[pitch]]);
             expect(pitch.hasAttribute("fill")).toBe(false);
         });
@@ -769,7 +795,13 @@ describe("notes nested in notes", () => {
     });
 
     it("finds each staged note in the voice it sounds in", () => {
-        const drawn = name => ({ el_type: "note", abselem: { elemset: [name], x: name.length } });
+        const abc = "V:t1\nG4 [V:t1v2]E4 [V:t1v1]C8 [V:t1]D4 | F4";
+        // Each note is found by where it is written in the ABC.
+        const drawn = (name, written = name) => ({
+            el_type: "note",
+            startChar: abc.indexOf(written),
+            abselem: { elemset: [name], x: name.length }
+        });
         const tune = {
             lines: [
                 {
@@ -777,7 +809,7 @@ describe("notes nested in notes", () => {
                         {
                             voices: [
                                 [drawn("G4"), { el_type: "bar" }, drawn("D4")],
-                                [drawn("C4")],
+                                [drawn("C4", "C8")],
                                 [drawn("E4")]
                             ]
                         }
@@ -789,9 +821,11 @@ describe("notes nested in notes", () => {
         const widget = Object.create(ScoreWidget.prototype);
         widget._compact = false;
         widget._colors = {};
-        widget._collectNotes(tune, [
-            { turtle: "1", staff: 0, voice: 0, staged, nested: { 1: 1, 2: 2 } }
-        ]);
+        widget._collectNotes(
+            tune,
+            [{ turtle: "1", id: "t1", staged, nested: { 1: 1, 2: 2 } }],
+            abc
+        );
         expect(widget._notesByTurtle["1"]).toEqual([["G4"], ["E4"], ["C4"], ["D4"], ["F4"]]);
     });
 });
@@ -970,6 +1004,31 @@ describe("ScoreWidget in a window", () => {
         expect(widget._notesByTurtle[0][1][0].getAttribute("fill")).not.toBe(
             ScoreWidget.TURTLE_COLORS[0]
         );
+        win.onclose();
+    });
+
+    it("finds a bass voice's notes after it comes back from a nested note", async () => {
+        // abcjs draws the bass notes after the nested note on a line of their own.
+        const bass = [
+            note("C3"),
+            "voice two",
+            note("E3"),
+            "voice one",
+            note("C3", 2),
+            "one voice",
+            note("D3"),
+            note("F3")
+        ];
+        const { widget, win } = open({ 0: [note("C5"), note("D5"), note("E5")], 1: bass });
+        await draw(widget);
+        const drawn = widget._notesByTurtle[1];
+        expect(drawn).toHaveLength(5);
+        for (const els of drawn) expect(els.length).toBeGreaterThan(0);
+        const melody = new Set(widget._notesByTurtle[0].flat());
+        expect(drawn.flat().some(el => melody.has(el))).toBe(false);
+        for (const els of drawn) {
+            expect(els[0].getAttribute("fill")).toBe(ScoreWidget.TURTLE_COLORS[1]);
+        }
         win.onclose();
     });
 

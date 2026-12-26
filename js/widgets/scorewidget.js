@@ -426,6 +426,28 @@ const scoreNestedVoices = abc => {
     return { abc: lines.join("\n"), nested };
 };
 
+/**
+ * Which voice each character of the ABC text is in, from its V: lines and
+ * inline [V:] switches. abcjs keeps each note's place in the text, but may move
+ * a voice to another staff index when it comes back from a nested note.
+ * @param {string} abc
+ * @returns {function(number): (string|null)} the voice id at a character
+ */
+const scoreVoiceAt = abc => {
+    const marks = [];
+    for (const m of abc.matchAll(/^V:(\S+)|\[V:([^\]\s]+)/gm)) {
+        marks.push({ at: m.index, id: m[1] || m[2] });
+    }
+    return char => {
+        let id = null;
+        for (const mark of marks) {
+            if (mark.at > char) break;
+            id = mark.id;
+        }
+        return id;
+    };
+};
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
@@ -902,7 +924,7 @@ class ScoreWidget {
         this._paper.scrollLeft = scrolled;
         if (!this._compact) this._placeLabels(labels);
         this._playhead = null;
-        this._collectNotes(tune, voices);
+        this._collectNotes(tune, voices, abc);
 
         this._actionMarks = {};
         // Measure every staff before adding any turtle staff: each addition makes
@@ -987,32 +1009,38 @@ class ScoreWidget {
      * in two voices, its pitches and its drums; both belong to the same staged note.
      * Notes nested in notes are in voices of their own on the turtle's staff.
      * @param {object} tune - from ABCJS.renderAbc
-     * @param {Array<{turtle: string, staff: number, voice: number, staged: Array,
+     * @param {Array<{turtle: string, id: string, staged: Array,
      *     nested: Object.<number, number>}>} voices
+     * @param {string} abc - the ABC that was drawn
      */
-    _collectNotes(tune, voices) {
+    _collectNotes(tune, voices, abc) {
         this._notesByTurtle = {};
         // turtle id -> per note, where abcjs placed it, for notes with nothing drawn
         this._placedXs = {};
-        for (const { turtle, staff, voice, staged, nested = {} } of voices) {
-            // Each voice's notes, in the order abcjs drew them.
-            const drawnIn = index => {
-                const out = [];
-                for (const line of tune.lines) {
-                    const drawn = line.staff && line.staff[staff];
-                    if (!drawn) continue;
-                    for (const el of (drawn.voices && drawn.voices[index]) || []) {
+        // Each voice's notes, in the order they are written.
+        const voiceAt = scoreVoiceAt(abc);
+        const written = {};
+        for (const line of tune.lines) {
+            for (const drawn of line.staff || []) {
+                for (const els of drawn.voices || []) {
+                    for (const el of els) {
                         if (el.el_type !== "note") continue;
-                        out.push({
-                            els: (el.abselem && el.abselem.elemset) || [],
-                            x: el.abselem && typeof el.abselem.x === "number" ? el.abselem.x : null
-                        });
+                        const id = voiceAt(el.startChar);
+                        (written[id] = written[id] || []).push(el);
                     }
                 }
-                return out;
-            };
-            const byVoice = { 0: drawnIn(voice) };
-            for (const [n, index] of Object.entries(nested)) byVoice[n] = drawnIn(index);
+            }
+        }
+        const drawnIn = id =>
+            (written[id] || [])
+                .sort((a, b) => a.startChar - b.startChar)
+                .map(el => ({
+                    els: (el.abselem && el.abselem.elemset) || [],
+                    x: el.abselem && typeof el.abselem.x === "number" ? el.abselem.x : null
+                }));
+        for (const { turtle, id, staged, nested = {} } of voices) {
+            const byVoice = { 0: drawnIn(id) };
+            for (const n of Object.keys(nested)) byVoice[n] = drawnIn(`${id}v${n}`);
             // Put them back in staged order. Without staging, there is just the one voice.
             const order = staged ? scoreSubVoices(staged) : byVoice[0].map(() => 0);
             const next = {};
