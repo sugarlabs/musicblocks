@@ -1404,6 +1404,33 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(gitDropdown._hasUnsavedChanges()).toBe(false);
         });
 
+        test("initializeBaselineIfMissing sets baseline only when none exists for open project", () => {
+            useProject(guitar);
+            mockActivity.prepareExport.mockReturnValue("loaded guitar blocks");
+
+            gitDropdown.initializeBaselineIfMissing("guitar");
+            expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBe(
+                gitDropdown._simpleHash("loaded guitar blocks")
+            );
+
+            mockActivity.prepareExport.mockReturnValue("edited guitar blocks");
+            gitDropdown.initializeBaselineIfMissing("guitar");
+            expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBe(
+                gitDropdown._simpleHash("loaded guitar blocks")
+            );
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+
+            gitDropdown.initializeBaselineIfMissing("drums");
+            expect(localStorage.getItem("mbGitLastSavedHash:drums")).toBeNull();
+
+            useProject({ ...guitar, projectId: "drums" });
+            mockActivity.prepareExport.mockReturnValue("loaded drum blocks");
+            gitDropdown.initializeBaselineIfMissing();
+            expect(localStorage.getItem("mbGitLastSavedHash:drums")).toBe(
+                gitDropdown._simpleHash("loaded drum blocks")
+            );
+        });
+
         test("shows the new repo before Planet links it to the project", async () => {
             useProject({ ...copy, projectId: "guitar" });
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);

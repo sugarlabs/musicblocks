@@ -185,6 +185,12 @@ class GitDropdownUI {
         }
     }
 
+    initializeBaselineIfMissing(projectId = this._getProjectGitData()?.projectId) {
+        if (!this._isOpenProject(projectId)) return;
+        if (gitStorage.getItem(this._projectKey("mbGitLastSavedHash", projectId))) return;
+        this.onSaveLocally(projectId);
+    }
+
     /**
      * Applies a git state received from the planet iframe (MB_GIT_STATE).
      * Updates localStorage and refreshes the "My Project" toolbar menu.

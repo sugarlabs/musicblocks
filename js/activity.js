@@ -3029,17 +3029,6 @@ class Activity {
 
             window.saveLocally = this.saveLocally;
 
-            // Keep the Git dirty-check hash up to date after every local save.
-            if (this.gitDropdownUI) {
-                const _origSaveLocally = this.saveLocally;
-                this.saveLocally = (...args) => {
-                    const result = _origSaveLocally.apply(this, args);
-                    this.gitDropdownUI.onSaveLocally();
-                    return result;
-                };
-                window.saveLocally = this.saveLocally;
-            }
-
             // Auto-save live workspace every 5 minutes to guard against
             // data loss from browser crashes (see issue #2994).
             // Deferred while the project is actively running to avoid
