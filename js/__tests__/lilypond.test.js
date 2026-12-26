@@ -578,6 +578,20 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).not.toContain("\\bar");
     });
 
+    test("should not let markdown text reading 'key' swallow a following 'begin repeat'", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 4, 0, null, 0, -1, false],
+            "markdown",
+            "key",
+            "begin repeat",
+            [["D4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toBe(
+            '\\meter\nc\'4 _\\markup { "key" } \\bar ".|:" d\'4 \\bar ":|." '
+        );
+    });
+
     test("should keep a crescendo that spans a tuplet inside the tuplet", () => {
         logo.notation.notationStaging[turtle] = [
             "begin crescendo",
