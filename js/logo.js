@@ -1673,6 +1673,7 @@ class Logo {
         const drums = drum && drum.length > 0 ? [...drum] : null;
         this._midiData[turtle].push({
             note,
+            onset: this._exportTime, // Seconds on the shared export timeline.
             duration,
             bpm,
             instrument,
