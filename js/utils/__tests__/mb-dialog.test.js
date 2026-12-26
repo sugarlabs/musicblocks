@@ -26,10 +26,20 @@ global.clampNumber = require("../utils-logic").clampNumber;
 require("../mb-dialog");
 
 describe("MBDialog", () => {
+    let originalInnerWidth;
+    let originalInnerHeight;
+
     beforeEach(() => {
+        // Save viewport dimensions so tests that mutate them don't leak state
+        originalInnerWidth = window.innerWidth;
+        originalInnerHeight = window.innerHeight;
+
         // Clear DOM and classes before each test
         document.body.innerHTML = "";
         document.body.className = "";
+
+        // Reset translation mock
+        delete window._;
 
         // Mock matchMedia
         Object.defineProperty(window, "matchMedia", {
@@ -52,7 +62,11 @@ describe("MBDialog", () => {
             setItem: jest.fn(),
             clear: jest.fn()
         };
-        Object.defineProperty(window, "localStorage", { value: localStorageMock });
+        Object.defineProperty(window, "localStorage", {
+            value: localStorageMock,
+            writable: true,
+            configurable: true
+        });
 
         // Mock requestAnimationFrame and cancelAnimationFrame
         window.requestAnimationFrame = jest.fn().mockImplementation(cb => {
@@ -63,6 +77,8 @@ describe("MBDialog", () => {
     });
 
     afterEach(() => {
+        window.innerWidth = originalInnerWidth;
+        window.innerHeight = originalInnerHeight;
         jest.clearAllMocks();
         // Remove left-over dialogs if any
         document.querySelectorAll(".mb-system-dialog").forEach(el => el.remove());
@@ -169,12 +185,37 @@ describe("MBDialog", () => {
             const promptPromise = window.MBDialog.prompt({ defaultValue: "Typing..." });
 
             const input = document.querySelector("input[type='text']");
-            const enterEvent = new KeyboardEvent("keydown", { key: "Enter" });
+            const enterEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
             input.dispatchEvent(enterEvent);
 
             const result = await promptPromise;
             expect(result).toBe("Typing...");
             expect(document.querySelector(".windowFrame")).toBeNull();
+        });
+
+        test("stops propagation of keyup and keypress events on prompt input", () => {
+            const promptPromise = window.MBDialog.prompt();
+            const input = document.querySelector("input[type='text']");
+
+            const keyupSpy = jest.fn();
+            const keypressSpy = jest.fn();
+            document.addEventListener("keyup", keyupSpy);
+            document.addEventListener("keypress", keypressSpy);
+
+            try {
+                input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+                input.dispatchEvent(new KeyboardEvent("keypress", { bubbles: true }));
+
+                expect(keyupSpy).not.toHaveBeenCalled();
+                expect(keypressSpy).not.toHaveBeenCalled();
+            } finally {
+                document.removeEventListener("keyup", keyupSpy);
+                document.removeEventListener("keypress", keypressSpy);
+                const cancelBtn = document.querySelector(".cancel-button");
+                if (cancelBtn) cancelBtn.click();
+            }
+
+            return promptPromise;
         });
 
         test("resolves with null when Cancel button is clicked", async () => {
@@ -239,9 +280,17 @@ describe("MBDialog", () => {
             expect(document.body.classList.contains("dark")).toBe(true);
             expect(document.body.classList.contains("light")).toBe(false);
         });
+
+        test("handles localStorage.getItem throwing an exception gracefully", () => {
+            window.localStorage.getItem.mockImplementation(() => {
+                throw new Error("QuotaExceeded or SecurityError");
+            });
+            window.MBDialog.alert("Storage error test");
+            expect(document.body.classList.contains("light")).toBe(true);
+        });
     });
 
-    describe("Dialog lifecycle constraints", () => {
+    describe("Dialog lifecycle constraints & DOM containers", () => {
         test("creating a new dialog removes active ones", () => {
             window.MBDialog.alert("First Alert");
             expect(document.querySelectorAll(".windowFrame").length).toBe(1);
@@ -249,6 +298,63 @@ describe("MBDialog", () => {
             window.MBDialog.alert("Second Alert");
             expect(document.querySelectorAll(".windowFrame").length).toBe(1);
             expect(document.querySelector(".wfbWidget > div").textContent).toBe("Second Alert");
+        });
+
+        test("attaches dialog to #floatingWindows if present", () => {
+            const fw = document.createElement("div");
+            fw.id = "floatingWindows";
+            document.body.appendChild(fw);
+
+            window.MBDialog.alert("Floating container test");
+            expect(fw.querySelector(".windowFrame")).toBeTruthy();
+            expect(fw.querySelector(".mb-dialog-overlay")).toBeTruthy();
+        });
+
+        test("prevents default on wheel events over the overlay", () => {
+            window.MBDialog.alert("Overlay wheel test");
+            const overlay = document.querySelector(".mb-dialog-overlay");
+            const wheelEvent = new WheelEvent("wheel", { cancelable: true });
+            const defaultPrevented = !overlay.dispatchEvent(wheelEvent);
+            expect(defaultPrevented).toBe(true);
+        });
+
+        test("recenters dialog on window resize", () => {
+            window.MBDialog.alert("Resize test");
+            const frame = document.querySelector(".windowFrame");
+            frame.getBoundingClientRect = jest.fn(() => ({
+                top: 0,
+                left: 0,
+                width: 200,
+                height: 100
+            }));
+            window.innerWidth = 800;
+            window.innerHeight = 600;
+
+            window.dispatchEvent(new Event("resize"));
+            expect(frame.style.left).toBe("300px"); // (800 - 200) / 2
+            expect(frame.style.top).toBe("250px"); // (600 - 100) / 2
+        });
+    });
+
+    describe("Internationalization (i18n)", () => {
+        test("translates default texts when window._ is available", () => {
+            window._ = jest.fn(key => {
+                if (key === "OK") return "D'accord";
+                if (key === "Cancel") return "Annuler";
+                if (key === "Close") return "Fermer";
+                return key;
+            });
+
+            window.MBDialog.prompt({});
+
+            const okBtn = document.querySelector(".confirm-button");
+            const cancelBtn = document.querySelector(".cancel-button");
+            const closeBtn = document.querySelector(".wftButton.close");
+
+            expect(okBtn.textContent).toBe("D'accord");
+            expect(cancelBtn.textContent).toBe("Annuler");
+            expect(closeBtn.title).toBe("Fermer");
+            expect(closeBtn.getAttribute("aria-label")).toBe("Fermer");
         });
     });
 
@@ -284,6 +390,130 @@ describe("MBDialog", () => {
             // Subsequent moves shouldn't affect position
             document.dispatchEvent(new MouseEvent("mousemove", { clientX: 500, clientY: 500 }));
             expect(frame.style.left).toBe("150px");
+        });
+
+        test("does not initiate drag if mousedown targets a button inside topBar", () => {
+            window.MBDialog.alert("Button click in topBar");
+            const frame = document.querySelector(".windowFrame");
+            const closeBtn = document.querySelector(".wftButton.close");
+
+            frame.getBoundingClientRect = jest.fn(() => ({
+                top: 100,
+                left: 100,
+                width: 300,
+                height: 200
+            }));
+
+            const initialLeft = frame.style.left;
+            const initialTop = frame.style.top;
+
+            closeBtn.dispatchEvent(
+                new MouseEvent("mousedown", { clientX: 100, clientY: 100, bubbles: true })
+            );
+
+            document.dispatchEvent(new MouseEvent("mousemove", { clientX: 200, clientY: 200 }));
+
+            expect(window.requestAnimationFrame).not.toHaveBeenCalled();
+            expect(frame.style.left).toBe(initialLeft);
+            expect(frame.style.top).toBe(initialTop);
+        });
+
+        test("cancels active animation frame if dragging ends while animation frame is pending", () => {
+            let rafCb = null;
+            window.requestAnimationFrame = jest.fn(cb => {
+                rafCb = cb;
+                return 42;
+            });
+
+            window.MBDialog.alert("Cancel RAF test");
+            const frame = document.querySelector(".windowFrame");
+            const topBar = document.querySelector(".wfTopBar");
+
+            frame.getBoundingClientRect = jest.fn(() => ({
+                top: 50,
+                left: 50,
+                width: 200,
+                height: 100
+            }));
+
+            const initialLeft = frame.style.left;
+            const initialTop = frame.style.top;
+
+            topBar.dispatchEvent(
+                new MouseEvent("mousedown", { clientX: 60, clientY: 60, bubbles: true })
+            );
+            document.dispatchEvent(new MouseEvent("mousemove", { clientX: 70, clientY: 70 }));
+
+            // Mouseup while RAF is pending
+            document.dispatchEvent(new MouseEvent("mouseup"));
+            expect(window.cancelAnimationFrame).toHaveBeenCalledWith(42);
+
+            // If the pending callback still runs after dragging was set to false, position must remain unchanged
+            expect(rafCb).toBeInstanceOf(Function);
+            rafCb();
+            expect(frame.style.left).toBe(initialLeft);
+            expect(frame.style.top).toBe(initialTop);
+        });
+
+        test("ignores mousemove if dragging is false", () => {
+            window.MBDialog.alert("Not dragging test");
+            const frame = document.querySelector(".windowFrame");
+            const initialLeft = frame.style.left;
+            const initialTop = frame.style.top;
+
+            document.dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: 300 }));
+            expect(window.requestAnimationFrame).not.toHaveBeenCalled();
+            expect(frame.style.left).toBe(initialLeft);
+            expect(frame.style.top).toBe(initialTop);
+        });
+
+        test("clamps dragging position within window bounds", () => {
+            // Queue RAF callbacks so dragRafId is assigned before the callback runs,
+            // matching real browser behavior without relying on timers.
+            let rafQueue = [];
+            window.requestAnimationFrame = jest.fn(cb => {
+                rafQueue.push(cb);
+                return rafQueue.length;
+            });
+            const flushRaf = () => {
+                const callbacks = rafQueue;
+                rafQueue = [];
+                callbacks.forEach(cb => cb());
+            };
+
+            window.innerWidth = 500;
+            window.innerHeight = 400;
+
+            window.MBDialog.alert("Clamp test");
+            const frame = document.querySelector(".windowFrame");
+            const topBar = document.querySelector(".wfTopBar");
+
+            Object.defineProperty(frame, "offsetWidth", { value: 200, configurable: true });
+            Object.defineProperty(frame, "offsetHeight", { value: 100, configurable: true });
+
+            frame.getBoundingClientRect = jest.fn(() => ({
+                top: 100,
+                left: 100,
+                width: 200,
+                height: 100
+            }));
+
+            topBar.dispatchEvent(
+                new MouseEvent("mousedown", { clientX: 100, clientY: 100, bubbles: true })
+            );
+
+            // Drag far into negative space
+            document.dispatchEvent(new MouseEvent("mousemove", { clientX: -100, clientY: -100 }));
+            flushRaf();
+            expect(frame.style.left).toBe("8px"); // clamp min 8
+            expect(frame.style.top).toBe("64px"); // clamp min 64
+
+            // Drag far beyond window bounds
+            document.dispatchEvent(new MouseEvent("mousemove", { clientX: 1000, clientY: 1000 }));
+            flushRaf();
+            // maxLeft = 500 - 200 = 300, maxTop = 400 - 100 = 300
+            expect(frame.style.left).toBe("300px");
+            expect(frame.style.top).toBe("300px");
         });
     });
 
