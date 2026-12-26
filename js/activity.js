@@ -392,7 +392,13 @@ class Activity {
 
         // Initialize GIF animator
         if (typeof GIFAnimator !== "undefined") {
-            this.gifAnimator = new GIFAnimator();
+            this.gifAnimator = new GIFAnimator(() => {
+                if (typeof this.markStageDirty === "function") {
+                    this.markStageDirty();
+                } else {
+                    this.stageDirty = true;
+                }
+            });
         } else {
             console.debug("GIFAnimator not yet available in constructor");
             this.gifAnimator = null;
@@ -645,7 +651,13 @@ class Activity {
 
             // Late initialization of GIF animator if it was missed in constructor
             if (!this.gifAnimator && typeof GIFAnimator !== "undefined") {
-                this.gifAnimator = new GIFAnimator();
+                this.gifAnimator = new GIFAnimator(() => {
+                    if (typeof this.markStageDirty === "function") {
+                        this.markStageDirty();
+                    } else {
+                        this.stageDirty = true;
+                    }
+                });
             }
         };
 
@@ -655,8 +667,10 @@ class Activity {
          * 1. stageDirty flag is set (something changed)
          * 2. Active tweens are running
          * 3. User is dragging or selecting on the stage
-         * Animated GIFs render on the separate overlayCanvas via GIFAnimator,
-         * so they do not require redrawing the EaselJS stage at 60fps.
+         * Animated GIFs render onto #overlayCanvas (composited by EaselJS via
+         * turtle.penstrokes) and wake the stage via GIFAnimator's
+         * onFrameRendered callback when a new frame is drawn, keeping the
+         * loop idle between GIF frames.
          */
         // Track last container position to avoid per-frame culling recompute.
         this._lastCullContainerX = undefined;

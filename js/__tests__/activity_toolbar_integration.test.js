@@ -762,7 +762,7 @@ describe("Activity Toolbar Integration", () => {
             expect(activity._renderLoopRafId).not.toBeNull();
         });
 
-        test("transitions to idle when only active GIFs are playing (GIFs render on overlayCanvas)", () => {
+        test("transitions to idle between GIF frames when only active GIFs are playing", () => {
             activity.stageDirty = false;
             activity.gifAnimator = { getActiveCount: () => 2 };
 

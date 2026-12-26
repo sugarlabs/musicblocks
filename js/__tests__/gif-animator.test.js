@@ -273,5 +273,27 @@ describe("GIFAnimator", () => {
             expect(animator.getActiveCount()).toBe(0);
             expect(animator.isRunning).toBe(false);
         });
+
+        test("renderFrame calls onFrameRendered callback when provided", () => {
+            const onFrameRendered = jest.fn();
+            const callbackAnimator = new GIFAnimator(onFrameRendered);
+            const animation = {
+                gifPlayer: {
+                    move_to: jest.fn(),
+                    get_canvas: () => document.createElement("canvas")
+                },
+                currentFrame: 0,
+                canvas: mockCanvas,
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+                rotation: 0
+            };
+
+            callbackAnimator.renderFrame(animation);
+
+            expect(onFrameRendered).toHaveBeenCalledTimes(1);
+        });
     });
 });

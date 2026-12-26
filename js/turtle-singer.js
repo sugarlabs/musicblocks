@@ -3721,7 +3721,11 @@ class Singer {
                         ) {
                             activity.blocks.unhighlight(blk);
                             if (activity.stage) {
-                                activity.stageDirty = true;
+                                if (typeof activity.markStageDirty === "function") {
+                                    activity.markStageDirty();
+                                } else {
+                                    activity.stageDirty = true;
+                                }
                             }
                         }
                     } finally {
@@ -3782,7 +3786,11 @@ class Singer {
             callback();
         }
 
-        activity.stageDirty = true;
+        if (typeof activity.markStageDirty === "function") {
+            activity.markStageDirty();
+        } else {
+            activity.stageDirty = true;
+        }
     }
 
     /**

@@ -26,12 +26,13 @@
  * Manages animated GIF playback on the canvas.
  */
 class GIFAnimator {
-    constructor() {
+    constructor(onFrameRendered = null) {
         this.animations = new Map(); // Tracks active GIF animations by ID
         this.frameRequestId = null;
         this.isRunning = false;
         this.gifCounter = 0; // Generates unique animation IDs
         this.generation = 0; // Incremented on stopAll() to cancel in-flight loads
+        this.onFrameRendered = onFrameRendered;
     }
 
     /**
@@ -162,6 +163,10 @@ class GIFAnimator {
             animation.height
         );
         ctx.restore();
+
+        if (typeof this.onFrameRendered === "function") {
+            this.onFrameRendered();
+        }
     }
 
     /**
