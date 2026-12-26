@@ -4667,6 +4667,8 @@ describe("record notation while playing", () => {
             notationMIDI: jest.fn(),
             updateNotation: jest.fn()
         });
+        // The run set up this turtle's staging.
+        activityMock.logo.notation.notationStaging = { 0: [] };
         Object.assign(activityMock.logo.synth, {
             inTemperament: "equal",
             changeInTemperament: false,
@@ -4700,6 +4702,106 @@ describe("record notation while playing", () => {
         );
         // MIDI data is only collected for a MIDI export.
         expect(activityMock.logo.notationMIDI).not.toHaveBeenCalled();
+    });
+
+    test("stages notes and tells an open Score widget while playing", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+            ["C4"],
+            expect.any(Number),
+            0,
+            -1,
+            []
+        );
+        expect(activityMock.logo.scoreWidget.notePlayed).toHaveBeenCalledWith(
+            0,
+            activityMock.logo.notation.notationStaging[0],
+            0
+        );
+        // The widget reads the staging, so the note must be staged first.
+        expect(activityMock.logo.updateNotation.mock.invocationCallOrder[0]).toBeLessThan(
+            activityMock.logo.scoreWidget.notePlayed.mock.invocationCallOrder[0]
+        );
+    });
+
+    describe("a note scheduled ahead of its sound", () => {
+        let originalTone;
+
+        beforeEach(() => {
+            originalTone = global.Tone;
+            // The note sounds half a second from now.
+            global.Tone = { now: () => 1 };
+            // An earlier note started the run.
+            activityMock.logo.firstNoteTime = 1000;
+            activityMock.logo.firstNoteAudioTime = 1.5;
+            turtleMock.singer.turtleTime = 0;
+            turtleMock.singer.suppressOutput = false;
+            turtleMock.doWait = jest.fn();
+            activityMock.logo.synth.start = jest.fn();
+            activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        });
+
+        afterEach(() => {
+            global.Tone = originalTone;
+        });
+
+        test("lights in the Score widget when it sounds, as staged now", () => {
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+            const widget = activityMock.logo.scoreWidget;
+            expect(widget.notePlayed).not.toHaveBeenCalled();
+            const timer = activityMock.logo._timerManager.setTimeout.mock.calls.find(
+                ([, delay]) => delay === 500
+            );
+            expect(timer).toBeDefined();
+            const staged = activityMock.logo.notation.notationStaging[0];
+            // Notes staged meanwhile do not change which note lights.
+            activityMock.logo.notation.notationStaging[0] = staged;
+            staged.push([["D4"], 4]);
+            timer[0]();
+            expect(widget.notePlayed).toHaveBeenCalledWith(0, staged, 0);
+        });
+
+        test("does not light in a Score widget closed before it sounds", () => {
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+            const widget = activityMock.logo.scoreWidget;
+            const timer = activityMock.logo._timerManager.setTimeout.mock.calls.find(
+                ([, delay]) => delay === 500
+            );
+            activityMock.logo.scoreWidget = null;
+            timer[0]();
+            expect(widget.notePlayed).not.toHaveBeenCalled();
+        });
+    });
+
+    test("does not follow a turtle still finishing a stopped run", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        // A new run set up only the turtles it runs.
+        activityMock.logo.notation.notationStaging = { 1: [] };
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).not.toHaveBeenCalled();
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
+    });
+
+    test("stages notes while the Score widget is still loading", () => {
+        activityMock.logo.scoreWidget = "loading";
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalled();
+    });
+
+    test("does not tell an open Score widget about notes in a counting pass", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        turtleMock.singer.justCounting = [true];
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
+    });
+
+    test("does not tell an open Score widget about notes staged for an export", () => {
+        activityMock.logo.scoreWidget = { notePlayed: jest.fn() };
+        activityMock.logo.runningLilypond = true;
+        Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        expect(activityMock.logo.updateNotation).toHaveBeenCalled();
+        expect(activityMock.logo.scoreWidget.notePlayed).not.toHaveBeenCalled();
     });
 });
 

@@ -367,6 +367,7 @@ describe("setupWidgetBlocks", () => {
                 "timbre",
                 "temperament",
                 "modewidget",
+                "score",
                 "chordbuilder",
                 "meterwidget",
                 "tempo",
@@ -895,6 +896,116 @@ describe("setupWidgetBlocks", () => {
             const res = temperament.flow([0, "childBlk"], logo, 0, "tempBlk", "received");
             expect(res).toEqual([null, 0, true]);
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
+        });
+
+        it("loads the Score widget once without pausing the stack, then shows it", () => {
+            global.ScoreWidget = jest.fn(() => ({ widgetWindow: { show: jest.fn() } }));
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            let loaded;
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, ok) => (loaded = ok));
+            try {
+                expect(score.flow([], logo, 0, "scoreBlk")).toBeUndefined();
+                expect(logo.scoreWidget).toBe("loading");
+                // A second score block while it loads does not load it again.
+                expect(score.flow([], logo, 1, "scoreBlk2")).toBeUndefined();
+                expect(global.requirejs).toHaveBeenCalledTimes(1);
+
+                loaded();
+                expect(global.ScoreWidget).toHaveBeenCalledTimes(1);
+                score.flow([], logo, 0, "scoreBlk");
+                expect(logo.scoreWidget.widgetWindow.show).toHaveBeenCalled();
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
+        it("opens the Score widget for a run restarted while an earlier run loads it", () => {
+            global.ScoreWidget = jest.fn(() => ({ widgetWindow: { show: jest.fn() } }));
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            const realRun = logo.runGeneration;
+            const loads = [];
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, ok) => loads.push(ok));
+            try {
+                logo.runGeneration = 1;
+                score.flow([], logo, 0, "scoreBlk");
+                logo.scorePendingMoves.push({ turtle: 0 });
+                // Stopped and run again before the widget loaded.
+                logo.runGeneration = 2;
+                score.flow([], logo, 0, "scoreBlk");
+                expect(loads).toHaveLength(2);
+                expect(logo.scorePendingMoves).toEqual([]);
+
+                loads.forEach(ok => ok());
+                expect(global.ScoreWidget).toHaveBeenCalledTimes(1);
+                expect(logo.scoreWidget).not.toBe("loading");
+                expect(logo.scoreWidget).not.toBeNull();
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.runGeneration = realRun;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
+        it.each([
+            ["fails to load", (ok, fail) => fail(new Error("offline"))],
+            [
+                "fails to open",
+                ok => {
+                    global.ScoreWidget = jest.fn(() => {
+                        throw new Error("broken");
+                    });
+                    ok();
+                }
+            ]
+        ])("drops the moves kept for the Score widget when it %s", (_label, finish) => {
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            const realRequire = global.requirejs;
+            const realDefine = global.define;
+            let ok;
+            let fail;
+            global.define = Object.assign(jest.fn(), { amd: true });
+            global.requirejs = jest.fn((ids, onLoad, onError) => {
+                ok = onLoad;
+                fail = onError;
+            });
+            try {
+                score.flow([], logo, 0, "scoreBlk");
+                logo.scorePendingMoves.push({ turtle: 0 });
+                finish(ok, fail);
+                expect(logo.scorePendingMoves).toEqual([]);
+            } finally {
+                global.requirejs = realRequire;
+                global.define = realDefine;
+                logo.scoreWidget = null;
+                delete global.ScoreWidget;
+            }
+        });
+
+        it("does not open the Score widget while notation is being saved", () => {
+            global.ScoreWidget = jest.fn();
+            const score = getBlock("score");
+            logo.scoreWidget = null;
+            logo._exportingNotation = true;
+
+            expect(score.flow([], logo, 0, "scoreBlk")).toBeUndefined();
+            expect(global.ScoreWidget).not.toHaveBeenCalled();
+            expect(logo.scoreWidget).toBeNull();
+            logo._exportingNotation = false;
+            delete global.ScoreWidget;
         });
 
         it("gives the Music Keyboard the turtle that ran the block (#9337)", () => {

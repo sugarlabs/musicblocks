@@ -19,7 +19,7 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, ScoreWidget, requirejs
  */
 
 /*
@@ -2594,6 +2594,53 @@ function setupWidgetBlocks(activity) {
             return [args[0], 1];
         }
     }
+
+    /**
+     * Represents a block that opens the Score widget.
+     * @extends FlowBlock
+     */
+    class ScoreBlock extends FlowBlock {
+        constructor() {
+            //.TRANS: the music written out on a staff
+            super("score", _("score"));
+            this.setPalette("widgets", activity);
+            this.setHelpString([
+                _(
+                    "The Score block opens the music as notes on a staff that light up as they play."
+                ),
+                "documentation",
+                ""
+            ]);
+        }
+
+        flow(args, logo) {
+            // Saving notation reruns the project; that must not open the widget.
+            if (logo._exportingNotation) return;
+            // A load started by an earlier, stopped run would not open the widget.
+            if (logo.scoreWidget === "loading" && this._loadRun === logo.runGeneration) return;
+
+            if (logo.scoreWidget && logo.scoreWidget !== "loading") {
+                logo.scoreWidget.widgetWindow.show();
+                return;
+            }
+            // The stack goes on while the widget loads. Its notes and moves are
+            // kept meanwhile, so the widget draws them once it opens.
+            logo.scoreWidget = "loading";
+            logo.scorePendingMoves = [];
+            this._loadRun = logo.runGeneration;
+            _lazyLoadWidget(
+                logo,
+                "scoreWidget",
+                ["widgets/scorewidget", "activity/abc"],
+                () => new ScoreWidget(activity),
+                undefined,
+                () => {
+                    logo.scorePendingMoves = [];
+                }
+            );
+        }
+    }
+
     // Set up AIDebugger for both Music Blocks and Turtle Blocks
     new AIDebugger().setup(activity);
     // Set up blocks if this is Music Blocks environment
@@ -2606,6 +2653,7 @@ function setupWidgetBlocks(activity) {
         new TimbreBlock().setup(activity);
         new TemperamentBlock().setup(activity);
         new ModeWidgetBlock().setup(activity);
+        new ScoreBlock().setup(activity);
         new ChordBuilderBlock().setup(activity);
         new MeterWidgetBlock().setup(activity);
         new TempoBlock().setup(activity);

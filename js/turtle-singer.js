@@ -3315,7 +3315,16 @@ class Singer {
                                         tur.singer.keySignature
                                     );
                                 }
-                                if (exporting || tur.singer.recordingNotation) {
+                                // An open Score widget, or one still loading, follows the
+                                // notes as they play. A turtle still finishing a stopped run
+                                // has no staging in the new one, so it is not followed.
+                                const scoreWidget = activity.logo.scoreWidget;
+                                const followScore =
+                                    !exporting &&
+                                    tur.singer.justCounting.length === 0 &&
+                                    Boolean(scoreWidget) &&
+                                    Array.isArray(activity.logo.notation.notationStaging[turtle]);
+                                if (exporting || tur.singer.recordingNotation || followScore) {
                                     activity.logo.updateNotation(
                                         playedBySetDrum ? ["R"] : chordNotes,
                                         d,
@@ -3323,6 +3332,29 @@ class Singer {
                                         -1,
                                         playedDrums
                                     );
+                                    if (
+                                        followScore &&
+                                        typeof scoreWidget.notePlayed === "function"
+                                    ) {
+                                        // The note is scheduled `future` seconds ahead, so
+                                        // light it when it sounds, as staged now.
+                                        const staged =
+                                            activity.logo.notation.notationStaging[turtle];
+                                        const counted = staged.filter(Array.isArray).length;
+                                        const tell = () => {
+                                            if (activity.logo.scoreWidget === scoreWidget) {
+                                                scoreWidget.notePlayed(turtle, staged, counted);
+                                            }
+                                        };
+                                        if (future > 0) {
+                                            activity.logo._timerManager.setTimeout(
+                                                tell,
+                                                future * 1000
+                                            );
+                                        } else {
+                                            tell();
+                                        }
+                                    }
                                 }
                             }
                         }

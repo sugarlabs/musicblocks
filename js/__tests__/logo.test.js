@@ -1566,6 +1566,14 @@ describe("Logo doStopTurtles", () => {
         expect(logo.runGeneration).not.toBe(run);
     });
 
+    test("drops the moves kept for a Score widget still loading", () => {
+        logo.scorePendingMoves = [{ turtle: 0 }];
+
+        logo.doStopTurtles();
+
+        expect(logo.scorePendingMoves).toEqual([]);
+    });
+
     test("marks all turtles as stopped", () => {
         logo.doStopTurtles();
 
@@ -1938,6 +1946,54 @@ describe("Logo doStopTurtles", () => {
         expect(turtle2.singer.runningFromEvent).toBe(false);
         expect(mockActivity.stage.dispatchEvent).toHaveBeenCalledWith("_tie_0");
         expect(mockActivity.stage.dispatchEvent).toHaveBeenCalledWith("_tie_1");
+    });
+
+    test("tells an open Score widget about each block a turtle runs, unless exporting", () => {
+        jest.spyOn(logo._timerManager, "setTimeout").mockImplementation(() => 1);
+        turtle.queue = [];
+        turtle.parentFlowQueue = [];
+        turtle.running = true;
+        turtle.singer.suppressOutput = false;
+        turtle.singer.justCounting = [];
+        turtle.singer.inNoteBlock = [7];
+        logo.turtles.running = jest.fn().mockReturnValue(false);
+        logo.turtles.turtleList = [turtle];
+        logo.turtles.getTurtleCount = () => 1;
+        logo.turtles.getTurtle = () => turtle;
+        logo.turtles.ithTurtle = () => turtle;
+        logo._cleanupAfterCompletion = jest.fn();
+        logo.blockList = [makeFlowBlock("penup")];
+        logo.scoreWidget = { turtleAction: jest.fn() };
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).toHaveBeenCalledWith(0, "penup", [], true);
+        expect(logo.blockList[0].protoblock.flow).toHaveBeenCalled();
+
+        logo.scoreWidget.turtleAction.mockClear();
+        logo.runningAbc = true;
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
+        logo.runningAbc = false;
+
+        // Nor while a block counts notes in a silent pass.
+        turtle.singer.justCounting = [true];
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scoreWidget.turtleAction).not.toHaveBeenCalled();
+        turtle.singer.justCounting = [];
+
+        // While the widget loads, the move is kept with how much was staged.
+        const staged = ["meter", 4, 4];
+        const realNotation = logo._notation;
+        logo._notation = { notationStaging: { 0: staged } };
+        logo.scoreWidget = "loading";
+        logo.scorePendingMoves = [];
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        expect(logo.scorePendingMoves).toEqual([
+            { turtle: 0, name: "penup", args: [], inNote: true, staged, upTo: 3 }
+        ]);
+        logo.scorePendingMoves = [];
+        logo._notation = realNotation;
+        logo.scoreWidget = null;
     });
 
     test("stops recorder and resets recording flag when _lastNoteTimeout fires on completion", () => {

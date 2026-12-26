@@ -2148,6 +2148,8 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        // A Score widget still loading for the stopped run will not open.
+        this.scorePendingMoves = [];
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
             this.synth.cancelPendingStarts();
         }
@@ -3205,6 +3207,32 @@ class Logo {
                     // Clamp blocks will return the child flow.
                     res = logo.pluginReturnValue;
                 } else {
+                    // An open Score widget writes the turtle's moves on its turtle staff.
+                    const scoreWidget = logo.scoreWidget;
+                    if (
+                        scoreWidget &&
+                        !logo._exportingNotation &&
+                        !logo.inMatrix &&
+                        !(tur && tur.singer && tur.singer.justCounting.length > 0)
+                    ) {
+                        const inNote = Boolean(
+                            tur && tur.singer && tur.singer.inNoteBlock.length > 0
+                        );
+                        if (typeof scoreWidget.turtleAction === "function") {
+                            scoreWidget.turtleAction(turtle, currentBlock.name, args, inNote);
+                        } else if (scoreWidget === "loading") {
+                            // Kept for the widget, with how much was staged so far.
+                            const staged = logo.notation.notationStaging[turtle];
+                            (logo.scorePendingMoves ??= []).push({
+                                turtle,
+                                name: currentBlock.name,
+                                args,
+                                inNote,
+                                staged,
+                                upTo: Array.isArray(staged) ? staged.length : 0
+                            });
+                        }
+                    }
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
                 }
 
