@@ -2149,6 +2149,21 @@ describe("setupPitchBlocks", () => {
                 }
             });
 
+            it.each([NaN, Infinity, -Infinity])(
+                "PitchNumberBlock rejects non-finite input %p with NANERRORMSG and falls back to 7",
+                nonFinite => {
+                    jest.clearAllMocks();
+                    const block = createdBlocks["pitchnumber"];
+                    block.flow([nonFinite], logo, 0, 10);
+                    expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                    expect(global.Singer.PitchActions.playPitchNumber).toHaveBeenCalledWith(
+                        7,
+                        0,
+                        10
+                    );
+                }
+            );
+
             it("Number2OctaveBlock arg", () => {
                 const block = createdBlocks["number2octave"];
                 if (block && block.arg) {
