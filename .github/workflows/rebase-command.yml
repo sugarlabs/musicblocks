@@ -184,113 +184,117 @@ jobs:
                           core.setOutput('detail', detail);
                       };
 
-                      if (!/^[0-9a-f]{40}$/.test(HEAD_SHA) || !/^https:\/\/github\.com\/[^\s]+\.git$/.test(HEAD_CLONE_URL)) {
+                      const cloneUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git$/;
+                      if (!/^[0-9a-f]{40}$/.test(HEAD_SHA) || !cloneUrl.test(HEAD_CLONE_URL)) {
                           throw new Error('Unexpected pull request data.');
                       }
 
                       // A private HOME and no system config mean git sees no
                       // runner-wide settings: no LFS filters, no credential helpers.
-                      const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'rebase-'));
-                      const home = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'rebase-home-'));
-                      const gitEnv = {
-                          PATH: process.env.PATH,
-                          HOME: home,
-                          GIT_CONFIG_NOSYSTEM: '1',
-                          GIT_TERMINAL_PROMPT: '0',
-                          GIT_LFS_SKIP_SMUDGE: '1'
-                      };
-                      const git = (args, extraEnv = {}) =>
-                          execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-                              cwd: work,
-                              encoding: 'utf8',
-                              stdio: 'pipe',
-                              env: { ...gitEnv, ...extraEnv }
-                          }).trim();
-
-                      const baseUrl = `https://github.com/${owner}/${repo}.git`;
-                      git(['init', '-q']);
-                      git(['remote', 'add', 'base', baseUrl]);
-                      git([
-                          'fetch', '-q', '--no-tags', '--filter=blob:none', 'base',
-                          `+refs/heads/${BASE_REF}:refs/remotes/base/target`,
-                          `+refs/pull/${prNumber}/head:refs/remotes/base/pr`
-                      ]);
-
-                      if (git(['rev-parse', 'refs/remotes/base/pr']) !== HEAD_SHA) {
-                          finish('changed');
-                          return;
-                      }
-                      const target = git(['rev-parse', 'refs/remotes/base/target']);
-                      const mergeBase = git(['merge-base', 'refs/remotes/base/pr', target]);
-                      if (mergeBase === target) {
-                          finish('uptodate');
-                          return;
-                      }
-
-                      // Pushing a change under .github/workflows/ needs the
-                      // "workflows" permission, which the app deliberately lacks.
-                      const workflowChanges = [
-                          ...git(['diff', '--name-only', mergeBase, target, '--', '.github/workflows']).split('\n'),
-                          ...git(['diff', '--name-only', mergeBase, HEAD_SHA, '--', '.github/workflows']).split('\n')
-                      ].filter(Boolean);
-                      if (workflowChanges.length > 0) {
-                          finish('workflows');
-                          return;
-                      }
-
-                      let botName = `${APP_SLUG}[bot]`;
-                      let botEmail = `${APP_SLUG}[bot]@users.noreply.github.com`;
+                      const temp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'rebase-'));
                       try {
-                          const { data: bot } = await github.rest.users.getByUsername({ username: botName });
-                          botEmail = `${bot.id}+${botName}@users.noreply.github.com`;
-                      } catch (error) {
-                          core.info(`Using the plain noreply address for ${botName}.`);
-                      }
+                          const work = path.join(temp, 'work');
+                          const home = path.join(temp, 'home');
+                          fs.mkdirSync(work);
+                          fs.mkdirSync(home);
+                          const gitEnv = {
+                              PATH: process.env.PATH,
+                              HOME: home,
+                              GIT_CONFIG_NOSYSTEM: '1',
+                              GIT_TERMINAL_PROMPT: '0',
+                              GIT_LFS_SKIP_SMUDGE: '1'
+                          };
+                          const git = (args, extraEnv = {}) =>
+                              execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+                                  cwd: work,
+                                  encoding: 'utf8',
+                                  stdio: 'pipe',
+                                  env: { ...gitEnv, ...extraEnv }
+                              }).trim();
 
-                      git(['checkout', '-q', '--detach', HEAD_SHA]);
-                      try {
-                          git(['-c', `user.name=${botName}`, '-c', `user.email=${botEmail}`, 'rebase', target]);
-                      } catch (error) {
-                          const files = git(['diff', '--name-only', '--diff-filter=U'])
-                              .split('\n')
-                              .filter(Boolean)
-                              .slice(0, 10)
-                              .map(name => name.replace(/[`\r\n]/g, ''));
-                          try { git(['rebase', '--abort']); } catch {}
-                          finish(files.length > 0 ? 'conflict' : 'rebasefailed', files.join('\n'));
-                          return;
-                      }
+                          const baseUrl = `https://github.com/${owner}/${repo}.git`;
+                          git(['init', '-q']);
+                          git(['remote', 'add', 'base', baseUrl]);
+                          git([
+                              'fetch', '-q', '--no-tags', '--filter=blob:none', 'base',
+                              `+refs/heads/${BASE_REF}:refs/remotes/base/target`,
+                              `+refs/pull/${prNumber}/head:refs/remotes/base/pr`
+                          ]);
 
-                      if (git(['rev-list', '--count', `${target}..HEAD`]) === '0') {
-                          finish('empty');
-                          return;
-                      }
+                          if (git(['rev-parse', 'refs/remotes/base/pr']) !== HEAD_SHA) {
+                              finish('changed');
+                              return;
+                          }
+                          const target = git(['rev-parse', 'refs/remotes/base/target']);
+                          const mergeBase = git(['merge-base', 'refs/remotes/base/pr', target]);
+                          if (mergeBase === target) {
+                              finish('uptodate');
+                              return;
+                          }
 
-                      // The token goes in through the environment so it never
-                      // appears in a command line or an error message. The lease
-                      // refuses the push if the branch moved since the request.
-                      const auth = Buffer.from(`x-access-token:${APP_TOKEN}`).toString('base64');
-                      core.setSecret(auth);
-                      try {
-                          git(
-                              [
-                                  'push', '-q',
-                                  `--force-with-lease=refs/heads/${HEAD_REF}:${HEAD_SHA}`,
-                                  HEAD_CLONE_URL,
-                                  `HEAD:refs/heads/${HEAD_REF}`
-                              ],
-                              {
-                                  GIT_CONFIG_COUNT: '1',
-                                  GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
-                                  GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`
-                              }
-                          );
-                      } catch (error) {
-                          const stale = /stale info|fetch first|non-fast-forward/.test(error.stderr || '');
-                          finish(stale ? 'changed' : 'pushfailed');
-                          return;
+                          // Block workflow edits introduced by this PR. An unrelated
+                          // workflow update on the base branch should not block every PR.
+                          if (git(['diff', '--name-only', mergeBase, HEAD_SHA, '--', '.github/workflows'])) {
+                              finish('workflows');
+                              return;
+                          }
+
+                          let botName = `${APP_SLUG}[bot]`;
+                          let botEmail = `${APP_SLUG}[bot]@users.noreply.github.com`;
+                          try {
+                              const { data: bot } = await github.rest.users.getByUsername({ username: botName });
+                              botEmail = `${bot.id}+${botName}@users.noreply.github.com`;
+                          } catch (error) {
+                              core.info(`Using the plain noreply address for ${botName}.`);
+                          }
+
+                          git(['checkout', '-q', '--detach', HEAD_SHA]);
+                          try {
+                              git(['-c', `user.name=${botName}`, '-c', `user.email=${botEmail}`, 'rebase', target]);
+                          } catch (error) {
+                              const files = git(['diff', '--name-only', '--diff-filter=U'])
+                                  .split('\n')
+                                  .filter(Boolean)
+                                  .slice(0, 10)
+                                  .map(name => name.replace(/[`\r\n]/g, ''));
+                              try { git(['rebase', '--abort']); } catch {}
+                              finish(files.length > 0 ? 'conflict' : 'rebasefailed', files.join('\n'));
+                              return;
+                          }
+
+                          if (git(['rev-list', '--count', `${target}..HEAD`]) === '0') {
+                              finish('empty');
+                              return;
+                          }
+
+                          // The token goes in through the environment so it never
+                          // appears in a command line or an error message. The lease
+                          // refuses the push if the branch moved since the request.
+                          const auth = Buffer.from(`x-access-token:${APP_TOKEN}`).toString('base64');
+                          core.setSecret(auth);
+                          try {
+                              git(
+                                  [
+                                      'push', '-q',
+                                      `--force-with-lease=refs/heads/${HEAD_REF}:${HEAD_SHA}`,
+                                      HEAD_CLONE_URL,
+                                      `HEAD:refs/heads/${HEAD_REF}`
+                                  ],
+                                  {
+                                      GIT_CONFIG_COUNT: '1',
+                                      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+                                      GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`
+                                  }
+                              );
+                          } catch (error) {
+                              const stale = /stale info|fetch first|non-fast-forward/.test(error.stderr || '');
+                              finish(stale ? 'changed' : 'pushfailed');
+                              return;
+                          }
+                          finish('rebased', git(['rev-parse', '--short', 'HEAD']));
+                      } finally {
+                          fs.rmSync(temp, { recursive: true, force: true });
                       }
-                      finish('rebased', git(['rev-parse', '--short', 'HEAD']));
 
             - name: Report the result
               if: always() && steps.request.outputs.authorized == 'true'
@@ -320,7 +324,7 @@ jobs:
                               `This pull request conflicts with ${base}, so it needs a manual rebase. Conflicting files:\n\n` +
                               DETAIL.split('\n').filter(Boolean).map(name => `- \`${name}\``).join('\n'),
                           workflows:
-                              'Files under `.github/workflows/` changed on this branch or on the base branch since it was opened, ' +
+                              'This pull request changes files under `.github/workflows/`, ' +
                               'and the rebase bot is not allowed to push workflow changes. Please rebase this one manually.',
                           empty: `Every commit in this pull request is already in ${base}, so there was nothing to push.`,
                           pushfailed: `The rebase worked but the push was rejected. See the [workflow run](${runUrl}).`
