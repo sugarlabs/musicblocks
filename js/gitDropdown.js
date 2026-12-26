@@ -881,6 +881,10 @@ class GitDropdownUI {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
                 this.onSaveLocally(projectId);
+                // Same as an online save: the new draft is now the newest moment, so
+                // forget the older one Time Travel went back to.
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
