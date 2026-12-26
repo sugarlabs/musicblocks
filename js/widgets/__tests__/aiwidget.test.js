@@ -63,6 +63,11 @@ describe("AIWidget Instance", () => {
             errorMsg: jest.fn(),
             textMsg: jest.fn()
         };
+        mockActivity.parseABCTunes = async tunes => {
+            for (const tune of tunes) {
+                await mockActivity.parseABC(tune);
+            }
+        };
 
         // Setup widgetWindows on the global window object
         global.window.widgetWindows = {

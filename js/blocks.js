@@ -6469,13 +6469,18 @@ class Blocks {
                      * loading animation, so put the UI back the way the
                      * successful path leaves it.
                      */
-                    document.body.style.cursor = "default";
-                    const loadContainer = document.getElementById("load-container");
-                    if (loadContainer) {
-                        loadContainer.style.display = "none";
-                    }
-                    if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
-                        this.activity.stopLoadAnimation();
+                    if (this._loadQueue.length === 0) {
+                        document.body.style.cursor = "default";
+                        const loadContainer = document.getElementById("load-container");
+                        if (loadContainer) {
+                            loadContainer.style.display = "none";
+                        }
+                        if (
+                            this.activity &&
+                            typeof this.activity.stopLoadAnimation === "function"
+                        ) {
+                            this.activity.stopLoadAnimation();
+                        }
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
@@ -8585,11 +8590,13 @@ class Blocks {
                     this.activity.palettes.updatePalettes("boxes");
                 }
 
-                document.body.style.cursor = "default";
-                document.getElementById("load-container").style.display = "none";
-                // Stop the loading animation interval to prevent CPU waste
-                if (this.activity.stopLoadAnimation) {
-                    this.activity.stopLoadAnimation();
+                if (this._loadQueue.length === 0) {
+                    document.body.style.cursor = "default";
+                    document.getElementById("load-container").style.display = "none";
+                    // Stop the loading animation interval to prevent CPU waste
+                    if (this.activity.stopLoadAnimation) {
+                        this.activity.stopLoadAnimation();
+                    }
                 }
                 if (
                     this._unsupportedBlocksInCurrentLoad &&

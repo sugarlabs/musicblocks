@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction */
+/* global pubsub, toFraction */
 
 /* exported setupActivityAbcParser */
 
@@ -969,9 +969,81 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
  *
  * @param {object} activityInstance - The activity instance.
  */
+const createBatchLoadWaiter = () => {
+    const bufferedEvents = new Map();
+    const pendingTokens = new Set();
+    let active = false;
+    let firstError;
+    let resolvePromise;
+    let rejectPromise;
+
+    const promise = new Promise((resolve, reject) => {
+        resolvePromise = resolve;
+        rejectPromise = reject;
+    });
+
+    const stopWatching = () => {
+        pubsub.off("finishedLoading", onFinished);
+        pubsub.off("loadFailed", onFailed);
+    };
+
+    const recordSettlement = (token, ok, error) => {
+        if (!pendingTokens.delete(token)) return;
+        if (!ok && firstError === undefined) {
+            firstError = error || new Error("ABC tune block loading failed");
+        }
+        if (pendingTokens.size === 0) {
+            stopWatching();
+            if (firstError !== undefined) {
+                rejectPromise(firstError);
+            } else {
+                resolvePromise();
+            }
+        }
+    };
+
+    const handleEvent = (ok, payload) => {
+        const token = payload?.token;
+        if (token === undefined || token === null) return;
+        if (!active) {
+            bufferedEvents.set(token, { ok, error: payload?.error });
+            return;
+        }
+        recordSettlement(token, ok, payload?.error);
+    };
+
+    const onFinished = payload => handleEvent(true, payload);
+    const onFailed = payload => handleEvent(false, payload);
+
+    pubsub.on("finishedLoading", onFinished);
+    pubsub.on("loadFailed", onFailed);
+
+    return {
+        waitForAll(tokens) {
+            active = true;
+            for (const token of tokens) {
+                pendingTokens.add(token);
+            }
+            for (const token of tokens) {
+                if (bufferedEvents.has(token)) {
+                    const event = bufferedEvents.get(token);
+                    recordSettlement(token, event.ok, event.error);
+                }
+            }
+            bufferedEvents.clear();
+            return promise;
+        },
+        abort() {
+            bufferedEvents.clear();
+            pendingTokens.clear();
+            stopWatching();
+        }
+    };
+};
+
 let abcImportId = 0;
 const setupActivityAbcParser = activityInstance => {
-    activityInstance.parseABC = async function (tune) {
+    const parseAndQueueABC = (activity, tune) => {
         const importId = `${Date.now()}-${Math.random().toString(36).slice(2)}-${++abcImportId}`;
         const voiceBlocks = [];
         let blockId = 0;
@@ -1053,8 +1125,61 @@ const setupActivityAbcParser = activityInstance => {
         // over several lines, puts blocks out of id order. Sorting by id lines position up
         // with id again, as mxml-parser.js does.
         finalBlock.sort((a, b) => a[0] - b[0]);
-        this.blocks.loadNewBlocks(finalBlock);
-        return null;
+        return activity.blocks.loadNewBlocks(finalBlock);
+    };
+
+    activityInstance.parseABCTunes = function (tunes) {
+        if (!Array.isArray(tunes) || tunes.length === 0) {
+            return Promise.resolve();
+        }
+
+        const activity = this;
+        const hasPubsub =
+            typeof pubsub !== "undefined" &&
+            pubsub !== null &&
+            typeof pubsub.on === "function" &&
+            typeof pubsub.off === "function";
+        const waiter = hasPubsub ? createBatchLoadWaiter() : null;
+        const loadTokens = [];
+        let parseError;
+
+        try {
+            for (const tune of tunes) {
+                loadTokens.push(parseAndQueueABC(activity, tune));
+            }
+        } catch (error) {
+            parseError = error;
+        }
+
+        const pendingTokens = loadTokens.filter(token => token !== null && token !== undefined);
+        if (parseError !== undefined) {
+            if (waiter && pendingTokens.length > 0) {
+                return waiter.waitForAll(pendingTokens).then(
+                    () => {
+                        throw parseError;
+                    },
+                    () => {
+                        throw parseError;
+                    }
+                );
+            }
+            waiter?.abort();
+            return Promise.reject(parseError);
+        }
+
+        if (pendingTokens.length === 0) {
+            waiter?.abort();
+            return Promise.resolve();
+        }
+        if (!waiter) {
+            return Promise.reject(new ReferenceError("pubsub is not defined"));
+        }
+
+        return waiter.waitForAll(pendingTokens);
+    };
+
+    activityInstance.parseABC = async function (tune) {
+        return parseAndQueueABC(this, tune);
     };
 };
 

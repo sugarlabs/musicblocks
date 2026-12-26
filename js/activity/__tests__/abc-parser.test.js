@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const { setupActivityAbcParser } = require("../abc-parser.js");
 const ABCJS = require("../../../lib/abc.min.js");
+const { PubSub } = require("../../pubsub.js");
 const { toFraction } = require("../../utils/utils-logic.js");
 
 // ---------------------------------------------------------------------------
@@ -23,6 +24,7 @@ const { toFraction } = require("../../utils/utils-logic.js");
 
 /** Create a minimal activity instance with a spy on loadNewBlocks. */
 function makeActivity() {
+    global.pubsub = new PubSub();
     const activity = {
         blocks: {
             loadNewBlocks: jest.fn()
@@ -712,10 +714,117 @@ describe("Test 1: Simple melody", () => {
         expect(keyRootBlock[1]).toEqual(["notename", { value: "G" }]);
     });
 
-    test("parseABC returns null", async () => {
+    test("parseABC returns its block load token", async () => {
         const activity = makeActivity();
+        activity.blocks.loadNewBlocks.mockReturnValue(1);
         const result = await activity.parseABC(tune);
-        expect(result).toBeNull();
+        expect(result).toBe(1);
+    });
+
+    test("parseABCTunes queues all tunes synchronously and ignores unrelated failures", async () => {
+        const activity = makeActivity();
+        let nextToken = 0;
+        activity.blocks.loadNewBlocks.mockImplementation(() => ++nextToken);
+
+        let settled = false;
+        const importPromise = activity.parseABCTunes([tune, tune]).then(
+            () => {
+                settled = true;
+            },
+            error => {
+                settled = true;
+                throw error;
+            }
+        );
+
+        // Both tunes are queued synchronously so blocks.isLoading() has no inter-tune gap.
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+        expect(settled).toBe(false);
+
+        global.pubsub.emit("loadFailed", { token: 99, error: new Error("unrelated load") });
+        expect(settled).toBe(false);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        await Promise.resolve();
+        expect(settled).toBe(false);
+
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        await importPromise;
+        expect(settled).toBe(true);
+    });
+
+    test("parseABCTunes accepts an empty list", async () => {
+        const activity = makeActivity();
+        await expect(activity.parseABCTunes([])).resolves.toBeUndefined();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test("parseABCTunes waits for all queued tunes and rejects with the first failure", async () => {
+        const activity = makeActivity();
+        let nextToken = 0;
+        activity.blocks.loadNewBlocks.mockImplementation(() => ++nextToken);
+        const firstError = new Error("tune 1 failed");
+        let rejectedWith;
+
+        const importPromise = activity.parseABCTunes([tune, tune]).catch(error => {
+            rejectedWith = error;
+        });
+
+        global.pubsub.emit("loadFailed", { token: 1, error: firstError });
+        await Promise.resolve();
+        expect(rejectedWith).toBeUndefined();
+
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        await importPromise;
+        expect(rejectedWith).toBe(firstError);
+    });
+
+    test("parseABCTunes resolves when loadNewBlocks emits finishedLoading synchronously (empty tune)", async () => {
+        const activity = makeActivity();
+        let nextToken = 0;
+        activity.blocks.loadNewBlocks.mockImplementation(() => {
+            const token = ++nextToken;
+            global.pubsub.emit("finishedLoading", { token });
+            return token;
+        });
+
+        const emptyTune = { metaText: { title: "Empty" }, lines: [] };
+        await expect(activity.parseABCTunes([emptyTune, tune])).resolves.toBeUndefined();
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+    });
+
+    test("parseABCTunes rejects and cleans up listeners when loadNewBlocks throws", async () => {
+        const activity = makeActivity();
+        activity.blocks.loadNewBlocks.mockImplementation(() => {
+            throw new Error("sync load boom");
+        });
+
+        await expect(activity.parseABCTunes([tune])).rejects.toThrow("sync load boom");
+        expect(global.pubsub._listeners.finishedLoading || []).toHaveLength(0);
+        expect(global.pubsub._listeners.loadFailed || []).toHaveLength(0);
+    });
+
+    test("parseABCTunes waits for already-queued tunes before rejecting a later sync throw", async () => {
+        const activity = makeActivity();
+        activity.blocks.loadNewBlocks
+            .mockImplementationOnce(() => 1)
+            .mockImplementationOnce(() => {
+                throw new Error("tune 2 sync boom");
+            });
+
+        let settled = false;
+        let caught;
+        const importPromise = activity.parseABCTunes([tune, tune]).catch(error => {
+            settled = true;
+            caught = error;
+        });
+
+        await Promise.resolve();
+        expect(settled).toBe(false);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        await importPromise;
+        expect(caught.message).toBe("tune 2 sync boom");
     });
 });
 
@@ -1633,7 +1742,7 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
     test("tune with no lines resolves without throwing and passes empty array to loadNewBlocks", async () => {
         const activity = makeActivity();
         const emptyTune = { metaText: { title: "Empty" }, lines: [] };
-        await expect(activity.parseABC(emptyTune)).resolves.toBeNull();
+        await expect(activity.parseABC(emptyTune)).resolves.toBeUndefined();
         expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([]);
     });
 
@@ -1649,7 +1758,7 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
                 }
             ]
         });
-        await expect(activity.parseABC(tune)).resolves.toBeNull();
+        await expect(activity.parseABC(tune)).resolves.toBeUndefined();
     });
 
     test("mixed voice — bar-only voice followed by note voice — does not crash", async () => {
@@ -1666,7 +1775,7 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
             ]
         });
         const activity = makeActivity();
-        await expect(activity.parseABC(tune)).resolves.toBeNull();
+        await expect(activity.parseABC(tune)).resolves.toBeUndefined();
     });
 
     test("mixed voice — note voice followed by bar-only voice — does not crash or duplicate", async () => {
