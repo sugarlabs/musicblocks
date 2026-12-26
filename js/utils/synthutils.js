@@ -864,6 +864,43 @@ function Synth() {
             ownedInstruments.set(`${turtle}\0${instrumentName}`, synthNode);
         }
     };
+    const _glideVoices = new Map();
+    const _disposeGlideVoice = synthNode => {
+        const glideVoice = _glideVoices.get(synthNode);
+        if (!glideVoice) {
+            return;
+        }
+        _glideVoices.delete(synthNode);
+        if (typeof glideVoice.dispose === "function" && !glideVoice.disposed) {
+            try {
+                glideVoice.dispose();
+            } catch (e) {
+                console.debug("Error disposing glide voice:", e);
+            }
+        }
+    };
+    const _getOrCreateGlideVoice = (synthNode, createIfMissing) => {
+        let glideVoice = _glideVoices.get(synthNode);
+        if (glideVoice && glideVoice.disposed) {
+            _glideVoices.delete(synthNode);
+            glideVoice = undefined;
+        }
+        if (!glideVoice) {
+            if (!createIfMissing) {
+                return null;
+            }
+            // PolySynth mutates this.options in place with its own onsilence pool callback;
+            // omit it so the standalone glide voice never enters the PolySynth voice pool.
+            const voiceOptions = synthNode.options ? Object.assign({}, synthNode.options) : {};
+            delete voiceOptions.onsilence;
+            glideVoice = new synthNode.voice(voiceOptions);
+            _glideVoices.set(synthNode, glideVoice);
+        }
+        if (synthNode.volume && glideVoice.volume) {
+            glideVoice.volume.value = synthNode.volume.value;
+        }
+        return glideVoice;
+    };
 
     // Expose the audio-context unlock so the play button can call it while
     // the browser still considers the click a user gesture.
@@ -2131,6 +2168,7 @@ function Synth() {
             }
         } else if (sourceName in BUILTIN_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
+                _disposeGlideVoice(instruments[turtle][instrumentName]);
                 if (typeof instruments[turtle][instrumentName].dispose === "function") {
                     try {
                         instruments[turtle][instrumentName].dispose();
@@ -2152,6 +2190,7 @@ function Synth() {
             }
         } else if (sourceName in CUSTOM_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
+                _disposeGlideVoice(instruments[turtle][instrumentName]);
                 if (typeof instruments[turtle][instrumentName].dispose === "function") {
                     try {
                         instruments[turtle][instrumentName].dispose();
@@ -2428,6 +2467,26 @@ function Synth() {
                     console.debug("Error triggering note:", e);
                 }
             } else {
+                const canUseGlideVoice =
+                    paramsEffects !== null &&
+                    paramsEffects !== undefined &&
+                    paramsEffects.doPortamento &&
+                    paramsEffects.portamento > 0 &&
+                    typeof synth.setNote !== "function" &&
+                    synth.voices === undefined &&
+                    typeof synth.voice === "function" &&
+                    (!Array.isArray(notes) || notes.length === 1);
+                if (canUseGlideVoice) {
+                    const glideVoice = _getOrCreateGlideVoice(synth, !setNote);
+                    if (glideVoice) {
+                        this.routeInstrument(glideVoice, output);
+                        synth = glideVoice;
+                        if (Array.isArray(notes)) {
+                            notes = notes[0];
+                        }
+                    }
+                }
+
                 // ── Perf fix: fast-path for notes with no real graph-level effect nodes ──
                 // doPartials and doPortamento only mutate synth properties in-place and
                 // do NOT require new audio graph nodes.  Skipping disconnect/reconnect
@@ -2463,7 +2522,10 @@ function Synth() {
                             }
                         }
                         if (paramsEffects.doPortamento) {
-                            if (synth.oscillator !== undefined) {
+                            if (
+                                synth.oscillator !== undefined ||
+                                typeof synth.setNote === "function"
+                            ) {
                                 synth.portamento = paramsEffects.portamento;
                             } else if (synth.voices !== undefined) {
                                 for (let i = 0; i < synth.voices.length; i++) {
@@ -2585,7 +2647,7 @@ function Synth() {
                     if (paramsEffects.doPortamento) {
                         // Depending on the synth, the oscillator is found
                         // somewhere else in the synth obj.
-                        if (synth.oscillator !== undefined) {
+                        if (synth.oscillator !== undefined || typeof synth.setNote === "function") {
                             synth.portamento = paramsEffects.portamento;
                         } else if (synth.voices !== undefined) {
                             for (let i = 0; i < synth.voices.length; i++) {
@@ -2670,11 +2732,24 @@ function Synth() {
                             cleanupFn();
                             return;
                         }
-                        if (synth.oscillator !== undefined) {
+                        if (typeof synth.setNote === "function") {
                             synth.setNote(notes);
                         } else if (synth.voices !== undefined) {
                             for (let i = 0; i < synth.voices.length; i++) {
                                 synth.voices[i].setNote(notes);
+                            }
+                        } else {
+                            try {
+                                await Tone.ToneAudioBuffer.loaded();
+                                if (this._instrumentEpoch === epoch) {
+                                    synth.triggerAttackRelease(
+                                        notes,
+                                        beatValue,
+                                        Tone.now() + future
+                                    );
+                                }
+                            } catch (e) {
+                                console.debug("Error triggering note:", e);
                             }
                         }
                     } else {
@@ -3703,6 +3778,10 @@ function Synth() {
             _disposeRecordingAnalyser();
         }
 
+        for (const parentSynth of Array.from(_glideVoices.keys())) {
+            _disposeGlideVoice(parentSynth);
+        }
+
         for (const turtle in instruments) {
             for (const instrumentName in instruments[turtle]) {
                 if (
@@ -3772,6 +3851,7 @@ function Synth() {
             const current = instruments[turtle] && instruments[turtle][instrumentName];
 
             if (current === ownedNode) {
+                _disposeGlideVoice(ownedNode);
                 if (ownedNode && typeof ownedNode.dispose === "function") {
                     try {
                         ownedNode.dispose();
@@ -3785,6 +3865,7 @@ function Synth() {
                 !ownedNode.disposed &&
                 typeof ownedNode.dispose === "function"
             ) {
+                _disposeGlideVoice(ownedNode);
                 try {
                     ownedNode.dispose();
                 } catch (e) {
