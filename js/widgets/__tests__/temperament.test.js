@@ -1539,6 +1539,21 @@ describe("TemperamentWidget basic tests", () => {
                 jest.useRealTimers();
             });
 
+            test("canvas centre label uses the translated temperament name", () => {
+                // inTemperament is the raw key "equal"; the label list maps it
+                // to the translated display name "Equal (12EDO)".
+                expect(ctx.fillText).toHaveBeenCalledWith(
+                    "Equal (12EDO) vs 12-EDO",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+                expect(ctx.fillText).not.toHaveBeenCalledWith(
+                    "equal vs 12-EDO",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+            });
+
             test.each(["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"])(
                 "%s does not preview an empty temperament",
                 key => {
