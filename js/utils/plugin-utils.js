@@ -490,7 +490,7 @@ const processRawPluginData = async (activity, rawData, pluginSource) => {
         console.debug(rawData);
 
         console.debug(cleanData);
-        activity.errorMsg("Error loading plugin: " + e);
+        activity.errorMsg(_("Error loading plugin: %s").replace(/%s/g, () => e));
     }
 
     return obj;

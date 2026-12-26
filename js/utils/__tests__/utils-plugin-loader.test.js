@@ -1041,6 +1041,30 @@ describe("processRawPluginData", () => {
         errorSpy.mockRestore();
         debugSpy.mockRestore();
     });
+
+    it("translates the plugin loading failure message through _()", async () => {
+        const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        global._ = jest.fn(msg => `[es] ${msg}`);
+
+        const activity = createActivity();
+        activity.errorMsg = jest.fn();
+        Object.defineProperty(activity, "pluginsImages", {
+            get() {
+                throw new Error("broken image store");
+            }
+        });
+
+        const raw = JSON.stringify({ IMAGES: { img1: "data:image/png;base64,abc" } });
+        const result = await processRawPluginData(activity, raw, "plugins/test.json");
+
+        expect(result).toBeNull();
+        expect(global._).toHaveBeenCalledWith("Error loading plugin: %s");
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "[es] Error loading plugin: Error: broken image store"
+        );
+
+        debugSpy.mockRestore();
+    });
 });
 
 describe("updatePluginObj and preparePluginExports", () => {
