@@ -33,6 +33,7 @@ const mockActivity = {
     refreshCanvas: jest.fn(),
     justLoadStart: jest.fn(),
     doLoadAnimation: jest.fn(),
+    stopLoadAnimation: jest.fn(),
     textMsg: jest.fn(),
     errorMsg: jest.fn(),
     stage: { enableDOMEvents: jest.fn(), update: jest.fn() },
@@ -389,6 +390,26 @@ describe("PlanetInterface", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("loadProjectFromData reports data it cannot parse", () => {
+        planetInterface.closePlanet = jest.fn();
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+
+        expect(planetInterface.loadProjectFromData("{broken")).toBe(false);
+    });
+
+    test("loadProjectFromData clears the loading screen when the data cannot be parsed", () => {
+        planetInterface.closePlanet = jest.fn();
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+        mockActivity.stopLoadAnimation.mockClear();
+        const offSpy = jest.spyOn(global.pubsub, "off");
+
+        planetInterface.loadProjectFromData("{broken");
+
+        expect(mockActivity.stopLoadAnimation).toHaveBeenCalledTimes(1);
+        expect(offSpy).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        offSpy.mockRestore();
+    });
+
     test("loadProjectFromData defers project replacement while blocks are loading", () => {
         planetInterface.closePlanet = jest.fn();
 
@@ -439,6 +460,44 @@ describe("PlanetInterface", () => {
         expect(planetInterface.closePlanet).not.toHaveBeenCalled();
         expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
         expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["finishedLoading", true],
+        ["loadFailed", false]
+    ])(
+        "loadProjectFromData waits for a delayed replacement to end with %s",
+        async (event, expected) => {
+            planetInterface.closePlanet = jest.fn();
+            mockActivity.blocks.runAfterLoad.mockClear();
+            mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(7);
+            const settled = jest.fn();
+
+            Promise.resolve(planetInterface.loadProjectFromData('{"whatever":1}')).then(settled);
+            const [replaceAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+            replaceAfterLoad();
+            // The load that was already running ends first; it is not the replacement.
+            global.pubsub.emit(event, { token: 6 });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(settled).not.toHaveBeenCalled();
+
+            global.pubsub.emit(event, { token: 7 });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(settled).toHaveBeenCalledWith(expected);
+        }
+    );
+
+    test("loadProjectFromData resolves false when the active load fails first", async () => {
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.runAfterLoad.mockClear();
+        mockActivity.blocks.isLoading.mockReturnValueOnce(true);
+
+        const result = planetInterface.loadProjectFromData('{"whatever":1}');
+        const [, failAfterLoad] = mockActivity.blocks.runAfterLoad.mock.calls[0];
+        failAfterLoad(new Error("active project load failed"));
+
+        await expect(result).resolves.toBe(false);
     });
 
     test("loadProjectFromData keeps the retained trash", () => {
