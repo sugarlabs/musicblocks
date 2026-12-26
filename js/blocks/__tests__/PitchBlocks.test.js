@@ -775,6 +775,40 @@ describe("setupPitchBlocks", () => {
             expect(global.Singer.PitchActions.playHertz).toHaveBeenCalled();
         });
 
+        it.each([NaN, Infinity, -Infinity])(
+            "HertzBlock rejects non-finite input %p with NANERRORMSG and falls back to 392 Hz",
+            nonFinite => {
+                jest.clearAllMocks();
+                global.frequencyToPitch.mockReturnValue(["G", 4]);
+                logo.inPitchSlider = false;
+                logo.inMatrix = false;
+                const block = createdBlocks["hertz"];
+
+                block.flow([nonFinite], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(global.frequencyToPitch).toHaveBeenCalledWith(392);
+                expect(global.Singer.PitchActions.playHertz).toHaveBeenCalledWith(392, 0, 10);
+            }
+        );
+
+        it.each([NaN, Infinity, -Infinity])(
+            "SetScalarTranspositionBlock rejects non-finite input %p with NANERRORMSG and falls back to 0",
+            nonFinite => {
+                jest.clearAllMocks();
+                const block = createdBlocks["setscalartransposition"];
+
+                block.flow([nonFinite, 1], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(global.Singer.PitchActions.setScalarTranspose).toHaveBeenCalledWith(
+                    0,
+                    0,
+                    10
+                );
+            }
+        );
+
         it("routes hertz rows to the turtle's own keyboard", () => {
             const block = createdBlocks["hertz"];
             const lastActive = {
@@ -2114,6 +2148,21 @@ describe("setupPitchBlocks", () => {
                     expect(activity.errorMsg).toHaveBeenCalled();
                 }
             });
+
+            it.each([NaN, Infinity, -Infinity])(
+                "PitchNumberBlock rejects non-finite input %p with NANERRORMSG and falls back to 7",
+                nonFinite => {
+                    jest.clearAllMocks();
+                    const block = createdBlocks["pitchnumber"];
+                    block.flow([nonFinite], logo, 0, 10);
+                    expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                    expect(global.Singer.PitchActions.playPitchNumber).toHaveBeenCalledWith(
+                        7,
+                        0,
+                        10
+                    );
+                }
+            );
 
             it("Number2OctaveBlock arg", () => {
                 const block = createdBlocks["number2octave"];

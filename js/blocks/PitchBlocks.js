@@ -26,6 +26,31 @@
 /* exported setupPitchBlocks */
 
 function setupPitchBlocks(activity) {
+    /**
+     * Validates a numeric block argument and falls back on missing or non-finite inputs.
+     * @param {*} value - Evaluated block argument.
+     * @param {number} blk - Block index for error reporting.
+     * @param {number} fallback - Default numeric value used on invalid input.
+     * @param {object} [options]
+     * @param {boolean} [options.positiveOnly=false] - Reject non-positive finite inputs.
+     * @returns {number} A validated finite number or fallback.
+     */
+    const resolveFiniteNumber = (value, blk, fallback, { positiveOnly = false } = {}) => {
+        if (value === null || typeof value !== "number") {
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return fallback;
+        }
+        if (!Number.isFinite(value)) {
+            activity.errorMsg(NANERRORMSG, blk);
+            return fallback;
+        }
+        if (positiveOnly && value <= 0) {
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return fallback;
+        }
+        return value;
+    };
+
     class RestBlock extends ValueBlock {
         constructor() {
             super("rest");
@@ -1614,11 +1639,7 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[1] === undefined) return;
 
-            let transValue = args[0];
-            if (transValue === null || typeof transValue !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                transValue = 0;
-            }
+            const transValue = resolveFiniteNumber(args[0], blk, 0);
 
             Singer.PitchActions.setScalarTranspose(transValue, turtle, blk);
 
@@ -1775,11 +1796,7 @@ function setupPitchBlocks(activity) {
         }
 
         flow(args, logo, turtle, blk) {
-            let arg = args[0];
-            if (arg === null || typeof arg !== "number" || arg <= 0) {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                arg = 392;
-            }
+            const arg = resolveFiniteNumber(args[0], blk, 392, { positiveOnly: true });
 
             const obj = frequencyToPitch(arg);
 
@@ -1882,7 +1899,7 @@ function setupPitchBlocks(activity) {
             if (args[0] === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg0 = 7; // set default value to 7th semitone
-            } else if (typeof args[0] !== "number") {
+            } else if (typeof args[0] !== "number" || !Number.isFinite(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 arg0 = 7;
             } else {
