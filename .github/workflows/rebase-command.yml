@@ -287,6 +287,10 @@ jobs:
                                   }
                               );
                           } catch (error) {
+                              if (/refusing to allow .* to (create or update|delete) workflow|without .*workflows.* permission/i.test(error.stderr || '')) {
+                                  finish('workflowdenied');
+                                  return;
+                              }
                               const stale = /stale info|fetch first|non-fast-forward/.test(error.stderr || '');
                               finish(stale ? 'changed' : 'pushfailed');
                               return;
@@ -327,6 +331,9 @@ jobs:
                               'This pull request changes files under `.github/workflows/`, ' +
                               'and the rebase bot is not allowed to push workflow changes. Please rebase this one manually.',
                           empty: `Every commit in this pull request is already in ${base}, so there was nothing to push.`,
+                          workflowdenied:
+                              'GitHub rejected the push because the bot cannot update workflow files. ' +
+                              'Please rebase this pull request manually.',
                           pushfailed: `The rebase worked but the push was rejected. See the [workflow run](${runUrl}).`
                       };
 
