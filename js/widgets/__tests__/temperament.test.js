@@ -650,11 +650,17 @@ describe("TemperamentWidget basic tests", () => {
         widget.pitchNumber = 5;
         widget.powerBase = 2;
 
+        const translate = jest.spyOn(global, "_");
         expect(() => widget._save()).not.toThrow();
         expect(widget.activity.errorMsg).toHaveBeenCalledWith(
             expect.stringContaining("pitch 4 has no valid octave"),
             3000
         );
+        // The number is filled in after the lookup, so the message can be translated.
+        expect(translate).toHaveBeenCalledWith(
+            "Cannot save temperament: pitch %s has no valid octave."
+        );
+        translate.mockRestore();
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });
 

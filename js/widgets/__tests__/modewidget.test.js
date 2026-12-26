@@ -669,6 +669,90 @@ describe("ModeWidget", () => {
         });
     });
 
+    describe("messages can be translated", () => {
+        // A translation can only be found if the text passed to _() is always the same.
+        const translations = {
+            "Mode remapped from %1-EDO to %2-EDO. Some notes may have changed.": "remap %2 < %1",
+            "Restored your %s-EDO selection.": "restored %s",
+            "Mode %1 is %2-EDO; tuning switched from %3-EDO to %2-EDO.": "%3 > %2: %1",
+            "Mode %1 restored temperament %2.": "%2 for %1",
+            "Switched to %s-EDO tuning.": "now %s",
+            "Switched to %s.": "now in %s"
+        };
+        let savedTranslate, savedGetCurrentEDO, savedTemperament;
+
+        beforeEach(() => {
+            savedTranslate = global._;
+            savedGetCurrentEDO = global.getCurrentEDO;
+            savedTemperament = global.TEMPERAMENT;
+            global._ = msg => translations[msg] ?? msg;
+            global.getCurrentEDO = jest.fn(key => (key === "equal19" ? 19 : 12));
+            global.TEMPERAMENT = {
+                ...savedTemperament,
+                equal19: { isEDO: true, pitchNumber: 19 }
+            };
+            modeWidget._activeTemperamentKey = "equal";
+            modeWidget.logo.synth.inTemperament = "equal";
+            modeWidget._activeEDO = 12;
+            modeWidget._selectedNotes = Array(12).fill(true);
+            modeWidget._edoNoteCache = {};
+            mockActivity.textMsg.mockClear();
+        });
+
+        afterEach(() => {
+            global._ = savedTranslate;
+            global.getCurrentEDO = savedGetCurrentEDO;
+            global.TEMPERAMENT = savedTemperament;
+        });
+
+        test("remapping to a smaller EDO and restoring a cached one", () => {
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            modeWidget._edoNoteCache = {};
+            fireEdoChange(select, "equal");
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("remap 12 < 19", 3000);
+
+            fireEdoChange(select, "equal19");
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("restored 19", 3000);
+        });
+
+        test("switching the tuning", () => {
+            const select = prepareSelect(modeWidget);
+            fireEdoChange(select, "equal19");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now 19", 3000);
+
+            global.TEMPERAMENT["my $& tuning"] = { isEDO: false, pitchNumber: 12 };
+            fireEdoChange(select, "my $& tuning");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("now in my $& tuning", 3000);
+        });
+
+        test("loading a mode that switches the tuning", () => {
+            const pattern = Array(19).fill(1);
+            localStorage.setItem(
+                "customModes",
+                JSON.stringify([
+                    { name: "my %2 mode", pattern, edo: 19, temperamentKey: "equal19" }
+                ])
+            );
+            modeWidget._loadMode("my %2 mode", pattern, prepareSelect(modeWidget));
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith("12 > 19: my %2 mode", 3000);
+            localStorage.removeItem("customModes");
+        });
+
+        test("loading a mode that restores its temperament", () => {
+            const pattern = Array(12).fill(1);
+            modeWidget._activeTemperamentKey = "just intonation";
+            modeWidget._saveCustomMode("jiMode", pattern);
+            modeWidget._activeTemperamentKey = "equal";
+            modeWidget._loadMode("jiMode", pattern, prepareSelect(modeWidget));
+            expect(mockActivity.textMsg).toHaveBeenLastCalledWith(
+                expect.stringMatching(/^just intonation for jiMode$/i),
+                3000
+            );
+            modeWidget._deleteCustomMode("jiMode");
+        });
+    });
+
     test("should fall back to generated names when numberToPitch returns a NaN octave", () => {
         modeWidget._activeEDO = 5;
         global.numberToPitch = jest.fn().mockReturnValue([undefined, NaN]);
@@ -678,40 +762,6 @@ describe("ModeWidget", () => {
 
         // j=3 with aIndex=4 ("A" at index 4 in a 5-EDO table): name E, octave 5.
         expect(result).toEqual(["E", 5]);
-    });
-
-    test("should show textMsg when notes are remapped on EDO switch", () => {
-        modeWidget._activeEDO = 12;
-        modeWidget._selectedNotes = [
-            true,
-            false,
-            true,
-            false,
-            true,
-            true,
-            false,
-            true,
-            false,
-            true,
-            false,
-            true
-        ];
-
-        // Simulate _wireEdoSelect cache-miss path
-        modeWidget._edoNoteCache[12] = modeWidget._selectedNotes.slice();
-        const oldEDO = modeWidget._activeEDO;
-        modeWidget._translateNotesToEDO(5);
-        modeWidget._edoNoteCache[5] = modeWidget._selectedNotes.slice();
-
-        modeWidget.textMsg(
-            `Mode remapped from ${oldEDO}-EDO to 5-EDO. Some notes may have changed.`,
-            3000
-        );
-
-        expect(mockActivity.textMsg).toHaveBeenCalledWith(
-            expect.stringContaining("remapped from 12"),
-            3000
-        );
     });
 
     test("should persist a custom mode to the registry and localStorage", () => {
