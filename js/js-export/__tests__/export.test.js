@@ -681,6 +681,83 @@ describe("MusicBlocks Class", () => {
             expect(mouse2.run).toHaveBeenCalled();
         });
 
+        test("should run all mice when earlier mice finish synchronously via ENDMOUSE", () => {
+            const makeTurtle = id => ({
+                id,
+                initTurtle: jest.fn(),
+                doWait: jest.fn(),
+                listeners: {}
+            });
+            globalActivity.turtles.getTurtleCount.mockReturnValueOnce(3);
+            globalActivity.turtles.getTurtleCount.mockReturnValueOnce(3);
+            globalActivity.turtles.getTurtleCount.mockReturnValueOnce(3);
+            globalActivity.turtles.getTurtle.mockReturnValueOnce(makeTurtle(10));
+            globalActivity.turtles.getTurtle.mockReturnValueOnce(makeTurtle(11));
+            globalActivity.turtles.getTurtle.mockReturnValueOnce(makeTurtle(12));
+
+            MusicBlocks.init(true);
+            const ran = [];
+            new Mouse(async mb => {
+                ran.push("m0");
+                return mb.ENDMOUSE;
+            });
+            new Mouse(async mb => {
+                ran.push("m1");
+                return mb.ENDMOUSE;
+            });
+            new Mouse(async mb => {
+                ran.push("m2");
+                return mb.ENDMOUSE;
+            });
+
+            MusicBlocks.run();
+
+            expect(ran).toEqual(["m0", "m1", "m2"]);
+            expect(Mouse.MouseList).toEqual([]);
+            expect(MusicBlocks.isRun).toBe(false);
+        });
+
+        test("should run remaining pending mice when an earlier mouse finishes synchronously", async () => {
+            const makeTurtle = id => ({
+                id,
+                initTurtle: jest.fn(),
+                doWait: jest.fn(),
+                listeners: {}
+            });
+            globalActivity.turtles.getTurtleCount.mockReturnValueOnce(2);
+            globalActivity.turtles.getTurtleCount.mockReturnValueOnce(2);
+            globalActivity.turtles.getTurtle.mockReturnValueOnce(makeTurtle(20));
+            globalActivity.turtles.getTurtle.mockReturnValueOnce(makeTurtle(21));
+
+            MusicBlocks.init(true);
+            const ran = [];
+            let finishPending;
+            new Mouse(async mb => {
+                ran.push("sync");
+                return mb.ENDMOUSE;
+            });
+            const pendingMouse = new Mouse(async mb => {
+                ran.push("pending");
+                await new Promise(resolve => {
+                    finishPending = resolve;
+                });
+                return mb.ENDMOUSE;
+            });
+
+            MusicBlocks.run();
+
+            expect(ran).toEqual(["sync", "pending"]);
+            expect(Mouse.MouseList).toEqual([pendingMouse]);
+            expect(MusicBlocks.isRun).toBe(true);
+
+            finishPending();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(Mouse.MouseList).toEqual([]);
+            expect(MusicBlocks.isRun).toBe(false);
+        });
+
         test("should remove active listeners from turtles", () => {
             const mockListener = jest.fn();
             const mockMouse = {
