@@ -189,6 +189,27 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // obj = [instructions] or
     // obj = [note, duration, dotCount, tupletValue, roundDown, insideChord, staccato]
 
+    for (const entry of staging[turtle]) {
+        if (
+            Array.isArray(entry) &&
+            entry[NOTATIONTUPLETVALUE] !== null &&
+            entry[NOTATIONTUPLETVALUE] !== undefined
+        ) {
+            const tuplet = entry[NOTATIONTUPLETVALUE];
+            if (
+                !Array.isArray(tuplet) ||
+                tuplet.length < 2 ||
+                !Number.isFinite(tuplet[0]) ||
+                tuplet[0] <= 0 ||
+                !Number.isFinite(tuplet[1]) ||
+                tuplet[1] <= 0
+            ) {
+                logo.notationNotes[turtle] = "";
+                throw new Error("Invalid tuplet duration in LilyPond export.");
+            }
+        }
+    }
+
     logo.notationNotes[turtle] = "\\meter\n";
     staging[turtle] = plainUnwritableTuplets(staging[turtle], LILYPOND_MAX_TUPLET);
 
@@ -296,7 +317,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // Blocks that accent notes can be nested, so count how deep the notes are: an inner
     // block ending must not end the accents of the outer one.
     let articulationDepth = 0;
-    let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
     // A DrumStaff does not accept a plain Voice.
@@ -319,6 +339,17 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             queueDecrescendo = false;
             logo.notationNotes[turtle] += "\\> ";
         }
+    };
+
+    // A tie joins two notes, so a tie next to a rest isn't written.
+    const __tieTouchesRest = index => {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = index - 1;
+        while (before >= 0 && !Array.isArray(staging[turtle][before])) before--;
+        let after = index + 1;
+        while (after < staging[turtle].length && !Array.isArray(staging[turtle][after])) after++;
+        return isRest(staging[turtle][before]) || isRest(staging[turtle][after]);
     };
 
     const __processTuplet = (logo, turtle, i, count) => {
@@ -371,7 +402,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else if (staging[turtle][i + j] === "tie") {
-                logo.notationNotes[turtle] += "~";
+                if (!__tieTouchesRest(i + j)) {
+                    logo.notationNotes[turtle] += "~";
+                }
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else {
@@ -501,7 +534,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\harmonicsOff ";
                     break;
                 case "tie":
-                    logo.notationNotes[turtle] += "~";
+                    if (!__tieTouchesRest(i)) {
+                        logo.notationNotes[turtle] += "~";
+                    }
                     break;
                 case "key": {
                     let wroteKey = false;
@@ -663,7 +698,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
             // While you are at it, add up the durations.
             if (obj[NOTATIONTUPLETVALUE] !== null) {
                 let f;
-                targetDuration = 1 / staging[turtle][i][NOTATIONDURATION];
                 tupletDuration = 1 / staging[turtle][i][NOTATIONROUNDDOWN];
                 totalTupletDuration =
                     1 / (obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1]);
@@ -725,7 +759,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                             tupletNoteCounter += 1;
                         }
 
-                        targetDuration += 1 / staging[turtle][i + j][NOTATIONDURATION];
                         tupletDuration += 1 / staging[turtle][i + j][NOTATIONROUNDDOWN];
                         totalTupletDuration +=
                             1 /
@@ -742,19 +775,29 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1] > 0
             ) {
                 // Lilypond tuplets look like this: \tuplet 3/2 { f8 g a }
-                // multiplier = tupletDuration / targetDuration
+                // multiplier = tupletDuration / totalTupletDuration
                 // e.g., (3/8) / (1/4) = (3/8) * 4 = 12/8 = 3/2
 
+                if (!Number.isFinite(totalTupletDuration) || totalTupletDuration <= 0) {
+                    logo.notationNotes[turtle] = "";
+                    throw new Error("Invalid tuplet duration in LilyPond export.");
+                }
+
                 if (incompleteTuplet === 0) {
-                    const tupletFraction = toFraction(tupletDuration / targetDuration);
-                    let a = tupletFraction[0] * targetDuration;
-                    let b = tupletFraction[0] * tupletFraction[1];
+                    const tupletFraction = toFraction(tupletDuration / totalTupletDuration);
+                    let a = tupletFraction[0];
+                    let b = tupletFraction[1];
                     let c;
 
                     if (Math.floor(a) !== a) {
                         c = toFraction(a / 1);
                         a = c[0];
                         b = c[1];
+                    }
+
+                    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
                     }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
@@ -783,13 +826,16 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         a = c[0];
                         b = c[1];
                     }
+                    if (Number.isNaN(a) || Number.isNaN(b) || a <= 0 || b <= 0) {
+                        logo.notationNotes[turtle] = "";
+                        throw new Error("Invalid tuplet fraction in LilyPond export.");
+                    }
 
                     logo.notationNotes[turtle] += "\\tuplet " + a + "/" + b + " { ";
 
                     i += __processTuplet(logo, turtle, i, incompleteTuplet) - 1;
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             } else {
                 // A rest, "r", isn't played, so it has no accent or staccato either.
@@ -825,7 +871,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\staccato ";
                 }
 
-                targetDuration = 0;
                 tupletDuration = 0;
             }
 
@@ -905,6 +950,35 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
+    // Meter, pickup, swing, tempo marks, text and hairpins are written only on the
+    // pitched staff, so keep a staff that carries them even when all its notes are rests.
+    const __pitchedOnly = [
+        "meter",
+        "pickup",
+        "swing",
+        "tempo",
+        "markup",
+        "markdown",
+        "begin crescendo",
+        "begin decrescendo"
+    ];
+    const __onlyRests = entries => {
+        for (let i = 0; i < entries.length; i++) {
+            const obj = entries[i];
+            if (Array.isArray(obj)) {
+                if (!(Array.isArray(obj[0]) && obj[0].every(note => note === "R"))) {
+                    return false;
+                }
+            } else if (__pitchedOnly.includes(obj)) {
+                return false;
+            } else if (obj === "key") {
+                // Skip the key's root and mode, which could share a marker's name.
+                i += 2;
+            }
+        }
+        return true;
+    };
+
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
         // Check to see if there are any notes in the drum staging.
@@ -920,6 +994,11 @@ const saveLilypondOutput = function (activity) {
             clonedStaging[turtleCount.toString()] = [
                 ...activity.logo.notation.notationDrumStaging[t]
             ];
+            // A turtle that only plays drums stages a rest for each drum note;
+            // its drum staff already holds that time, so drop the staff of rests.
+            if (Array.isArray(clonedStaging[t]) && __onlyRests(clonedStaging[t])) {
+                clonedStaging[t] = [];
+            }
         } else {
             clonedStaging[turtleCount.toString()] = [];
         }
@@ -928,6 +1007,7 @@ const saveLilypondOutput = function (activity) {
 
     console.debug("saving as lilypond: " + turtleCount);
 
+    const initialNotationOutput = activity.logo.notationOutput;
     activity.logo.notationOutput +=
         "% You can change the MIDI instruments below to anything on this list:\n% (http://lilypond.org/doc/v2.18/documentation/notation/midi-instruments)\n\n";
 
@@ -987,7 +1067,12 @@ const saveLilypondOutput = function (activity) {
 
             lilypondState.freygish = "";
             lilypondState.isDrumStaff = tNumber > startDrums - 1;
-            processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            try {
+                processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
+            } catch (err) {
+                activity.logo.notationOutput = initialNotationOutput;
+                throw err;
+            }
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
 

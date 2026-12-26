@@ -568,12 +568,18 @@ class SaveInterface {
             image = planet.getCurrentProjectImage();
         }
 
-        // Function replacers keep "$&", "$$", etc. in user data from being expanded.
-        file = file
-            .replace(/{{ project_description }}/g, () => escapeHTML(description))
-            .replace(/{{ project_name }}/g, () => escapeHTML(name))
-            .replace(/{{ data }}/g, () => escapeHTML(data))
-            .replace(/{{ project_image }}/g, () => escapeHTML(sanitizeImageURL(image)));
+        // One pass, so placeholder text inside project text is left as written.
+        // The function replacer also keeps "$&", "$$", etc. from being expanded.
+        const values = {
+            project_description: escapeHTML(description),
+            project_name: escapeHTML(name),
+            data: escapeHTML(data),
+            project_image: escapeHTML(sanitizeImageURL(image))
+        };
+        file = file.replace(
+            /{{ (project_description|project_name|data|project_image) }}/g,
+            (match, key) => values[key]
+        );
 
         return file;
     }
@@ -1426,6 +1432,11 @@ class SaveInterface {
 
         _lazyRequire(["activity/lilypond"], () => {
             filename = filename || docById("fileName").value;
+            const logo = this.activity && this.activity.logo;
+            const hasInitialNotationOutput =
+                Boolean(logo) && Object.prototype.hasOwnProperty.call(logo, "notationOutput");
+            const initialNotationOutput = hasInitialNotationOutput ? logo.notationOutput : "";
+            let succeeded = false;
             try {
                 const ly = saveLilypondOutput(this.activity);
                 switch (this.notationConvert) {
@@ -1436,15 +1447,19 @@ class SaveInterface {
                         this.afterSaveLilypondLY(ly, filename);
                         break;
                 }
+                succeeded = true;
             } catch (e) {
+                if (logo && hasInitialNotationOutput) {
+                    logo.notationOutput = initialNotationOutput;
+                }
                 console.error("Error in Lilypond output generation: ", e);
                 this.activity.errorMsg(`${_("Error generating Lilypond output.")} ${e.message}`);
             } finally {
                 this.notationConvert = "";
-                if (this.activity && this.activity.logo) {
-                    this.activity.logo.notationOutput = "";
-                    if (this.activity.logo.recordingBuffer) {
-                        this.activity.logo.recordingBuffer.hasData = false;
+                if (succeeded && logo) {
+                    logo.notationOutput = "";
+                    if (logo.recordingBuffer) {
+                        logo.recordingBuffer.hasData = false;
                     }
                 }
                 document.body.style.cursor = "default";

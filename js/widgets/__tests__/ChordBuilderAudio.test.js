@@ -374,6 +374,14 @@ describe("ChordBuilderAudio", () => {
             expect(mockSynth.trigger).not.toHaveBeenCalled();
         });
 
+        it("does not stop the shared synth when stop() is called while idle", () => {
+            expect(audio.isPlaying).toBe(false);
+
+            audio.stop();
+
+            expect(mockSynth.stop).not.toHaveBeenCalled();
+        });
+
         it("does not call onDone again if stop() is called after playback completion", () => {
             const progression = [{ name: "C", notes: ["C", "E", "G"] }];
             const onDone = jest.fn();

@@ -618,6 +618,29 @@ describe("Publisher", () => {
             expect(descLabel.getAttribute("data-error")).toBe("Description too long");
         });
 
+        it.each([
+            ["title", "   ", "Valid description", "publish-title-label"],
+            ["description", "Valid Title", " \n\t ", "publish-description-label"]
+        ])("should not publish when the %s is only spaces", (field, title, description, label) => {
+            mockPlanet.LocalPlanet.ProjectTable["proj-spaces"] = {
+                ProjectName: "Spaces",
+                ProjectImage: "",
+                ProjectData: [],
+                PublishedData: null,
+                GitRepoData: null
+            };
+            document.getElementById("publish-id").value = "proj-spaces";
+            document.getElementById("publish-title").value = title;
+            document.getElementById("publish-description").value = description;
+
+            publisher.publishProject();
+
+            expect(document.getElementById(label).getAttribute("data-error")).toBe(
+                "This field is required"
+            );
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+        });
+
         it("should hide progress bar on validation errors", () => {
             document.getElementById("publish-title").value = "";
             document.getElementById("publish-description").value = "";

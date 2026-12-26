@@ -347,8 +347,8 @@ class Notation {
      * @returns {void}
      */
     notationKey(turtle, key, mode) {
+        // A meter set after the key still goes before the pickup, so keep its place.
         this._notationStaging[turtle].push("key", key, mode);
-        this._pickupPoint[turtle] = null;
     }
 
     /**

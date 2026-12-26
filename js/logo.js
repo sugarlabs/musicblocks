@@ -1320,10 +1320,13 @@ class Logo {
      */
     runCalculation(turtle, blk, actionArgs) {
         const tur = this.turtles.ithTurtle(turtle);
-        const { actionBoundaries, butNotThese, loopFrames } = tur;
+        const { actionBoundaries, butNotThese } = tur;
+        if (!Array.isArray(tur.loopFrames)) {
+            tur.loopFrames = [];
+        }
+        const loopFramesStart = tur.loopFrames.length;
 
         tur.actionBoundaries = [];
-        tur.loopFrames = [];
         tur.butNotThese = {};
         for (const b in tur.endOfClampSignals) {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
@@ -1346,8 +1349,18 @@ class Logo {
             returned = this.returned[turtle] === true;
             this.returned[turtle] = returnedBefore;
             tur.calculating--;
+            // Drop any inner loop frames left unpopped on return/error without
+            // resurrecting caller loop frames popped by a Break inside Calculate.
+            tur.loopFrames.length = Math.min(tur.loopFrames.length, loopFramesStart);
+            if (Array.isArray(actionBoundaries)) {
+                while (
+                    actionBoundaries.length > 0 &&
+                    this.deps.utils.last(actionBoundaries) > tur.queue.length
+                ) {
+                    actionBoundaries.pop();
+                }
+            }
             tur.actionBoundaries = actionBoundaries;
-            tur.loopFrames = loopFrames;
             tur.butNotThese = butNotThese;
         }
 
@@ -1462,7 +1475,7 @@ class Logo {
                 case "dectofrac":
                     if (
                         logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
+                        logo.blockList[currentBlock.connections[0]]?.name === "print"
                     ) {
                         logo.statusFields.push([blk, "dectofrac"]);
                     } else {
@@ -1485,7 +1498,7 @@ class Logo {
                 case "hue":
                     if (
                         logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
+                        logo.blockList[currentBlock.connections[0]]?.name === "print"
                     ) {
                         logo.statusFields.push([blk, "color"]);
                     } else {
@@ -2101,11 +2114,25 @@ class Logo {
             if (comp !== null && comp !== undefined) {
                 const compTurtle = this.turtles.getTurtle(comp);
                 compTurtle.running = false;
+                compTurtle.everyBeatActive = false;
+                compTurtle.everyBeatSyncPending = false;
                 if (compTurtle.interval !== undefined) {
                     if (!this._timerManager.clearInterval(compTurtle.interval)) {
                         clearInterval(compTurtle.interval);
                     }
                     compTurtle.interval = undefined;
+                }
+                if (compTurtle.everyBeatTimeout !== undefined) {
+                    if (!this._timerManager.clearTimeout(compTurtle.everyBeatTimeout)) {
+                        clearTimeout(compTurtle.everyBeatTimeout);
+                    }
+                    compTurtle.everyBeatTimeout = undefined;
+                }
+                if (compTurtle.everyBeatPendingSyncTimeout !== undefined) {
+                    if (!this._timerManager.clearTimeout(compTurtle.everyBeatPendingSyncTimeout)) {
+                        clearTimeout(compTurtle.everyBeatPendingSyncTimeout);
+                    }
+                    compTurtle.everyBeatPendingSyncTimeout = undefined;
                 }
             }
         }
@@ -3613,6 +3640,8 @@ class Logo {
         if (comp !== null && comp !== undefined) {
             const compTurtle = logo.turtles.getTurtle(comp);
             compTurtle.running = false;
+            compTurtle.everyBeatActive = false;
+            compTurtle.everyBeatSyncPending = false;
             // Null tur.interval after cancel — mirrors fix at doStopTurtles
             // (~line 1123) to prevent stale-ID no-op on next Play.
             if (compTurtle.interval !== undefined) {
@@ -3620,6 +3649,18 @@ class Logo {
                     clearInterval(compTurtle.interval);
                 }
                 compTurtle.interval = undefined;
+            }
+            if (compTurtle.everyBeatTimeout !== undefined) {
+                if (!logo._timerManager.clearTimeout(compTurtle.everyBeatTimeout)) {
+                    clearTimeout(compTurtle.everyBeatTimeout);
+                }
+                compTurtle.everyBeatTimeout = undefined;
+            }
+            if (compTurtle.everyBeatPendingSyncTimeout !== undefined) {
+                if (!logo._timerManager.clearTimeout(compTurtle.everyBeatPendingSyncTimeout)) {
+                    clearTimeout(compTurtle.everyBeatPendingSyncTimeout);
+                }
+                compTurtle.everyBeatPendingSyncTimeout = undefined;
             }
         }
         // Because flow can come from calc blocks, we are not

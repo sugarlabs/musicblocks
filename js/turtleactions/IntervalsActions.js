@@ -657,8 +657,14 @@ function setupIntervalsActions(activity) {
          */
         static setRatioInterval(value, turtle, blk) {
             let arg = value;
-            if (arg === null || typeof arg !== "number") {
+            if (arg === null || arg === undefined) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                arg = 1;
+            } else if (!Number.isFinite(arg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                arg = 1;
+            } else if (arg <= 0) {
+                activity.errorMsg(_("Ratio must be a number greater than 0"), blk);
                 arg = 1;
             }
 

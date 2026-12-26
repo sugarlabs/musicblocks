@@ -5278,6 +5278,32 @@ describe("Logo parseArg", () => {
     });
 
     describe("block type branches", () => {
+        test.each([
+            ["dectofrac", null, "0.5"],
+            ["dectofrac", 99, "0.5"],
+            ["hue", null, 75],
+            ["hue", 99, 75]
+        ])("evaluates %s in status mode with no parent block (%s)", (name, parent, expected) => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name,
+                    connections: name === "dectofrac" ? [parent, 1] : [parent],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 0, null, null)).toBe(expected);
+            expect(logo.statusFields).toEqual([]);
+        });
+
         test("covers dectofrac, hue status mode, and returnValue branches", () => {
             logo.statusFields = [];
             logo.inStatusMatrix = false;

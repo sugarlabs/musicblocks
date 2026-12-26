@@ -123,6 +123,7 @@ beforeEach(() => {
     delete global.HelpWidget;
 
     document.getElementById = jest.fn(getDomElement);
+    getDomElement("toolbars").getBoundingClientRect = () => ({ bottom: 0 });
     document.body.addEventListener = jest.fn((event, handler) => {
         if (event === "click") bodyClickHandler = handler;
     });
@@ -146,6 +147,47 @@ afterEach(() => {
 });
 
 describe("piemenuBlockContext", () => {
+    test.each([
+        [198, 55],
+        [199, 55],
+        [200, 56]
+    ])("positions the wheel below the toolbar for block y=%i", (y, expectedTop) => {
+        const block = makeBlock();
+        block.blocks.blockList[block.blockIndex].container.y = y;
+        getDomElement("toolbars").getBoundingClientRect = () => ({ bottom: 65 });
+        const wheelDiv = getDomElement("contextWheelDiv");
+        wheelDiv.offsetParent = {
+            getBoundingClientRect: () => ({ top: 12 }),
+            clientTop: 3,
+            scrollTop: 5
+        };
+
+        piemenuBlockContext(block);
+
+        expect(wheelDiv.style.top).toBe(expectedTop + "px");
+    });
+
+    test.each([
+        ["the toolbar is missing", null, true],
+        ["the toolbar bottom is zero", 0, true],
+        ["the offset parent is null", 65, false]
+    ])("preserves the desired top when %s", (_description, toolbarBottom, hasOffsetParent) => {
+        const block = makeBlock();
+        const wheelDiv = getDomElement("contextWheelDiv");
+        const toolbar = getDomElement("toolbars");
+        toolbar.getBoundingClientRect = () => ({ bottom: toolbarBottom });
+        wheelDiv.offsetParent = hasOffsetParent
+            ? { getBoundingClientRect: () => ({ top: 0 }), clientTop: 0, scrollTop: 0 }
+            : null;
+
+        global.docById.withImplementation(
+            id => (id === "toolbars" && toolbarBottom === null ? null : getDomElement(id)),
+            () => piemenuBlockContext(block)
+        );
+
+        expect(wheelDiv.style.top).toBe("-124px");
+    });
+
     test("does nothing when there is no active block", () => {
         const block = makeBlock({ blocks: { activeBlock: null } });
 

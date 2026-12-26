@@ -389,6 +389,7 @@ class JSGenerate {
                 JSGenerate.actionNames.map(name => [ASTUtils._getActionIdentifier(name), name])
             );
             ASTUtils.setStoppingActions(JSGenerate.actionNames, JSGenerate.actionTrees);
+            ASTUtils.setSharedBoxes([...JSGenerate.actionTrees, ...JSGenerate.startTrees]);
             JSGenerate.actionTrees.forEach((tree, i) =>
                 addStack(JSGenerate.actionBlocks[i], JSGenerate.actionNames[i], () =>
                     ASTUtils.getMethodAST(JSGenerate.actionNames[i], tree)

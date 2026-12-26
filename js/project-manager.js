@@ -843,8 +843,10 @@ class ProjectManager {
             // before it threw. Clear those leftover blocks before loading
             // anything else, or the next attempt's blocks render on top of
             // them instead of replacing them (reported against this fix).
+            // Don't save here: that would write the empty workspace over the
+            // project that just failed to load.
             if (typeof that.sendAllToTrash === "function") {
-                that.sendAllToTrash(false, false);
+                that.sendAllToTrash(false, true);
             }
 
             let fallbackData = null;
@@ -879,6 +881,18 @@ class ProjectManager {
             }
 
             that.errorMsg(_("Your saved project could not be loaded. Starting a new project."));
+            // Start the new project in its own Planet slot, so saving it
+            // doesn't overwrite the project that failed to load.
+            if (
+                failedSource === "planet" &&
+                typeof that.planet?.initialiseNewProject === "function"
+            ) {
+                try {
+                    await that.planet.initialiseNewProject(undefined, false);
+                } catch (e) {
+                    ErrorHandler.recoverable(e, { operation: "newProjectAfterLoadFailure" });
+                }
+            }
             that.justLoadStart();
         };
 

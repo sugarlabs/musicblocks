@@ -182,7 +182,7 @@ class ProjectViewer {
     submitReporter() {
         const text = document.getElementById("reportdescription").value;
 
-        if (text === "") {
+        if (text.trim() === "") {
             document.getElementById("report-error").textContent = this.ReportDescriptionError;
             document.getElementById("report-error").style.display = "block";
             return;

@@ -1092,6 +1092,50 @@ describe("setupPitchBlocks", () => {
                 logo.synth.inTemperament = "equal";
             }
         });
+
+        it("uses evaluated arg1 for computed numeric blocks with null or undefined value", () => {
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = global.numberToPitch;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["outputtools"];
+            const tur = activity.turtles.ithTurtle(0);
+            try {
+                logo.synth.inTemperament = "equal";
+                logo.synth.startingPitch = "C4";
+                tur.singer.pitchNumberOffset = 0;
+                activity.blocks.blockList[10].connections[1] = 20;
+
+                // Computed frequency >= 55 Hz where block.value is null (e.g. plus block)
+                activity.blocks.blockList[20] = { name: "plus", value: null };
+                logo.parseArg.mockReturnValue(440);
+                expect(block.arg(logo, 0, 10)).toBe(440);
+
+                // Boundary at 55 Hz stays in frequency branch (< 55 vs <= 55)
+                logo.parseArg.mockReturnValue(55);
+                expect(block.arg(logo, 0, 10)).toBe(55);
+
+                // Computed pitch number < 55 where block.value is undefined (0 = A0, 12 = A1)
+                activity.blocks.blockList[20] = { name: "plus", value: undefined };
+                logo.parseArg.mockReturnValue(12);
+                expect(block.arg(logo, 0, 10)).toBe("A1");
+
+                // Fractional computed, plain number, and numeric-string inputs all round consistently (2.75 -> 3 = C1 vs 2 = C0)
+                activity.blocks.blockList[20] = { name: "divide", value: null };
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+
+                activity.blocks.blockList[20] = { name: "number", value: 2.75 };
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+
+                activity.blocks.blockList[20] = { name: "text", value: "2.75" };
+                logo.parseArg.mockReturnValue("2.75");
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+            } finally {
+                global.numberToPitch = saved;
+                logo.synth.inTemperament = "equal";
+            }
+        });
     });
 
     describe("OutputToolsBlocks null-connection repro", () => {

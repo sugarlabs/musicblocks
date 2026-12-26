@@ -564,6 +564,19 @@ function _createAbcTempoBlocks(element, blockId, actionBlock) {
     return 6;
 }
 
+// Match the volume levels used by the MusicXML importer.
+const _ABC_DYNAMIC_VOLUMES = { pp: 20, p: 35, mp: 50, mf: 65, f: 80, ff: 100 };
+
+function _createAbcVolumeBlocks(blockId, volume, instrument, actionBlock) {
+    actionBlock.push(
+        [blockId, "setsynthvolume", 0, 0, [blockId - 1, blockId + 1, blockId + 2, blockId + 3]],
+        [blockId + 1, ["voicename", { value: instrument }], 0, 0, [blockId]],
+        [blockId + 2, ["number", { value: volume }], 0, 0, [blockId]],
+        [blockId + 3, "hidden", 0, 0, [blockId, blockId + 4]]
+    );
+    return 4;
+}
+
 function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo, pickup) {
     const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
     const meter = _meterOf(staff);
@@ -749,6 +762,17 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 };
             }
 
+            for (const decoration of element.decoration || []) {
+                if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
+                    blockId += _createAbcVolumeBlocks(
+                        blockId,
+                        _ABC_DYNAMIC_VOLUMES[decoration],
+                        staffRecord.instrument,
+                        actionBlock
+                    );
+                }
+            }
+
             if (_isSpacer(element)) return;
 
             // Every note of a chord ([CEG]) is played, each with its own
@@ -897,6 +921,27 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
     let next = 0;
     for (const { start, end, tempo } of staffRecord.repeatArray) {
         stack.push(...segments.slice(next, start));
+        const hasVolumeChange = staffRecord.baseBlocks
+            .slice(start, end + 1)
+            .some(([blocks]) => blocks.some(block => block[1] === "setsynthvolume"));
+        let volumeBox;
+        if (hasVolumeChange) {
+            volumeBox = `abc repeat volume ${importId} ${staffRecord.voiceNumber} ${start}`;
+            const capture = [
+                blockId,
+                ["storein2", { value: volumeBox }],
+                0,
+                0,
+                [null, blockId + 1, null]
+            ];
+            staffRecord.repeatBlock.push(
+                capture,
+                [blockId + 1, "synthvolumefactor", 0, 0, [blockId, blockId + 2]],
+                [blockId + 2, ["voicename", { value: staffRecord.instrument }], 0, 0, [blockId + 1]]
+            );
+            stack.push(capture);
+            blockId += 3;
+        }
         const hasTempoChange = staffRecord.baseBlocks
             .slice(start, end + 1)
             .some(([blocks]) => blocks.some(block => block[1] === "setbpm3"));
@@ -918,9 +963,20 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
         const count = [blockId + 1, ["number", { value: 2 }], 0, 0, [blockId]];
         staffRecord.repeatBlock.push(repeat, count);
         const repeatedSegments = segments.slice(start, end + 1);
-        if (hasTempoChange) {
+        const resetFlows = [];
+        if (hasVolumeChange) {
             const reset = [];
             blockId += 2;
+            _createAbcVolumeBlocks(blockId, 50, staffRecord.instrument, reset);
+            reset[2][1] = ["namedbox", { value: volumeBox }];
+            staffRecord.repeatBlock.push(...reset);
+            resetFlows.push(reset);
+            blockId += reset.length;
+        } else {
+            blockId += 2;
+        }
+        if (hasTempoChange) {
+            const reset = [];
             _createAbcTempoBlocks(
                 tempo
                     ? { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] }
@@ -930,15 +986,16 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
             );
             if (tempoBox) reset[1][1] = ["namedbox", { value: tempoBox }];
             staffRecord.repeatBlock.push(...reset);
-            _chainBlocks([reset[0], ...repeatedSegments], repeat, 2);
-            reset[0][4][3] = reset[5][0];
-            reset[5][4][1] = repeatedSegments[0][0];
-            repeatedSegments[0][4][0] = reset[5][0];
+            resetFlows.push(reset);
             blockId += reset.length;
-        } else {
-            _chainBlocks(repeatedSegments, repeat, 2);
-            blockId += 2;
         }
+        _chainBlocks([...resetFlows.map(reset => reset[0]), ...repeatedSegments], repeat, 2);
+        resetFlows.forEach((reset, index) => {
+            const nextBlock = resetFlows[index + 1]?.[0] || repeatedSegments[0];
+            reset[0][4][3] = reset[reset.length - 1][0];
+            reset[reset.length - 1][4][1] = nextBlock[0];
+            nextBlock[4][0] = reset[reset.length - 1][0];
+        });
         stack.push(repeat);
         next = end + 1;
     }
@@ -1008,6 +1065,7 @@ const setupActivityAbcParser = activityInstance => {
                         );
                         staffVoices.set(voiceIdx, {
                             voiceNumber,
+                            instrument: instruction,
                             meterNum: staffMeter.num,
                             meterDen: staffMeter.den,
                             keySignature: staff.key,

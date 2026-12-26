@@ -4201,3 +4201,28 @@ body.highcontrast .help-tour-highlighted {
         animation: none;
     }
 }
+
+/* Take a Tour slide quick-jump selector */
+#helpButtonsDiv .help-tour-jump {
+    display: block;
+    width: calc(100% - 24px);
+    max-width: 280px;
+    margin: 0.35rem auto 0.25rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 6px;
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-size: 0.85rem;
+}
+
+#helpButtonsDiv .help-tour-jump:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+}
+
+body.highcontrast #helpButtonsDiv .help-tour-jump {
+    background-color: #000000;
+    color: #ffffff;
+    border-color: #ffffff;
+}
