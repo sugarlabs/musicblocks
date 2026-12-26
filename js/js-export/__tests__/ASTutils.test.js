@@ -120,6 +120,74 @@ describe("ASTUtils", () => {
             );
             expect(ASTUtils.skippedBlocks.size).toBe(0);
         });
+
+        it("forwards skipUnsupportedBlocks through repeat, if/ifthenelse, while, forever, until, and mapped clamps", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const nestedWithUnsupported = tag => [
+                ["turtleshell_" + tag, []],
+                ["setKey", ["C"]]
+            ];
+
+            const containers = [
+                ["repeat", [2], nestedWithUnsupported("repeat")],
+                ["if", [true], nestedWithUnsupported("if")],
+                [
+                    "ifthenelse",
+                    [true],
+                    nestedWithUnsupported("ifthen"),
+                    nestedWithUnsupported("ifelse")
+                ],
+                ["while", [true], nestedWithUnsupported("while")],
+                ["forever", [], nestedWithUnsupported("forever")],
+                ["until", [false], nestedWithUnsupported("until")],
+                ["mappedClamp", [], nestedWithUnsupported("clamp")]
+            ];
+
+            const result = ASTUtils._getBlockAST(containers, 0, {
+                skipUnsupportedBlocks: true
+            });
+
+            expect(result).toHaveLength(7);
+            expect([...ASTUtils.skippedBlocks].sort()).toEqual([
+                "turtleshell_clamp",
+                "turtleshell_forever",
+                "turtleshell_if",
+                "turtleshell_ifelse",
+                "turtleshell_ifthen",
+                "turtleshell_repeat",
+                "turtleshell_until",
+                "turtleshell_while"
+            ]);
+        });
+
+        it("still throws inside nested containers when skipUnsupportedBlocks is omitted", () => {
+            JSInterface.isSetter.mockImplementation(name => name === "setKey");
+            JSInterface.getSetterName.mockImplementation(name => name);
+            JSInterface.isMethod.mockImplementation(name => name === "mappedClamp");
+            JSInterface.isClampBlock.mockImplementation(name => name === "mappedClamp");
+            JSInterface.getMethodName.mockImplementation(name => name);
+
+            const containers = [
+                ["repeat", [2], [["turtleshell", []]]],
+                ["if", [true], [["turtleshell", []]]],
+                ["ifthenelse", [true], [["setKey", ["C"]]], [["turtleshell", []]]],
+                ["while", [true], [["turtleshell", []]]],
+                ["forever", [], [["turtleshell", []]]],
+                ["until", [false], [["turtleshell", []]]],
+                ["mappedClamp", [], [["turtleshell", []]]]
+            ];
+
+            for (const container of containers) {
+                expect(() => ASTUtils._getBlockAST([container], 0)).toThrow(
+                    'CANNOT PROCESS "turtleshell" BLOCK'
+                );
+            }
+        });
     });
 
     describe("_getSetAST", () => {

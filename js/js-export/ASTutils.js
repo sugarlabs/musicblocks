@@ -399,15 +399,16 @@ class ASTUtils {
      * @param {[*]} ifFlow - tree of flow statements for if condition
      * @param {[*]} [elseFlow] - tree of flow statements for else condition
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of if/if-else block
      */
-    static _getIfAST(args, ifFlow, elseFlow, iteratorNum) {
+    static _getIfAST(args, ifFlow, elseFlow, iteratorNum, options = {}) {
         const AST = {
             type: "IfStatement",
             test: ASTUtils._getArgsAST(args)[0],
             consequent: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(ifFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(ifFlow, iteratorNum, options)
             },
             alternate: null
         };
@@ -415,7 +416,7 @@ class ASTUtils {
         if (elseFlow !== undefined) {
             AST["alternate"] = {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(elseFlow, iteratorNum)
+                body: ASTUtils._getBlockAST(elseFlow, iteratorNum, options)
             };
         }
 
@@ -429,16 +430,17 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for repeat limit)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of for-loop
      */
-    static _getForLoopAST(args, flow, iteratorNum) {
+    static _getForLoopAST(args, flow, iteratorNum, options = {}) {
         if (iteratorNum === undefined) iteratorNum = 0;
 
         // Repeat works out its count once, as MathUtility.doRepeatCount(n),
         // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
         // Only a non-negative integer literal can stay as it is (a negative
         // one prints as a unary minus, which doesn't convert back to Repeat).
-        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
+        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1, options);
         let limit = ASTUtils._getArgsAST(args)[0];
 
         // A box or action can have any valid name, including the one the
@@ -531,15 +533,16 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of while-loop
      */
-    static _getWhileLoopAST(args, flow, iteratorNum) {
+    static _getWhileLoopAST(args, flow, iteratorNum, options = {}) {
         return {
             type: "WhileStatement",
             test: ASTUtils._getArgsAST(args)[0],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             }
         };
     }
@@ -551,9 +554,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments (for test condition)
      * @param {[*]} flow - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} Abstract Syntax Tree of do-while-loop
      */
-    static _getDoWhileLoopAST(args, flow, iteratorNum) {
+    static _getDoWhileLoopAST(args, flow, iteratorNum, options = {}) {
         // The `until` block repeats while its condition is FALSE, so it maps to
         // `do { ... } while (!condition)`. Emit the negated condition, collapsing
         // an existing `!x` back to `x` to avoid a double negation.
@@ -571,7 +575,7 @@ class ASTUtils {
             type: "DoWhileStatement",
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flow, iteratorNum)
+                body: ASTUtils._getBlockAST(flow, iteratorNum, options)
             },
             test
         };
@@ -1058,9 +1062,10 @@ class ASTUtils {
      * @param {[*]} args - tree of arguments
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iteratorNum - iterator index number
+     * @param {Object} [options] - generation options
      * @returns {Object} - Abstract Syntax Tree of method call
      */
-    static _getMethodCallClampAST(methodName, args, flows, iteratorNum) {
+    static _getMethodCallClampAST(methodName, args, flows, iteratorNum, options = {}) {
         const AST = ASTUtils._getMethodCallAST(methodName, args);
 
         AST["expression"]["argument"]["arguments"].push({
@@ -1068,7 +1073,7 @@ class ASTUtils {
             params: [],
             body: {
                 type: "BlockStatement",
-                body: ASTUtils._getBlockAST(flows, iteratorNum)
+                body: ASTUtils._getBlockAST(flows, iteratorNum, options)
             },
             async: true,
             expression: false
@@ -1426,32 +1431,38 @@ class ASTUtils {
         const ASTs = [];
         for (const flow of flows) {
             if (flow[0] === "if") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], undefined, iterMax, options));
             } else if (flow[0] === "ifthenelse") {
-                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax));
+                ASTs.push(ASTUtils._getIfAST(flow[1], flow[2], flow[3], iterMax, options));
             } else if (flow[0] === "repeat") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getForLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getForLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "while") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST(flow[1], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "forever") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
-                        ASTUtils._inLoop(() => ASTUtils._getWhileLoopAST([1000], flow[2], iterMax))
+                        ASTUtils._inLoop(() =>
+                            ASTUtils._getWhileLoopAST([1000], flow[2], iterMax, options)
+                        )
                     )
                 );
             } else if (flow[0] === "until") {
                 ASTs.push(
                     ASTUtils._getStoppableLoopAST(
                         ASTUtils._inLoop(() =>
-                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax)
+                            ASTUtils._getDoWhileLoopAST(flow[1], flow[2], iterMax, options)
                         )
                     )
                 );
@@ -1610,7 +1621,15 @@ class ASTUtils {
                 } else if (JSInterface.isMethod(flow[0])) {
                     if (JSInterface.isClampBlock(flow[0])) {
                         // has inner flow
-                        ASTs.push(ASTUtils._getMethodCallClampAST(...flow, iterMax));
+                        ASTs.push(
+                            ASTUtils._getMethodCallClampAST(
+                                flow[0],
+                                flow[1],
+                                flow[2],
+                                iterMax,
+                                options
+                            )
+                        );
                     } else {
                         // no inner flow
                         ASTs.push(ASTUtils._getMethodCallAST(...flow));
