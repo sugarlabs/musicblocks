@@ -1899,7 +1899,7 @@ function setupPitchBlocks(activity) {
             if (args[0] === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg0 = 7; // set default value to 7th semitone
-            } else if (typeof args[0] !== "number") {
+            } else if (typeof args[0] !== "number" || !Number.isFinite(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 arg0 = 7;
             } else {
