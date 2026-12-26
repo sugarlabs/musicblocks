@@ -1762,6 +1762,36 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("keeps the barline after a pickup when its key comes before the meter", () => {
+        const Notation = require("../notation");
+        const { convertFactor, durationToNoteValue } = require("../utils/musicutils-rhythm");
+        Object.assign(global, {
+            convertFactor,
+            durationToNoteValue,
+            last: list => list[list.length - 1],
+            toFixed2: number => parseFloat(number.toFixed(2))
+        });
+        const singer = { staccato: [], instrumentNames: [], voices: [] };
+        const notation = new Notation({
+            turtles: { ithTurtle: () => ({ singer }) },
+            logo: { updateNotation: jest.fn() }
+        });
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        notation._markup[0] = [];
+
+        notation.notationPickup(0, 1 / 4);
+        notation.notationKey(0, "G", "major");
+        notation.notationMeter(0, 3, 4);
+        for (const pitch of ["G4", "C4", "D4", "E4", "F4", "G4", "A4"]) {
+            notation.doUpdateNotation([pitch], 4, 0, false, []);
+        }
+
+        const body = exportBody(notation.notationStaging[0]);
+        const measures = body.split("|").map(measure => measure.match(/[A-G]4/g));
+        expect(measures.slice(0, 3)).toEqual([["G4"], ["C4", "D4", "E4"], ["F4", "G4", "A4"]]);
+    });
+
     it("tracks measure timing independently per active voice", () => {
         const staged = [
             note("C4"),
