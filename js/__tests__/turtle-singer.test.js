@@ -308,7 +308,7 @@ describe("Singer Class", () => {
         singer.multipleVoices = true;
         singer.noteValue = { 12: 4, 14: 8 };
         singer.notePitches = { 12: ["G"], 14: ["A"] };
-        singer.delayedNotes = [[14, 8]];
+        singer.nestedNoteTime = [undefined, 1 / 8];
         singer.turtleTime = 3;
 
         singer.dropPendingNotes();
@@ -317,7 +317,7 @@ describe("Singer Class", () => {
         expect(singer.multipleVoices).toBe(false);
         expect(singer.noteValue).toEqual({});
         expect(singer.notePitches).toEqual({});
-        expect(singer.delayedNotes).toEqual([]);
+        expect(singer.nestedNoteTime).toEqual([]);
         expect(singer.turtleTime).toBe(3);
     });
 
@@ -1391,6 +1391,17 @@ describe("numberOfNotes — state restoration and tally logic", () => {
                 expect(turtleMock.singer.previousNotePlayed).toEqual(previous);
             }
         );
+    });
+
+    test("should restore the time of the notes played so far inside a note", () => {
+        turtleMock.singer.nestedNoteTime = [0, 1 / 4];
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.nestedNoteTime[1] += 1 / 8;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.nestedNoteTime).toEqual([0, 1 / 4]);
     });
 
     test("should restore the last note's transposition after counting a transposed note", () => {
@@ -2472,7 +2483,13 @@ describe("processNote regression behavior", () => {
     });
 });
 
-describe("processNote — delayedNotes reset on zero-duration tied notes (#8176)", () => {
+describe("processNote — nestedNoteTime reset on zero-duration tied notes (#8176)", () => {
+    // nestedNoteTime holds seconds: a quarter note at the tempo processNote reads.
+    const quarterSeconds = () =>
+        TONEBPM /
+        (singer.bpm.length > 0 ? singer.bpm[singer.bpm.length - 1] : Singer.masterBPM) /
+        4;
+
     let turtleMock;
     let activityMock;
     let singer;
@@ -2510,81 +2527,73 @@ describe("processNote — delayedNotes reset on zero-duration tied notes (#8176)
         jest.restoreAllMocks();
     });
 
-    test("clears delayedNotes when the outermost note of a group is the zero-duration first half of a Tie", () => {
+    test("clears nestedNoteTime when the outermost note of a group is the zero-duration first half of a Tie", () => {
         const outerBlk = "tieOuterBlk";
         seedNoteBlockState(singer, outerBlk);
-        singer.suppressOutput = true; // isolate delayedNotes bookkeeping from audio side effects
+        singer.suppressOutput = true; // isolate nestedNoteTime bookkeeping from audio side effects
 
         singer.tie = true;
         singer.tieCarryOver = 0; // this call is processing the FIRST note of the tie pair
         singer.inNoteBlock = [outerBlk]; // outermost note (length === 1)
 
-        // Simulate a nested `newnote` block, inside this same first-tied note, having
-        // already pushed its own entry onto delayedNotes (as RhythmBlocks.js's
-        // NewNoteBlock.flow does whenever inNoteBlock.length > 0), before this note's
-        // own processNote call runs to completion.
-        singer.delayedNotes = [["nestedBlk", 1 / 4]];
+        // A note nested inside this first-tied note has already been played.
+        singer.nestedNoteTime = [undefined, 1 / 4];
 
         // A tied note's first half has its duration deferred (forced to 0 internally),
         // but it is still the outermost note in its group.
         Singer.processNote(activityMock, 4, false, outerBlk, 0, jest.fn());
 
-        expect(singer.delayedNotes).toEqual([]);
+        expect(singer.nestedNoteTime).toEqual([]);
     });
 
-    test("does not leak a tied note's stale delayedNotes entries into a later, unrelated nested note's timing lookup", () => {
+    test("does not leak a tied note's nestedNoteTime into a later, unrelated nested note's timing lookup", () => {
         const tiedOuterBlk = "tieOuterBlk";
         seedNoteBlockState(singer, tiedOuterBlk);
-        singer.suppressOutput = true; // isolate delayedNotes bookkeeping from audio side effects
+        singer.suppressOutput = true; // isolate nestedNoteTime bookkeeping from audio side effects
 
         singer.tie = true;
         singer.tieCarryOver = 0;
         singer.inNoteBlock = [tiedOuterBlk];
-        singer.delayedNotes = [["nestedBlk", 1 / 4]];
+        singer.nestedNoteTime = [undefined, 1 / 4];
 
         Singer.processNote(activityMock, 4, false, tiedOuterBlk, 0, jest.fn());
         singer.tie = false;
 
-        // A nested note in a completely unrelated later group reads delayedNotes to
-        // compute its own "future" timing offset (inNoteBlock.length > 1, so this call
-        // only reads the list, it never clears it). Left with no notePitches entry, so
-        // __playnote() returns immediately and this call exercises only the
-        // delayedNotes read/reset bookkeeping in isolation.
+        // Left with no notePitches entry, so __playnote() returns immediately and this
+        // call exercises only the nestedNoteTime bookkeeping.
         const unrelatedOuterBlk = "unrelatedOuterBlk";
         const unrelatedNestedBlk = "unrelatedNestedBlk";
         singer.inNoteBlock = [unrelatedOuterBlk, unrelatedNestedBlk];
 
         Singer.processNote(activityMock, 4, false, unrelatedNestedBlk, 0, jest.fn());
 
-        // The stale entry from the earlier, unrelated tied group must already have
-        // been cleared before this unrelated nested note ever reads the list.
-        expect(singer.delayedNotes).toEqual([]);
+        // Only its own quarter note is there, in seconds, not the time from the tied group.
+        expect(singer.nestedNoteTime[1]).toBe(quarterSeconds());
     });
 
-    test("still resets delayedNotes for a normal (non-tied) outermost note with positive duration", () => {
+    test("still resets nestedNoteTime for a normal (non-tied) outermost note with positive duration", () => {
         // Deliberately leave notePitches[blk] unset: __playnote() returns immediately
-        // for a block with no note data, so this exercises the delayedNotes reset in
+        // for a block with no note data, so this exercises the nestedNoteTime reset in
         // isolation without needing to mock the full note-playing pipeline.
         const blk = "normalBlk";
         singer.inNoteBlock = [blk];
-        singer.delayedNotes = [["nestedBlk", 1 / 4]];
+        singer.nestedNoteTime = [undefined, 1 / 4];
 
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
 
-        expect(singer.delayedNotes).toEqual([]);
+        expect(singer.nestedNoteTime).toEqual([]);
     });
 
-    test("does not clear delayedNotes while still inside a nested note (inNoteBlock.length > 1)", () => {
+    test("does not clear nestedNoteTime while still inside a nested note (inNoteBlock.length > 1)", () => {
         const outerBlk = "outerBlk";
         const nestedBlk = "nestedBlk";
         singer.inNoteBlock = [outerBlk, nestedBlk]; // nested: length === 2
-        singer.delayedNotes = [[nestedBlk, 1 / 4]];
+        singer.nestedNoteTime = [undefined, quarterSeconds()];
 
         Singer.processNote(activityMock, 4, false, nestedBlk, 0, jest.fn());
 
-        // Nested notes only read/consume delayedNotes to compute their "future" offset;
-        // clearing is reserved for when the outermost note of the group completes.
-        expect(singer.delayedNotes).toEqual([[nestedBlk, 1 / 4]]);
+        // It adds its own length for the next note at its depth.
+        expect(singer.nestedNoteTime[1]).toBe(2 * quarterSeconds());
     });
 });
 
@@ -6463,10 +6472,6 @@ describe("processNote — drum mode parent block traversal null and cycle safety
             global.Tone = { now: () => 1 + processingTime };
             activityMock.logo.firstNoteAudioTime = 1;
             singer.turtleTime = correction;
-            singer.delayedNotes = [
-                ["middle", 1 / 4, "outer"],
-                ["inner", 1 / 8, "middle"]
-            ];
             for (let i = voices.length - 1; i >= 0; i--) {
                 const [blk, pitch, value] = voices[i];
                 singer.inNoteBlock = voices.slice(0, i + 1).map(voice => voice[0]);
@@ -6525,36 +6530,100 @@ describe("processNote — drum mode parent block traversal null and cycle safety
             ]);
         });
 
-        it("keeps sequential nested notes staggered", () => {
-            singer.bpm = [60];
-            for (const [blk, pitch] of [
-                ["first", "C"],
-                ["second", "E"]
-            ]) {
+        describe("notes played one after another inside another note", () => {
+            const setUpNote = (blk, pitch) => {
                 singer.notePitches[blk] = [pitch];
                 singer.noteOctaves[blk] = [4];
                 singer.noteCents[blk] = [0];
                 singer.noteHertz[blk] = [0];
-                singer.oscList[blk] = false;
+                singer.oscList[blk] = [];
                 singer.noteBeat[blk] = 1;
-                singer.noteBeatValues[blk] = 1;
+                singer.noteBeatValues[blk] = [1];
                 singer.noteDrums[blk] = [];
                 singer.embeddedGraphics[blk] = [];
-            }
-            activityMock.blocks.blockList = {
-                first: { name: "newnote" },
-                second: { name: "newnote" }
             };
-            singer.delayedNotes = [
-                ["first", 1 / 4, "outer"],
-                ["completedChild", 1 / 8, "first"],
-                ["second", 1 / 4, "outer"]
-            ];
-            singer.inNoteBlock = ["outer", "second"];
-            jest.spyOn(Date, "now").mockReturnValue(5000);
-            global.getNote.mockImplementationOnce(() => ["E", 4]);
-            Singer.processNote(activityMock, 4, false, "second", 0, jest.fn());
-            expect(singer.pitchStatus[0].startsAt).toBe(5250);
+            // Plays a note and returns how long after the outer note it starts, in ms.
+            const play = (path, pitch, value, isOsc = false) => {
+                const blk = path.at(-1);
+                setUpNote(blk, pitch);
+                singer.inNoteBlock = ["outer", ...path];
+                global.getNote.mockImplementation((note, octave) => [note, octave]);
+                Singer.processNote(activityMock, value, isOsc, blk, 0, jest.fn());
+                return singer.pitchStatus?.at(-1)?.startsAt - 5000;
+            };
+
+            beforeEach(() => {
+                singer.bpm = [60];
+                activityMock.blocks.blockList = {};
+                jest.spyOn(Date, "now").mockReturnValue(5000);
+            });
+
+            it("starts each one when the one before it ends", () => {
+                expect(play(["first"], "C", 4)).toBe(0);
+                expect(play(["second"], "E", 4)).toBe(250);
+            });
+
+            it("moves a repeated block on each time", () => {
+                expect([1, 2, 3].map(() => play(["same"], "C", 4))).toEqual([0, 250, 500]);
+            });
+
+            it("keeps the length the notes before a tempo change played at", () => {
+                expect(play(["first"], "C", 4)).toBe(0);
+                // Half the tempo: the quarter note before still lasted 250 ms.
+                singer.bpm = [30];
+                expect(play(["second"], "E", 4)).toBe(250);
+                expect(play(["third"], "G", 4)).toBe(750);
+            });
+
+            it("counts a Milliseconds note by its length", () => {
+                expect(play(["first"], "C", 125, true)).toBe(0);
+                expect(play(["second"], "E", 4)).toBe(125);
+            });
+
+            it("starts a tied pair where its first note is", () => {
+                play(["before"], "G", 4);
+                singer.tie = true;
+                singer.tieCarryOver = 0;
+                play(["first"], "C", 4);
+                expect(play(["second"], "C", 4)).toBe(250);
+                singer.tie = false;
+                expect(play(["after"], "E", 4)).toBe(750);
+            });
+
+            it("keeps the first note of a Tie with two pitches in its place", () => {
+                activityMock.errorMsg = jest.fn();
+                activityMock.logo.notation = { notationRemoveTie: jest.fn() };
+                singer.tie = true;
+                singer.tieCarryOver = 0;
+                play(["before"], "G", 4);
+                play(["first"], "C", 4);
+                play(["second"], "E", 4);
+                // The held C is played when E arrives, in its own place after G.
+                const starts = singer.pitchStatus.map(p => [p.notes[0], p.startsAt - 5000]);
+                expect(starts).toEqual([
+                    ["G4", 0],
+                    ["C4", 250]
+                ]);
+                // E is now the held note, played when the Tie ends, after G and C.
+                expect(singer.tieNotePitches.map(p => p[0])).toEqual(["E"]);
+                expect(singer.nestedNoteTime[1]).toBe(1 / 2);
+            });
+
+            it("counts a depth with no note yet as no time", () => {
+                // Spreading an array with a hole at depth 0 reads it as undefined.
+                const withHole = [];
+                withHole[1] = 1 / 4;
+                singer.nestedNoteTime = [...withHole];
+                expect(play(["second"], "E", 4)).toBe(250);
+            });
+
+            it("places notes two levels down after the notes before their parent", () => {
+                expect(play(["first"], "C", 4)).toBe(0);
+                expect(play(["parent", "inner1"], "D", 8)).toBe(250);
+                expect(play(["parent", "inner2"], "E", 8)).toBe(375);
+                expect(play(["parent"], "F", 4)).toBe(250);
+                expect(play(["last"], "G", 4)).toBe(500);
+            });
         });
     });
 });
