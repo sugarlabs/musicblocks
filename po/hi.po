@@ -11267,7 +11267,7 @@ msgstr "जल"
 #: js/turtle-singer.js:2633
 
 #~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~ msgstr "आप केवल एक ही पिच के नोट्स बाँध सकते हैं। क्या आप अपशब्द का प्रयोग करना चाहते थे?"
+#~ msgstr "आप केवल एक ही पिच के नोट्स बाँध सकते हैं। क्या आप स्लर का प्रयोग करना चाहते थे?"
 
 #: js/turtle-singer.js:3393
 
