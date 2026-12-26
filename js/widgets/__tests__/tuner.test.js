@@ -750,10 +750,11 @@ describe("Tuner Widget", () => {
         test.each([NaN, Infinity, -Infinity, 0, -100])(
             "frequencyToPitch clamps non-finite and sub-C0 frequency %s to C0",
             freq => {
+                const expectedC0 = 440 * Math.pow(2, -4.75);
                 const [note, cents, outFreq] = TunerUtils.frequencyToPitch(freq);
                 expect(note).toBe("C");
                 expect(cents).toBe(0);
-                expect(Number.isFinite(outFreq)).toBe(true);
+                expect(outFreq).toBeCloseTo(expectedC0, 10);
             }
         );
     });
