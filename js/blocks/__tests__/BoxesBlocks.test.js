@@ -169,11 +169,23 @@ describe("setupBoxesBlocks", () => {
             expect(logo.boxes["myBox"]).toBe(7);
         });
 
-        test('should use SOLFEGENAMES branch when connection is "namedbox"', () => {
-            activity.blocks.blockList[200] = { name: "namedbox", value: "do" };
-            activity.blocks.blockSetter = jest.fn();
-            incrementBlock.flow([10, 2], logo, "turtle0", blkId);
-            expect(activity.blocks.blockSetter).toHaveBeenCalledWith(logo, 200, "mi", "turtle0");
+        test.each(["namedbox", "box"])("should step solfège stored in a %s", name => {
+            const box = createdBlocks[name];
+            activity.blocks.blockList[200] = {
+                name,
+                privateData: "pitch",
+                connections: [blkId, 300]
+            };
+            activity.blocks.blockSetter = (logo, id, value, turtle) =>
+                box.setter(logo, value, turtle, id);
+            logo.receivedArg = "pitch";
+            logo.boxes.pitch = "do";
+
+            const value = box.arg(logo, "turtle0", 200, logo.receivedArg);
+            activity.blocks.blockList[200].value = value;
+            createdBlocks.incrementOne.flow([value], logo, "turtle0", blkId);
+
+            expect(logo.boxes.pitch).toBe("re");
         });
 
         test("should call blockSetter with default increment if no special case applies", () => {

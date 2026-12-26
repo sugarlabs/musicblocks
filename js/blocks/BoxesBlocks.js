@@ -121,8 +121,9 @@ function setupBoxesBlocks(activity) {
                 let value = args[0] + i;
 
                 // A special case for solfege stored in boxes.
-                if (activity.blocks.blockList[cblk].name === "namedbox") {
-                    let j = SOLFEGENAMES.indexOf(activity.blocks.blockList[cblk].value);
+                const target = activity.blocks.blockList[cblk];
+                if (target.name === "namedbox" || target.name === "box") {
+                    let j = SOLFEGENAMES.indexOf(args[0]);
                     if (j !== -1) {
                         // Use modular arithmetic to correctly wrap solfege values
                         // in both the increment and decrement directions.
