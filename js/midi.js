@@ -844,8 +844,13 @@ class MidiTranscriber {
         return Math.round(Math.min(Math.max(...velocities, 0), 1) * 100);
     }
 
-    // The Music Blocks drum a percussion note plays.
+    // The Music Blocks drum a percussion note plays. Several drums share a key, so the drum
+    // named in the track's title is used when it is saved to this note's key.
     drumName(note) {
+        const drumKeys = typeof getMidiDrum !== "undefined" ? getMidiDrum() : {};
+        if (Object.hasOwn(drumKeys, this.titleDrum) && drumKeys[this.titleDrum] === note.midi) {
+            return this.titleDrum;
+        }
         return this.drumMidi[note.midi]?.[0] || "kick drum";
     }
 
@@ -935,6 +940,8 @@ class MidiTranscriber {
 
         this.noteblockCount = 0;
         this.trackNames[this.trackCount] = trackName;
+        // SaveInterface titles each drum track "Track <number> - <drum>".
+        this.titleDrum = /^Track \d+ - (.+)$/.exec(track.name)?.[1];
         const r = this.jsONON.length;
         const isPercussionTrack = this.isPercussionTrack(track);
         let instrument = "electronic synth";
