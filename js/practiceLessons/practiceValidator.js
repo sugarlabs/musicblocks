@@ -77,6 +77,8 @@ const PITCH_VOICE_BLOCKS = [
     "hertz",
     "steppitch"
 ];
+// Any block that plays a sound when a piano key is clicked.
+const KEY_SOUND_BLOCKS = ["pitch", "hertz", "nthmodalpitch", "steppitch", "playdrum", "note"];
 // Any block that changes the heading counts as moving with the beat.
 const TURN_BLOCKS = ["right", "left", "setheading", "arc"];
 // Any block that shifts a part somewhere else counts as moving the song.
@@ -666,32 +668,62 @@ const PracticeValidator = {
         });
     },
 
-    // A piano needs more than one key, and a key is a mouse that answers a click by playing a note.
+    // A piano needs two keys with their own notes, and a key is a mouse that answers a click by
+    // playing an action with a note in it.
     validatePianoKeys() {
-        return (
-            this.hasClickListener() && this.countStartBlocks() >= 2 && this.hasActionPlayingANote()
-        );
+        const blockList = this.getBlockList();
+        const actions = new Map();
+        Object.values(blockList).forEach(block => {
+            if (block && !block.trash && block.name === "action") {
+                actions.set(this.getActionName(block, blockList), block);
+            }
+        });
+
+        const keyActions = Object.values(blockList)
+            .filter(block => block && !block.trash && block.name === "start")
+            .map(block =>
+                this.collectClickActions(block.connections?.[1], blockList, actions, new Set())
+            )
+            .filter(found => found.size > 0);
+
+        return keyActions.length >= 2 && new Set(keyActions.flatMap(found => [...found])).size >= 2;
     },
 
-    hasClickListener() {
-        const blockList = this.getBlockList();
-        const clickBlock = new Set(["myclick"]);
+    // Descends into clamps and the actions a mouse calls, so a listen inside them still counts.
+    collectClickActions(blockId, blockList, actions, found, seen = new Set()) {
+        if (blockId === null || blockId === undefined || seen.has(blockId)) return found;
 
-        return Object.values(blockList).some(block => {
-            if (!block || block.trash || block.name !== "listen") return false;
+        const block = blockList[blockId];
+        if (!block || block.trash) return found;
 
-            return this.argTreeContainsNamed(block.connections?.[1], blockList, clickBlock);
-        });
-    },
+        seen.add(blockId);
+        if (
+            block.name === "listen" &&
+            this.argTreeContainsNamed(block.connections?.[1], blockList, new Set(["myclick"]))
+        ) {
+            const actionName = blockList[block.connections?.[2]]?.value;
+            const action = actions.get(actionName);
+            if (action && this.actionContainsBlockNamed(action, blockList, KEY_SOUND_BLOCKS)) {
+                found.add(actionName);
+            }
+        } else if (block.name === "nameddo" || block.name === "do") {
+            const action = actions.get(
+                block.name === "do"
+                    ? blockList[block.connections?.[1]]?.value
+                    : block.overrideName || block.privateData || block.value
+            );
+            if (action) {
+                this.collectClickActions(action.connections?.[2], blockList, actions, found, seen);
+            }
+        }
 
-    hasActionPlayingANote() {
-        const blockList = this.getBlockList();
+        (block.connections || [])
+            .slice(1)
+            .forEach(connectionId =>
+                this.collectClickActions(connectionId, blockList, actions, found, seen)
+            );
 
-        return Object.values(blockList).some(block => {
-            if (!block || block.trash || block.name !== "action") return false;
-
-            return this.actionContainsBlockNamed(block, blockList, ["pitch", "playdrum", "note"]);
-        });
+        return found;
     },
 
     // A metronome is a loop that keeps repeating, holding at least two different drum sounds.
