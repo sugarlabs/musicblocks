@@ -59,8 +59,10 @@ class ModeWidget {
     /**
      * @param {object} activity
      * @param {object} [deps] - Optional explicit dependencies (for testing)
+     * @param {number} [modeBlock] - The mode block selected by the originating run.
+     * @param {string|Array} [keySignature] - Key signature from the originating run.
      */
-    constructor(activity, deps) {
+    constructor(activity, deps, modeBlock, keySignature) {
         this.activity = activity;
         this._deps = deps || {};
 
@@ -73,12 +75,11 @@ class ModeWidget {
         this.refreshCanvas =
             this._deps.refreshCanvas || this.activity.refreshCanvas.bind(this.activity);
 
-        this._modeBlock = this.logo.modeBlock;
+        this.setWorkspaceBinding(
+            modeBlock !== undefined ? modeBlock : this.logo.modeBlock,
+            keySignature
+        );
         this._locked = false;
-        const keySignature = this.turtles.ithTurtle(0).singer.keySignature;
-        this._pitch = Array.isArray(keySignature)
-            ? keySignature[0]
-            : String(keySignature).split(" ")[0];
         this._noteValue = 0.333;
         this._undoStack = [];
         this._playing = false;
@@ -967,9 +968,28 @@ class ModeWidget {
 
     // ── Mode display ──────────────────────────────────────────────
 
+    setWorkspaceBinding(modeBlock, keySignature) {
+        this._modeBlock = modeBlock;
+        this.setKeySignature(keySignature);
+    }
+
+    setKeySignature(keySignature) {
+        this._keySignature = keySignature;
+        const key = this._getKeySignature();
+        this._pitch = Array.isArray(key) ? key[0] : String(key).split(" ")[0];
+        if (this._modeLabelCell) {
+            const mode = this._findModeNameForPattern(this._calculateMode());
+            this._updateModeDisplay(mode ? this._pitch + " " + _(mode) : "");
+        }
+    }
+
+    _getKeySignature() {
+        return this._keySignature ?? this.turtles.ithTurtle(0).singer.keySignature;
+    }
+
     _setMode() {
         // Read in the current mode to start.
-        const currentModeName = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature);
+        const currentModeName = keySignatureToMode(this._getKeySignature());
         const currentMode = MUSICALMODES[currentModeName[1]];
         if (!currentMode) {
             return;
@@ -1284,7 +1304,7 @@ class ModeWidget {
     }
 
     _triggerNote(note, edo) {
-        const ks = this.turtles.ithTurtle(0).singer.keySignature;
+        const ks = this._getKeySignature();
 
         const result = getNonEDOFrequency(note, 4, this._activeTemperamentKey, ks);
         if (result) {
@@ -1421,7 +1441,7 @@ class ModeWidget {
 
     _setModeName() {
         const currentMode = this._calculateMode();
-        const currentKey = keySignatureToMode(this.turtles.ithTurtle(0).singer.keySignature)[0];
+        const currentKey = keySignatureToMode(this._getKeySignature())[0];
         const matchedMode = this._findModeNameForPattern(currentMode);
 
         if (matchedMode) {

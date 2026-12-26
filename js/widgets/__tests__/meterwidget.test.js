@@ -733,6 +733,12 @@ describe("Meter Widget", () => {
             return playOneBeat.mock.calls[0][1];
         };
 
+        test("uses the validated meter binding after the shared reference changes", () => {
+            mockActivity.logo._meterBlock = null;
+            const widget = new MeterWidget(mockActivity, 1, 1, 1);
+            expect(widget._meterBlock).toBe(1);
+        });
+
         test("plays at the tempo of the turtle that ran the block, not turtle 0", () => {
             const widget = new MeterWidget(mockActivity, 1, 1);
 

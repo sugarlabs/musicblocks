@@ -363,6 +363,39 @@ describe("ModeWidget", () => {
         expect(modeWidget._pitch).toBe("C");
     });
 
+    test("initializes and syncs blocks using the originating key signature", () => {
+        const key = { name: "notename", value: "C", text: { text: "C" }, updateCache: jest.fn() };
+        const mode = {
+            name: "modename",
+            value: "major",
+            text: { text: "major" },
+            updateCache: jest.fn(),
+            connections: [2]
+        };
+        mockActivity.blocks.blockList[1] = mode;
+        mockActivity.blocks.blockList[2] = { name: "setkey2", connections: [null, 3] };
+        mockActivity.blocks.blockList[3] = key;
+        global.keySignatureToMode.mockImplementation(signature =>
+            signature === "D minor" ? ["D", "minor"] : ["C", "ionian"]
+        );
+        const minorPattern = [2, 1, 2, 2, 1, 2, 2];
+        const originalPattern = global.getModePattern.getMockImplementation();
+        global.getModePattern.mockImplementation(mode =>
+            mode === "minor" ? minorPattern : originalPattern(mode)
+        );
+        try {
+            const widget = new ModeWidget(mockActivity, undefined, 1, "D minor");
+            expect(widget._pitch).toBe("D");
+            expect(widget._calculateMode()).toEqual(minorPattern);
+            expect(key.value).toBe("D");
+            expect(mode.value).toBe("minor");
+            expect(global.keySignatureToMode).toHaveBeenCalledWith("D minor");
+        } finally {
+            global.getModePattern.mockImplementation(originalPattern);
+            global.keySignatureToMode.mockReturnValue(["C", "ionian"]);
+        }
+    });
+
     test("should initialize pitch without truncating accidental roots in key signature", () => {
         const testCases = [
             { keySig: "C major", expectedPitch: "C" },

@@ -248,6 +248,7 @@ function createMockTurtle(overrides = {}) {
         calculating: 0,
         embeddedGraphicsPending: 0,
         embeddedGraphicsGeneration: 0,
+        runGeneration: 0,
         running: false,
         inTrash: false,
         waitTime: 0,
@@ -858,6 +859,70 @@ describe("Logo initTurtle", () => {
         expect(mockActivity.turtles.ithTurtle).toHaveBeenCalledWith(3);
         expect(turtleInit).toHaveBeenCalledWith(false);
     });
+
+    test("initializing one turtle clears its pending input work and preserves other turtles", () => {
+        const cancel = jest.fn(() =>
+            logo.inputRequests.splice(logo.inputRequests.indexOf(request), 1)
+        );
+        const first = {
+            initTurtle: jest.fn(),
+            _inputWork: [{ blk: 7 }],
+            _inputHandlerContext: {},
+            _inputResumeToken: {}
+        };
+        const second = {
+            initTurtle: jest.fn(),
+            _inputWork: [{ blk: 8 }],
+            _inputHandlerContext: {},
+            _inputResumeToken: {}
+        };
+        const request = { turtle: 0, cancel };
+        const otherCancel = jest.fn();
+        const otherRequest = { turtle: 1, cancel: otherCancel };
+        const otherResumeToken = second._inputResumeToken;
+        first._inputRequest = request;
+        second._inputRequest = otherRequest;
+        logo.inputRequests = [request, otherRequest];
+        mockActivity.turtles.ithTurtle.mockImplementation(index =>
+            Number(index) === 0 ? first : second
+        );
+        logo.initTurtle(0);
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(first._inputRequest).toBeNull();
+        expect(first._inputWork).toEqual([]);
+        expect(first._inputHandlerContext).toBeNull();
+        expect(first._inputResumeToken).toBeNull();
+        expect(second._inputWork).toEqual([{ blk: 8 }]);
+        expect(second._inputHandlerContext).toEqual({});
+        expect(otherCancel).not.toHaveBeenCalled();
+        expect(logo.inputRequests).toEqual([otherRequest]);
+        expect(second._inputRequest).toBe(otherRequest);
+        expect(second._inputResumeToken).toBe(otherResumeToken);
+    });
+
+    test("initializing clears parked work even when no input request remains", () => {
+        const turtle = {
+            initTurtle: jest.fn(),
+            _inputWork: [{ blk: 7 }],
+            _inputHandlerContext: {},
+            _inputResumeToken: {}
+        };
+        mockActivity.turtles.ithTurtle.mockReturnValue(turtle);
+        logo.initTurtle(0);
+        expect(turtle._inputWork).toEqual([]);
+        expect(turtle._inputHandlerContext).toBeNull();
+        expect(turtle._inputResumeToken).toBeNull();
+    });
+
+    test("initializing a turtle discards only its pending step work", () => {
+        const turtle = { initTurtle: jest.fn() };
+        mockActivity.turtles.ithTurtle.mockReturnValue(turtle);
+        logo.stepQueue[0] = [{ blk: 7 }];
+        logo.stepQueue[1] = [{ blk: 8 }];
+        logo.initTurtle(0);
+        expect(logo.stepQueue[0]).toBeUndefined();
+        expect(logo.stepQueue[1]).toEqual([{ blk: 8 }]);
+    });
 });
 
 // ─── Logo step ───────────────────────────────────────────────────────────────
@@ -963,7 +1028,8 @@ describe("Logo step", () => {
             {
                 blk: 12,
                 isflow: 1,
-                receivedArg: "test-arg"
+                receivedArg: "test-arg",
+                execute: expect.any(Function)
             }
         ]);
     });
@@ -1551,6 +1617,13 @@ describe("Logo doStopTurtles", () => {
     });
 
     afterEach(() => jest.restoreAllMocks());
+
+    test("Stop cancels overwritten requests from the shared Input queue", () => {
+        const cancel = jest.fn();
+        logo.inputRequests.push({ turtle: 0, cancel });
+        logo.doStopTurtles();
+        expect(cancel).toHaveBeenCalledTimes(1);
+    });
 
     test("sets stopTurtle to true", () => {
         logo.doStopTurtles();
@@ -2745,6 +2818,137 @@ describe("Logo runLogoCommands", () => {
             timeoutSpy = null;
         }
         jest.restoreAllMocks();
+    });
+
+    test("cancels unanswered Input requests before starting a new run", () => {
+        const firstCancel = jest.fn();
+        const secondCancel = jest.fn();
+        const earlierCancel = jest.fn();
+        logo.inputRequests.push({ turtle: 0, cancel: earlierCancel });
+        turtle0._inputRequest = { runGeneration: turtle0.runGeneration, cancel: firstCancel };
+        turtle1._inputRequest = { runGeneration: turtle1.runGeneration, cancel: secondCancel };
+        logo.runLogoCommands(null, null);
+        expect(earlierCancel).toHaveBeenCalledTimes(1);
+        expect(firstCancel).toHaveBeenCalledTimes(1);
+        expect(secondCancel).toHaveBeenCalledTimes(1);
+        expect(turtle0._inputRequest).toBeNull();
+        expect(turtle1._inputRequest).toBeNull();
+    });
+
+    test("a targeted run preserves another turtle's pending Input and continuation", () => {
+        jest.useFakeTimers();
+        try {
+            const print = makeFlowBlock();
+            const targetStack = makeFlowBlock("start");
+            targetStack.value = 1;
+            logo.blockList = [print, targetStack];
+            logo.initTurtle = Logo.prototype.initTurtle.bind(logo);
+            const request = {
+                turtle: 0,
+                runGeneration: 3,
+                continuation: { blk: 0, flow: 0, arg: null },
+                cancel: jest.fn()
+            };
+            turtle0.runGeneration = 3;
+            turtle0.running = true;
+            turtle0._inputRequest = request;
+            logo.turtleHeaps = { 0: [7], 1: [8] };
+            logo.turtleDicts = { 0: { kept: 7 }, 1: { removed: 8 } };
+            logo.stepQueue = { 0: [17], 1: [18] };
+            logo._unhighlightStepQueue = { 0: 17, 1: 18 };
+            logo.inputRequests.push(request);
+            const cancel = jest.fn(() => logo.inputRequests.pop());
+            turtle1._inputRequest = { turtle: 1, runGeneration: 0, cancel };
+            logo.inputRequests.push(turtle1._inputRequest);
+            mockActivity.turtles.running.mockImplementation(
+                () => turtle0.running || turtle1.running
+            );
+
+            logo.runLogoCommands(1, null);
+            expect(logo.turtleHeaps[0]).toEqual([7]);
+            expect(logo.turtleHeaps[1]).toBeUndefined();
+            expect(logo.turtleDicts[0]).toEqual({ kept: 7 });
+            expect(logo.turtleDicts[1]).toBeUndefined();
+            expect(logo.stepQueue).toEqual({ 0: [17] });
+            expect(logo._unhighlightStepQueue).toEqual({ 0: 17 });
+            jest.advanceTimersByTime(2000);
+            expect(cancel).toHaveBeenCalledTimes(1);
+            expect(logo.inputRequests).toEqual([request]);
+            expect(request.cancel).not.toHaveBeenCalled();
+            expect(turtle0.running).toBe(true);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+
+            logo.inputRequests.shift();
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(print.protoblock.flow).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("does not finish or clean up while another turtle is at a terminal Input", () => {
+        jest.useFakeTimers();
+        try {
+            mockActivity.turtles.running.mockImplementation(
+                () => turtle0.running || turtle1.running
+            );
+            logo._cleanupAfterCompletion = jest.fn();
+            logo.cameraID = 42;
+            logo.deps.utils.doStopVideoCam = jest.fn();
+            turtle0.running = turtle1.running = true;
+            const terminalInput = makeFlowBlock("input");
+            terminalInput.protoblock.flow.mockImplementation(() => {
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+            });
+            logo.blockList = [terminalInput, makeFlowBlock()];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            expect(logo.deps.utils.doStopVideoCam).not.toHaveBeenCalled();
+            logo.runFromBlockNow(logo, 1, 1, 0, null);
+            jest.advanceTimersByTime(2000);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+            expect(logo._cleanupAfterCompletion).not.toHaveBeenCalled();
+            expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledWith(42, logo.setCameraID);
+            logo.deps.utils.doStopVideoCam.mockClear();
+            turtle0._inputWork = [{ blk: 2, flow: false, arg: null, independent: true }];
+            logo.setCameraID(43);
+            expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledWith(43, logo.setCameraID);
+            turtle0._inputWork = [];
+
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(mockActivity.onStopTurtle).toHaveBeenCalledTimes(1);
+            expect(logo._cleanupAfterCompletion).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("keeps video running when another turtle finishes during a nonterminal Input", () => {
+        mockActivity.turtles.running.mockImplementation(() => turtle0.running || turtle1.running);
+        logo.cameraID = 42;
+        logo.deps.utils.doStopVideoCam = jest.fn();
+        turtle0.running = turtle1.running = true;
+        const input = makeFlowBlock("input");
+        input.connections = [null, 2];
+        input.protoblock.flow.mockImplementation(() => {
+            turtle0._inputRequest = {
+                runGeneration: turtle0.runGeneration,
+                continuation: null
+            };
+        });
+        logo.blockList = [input, makeFlowBlock(), makeFlowBlock()];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+        expect(turtle0._inputRequest.continuation).toEqual(expect.objectContaining({ blk: 2 }));
+        logo.runFromBlockNow(logo, 1, 1, 0, null);
+        expect(logo.deps.utils.doStopVideoCam).not.toHaveBeenCalled();
+        logo.doStopTurtles();
+        expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledWith(42, logo.setCameraID);
     });
 
     describe("performance mode detection from the URL", () => {
@@ -4974,6 +5178,21 @@ describe("Logo clearTurtleRun", () => {
     let mockActivity;
     let turtle0;
 
+    test("runs a handler buffered before terminal Input stops the flow", () => {
+        jest.useFakeTimers();
+        try {
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            turtle0.queue.push(new Queue(4, 1, 0, ["event"]));
+            jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {});
+            logo.clearTurtleRun(0);
+            jest.runOnlyPendingTimers();
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 4, false, ["event"]);
+            expect(turtle0.queue).toHaveLength(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     beforeEach(() => {
         setupLogoEnv();
         turtle0 = createMockTurtle();
@@ -4983,6 +5202,443 @@ describe("Logo clearTurtleRun", () => {
     });
 
     afterEach(() => jest.restoreAllMocks());
+
+    test("holds an Input continuation beyond the old timeout until answered", () => {
+        jest.useFakeTimers();
+        try {
+            logo.time = 123;
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            logo.runFromBlock(logo, 0, 4, 1, ["answer"]);
+            jest.advanceTimersByTime(180000);
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(logo.timerManager.activeTimeoutCount).toBe(0);
+            logo.time = 0;
+            logo.clearTurtleRun(0);
+            jest.runOnlyPendingTimers();
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 4, 1, ["answer"]);
+            expect(turtle0._inputRequest).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("Break preserves the caller and deferred work after the last repeat iteration", () => {
+        jest.useFakeTimers();
+        try {
+            const executed = [];
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            logo.blockList = ["break", "caller", "dispatch", "repeat"].map(name => {
+                const block = makeFlowBlock(name);
+                block.protoblock.flow = () => {
+                    if (name === "break") logo.doBreak(turtle0);
+                    else executed.push(name);
+                };
+                return block;
+            });
+            turtle0.queue = [Queue.obtain(1, 1, null, null)];
+            const consumed = Queue.obtain(0, 1, 3, null);
+            turtle0.loopFrames = [
+                { blk: 3, floor: 1, bodyEntry: consumed, selfEntry: null, ownerQueueStart: 0 }
+            ];
+            Queue.recycle(consumed);
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            logo.runFromBlock(logo, 0, 0, 1, null);
+            logo.runFromBlock(logo, 0, 2, 1, null);
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual(["caller", "dispatch"]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each(["timer", "transport"])(
+        "holds an already scheduled %s callback behind Input",
+        clock => {
+            jest.useFakeTimers();
+            try {
+                const executed = [];
+                logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+                logo.turtleDelay = 0;
+                let callback;
+                if (clock === "transport") {
+                    logo.synth.transport = {
+                        isAvailable: true,
+                        isClockRunning: true,
+                        seconds: 0,
+                        schedule: fn => {
+                            callback = fn;
+                            return 1;
+                        },
+                        getSecondsAtTime: () => 0.02
+                    };
+                    turtle0._transportTime = 0;
+                }
+                logo.blockList = ["input one", "print one", "input two", "print two"].map(
+                    (name, index) => {
+                        const block = makeFlowBlock(name);
+                        if (index % 2 === 0) block.connections = [null, index + 1];
+                        block.protoblock.flow = () => {
+                            if (index % 2 === 0) {
+                                executed.push(name);
+                                turtle0._inputRequest = {
+                                    runGeneration: turtle0.runGeneration,
+                                    continuation: null
+                                };
+                            } else executed.push([name, logo.inputValues[0]]);
+                        };
+                        return block;
+                    }
+                );
+                turtle0.waitTime = 20;
+                logo.runFromBlock(logo, 0, 2, false, null);
+                turtle0.waitTime = 0;
+                logo.runFromBlockNow(logo, 0, 0, false, null);
+                const first = turtle0._inputRequest;
+                if (clock === "transport") {
+                    logo.synth.transport.isClockRunning = false;
+                    callback(0.02);
+                } else jest.advanceTimersByTime(20);
+                expect(turtle0._inputRequest).toBe(first);
+                expect(executed).toEqual(["input one"]);
+                logo.inputValues[0] = "A";
+                logo.clearTurtleRun(0);
+                jest.runAllTimers();
+                expect(executed).toEqual(["input one", ["print one", "A"], "input two"]);
+                logo.inputValues[0] = "B";
+                logo.clearTurtleRun(0);
+                jest.runAllTimers();
+                expect(executed).toEqual([
+                    "input one",
+                    ["print one", "A"],
+                    "input two",
+                    ["print two", "B"]
+                ]);
+            } finally {
+                jest.useRealTimers();
+            }
+        }
+    );
+
+    test("suspends inline flow and admits two Return handlers inside Forever after answering", () => {
+        jest.useFakeTimers();
+        try {
+            const executed = [];
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            const forever = makeFlowBlock("forever", [1, -1]);
+            const input = makeFlowBlock("input");
+            input.connections = [0, 2];
+            input.protoblock.flow = () => {
+                executed.push("input");
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+            };
+            const print = makeFlowBlock("print");
+            print.protoblock.flow = () => {
+                executed.push("answer");
+            };
+            const handler = makeFlowBlock("return");
+            handler.protoblock.flow = () => {
+                executed.push("handler");
+                return [null, null, true];
+            };
+            logo.blockList = [forever, input, print, handler];
+            logo.runFromBlockNow(logo, 0, 0, true, null);
+            expect(executed).toEqual(["input"]);
+            logo.runFromBlock(logo, 0, 3, false, null, {
+                blk: 3,
+                flow: false,
+                arg: null,
+                independent: true
+            });
+            logo.runFromBlock(logo, 0, 3, false, null, {
+                blk: 3,
+                flow: false,
+                arg: null,
+                independent: true
+            });
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual(["input", "answer", "handler", "handler", "input"]);
+            expect(turtle0.loopFrames).toHaveLength(1);
+            logo.stopTurtle = true;
+            logo.cancelInputRequests(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each([
+        ["timer", true],
+        ["step", true],
+        ["timer", false],
+        ["step", false]
+    ])("holds %s work during a deferred handler (independent: %s)", (scheduler, independent) => {
+        jest.useFakeTimers();
+        try {
+            if (scheduler === "step") logo.turtleDelay = TURTLESTEP;
+            turtle0.waitTime = 20;
+            const work = { blk: 4, flow: false, arg: null };
+            if (independent) work.independent = true;
+            logo.runFromBlock(logo, 0, 4, false, null, independent ? work : false);
+            turtle0._inputHandlerContext = { queue: [] };
+            if (scheduler === "step") logo.step();
+            else jest.advanceTimersByTime(20);
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(turtle0._inputWork).toContainEqual(work);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("runs a deferred Listen handler before a recursive action unwinds", () => {
+        jest.useFakeTimers();
+        try {
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            const executed = [];
+            const recursive = { ...makeFlowBlock("do"), connections: [null, null, null] };
+            let calls = 0;
+            recursive.protoblock.flow = () => {
+                executed.push("call");
+                return ++calls < 3 ? [0, 1] : [null, 0];
+            };
+            const handler = makeFlowBlock("handler");
+            handler.protoblock.flow = () => {
+                executed.push("event");
+            };
+            logo.blockList = [recursive, handler];
+            turtle0._inputRequest = {
+                runGeneration: turtle0.runGeneration,
+                continuation: { blk: 0, flow: false, arg: null }
+            };
+            turtle0._inputWork = [
+                { blk: 1, flow: false, arg: null, independent: true, fromEvent: true }
+            ];
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual(["call", "event", "call", "call"]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("Stop mouse discards event work between an answer and its next callback", () => {
+        turtle0._inputWork = [{ blk: 4, flow: false, arg: null }];
+        turtle0._inputResumeToken = {};
+        turtle0._inputHandlerContext = { queue: [Queue.obtain(3, 1, null, null)] };
+        logo.stopTurtleRun(0);
+        expect(turtle0._inputWork).toEqual([]);
+        expect(turtle0._inputHandlerContext).toBeNull();
+        expect(turtle0._inputResumeToken).toBeNull();
+    });
+
+    test("keeps a stopped handler's clock reset pending across a later Input", () => {
+        jest.useFakeTimers();
+        try {
+            logo.firstNoteTime = Date.now();
+            turtle0.singer.turtleTime = 0.25;
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            logo.runFromBlock(logo, 0, 4, false, null, true);
+            logo.clearTurtleRun(0);
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            jest.advanceTimersByTime(2000);
+            expect(turtle0.singer.turtleTime).toBe(0.25);
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(turtle0.singer.turtleTime).toBe(2);
+            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("keeps the Input continuation when Set mouse dispatches more work", () => {
+        jest.useFakeTimers();
+        try {
+            const executed = [];
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            logo.blockList = ["original", "dispatched", "second dispatch"].map(name => {
+                const block = makeFlowBlock(name);
+                block.protoblock.flow = jest.fn((args, logo, turtle, blk, receivedArg) => {
+                    executed.push([name, receivedArg]);
+                });
+                return block;
+            });
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            logo.runFromBlock(logo, 0, 0, 1, ["answer"]);
+            logo.runFromBlock(logo, 0, 1, 1, ["sent"]);
+            logo.runFromBlock(logo, 0, 2, 1, ["later"]);
+            jest.advanceTimersByTime(180000);
+            expect(executed).toEqual([]);
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual([
+                ["original", ["answer"]],
+                ["dispatched", ["sent"]],
+                ["second dispatch", ["later"]]
+            ]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test.each([[1], [0, 1]])(
+        "preserves caller flow on Return after a Set mouse dispatch (%j)",
+        (...boundaries) => {
+            jest.useFakeTimers();
+            try {
+                const executed = [];
+                logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+                const returnBlock = makeFlowBlock("return", [null, null, true]);
+                const caller = makeFlowBlock("caller");
+                const dispatched = makeFlowBlock("dispatched");
+                caller.protoblock.flow = jest.fn(() => {
+                    executed.push("caller");
+                });
+                dispatched.protoblock.flow = jest.fn(() => {
+                    executed.push("dispatched");
+                });
+                logo.blockList = [returnBlock, caller, dispatched];
+                turtle0.queue = [Queue.obtain(1, 1, null, null)];
+                turtle0.actionBoundaries = boundaries;
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+                logo.runFromBlock(logo, 0, 0, 1, null);
+                logo.runFromBlock(logo, 0, 2, 1, null);
+                logo.clearTurtleRun(0);
+                jest.runAllTimers();
+                expect(executed).toEqual(["caller", "dispatched"]);
+            } finally {
+                jest.useRealTimers();
+            }
+        }
+    );
+
+    test.each([true, false])(
+        "runs both deferred Returns with an original continuation=%s",
+        hasContinuation => {
+            jest.useFakeTimers();
+            try {
+                const executed = [];
+                logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+                logo.blockList = ["original", "handler", "return"].map(name => {
+                    const block = makeFlowBlock(name);
+                    block.protoblock.flow = (args, logo, turtle, blk, receivedArg) => {
+                        executed.push([name, receivedArg]);
+                        if (name === "return") return [null, null, true];
+                    };
+                    return block;
+                });
+                logo.blockList[1].connections = [null, 2];
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+                logo.firstNoteTime = Date.now();
+                if (hasContinuation) logo.runFromBlock(logo, 0, 0, 1, null);
+                logo.runFromBlock(logo, 0, 1, 1, ["first"], !hasContinuation);
+                logo.runFromBlock(logo, 0, 1, 1, ["second"], !hasContinuation);
+                logo.clearTurtleRun(0);
+                jest.runAllTimers();
+                expect(executed).toEqual([
+                    ...(hasContinuation ? [["original", null]] : []),
+                    ["handler", ["first"]],
+                    ["return", ["first"]],
+                    ["handler", ["second"]],
+                    ["return", ["second"]]
+                ]);
+            } finally {
+                jest.useRealTimers();
+            }
+        }
+    );
+
+    test.each([true, false])("initializes only a stopped event clock after Input: %s", stopped => {
+        jest.useFakeTimers();
+        try {
+            logo.firstNoteTime = Date.now() - 1000;
+            turtle0.singer.turtleTime = 0.25;
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
+            logo.runFromBlock(logo, 0, 4, 1, null, stopped);
+            expect(turtle0.singer.turtleTime).toBe(0.25);
+            jest.advanceTimersByTime(2000);
+            logo.clearTurtleRun(0);
+            expect(turtle0.singer.turtleTime).toBe(0.25);
+            jest.runOnlyPendingTimers();
+            expect(turtle0.singer.turtleTime).toBe(stopped ? 3 : 0.25);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("executes inner and outer Returns before the caller and deferred dispatch", () => {
+        jest.useFakeTimers();
+        try {
+            const executed = [];
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            const outerCall = { ...makeFlowBlock("do", [2, 1]), connections: [null, null, 1] };
+            const caller = makeFlowBlock("caller");
+            const innerCall = { ...makeFlowBlock("do", [4, 1]), connections: [0, null, 3] };
+            const outerReturn = makeFlowBlock("return");
+            const input = { ...makeFlowBlock("input"), connections: [2, 5] };
+            const innerReturn = makeFlowBlock("return");
+            const dispatched = makeFlowBlock("dispatched");
+            for (const [block, label] of [
+                [caller, "caller"],
+                [dispatched, "dispatched"]
+            ]) {
+                block.protoblock.flow = jest.fn(() => {
+                    executed.push(label);
+                });
+            }
+            for (const [block, label] of [
+                [innerReturn, "inner return"],
+                [outerReturn, "outer return"]
+            ]) {
+                block.protoblock.flow = jest.fn(() => {
+                    executed.push(label);
+                    return [null, null, true];
+                });
+            }
+            input.protoblock.flow = jest.fn(() => {
+                executed.push("input");
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+            });
+            logo.blockList = [
+                outerCall,
+                caller,
+                innerCall,
+                outerReturn,
+                input,
+                innerReturn,
+                dispatched
+            ];
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            jest.runAllTimers();
+            expect(executed).toEqual(["input"]);
+            expect(turtle0.actionBoundaries).toHaveLength(2);
+            logo.runFromBlock(logo, 0, 6, 0, null);
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual([
+                "input",
+                "inner return",
+                "outer return",
+                "caller",
+                "dispatched"
+            ]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 
     test("cancels the managed timeout and resumes execution", () => {
         const clearTimeoutSpy = jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);

@@ -240,6 +240,7 @@ describe("setupEnsembleBlocks", () => {
             runFromBlock: jest.fn(),
             doBreak: jest.fn(),
             stopTurtleRun: jest.fn(),
+            cancelInputRequests: jest.fn(),
             initTurtle: jest.fn(),
             synth: {
                 inTemperament: "equal"
@@ -499,6 +500,18 @@ describe("setupEnsembleBlocks", () => {
             expect(logo.stopTurtleRun).not.toHaveBeenCalled();
         });
 
+        it("discards pending Input handler state when the turtle stops itself", () => {
+            const tur = turtles.ithTurtle(0);
+            tur._inputHandlerContext = { continuation: { blk: 3 } };
+            tur._inputWork = [{ blk: 4 }];
+            tur._inputResumeToken = {};
+            stopTurtleBlock.flow(["Yertle"], logo, 0, 10);
+            expect(logo.cancelInputRequests).toHaveBeenCalledWith("0");
+            expect(tur._inputHandlerContext).toBeNull();
+            expect(tur._inputWork).toEqual([]);
+            expect(tur._inputResumeToken).toBeNull();
+        });
+
         it("should stop another turtle and keep the caller running", () => {
             const caller = turtles.ithTurtle(1);
             caller.running = true;
@@ -651,7 +664,38 @@ describe("setupEnsembleBlocks", () => {
 
         it("should run from block for valid turtle", () => {
             setTurtleBlock.flow(["Yertle", 100], logo, 0, 10, null, [], false);
-            expect(logo.runFromBlock).toHaveBeenCalledWith(logo, "0", 100, false, null);
+            expect(logo.runFromBlock).toHaveBeenCalledWith(logo, "0", 100, false, null, {
+                blk: 100,
+                flow: false,
+                arg: null,
+                independent: true
+            });
+        });
+
+        it("ignores an empty child while a deferred handler is active", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            tur._inputHandlerContext = { continuation: { blk: 3 } };
+            tur._inputWork = [];
+            setTurtleBlock.flow(["Yertle", undefined], logo, 0, 10, null, [], false);
+            expect(tur._inputWork).toEqual([]);
+            expect(tur._inputHandlerContext.continuation.blk).toBe(3);
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+        });
+
+        it("holds Set mouse work until the active Input handler finishes", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            tur._inputHandlerContext = { continuation: null };
+            setTurtleBlock.flow(["Yertle", 100], logo, 0, 10, ["message"], [], false);
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+            expect(tur._inputWork).toEqual([
+                {
+                    blk: 100,
+                    flow: false,
+                    arg: ["message"],
+                    independent: true
+                }
+            ]);
+            expect(tur._inputHandlerContext).toEqual({ continuation: null });
         });
 
         it("should return error if turtle not found", () => {

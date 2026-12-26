@@ -1041,11 +1041,15 @@ function setupMeterBlocks(activity) {
                 }
             }
 
-            if (logo.inTempo) {
-                logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
-                logo.tempo.BPMBlocks.push(blk);
-                logo.tempo.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
-                logo.tempo.beatValues.push(_tempoWidgetBeatValue(args[1]));
+            if (
+                logo.inTempo &&
+                (!logo.tempoCollectionTurtle ||
+                    logo.tempoCollectionTurtle === activity.turtles.ithTurtle(turtle))
+            ) {
+                logo.tempoCollection.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
+                logo.tempoCollection.BPMBlocks.push(blk);
+                logo.tempoCollection.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
+                logo.tempoCollection.beatValues.push(_tempoWidgetBeatValue(args[1]));
             }
         }
     }
@@ -1104,18 +1108,22 @@ function setupMeterBlocks(activity) {
                 Singer.defaultBPMFactor = TONEBPM / Singer.masterBPM;
             }
 
-            if (logo.inTempo) {
-                logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
-                logo.tempo.BPMBlocks.push(blk);
+            if (
+                logo.inTempo &&
+                (!logo.tempoCollectionTurtle ||
+                    logo.tempoCollectionTurtle === activity.turtles.ithTurtle(turtle))
+            ) {
+                logo.tempoCollection.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
+                logo.tempoCollection.BPMBlocks.push(blk);
                 // Give the widget the clamped tempo the block actually set.
-                logo.tempo.BPMs.push(
+                logo.tempoCollection.BPMs.push(
                     _tempoWidgetBPM(
                         typeof args[0] === "number" ? Singer.masterBPM : args[0],
                         bpmnumberblock
                     )
                 );
                 // This block has no beat value: its BPM is in quarter notes.
-                logo.tempo.beatValues.push(0.25);
+                logo.tempoCollection.beatValues.push(0.25);
             }
         }
     }
@@ -1190,11 +1198,15 @@ function setupMeterBlocks(activity) {
                 }
             }
 
-            if (logo.inTempo) {
-                logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
-                logo.tempo.BPMBlocks.push(blk);
-                logo.tempo.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
-                logo.tempo.beatValues.push(_tempoWidgetBeatValue(args[1]));
+            if (
+                logo.inTempo &&
+                (!logo.tempoCollectionTurtle ||
+                    logo.tempoCollectionTurtle === activity.turtles.ithTurtle(turtle))
+            ) {
+                logo.tempoCollection.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
+                logo.tempoCollection.BPMBlocks.push(blk);
+                logo.tempoCollection.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
+                logo.tempoCollection.beatValues.push(_tempoWidgetBeatValue(args[1]));
             }
         }
     }
@@ -1500,7 +1512,14 @@ function setupMeterBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             }
 
-            if (logo.insideMeterWidget) logo._meterBlock = blk;
+            const collection = logo.meterWidgetCollection;
+            if (
+                collection &&
+                String(collection.turtle) === String(turtle) &&
+                collection.generation === activity.turtles.ithTurtle(turtle).runGeneration
+            ) {
+                collection.block = blk;
+            }
             if (logo.inMusicKeyboard) {
                 const musicKeyboard = logo.musicKeyboardByTurtle?.[turtle] || logo.musicKeyboard;
                 musicKeyboard.meterArgs = args;

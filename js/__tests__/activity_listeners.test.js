@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { createInstrumenter } = require("istanbul-lib-instrument");
+const { hideDOMLabel } = require("../utils/dom-helpers");
 
 describe("Activity Event Listener Management", () => {
     let Activity;
@@ -442,5 +443,36 @@ describe("Activity Event Listener Management", () => {
             passive: false
         });
         expect(removeSpy).toHaveBeenCalledWith(myCanvas, "touchend", expect.any(Function));
+    });
+
+    test.each(["wheel", "touch pan"])("preserves a pending Input during %s", gesture => {
+        const original = sandbox.hideDOMLabel;
+        sandbox.hideDOMLabel = hideDOMLabel;
+        try {
+            document.body.insertAdjacentHTML(
+                "beforeend",
+                '<input id="textLabel" data-input-request="true"><input id="numberLabel">'
+            );
+            activity._setupBlocksContainerEvents();
+            const canvas = document.getElementById("myCanvas");
+            if (gesture === "wheel") {
+                canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 20 }));
+            } else {
+                const touchEvent = (type, y) =>
+                    Object.assign(new Event(type, { cancelable: true }), {
+                        touches: [
+                            { clientX: 10, clientY: y },
+                            { clientX: 50, clientY: y }
+                        ]
+                    });
+                canvas.dispatchEvent(touchEvent("touchstart", 20));
+                canvas.dispatchEvent(touchEvent("touchmove", 40));
+            }
+
+            expect(document.getElementById("textLabel").style.display).toBe("");
+            expect(document.getElementById("numberLabel").style.display).toBe("none");
+        } finally {
+            sandbox.hideDOMLabel = original;
+        }
     });
 });

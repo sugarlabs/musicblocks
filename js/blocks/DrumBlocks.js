@@ -566,7 +566,11 @@ function setupDrumBlocks(activity) {
              * All other runtime contexts play it: inside a Note block, or
              * stand-alone under Start (DrumActions treats that as a 1/4 note).
              */
-            if (logo.inPitchDrumMatrix) {
+            if (
+                logo.inPitchDrumMatrix &&
+                (logo.pitchDrumCollectionTurtle === undefined ||
+                    logo.pitchDrumCollectionTurtle === Number(turtle))
+            ) {
                 // Handle Pitch Drum Matrix context
                 logo.pitchDrumMatrix.drums.push(drumname);
                 logo.pitchDrumMatrix.addColBlock(blk);

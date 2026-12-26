@@ -394,6 +394,21 @@ describe("ToolbarController.runStep", () => {
         expect(result).toBe("stopped");
     });
 
+    test("leaves Input waiting until its next step can be queued", () => {
+        activity.logo.stepQueue = { turtle0: [] };
+        activity.logo.turtleDelay = -1;
+        activity.logo.inputRequests = [{ turtle: 0 }];
+        expect(controller.runStep()).toBeNull();
+        expect(activity.logo.doStopTurtles).not.toHaveBeenCalled();
+
+        activity.logo.step.mockClear();
+        activity.logo.inputRequests = [];
+        activity.logo.stepQueue.turtle0.push(1);
+        expect(controller.runStep()).toBeNull();
+        expect(activity.logo.step).toHaveBeenCalledTimes(1);
+        expect(activity.logo.doStopTurtles).not.toHaveBeenCalled();
+    });
+
     test("just steps when queue is not empty but no switch mode is needed", () => {
         activity.logo.stepQueue = { turtle0: [1] }; // not empty
         activity.logo.turtleDelay = -1; // already in step mode

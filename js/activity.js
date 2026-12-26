@@ -1278,13 +1278,8 @@ class Activity {
              * Closes any open menus and labels.
              */
             const closeAnyOpenMenusAndLabels = () => {
-                [
-                    "wheelDiv",
-                    "contextWheelDiv",
-                    "helpfulWheelDiv",
-                    "textLabel",
-                    "numberLabel"
-                ].forEach(id => {
+                hideDOMLabel();
+                ["contextWheelDiv", "helpfulWheelDiv"].forEach(id => {
                     const elem = document.getElementById(id);
                     if (elem) elem.style.display = "none";
                 });

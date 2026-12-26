@@ -356,6 +356,7 @@ class Logo {
         this.receivedArg = null;
 
         this.inputValues = {};
+        this.inputRequests = [];
         this.boxes = {};
         this.actions = {};
         this.returns = {};
@@ -406,6 +407,8 @@ class Logo {
         this.arpeggioTurtle = null;
         this.insideModeWidget = false;
         this.insideMeterWidget = false;
+        this.modeWidgetCollection = null;
+        this.meterWidgetCollection = null;
         this.insideTemperament = false;
 
         // pitch-rhythm matrix
@@ -1164,6 +1167,7 @@ class Logo {
      */
     setCameraID(id) {
         this.cameraID = id;
+        if (id !== null && id !== undefined) this._releaseVideoWhileWaitingForInput();
     }
 
     // ========= Action ===========================================================================
@@ -1248,14 +1252,15 @@ class Logo {
     }
 
     /**
-     * Removes active event listeners from all turtles and clears listener objects.
+     * Removes active event listeners from the supplied turtles.
      *
      * @param {boolean} preservePersistent - when true, listeners registered as
      *  persistent (see setTurtleListener) are left attached instead of removed.
+     * @param {Array} turtles - Turtles to clear, defaulting to all turtles.
      * @returns {void}
      */
-    clearTurtleListeners(preservePersistent = false) {
-        for (const turtle of this.turtles.turtleList) {
+    clearTurtleListeners(preservePersistent = false, turtles = this.turtles.turtleList) {
+        for (const turtle of turtles) {
             if (turtle && turtle.listeners) {
                 for (const listenerName in turtle.listeners) {
                     const listener = turtle.listeners[listenerName];
@@ -1710,6 +1715,19 @@ class Logo {
 
     // ========================================================================
 
+    /** Cancels every queued Input, or only those belonging to one turtle. */
+    cancelInputRequests(turtle) {
+        for (const request of this.inputRequests.slice()) {
+            if (turtle !== undefined && String(request.turtle) !== String(turtle)) continue;
+            request.cancel();
+            const tur = this.turtles.ithTurtle(request.turtle);
+            if (tur._inputRequest === request) tur._inputRequest = null;
+            tur._inputWork = [];
+            tur._inputHandlerContext = null;
+            tur._inputResumeToken = null;
+        }
+    }
+
     /**
      * Clears the delay timeout after a successful input, and runs from
      * next block.
@@ -1719,6 +1737,23 @@ class Logo {
      */
     clearTurtleRun(turtle) {
         const tur = this.turtles.ithTurtle(turtle);
+
+        if (tur._inputRequest) {
+            const request = tur._inputRequest;
+            tur._inputRequest = null;
+            if (request.runGeneration === tur.runGeneration && !this.stopTurtle) {
+                const work = request.continuation;
+                if (work) {
+                    tur._inputResumeToken = {};
+                    work.resumeToken = tur._inputResumeToken;
+                    work.handlerContext = tur._inputHandlerContext;
+                    this.runFromBlock(this, turtle, work.blk, work.flow, work.arg, work);
+                } else {
+                    this._finishTurtle(this, turtle, 0, true);
+                }
+            }
+            return;
+        }
 
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
@@ -1965,7 +2000,11 @@ class Logo {
      * @returns {void}
      */
     stopTurtleRun(turtle) {
+        this.cancelInputRequests(turtle);
         const tur = this.turtles.ithTurtle(turtle);
+        tur._inputWork = [];
+        tur._inputHandlerContext = null;
+        tur._inputResumeToken = null;
 
         tur.queue = [];
         tur.parentFlowQueue = [];
@@ -1998,6 +2037,7 @@ class Logo {
 
     resetTemperament() {
         // Every run starts in equal temperament until a set temperament block runs.
+        this.temperamentGeneration = (this.temperamentGeneration || 0) + 1;
         this._userTemperament = null;
         this.temperamentSelected = [];
         this.synth.startingPitch = "C4";
@@ -2053,6 +2093,16 @@ class Logo {
 
         const tur = this.turtles.ithTurtle(turtle);
         if (tur) {
+            this.cancelInputRequests(turtle);
+            if (String(this.modeWidgetCollection?.turtle) === String(turtle))
+                this.modeWidgetCollection = null;
+            if (String(this.meterWidgetCollection?.turtle) === String(turtle))
+                this.meterWidgetCollection = null;
+            tur._inputWork = [];
+            tur._inputHandlerContext = null;
+            tur._inputResumeToken = null;
+            for (const item of this.stepQueue[turtle] || []) Logo._recycleStepItem(item);
+            delete this.stepQueue[turtle];
             this._invalidateTurtleRun(tur);
             tur.initTurtle(this._exportingNotation);
         }
@@ -2146,6 +2196,12 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this.cancelInputRequests();
+        this.modeWidgetCollection = null;
+        this.meterWidgetCollection = null;
+        this.inTempo = false;
+        this.tempoCollectionTurtle = null;
+        this.tempoCollection = null;
         this._stopTurtle = true;
         this.runGeneration += 1;
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
@@ -2267,6 +2323,11 @@ class Logo {
                         : null;
                 turtle.painter._wrapStack = [];
             }
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
+            turtle._inputWork = [];
+            turtle._inputHandlerContext = null;
+            turtle._inputResumeToken = null;
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;
@@ -2325,7 +2386,8 @@ class Logo {
                             ? (stepItem.receivedArg ?? null)
                             : null;
                     if (blk !== null && blk !== undefined) {
-                        this.runFromBlockNow(this, turtle, blk, isflow, receivedArg);
+                        if (stepItem.execute) stepItem.execute();
+                        else this.runFromBlockNow(this, turtle, blk, isflow, receivedArg);
                     }
                     Logo._recycleStepItem(stepItem);
                 }
@@ -2353,9 +2415,15 @@ class Logo {
      *     null to discover all start blocks on the canvas automatically.
      * @param {*} env - Initial argument value forwarded to the first block as
      *     `receivedArg` (typically null for top-level runs).
+     * @param {object} [preferredTurtle] - The live turtle that owns a refreshed widget.
      * @returns {void}
      */
-    runLogoCommands(startHere, env) {
+    runLogoCommands(startHere, env, preferredTurtle) {
+        if (
+            preferredTurtle &&
+            (preferredTurtle.inTrash || !this.turtles.turtleList.includes(preferredTurtle))
+        )
+            return;
         // Drop any speech the previous run left queued immediately, including
         // while the optional performance tracker is still loading.
         this._cancelSpeech();
@@ -2372,10 +2440,10 @@ class Logo {
         ) {
             requirejs(
                 ["utils/performanceTracker"],
-                () => this.runLogoCommands(startHere, env),
+                () => this.runLogoCommands(startHere, env, preferredTurtle),
                 () => {
                     this._performanceTrackerLoadFailed = true;
-                    this.runLogoCommands(startHere, env);
+                    this.runLogoCommands(startHere, env, preferredTurtle);
                 }
             );
             return;
@@ -2417,7 +2485,7 @@ class Logo {
         }
 
         this.stopTurtle = false;
-        this.runGeneration += 1;
+        if (startHere === null || startHere === undefined) this.runGeneration += 1;
 
         this._syncCounter = 0;
         this._resetExportSteps();
@@ -2449,9 +2517,43 @@ class Logo {
         this._exportNotationFinished = false;
         this._startBlocksPending = false;
 
-        for (const turtle of this.turtles.turtleList) {
+        // A widget refresh starts one stack without restarting the other turtles.
+        let targetTurtle = null;
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null && this.turtles.turtleCount() > 0) {
+            targetTurtle = 0;
+            while (
+                targetTurtle < this.turtles.getTurtleCount() &&
+                this.turtles.getTurtle(targetTurtle).inTrash
+            ) {
+                ++targetTurtle;
+            }
+            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+                targetTurtle = this.blockList[startHere].value;
+            } else if (preferredTurtle) {
+                const ownerIndex = this.turtles.turtleList.indexOf(preferredTurtle);
+                if (ownerIndex >= 0 && !preferredTurtle.inTrash) targetTurtle = ownerIndex;
+            }
+        }
+        const runTurtles =
+            targetTurtle === null
+                ? this.turtles.turtleList
+                : [this.turtles.ithTurtle(targetTurtle)];
+        this.cancelInputRequests(targetTurtle === null ? undefined : targetTurtle);
+        for (const turtle of runTurtles) {
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
+            turtle._inputWork = [];
+            turtle._inputHandlerContext = null;
+            turtle._inputResumeToken = null;
             turtle.embeddedGraphicsPending = 0;
             turtle.embeddedGraphicsGeneration += 1;
+        }
+        for (const turtle of Object.keys(this.turtles.turtleList)) {
+            if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
+                delete this.stepQueue[turtle];
+                delete this._unhighlightStepQueue[turtle];
+            }
         }
 
         // masterVolume is static, so a level left behind by an earlier run would still be in
@@ -2483,13 +2585,22 @@ class Logo {
             }
         }
 
-        this.notation.notationStaging = {};
-        this.notation.notationDrumStaging = {};
-
-        this.turtleHeaps = {};
-        this.turtleDicts = {};
-        this.notationNotes = {};
-        this._midiData = {};
+        const stores = [
+            this.notation.notationStaging,
+            this.notation.notationDrumStaging,
+            this.turtleHeaps,
+            this.turtleDicts,
+            this.notationNotes,
+            this._midiData,
+            this.connectionStore
+        ];
+        for (const store of stores) {
+            for (const turtle of Object.keys(store)) {
+                if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
+                    delete store[turtle];
+                }
+            }
+        }
         const statusWidgetOpen =
             this.deps.widgetWindows &&
             typeof this.deps.widgetWindows.isOpen === "function" &&
@@ -2498,7 +2609,6 @@ class Logo {
             this.statusFields = [];
         }
         this.specialArgs = [];
-        this.connectionStore = {};
         if (!this.runningLilypond && !this.runningAbc) {
             this.notationOutput = "";
         }
@@ -2512,44 +2622,47 @@ class Logo {
             };
         }
 
-        // Each turtle needs to keep its own wait time and music states.
-        // When starting a specific stack (startHere != null), only invalidate
-        // that stack's turtle so other running turtles keep playing.
-        let targetTurtle = null;
-        if (startHere !== null && startHere !== undefined && this.turtles.turtleCount() > 0) {
-            targetTurtle = 0;
-            while (
-                this.turtles.getTurtle(targetTurtle).inTrash &&
-                targetTurtle < this.turtles.getTurtleCount()
-            ) {
-                ++targetTurtle;
-            }
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                targetTurtle = this.blockList[startHere].value;
-            }
-        }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
             if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
                 this.initTurtle(turtle);
             }
         }
 
-        this.inPitchDrumMatrix = false;
+        if (
+            targetTurtle === null ||
+            this.pitchDrumCollectionTurtle === undefined ||
+            this.pitchDrumCollectionTurtle === Number(targetTurtle)
+        ) {
+            this.inPitchDrumMatrix = false;
+        }
         this.inMatrix = false;
         this.inLegoWidget = false;
         this.inMusicKeyboard = false;
         this.inTimbre = false;
         this.inSample = false;
-        this.inTempo = false;
+        if (
+            targetTurtle === null ||
+            !this.tempoCollectionTurtle ||
+            this.tempoCollectionTurtle === this.turtles.ithTurtle(targetTurtle)
+        ) {
+            this.inTempo = false;
+            this.tempoCollectionTurtle = null;
+            this.tempoCollection = null;
+        }
         this.inPitchSlider = false;
         this.inPitchStaircase = false;
         this.inReflectionMatrix = false;
-        this.inOscilloscope = false;
+        if (
+            targetTurtle === null ||
+            this.oscilloscopeCollectionTurtle === undefined ||
+            this.oscilloscopeCollectionTurtle === Number(targetTurtle)
+        ) {
+            this.inOscilloscope = false;
+        }
         this.inArpeggio = false;
         this.arpeggioTurtle = null;
         this.inRhythmRuler = false;
-        this.inTempo = false;
-        this.insideModeWidget = false;
+        this.insideModeWidget = this.modeWidgetCollection !== null;
         this.insideMeterWidget = false;
         this.insideTemperament = false;
         this.rhythmRulerMeasure = null;
@@ -2565,7 +2678,7 @@ class Logo {
         this._meterBlock = null;
 
         // Remove any listeners that might be still active.
-        this.clearTurtleListeners();
+        this.clearTurtleListeners(false, runTurtles);
 
         // Init the graphic state.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
@@ -2624,12 +2737,13 @@ class Logo {
         this.svgOutput = "";
         this.svgBackground = true;
 
-        for (const turtle of this.turtles.turtleList) {
+        for (const turtle of runTurtles) {
             turtle.parentFlowQueue = [];
             turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
             turtle.parameterQueue = [];
             turtle.actionBoundaries = [];
+            turtle.running = false;
         }
 
         if (this.turtleDelay === 0) {
@@ -2639,11 +2753,6 @@ class Logo {
         }
 
         this.onRunTurtle();
-
-        // Mark all turtles as not running.
-        for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.turtles.getTurtle(turtle).running = false;
-        }
 
         // Performance instrumentation: begin tracking
         getPerformanceTracker()?.startRun();
@@ -2887,6 +2996,67 @@ class Logo {
         }
     }
 
+    _holdInputWork(tur, work) {
+        if (tur.calculating > 0 || tur.singer.justCounting.length > 0) return false;
+        const request = tur._inputRequest;
+        if (request && request.runGeneration === tur.runGeneration) {
+            if (!request.continuation && !work.independent) request.continuation = work;
+            else (tur._inputWork ??= []).push(work);
+            return true;
+        }
+        if (tur._inputResumeToken && tur._inputResumeToken !== work.resumeToken) {
+            (tur._inputWork ??= []).push({ ...work, independent: true });
+            return true;
+        }
+        return false;
+    }
+
+    _runInputHandler(turtle, continuation) {
+        const tur = this.turtles.ithTurtle(turtle);
+        if (
+            tur._inputHandlerContext ||
+            !tur._inputWork?.length ||
+            this.stopTurtle ||
+            tur.calculating > 0 ||
+            tur.singer.justCounting.length > 0
+        )
+            return false;
+        const work = tur._inputWork.shift();
+        for (const frame of tur.loopFrames || []) {
+            if (!tur.queue.includes(frame.bodyEntry)) frame.bodyEntry = null;
+            if (!tur.queue.includes(frame.selfEntry)) frame.selfEntry = null;
+        }
+        tur._inputHandlerContext = {
+            queue: tur.queue,
+            loopFrames: tur.loopFrames,
+            actionBoundaries: tur.actionBoundaries,
+            parentFlowQueue: tur.parentFlowQueue,
+            unhighlightQueue: tur.unhighlightQueue,
+            continuation
+        };
+        tur.queue = [];
+        tur.loopFrames = [];
+        tur.actionBoundaries = [];
+        tur.parentFlowQueue = [];
+        tur.unhighlightQueue = [];
+        this.runFromBlock(this, turtle, work.blk, work.flow, work.arg, {
+            ...work,
+            handlerContext: tur._inputHandlerContext
+        });
+        return true;
+    }
+
+    _startInputHandler(tur, turtle, resetClock) {
+        if (!resetClock) return;
+        tur.singer.runningFromEvent = true;
+        tur.singer.turtleTime = this._exportingNotation
+            ? this._exportTime
+            : this.firstNoteTime === null
+              ? 0
+              : (Date.now() - this.firstNoteTime) / 1000;
+        if (this._exportingNotation) this._exportClock[turtle] = this._exportTime;
+    }
+
     /**
      * Schedules execution of block `blk` after the turtle's current delay.
      *
@@ -2904,14 +3074,37 @@ class Logo {
      *     evaluation.
      * @param {*} receivedArg - Argument passed down from an enclosing action
      *     call; forwarded unchanged to `runFromBlockNow`.
+     * @param {boolean} [stoppedEvent=false] Reset an idle listener's clock when it resumes.
      * @returns {void}
      */
-    runFromBlock(logo, turtle, blk, isflow, receivedArg) {
+    runFromBlock(logo, turtle, blk, isflow, receivedArg, stoppedEvent = false) {
         this._runningBlock = blk;
         if (blk === null || blk === undefined) return;
 
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
+
+        const work =
+            typeof stoppedEvent === "object"
+                ? stoppedEvent
+                : {
+                      blk,
+                      flow: isflow,
+                      arg: receivedArg,
+                      ...(stoppedEvent ? { independent: true, resetClock: true } : {})
+                  };
+        if (logo._holdInputWork(tur, work)) return;
+        const execute = () => {
+            if (logo._holdInputWork(tur, work)) return;
+            if (tur._inputHandlerContext && work.handlerContext !== tur._inputHandlerContext) {
+                (tur._inputWork ??= []).push(work);
+                return;
+            }
+            if (tur._inputResumeToken === work.resumeToken) tur._inputResumeToken = null;
+            logo._startInputHandler(tur, turtle, work.resetClock);
+            work.resetClock = false;
+            logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+        };
 
         // Notation exports skip the delays but keep the order the project plays in.
         if (logo._exportingNotation) {
@@ -2936,7 +3129,9 @@ class Logo {
                 if (!(turtle in logo.stepQueue)) {
                     logo.stepQueue[turtle] = [];
                 }
-                logo.stepQueue[turtle].push(Logo._obtainStepItem(blk, isflow, receivedArg));
+                const item = Logo._obtainStepItem(blk, isflow, receivedArg);
+                item.execute = execute;
+                logo.stepQueue[turtle].push(item);
             } else if (
                 logo.turtleDelay === 0 &&
                 delay > 0 &&
@@ -2958,7 +3153,7 @@ class Logo {
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
-                    logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                    execute();
                 }, transportTime);
             } else {
                 const generation = tur.runGeneration;
@@ -2971,7 +3166,7 @@ class Logo {
                         }
                         tur.delayTimeout = null;
                         tur.delayParameters = null;
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                        execute();
                     },
                     delay,
                     () => logo.stopTurtle || tur.runGeneration !== generation
@@ -3010,6 +3205,16 @@ class Logo {
      * @returns {void}
      */
     runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+        const pendingTurtle = logo.turtles.ithTurtle(turtle);
+        if (
+            logo._holdInputWork(pendingTurtle, {
+                blk,
+                flow: isflow,
+                arg: receivedArg,
+                independent: true
+            })
+        )
+            return;
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -3512,6 +3717,21 @@ class Logo {
                     }
                 }
 
+                if (
+                    logo._holdInputWork(tur, { blk: nextBlock, flow: isflow, arg: passArg }) ||
+                    ((tur.loopFrames?.length > 0 || tur._inputWork?.[0]?.fromEvent) &&
+                        logo._runInputHandler(turtle, {
+                            blk: nextBlock,
+                            flow: isflow,
+                            arg: passArg
+                        }))
+                ) {
+                    if (profilingEnabled) {
+                        Logo._recordBlockTiming(logo, blk, profilingStart);
+                        tracker.exitBlock();
+                    }
+                    return;
+                }
                 if (isflow) {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
@@ -3554,7 +3774,16 @@ class Logo {
                         continue;
                     }
                 } else {
-                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                    if (tur._inputHandlerContext) {
+                        logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg, {
+                            blk: nextBlock,
+                            flow: isflow,
+                            arg: passArg,
+                            handlerContext: tur._inputHandlerContext
+                        });
+                    } else {
+                        logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                    }
                     if (profilingEnabled) {
                         Logo._recordBlockTiming(logo, blk, profilingStart);
                         tracker.exitBlock();
@@ -3589,8 +3818,52 @@ class Logo {
      * @param {number} queueStart - Queue depth the flow was started from.
      * @returns {void}
      */
-    _finishTurtle(logo, turtle, queueStart) {
+    _finishTurtle(logo, turtle, queueStart, resumeQueue = false) {
         const tur = logo.turtles.ithTurtle(turtle);
+        if (
+            tur._inputRequest &&
+            tur._inputRequest.runGeneration === tur.runGeneration &&
+            !logo.stopTurtle
+        ) {
+            logo._releaseVideoWhileWaitingForInput();
+            return;
+        }
+        if (resumeQueue && tur.queue.length > queueStart && !logo.stopTurtle) {
+            const entry = logo.deps.utils.last(tur.queue);
+            const { blk, args } = entry;
+            if (entry.count === 1) {
+                tur.queue.pop();
+                Queue.recycle(entry);
+            } else {
+                entry.count--;
+            }
+            tur._inputResumeToken = {};
+            logo.runFromBlock(logo, turtle, blk, false, args, {
+                blk,
+                flow: false,
+                arg: args,
+                resumeToken: tur._inputResumeToken,
+                handlerContext: tur._inputHandlerContext
+            });
+            return;
+        }
+        if (tur._inputHandlerContext) {
+            const { continuation, ...context } = tur._inputHandlerContext;
+            Object.assign(tur, context);
+            tur._inputHandlerContext = null;
+            if (logo._runInputHandler(turtle, continuation)) return;
+            if (continuation) {
+                logo.runFromBlock(
+                    logo,
+                    turtle,
+                    continuation.blk,
+                    continuation.flow,
+                    continuation.arg,
+                    continuation
+                );
+                return;
+            }
+        } else if (logo._runInputHandler(turtle, null)) return;
 
         logo._alreadyRunning = false;
 
@@ -3604,6 +3877,8 @@ class Logo {
             logo.turtles.getTurtle(turtle).running = false;
             if (!logo.turtles.running() && queueStart === 0) {
                 logo.onStopTurtle();
+            } else {
+                logo._releaseVideoWhileWaitingForInput();
             }
         } else {
             logo.turtles.getTurtle(turtle).running = false;
@@ -3790,6 +4065,24 @@ class Logo {
         logo._timerManager.setTimeout(__checkCompletionState, 100);
     }
 
+    _releaseVideoWhileWaitingForInput() {
+        if (this.cameraID === null || this.cameraID === undefined) return;
+        const running = this.turtles.turtleList.filter(turtle => turtle.running && !turtle.inTrash);
+        if (
+            running.length > 0 &&
+            running.every(turtle => {
+                const request = turtle._inputRequest;
+                return (
+                    request &&
+                    !request.continuation &&
+                    request.runGeneration === turtle.runGeneration
+                );
+            })
+        ) {
+            this.deps.utils.doStopVideoCam?.(this.cameraID, this.setCameraID);
+        }
+    }
+
     /**
      * Dispatches turtle signals to update turtle graphics.
      *
@@ -3932,6 +4225,7 @@ Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg) {
 Logo._recycleStepItem = function _recycleStepItem(item) {
     if (item && typeof item === "object" && Logo._stepItemPool.length < 128) {
         item.receivedArg = null;
+        delete item.execute;
         Logo._stepItemPool.push(item);
     }
 };

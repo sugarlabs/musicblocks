@@ -274,11 +274,12 @@ global.instrumentsEffects = {};
 global.instrumentsFilters = {};
 
 const createMockActivity = () => {
-    const turtleStore = {};
+    const turtleStore = [];
     return {
         blockTypes: [],
         blockInstances: {},
         turtles: {
+            turtleList: turtleStore,
             ithTurtle: jest.fn(t => {
                 if (!turtleStore[t]) {
                     turtleStore[t] = {
@@ -339,6 +340,7 @@ describe("setupWidgetBlocks", () => {
     beforeEach(() => {
         activity = createMockActivity();
         logo = createMockLogo();
+        logo.turtles = activity.turtles;
         global.SampleWidget.mockClear();
         global.AIDebuggerWidget.mockClear();
         global.instrumentsEffects[0] = {};
@@ -507,12 +509,17 @@ describe("setupWidgetBlocks", () => {
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
 
-        it("starts each run with no recorded turtles", () => {
+        it("keeps the displayed rows bound until the new collection ends", () => {
             const tempo = getBlock("tempo");
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
             logo.tempo.BPMTurtles = [3, 4];
+            logo.tempo.BPMBlocks = [6, 7];
 
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
+            expect(logo.tempo.BPMTurtles).toEqual([3, 4]);
+            expect(logo.tempo.BPMBlocks).toEqual([6, 7]);
+            expect(logo.tempoCollection.BPMTurtles).toEqual([]);
+            logo.setTurtleListener.mock.calls[0][2]();
 
             expect(logo.tempo.BPMTurtles).toEqual([]);
             expect(logo.tempo.BPMBlocks).toEqual([]);
@@ -642,7 +649,7 @@ describe("setupWidgetBlocks", () => {
             };
             global.MeterWidget.mockClear();
             getBlock("meterwidget").flow(["childBlk"], logo, 0, "meterBlk");
-            logo._meterBlock = 1;
+            logo.meterWidgetCollection.block = 1;
             logo.setTurtleListener.mock.calls[0][2]();
         };
 
@@ -733,6 +740,20 @@ describe("setupWidgetBlocks", () => {
     });
 
     describe("ChordBuilderBlock", () => {
+        it("opens the latest chord builder when an older clamp finishes first", () => {
+            const chordBuilder = getBlock("chordbuilder");
+            chordBuilder.flow(["childBlk"], logo, 0, "first");
+            chordBuilder.flow(["childBlk"], logo, 0, "second");
+            const first = logo.setTurtleListener.mock.calls[0][2];
+            const second = logo.setTurtleListener.mock.calls[1][2];
+            first();
+            expect(logo.chordBuilderWidget).not.toBe("loading");
+            expect(global.ChordBuilderWidget).not.toHaveBeenCalled();
+            second();
+            expect(global.ChordBuilderWidget).toHaveBeenCalledTimes(1);
+            expect(logo.chordBuilderWidget).not.toBe("loading");
+        });
+
         it("sets insideChordBuilder and returns child block", () => {
             const chordBuilder = getBlock("chordbuilder");
             const result = chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
@@ -1035,6 +1056,7 @@ describe("setupWidgetBlocks", () => {
             );
             logo.runGeneration = 0;
             logo.doStopTurtles = jest.fn(() => (logo.runGeneration += 1));
+            logo.stopTurtleRun = jest.fn();
             global.Oscilloscope.mockClear();
             global.ChordBuilderWidget.mockClear();
         });
@@ -1056,13 +1078,51 @@ describe("setupWidgetBlocks", () => {
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
         });
 
-        it("reports a failed load once, stops the run and fetches again on the next try", () => {
+        it("resumes a current Temperament request when another turtle resets shared tuning", () => {
+            logo.temperamentGeneration = 1;
+            logo._finishTurtle = jest.fn();
             runTemperament("received");
+            logo.temperamentGeneration++;
+            loads[0].done();
+
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
+            expect(logo._finishTurtle).not.toHaveBeenCalled();
+        });
+
+        it("resumes a waiting block on its turtle's current index after removal", () => {
+            activity.turtles.ithTurtle(0);
+            getBlock("temperament").flow([0, "childBlk"], logo, 1, "tempBlk", "received");
+            activity.turtles.turtleList.splice(0, 1);
+            loads[0].done();
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
+        });
+
+        it("lets the scheduler defer a widget resume while a different handler owns the turtle", () => {
+            const turtle = activity.turtles.ithTurtle(0);
+            logo.runFromBlock = jest.fn();
+            runTemperament("received");
+            turtle._inputHandlerContext = {};
+            loads[0].done();
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(logo.runFromBlock).toHaveBeenCalledWith(
+                logo,
+                0,
+                "tempBlk",
+                true,
+                "received",
+                expect.objectContaining({ blk: "tempBlk", handlerContext: undefined })
+            );
+        });
+
+        it("reports a failed load, stops only the requesting turtle and allows a retry", () => {
+            runTemperament("received");
+            activity.turtles.ithTurtle(1).runGeneration++;
             failLoad(loads[0]);
 
             expect(global.requirejs.undef.mock.calls).toEqual(loads[0].ids.map(id => [id]));
             expect(activity.errorMsg).toHaveBeenCalledTimes(1);
-            expect(logo.doStopTurtles).toHaveBeenCalledTimes(1);
+            expect(logo.stopTurtleRun.mock.calls).toEqual([[0]]);
+            expect(logo.doStopTurtles).not.toHaveBeenCalled();
             expect(logo.temperament).toBeNull();
 
             runTemperament("received");
@@ -1082,6 +1142,15 @@ describe("setupWidgetBlocks", () => {
 
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
             expect(logo.temperament).not.toBe("loading");
+        });
+
+        it.each([0, 1])("scopes lazy continuations when turtle %s restarts", target => {
+            activity.turtles.ithTurtle(0).runGeneration = 1;
+            activity.turtles.ithTurtle(1).runGeneration = 1;
+            runTemperament("pending");
+            activity.turtles.ithTurtle(target).runGeneration++;
+            loads[0].done();
+            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(target === 0 ? 0 : 1);
         });
 
         it("resumes only the block run again after a stop while loading", () => {
@@ -1132,10 +1201,108 @@ describe("setupWidgetBlocks", () => {
         });
 
         describe("from a clamp listener", () => {
+            it("keeps the custom mode binding while another turtle restarts", () => {
+                activity.turtles.ithTurtle(1).singer.keySignature = ["D", "minor"];
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.modeWidgetCollection.block = 5;
+                logo.modeBlock = null;
+                logo.insideModeWidget = false;
+                activity.turtles.ithTurtle(0).runGeneration++;
+                logo.setTurtleListener.mock.calls[0][2]();
+                activity.turtles.ithTurtle(1).singer.keySignature[0] = "C";
+                loads[0].done();
+                expect(global.ModeWidget).toHaveBeenCalledWith(activity, undefined, 5, [
+                    "D",
+                    "minor"
+                ]);
+            });
+
+            it("keeps the validated meter binding while another turtle restarts", () => {
+                activity.blocks.blockList = {
+                    1: { name: "meter", connections: [null, 2, 3] },
+                    2: { name: "number", value: 3 },
+                    3: { name: "number", value: 0.25, connections: [1] }
+                };
+                getBlock("meterwidget").flow(["childBlk"], logo, 0, "meterBlk");
+                logo.meterWidgetCollection.block = 1;
+                logo._meterBlock = null;
+                logo.insideMeterWidget = false;
+                activity.turtles.ithTurtle(1).runGeneration++;
+                logo.setTurtleListener.mock.calls[0][2]();
+                loads[0].done();
+                expect(global.MeterWidget).toHaveBeenCalledWith(activity, "meterBlk", 0, 1);
+            });
+
             const runOscilloscopeListener = () => {
                 getBlock("oscilloscope").flow(["childBlk"], logo, 0, "oscBlk");
                 logo.setTurtleListener.mock.calls[0][2]();
             };
+
+            it("cancels Custom Mode if the shared tuning changes while loading", () => {
+                logo.synth.inTemperament = "just intonation";
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.setTurtleListener.mock.calls[0][2]();
+                logo.synth.inTemperament = "equal";
+                activity.turtles.ithTurtle(0).runGeneration++;
+                loads[0].done();
+                expect(logo.modeWidget).toBeNull();
+                expect(logo.insideModeWidget).toBe(false);
+            });
+
+            it("keeps the editor bound to its original mode when reopening it", () => {
+                logo.modeWidget = {
+                    _modeBlock: 6,
+                    setWorkspaceBinding: jest.fn(),
+                    setKeySignature: jest.fn(),
+                    widgetWindow: { show: jest.fn() }
+                };
+                logo.modeWidgetTurtle = activity.turtles.ithTurtle(1);
+                activity.turtles.ithTurtle(1).singer.keySignature = "E minor";
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.modeWidgetCollection.block = 6;
+                logo.setTurtleListener.mock.calls[0][2]();
+                expect(logo.modeWidget.setWorkspaceBinding).not.toHaveBeenCalled();
+                expect(logo.modeWidget.setKeySignature).toHaveBeenCalledWith("E minor");
+                expect(logo.modeWidget.widgetWindow.show).toHaveBeenCalled();
+                expect(loads).toHaveLength(0);
+            });
+
+            it("does not adopt another turtle's key when it reopens the editor", () => {
+                logo.modeWidget = {
+                    _modeBlock: 6,
+                    setKeySignature: jest.fn(),
+                    widgetWindow: { show: jest.fn() }
+                };
+                logo.modeWidgetTurtle = activity.turtles.ithTurtle(0);
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.modeWidgetCollection.block = 6;
+                logo.setTurtleListener.mock.calls[0][2]();
+                expect(logo.modeWidget.setKeySignature).not.toHaveBeenCalled();
+                expect(logo.modeWidget.widgetWindow.show).toHaveBeenCalled();
+            });
+
+            it("discards a Custom Mode collection interrupted by a tuning reset", () => {
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.temperamentGeneration = 1;
+                logo.setTurtleListener.mock.calls[0][2]();
+                expect(loads).toHaveLength(0);
+                expect(logo.insideModeWidget).toBe(false);
+            });
+
+            it("opens Custom Mode with the tuning selected by its clamp body", () => {
+                getBlock("modewidget").flow(["childBlk"], logo, 1, "modeBlk");
+                logo.synth.startingPitch = "D4";
+                logo.setTurtleListener.mock.calls[0][2]();
+                loads[0].done();
+                expect(logo.modeWidget).toBeInstanceOf(ModeWidget);
+            });
+
+            it("does not open an Oscilloscope after a refresh ended collection", () => {
+                getBlock("oscilloscope").flow(["childBlk"], logo, 0, "oscBlk");
+                logo.inOscilloscope = false;
+                logo.setTurtleListener.mock.calls[0][2]();
+                expect(loads).toHaveLength(0);
+            });
 
             it("opens the widget once the modules arrive", () => {
                 runOscilloscopeListener();
@@ -1152,6 +1319,39 @@ describe("setupWidgetBlocks", () => {
 
                 expect(global.Oscilloscope).not.toHaveBeenCalled();
                 expect(logo.Oscilloscope).toBeNull();
+            });
+
+            it.each([0, 1])("checks the originating turtle when turtle %s restarts", target => {
+                activity.turtles.ithTurtle(0).runGeneration = 1;
+                activity.turtles.ithTurtle(1).runGeneration = 1;
+                runOscilloscopeListener();
+                activity.turtles.ithTurtle(target).runGeneration++;
+                loads[0].done();
+                expect(global.Oscilloscope).toHaveBeenCalledTimes(target === 0 ? 0 : 1);
+            });
+
+            it.each(["success", "failure"])(
+                "clears the abandoned oscilloscope collection on %s without reporting an error",
+                outcome => {
+                    activity.turtles.ithTurtle(0).runGeneration = 1;
+                    runOscilloscopeListener();
+                    activity.turtles.ithTurtle(0).runGeneration++;
+                    if (outcome === "success") loads[0].done();
+                    else failLoad(loads[0]);
+                    expect(logo.inOscilloscope).toBe(false);
+                    expect(global.Oscilloscope).not.toHaveBeenCalled();
+                    expect(activity.errorMsg).not.toHaveBeenCalled();
+                }
+            );
+
+            it("does not clear a replacement oscilloscope collection when an old load finishes", () => {
+                activity.turtles.ithTurtle(0).runGeneration = 1;
+                runOscilloscopeListener();
+                activity.turtles.ithTurtle(0).runGeneration++;
+                getBlock("oscilloscope").flow(["childBlk"], logo, 0, "replacement");
+                loads[0].done();
+                expect(logo.inOscilloscope).toBe(true);
+                expect(global.Oscilloscope).not.toHaveBeenCalled();
             });
 
             it("reports a failed load and leaves the oscilloscope mode", () => {
@@ -1611,7 +1811,7 @@ describe("setupWidgetBlocks", () => {
             const block = getBlock(type);
             block.flow(["childBlk"], logo, 0, blk);
             if (type === "meterwidget") {
-                logo._meterBlock = 1;
+                logo.meterWidgetCollection.block = 1;
             }
             const listener = logo.setTurtleListener.mock.calls[0][2];
 
@@ -1631,10 +1831,10 @@ describe("setupWidgetBlocks", () => {
             };
 
             getBlock("meterwidget").flow(["childBlk"], logo, 3, "meterBlk");
-            logo._meterBlock = 1;
+            logo.meterWidgetCollection.block = 1;
             logo.setTurtleListener.mock.calls[0][2]();
 
-            expect(global.MeterWidget).toHaveBeenCalledWith(activity, "meterBlk", 3);
+            expect(global.MeterWidget).toHaveBeenCalledWith(activity, "meterBlk", 3, 1);
         });
 
         it("does not open when the meter block input is disconnected", () => {
@@ -1645,7 +1845,7 @@ describe("setupWidgetBlocks", () => {
 
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            logo._meterBlock = 1;
+            logo.meterWidgetCollection.block = 1;
             const listener = logo.setTurtleListener.mock.calls[0][2];
 
             listener();
@@ -1684,7 +1884,7 @@ describe("setupWidgetBlocks", () => {
 
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            logo._meterBlock = 1;
+            logo.meterWidgetCollection.block = 1;
             const listener = logo.setTurtleListener.mock.calls[0][2];
 
             listener();

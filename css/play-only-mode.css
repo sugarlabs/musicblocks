@@ -139,8 +139,8 @@
 .play-only #grid,
 .play-only #searchBar,
 .play-only #languageDiv,
-.play-only #labelDiv,
-.play-only #textLabel {
+.play-only #labelDiv:not(:has(#textLabel[data-input-request="true"])),
+.play-only #textLabel:not([data-input-request="true"]) {
     display: none !important;
 }
 
