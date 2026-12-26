@@ -1836,6 +1836,7 @@ class Logo {
             const queueLength = turtle.queue.length;
             for (let i = queueLength - 1; i > -1; i--) {
                 const queueEntry = turtle.queue[i];
+                if (queueEntry?.fromEvent) continue;
 
                 const blkName =
                     queueEntry.blk !== null &&
@@ -1876,21 +1877,29 @@ class Logo {
 
         if (parentLoopBlock === null || parentLoopBlock === undefined) {
             // Flush the child flow unless the top entry is a loop's post-loop continuation.
-            if (turtle.queue.length > 0) {
-                const tail = turtle.queue[turtle.queue.length - 1];
-                if (!this._isLoopOutflowEntry(tail)) {
-                    const popped = turtle.queue.pop();
-                    if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
-                        Queue.recycle(popped);
-                    }
+            // Actions that On event queued above it are runs of their own, so skip them.
+            let tailIdx = turtle.queue.length - 1;
+            while (tailIdx > -1 && turtle.queue[tailIdx].fromEvent) {
+                tailIdx--;
+            }
+            if (tailIdx > -1 && !this._isLoopOutflowEntry(turtle.queue[tailIdx])) {
+                const [popped] = turtle.queue.splice(tailIdx, 1);
+                if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                    Queue.recycle(popped);
                 }
             }
             return;
         }
 
         // Flush the loop entry and any downstream blocks in this loop to stop immediately.
+        // An action that On event queued is a run of its own, not part of the loop, so keep it.
+        const queuedEvents = [];
         while (turtle.queue.length > cut) {
             const popped = turtle.queue.pop();
+            if (popped?.fromEvent) {
+                queuedEvents.unshift(popped);
+                continue;
+            }
             if (
                 popped &&
                 popped.blk !== null &&
@@ -1955,6 +1964,8 @@ class Logo {
                 turtle.queue.push(queueBlock);
             }
         }
+
+        turtle.queue.push(...queuedEvents);
     }
 
     /**

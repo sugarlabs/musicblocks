@@ -1252,6 +1252,78 @@ describe("Logo doBreak", () => {
         expect(() => logo.doBreak({ queue: null })).not.toThrow();
     });
 
+    test("keeps an action that On event queued while the loop was running", () => {
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "print" }
+        ];
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = {
+            queue: [new Queue(9, 1, 99), new Queue(1, 1, 0), eventRun],
+            parentFlowQueue: [0]
+        };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([
+            expect.objectContaining({ blk: 9, parentBlk: 99 }),
+            expect.objectContaining({ blk: 7, parentBlk: 5, fromEvent: true })
+        ]);
+    });
+
+    test("keeps a queued On event action when the loop is found through loopFrames", () => {
+        logo.blockList = [
+            { name: "forever", connections: [null, 1, null] },
+            { name: "wait", connections: [0, null] }
+        ];
+        const bodyEntry = new Queue(1, 1, 0);
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = {
+            queue: [new Queue(9, 1, 99), bodyEntry, eventRun],
+            loopFrames: [{ blk: 0, bodyEntry, floor: 1 }],
+            parentFlowQueue: [0]
+        };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([
+            expect.objectContaining({ blk: 9, parentBlk: 99 }),
+            expect.objectContaining({ blk: 7, fromEvent: true })
+        ]);
+    });
+
+    test("stops the child flow under a queued On event action when no loop is found", () => {
+        logo.blockList = [{ name: "if" }, { name: "print" }, { name: "print" }];
+        const eventRun = new Queue(7, 1, 5);
+        eventRun.fromEvent = true;
+        const tur = { queue: [new Queue(2, 1, 0), eventRun], parentFlowQueue: [] };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 7, fromEvent: true })]);
+    });
+
+    test("does not take a queued On event action that starts with while as the loop", () => {
+        logo.blockList = [
+            { name: "if" },
+            { name: "print" },
+            { name: "while", connections: [null, 3, 4, 5] },
+            { name: "boolean", value: true },
+            { name: "stop" },
+            { name: "print" }
+        ];
+        const eventRun = new Queue(2, 1, null);
+        eventRun.fromEvent = true;
+        const tur = { queue: [new Queue(1, 1, 0), eventRun], parentFlowQueue: [] };
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 2, fromEvent: true })]);
+    });
+
     test("preserves post-loop continuation whose parentBlk is repeat on Repeat 1 and final iteration", () => {
         // Real RepeatBlock connections: [parent, countArg, bodyStart, postLoopOutflow]
         logo.blockList = [
