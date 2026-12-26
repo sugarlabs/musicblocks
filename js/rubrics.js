@@ -653,6 +653,11 @@ const analyzeProject = activity => {
             case "slur":
             case "swing":
             case "crescendo":
+            case "decrescendo":
+            case "mapdrum":
+            case "setscalartransposition":
+            case "setturtle":
+            case "wrap":
             case "setnotevolume2":
             case "vibrato":
             case "tremolo":

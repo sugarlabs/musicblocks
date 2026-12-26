@@ -93,10 +93,20 @@ describe("rubrics.js test suite", () => {
             ["newturtle", "micep"]
         ])("counts the %s block toward %s", (name, palette) => {
             const scores = analyzeProject({
-                blocks: { blockList: [{ name, connections: [0, null] }] }
+                blocks: { blockList: [{ name, connections: [0, 1, 1, null] }] }
             });
             expect(scores[PALS_INDEX_MAP.get(palette)]).toBeGreaterThan(0);
         });
+
+        it.each(["decrescendo", "mapdrum", "setscalartransposition", "setturtle", "wrap"])(
+            "does not count an empty %s block",
+            name => {
+                const scores = analyzeProject({
+                    blocks: { blockList: [{ name, connections: [0, 1, null, 2] }] }
+                });
+                expect(scores.every(score => score === 0)).toBe(true);
+            }
+        );
 
         it("should ignore blocks in trash", () => {
             const activity = {
