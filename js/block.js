@@ -1787,12 +1787,13 @@ class Block {
                 postProcess(that);
             }
 
-            that.activity.refreshCanvas();
             if (that.trash) {
                 that.collapseText.visible = false;
                 that.collapseButtonBitmap.visible = false;
                 that.expandButtonBitmap.visible = false;
             }
+            that.updateCache();
+            that.activity.refreshCanvas();
         };
 
         /**
@@ -2029,6 +2030,17 @@ class Block {
 
             that._positionCollapseLabel(that.protoblock.scale);
             that.collapseText.visible = that.collapsed;
+            // When regenerating collapse artwork, collapseBlockBitmap is re-added
+            // after an existing collapseText; keep the label above the block fill.
+            if (
+                that.collapseText &&
+                that.container &&
+                typeof that.container.setChildIndex === "function" &&
+                Array.isArray(that.container.children) &&
+                that.container.children.length > 0
+            ) {
+                that.container.setChildIndex(that.collapseText, that.container.children.length - 1);
+            }
             that._ensureDecorationOnTop();
 
             // Save the collapsed block artwork for export.
