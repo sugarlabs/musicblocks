@@ -72,34 +72,24 @@ function setupFlowBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            // Push the current block to the backward stack
-            tur.singer.backward.push(blk);
-
             // Set child to bottom block inside clamp
             const childFlow = activity.blocks.findBottomBlock(args[0]);
             const childFlowCount = 1;
 
-            // Set up the listener for the backward block
+            // Register dispatch before pushing so setDispatchBlock sees any enclosing clamp
+            const savedBackwardLength = tur.singer.backward.length;
             const listenerName = "_backward_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            // Get the next block in the sequence
-            const nextBlock = activity.blocks.blockList[blk].connections[2];
+            // Push the current block to the backward stack
+            tur.singer.backward.push(blk);
 
-            // Pop the backward stack if there is no next block
-            if (nextBlock === null) {
-                tur.singer.backward.pop();
-            } else {
-                // Register the listener for the end of the clamp
-                if (nextBlock in tur.endOfClampSignals) {
-                    tur.endOfClampSignals[nextBlock].push(listenerName);
-                } else {
-                    tur.endOfClampSignals[nextBlock] = [listenerName];
+            // Restore depth to before this clamp so unvisited inner/action frames cannot leak
+            const __listener = event => {
+                if (tur.singer.backward.length > savedBackwardLength) {
+                    tur.singer.backward.length = savedBackwardLength;
                 }
-            }
-
-            // Set up the listener function
-            const __listener = event => tur.singer.backward.pop();
+            };
 
             // Set the turtle listener
             logo.setTurtleListener(turtle, listenerName, __listener);

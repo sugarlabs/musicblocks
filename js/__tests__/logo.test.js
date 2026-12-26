@@ -6775,5 +6775,92 @@ describe("Logo.processSpeak", () => {
             expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("restore_volume_signal");
             expect(tur.queue).toEqual([]);
         });
+
+        test("executes nested backward blocks in order without re-entering the inner clamp", () => {
+            const executed = [];
+            const lastItem = arr => arr[arr.length - 1];
+            const makeBlock = (name, connections, flow) => ({
+                name,
+                connections,
+                isValueBlock: () => false,
+                isArgBlock: () => false,
+                protoblock: { args: 0, dockTypes: [], flow }
+            });
+            const listeners = {};
+            logo.stage = {
+                addEventListener: jest.fn((name, fn) => {
+                    listeners[name] = fn;
+                }),
+                removeEventListener: jest.fn(name => {
+                    delete listeners[name];
+                }),
+                dispatchEvent: jest.fn(name => {
+                    if (listeners[name]) listeners[name]();
+                })
+            };
+            const backwardFlow = blk => {
+                const child = logo.blocks.findBottomBlock(logo.blockList[blk].connections[1]);
+                const signal = "_backward_0_" + blk;
+                logo.setDispatchBlock(blk, 0, signal);
+                logo.turtles.ithTurtle(0).singer.backward.push(blk);
+                logo.setTurtleListener(0, signal, () => {
+                    logo.turtles.ithTurtle(0).singer.backward.pop();
+                });
+                return [child, 1];
+            };
+            const noteFlow = label => () => {
+                executed.push(label);
+                return [null, 0];
+            };
+
+            // outer -> [fa, inner -> [do, re, mi], sol]
+            logo.blockList = [
+                makeBlock("backward", [null, 1, 13], () => backwardFlow(0)), // 0 outer
+                makeBlock("newnote", [0, 2], noteFlow("fa")), // 1 fa
+                makeBlock("hidden", [1, 3], () => [null, 0]), // 2 fa_h
+                makeBlock("backward", [2, 4, 10], () => backwardFlow(3)), // 3 inner
+                makeBlock("newnote", [3, 5], noteFlow("do")), // 4 do
+                makeBlock("hidden", [4, 6], () => [null, 0]), // 5 do_h
+                makeBlock("newnote", [5, 7], noteFlow("re")), // 6 re
+                makeBlock("hidden", [6, 8], () => [null, 0]), // 7 re_h
+                makeBlock("newnote", [7, 9], noteFlow("mi")), // 8 mi
+                makeBlock("hidden", [8, null], () => [null, 0]), // 9 mi_h
+                makeBlock("hidden", [3, 11], () => [null, 0]), // 10 inner_h
+                makeBlock("newnote", [10, 12], noteFlow("sol")), // 11 sol
+                makeBlock("hidden", [11, null], () => [null, 0]), // 12 sol_h
+                makeBlock("hidden", [0, null], () => [null, 0]) // 13 outer_h
+            ];
+            logo.blocks.sameGeneration = (firstBlk, childBlk) => {
+                if (firstBlk === null || childBlk === null) return false;
+                if (firstBlk === childBlk) return true;
+                let cur = logo.blockList[firstBlk];
+                let guard = 0;
+                while (cur && lastItem(cur.connections) !== null && guard++ < 50) {
+                    const nxt = lastItem(cur.connections);
+                    if (nxt === childBlk) return true;
+                    cur = logo.blockList[nxt];
+                }
+                return false;
+            };
+            logo.blocks.findBottomBlock = blk => {
+                let cur = blk;
+                let guard = 0;
+                while (lastItem(logo.blockList[cur].connections) !== null && guard++ < 50) {
+                    cur = lastItem(logo.blockList[cur].connections);
+                }
+                return cur;
+            };
+
+            const tur = logo.turtles.ithTurtle(0);
+            tur.singer.backward = [];
+            tur.endOfClampSignals = {};
+            tur.listeners = {};
+            logo.turtleDelay = 0;
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+            expect(executed).toEqual(["sol", "mi", "re", "do", "fa"]);
+            expect(tur.singer.backward).toEqual([]);
+        });
     });
 });

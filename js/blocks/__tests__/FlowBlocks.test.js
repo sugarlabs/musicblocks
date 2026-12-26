@@ -219,23 +219,85 @@ describe("FlowBlocks integration", () => {
         expect(Object.keys(activity.registeredBlocks).sort()).toEqual(expected.sort());
     });
 
-    test("BackwardBlock flow handles next block present and absent", () => {
+    test("BackwardBlock flow registers dispatch before pushing and does not double-register or pop early", () => {
         const blk = 10;
         activity.blocks.blockList[blk] = { connections: [null, 5, null, null] };
         const block = getBlock("backward");
+        const tur = activity.turtles.ithTurtle(0);
 
+        // Track backward stack length when setDispatchBlock is called
+        let backwardLengthAtDispatch = -1;
+        logo.setDispatchBlock.mockImplementation(() => {
+            backwardLengthAtDispatch = tur.singer.backward.length;
+        });
+
+        // No next block: backward frame must stay active until the listener runs
         activity.blocks.blockList[blk].connections[2] = null;
         block.flow([3], logo, 0, blk);
-        expect(activity.turtles.ithTurtle(0).singer.backward).toHaveLength(0);
+        expect(backwardLengthAtDispatch).toBe(0);
+        expect(tur.singer.backward).toEqual([blk]);
 
-        // Next block exists, listener is registered and stack remains until listener runs
+        const firstListener = logo.setTurtleListener.mock.calls.pop()[2];
+        firstListener();
+        expect(tur.singer.backward).toEqual([]);
+
+        // Next block exists: dispatch is delegated solely to setDispatchBlock (no manual duplicate)
         activity.blocks.blockList[blk].connections[2] = 11;
-        activity.turtles.ithTurtle(0).endOfClampSignals[11] = ["prior"];
+        tur.endOfClampSignals[11] = ["prior"];
         block.flow([4], logo, 0, blk);
+        expect(logo.setDispatchBlock).toHaveBeenLastCalledWith(blk, 0, "_backward_0_" + blk);
+        expect(tur.endOfClampSignals[11]).toEqual(["prior"]);
+        expect(tur.singer.backward).toEqual([blk]);
+
+        const secondListener = logo.setTurtleListener.mock.calls.pop()[2];
+        secondListener();
+        expect(tur.singer.backward).toEqual([]);
+    });
+
+    test("BackwardBlock nested inside another backward block calls setDispatchBlock with outer frame active", () => {
+        const outerBlk = 10;
+        const innerBlk = 20;
+        activity.blocks.blockList[outerBlk] = { connections: [null, innerBlk, 11] };
+        activity.blocks.blockList[innerBlk] = { connections: [outerBlk, 21, 22] };
+        const block = getBlock("backward");
+        const tur = activity.turtles.ithTurtle(0);
+        tur.singer.backward = [outerBlk];
+
+        let outerFrameAtDispatch = null;
+        logo.setDispatchBlock.mockImplementation(() => {
+            outerFrameAtDispatch = tur.singer.backward[tur.singer.backward.length - 1];
+        });
+
+        block.flow([21], logo, 0, innerBlk);
+        expect(outerFrameAtDispatch).toBe(outerBlk);
+        expect(tur.singer.backward).toEqual([outerBlk, innerBlk]);
+        expect(tur.endOfClampSignals[22]).toBeUndefined();
+
         const listener = logo.setTurtleListener.mock.calls.pop()[2];
-        expect(activity.turtles.ithTurtle(0).endOfClampSignals[11]).toHaveLength(2);
         listener();
-        expect(activity.turtles.ithTurtle(0).singer.backward).toHaveLength(0);
+        expect(tur.singer.backward).toEqual([outerBlk]);
+    });
+
+    test("outer BackwardBlock listener clears leaked inner frame when inner targeted outer boundary", () => {
+        const outerBlk = 10;
+        const innerBlk = 20;
+        activity.blocks.blockList[outerBlk] = { connections: [null, innerBlk, 11] };
+        activity.blocks.blockList[innerBlk] = { connections: [outerBlk, 21, 22] };
+        const block = getBlock("backward");
+        const tur = activity.turtles.ithTurtle(0);
+        tur.singer.backward = [];
+
+        block.flow([innerBlk], logo, 0, outerBlk);
+        const outerListener = logo.setTurtleListener.mock.calls.pop()[2];
+        expect(tur.singer.backward).toEqual([outerBlk]);
+
+        // Simulate inner backward (or action) whose cleanup signal was never visited
+        block.flow([21], logo, 0, innerBlk);
+        expect(tur.singer.backward).toEqual([outerBlk, innerBlk]);
+
+        // Outer exit listener restores stack depth to before outer clamp
+        outerListener();
+        expect(tur.singer.backward).toEqual([]);
     });
 
     test("DuplicateBlock handles invalid, stopping, and normal flow paths", () => {
