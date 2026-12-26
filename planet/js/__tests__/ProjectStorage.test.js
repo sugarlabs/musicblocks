@@ -1502,13 +1502,42 @@ describe("ProjectStorage", () => {
                 DefaultCreatorName: "anonymous"
             };
 
-            await storage.saveLocally("phantom-data", "phantom-img", "nonexistent-id");
+            const missingResult = await storage.saveLocally(
+                "phantom-data",
+                "phantom-img",
+                "nonexistent-id"
+            );
 
+            expect(missingResult).toBe(false);
             expect(initSpy).not.toHaveBeenCalled();
             expect(storage.data.Projects["nonexistent-id"]).toBeUndefined();
             expect(Object.keys(storage.data.Projects).length).toBe(1);
             expect(storage.data.Projects["proj1"].ProjectData).toBe("data-1");
             expect(storage.getCurrentProjectID()).toBe("proj1");
+        });
+
+        it("tracks _lastSaveFailed across failed and subsequent successful saves", async () => {
+            const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            storage.LocalStorage = {
+                setItem: jest.fn(async () => {
+                    throw new Error("disk full");
+                }),
+                getItem: jest.fn(async () => null)
+            };
+
+            await expect(storage.save()).rejects.toThrow("disk full");
+            expect(storage._lastSaveFailed).toBe(true);
+
+            const store = {};
+            storage.LocalStorage = {
+                setItem: jest.fn(async (k, v) => {
+                    store[k] = v;
+                }),
+                getItem: jest.fn(async k => store[k] || null)
+            };
+            await storage.save();
+            expect(storage._lastSaveFailed).toBe(false);
+            consoleErrorSpy.mockRestore();
         });
 
         it("in-flight save paused during active project deletion should not resurrect deleted project or corrupt replacement project", async () => {
