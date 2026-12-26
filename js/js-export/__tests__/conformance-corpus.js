@@ -451,6 +451,47 @@ const actionsAndCalls = [
         ]
     },
     {
+        name: "action_with_multiple_arguments_nameddoArg",
+        description: "Action called with multiple arguments using expanded nameddoArg",
+        category: "actions",
+        blocks: [
+            [0, "action", 100, 100, [null, 1, 2, null]],
+            [1, ["text", { value: "moveAndTurn" }], 0, 0, [0]],
+            [2, "forward", 0, 0, [0, 3, 4]],
+            [3, ["number", { value: 50 }], 0, 0, [2]],
+            [4, "right", 0, 0, [2, 5, null]],
+            [5, ["number", { value: 90 }], 0, 0, [4]],
+            [10, "start", 300, 100, [null, 11, null]],
+            [11, ["nameddoArg", { value: "moveAndTurn" }], 0, 0, [10, 12, 13, 14]],
+            [12, ["number", { value: 50 }], 0, 0, [11]],
+            [13, ["number", { value: 90 }], 0, 0, [11]],
+            [14, "forward", 0, 0, [11, 15, null]],
+            [15, ["number", { value: 100 }], 0, 0, [14]]
+        ]
+    },
+    {
+        name: "action_uses_multiple_arguments_nameddoArg",
+        description:
+            "Action body consumes its first and second arguments (arg 1, arg 2) passed via expanded nameddoArg",
+        category: "actions",
+        blocks: [
+            [0, "action", 100, 100, [null, 1, 2, null]],
+            [1, ["text", { value: "moveAndTurn" }], 0, 0, [0]],
+            [2, "forward", 0, 0, [0, 3, 5]],
+            [3, "arg", 0, 0, [2, 4]],
+            [4, ["number", { value: 1 }], 0, 0, [3]],
+            [5, "right", 0, 0, [2, 6, null]],
+            [6, "arg", 0, 0, [5, 7]],
+            [7, ["number", { value: 2 }], 0, 0, [6]],
+            [10, "start", 300, 100, [null, 11, null]],
+            [11, ["nameddoArg", { value: "moveAndTurn" }], 0, 0, [10, 12, 13, 14]],
+            [12, ["number", { value: 50 }], 0, 0, [11]],
+            [13, ["number", { value: 90 }], 0, 0, [11]],
+            [14, "forward", 0, 0, [11, 15, null]],
+            [15, ["number", { value: 100 }], 0, 0, [14]]
+        ]
+    },
+    {
         name: "action_with_local_box_variable",
         description: "Action containing a local box assignment and print statement",
         category: "actions",
