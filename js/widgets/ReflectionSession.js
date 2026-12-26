@@ -45,46 +45,59 @@ class ReflectionSession {
         const generation = this._lifecycle.generation;
         this.isProcessingPendingMessage = true;
 
-        while (this.pendingMessages.length > 0 && this._isWidgetActive()) {
-            const nextMessage = this.pendingMessages.shift();
+        try {
+            while (this.pendingMessages.length > 0 && this._isWidgetActive()) {
+                const nextMessage = this.pendingMessages.shift();
 
-            const turn = {
-                role: "user",
-                content: nextMessage.text
-            };
-            this.chatHistory.push(turn);
-            this._unansweredTurn = turn;
-            if (typeof this._syncSummaryButton === "function") {
-                this._syncSummaryButton();
+                const turn = {
+                    role: "user",
+                    content: nextMessage.text
+                };
+                this.chatHistory.push(turn);
+                this._unansweredTurn = turn;
+                if (typeof this._syncSummaryButton === "function") {
+                    this._syncSummaryButton();
+                }
+
+                try {
+                    const reply = await this.generateBotReply(
+                        nextMessage.text,
+                        this.chatHistory,
+                        nextMessage.mentor,
+                        nextMessage.algorithm
+                    );
+
+                    // The widget was reopened while this reply was in flight. Its queue
+                    // and flag belong to the new session now, so leave both alone.
+                    if (!this._isSameMount(generation)) return;
+                    this._unansweredTurn = null;
+
+                    if (!this._isWidgetActive() || !reply) {
+                        continue;
+                    }
+
+                    if (reply.error) {
+                        this.hideTypingIndicator();
+                        // The server's text says what to do, such as to wait a minute.
+                        this.activity.errorMsg(_(reply.error), 3000);
+                        continue;
+                    }
+
+                    this.appendBotReply(reply, nextMessage.mentor);
+                } catch (error) {
+                    if (!this._isSameMount(generation)) return;
+                    this._unansweredTurn = null;
+                    this.hideTypingIndicator();
+                    if (this._isWidgetActive()) {
+                        this.activity.errorMsg(_("Failed to send message."), 3000);
+                    }
+                }
             }
-
-            const reply = await this.generateBotReply(
-                nextMessage.text,
-                this.chatHistory,
-                nextMessage.mentor,
-                nextMessage.algorithm
-            );
-
-            // The widget was reopened while this reply was in flight. Its queue
-            // and flag belong to the new session now, so leave both alone.
-            if (!this._isSameMount(generation)) return;
-            this._unansweredTurn = null;
-
-            if (!this._isWidgetActive() || !reply) {
-                continue;
+        } finally {
+            if (this._isSameMount(generation)) {
+                this.isProcessingPendingMessage = false;
             }
-
-            if (reply.error) {
-                this.hideTypingIndicator();
-                // The server's text says what to do, such as to wait a minute.
-                this.activity.errorMsg(_(reply.error), 3000);
-                continue;
-            }
-
-            this.appendBotReply(reply, nextMessage.mentor);
         }
-
-        this.isProcessingPendingMessage = false;
     }
 
     /**
@@ -114,29 +127,43 @@ class ReflectionSession {
             }
         }, 1000);
 
-        const code = await this.activity.prepareExport();
-        const data = await this.generateAlgorithm(code);
+        try {
+            const code = await this.activity.prepareExport();
+            if (!this._isSameMount(generation)) return;
 
-        // Belongs to a previous open: the indicator and triggerFirst below are
-        // the reopened session's state, not ours.
-        if (!this._isSameMount(generation)) return;
+            const data = await this.generateAlgorithm(code);
 
-        this.hideTypingIndicator();
+            // Belongs to a previous open: the indicator and triggerFirst below are
+            // the reopened session's state, not ours.
+            if (!this._isSameMount(generation)) return;
 
-        if (!this._isWidgetActive() || !data) {
+            this.hideTypingIndicator();
+
+            if (!this._isWidgetActive() || !data) {
+                this.triggerFirst = false;
+                return;
+            }
+
+            if (!data.error) {
+                this.inputContainer.style.display = "flex";
+                this.botReplyDiv(data, false, false);
+                this.projectAlgorithm = data.algorithm;
+                this.code = code;
+            } else {
+                // Let Refresh or the next open try again.
+                this.triggerFirst = false;
+                this.activity.errorMsg(_(data.error), 3000);
+            }
+        } catch (error) {
+            if (!this._isSameMount(generation)) return;
             this.triggerFirst = false;
-            return;
-        }
-
-        if (!data.error) {
-            this.inputContainer.style.display = "flex";
-            this.botReplyDiv(data, false, false);
-            this.projectAlgorithm = data.algorithm;
-            this.code = code;
-        } else {
-            // Let Refresh or the next open try again.
-            this.triggerFirst = false;
-            this.activity.errorMsg(_(data.error), 3000);
+            if (this._isWidgetActive()) {
+                this.activity.errorMsg(_("Failed to send message."), 3000);
+            }
+        } finally {
+            if (this._isSameMount(generation)) {
+                this.hideTypingIndicator();
+            }
         }
     }
 
@@ -244,17 +271,28 @@ class ReflectionSession {
         }
         const generation = this._lifecycle.generation;
         this.showTypingIndicator(_("Analyzing"));
-        const data = await this.generateAnalysis();
-        if (!this._isSameMount(generation)) return;
+        try {
+            const data = await this.generateAnalysis();
+            if (!this._isSameMount(generation)) return;
 
-        this.hideTypingIndicator();
-        if (data && this._isWidgetActive()) {
-            this.botReplyDiv(data, false, true, "report");
-            // Expected errors in data.error:
-            // 1. Server-side errors returned by the API (e.g., 500s or rate limits).
-            // 2. Network failures caught by generateAnalysis().
-            if (!data.error) {
-                await this.saveReport(data);
+            this.hideTypingIndicator();
+            if (data && this._isWidgetActive()) {
+                this.botReplyDiv(data, false, true, "report");
+                // Expected errors in data.error:
+                // 1. Server-side errors returned by the API (e.g., 500s or rate limits).
+                // 2. Network failures caught by generateAnalysis().
+                if (!data.error) {
+                    await this.saveReport(data);
+                }
+            }
+        } catch (error) {
+            if (!this._isSameMount(generation)) return;
+            if (this._isWidgetActive()) {
+                this.activity.errorMsg(_("Failed to send message."), 3000);
+            }
+        } finally {
+            if (this._isSameMount(generation)) {
+                this.hideTypingIndicator();
             }
         }
     }
