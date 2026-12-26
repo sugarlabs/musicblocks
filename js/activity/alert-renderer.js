@@ -354,7 +354,7 @@ class AlertRenderer {
         }
 
         const container = activity.errorMsgText.parent;
-        container.visible = true;
+        container.visible = false;
         activity.errorMsgText.text = msg;
         this.positionMsgContainer(container, activity.errorMsgText);
         if (typeof container.uncache === "function") {

@@ -942,7 +942,7 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
 
         expect(activity.errorArtwork.noinput.visible).toBe(false);
         expect(activity.errorArtwork.noinput.updateCache).not.toHaveBeenCalled();
-        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.parent.visible).toBe(false);
         expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
         expect(activity.errorMsgText.parent.updateCache).toHaveBeenCalledTimes(1);
         expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
@@ -968,7 +968,7 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
 
         delete activity.errorArtwork.noinput;
         expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG)).not.toThrow();
-        expect(activity.errorMsgText.parent.visible).toBe(true);
+        expect(activity.errorMsgText.parent.visible).toBe(false);
         expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
     });
 
