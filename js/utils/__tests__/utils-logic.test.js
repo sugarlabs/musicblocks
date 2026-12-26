@@ -784,6 +784,17 @@ describe("Utility Logic Functions", () => {
 
         it("is zero when either argument is zero", () => {
             expect(LCD(0, 7)).toBe(0);
+            expect(LCD(7, 0)).toBe(0);
+            // Both zero used to divide by GCD(0, 0) and return NaN.
+            expect(LCD(0, 0)).toBe(0);
+            expect(LCD(-0, 0)).toBe(0);
+        });
+
+        it("keeps NaN when only one argument is zero and the other is not a number", () => {
+            expect(LCD(0, NaN)).toBeNaN();
+            expect(LCD(NaN, 0)).toBeNaN();
+            expect(LCD(0, undefined)).toBeNaN();
+            expect(LCD(undefined, 0)).toBeNaN();
         });
 
         it("returns a value that is a multiple of both inputs", () => {
