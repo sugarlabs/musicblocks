@@ -2158,6 +2158,11 @@ class Activity {
          * @param {boolean} closeAllWidgets  {if true close all open widgets}
          */
         this.sendAllToTrash = (addStartBlock, doNotSave, closeAllWidgets = true) => {
+            // Stop first: a running program keeps playing after its blocks are replaced.
+            if (this.turtles.running()) {
+                this._doHardStopButton();
+            }
+
             this.workspaceClears += 1;
             // Return to home position after loading new blocks.
             this.blocksContainer.x = 0;
