@@ -1227,7 +1227,7 @@ class ServerInterface {
         const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
 
         if (result.saved) {
-            callback({ success: true, offline: true });
+            callback({ success: true, offline: true, draftId: result.draftId });
         } else if (result.reason === "cap") {
             callback({
                 success: false,

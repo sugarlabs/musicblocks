@@ -84,7 +84,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                                 new MessageEvent("message", {
                                     data: {
                                         type: "MB_OFFLINE_COMMIT_RESULT",
-                                        success: true
+                                        success: true,
+                                        draftId: "new-draft"
                                     },
                                     origin: window.location.origin
                                 })
@@ -574,6 +575,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "riff-sha");
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentDraftId"), "old-draft");
 
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot 1");
 
@@ -591,6 +594,50 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "*"
             );
             expect(saved).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBeNull();
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "new-draft"
+            );
+        });
+
+        test("serializes overlapping offline saves and records the last acknowledgement", async () => {
+            const acknowledgements = [];
+            const wait = jest
+                .spyOn(gitDropdown, "_waitForMessage")
+                .mockImplementation(() => new Promise(resolve => acknowledgements.push(resolve)));
+            const first = gitDropdown._saveOfflineDraft("repo", "key", [], "First");
+            const second = gitDropdown._saveOfflineDraft("repo", "key", [], "Second");
+            expect(wait).toHaveBeenCalledTimes(1);
+            acknowledgements[0]({ success: true, draftId: "first" });
+            expect(await first).toBe(true);
+            expect(wait).toHaveBeenCalledTimes(2);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "first"
+            );
+            acknowledgements[1]({ success: true, draftId: "second" });
+            expect(await second).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "second"
+            );
+            expect(gitDropdown._pendingOfflineSave).toBeNull();
+        });
+
+        test("preserves a Time Travel restore made while an offline save is pending", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+            let acknowledge;
+            jest.spyOn(gitDropdown, "_waitForMessage").mockReturnValue(
+                new Promise(resolve => {
+                    acknowledge = resolve;
+                })
+            );
+            const saved = gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot");
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "restored-sha");
+            acknowledge({ success: true, draftId: "new-draft" });
+            expect(await saved).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                "restored-sha"
+            );
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBeNull();
         });
 
         test("reports a failed offline draft when the five-draft limit is reached", async () => {
@@ -2443,6 +2490,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(msgs.some(m => m.includes("Chorus"))).toBe(true);
             expect(msgs.some(m => m.includes("metaData"))).toBe(false);
             expect(msgs.some(m => m.includes("projectData"))).toBe(false);
+        });
+
+        test("marks the saved draft even when its clock timestamp sorts earlier", () => {
+            localStorage.setItem(gitDropdown._projectKey("mbGitCurrentDraftId"), "new-draft");
+            gitDropdown._renderHistoryPanel([
+                { sha: null, draftId: "old-draft", message: "Old", _pending: true },
+                { sha: null, draftId: "new-draft", message: "New", _pending: true }
+            ]);
+            expect(document.querySelector(".now-stop .git-tt-msg").textContent).toContain("New");
         });
 
         test("shows 'Sync Pending' badge on offline draft commits", () => {

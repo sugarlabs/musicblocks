@@ -853,7 +853,19 @@ class GitDropdownUI {
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+    _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+        const save = () =>
+            this._performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId);
+        const pending = this._pendingOfflineSave;
+        const operation = pending ? pending.then(save, save) : save();
+        const queued = operation.finally(() => {
+            if (this._pendingOfflineSave === queued) this._pendingOfflineSave = null;
+        });
+        this._pendingOfflineSave = queued;
+        return queued;
+    }
+
+    async _performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
@@ -861,6 +873,11 @@ class GitDropdownUI {
             this._showToast(_("Could not save offline — planet frame unavailable."), "error");
             return false;
         }
+
+        const currentShaKey = this._projectKey("mbGitCurrentSha", projectId);
+        const currentDraftKey = this._projectKey("mbGitCurrentDraftId", projectId);
+        const currentSha = gitStorage.getItem(currentShaKey);
+        const currentDraftId = gitStorage.getItem(currentDraftKey);
 
         planetIframe.contentWindow.postMessage(
             {
@@ -881,6 +898,14 @@ class GitDropdownUI {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
                 this.onSaveLocally(projectId);
+                if (
+                    gitStorage.getItem(currentShaKey) === currentSha &&
+                    gitStorage.getItem(currentDraftKey) === currentDraftId &&
+                    result.draftId
+                ) {
+                    gitStorage.removeItem(currentShaKey);
+                    gitStorage.setItem(currentDraftKey, result.draftId);
+                }
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
