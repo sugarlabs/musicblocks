@@ -3718,6 +3718,45 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        it.each([
+            ["data that is not a list", { 0: "start" }],
+            ["a row that is not a list", [[0, "start", 0, 0, [null, null, null]], 7]],
+            ["a block without a connections list", [[0, "start", 0, 0, 5]]],
+            ["a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+            ["a block connected to itself", [[0, "forward", 0, 0, [null, null, 0]]]],
+            ["a clamp with too few connections", [[0, "vibrato", 0, 0, [null]]]],
+            [
+                "a broken row after the playback queue",
+                [
+                    [0, "start", 0, 0, [null, null, null]],
+                    [1, 2, [0, "penup"]],
+                    [2, "forward"]
+                ]
+            ]
+        ])("isLoadable refuses %s, as the loader does", (_label, data) => {
+            expect(Blocks.isLoadable(data)).toBe(false);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.loadNewBlocks(data);
+            expect(mockActivity.errorMsg).toHaveBeenCalled();
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("isLoadable accepts an empty project and trailing legacy rows, and changes nothing", () => {
+            const legacy = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "penup", 0, 0, [0, null]],
+                [2, 2, [0, "penup"]],
+                [3, ["_saved_font_scale", 1], 0, 0, null]
+            ];
+            const copy = JSON.parse(JSON.stringify(legacy));
+
+            expect(Blocks.isLoadable([])).toBe(true);
+            expect(Blocks.isLoadable(legacy)).toBe(true);
+            expect(legacy).toEqual(copy);
+        });
+
         it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
             const parentCycle = [
                 [0, "start", 0, 0, [1, null]],
