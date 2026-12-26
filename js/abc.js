@@ -212,6 +212,25 @@ const INLINE_TUPLET_MARKERS = new Set([
 
 const getTupletTime = count => 2 ** Math.floor(Math.log2(Math.max(2, count)));
 
+// durationToNoteValue() caps NOTATIONROUNDDOWN at 128, so notes shorter than a
+// 128th arrive with roundDown = 128 even when tupletValue requires a shorter
+// written duration (e.g. [2, 128] or [3, 128] -> 256). Under (n:t, each note
+// sounds for t/n of its written value, so [n, base] needs base * getTupletTime(n).
+// Only apply this when roundDown hits the 128 cap so normal notes and explicit
+// roundDown values <= 128 keep using NOTATIONROUNDDOWN.
+const getTupletNoteDuration = tupletNotes => {
+    const roundDown = tupletNotes[NOTATIONROUNDDOWN];
+    const tuplet = tupletNotes[NOTATIONTUPLETVALUE];
+    const base = Array.isArray(tuplet) ? Number(tuplet[1]) : NaN;
+    if (roundDown >= 128 && Number.isFinite(base) && base > 0) {
+        const computed = base * getTupletTime(tuplet[0]);
+        if (computed > roundDown) {
+            return computed;
+        }
+    }
+    return roundDown;
+};
+
 // A note's length in sixteenths, the unit the header's L:1/16 counts in. The same
 // arithmetic convertDuration() reduces to a fraction, kept as a number so that
 // measures can be counted off.
@@ -758,17 +777,15 @@ class AbcExporter {
             if (entry[NOTATIONROUNDDOWN] === null || entry[NOTATIONROUNDDOWN] === undefined) {
                 return;
             }
-            this.parts.push(
-                convertDuration(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0)
-            );
-            // A tuplet note is written as the value it rounds down to but sounds
-            // shorter, in the ratio its (n:t header states.
+            const writtenDuration = getTupletNoteDuration(entry);
+            const dotCount = entry[NOTATIONDOTCOUNT] || 0;
+            this.parts.push(convertDuration(writtenDuration, dotCount));
+            // A tuplet note is written so that, under its (n:t header, it sounds
+            // for its true duration.
             if (Array.isArray(entry[NOTATIONTUPLETVALUE])) {
                 const inTuplet = entry[NOTATIONTUPLETVALUE][0];
                 this.sixteenths +=
-                    (sixteenthsOf(entry[NOTATIONROUNDDOWN], entry[NOTATIONDOTCOUNT] || 0) *
-                        getTupletTime(inTuplet)) /
-                    inTuplet;
+                    (sixteenthsOf(writtenDuration, dotCount) * getTupletTime(inTuplet)) / inTuplet;
             }
         };
 
