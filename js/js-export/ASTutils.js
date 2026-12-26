@@ -174,6 +174,12 @@ class ASTUtils {
     }
 
     /**
+     * Names of blocks the exporter has no mapping for when skipUnsupportedBlocks is enabled.
+     * Reset by JSGenerate.generateCode before each run.
+     */
+    static skippedBlocks = new Set();
+
+    /**
      * Records which actions have a Stop block directly in their own stack (not inside a
      * loop or other clamp). In Music Blocks such a Stop also ends the loop the action was
      * called from (Logo.doBreak), so these actions report it to their callers: the action
@@ -1408,11 +1414,14 @@ class ASTUtils {
      * @static
      * @param {[*]} flows - tree of flow statements
      * @param {Number} iterMax - highest iterator number in block
+     * @param {Object} [options] - generation options
+     * @param {Boolean} [options.skipUnsupportedBlocks=false] - skip unmapped blocks instead of throwing
      * @returns {[Object]} list of Abstract Syntax Trees
      * @throws {String} INVALID BLOCK Error
      */
-    static _getBlockAST(flows, iterMax) {
+    static _getBlockAST(flows, iterMax, options = {}) {
         if (flows === undefined || flows === null) return [];
+        const skipUnsupportedBlocks = Boolean(options?.skipUnsupportedBlocks);
 
         const ASTs = [];
         for (const flow of flows) {
@@ -1473,7 +1482,7 @@ class ASTUtils {
                 ASTs.push({
                     type: "SwitchStatement",
                     discriminant: ASTUtils._getArgsAST(flow[1])[0],
-                    cases: ASTUtils._getBlockAST(cases, iterMax)
+                    cases: ASTUtils._getBlockAST(cases, iterMax, options)
                 });
             } else if (flow[0] === "case") {
                 const AST = {
@@ -1487,7 +1496,7 @@ class ASTUtils {
                     ]
                 };
 
-                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax);
+                const flowASTs = ASTUtils._getBlockAST(flow[2], iterMax, options);
                 for (const i in flowASTs) {
                     AST["consequent"].splice(i, 0, flowASTs[i]);
                 }
@@ -1498,7 +1507,7 @@ class ASTUtils {
                     type: "SwitchCase",
                     test: null,
                     consequent: [
-                        ...ASTUtils._getBlockAST(flow[2], iterMax),
+                        ...ASTUtils._getBlockAST(flow[2], iterMax, options),
                         {
                             type: "BreakStatement",
                             label: null
@@ -1584,6 +1593,16 @@ class ASTUtils {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
                 } else if (instruction === "nameddoArg") {
                     ASTs.push(ASTUtils._getActionCallAST(idName, flow[1]));
+                } else if (skipUnsupportedBlocks) {
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
+                    }
+                } else {
+                    throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
                 }
             } else {
                 if (JSInterface.isSetter(flow[0])) {
@@ -1595,6 +1614,15 @@ class ASTUtils {
                     } else {
                         // no inner flow
                         ASTs.push(ASTUtils._getMethodCallAST(...flow));
+                    }
+                } else if (skipUnsupportedBlocks) {
+                    // Opt-in partial export: skip the unmapped block and preserve any inner clamp flows.
+                    ASTUtils.skippedBlocks.add(String(flow[0]));
+                    if (Array.isArray(flow[2])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[2], iterMax, options));
+                    }
+                    if (Array.isArray(flow[3])) {
+                        ASTs.push(...ASTUtils._getBlockAST(flow[3], iterMax, options));
                     }
                 } else {
                     throw `CANNOT PROCESS "${flow[0]}" BLOCK`;
@@ -1611,12 +1639,13 @@ class ASTUtils {
      * @static
      * @param {String} methodName - method name
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMethodAST(methodName, tree) {
+    static getMethodAST(methodName, tree, options = {}) {
         const AST = ASTUtils._getMethodDefAST(methodName);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["declarations"][0]["init"]["body"]["body"].splice(i, 0, ASTs[i]);
         }
@@ -1642,12 +1671,13 @@ class ASTUtils {
      *
      * @static
      * @param {[*]} tree - stacks tree for the mouse
+     * @param {Object} [options] - generation options
      * @returns {Object} mouse Abstract Syntax Tree for the tree
      */
-    static getMouseAST(tree) {
+    static getMouseAST(tree, options = {}) {
         const AST = deepClone(ASTUtils._mouseAST);
 
-        const ASTs = ASTUtils._getBlockAST(tree);
+        const ASTs = ASTUtils._getBlockAST(tree, undefined, options);
         for (const i in ASTs) {
             AST["expression"]["arguments"][0]["body"]["body"].splice(i, 0, ASTs[i]);
         }

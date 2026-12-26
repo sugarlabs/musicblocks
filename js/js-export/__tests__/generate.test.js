@@ -41,7 +41,8 @@ const ASTUtils = {
     setActionNames: jest.fn(),
     setStoppingActions: jest.fn(),
     getBoxNames: jest.fn(() => []),
-    _getActionIdentifier: jest.fn(name => name.replace(/ /g, "_"))
+    _getActionIdentifier: jest.fn(name => name.replace(/ /g, "_")),
+    skippedBlocks: new Set()
 };
 const astring = {
     generate: jest.fn()
@@ -1111,5 +1112,42 @@ describe("JSGenerate Class", () => {
         const tree = JSGenerate.startTrees[0];
         expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
         expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
+    });
+
+    describe("generateCode reporting of skippedBlocks", () => {
+        test("warns with sorted skipped block names when skipUnsupportedBlocks is enabled", () => {
+            JSGenerate.actionTrees = [];
+            JSGenerate.actionNames = [];
+            JSGenerate.startBlocks = [1];
+            JSGenerate.startTrees = [[["start", null, null]]];
+            astring.generate.mockReturnValue("code");
+            ASTUtils.getMouseAST.mockImplementation(() => {
+                ASTUtils.skippedBlocks.add("zebra");
+                ASTUtils.skippedBlocks.add("apple");
+                return { type: "EmptyStatement" };
+            });
+
+            JSGenerate.generateCode({ skipUnsupportedBlocks: true });
+
+            expect(JSGenerate.generateFailed).toBe(false);
+            expect(console.warn).toHaveBeenCalledWith(
+                "JAVASCRIPT EXPORT IS INCOMPLETE\nNo mapping for: apple, zebra"
+            );
+        });
+
+        test("clears skippedBlocks before each run and does not warn when empty", () => {
+            JSGenerate.actionTrees = [];
+            JSGenerate.actionNames = [];
+            JSGenerate.startBlocks = [1];
+            JSGenerate.startTrees = [[["start", null, null]]];
+            ASTUtils.getMouseAST.mockReturnValue({ type: "EmptyStatement" });
+            astring.generate.mockReturnValue("code");
+            ASTUtils.skippedBlocks.add("staleBlock");
+
+            JSGenerate.generateCode();
+
+            expect(ASTUtils.skippedBlocks.size).toBe(0);
+            expect(console.warn).not.toHaveBeenCalled();
+        });
     });
 });
