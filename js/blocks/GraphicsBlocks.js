@@ -1249,24 +1249,26 @@ function setupGraphicsBlocks(activity) {
             if (!Array.isArray(tur.painter._wrapStack)) {
                 tur.painter._wrapStack = [];
             }
-            tur.painter._wrapStack.push(tur.painter.wrap);
-            tur.painter.wrap = arg0 === "on";
-
-            const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
-
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
 
             const __listener = () => {
                 if (Array.isArray(tur.painter._wrapStack) && tur.painter._wrapStack.length > 0) {
                     tur.painter.wrap = tur.painter._wrapStack.pop();
                 }
             };
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            if (blk !== undefined && blk in activity.blocks.blockList) {
+                if (logo.registerClampListener("wrap", blk, turtle, __listener) === null) {
+                    return [args[1], 1];
+                }
+            } else {
+                const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
+                if (MusicBlocks.isRun) {
+                    const mouse = Mouse.getMouseFromTurtle(tur);
+                    if (mouse !== null) mouse.MB.listeners.push(listenerName);
+                }
+                logo.setTurtleListener(turtle, listenerName, __listener);
+            }
+            tur.painter._wrapStack.push(tur.painter.wrap);
+            tur.painter.wrap = arg0 === "on";
             return [args[1], 1];
         }
     }

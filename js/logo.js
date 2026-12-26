@@ -1199,17 +1199,27 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
-    static dispatchClampSignals(signals, stage) {
-        // Recursive Duplicate calls share an end block. Each visit ends one call.
-        let finishedDuplicate = false;
+    /**
+     * Unwind one visit to an exit, newest listener first. Each turtle has its
+     * own listener table, so the block ID identifies a clamp within this visit.
+     * Stop at a repeated block to leave the caller and everything below it queued.
+     *
+     * @param {Array} signals - Pending listener names at this exit.
+     * @param {Object} stage - Event target for the run.
+     * @param {Object} listeners - The current turtle's listeners, keyed by name.
+     */
+    static dispatchClampSignals(signals, stage, listeners) {
+        let dispatched;
         while (signals.length > 0) {
             const signal = signals[signals.length - 1];
-            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
-                if (finishedDuplicate) break;
-                finishedDuplicate = true;
+            const block = listeners?.[signal]?.clampBlock;
+            if (block !== undefined) {
+                if (!dispatched) dispatched = new Set();
+                if (dispatched.has(block)) break;
+                dispatched.add(block);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            if (signal !== null && signal !== undefined && stage) stage.dispatchEvent(signal);
         }
     }
 
@@ -1223,6 +1233,36 @@ class Logo {
      */
     constructListenerName(prefix, blk, turtle) {
         return Logo.constructListenerName(prefix, blk, turtle);
+    }
+
+    /**
+     * Registers a unique, one-time internal clamp exit callback.
+     * Detaches the listener before invoking the callback, including on re-entry.
+     * Persistent and user-defined events should use setTurtleListener directly.
+     *
+     * @param {string} prefix - Block or action identifier.
+     * @param {number} blk - Clamp block index.
+     * @param {number} turtle - Turtle index.
+     * @param {Function} listener - Clamp exit callback.
+     * @returns {string|null} Registered name, or null if there is no exit to dispatch it.
+     */
+    registerClampListener(prefix, blk, turtle, listener) {
+        const listenerName = this.constructListenerName(prefix, blk, turtle);
+        if (!this.setDispatchBlock(blk, turtle, listenerName)) return null;
+
+        const tur = this.turtles.ithTurtle(turtle);
+
+        const wrappedListener = (...args) => {
+            if (tur.listeners[listenerName] !== wrappedListener) return;
+
+            this.stage.removeEventListener(listenerName, wrappedListener, false);
+            delete tur.listeners[listenerName];
+            return listener(...args);
+        };
+
+        wrappedListener.clampBlock = blk;
+        this.setTurtleListener(turtle, listenerName, wrappedListener);
+        return listenerName;
     }
 
     /**
@@ -1275,7 +1315,7 @@ class Logo {
      * @param blk
      * @param turtle
      * @param {string} listenerName
-     * @returns {void}
+     * @returns {boolean} Whether an exit was found and the signal was queued.
      */
     setDispatchBlock(blk, turtle, listenerName) {
         const tur = this.turtles.ithTurtle(turtle);
@@ -1300,13 +1340,13 @@ class Logo {
             nextBlock = this.deps.utils.last(this.blockList[blk].connections);
         }
 
-        if (nextBlock !== null) {
-            if (nextBlock in tur.endOfClampSignals) {
-                tur.endOfClampSignals[nextBlock].push(listenerName);
-            } else {
-                tur.endOfClampSignals[nextBlock] = [listenerName];
-            }
+        if (nextBlock === null || nextBlock === undefined || nextBlock === -1) return false;
+        if (nextBlock in tur.endOfClampSignals) {
+            tur.endOfClampSignals[nextBlock].push(listenerName);
+        } else {
+            tur.endOfClampSignals[nextBlock] = [listenerName];
         }
+        return true;
     }
 
     /**
@@ -1898,12 +1938,11 @@ class Logo {
                 turtle.endOfClampSignals &&
                 Array.isArray(turtle.endOfClampSignals[popped.blk])
             ) {
-                while (turtle.endOfClampSignals[popped.blk].length > 0) {
-                    const signal = turtle.endOfClampSignals[popped.blk].pop();
-                    if (signal !== null && signal !== undefined && this.stage) {
-                        this.stage.dispatchEvent(signal);
-                    }
-                }
+                Logo.dispatchClampSignals(
+                    turtle.endOfClampSignals[popped.blk],
+                    this.stage,
+                    turtle.listeners
+                );
             }
             if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
                 Queue.recycle(popped);
@@ -3228,12 +3267,11 @@ class Logo {
                                     continue;
                                 }
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
+                                    Logo.dispatchClampSignals(
+                                        tur.endOfClampSignals[popped.blk],
+                                        logo.stage,
+                                        tur.listeners
+                                    );
                                 }
                                 Queue.recycle(popped);
                             }
@@ -3312,10 +3350,8 @@ class Logo {
         ===========================================================================
         */
             // Is the block in a queued clamp?
-            if (blk !== logo._ignoringBlock) {
-                if (blk in tur.endOfClampSignals) {
-                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
-                }
+            if (blk !== logo._ignoringBlock && blk in tur.endOfClampSignals) {
+                Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage, tur.listeners);
             }
 
             if (logo.statusMatrix && logo.statusMatrix.isOpen && !logo.inStatusMatrix) {
