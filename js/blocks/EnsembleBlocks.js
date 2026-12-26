@@ -1273,8 +1273,11 @@ function setupEnsembleBlocks(activity) {
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
             if (typeof a === "number") {
                 a = Math.floor(a) - 1; // Internally, we count from 0
-                if (a >= 0 && a < activity.turtles.getTurtleCount()) {
-                    return activity.turtles.getTurtle(a).name;
+                // Enumerate the same mice mouse count counts, so a trashed
+                // or companion turtle neither takes a slot nor is returned.
+                const countable = activity.turtles.getCountableTurtles();
+                if (a >= 0 && a < countable.length) {
+                    return countable[a].name;
                 } else {
                     if (_THIS_IS_MUSIC_BLOCKS_) {
                         activity.errorMsg(_("Cannot find mouse"));

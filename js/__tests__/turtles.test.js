@@ -1415,6 +1415,7 @@ describe("turtleCount", () => {
         turtles = {
             getTurtleCount: jest.fn(),
             getTurtle: jest.fn(),
+            getCountableTurtles: Turtles.TurtlesModel.prototype.getCountableTurtles,
             turtleCount: Turtles.TurtlesModel.prototype.turtleCount
         };
     });
@@ -1466,6 +1467,34 @@ describe("turtleCount", () => {
         });
 
         expect(turtles.turtleCount()).toBe(1);
+    });
+
+    test("getCountableTurtles lists the counted turtles in order", () => {
+        const list = [
+            { name: "Yertle", companionTurtle: 1, inTrash: false },
+            { name: "Companion", companionTurtle: undefined, inTrash: false },
+            { name: "Trashed", companionTurtle: undefined, inTrash: true },
+            { name: "Turtle2", companionTurtle: undefined, inTrash: false }
+        ];
+        turtles.getTurtleCount.mockReturnValue(list.length);
+        turtles.getTurtle.mockImplementation(t => list[t]);
+
+        expect(turtles.getCountableTurtles().map(turtle => turtle.name)).toEqual([
+            "Yertle",
+            "Turtle2"
+        ]);
+        expect(turtles.turtleCount()).toBe(2);
+    });
+
+    test("getCountableTurtles is empty when every turtle is in trash", () => {
+        turtles.getTurtleCount.mockReturnValue(2);
+        turtles.getTurtle.mockImplementation(() => ({
+            companionTurtle: undefined,
+            inTrash: true
+        }));
+
+        expect(turtles.getCountableTurtles()).toEqual([]);
+        expect(turtles.turtleCount()).toBe(0);
     });
 });
 
