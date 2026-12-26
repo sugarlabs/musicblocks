@@ -126,14 +126,33 @@ class Publisher {
         return null;
     }
 
-    addTags() {
+    rebuildChipTags() {
         const tags = this.Planet.TagsManifest || {};
         this.ChipTags = {};
         const keys = Object.keys(tags);
 
-        for (let i = 0; i < keys.length; i++)
-            if (tags[keys[i]].IsTagUserAddable === "1") this.ChipTags[tags[keys[i]].TagName] = null;
+        for (let i = 0; i < keys.length; i++) {
+            if (tags[keys[i]].IsTagUserAddable === "1") {
+                this.ChipTags[tags[keys[i]].TagName] = null;
+            }
+        }
+    }
 
+    recoverFromOffline() {
+        document.getElementById("publisher-offline-banner")?.remove();
+        this.rebuildChipTags();
+
+        // Update an open publish dialog without rebinding chip handlers.
+        if (document.querySelector("#tagsadd input")) {
+            const selected = jQuery(".chips-initial").material_chip("data");
+            if (Array.isArray(selected)) {
+                this.setTagInput(selected);
+            }
+        }
+    }
+
+    addTags() {
+        this.rebuildChipTags();
         const maxLength = 5;
 
         jQuery(".chips").on("chip.add", (e, chip) => {
@@ -596,8 +615,12 @@ class Publisher {
             banner.innerHTML =
                 `<svg viewBox="0 0 24 24" fill="white" width="16" height="16" style="flex-shrink:0;margin-top:1px">` +
                 `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
-                `</svg>` +
-                `<span>You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect.</span>`;
+                `</svg>`;
+            const message = document.createElement("span");
+            message.textContent = _(
+                "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+            );
+            banner.appendChild(message);
             const content = document.getElementById("publisher-content");
             if (content) content.insertBefore(banner, content.firstChild);
         }

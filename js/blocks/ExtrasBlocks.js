@@ -237,9 +237,9 @@ function setupExtrasBlocks(activity) {
                 if (logo.svgBackground) {
                     logo.svgOutput =
                         '<rect x="0" y="0" height="' +
-                        activity.canvas.height +
+                        activity.canvas.height / activity.turtleBlocksScale +
                         '" width="' +
-                        activity.canvas.width +
+                        activity.canvas.width / activity.turtleBlocksScale +
                         '" fill="' +
                         (getComputedStyle(document.body)
                             .getPropertyValue("--color-bg-primary")
@@ -623,7 +623,7 @@ function setupExtrasBlocks(activity) {
                                     activity.textMsg(args[0].toString());
                                 }
                             }
-                        } else if (logo.runningLilypond) {
+                        } else if (logo.runningLilypond || logo.runningAbc || logo.runningMxml) {
                             if (tur.singer.inNoteBlock.length > 0) {
                                 logo.notation.notationMarkup(turtle, args[0].toString());
                             }

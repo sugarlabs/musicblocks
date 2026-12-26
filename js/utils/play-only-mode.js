@@ -9,6 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
+/* global _ */
 /* exported isPlayOnlyScreenSize */
 
 // Shared across the DOMContentLoaded listener below and the Jest tests;
@@ -18,6 +19,8 @@ function isPlayOnlyScreenSize(width, height) {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+    var RESIZE_DEBOUNCE_MS = 150;
+    var resizeTimeout = null;
     let persistentNotification = null;
 
     function showPersistentNotification() {
@@ -25,7 +28,11 @@ document.addEventListener("DOMContentLoaded", function () {
             persistentNotification = document.createElement("div");
             persistentNotification.id = "persistentNotification";
             persistentNotification.textContent =
-                "Play only mode enabled. For full Music Blocks experience, use a larger display.";
+                typeof _ === "function"
+                    ? _(
+                          "Play only mode enabled. For full Music Blocks experience, use a larger display."
+                      )
+                    : "Play only mode enabled. For full Music Blocks experience, use a larger display.";
             document.body.appendChild(persistentNotification);
         }
     }
@@ -83,7 +90,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     togglePlayOnlyMode();
 
-    window.addEventListener("resize", togglePlayOnlyMode);
+    window.addEventListener("resize", function () {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(togglePlayOnlyMode, RESIZE_DEBOUNCE_MS);
+    });
 });
 
 if (typeof module !== "undefined" && module.exports) {

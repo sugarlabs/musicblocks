@@ -593,15 +593,16 @@ describe("setupPitchBlocks", () => {
             // Branch: lastNotePlayed with multi-digit and negative octaves
             turtles.ithTurtle(0).singer.lastNotePlayed = ["C10", 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("C", 10, expect.anything());
+            expect(global.pitchToNumber).toHaveBeenCalledWith("C", 10, expect.anything(), "equal");
 
             turtles.ithTurtle(0).singer.lastNotePlayed = ["A-1", 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("A", -1, expect.anything());
+            expect(global.pitchToNumber).toHaveBeenCalledWith("A", -1, expect.anything(), "equal");
 
             // Branch: lastNotePlayed is Hertz
             turtles.ithTurtle(0).singer.lastNotePlayed = [440, 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
+            expect(global.frequencyToPitch).toHaveBeenCalledWith(440, "equal");
 
             // Branch: lastNotePlayed null, check notePitches
             turtles.ithTurtle(0).singer.lastNotePlayed = null;
@@ -651,6 +652,34 @@ describe("setupPitchBlocks", () => {
             );
         });
 
+        it("MyPitchBlock reads and sets pitch numbers in the current temperament", () => {
+            // Pitch numbers count steps of the temperament in use, and so does
+            // the offset: in 19 EDO, C4 is pitch number 0 both ways.
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = [global.pitchToNumber, global.numberToPitch];
+            global.pitchToNumber = real.pitchToNumber;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["mypitch"];
+            const singer = turtles.ithTurtle(0).singer;
+            try {
+                logo.inStatusMatrix = false;
+                logo.synth.inTemperament = "equal19";
+                logo.synth.startingPitch = "C4";
+                singer.pitchNumberOffset = real.pitchToNumber("C", 4, "C major", "equal19");
+                singer.lastNotePlayed = ["C4", 4];
+                expect(block.arg(logo, 0, 10)).toBe(0);
+
+                block.setter(logo, 0, 0);
+                expect(singer.lastNotePlayed[0]).toBe("C4");
+                block.setter(logo, 19, 0);
+                expect(singer.lastNotePlayed[0]).toBe("C5");
+            } finally {
+                global.pitchToNumber = saved[0];
+                global.numberToPitch = saved[1];
+                logo.synth.inTemperament = "equal";
+            }
+        });
+
         it("MyPitchBlock gives G4 outside any note before a note has played", () => {
             const block = createdBlocks["mypitch"];
             const singer = turtles.ithTurtle(0).singer;
@@ -664,7 +693,7 @@ describe("setupPitchBlocks", () => {
 
             expect(block.arg(logo, 0, 10)).toBe(7);
             expect(global.getNote).not.toHaveBeenCalled();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("G", 4, singer.keySignature);
+            expect(global.pitchToNumber).toHaveBeenCalledWith("G", 4, singer.keySignature, "equal");
         });
     });
 
@@ -1013,6 +1042,28 @@ describe("setupPitchBlocks", () => {
 
             logo.parseArg.mockReturnValue(20);
             block.arg(logo, 0, 10);
+        });
+    });
+
+    describe("OutputToolsBlocks pitch numbers", () => {
+        it("reads a pitch number in the current temperament", () => {
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = global.numberToPitch;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["outputtools"];
+            const tur = activity.turtles.ithTurtle(0);
+            try {
+                logo.synth.inTemperament = "equal19";
+                logo.synth.startingPitch = "C4";
+                tur.singer.pitchNumberOffset = real.pitchToNumber("C", 4, "C major", "equal19");
+                activity.blocks.blockList[10].connections[1] = 20;
+                activity.blocks.blockList[20] = { name: "number", value: 0 };
+                logo.parseArg.mockReturnValue(0);
+                expect(block.arg(logo, 0, 10)).toBe("C4");
+            } finally {
+                global.numberToPitch = saved;
+                logo.synth.inTemperament = "equal";
+            }
         });
     });
 
@@ -1426,6 +1477,154 @@ describe("setupPitchBlocks", () => {
             );
         });
 
+        it("keeps a scale degree in the octave of the letter it is written with", () => {
+            const block = createdBlocks["pitch"];
+            const tur = turtles.ithTurtle(0);
+            const origKey = tur.singer.keySignature;
+            activity.blocks.blockList[10].connections[1] = 20;
+
+            try {
+                // 1♭ in A major is A♭4, a semitone below the tonic, not A♭5.
+                tur.singer.keySignature = "A major";
+                global.keySignatureToMode.mockImplementationOnce(() => ["A", "major"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("A");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "1b" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Ab",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // 7♯ in C major is B♯4 (the pitch of C5), not B♯5.
+                tur.singer.keySignature = "C major";
+                global.scaleDegreeToPitchMapping.mockReturnValue("B");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // Degree 3 of C♯ major is E♯4, not E♯5.
+                tur.singer.keySignature = "C#";
+                global.scaleDegreeToPitchMapping.mockReturnValue("E#");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "3" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "E#",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // A letter before the tonic's still moves up: 4♭ in G major is C♭5.
+                tur.singer.keySignature = "G major";
+                global.keySignatureToMode.mockImplementationOnce(() => ["G", "major"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "4b" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Cb",
+                    5,
+                    0,
+                    0,
+                    10
+                );
+
+                // Zero and negative degrees count down from the tonic: 0♯ in
+                // C major is B♯3 and -7♯ is B♯2.
+                tur.singer.keySignature = "C major";
+                global.scaleDegreeToPitchMapping.mockReturnValue("B");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "0#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    3,
+                    0,
+                    0,
+                    10
+                );
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "-7#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    2,
+                    0,
+                    0,
+                    10
+                );
+
+                // A degree on the tonic's letter goes by its accidental: degree 7 of
+                // D chinese is D♭5 (just below D5), and 0 is D♭4 (just below D4).
+                tur.singer.keySignature = "D chinese";
+                global.keySignatureToMode.mockImplementationOnce(() => ["D", "chinese"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("Db");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Db",
+                    5,
+                    0,
+                    0,
+                    10
+                );
+                global.keySignatureToMode.mockImplementationOnce(() => ["D", "chinese"]);
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "0" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Db",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // Degree 7 of C♯ algerian is C5, above C♯4.
+                tur.singer.keySignature = "C# algerian";
+                global.keySignatureToMode.mockImplementationOnce(() => ["C#", "algerian"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "C",
+                    5,
+                    0,
+                    0,
+                    10
+                );
+
+                // An accidental on the degree keeps the written C's octave: 0𝄪
+                // is C𝄪4, like 0 is C4. ("x" stands in for 𝄪 here, because the
+                // test globals spell a double sharp with the single-sharp sign.)
+                const origDoubleSharp = global.DOUBLESHARP;
+                global.DOUBLESHARP = "x";
+                try {
+                    global.keySignatureToMode.mockImplementationOnce(() => ["C#", "algerian"]);
+                    activity.blocks.blockList[20] = { name: "scaledegree2", value: "0x" };
+                    block.flow(["1", 4], logo, 0, 10);
+                    expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                        "Cx",
+                        4,
+                        0,
+                        0,
+                        10
+                    );
+                } finally {
+                    global.DOUBLESHARP = origDoubleSharp;
+                }
+            } finally {
+                tur.singer.keySignature = origKey;
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+            }
+        });
+
         it("treats a computed number with an accidental as a scale degree", () => {
             const block = createdBlocks["pitch"];
             activity.blocks.blockList[10].connections[1] = 20;
@@ -1496,7 +1695,6 @@ describe("setupPitchBlocks", () => {
 
         it("CustomPitchBlock passes parsed cents to playPitch", () => {
             const cpBlock = createdBlocks["custompitch"];
-            if (cpBlock instanceof DummyFlowBlock) return;
             cpBlock.flow(["D(+25" + CENTSSYMBOL + ")", 2], logo, 0, 10);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 2, 25, 0, 10);
 
@@ -1505,6 +1703,27 @@ describe("setupPitchBlocks", () => {
 
             cpBlock.flow(["^B(+0" + CENTSSYMBOL + ")", 4], logo, 0, 12);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("^B", 4, 0, 0, 12);
+        });
+
+        it("PitchBlock with custom note string passes parsed cents to playPitch", () => {
+            const pitchBlock = createdBlocks["pitch"];
+            pitchBlock.flow(["D(+25" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 25, 0, 10);
+        });
+
+        it("CustomPitchBlock consistently parses decimal, spaced, solfege, and custom-name cents", () => {
+            const cpBlock = createdBlocks["custompitch"];
+            cpBlock.flow(["D(+14.5" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 14.5, 0, 10);
+
+            cpBlock.flow(["D#(+12 c)", 3], logo, 0, 11);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D#", 3, 12, 0, 11);
+
+            cpBlock.flow(["sol(-14" + CENTSSYMBOL + ")", 4], logo, 0, 12);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("sol", 4, -14, 0, 12);
+
+            cpBlock.flow(["M3(+20" + CENTSSYMBOL + ")", 4], logo, 0, 13);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("M3", 4, 20, 0, 13);
         });
 
         it("pitch numbers >12 are scale degrees (not Hz) when EDO >12", () => {
@@ -1521,6 +1740,48 @@ describe("setupPitchBlocks", () => {
             expect(global.nthDegreeToPitch).toHaveBeenCalledWith("C", 19, 19);
 
             // Restore default
+            global.getCurrentEDO.mockReturnValue(12);
+        });
+
+        // The octave numbers the pitch the note sounds as: B in octave 4 is B4, so a scale that
+        // spells it C♭ has to write it C♭5. B♯ sounds as C, so its octave is one lower.
+        it.each([
+            ["C♭", 5],
+            ["C𝄫", 5],
+            ["B♯", 3],
+            ["B𝄪", 3],
+            ["B", 4],
+            ["C", 4],
+            ["E♯", 4]
+        ])("plays scale degree spelled %s in octave %i", (note, octave) => {
+            const block = createdBlocks["pitch"];
+            global.nthDegreeToPitch.mockReturnValue([note, 0]);
+
+            block.flow([5, 4], logo, 0, 10);
+
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                note,
+                octave,
+                0,
+                0,
+                10
+            );
+        });
+
+        it("keeps the octave of C♭ outside 12 EDO, where it names its own step", () => {
+            const block = createdBlocks["pitch"];
+            global.getCurrentEDO.mockReturnValue(19);
+            global.nthDegreeToPitch.mockReturnValue(["C♭", 0]);
+
+            block.flow([5, 4], logo, 0, 10);
+
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                "C♭",
+                4,
+                0,
+                0,
+                10
+            );
             global.getCurrentEDO.mockReturnValue(12);
         });
 
