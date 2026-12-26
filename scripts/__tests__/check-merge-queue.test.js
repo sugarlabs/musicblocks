@@ -75,6 +75,22 @@ describe("Music Blocks merge queue", () => {
         ]);
     });
 
+    it("detects unresolved needs and accepts normalized always() expressions", () => {
+        const jobs = { ...ci.workflow.jobs };
+        delete jobs.e2e;
+        expect(checkMergeQueue(withCI({ jobs }))).toEqual([
+            expect.stringContaining("unresolved needs for e2e")
+        ]);
+
+        for (const expr of ["${{always()}}", "always()\n"]) {
+            const updatedJobs = {
+                ...ci.workflow.jobs,
+                "ci-passed": { ...ci.workflow.jobs["ci-passed"], if: expr }
+            };
+            expect(checkMergeQueue(withCI({ jobs: updatedJobs }))).toEqual([]);
+        }
+    });
+
     it("flags missing and ambiguous check names", () => {
         expect(checkMergeQueue([ci, ci], ["Unknown"])).toEqual([
             expect.stringContaining("ambiguous"),

@@ -50,16 +50,27 @@ function triggers(on, event, action) {
     return types === undefined || [types].flat().includes(action);
 }
 
+function isAlwaysCondition(value) {
+    if (typeof value !== "string") return false;
+    let expr = value.trim();
+    if (expr.startsWith("${{") && expr.endsWith("}}")) {
+        expr = expr.slice(3, -2).trim();
+    }
+    return expr === "always()";
+}
+
 function checkMergeQueue(workflows, extraChecks = []) {
     const errors = [];
-    const jobs = workflows.flatMap(({ file, workflow }) =>
-        Object.entries(workflow?.jobs || {}).map(([id, job]) => ({
+    const jobs = workflows.flatMap(({ file, workflow }) => {
+        const workflowJobs = workflow?.jobs || {};
+        return Object.entries(workflowJobs).map(([id, job]) => ({
             file,
             on: workflow.on,
+            workflowJobs,
             job,
             name: job?.name || id
-        }))
-    );
+        }));
+    });
 
     for (const name of new Set([...DEFAULT_CHECKS, ...extraChecks])) {
         const matches = jobs.filter(item => item.name === name);
@@ -75,7 +86,7 @@ function checkMergeQueue(workflows, extraChecks = []) {
             );
             continue;
         }
-        const { file, on, job } = matches[0];
+        const { file, on, workflowJobs, job } = matches[0];
         const label = `${file} (${name})`;
         for (const action of ["opened", "synchronize"]) {
             if (!triggers(on, "pull_request", action)) {
@@ -86,9 +97,14 @@ function checkMergeQueue(workflows, extraChecks = []) {
             errors.push(`${label}: missing merge_group checks_requested trigger`);
         }
         if (name === "CI passed") {
-            const missing = REQUIRED_JOBS.filter(id => ![job.needs].flat().includes(id));
+            const needs = [job.needs].flat().filter(Boolean);
+            const missing = REQUIRED_JOBS.filter(id => !needs.includes(id));
             if (missing.length) errors.push(`${label}: missing needs for ${missing.join(", ")}`);
-            if (job.if !== "always()" && job.if !== "${{ always() }}") {
+            const unresolved = needs.filter(id => !Object.hasOwn(workflowJobs, id));
+            if (unresolved.length) {
+                errors.push(`${label}: unresolved needs for ${unresolved.join(", ")}`);
+            }
+            if (!isAlwaysCondition(job.if)) {
                 errors.push(`${label}: expected always() so failures reach the aggregate check`);
             }
         }

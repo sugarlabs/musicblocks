@@ -37,7 +37,9 @@ workflows. Update the defaults and tests when the team changes the required set.
 
 This is a static check. It cannot read GitHub settings, evaluate expressions, expand matrix
 names, validate branch or path filters, or verify external providers. Confirm those on
-GitHub. The command does not change repository settings or require a token.
+GitHub. The command does not change repository settings or require a token. The command
+does not read the steps of the aggregate job, so it cannot detect changes to the shell
+that reports dependency results.
 
 ## Pilot and rollback
 
