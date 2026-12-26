@@ -487,10 +487,10 @@ const instruments = { 0: {} };
  */
 const instrumentsSource = {};
 
-// Tracks how many _performNotes graph-rewire calls are in-flight per synth instance.
-// Used to prevent the cleanup callback from restoring the dry path while another
-// effects chain is still active on the same synth.
-const _effectsInFlight = new WeakMap();
+// Tracks the effect chain currently attached to each synth's output.
+// Ownership belongs to the latest chain so cleanup never leaves a synth wired
+// to a disposed node and targeted disconnect() preserves external analyser taps.
+const _activeEffectChain = new WeakMap();
 
 // The output each synth should play into, as last set by routeInstrument().
 const _routedOutput = new WeakMap();
@@ -2399,6 +2399,7 @@ function Synth() {
         let numFilters;
         const temp_filters = [];
         const effectsToDispose = [];
+        let activeChainEntry = null;
         const epoch = this._instrumentEpoch;
         const registerTransientNode = (list, node) => {
             list.push(node);
@@ -2483,13 +2484,6 @@ function Synth() {
                 }
                 // ─────────────────────────────────────────────────────────────────────
 
-                // Remove the dry path so effects are routed serially, not in parallel
-                _effectsInFlight.set(synth, (_effectsInFlight.get(synth) || 0) + 1);
-                try {
-                    synth.disconnect();
-                } catch (e) {
-                    /* already disconnected */
-                }
                 const chainNodes = [];
 
                 if (paramsFilters !== null && paramsFilters !== undefined) {
@@ -2639,30 +2633,56 @@ function Synth() {
                             temp_filters.forEach(disposeTransientNode);
                         }
 
-                        // Re-establish the dry path only when no other effects chain
-                        // is still active on this synth; otherwise the direct
-                        // connection would bypass the in-flight chain.
-                        const remaining = (_effectsInFlight.get(synth) || 1) - 1;
-                        _effectsInFlight.set(synth, remaining);
+                        // Re-establish the dry path only when this note still owns
+                        // the synth's active effect chain. Disconnect only that
+                        // chain head so external analyser taps remain attached.
                         if (
-                            this._instrumentEpoch === epoch &&
-                            remaining === 0 &&
-                            synth &&
-                            typeof synth.toDestination === "function"
+                            activeChainEntry &&
+                            _activeEffectChain.get(synth) === activeChainEntry
                         ) {
-                            try {
-                                synth.disconnect();
-                            } catch (_) {
-                                // Already disconnected — safe to ignore.
+                            _activeEffectChain.delete(synth);
+                            if (
+                                this._instrumentEpoch === epoch &&
+                                synth &&
+                                typeof synth.connect === "function" &&
+                                typeof synth.toDestination === "function"
+                            ) {
+                                try {
+                                    synth.disconnect(activeChainEntry.head);
+                                } catch (_) {
+                                    // Already disconnected — safe to ignore.
+                                }
+                                synth.connect(_routedOutput.get(synth) || output);
                             }
-                            synth.connect(_routedOutput.get(synth) || output);
                         }
                     } catch (e) {
                         console.debug("Error disposing effects:", e);
                     }
                 };
 
-                synth.chain(...chainNodes, output);
+                if (chainNodes.length > 0) {
+                    // Replace only the previous chain head or routed output so
+                    // external analyser taps (e.g. Oscilloscope) stay connected.
+                    const prevChain = _activeEffectChain.get(synth);
+                    const prevTarget = prevChain
+                        ? prevChain.head
+                        : _routedOutput.get(synth) || output;
+                    try {
+                        synth.disconnect(prevTarget);
+                    } catch (e) {
+                        /* already disconnected */
+                    }
+                    if (!prevChain && !_routedOutput.has(synth) && output !== Tone.Destination) {
+                        try {
+                            synth.disconnect(Tone.Destination);
+                        } catch (e) {
+                            /* already disconnected */
+                        }
+                    }
+                    activeChainEntry = { head: chainNodes[0] };
+                    _activeEffectChain.set(synth, activeChainEntry);
+                    synth.chain(...chainNodes, output);
+                }
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
                     if (setNote !== undefined && setNote) {
@@ -2709,15 +2729,21 @@ function Synth() {
             effectsToDispose.forEach(disposeTransientNode);
             temp_filters.forEach(disposeTransientNode);
 
-            const remaining = (_effectsInFlight.get(synth) || 1) - 1;
-            _effectsInFlight.set(synth, remaining);
-            if (
-                this._instrumentEpoch === epoch &&
-                remaining === 0 &&
-                synth &&
-                typeof synth.toDestination === "function"
-            ) {
-                synth.connect(_routedOutput.get(synth) || output);
+            if (activeChainEntry && _activeEffectChain.get(synth) === activeChainEntry) {
+                _activeEffectChain.delete(synth);
+                if (
+                    this._instrumentEpoch === epoch &&
+                    synth &&
+                    typeof synth.connect === "function" &&
+                    typeof synth.toDestination === "function"
+                ) {
+                    try {
+                        synth.disconnect(activeChainEntry.head);
+                    } catch (_) {
+                        // Already disconnected — safe to ignore.
+                    }
+                    synth.connect(_routedOutput.get(synth) || output);
+                }
             }
         }
     };
@@ -2765,7 +2791,7 @@ function Synth() {
         }
 
         _routedOutput.set(synth, output);
-        if ((_effectsInFlight.get(synth) || 0) > 0) {
+        if (_activeEffectChain.has(synth)) {
             return synth;
         }
 
