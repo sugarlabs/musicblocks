@@ -116,6 +116,8 @@ describe("setupIntervalsActions", () => {
                 notationKey: jest.fn()
             },
             temperamentSelected: [],
+            // The real one appends a counter; the old fixed name keeps these lookups readable.
+            constructListenerName: (prefix, blk, turtle) => `_${prefix}_${turtle}_${blk}`,
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn()
         };
@@ -1144,6 +1146,24 @@ describe("setupIntervalsActions", () => {
         Singer.IntervalsActions.setScalarInterval(2, 0, undefined);
 
         expect(mockMouse.MB.listeners).toContain("_interval_0_undefined");
+    });
+
+    test("a scalar interval that runs inside itself ends each run once", () => {
+        // An action that calls itself runs the same block again before the first run ends.
+        let count = 0;
+        logo.constructListenerName = (prefix, blk, turtle) =>
+            `_${prefix}_${turtle}_${blk}_${++count}`;
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((_, name, fn) => (listeners[name] = fn));
+        Singer.IntervalsActions.setScalarInterval(2, 0, "blk");
+        Singer.IntervalsActions.setScalarInterval(4, 0, "blk");
+        expect(turtle.singer.intervals).toEqual([2, 4]);
+
+        listeners["_interval_0_blk_2"]();
+        listeners["_interval_0_blk_2"]();
+        expect(turtle.singer.intervals).toEqual([2]);
+        listeners["_interval_0_blk_1"]();
+        expect(turtle.singer.intervals).toEqual([]);
     });
 
     test("setChordInterval push + pop", () => {
