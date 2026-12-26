@@ -223,8 +223,16 @@ class PlanetInterface {
             this.activity.blocks.palettes._hideMenus(true);
 
             const loadedProjectId = this.getCurrentGitRepoData?.()?.projectId;
-            const __afterLoad = () => {
+            let loadToken = null;
+            const belongsToThisLoad = payload =>
+                loadToken === null || loadToken === undefined || payload?.token === loadToken;
+            const stopWatching = () => {
                 pubsub.off("finishedLoading", __afterLoad);
+                pubsub.off("loadFailed", __onLoadFailed);
+            };
+            const __afterLoad = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
                 if (
                     !merge &&
                     this.activity.gitDropdownUI &&
@@ -233,8 +241,13 @@ class PlanetInterface {
                     this.activity.gitDropdownUI.initializeBaselineIfMissing(loadedProjectId);
                 }
             };
+            const __onLoadFailed = payload => {
+                if (!belongsToThisLoad(payload)) return;
+                stopWatching();
+            };
 
             pubsub.on("finishedLoading", __afterLoad);
+            pubsub.on("loadFailed", __onLoadFailed);
 
             try {
                 if (
@@ -244,7 +257,7 @@ class PlanetInterface {
                     data === "[]" ||
                     (typeof data === "string" && data.trim() === "")
                 ) {
-                    this.activity.justLoadStart();
+                    loadToken = this.activity.justLoadStart();
                 } else {
                     const obj = typeof data === "string" ? JSON.parse(data) : data;
                     if (
@@ -252,12 +265,13 @@ class PlanetInterface {
                         obj === undefined ||
                         (Array.isArray(obj) && obj.length === 0)
                     ) {
-                        this.activity.justLoadStart();
+                        loadToken = this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj, merge);
+                        loadToken = this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
+                stopWatching();
                 this.activity.errorMsg(e);
             }
 

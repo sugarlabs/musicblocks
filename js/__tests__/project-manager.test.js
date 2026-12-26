@@ -702,6 +702,65 @@ describe("_loadStart", () => {
         expect(initSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("initializes missing git baseline only when finishedLoading matches _loadStart token", async () => {
+        const initSpy = jest.fn();
+        const activity = makeActivity({
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(2);
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        global.pubsub.emit("finishedLoading");
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+
+        initSpy.mockClear();
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: '[{"name":"start"}]',
+            removeItem: jest.fn()
+        };
+        const sessionActivity = makeActivity({
+            storage,
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        sessionActivity.blocks.loadNewBlocks.mockReturnValueOnce(12);
+        const pm2 = new ProjectManager(sessionActivity);
+        await pm2._loadStart(sessionActivity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 12 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores earlier finishedLoading when empty session routes through justLoadStart", async () => {
+        const initSpy = jest.fn();
+        const storage = {
+            currentProject: "Test",
+            SESSIONTest: "[]",
+            removeItem: jest.fn()
+        };
+        const activity = makeActivity({
+            storage,
+            gitDropdownUI: { initializeBaselineIfMissing: initSpy }
+        });
+        activity.justLoadStart.mockReturnValueOnce(22);
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        global.pubsub.emit("finishedLoading", { token: 1 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 22 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("defaults to this.activity when that is falsy", async () => {
         const activity = makeActivity();
         const pm = new ProjectManager(activity);

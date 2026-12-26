@@ -1411,6 +1411,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             gitDropdown.initializeBaselineIfMissing("drums");
             expect(localStorage.getItem("mbGitLastSavedHash:drums")).toBeNull();
+
+            useProject({ ...guitar, projectId: "drums" });
+            mockActivity.prepareExport.mockReturnValue("loaded drum blocks");
+            gitDropdown.initializeBaselineIfMissing();
+            expect(localStorage.getItem("mbGitLastSavedHash:drums")).toBe(
+                gitDropdown._simpleHash("loaded drum blocks")
+            );
         });
 
         test("shows the new repo before Planet links it to the project", async () => {

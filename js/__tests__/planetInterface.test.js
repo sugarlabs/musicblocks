@@ -1646,6 +1646,61 @@ describe("PlanetInterface", () => {
         expect(initSpy).toHaveBeenCalledWith("proj-1");
     });
 
+    it("loadProjectFromData removes listeners on sync parse error so later loads do not initialize baseline", () => {
+        const initSpy = jest.fn();
+        mockActivity.gitDropdownUI = { initializeBaselineIfMissing: initSpy };
+        planetInterface.iframe = { style: { display: "" } };
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+        planetInterface.getCurrentGitRepoData = jest.fn(() => ({ projectId: "proj-1" }));
+
+        planetInterface.loadProjectFromData("invalid json", false);
+        global.pubsub.emit("finishedLoading", { token: 1 });
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(expect.any(SyntaxError));
+        expect(initSpy).not.toHaveBeenCalled();
+    });
+
+    it("loadProjectFromData matches load token on finishedLoading and loadFailed", () => {
+        const initSpy = jest.fn();
+        mockActivity.gitDropdownUI = { initializeBaselineIfMissing: initSpy };
+        planetInterface.iframe = { style: { display: "" } };
+        planetInterface.getCurrentProjectName = jest.fn(() => "foo");
+        planetInterface.getCurrentGitRepoData = jest.fn(() => ({ projectId: "proj-1" }));
+
+        mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(10);
+        planetInterface.loadProjectFromData('{"test": 1}', false);
+        global.pubsub.emit("finishedLoading", { token: 99 });
+        global.pubsub.emit("loadFailed", { token: 99 });
+        global.pubsub.emit("finishedLoading");
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("loadFailed", { token: 10 });
+        global.pubsub.emit("finishedLoading", { token: 10 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(11);
+        planetInterface.loadProjectFromData('{"test": 2}', false);
+        global.pubsub.emit("finishedLoading", { token: 11 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(initSpy).toHaveBeenCalledWith("proj-1");
+    });
+
+    it("loadProjectFromData matches load token returned by justLoadStart for empty data", () => {
+        const initSpy = jest.fn();
+        mockActivity.gitDropdownUI = { initializeBaselineIfMissing: initSpy };
+        mockActivity.justLoadStart.mockReturnValueOnce(21);
+        planetInterface.iframe = { style: { display: "" } };
+        planetInterface.getCurrentProjectName = jest.fn(() => "Empty");
+        planetInterface.getCurrentGitRepoData = jest.fn(() => ({ projectId: "proj-empty" }));
+
+        planetInterface.loadProjectFromData("[]", false);
+        global.pubsub.emit("finishedLoading", { token: 99 });
+        expect(initSpy).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 21 });
+        expect(initSpy).toHaveBeenCalledWith("proj-empty");
+    });
+
     it("loadProjectFromData catches JSON parse errors and calls activity.errorMsg", () => {
         planetInterface.iframe = { style: { display: "" } };
         planetInterface.getCurrentProjectName = jest.fn(() => "foo");
