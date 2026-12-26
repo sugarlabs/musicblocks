@@ -27,6 +27,8 @@ const LegoWidget = global.LegoWidget;
 const LegoBricksMedia = global.LegoBricksMedia;
 const METHODS = [
     "_uploadImage",
+    "_loadImageFile",
+    "_loadSamplePreset",
     "_handleImageUpload",
     "_startWebcam",
     "_stopWebcam",
@@ -103,6 +105,12 @@ describe("LegoBricksMedia", () => {
             expect(readerInstance).toBeNull();
         });
 
+        test("loads an image file directly via _loadImageFile", () => {
+            const file = { type: "image/jpeg" };
+            widget._loadImageFile(file);
+            expect(readerInstance.readAsDataURL).toHaveBeenCalledWith(file);
+        });
+
         test("shows the image in a new wrapper once it is read", () => {
             const file = { type: "image/png" };
             widget._handleImageUpload({ target: { files: [file] } });
@@ -128,6 +136,33 @@ describe("LegoBricksMedia", () => {
 
             expect(track.stop).toHaveBeenCalledTimes(1);
             expect(widget.webcamVideo).toBeNull();
+        });
+    });
+
+    describe("_loadSamplePreset", () => {
+        beforeEach(() => {
+            widget._activateMediaDisplay = jest.fn();
+            widget._stopWebcam = jest.fn();
+        });
+
+        test("loads the rainbow and melody SVG presets and activates media display", () => {
+            widget._loadSamplePreset("rainbow");
+            let img = widget.imageDisplayArea.querySelector("img");
+            expect(img).not.toBeNull();
+            expect(img.src).toContain("data:image/svg+xml");
+            expect(decodeURIComponent(img.src)).toContain("#FF0000");
+            expect(widget._activateMediaDisplay).toHaveBeenCalledTimes(1);
+            expect(widget.activity.textMsg).toHaveBeenCalledWith("Rainbow sample loaded");
+
+            widget._loadSamplePreset("melody");
+            img = widget.imageDisplayArea.querySelector("img");
+            expect(decodeURIComponent(img.src)).toContain("#00FF00");
+            expect(widget.activity.textMsg).toHaveBeenCalledWith("Melody Blocks sample loaded");
+        });
+
+        test("falls back to rainbow preset for unknown preset names", () => {
+            widget._loadSamplePreset("unknown");
+            expect(widget.activity.textMsg).toHaveBeenCalledWith("Rainbow sample loaded");
         });
     });
 
