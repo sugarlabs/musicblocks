@@ -52,6 +52,7 @@ class Notation {
         this._notationDrumStaging = {};
         // _markup is used to aggregate markup for individual notes
         this._markup = {};
+        this._pendingLyrics = new Map();
         // _pickup is used to manage the specification of a pickup
         this._pickupPOW2 = {};
         this._pickupPoint = {};
@@ -70,6 +71,7 @@ class Notation {
         this._notationStaging = notationStaging;
         // Text still waiting for a note belongs to the run that was staged before.
         this._markup = {};
+        this._pendingLyrics.clear();
     }
 
     /**
@@ -135,7 +137,9 @@ class Notation {
         this._markup[turtle] = [];
         this._pickupPoint[turtle] = null;
 
-        return { saved, temporary };
+        const lyrics = this._pendingLyrics.get(turtle);
+        this._pendingLyrics.delete(turtle);
+        return { saved, temporary, lyrics };
     }
 
     /**
@@ -146,13 +150,15 @@ class Notation {
      * @param {Object} aside - what setStagingAside returned.
      * @returns {void}
      */
-    restoreStaging(turtle, { saved, temporary }) {
+    restoreStaging(turtle, { saved, temporary, lyrics }) {
         // A turtle restarted in between has new staging, so its notation starts over.
         if (this._notationStaging[turtle] !== temporary) {
             this._markup[turtle] = [];
             return;
         }
 
+        if (lyrics) this._pendingLyrics.set(turtle, lyrics);
+        else this._pendingLyrics.delete(turtle);
         for (const store in saved) {
             if (saved[store] === undefined) {
                 delete this[store][turtle];
@@ -235,7 +241,7 @@ class Notation {
      *     before its last, which carries its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false, noteBlock) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -248,7 +254,7 @@ class Notation {
             : tur.singer.voices?.length
               ? last(tur.singer.voices)
               : "electronic synth";
-        this._notationStaging[turtle].push([
+        const entry = [
             note,
             obj[0],
             obj[1],
@@ -258,7 +264,11 @@ class Notation {
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null,
             instrumentName
-        ]);
+        ];
+        const lyrics = this.takeLyrics(turtle, noteBlock);
+        // Index 8 holds the instrument name. Lyrics follow it on pitched notes only.
+        if (lyrics && note.some(pitch => pitch !== "R")) entry[9] = lyrics;
+        this._notationStaging[turtle].push(entry);
 
         // If an identifiable drum is specified, add the drum.
         // Otherwise (no drum, or noise), add a rest to the drum line.
@@ -317,6 +327,24 @@ class Notation {
         } else {
             this._markup[turtle] = [arg];
         }
+    }
+
+    /** Consume the verses for one note, including when swing skips that note. */
+    takeLyrics(turtle, noteBlock) {
+        const pending = this._pendingLyrics.get(turtle);
+        if (noteBlock === undefined || !pending?.has(noteBlock)) return;
+        const lyrics = pending.get(noteBlock);
+        pending.delete(noteBlock);
+        if (pending.size === 0) this._pendingLyrics.delete(turtle);
+        return lyrics;
+    }
+
+    /** Queue an imported lyric for its owning note block, not the next staged note. */
+    queueLyric(turtle, noteBlock, lyric) {
+        if (!this._pendingLyrics.has(turtle)) this._pendingLyrics.set(turtle, new Map());
+        const pending = this._pendingLyrics.get(turtle);
+        if (!pending.has(noteBlock)) pending.set(noteBlock, []);
+        pending.get(noteBlock).push(lyric);
     }
 
     /**
