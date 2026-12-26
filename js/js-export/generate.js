@@ -106,7 +106,7 @@ class JSGenerate {
          * @param {Number} level - for clamp/doubleclamp blocks: 0/undefined for first flow, 1 for second flow
          * @returns {[*]} tree from blk
          */
-        function GenerateStackTree(blk, tree, level) {
+        function GenerateStackTree(blk, tree, level, inAction = false) {
             /**
              * Recursively generates a tree representation of the arguments starting with blk.
              *
@@ -172,6 +172,13 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push(["box", String(arg.privateData)]);
+                            } else if (arg.name === "namedarg" && inAction) {
+                                const isNumeric =
+                                    typeof arg.privateData === "number" ||
+                                    (typeof arg.privateData === "string" &&
+                                        arg.privateData.trim() !== "");
+                                const index = isNumeric ? Number(arg.privateData) : NaN;
+                                args.push(["arg", Number.isFinite(index) ? [index] : []]);
                             } else {
                                 args.push(arg.value);
                             }
@@ -221,10 +228,10 @@ class JSGenerate {
                     last(tree).push(args.length === 0 ? null : args);
 
                     if (nextBlk.protoblock && nextBlk.protoblock.style === "clamp") {
-                        last(tree).push(GenerateStackTree(nextBlk, []));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 0, inAction));
                     } else if (nextBlk.protoblock && nextBlk.protoblock.style === "doubleclamp") {
-                        last(tree).push(GenerateStackTree(nextBlk, [], 1));
-                        last(tree).push(GenerateStackTree(nextBlk, [], 0));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 1, inAction));
+                        last(tree).push(GenerateStackTree(nextBlk, [], 0, inAction));
                     } else {
                         last(tree).push(null);
                     }
@@ -242,7 +249,9 @@ class JSGenerate {
         }
 
         for (const blk of JSGenerate.startBlocks) {
-            JSGenerate.startTrees.push(GenerateStackTree(globalActivity.blocks.blockList[blk], []));
+            JSGenerate.startTrees.push(
+                GenerateStackTree(globalActivity.blocks.blockList[blk], [], 0, false)
+            );
         }
 
         for (const blk of JSGenerate.actionBlocks) {
@@ -251,7 +260,7 @@ class JSGenerate {
                     .value
             );
             JSGenerate.actionTrees.push(
-                GenerateStackTree(globalActivity.blocks.blockList[blk], [])
+                GenerateStackTree(globalActivity.blocks.blockList[blk], [], 0, true)
             );
         }
     }

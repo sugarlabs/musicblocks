@@ -1112,4 +1112,230 @@ describe("JSGenerate Class", () => {
         expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
         expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
     });
+
+    test("exports namedarg block as ['arg', [index]] inside action stacks and falls back for missing/non-numeric privateData", () => {
+        globalActivity.blocks.stackList = [0, 10];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "action",
+                trash: false,
+                connections: [null, 1, 2, null],
+                protoblock: { style: "clamp" }
+            },
+            1: { name: "text", value: "poly", connections: [0], protoblock: { style: "value" } },
+            2: {
+                name: "repeat",
+                connections: [0, 3, 4, 8],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            3: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [2],
+                protoblock: { style: "value", args: 0 }
+            },
+            4: {
+                name: "right",
+                connections: [2, 5, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "divide",
+                connections: [4, 6, 7],
+                protoblock: { style: "arg", args: 2 }
+            },
+            6: { name: "number", value: 360, connections: [5], protoblock: { style: "value" } },
+            7: {
+                name: "namedarg",
+                value: null,
+                privateData: 2,
+                connections: [5],
+                protoblock: { style: "value", args: 0 }
+            },
+            8: {
+                name: "repeat",
+                connections: [2, 9, null, 13],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            9: {
+                name: "namedarg",
+                value: null,
+                privateData: null,
+                connections: [8],
+                protoblock: { style: "value", args: 0 }
+            },
+            13: {
+                name: "repeat",
+                connections: [8, 14, null, 15],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            14: {
+                name: "namedarg",
+                value: null,
+                privateData: false,
+                connections: [13],
+                protoblock: { style: "value", args: 0 }
+            },
+            15: {
+                name: "repeat",
+                connections: [13, 16, null, null],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            16: {
+                name: "namedarg",
+                value: null,
+                privateData: "abc",
+                connections: [15],
+                protoblock: { style: "value", args: 0 }
+            },
+            10: {
+                name: "start",
+                trash: false,
+                connections: [null, 11, null],
+                protoblock: { style: "hat" }
+            },
+            11: {
+                name: "right",
+                connections: [10, 12, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            12: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [11],
+                protoblock: { style: "value", args: 0 }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionTrees[0]).toEqual([
+            ["repeat", [["arg", [1]]], [["right", [["divide", [360, ["arg", [2]]]]], null]]],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []]
+        ]);
+        expect(JSGenerate.startTrees[0]).toEqual([["right", [null], null]]);
+    });
+
+    test("falls back to ['arg', []] for empty, whitespace, undefined, NaN, Infinity and propagates inAction into doubleclamp branches", () => {
+        globalActivity.blocks.stackList = [0];
+        globalActivity.blocks.blockList = {
+            0: {
+                name: "action",
+                trash: false,
+                connections: [null, 1, 2, null],
+                protoblock: { style: "clamp" }
+            },
+            1: { name: "text", value: "act", connections: [0], protoblock: { style: "value" } },
+            2: {
+                name: "ifthenelse",
+                connections: [0, 3, 4, 6, 8],
+                protoblock: { style: "doubleclamp", args: 3 }
+            },
+            3: { name: "boolean", value: true, connections: [2], protoblock: { style: "value" } },
+            4: {
+                name: "right",
+                connections: [2, 5, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "namedarg",
+                value: null,
+                privateData: "1",
+                connections: [4],
+                protoblock: { style: "value", args: 0 }
+            },
+            6: {
+                name: "left",
+                connections: [2, 7, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            7: {
+                name: "namedarg",
+                value: null,
+                privateData: "2",
+                connections: [6],
+                protoblock: { style: "value", args: 0 }
+            },
+            8: {
+                name: "repeat",
+                connections: [2, 9, null, 10],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            9: {
+                name: "namedarg",
+                value: null,
+                privateData: "",
+                connections: [8],
+                protoblock: { style: "value", args: 0 }
+            },
+            10: {
+                name: "repeat",
+                connections: [8, 11, null, 12],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            11: {
+                name: "namedarg",
+                value: null,
+                privateData: "   ",
+                connections: [10],
+                protoblock: { style: "value", args: 0 }
+            },
+            12: {
+                name: "repeat",
+                connections: [10, 13, null, 14],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            13: {
+                name: "namedarg",
+                value: null,
+                privateData: undefined,
+                connections: [12],
+                protoblock: { style: "value", args: 0 }
+            },
+            14: {
+                name: "repeat",
+                connections: [12, 15, null, 16],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            15: {
+                name: "namedarg",
+                value: null,
+                privateData: NaN,
+                connections: [14],
+                protoblock: { style: "value", args: 0 }
+            },
+            16: {
+                name: "repeat",
+                connections: [14, 17, null, null],
+                protoblock: { style: "clamp", args: 2 }
+            },
+            17: {
+                name: "namedarg",
+                value: null,
+                privateData: Infinity,
+                connections: [16],
+                protoblock: { style: "value", args: 0 }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionTrees[0]).toEqual([
+            [
+                "ifthenelse",
+                [true],
+                [["right", [["arg", [1]]], null]],
+                [["left", [["arg", [2]]], null]]
+            ],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []],
+            ["repeat", [["arg", []]], []]
+        ]);
+    });
 });
