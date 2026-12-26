@@ -202,6 +202,8 @@ msgstr ""
 #: js/piemenus.js:1849
 #: js/logoconstants.js:42
 #: js/piemenus.js:1849
+#: js/logoconstants.js:42
+#: js/piemenus.js:1849
 msgid "Not a valid pitch name"
 msgstr "చెల్లని పిచ్ పేరు కాదు"
 
@@ -215,27 +217,27 @@ msgstr ""
 #: js/macros.js:300
 #: js/macros.js:866
 #: js/rubrics.js:534
-#: js/palette.js:1648
-#: js/palette.js:1657
-#: js/palette.js:1666
-#: js/palette.js:1675
-#: js/palette.js:2412
-#: js/palette.js:2423
-#: js/palette.js:2434
-#: js/palette.js:2445
-#: js/palette.js:2464
 #: js/turtledefs.js:136
 #: js/turtledefs.js:234
 #: js/block.js:1879
 #: js/block.js:5575
-#: js/blocks.js:2139
-#: js/blocks.js:4226
-#: js/blocks.js:4227
-#: js/blocks.js:4400
-#: js/blocks.js:4799
-#: js/blocks.js:5060
-#: js/blocks.js:6838
-#: js/blocks.js:8537
+#: js/blocks.js:2151
+#: js/blocks.js:4238
+#: js/blocks.js:4239
+#: js/blocks.js:4412
+#: js/blocks.js:4811
+#: js/blocks.js:5072
+#: js/blocks.js:6850
+#: js/blocks.js:8549
+#: js/palette.js:1660
+#: js/palette.js:1669
+#: js/palette.js:1678
+#: js/palette.js:1687
+#: js/palette.js:2424
+#: js/palette.js:2435
+#: js/palette.js:2446
+#: js/palette.js:2457
+#: js/palette.js:2476
 #: js/blocks/MeterBlocks.js:771
 #: js/blocks/MeterBlocks.js:824
 #: js/blocks/MeterBlocks.js:887
@@ -274,10 +276,10 @@ msgstr ""
 #: js/svgAssetSelector.js:66
 #: js/piemenu-block-context.js:138
 #: js/gitDropdown.js:1056
-#: js/palette.js:2046
-#: js/palette.js:2050
-#: js/SaveInterface.js:1270
 #: js/gitTutorial.js:343
+#: js/SaveInterface.js:1276
+#: js/palette.js:2058
+#: js/palette.js:2062
 #: js/widgets/widgetWindows.js:611
 #: js/widgets/TemperamentUI.js:511
 #: js/widgets/TemperamentUI.js:512
@@ -379,7 +381,12 @@ msgstr ""
 msgid "Solo"
 msgstr ""
 
+#: js/piemenu-block-context.js:205
+msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
+msgstr "శాంపిల్ కాపీ చేయడానికి, మీరు విడ్జెట్‌ను మళ్లీ లోడ్ చేయాలి, శాంపిల్ ఇంపోర్ట్ చేయాలి మరియు ఎగుమతి చేయాలి."
+
 #: js/piemenu-block-context.js:228
+#: js/block.js:4201
 msgid "You can restore deleted blocks from the trash with the Restore From Trash button."
 msgstr "మీరు ట్రాష్ నుండి పునరుద్ధరించు బటన్‌తో తొలగించిన బ్లాక్‌లను పునరుద్ధరించవచ్చు."
 
@@ -402,10 +409,10 @@ msgstr "రిధం"
 #: js/turtledefs.js:129
 #: js/turtledefs.js:227
 #: js/block.js:3301
+#: js/blocks/SensorsBlocks.js:195
 #: js/blocks/IntervalsBlocks.js:65
 #: js/blocks/PitchBlocks.js:2055
 #: js/blocks/PitchBlocks.js:2069
-#: js/blocks/SensorsBlocks.js:195
 #: js/widgets/phrasemaker.js:1462
 #: js/widgets/MusicKeyboardEditing.js:533
 #. TRANS: pitch number
@@ -502,6 +509,10 @@ msgstr ""
 msgid "Start tracking my project"
 msgstr ""
 
+#: js/gitDropdown.js:450
+msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
+msgstr ""
+
 #: js/gitDropdown.js:453
 msgid "Your Project is Tracked"
 msgstr ""
@@ -579,6 +590,10 @@ msgstr ""
 msgid "Setting up tracking…"
 msgstr ""
 
+#: js/gitDropdown.js:604
+msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
+msgstr ""
+
 #: js/gitDropdown.js:607
 msgid "Name Already Taken"
 msgstr ""
@@ -642,6 +657,10 @@ msgstr ""
 
 #: js/gitDropdown.js:888
 msgid "You've reached 5 offline saves. Connect to the internet to sync first."
+msgstr ""
+
+#: js/gitDropdown.js:893
+msgid "Start tracking your project first (while online), then you can save offline."
 msgstr ""
 
 #: js/gitDropdown.js:900
@@ -740,6 +759,10 @@ msgstr ""
 msgid "Showing locally saved drafts"
 msgstr ""
 
+#: js/gitDropdown.js:1652
+msgid "What did you change or add? Saving a moment before you time travel."
+msgstr ""
+
 #: js/gitDropdown.js:1656
 #: js/gitDropdown.js:1719
 msgid "Mark & Go Back"
@@ -747,6 +770,10 @@ msgstr ""
 
 #: js/gitDropdown.js:1676
 msgid "Undo Your Changes"
+msgstr ""
+
+#: js/gitDropdown.js:1687
+msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
 msgstr ""
 
 #: js/gitDropdown.js:1701
@@ -781,6 +808,10 @@ msgstr ""
 
 #: js/gitDropdown.js:1969
 msgid "You Have Unsaved Changes"
+msgstr ""
+
+#: js/gitDropdown.js:1974
+msgid "Going back will replace what you are working on right now. What would you like to do?"
 msgstr ""
 
 #: js/gitDropdown.js:1991
@@ -917,11 +948,11 @@ msgid "bat"
 msgstr "బ్యాట్"
 
 #: js/lilypond.js:1006
-#: js/palette.js:1701
 #: js/turtledefs.js:134
 #: js/turtledefs.js:232
 #: js/block.js:1970
 #: js/block.js:3305
+#: js/palette.js:1713
 #: js/blocks/DrumBlocks.js:501
 #: js/blocks/VolumeBlocks.js:540
 #: js/blocks/RhythmBlocks.js:839
@@ -932,10 +963,10 @@ msgstr "డ్రమ్"
 #: js/lilypond.js:1022
 #: js/block.js:1893
 #: js/turtles.js:116
-#: js/logo.js:2667
-#: js/logo.js:2779
 #: js/turtle-painter.js:1541
 #: js/turtle-painter.js:1542
+#: js/logo.js:2667
+#: js/logo.js:2779
 #: js/blocks/ProgramBlocks.js:1529
 #: js/blocks/ActionBlocks.js:1245
 #: js/widgets/jseditor.js:1331
@@ -947,173 +978,6 @@ msgstr "ప్రారంభించు"
 #: js/blocks/ActionBlocks.js:1278
 msgid "start drum"
 msgstr "డ్రమ్ ప్రారంభం"
-
-#: js/palette.js:920
-msgid "Added %s, after %s"
-msgstr ""
-
-#: js/palette.js:921
-msgid "Added %s on its own"
-msgstr ""
-
-#: js/palette.js:975
-msgid "Block Palettes"
-msgstr "బ్లాక్ ప్యాలెట్లు"
-
-#: js/palette.js:994
-msgid "Palette Categories"
-msgstr "పాలెట్ వర్గాలు"
-
-#: js/palette.js:1022
-#: js/palette.js:1073
-msgid "Toggle Palette"
-msgstr "పాలెట్‌ని టోగుల్ చేయండి"
-
-#: js/palette.js:1630
-#: js/palette.js:1762
-#: js/palette.js:2390
-#: js/blocks.js:2370
-#: js/blocks.js:4180
-#: js/blocks.js:4526
-#: js/blocks.js:4568
-#: js/blocks.js:4623
-#: js/blocks.js:4669
-#: js/blocks.js:4931
-#: js/blocks/BoxesBlocks.js:302
-#: js/blocks/BoxesBlocks.js:305
-#: js/blocks/BoxesBlocks.js:427
-#: js/blocks/BoxesBlocks.js:625
-#: js/activity/trash-controller.js:268
-#: js/activity/trash-controller.js:269
-msgid "box"
-msgstr "పేటిక"
-
-#: js/palette.js:1692
-#: js/turtledefs.js:710
-#: js/turtles.js:1186
-#: js/widgets/help.js:1060
-msgid "Grid"
-msgstr "గ్రిడ్"
-
-#: js/palette.js:1695
-#: js/blocks/PenBlocks.js:467
-#: js/turtleactions/DictActions.js:275
-msgid "pen size"
-msgstr "పెన్ పరిమాణం"
-
-#: js/palette.js:1698
-#: js/blocks.js:3981
-#: js/blocks/MediaBlocks.js:1020
-#: js/blocks/MediaBlocks.js:1091
-msgid "text"
-msgstr "పాఠము"
-
-#: js/palette.js:1704
-msgid "effect"
-msgstr "ప్రభావం"
-
-#: js/palette.js:1710
-msgid "sargam"
-msgstr "సర్గమ్"
-
-#: js/palette.js:1713
-#: js/blocks/RhythmBlocks.js:996
-#: js/blocks/PitchBlocks.js:502
-#: js/blocks/PitchBlocks.js:1993
-#: js/activity/search-controller.js:72
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-msgid "scale degree"
-msgstr "స్కేల్ డిగ్రీ"
-
-#: js/palette.js:1716
-#: js/activity/search-controller.js:99
-msgid "mode name"
-msgstr "మోడ్ పేరు"
-
-#: js/palette.js:1719
-#: js/activity/search-controller.js:78
-msgid "invert mode"
-msgstr "మోడు పేరు"
-
-#: js/palette.js:1722
-#: js/activity/search-controller.js:75
-msgid "voice name"
-msgstr " ధ్వని పేరు"
-
-#: js/palette.js:1725
-#: js/blocks/PitchBlocks.js:1383
-msgid "custom pitch"
-msgstr "అనుకూల శ్రుతి"
-
-#: js/palette.js:1729
-#: js/block.js:1886
-#: js/block.js:2005
-#: js/blocks/WidgetBlocks.js:467
-#: js/blocks/IntervalsBlocks.js:65
-#: js/widgets/temperament.js:432
-#: js/widgets/temperament.js:439
-#: js/widgets/temperament.js:440
-#: js/widgets/modewidget.js:787
-#: js/widgets/modewidget.js:795
-#: js/widgets/modewidget.js:796
-msgid "temperament"
-msgstr "మానఃస్వారూపము"
-
-#: js/palette.js:1733
-msgid "accidental"
-msgstr " అక్కిడెంటల్"
-
-#: js/palette.js:1739
-#: js/activity/search-controller.js:105
-msgid "interval name"
-msgstr "వింతనపేరు"
-
-#: js/palette.js:1742
-#: js/block.js:4877
-#: js/blocks.js:3006
-#: js/blocks.js:3951
-#: js/blocks/BooleanBlocks.js:77
-#: js/blocks/BooleanBlocks.js:166
-#: js/blocks/BooleanBlocks.js:250
-#: js/blocks/BooleanBlocks.js:334
-#: js/blocks/BooleanBlocks.js:432
-#: js/blocks/BooleanBlocks.js:537
-#: js/blocks/BooleanBlocks.js:637
-#: js/blocks/BooleanBlocks.js:737
-#: js/blocks/BooleanBlocks.js:841
-#: js/blocks/BooleanBlocks.js:942
-#: js/blocks/BooleanBlocks.js:1028
-#: js/blocks/SensorsBlocks.js:911
-msgid "true"
-msgstr "నిజమైన"
-
-#: js/palette.js:1757
-#: js/blocks/PitchBlocks.js:460
-msgid "pitch converter"
-msgstr "శ్రుతి రూపకారి "
-
-#: js/palette.js:1763
-#: js/palette.js:1768
-#: js/palette.js:2317
-#: js/blocks.js:4841
-#: js/blocks/BoxesBlocks.js:622
-msgid "store in"
-msgstr "దీనిలో దాచు"
-
-#: js/palette.js:1765
-#: js/palette.js:1766
-#: js/blocks.js:4179
-#: js/blocks.js:4933
-#: js/blocks/BoxesBlocks.js:540
-msgid "store in box"
-msgstr "పెట్టెలో దాచు"
-
-#: js/palette.js:1777
-#: js/blocks.js:2863
-#: js/blocks.js:2866
-#: js/blocks/MediaBlocks.js:730
-msgid "open file"
-msgstr "ఫైల్ తెరవండి"
 
 #: js/piemenus.js:738
 #: js/utils/musicutils-i18n.js:347
@@ -1199,6 +1063,10 @@ msgstr "మీరు మీ పిచ్ ప్రివ్యూ కోసం �
 #: js/planetInterface.js:213
 msgid "project undefined"
 msgstr "ప్రాజెక్టు అప్రసరిపబ్ధం"
+
+#: js/planetInterface.js:371
+msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
+msgstr "లోపం: మీ స్థానిక నిల్వ అయిపోయినందున సేవ్ చేయడం సాధ్యపడలేదు. సేవ్ చేసిన కొన్ని ప్రాజెక్ట్‌లను తొలగించడానికి ప్రయత్నించండి."
 
 #: js/planetInterface.js:377
 msgid "Could not save your project."
@@ -1289,6 +1157,7 @@ msgstr "నిర్ధారించండి"
 #: js/project-manager.js:1676
 #: js/project-manager.js:1754
 #: js/project-manager.js:1790
+#: js/project-manager.js:1826
 #: js/project-manager.js:1846
 #: js/project-manager.js:1879
 #: js/project-manager.js:1922
@@ -1319,7 +1188,7 @@ msgid "Invalid parameters"
 msgstr "అమాయక పరామిటర్లు"
 
 #: js/project-manager.js:2215
-#: js/blocks.js:6463
+#: js/blocks.js:6475
 msgid "Something went wrong reading JSON-encoded project data."
 msgstr "JSON-ఎన్‌కోడ్ చేసిన ప్రాజెక్ట్ డేటాను చదవడంలో ఏదో తప్పు జరిగింది."
 
@@ -1611,7 +1480,9 @@ msgstr "హై-కాంట్రాస్ట్ మోడ్"
 #: js/toolbar-ui.js:243
 #: js/turtledefs.js:623
 #: js/widgets/help.js:1044
+#: planet/js/LocalCard.js:79
 #: planet/js/StringHelper.js:110
+#: planet/js/GlobalCard.js:65
 msgid "Merge with current project"
 msgstr "ప్రస్తుత ప్రాజెక్ట్‌తో విలీనం చేయండి"
 
@@ -1894,6 +1765,10 @@ msgstr "సంగీత బ్లాక్స్"
 msgid "Welcome to Turtle Blocks"
 msgstr "టర్టిల్ బ్లాక్స్‌కి స్వాగతం"
 
+#: js/turtledefs.js:450
+msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
+msgstr "టర్టిల్ బ్లాక్స్ ఒంటరి ఆదరణ పొందిన కోడిగోరీ టర్టిల్, స్నాప్-టు-గెద్దల విజువల్-ప్రోగ్రామ"
+
 #: js/turtledefs.js:452
 #: js/turtledefs.js:472
 #: js/turtledefs.js:791
@@ -1919,6 +1794,10 @@ msgstr "మీరు ఆపడానికి Alt-S టైప్ చేసి �
 #: js/widgets/help.js:938
 msgid "Welcome to Music Blocks"
 msgstr "మ్యూజిక్ బ్లాక్స్‌కి స్వాగతం"
+
+#: js/turtledefs.js:470
+msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
+msgstr "మ్యూజిక్ బ్లాక్స్ అనేది అందుబాటుల దారికే ఆధారమైన సంగీత అవగాహనాలను అనుభవించడానికి సాధనాల సమూహము."
 
 #: js/turtledefs.js:476
 #: js/widgets/help.js:939
@@ -2037,6 +1916,10 @@ msgstr "ఎంపిక టూల్‌బార్‌ను విస్తర�
 msgid "Click this button to expand or collapse the auxiliary toolbar."
 msgstr "సహాయక టూల్‌బార్‌ను విస్తరించడానికి లేదా కుదించడానికి ఈ బటన్‌ను క్లిక్ చేయండి."
 
+#: js/turtledefs.js:580
+msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
+msgstr "ప్రధాన మరియు సహాయక టూల్‌బార్ కోసం సహాయ సందేశాలను ప్రదర్శిస్తుంది, బ్లాక్‌లు మరియు కాన్వాస్, మరియు పాలెట్‌ల కోసం కుడి-క్లిక్ సందర్భోచిత మెను."
+
 #: js/turtledefs.js:587
 msgid "Click to run the project in slow mode."
 msgstr "ప్రాజెక్ట్‌ను నిధానంగా పరికరించడానికి నొక్కండి."
@@ -2149,6 +2032,10 @@ msgstr "బ్లాక్‌ను సంగ్రహించడానిక�
 msgid "Tab Navigation"
 msgstr "ట్యాబ్ నావిగేషన్"
 
+#: js/turtledefs.js:682
+msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
+msgstr "వర్క్‌స్పేస్, టూల్‌బార్ మరియు ప్యాలెట్ మధ్య అద్భుతంగా దూకడానికి మీ కీబోర్డ్‌లోని ట్యాబ్ కీని నొక్కండి!"
+
 #: js/turtledefs.js:704
 #: js/widgets/help.js:1203
 msgid "Contextual Menu for Canvas"
@@ -2157,6 +2044,13 @@ msgstr "కాన్వాస్ కోసం సందర్భోచిత మ
 #: js/turtledefs.js:705
 msgid "Right-click on the canvas to perform additional canvas-related tasks."
 msgstr "అదనపు కాన్వాస్ సంబంధిత పనులను చేయడానికి కాన్వాస్‌పై కుడి-క్లిక్ చేయండి."
+
+#: js/turtledefs.js:710
+#: js/turtles.js:1186
+#: js/palette.js:1704
+#: js/widgets/help.js:1060
+msgid "Grid"
+msgstr "గ్రిడ్"
 
 #: js/turtledefs.js:711
 msgid "Turn on/off lines for cartesian or polar grids."
@@ -2260,6 +2154,14 @@ msgstr "బహుళ బ్లాక్‌లను ఎంచుకోవడా�
 msgid "Palette buttons"
 msgstr "పాలెట్ బటన్లు"
 
+#: js/turtledefs.js:761
+msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
+msgstr "ఈ టూల్‌బార్‌లో Rhythm, Pitch, Tone, Action, మరియు మరోవి కలిగిన పాలెట్ బటన్లు ఉన్నాయి."
+
+#: js/turtledefs.js:765
+msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
+msgstr "బ్లాక్‌ల పాలెట్లను చూపించడానికి మరియు పాలెట్ నుండి బ్లాక్‌లను క్యాన్వాస్‌కు వదలండించడానికి వాడండి."
+
 #: js/turtledefs.js:774
 msgid "A detailed guide to Turtle Blocks is available."
 msgstr "టర్టిల్ బ్లాక్‌లకు సంబంధించిన వివరాల గుర్తింపు అంగీకరించబడింది."
@@ -2273,6 +2175,14 @@ msgstr "టర్టిల్ బ్లాక్‌ల మార్గదర్�
 #: js/widgets/help.js:941
 msgid "About"
 msgstr "గురించి"
+
+#: js/turtledefs.js:781
+msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
+msgstr "టర్టిల్ బ్లాక్‌లు సంగీత సంవేదనాలను అన్వేషించడానికి ఉపకరణాల ఒక సమూహం."
+
+#: js/turtledefs.js:785
+msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
+msgstr "కొన్నిసార్లు టర్టిల్ బ్లాక్‌లకు సంబంధించిన పూర్ణ యొక్క యొక్కటి టర్టిల్ బ్లాక్‌లు GitHub సంగ్రహణలో కనబడబడింది."
 
 #: js/turtledefs.js:789
 msgid "Turtle Blocks is licensed under the AGPL."
@@ -2292,6 +2202,14 @@ msgstr "అభినందనలు."
 msgid "You have finished the tour. Please enjoy Turtle Blocks!"
 msgstr "మీ పర్యాటనను పూర్తి చేసారు. దయచేసి టర్టిల్ బ్లాక్‌లను ఆనందించండి!"
 
+#: js/turtledefs.js:806
+msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
+msgstr "మ్యూజిక్ బ్లాక్‌లు సంగీత అవగాహన సాధించడానికి ఒక స్వతంత్ర సోఫ్ట్‌వేర్ సంగ్రహం."
+
+#: js/turtledefs.js:810
+msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
+msgstr "మ్యూజిక్ బ్లాక్‌ల జిట్‌హబ్ రిపోజిటరీలో పూర్తి యొక్క యాచకుల జాబితా కనిపిస్తుంది."
+
 #: js/turtledefs.js:814
 msgid "Music Blocks is licensed under the AGPL."
 msgstr "మ్యూజిక్ బ్లాక్‌లు AGPL అడిగేయి."
@@ -2309,175 +2227,19 @@ msgstr "అభినందనలు!"
 msgid "You have finished the tour. Please enjoy Music Blocks!"
 msgstr "మీ పర్యాటనను పూర్తి చేసారు. దయచేసి మ్యూజిక్ బ్లాక్‌లను ఆనందించండి!"
 
-#: js/SaveInterface.js:27
-#: js/blocks.js:5920
-#: js/blocks/MediaBlocks.js:1016
-msgid "Show"
-msgstr "చూపించు"
-
-#: js/SaveInterface.js:28
-msgid "Hide"
-msgstr "దాచు"
-
-#: js/SaveInterface.js:290
-msgid "This project was created in Music Blocks"
-msgstr "ఈ ప్రాజెక్టును మ్యూజిక్ బ్లాక్స్‌లో సృష్టించబడింది"
-
-#: js/SaveInterface.js:294
-msgid "Music Blocks is a Free/Libre Software application."
-msgstr "మ్యూజిక్ బ్లాక్స్ ఉచిత/స్వతంత్ర సాఫ్ట్‌వేర్ అప్లికేషన్."
-
-#: js/SaveInterface.js:296
-msgid "The source code can be accessed at"
-msgstr "మూల కోడ్‌ను అంగీకరించవచ్చు"
-
-#: js/SaveInterface.js:299
-msgid "For more information, please consult the"
-msgstr "మరికొందరు సమాచారానికి, దయచేసి అనుసరించండి"
-
-#: js/SaveInterface.js:310
-msgid "Alternatively, open the file in Music Blocks using the Load project button."
-msgstr "లేదా, ప్రాజెక్ట్ బటన్ నొక్కి Music Blocksలో ఫైల్‌ను తెరవండంలో."
-
-#: js/SaveInterface.js:312
-msgid "Project Code"
-msgstr "ప్రాజెక్ట్ కోడ్"
-
-#: js/SaveInterface.js:314
-msgid "This code stores data about the blocks in a project."
-msgstr "ఈ కోడ్ ప్రాజెక్ట్లో ఉన్న బ్లాక్‌ల గురించి డేటాను భద్రపరచిస్తుంది."
-
-#: js/SaveInterface.js:319
-msgid "Copy to Clipboard"
-msgstr "క్లిప్‌బోర్డ్‌కు కాపీ చేయండి"
-
-#: js/SaveInterface.js:348
-msgid "Project code copied to clipboard!"
-msgstr "ప్రాజెక్ట్ కోడ్ క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది!"
-
-#: js/SaveInterface.js:352
-msgid "Failed to copy."
-msgstr "కాపీ చేయడంలో విఫలమైంది."
-
-#: js/SaveInterface.js:423
-msgid "Enter a filename to save your project:"
-msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేయడానికి ఫైల్ పేరును నమోదు చేయండి:"
-
-#: js/SaveInterface.js:448
-msgid "Recording saved! Check Downloads."
-msgstr "రికార్డింగ్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
-
-#: js/SaveInterface.js:450
-msgid "Project saved! Check Downloads."
-msgstr "ప్రాజెక్ట్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
-
-#: js/SaveInterface.js:452
-msgid "File saved! Check Downloads."
-msgstr "ఫైల్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
-
-#: js/SaveInterface.js:479
-msgid "Save file"
-msgstr "ఫైల్‌ను సేవ్ చేయండి"
-
-#: js/SaveInterface.js:480
-#: js/SaveInterface.js:487
-#: js/activity/recorder.js:388
-msgid "Filename:"
-msgstr "ఫైల్ పేరు:"
-
-#: js/SaveInterface.js:554
-#: planet/js/SaveInterface.js:90
-msgid "No description provided"
-msgstr "వివరణ అంగీకృతం కాదు"
-
-#: js/SaveInterface.js:1047
-msgid "Your recording is in progress."
-msgstr "మీ రికార్డింగ్ ప్రగతిలో ఉంది."
-
-#: js/SaveInterface.js:1059
-#: js/widgets/SamplerUI.js:521
-msgid "Failed to generate audio."
-msgstr "ఆడియోను రూపొందించడంలో విఫలమైంది."
-
-#: js/SaveInterface.js:1123
-#: js/SaveInterface.js:1175
-#: js/logo.js:3684
-msgid "Error generating ABC output."
-msgstr "ABC అవుట్‌పుట్‌ను రూపొందించడంలో లోపం."
-
-#: js/SaveInterface.js:1221
-#. TRANS: File name prompt for save as Lilypond
-msgid "File name"
-msgstr "ఫైల్ పేరు"
-
-#: js/SaveInterface.js:1223
-#: planet/js/StringHelper.js:65
-#. TRANS: Project title prompt for save as Lilypond
-msgid "Project title"
-msgstr "ప్రాజెక్ట్ టైటిల్"
-
-#: js/SaveInterface.js:1225
-#. TRANS: Project title prompt for save as Lilypond
-msgid "Project author"
-msgstr "ప్రాజెక్ట్ రచయిత"
-
-#: js/SaveInterface.js:1227
-#. TRANS: MIDI prompt for save as Lilypond
-msgid "Include MIDI output?"
-msgstr "MIDI ఔట్పుట్ చేయవాలా?"
-
-#: js/SaveInterface.js:1229
-#. TRANS: Guitar prompt for save as Lilypond
-msgid "Include guitar tablature output?"
-msgstr "గిటార్ టాబ్లేచర్ ఔట్పుట్ చేయవాలా?"
-
-#: js/SaveInterface.js:1231
-#. TRANS: Lilypond is a scripting language for generating sheet music
-msgid "Save as Lilypond"
-msgstr "Lilypondలో గీత పత్రంగా భద్రపరచు"
-
-#: js/SaveInterface.js:1243
-#: js/SaveInterface.js:1246
-#: js/blocks/EnsembleBlocks.js:121
-#: js/blocks/EnsembleBlocks.js:204
-#: js/blocks/EnsembleBlocks.js:267
-#: js/blocks/EnsembleBlocks.js:349
-#: js/blocks/EnsembleBlocks.js:395
-#: js/blocks/EnsembleBlocks.js:442
-#: js/blocks/EnsembleBlocks.js:507
-#: js/blocks/EnsembleBlocks.js:563
-#: js/blocks/EnsembleBlocks.js:608
-#: js/blocks/EnsembleBlocks.js:656
-#: js/blocks/EnsembleBlocks.js:710
-#: js/blocks/EnsembleBlocks.js:836
-#: js/blocks/EnsembleBlocks.js:924
-#: js/blocks/EnsembleBlocks.js:984
-#: js/blocks/EnsembleBlocks.js:1031
-#: js/blocks/EnsembleBlocks.js:1302
-#: js/blocks/EnsembleBlocks.js:1368
-#. TRANS: default project title when saving as Lilypond
-#. TRANS: default project author when saving as Lilypond
-msgid "Mr. Mouse"
-msgstr "శ్రీమతి మౌస్"
-
-#: js/SaveInterface.js:1364
-#: js/SaveInterface.js:1441
-#: js/logo.js:3671
-msgid "Error generating Lilypond output."
-msgstr "లిలీపాండ్ అవుట్‌పుట్‌ను రూపొందించడంలో లోపం."
-
-#: js/SaveInterface.js:1473
-msgid "The Lilypond code is copied to clipboard. You can paste it here:"
-msgstr "లిలీపాండ్ కోడ్ క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది. మీరు దీన్ని ఇక్కడ అతికించవచ్చు:"
-
-#: js/SaveInterface.js:1535
-msgid "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
-msgstr "లిలీపాండ్‌ని PDFకి మార్చడంలో విఫలమైంది. దయచేసి బదులుగా .ly ఫైల్‌గా సేవ్ చేయడానికి ప్రయత్నించండి."
-
-#: js/SaveInterface.js:1587
-#: js/logo.js:3696
-msgid "Error generating MusicXML output."
-msgstr ""
+#: js/block.js:1886
+#: js/block.js:2005
+#: js/palette.js:1741
+#: js/blocks/WidgetBlocks.js:467
+#: js/blocks/IntervalsBlocks.js:65
+#: js/widgets/temperament.js:432
+#: js/widgets/temperament.js:439
+#: js/widgets/temperament.js:440
+#: js/widgets/modewidget.js:787
+#: js/widgets/modewidget.js:795
+#: js/widgets/modewidget.js:796
+msgid "temperament"
+msgstr "మానఃస్వారూపము"
 
 #: js/block.js:1900
 #: js/blocks/WidgetBlocks.js:1922
@@ -2518,7 +2280,7 @@ msgstr "టెంపో"
 
 #: js/block.js:1949
 #: js/block.js:2012
-#: js/blocks/IntervalsBlocks.js:1546
+#: js/blocks/IntervalsBlocks.js:1551
 #. TRANS: mode, e.g., Major in C Major
 msgid "mode"
 msgstr "మోడ్"
@@ -2565,7 +2327,7 @@ msgstr "నోట్ విల్యూ"
 
 #: js/block.js:1991
 #: js/blocks/OrnamentBlocks.js:320
-#: js/blocks/IntervalsBlocks.js:1146
+#: js/blocks/IntervalsBlocks.js:1151
 #. TRANS: calculate a relative step between notes based on semi-tones
 msgid "scalar interval"
 msgstr "స్కాలర్ ఇంటర్వల్"
@@ -2619,8 +2381,27 @@ msgid "picked up"
 msgstr ""
 
 #: js/block.js:4877
-#: js/blocks.js:3008
-#: js/blocks.js:3953
+#: js/blocks.js:3018
+#: js/blocks.js:3963
+#: js/palette.js:1754
+#: js/blocks/BooleanBlocks.js:77
+#: js/blocks/BooleanBlocks.js:166
+#: js/blocks/BooleanBlocks.js:250
+#: js/blocks/BooleanBlocks.js:334
+#: js/blocks/BooleanBlocks.js:432
+#: js/blocks/BooleanBlocks.js:537
+#: js/blocks/BooleanBlocks.js:637
+#: js/blocks/BooleanBlocks.js:737
+#: js/blocks/BooleanBlocks.js:841
+#: js/blocks/BooleanBlocks.js:942
+#: js/blocks/BooleanBlocks.js:1028
+#: js/blocks/SensorsBlocks.js:911
+msgid "true"
+msgstr "నిజమైన"
+
+#: js/block.js:4877
+#: js/blocks.js:3020
+#: js/blocks.js:3965
 #: js/blocks/BooleanBlocks.js:79
 #: js/blocks/BooleanBlocks.js:168
 #: js/blocks/BooleanBlocks.js:252
@@ -2694,14 +2475,14 @@ msgid "bass"
 msgstr "బేస్"
 
 #: js/block.js:4944
-#: js/blocks.js:2999
-#: js/blocks.js:3944
+#: js/blocks.js:3011
+#: js/blocks.js:3956
 msgid "on2"
 msgstr "ఆన్"
 
 #: js/block.js:4946
-#: js/blocks.js:3001
-#: js/blocks.js:3946
+#: js/blocks.js:3013
+#: js/blocks.js:3958
 msgid "off"
 msgstr "ఆఫ్"
 
@@ -2767,10 +2548,22 @@ msgstr ""
 msgid "Nowhere to move this block."
 msgstr ""
 
-#: js/block.js:6018
+#: js/block.js:5980
 #. TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
+msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:5988
 #. TRANS: e.g., Picked up forward block and 1 block below. ...
+msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:5996
 #. TRANS: e.g., Picked up forward block and 2 blocks below. ...
+msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+msgstr ""
+
+#: js/block.js:6018
 msgid "Move cancelled."
 msgstr ""
 
@@ -2793,119 +2586,6 @@ msgstr ""
 
 #: js/block.js:6149
 msgid "Could not move the block."
-msgstr ""
-
-#: js/blocks.js:2873
-#: js/blocks.js:2877
-#: js/blocks.js:2883
-#: js/blocks.js:2885
-#: js/activity/search-controller.js:114
-msgid "audio file"
-msgstr "ఆడియో ఫైల్"
-
-#: js/blocks.js:4184
-#: js/blocks.js:4589
-#: js/blocks.js:4635
-#: js/blocks.js:4681
-#: js/blocks.js:4935
-#: js/blocks.js:7746
-#: js/blocks.js:7770
-#: js/blocks/BoxesBlocks.js:808
-msgid "box1"
-msgstr "మొదటి పెట్టె"
-
-#: js/blocks.js:4186
-#: js/blocks.js:4591
-#: js/blocks.js:4637
-#: js/blocks.js:4683
-#: js/blocks.js:4937
-#: js/blocks.js:7748
-#: js/blocks.js:7772
-#: js/blocks/BoxesBlocks.js:699
-msgid "box2"
-msgstr "రెండవ పెట్టె"
-
-#: js/blocks.js:4841
-#: js/blocks/DictBlocks.js:215
-#: js/blocks/DictBlocks.js:289
-#: js/blocks/BoxesBlocks.js:626
-#: js/blocks/EnsembleBlocks.js:444
-#: js/blocks/EnsembleBlocks.js:461
-#: js/blocks/MediaBlocks.js:874
-#: js/blocks/ToneBlocks.js:1121
-#: js/blocks/PitchBlocks.js:742
-#: js/blocks/PitchBlocks.js:1112
-#: js/blocks/PitchBlocks.js:2089
-#: js/blocks/ProgramBlocks.js:417
-#: js/blocks/ProgramBlocks.js:544
-#: js/blocks/ProgramBlocks.js:730
-msgid "name"
-msgstr "పేరు"
-
-#: js/blocks.js:4841
-#: js/blocks/DictBlocks.js:289
-#: js/blocks/DictBlocks.js:430
-#: js/blocks/BoxesBlocks.js:88
-#: js/blocks/BoxesBlocks.js:626
-#: js/blocks/HeapBlocks.js:573
-#: js/blocks/RhythmBlocks.js:1196
-#: js/blocks/NumberBlocks.js:976
-msgid "value"
-msgstr "విలువ"
-
-#: js/blocks.js:5816
-msgid "There is no block selected."
-msgstr "ఎటువంటి విభాగం ఎంచుకోలేదు"
-
-#: js/blocks.js:5926
-#: js/blocks/MediaBlocks.js:931
-#. TRANS: Avatar is the image used to determine the appearance of the mouse.
-msgid "avatar"
-msgstr "అవతార్"
-
-#: js/blocks.js:5929
-#: js/blocks/ToneBlocks.js:1106
-#: js/widgets/SamplerCanvas.js:169
-#. TRANS: The sound sample that the user uploads.
-msgid "sample"
-msgstr "నమూనా"
-
-#: js/blocks.js:6211
-#: js/widgets/modewidget.js:648
-msgid "Could not save the custom mode. Local storage is full or unavailable."
-msgstr ""
-
-#: js/blocks.js:6518
-msgid "Cannot load project: invalid project structure."
-msgstr ""
-
-#: js/blocks.js:6528
-#: js/blocks.js:6556
-#: js/blocks.js:6597
-#: js/blocks.js:7098
-msgid "Cannot load project: malformed block structure detected."
-msgstr ""
-
-#: js/blocks.js:6615
-#: js/blocks.js:7129
-#: js/blocks.js:7371
-msgid "Cannot load project: invalid block connection detected."
-msgstr ""
-
-#: js/blocks.js:6625
-msgid "Cannot load project: circular block connection detected."
-msgstr ""
-
-#: js/blocks.js:9221
-msgid "Nothing to undo."
-msgstr ""
-
-#: js/blocks.js:9271
-msgid "Nothing to redo."
-msgstr ""
-
-#: js/blocks.js:9432
-msgid "block sent to trash"
 msgstr ""
 
 #: js/focus-cycle-manager.js:458
@@ -2944,8 +2624,24 @@ msgstr ""
 msgid "Each time you save a moment, it is kept forever."
 msgstr ""
 
+#: js/gitTutorial.js:154
+msgid "When you are ready, you can share your project with others and work on it together!"
+msgstr ""
+
+#: js/gitTutorial.js:159
+msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
+msgstr ""
+
 #: js/gitTutorial.js:167
 msgid "Take a snapshot of your project right now!"
+msgstr ""
+
+#: js/gitTutorial.js:171
+msgid "Made something you like? Click %s to save a copy of your project at this point in time."
+msgstr ""
+
+#: js/gitTutorial.js:178
+msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
 msgstr ""
 
 #: js/gitTutorial.js:183
@@ -2954,6 +2650,22 @@ msgstr ""
 
 #: js/gitTutorial.js:189
 msgid "Travel back to any saved moment of your project!"
+msgstr ""
+
+#: js/gitTutorial.js:193
+msgid "Click %s to see every moment you have saved, from most recent to oldest."
+msgstr ""
+
+#: js/gitTutorial.js:201
+msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+msgstr ""
+
+#: js/gitTutorial.js:207
+msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+msgstr ""
+
+#: js/gitTutorial.js:212
+msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
 msgstr ""
 
 #: js/gitTutorial.js:219
@@ -2965,8 +2677,21 @@ msgstr ""
 msgid "Learn from others. Build something new together."
 msgstr ""
 
+#: js/gitTutorial.js:224
+msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
+msgstr ""
+
 #: js/gitTutorial.js:227
+#: planet/js/GlobalCard.js:62
 msgid "Remix project"
+msgstr ""
+
+#: js/gitTutorial.js:231
+msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+msgstr ""
+
+#: js/gitTutorial.js:236
+msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
 msgstr ""
 
 #: js/gitTutorial.js:252
@@ -3012,6 +2737,14 @@ msgstr ""
 msgid "You must have at least one Partial block inside of a Weighted-partial block"
 msgstr "మీరు కంటే కడిగినంత భారము-కంటే-భాగాలు బ్లాక్ లో కనుగొంటేందో ఉండాలి"
 
+#: js/turtle-singer.js:2633
+msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
+msgstr "మీరు ఒకే పిచ్ యొక్క గమనికలను మాత్రమే కట్టగలరు. మీరు స్లర్‌ని ఉపయోగించాలనుకుంటున్నారా?"
+
+#: js/turtle-singer.js:3393
+msgid "synth cannot play chords."
+msgstr "సింథ్ కార్డులను ప్లే చేయలేకపోవచ్చు."
+
 #: js/turtles.js:1284
 #: js/widgets/widgetWindows.js:1392
 msgid "Expand"
@@ -3037,6 +2770,10 @@ msgstr ""
 msgid "Plugin could not be deleted or was not found."
 msgstr ""
 
+#: js/activity.js:1852
+msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
+msgstr ""
+
 #: js/activity.js:2362
 msgid "Program stopped."
 msgstr ""
@@ -3054,9 +2791,383 @@ msgstr ""
 msgid "Could not load plugin: "
 msgstr ""
 
+#: js/activity.js:2699
+msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
+msgstr "చెల్లని క్లిప్‌బోర్డ్ డేటా. బ్లాక్‌లను అతికించడానికి, ముందుగా వాటిని మ్యూజిక్ బ్లాక్‌ల కాన్వాస్ నుండి కాపీ చేయండి. వచనాన్ని అతికించడానికి, ఇన్‌పుట్ ఫీల్డ్ లోపల క్లిక్ చేయండి."
+
 #: js/loader.js:864
 msgid "Failed to load EaselJS. Please refresh the page."
 msgstr "EaselJSని లోడ్ చేయడంలో విఫలమైంది. దయచేసి పేజీని రిఫ్రెష్ చేయండి."
+
+#: js/themebox.js:247
+msgid "Theme switched to %s mode."
+msgstr "థీమ్ %s మోడ్‌కి మార్చబడింది."
+
+#: js/themebox.js:484
+msgid "Music Blocks is already set to this theme."
+msgstr "మ్యూజిక్ బ్లాక్స్ ఇప్పటికే ఈ థీమ్ కు సెట్ అయింది."
+
+#: js/turtle-painter.js:897
+#: js/turtle-painter.js:940
+msgid "Steps must be within -%s to %s when Wrap Mode is on."
+msgstr ""
+
+#: js/turtle-painter.js:1159
+msgid "Arc angle must be within -45000 to 45000 degrees."
+msgstr ""
+
+#: js/turtle-painter.js:1836
+msgid "Pen size must be greater than 0."
+msgstr ""
+
+#: js/SaveInterface.js:27
+#: js/blocks.js:5932
+#: js/blocks/MediaBlocks.js:1016
+msgid "Show"
+msgstr "చూపించు"
+
+#: js/SaveInterface.js:28
+msgid "Hide"
+msgstr "దాచు"
+
+#: js/SaveInterface.js:290
+msgid "This project was created in Music Blocks"
+msgstr "ఈ ప్రాజెక్టును మ్యూజిక్ బ్లాక్స్‌లో సృష్టించబడింది"
+
+#: js/SaveInterface.js:294
+msgid "Music Blocks is a Free/Libre Software application."
+msgstr "మ్యూజిక్ బ్లాక్స్ ఉచిత/స్వతంత్ర సాఫ్ట్‌వేర్ అప్లికేషన్."
+
+#: js/SaveInterface.js:296
+msgid "The source code can be accessed at"
+msgstr "మూల కోడ్‌ను అంగీకరించవచ్చు"
+
+#: js/SaveInterface.js:299
+msgid "For more information, please consult the"
+msgstr "మరికొందరు సమాచారానికి, దయచేసి అనుసరించండి"
+
+#: js/SaveInterface.js:306
+msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
+msgstr "ఈ ప్రాజెక్ట్‌ను అమలు చేయడానికి, వెబ్ బ్రౌజర్‌లో మ్యూజిక్ బ్లాక్‌లను తెరిచి, ఈ ఫైల్‌ను బ్రౌజర్ విండోలోకి డ్రాగ్ చేసి డ్రాప్ చేయండి."
+
+#: js/SaveInterface.js:310
+msgid "Alternatively, open the file in Music Blocks using the Load project button."
+msgstr "లేదా, ప్రాజెక్ట్ బటన్ నొక్కి Music Blocksలో ఫైల్‌ను తెరవండంలో."
+
+#: js/SaveInterface.js:312
+msgid "Project Code"
+msgstr "ప్రాజెక్ట్ కోడ్"
+
+#: js/SaveInterface.js:314
+msgid "This code stores data about the blocks in a project."
+msgstr "ఈ కోడ్ ప్రాజెక్ట్లో ఉన్న బ్లాక్‌ల గురించి డేటాను భద్రపరచిస్తుంది."
+
+#: js/SaveInterface.js:319
+msgid "Copy to Clipboard"
+msgstr "క్లిప్‌బోర్డ్‌కు కాపీ చేయండి"
+
+#: js/SaveInterface.js:348
+msgid "Project code copied to clipboard!"
+msgstr "ప్రాజెక్ట్ కోడ్ క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది!"
+
+#: js/SaveInterface.js:352
+msgid "Failed to copy."
+msgstr "కాపీ చేయడంలో విఫలమైంది."
+
+#: js/SaveInterface.js:423
+msgid "Enter a filename to save your project:"
+msgstr "మీ ప్రాజెక్ట్‌ను సేవ్ చేయడానికి ఫైల్ పేరును నమోదు చేయండి:"
+
+#: js/SaveInterface.js:448
+msgid "Recording saved! Check Downloads."
+msgstr "రికార్డింగ్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
+
+#: js/SaveInterface.js:450
+msgid "Project saved! Check Downloads."
+msgstr "ప్రాజెక్ట్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
+
+#: js/SaveInterface.js:452
+msgid "File saved! Check Downloads."
+msgstr "ఫైల్ సేవ్ చేయబడింది! డౌన్‌లోడ్‌లను తనిఖీ చేయండి."
+
+#: js/SaveInterface.js:479
+msgid "Save file"
+msgstr "ఫైల్‌ను సేవ్ చేయండి"
+
+#: js/SaveInterface.js:480
+#: js/SaveInterface.js:487
+#: js/activity/recorder.js:388
+msgid "Filename:"
+msgstr "ఫైల్ పేరు:"
+
+#: js/SaveInterface.js:554
+#: planet/js/SaveInterface.js:90
+msgid "No description provided"
+msgstr "వివరణ అంగీకృతం కాదు"
+
+#: js/SaveInterface.js:1053
+msgid "Your recording is in progress."
+msgstr "మీ రికార్డింగ్ ప్రగతిలో ఉంది."
+
+#: js/SaveInterface.js:1065
+#: js/widgets/SamplerUI.js:521
+msgid "Failed to generate audio."
+msgstr "ఆడియోను రూపొందించడంలో విఫలమైంది."
+
+#: js/SaveInterface.js:1129
+#: js/SaveInterface.js:1181
+#: js/logo.js:3684
+msgid "Error generating ABC output."
+msgstr "ABC అవుట్‌పుట్‌ను రూపొందించడంలో లోపం."
+
+#: js/SaveInterface.js:1169
+msgid "ABC export rounded one or more Hertz pitches to the nearest note."
+msgstr ""
+
+#: js/SaveInterface.js:1227
+#. TRANS: File name prompt for save as Lilypond
+msgid "File name"
+msgstr "ఫైల్ పేరు"
+
+#: js/SaveInterface.js:1229
+#: planet/js/StringHelper.js:65
+#. TRANS: Project title prompt for save as Lilypond
+msgid "Project title"
+msgstr "ప్రాజెక్ట్ టైటిల్"
+
+#: js/SaveInterface.js:1231
+#. TRANS: Project title prompt for save as Lilypond
+msgid "Project author"
+msgstr "ప్రాజెక్ట్ రచయిత"
+
+#: js/SaveInterface.js:1233
+#. TRANS: MIDI prompt for save as Lilypond
+msgid "Include MIDI output?"
+msgstr "MIDI ఔట్పుట్ చేయవాలా?"
+
+#: js/SaveInterface.js:1235
+#. TRANS: Guitar prompt for save as Lilypond
+msgid "Include guitar tablature output?"
+msgstr "గిటార్ టాబ్లేచర్ ఔట్పుట్ చేయవాలా?"
+
+#: js/SaveInterface.js:1237
+#. TRANS: Lilypond is a scripting language for generating sheet music
+msgid "Save as Lilypond"
+msgstr "Lilypondలో గీత పత్రంగా భద్రపరచు"
+
+#: js/SaveInterface.js:1249
+#: js/SaveInterface.js:1252
+#: js/blocks/EnsembleBlocks.js:121
+#: js/blocks/EnsembleBlocks.js:204
+#: js/blocks/EnsembleBlocks.js:267
+#: js/blocks/EnsembleBlocks.js:349
+#: js/blocks/EnsembleBlocks.js:395
+#: js/blocks/EnsembleBlocks.js:442
+#: js/blocks/EnsembleBlocks.js:507
+#: js/blocks/EnsembleBlocks.js:563
+#: js/blocks/EnsembleBlocks.js:608
+#: js/blocks/EnsembleBlocks.js:656
+#: js/blocks/EnsembleBlocks.js:710
+#: js/blocks/EnsembleBlocks.js:836
+#: js/blocks/EnsembleBlocks.js:924
+#: js/blocks/EnsembleBlocks.js:984
+#: js/blocks/EnsembleBlocks.js:1031
+#: js/blocks/EnsembleBlocks.js:1302
+#: js/blocks/EnsembleBlocks.js:1368
+#. TRANS: default project title when saving as Lilypond
+#. TRANS: default project author when saving as Lilypond
+msgid "Mr. Mouse"
+msgstr "శ్రీమతి మౌస్"
+
+#: js/SaveInterface.js:1370
+#: js/SaveInterface.js:1447
+#: js/logo.js:3671
+msgid "Error generating Lilypond output."
+msgstr "లిలీపాండ్ అవుట్‌పుట్‌ను రూపొందించడంలో లోపం."
+
+#: js/SaveInterface.js:1479
+msgid "The Lilypond code is copied to clipboard. You can paste it here:"
+msgstr "లిలీపాండ్ కోడ్ క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది. మీరు దీన్ని ఇక్కడ అతికించవచ్చు:"
+
+#: js/SaveInterface.js:1541
+msgid "Failed to convert Lilypond to PDF. Please try saving as .ly file instead."
+msgstr "లిలీపాండ్‌ని PDFకి మార్చడంలో విఫలమైంది. దయచేసి బదులుగా .ly ఫైల్‌గా సేవ్ చేయడానికి ప్రయత్నించండి."
+
+#: js/SaveInterface.js:1593
+#: js/logo.js:3696
+msgid "Error generating MusicXML output."
+msgstr ""
+
+#: js/blocks.js:2382
+#: js/blocks.js:4192
+#: js/blocks.js:4538
+#: js/blocks.js:4580
+#: js/blocks.js:4635
+#: js/blocks.js:4681
+#: js/blocks.js:4943
+#: js/palette.js:1642
+#: js/palette.js:1774
+#: js/palette.js:2402
+#: js/blocks/BoxesBlocks.js:302
+#: js/blocks/BoxesBlocks.js:305
+#: js/blocks/BoxesBlocks.js:427
+#: js/blocks/BoxesBlocks.js:625
+#: js/activity/trash-controller.js:268
+#: js/activity/trash-controller.js:269
+msgid "box"
+msgstr "పేటిక"
+
+#: js/blocks.js:2875
+#: js/blocks.js:2878
+#: js/palette.js:1789
+#: js/blocks/MediaBlocks.js:730
+msgid "open file"
+msgstr "ఫైల్ తెరవండి"
+
+#: js/blocks.js:2885
+#: js/blocks.js:2889
+#: js/blocks.js:2895
+#: js/blocks.js:2897
+#: js/activity/search-controller.js:114
+msgid "audio file"
+msgstr "ఆడియో ఫైల్"
+
+#: js/blocks.js:3993
+#: js/palette.js:1710
+#: js/blocks/MediaBlocks.js:1020
+#: js/blocks/MediaBlocks.js:1091
+msgid "text"
+msgstr "పాఠము"
+
+#: js/blocks.js:4191
+#: js/blocks.js:4945
+#: js/palette.js:1777
+#: js/palette.js:1778
+#: js/blocks/BoxesBlocks.js:540
+msgid "store in box"
+msgstr "పెట్టెలో దాచు"
+
+#: js/blocks.js:4196
+#: js/blocks.js:4601
+#: js/blocks.js:4647
+#: js/blocks.js:4693
+#: js/blocks.js:4947
+#: js/blocks.js:7758
+#: js/blocks.js:7782
+#: js/blocks/BoxesBlocks.js:808
+msgid "box1"
+msgstr "మొదటి పెట్టె"
+
+#: js/blocks.js:4198
+#: js/blocks.js:4603
+#: js/blocks.js:4649
+#: js/blocks.js:4695
+#: js/blocks.js:4949
+#: js/blocks.js:7760
+#: js/blocks.js:7784
+#: js/blocks/BoxesBlocks.js:699
+msgid "box2"
+msgstr "రెండవ పెట్టె"
+
+#: js/blocks.js:4853
+#: js/palette.js:1775
+#: js/palette.js:1780
+#: js/palette.js:2329
+#: js/blocks/BoxesBlocks.js:622
+msgid "store in"
+msgstr "దీనిలో దాచు"
+
+#: js/blocks.js:4853
+#: js/blocks/DictBlocks.js:215
+#: js/blocks/DictBlocks.js:289
+#: js/blocks/BoxesBlocks.js:626
+#: js/blocks/EnsembleBlocks.js:444
+#: js/blocks/EnsembleBlocks.js:461
+#: js/blocks/MediaBlocks.js:874
+#: js/blocks/ToneBlocks.js:1121
+#: js/blocks/ProgramBlocks.js:417
+#: js/blocks/ProgramBlocks.js:544
+#: js/blocks/ProgramBlocks.js:730
+#: js/blocks/PitchBlocks.js:742
+#: js/blocks/PitchBlocks.js:1112
+#: js/blocks/PitchBlocks.js:2089
+msgid "name"
+msgstr "పేరు"
+
+#: js/blocks.js:4853
+#: js/blocks/DictBlocks.js:289
+#: js/blocks/DictBlocks.js:430
+#: js/blocks/BoxesBlocks.js:88
+#: js/blocks/BoxesBlocks.js:626
+#: js/blocks/HeapBlocks.js:573
+#: js/blocks/RhythmBlocks.js:1196
+#: js/blocks/NumberBlocks.js:976
+msgid "value"
+msgstr "విలువ"
+
+#: js/blocks.js:5268
+msgid "Forever loop detected inside a note value block. Unexpected things may happen."
+msgstr "నోట్ వాల్యూ బ్లాక్‌లో అనంతమైన లూప్ గుర్తించబడింది. ఊహించని విషయాలు జరగవచ్చు."
+
+#: js/blocks.js:5828
+msgid "There is no block selected."
+msgstr "ఎటువంటి విభాగం ఎంచుకోలేదు"
+
+#: js/blocks.js:5938
+#: js/blocks/MediaBlocks.js:931
+#. TRANS: Avatar is the image used to determine the appearance of the mouse.
+msgid "avatar"
+msgstr "అవతార్"
+
+#: js/blocks.js:5941
+#: js/blocks/ToneBlocks.js:1106
+#: js/widgets/SamplerCanvas.js:169
+#. TRANS: The sound sample that the user uploads.
+msgid "sample"
+msgstr "నమూనా"
+
+#: js/blocks.js:6223
+#: js/widgets/modewidget.js:648
+msgid "Could not save the custom mode. Local storage is full or unavailable."
+msgstr ""
+
+#: js/blocks.js:6530
+msgid "Cannot load project: invalid project structure."
+msgstr ""
+
+#: js/blocks.js:6540
+#: js/blocks.js:6568
+#: js/blocks.js:6609
+#: js/blocks.js:7110
+#: js/blocks.js:7187
+msgid "Cannot load project: malformed block structure detected."
+msgstr ""
+
+#: js/blocks.js:6627
+#: js/blocks.js:7141
+#: js/blocks.js:7383
+msgid "Cannot load project: invalid block connection detected."
+msgstr ""
+
+#: js/blocks.js:6637
+msgid "Cannot load project: circular block connection detected."
+msgstr ""
+
+#: js/blocks.js:8615
+msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+msgstr ""
+
+#: js/blocks.js:9329
+msgid "Nothing to undo."
+msgstr ""
+
+#: js/blocks.js:9380
+msgid "Nothing to redo."
+msgstr ""
+
+#: js/blocks.js:9548
+msgid "block sent to trash"
+msgstr ""
 
 #: js/logo.js:1001
 msgid "Downloading Kokoro voice: %s"
@@ -3112,26 +3223,83 @@ msgstr "దిగువ (స్క్రీన్)"
 msgid "Playback is ready."
 msgstr "ప్లేబ్యాక్ సిద్ధం"
 
-#: js/themebox.js:247
-msgid "Theme switched to %s mode."
-msgstr "థీమ్ %s మోడ్‌కి మార్చబడింది."
-
-#: js/themebox.js:484
-msgid "Music Blocks is already set to this theme."
-msgstr "మ్యూజిక్ బ్లాక్స్ ఇప్పటికే ఈ థీమ్ కు సెట్ అయింది."
-
-#: js/turtle-painter.js:897
-#: js/turtle-painter.js:940
-msgid "Steps must be within -%s to %s when Wrap Mode is on."
+#: js/palette.js:920
+msgid "Added %s, after %s"
 msgstr ""
 
-#: js/turtle-painter.js:1159
-msgid "Arc angle must be within -45000 to 45000 degrees."
+#: js/palette.js:921
+msgid "Added %s on its own"
 msgstr ""
 
-#: js/turtle-painter.js:1836
-msgid "Pen size must be greater than 0."
-msgstr ""
+#: js/palette.js:975
+msgid "Block Palettes"
+msgstr "బ్లాక్ ప్యాలెట్లు"
+
+#: js/palette.js:994
+msgid "Palette Categories"
+msgstr "పాలెట్ వర్గాలు"
+
+#: js/palette.js:1022
+#: js/palette.js:1073
+msgid "Toggle Palette"
+msgstr "పాలెట్‌ని టోగుల్ చేయండి"
+
+#: js/palette.js:1707
+#: js/blocks/PenBlocks.js:467
+#: js/turtleactions/DictActions.js:275
+msgid "pen size"
+msgstr "పెన్ పరిమాణం"
+
+#: js/palette.js:1716
+msgid "effect"
+msgstr "ప్రభావం"
+
+#: js/palette.js:1722
+msgid "sargam"
+msgstr "సర్గమ్"
+
+#: js/palette.js:1725
+#: js/blocks/RhythmBlocks.js:996
+#: js/blocks/PitchBlocks.js:502
+#: js/blocks/PitchBlocks.js:1993
+#: js/activity/search-controller.js:72
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+msgid "scale degree"
+msgstr "స్కేల్ డిగ్రీ"
+
+#: js/palette.js:1728
+#: js/activity/search-controller.js:99
+msgid "mode name"
+msgstr "మోడ్ పేరు"
+
+#: js/palette.js:1731
+#: js/activity/search-controller.js:78
+msgid "invert mode"
+msgstr "మోడు పేరు"
+
+#: js/palette.js:1734
+#: js/activity/search-controller.js:75
+msgid "voice name"
+msgstr " ధ్వని పేరు"
+
+#: js/palette.js:1737
+#: js/blocks/PitchBlocks.js:1383
+msgid "custom pitch"
+msgstr "అనుకూల శ్రుతి"
+
+#: js/palette.js:1745
+msgid "accidental"
+msgstr " అక్కిడెంటల్"
+
+#: js/palette.js:1751
+#: js/activity/search-controller.js:105
+msgid "interval name"
+msgstr "వింతనపేరు"
+
+#: js/palette.js:1769
+#: js/blocks/PitchBlocks.js:460
+msgid "pitch converter"
+msgstr "శ్రుతి రూపకారి "
 
 #: js/utils/dom-helpers.js:193
 msgid "File input not found."
@@ -3150,6 +3318,10 @@ msgstr ""
 #: js/utils/ai-widget-lifecycle.js:207
 msgid "Before we start"
 msgstr "మేము ప్రారంభించడానికి ముందు"
+
+#: js/utils/ai-widget-lifecycle.js:220
+msgid "Agreeing counts for all the AI tools until you reload the page."
+msgstr ""
 
 #: js/utils/ai-widget-lifecycle.js:234
 msgid "Agree and continue"
@@ -3603,8 +3775,8 @@ msgstr "ఫిబొనాచి"
 #: js/blocks/VolumeBlocks.js:467
 #: js/blocks/WidgetBlocks.js:640
 #: js/blocks/WidgetBlocks.js:645
-#: js/blocks/IntervalsBlocks.js:1201
 #: js/blocks/ToneBlocks.js:1042
+#: js/blocks/IntervalsBlocks.js:1206
 #: js/turtleactions/VolumeActions.js:56
 #: js/widgets/modewidget.js:1778
 #. TRANS: customize voice
@@ -4244,9 +4416,17 @@ msgstr "5-limit జస్ట్ ఇంటోనేషన్"
 msgid "Pythagorean (3-limit JI)"
 msgstr "పైథాగారియన్ (3-limit JI)"
 
+#: js/utils/play-only-mode.js:32
+msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
+msgstr ""
+
 #: js/utils/plugin-utils.js:106
 msgid "Security Warning"
 msgstr "భద్రతా హెచ్చరిక"
+
+#: js/utils/plugin-utils.js:108
+msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
+msgstr "ఈ ప్లగ్ఇన్ మీ బ్రౌజర్‌లో అమలు చేయబడే కోడ్‌ని కలిగి ఉంది. ఇది అంతర్నిర్మిత ప్లగిన్‌ల డైరెక్టరీ నుండి లోడ్ చేయబడలేదు మరియు అసురక్షిత కోడ్‌ని కలిగి ఉండవచ్చు."
 
 #: js/utils/plugin-utils.js:112
 msgid "Do you want to allow this plugin to run?"
@@ -4297,6 +4477,10 @@ msgstr "టైకో"
 #. TRANS: musical instrument
 msgid "japanese bell"
 msgstr "జపనీస్ బెల్"
+
+#: js/utils/synthutils.js:2826
+msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
+msgstr "⚠️ సౌండ్ డిజేబుల్ చేయబడింది!\n\nమ్యూజిక్ బ్లాక్‌ల కోసం ఆడియోను అనుమతించడానికి దయచేసి మీ బ్రౌజర్ సెట్టింగ్‌లను (సైట్ సెట్టింగ్‌లు > సౌండ్) తనిఖీ చేయండి."
 
 #: js/utils/utils-logic.js:433
 msgid "Invalid input passed to rational sum"
@@ -4361,13 +4545,37 @@ msgstr "XOR బ్లాక్ యొక్క మాండన్ని దా�
 msgid "xor"
 msgstr "జార్"
 
+#: js/blocks/BooleanBlocks.js:391
+msgid "The Greater-than block returns True if the top number is greater than the bottom number."
+msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే ఎక్కువగా ఉంటే గ్రేటర్-దాన్ బ్లాక్ ఒప్పు అని అందిస్తుంది."
+
+#: js/blocks/BooleanBlocks.js:496
+msgid "The Less-than block returns True if the top number is less than the bottom number."
+msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే తక్కువగా ఉంటే తక్కువ కంటే తక్కువ బ్లాక్ ఒప్పు అని అందిస్తుంది."
+
+#: js/blocks/BooleanBlocks.js:596
+msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
+msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే తక్కువగా ఉంటే లేదా సమానంగా ఉంటే బ్లాక్ కంటే తక్కువ లేదా సమానం అనేది ఒప్పు అని అందిస్తుంది."
+
+#: js/blocks/BooleanBlocks.js:696
+msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
+msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే ఎక్కువ లేదా సమానంగా ఉన్నట్లయితే, బ్లాక్ కంటే ఎక్కువ లేదా సమానం-బ్లాక్ ఒప్పు అని అందిస్తుంది."
+
 #: js/blocks/BooleanBlocks.js:802
 msgid "The Equal block returns True if the two numbers are equal."
 msgstr "ఇరువు సంఖ్యలు సరిపడితే, అప్పటికే ట్రూ."
 
+#: js/blocks/BooleanBlocks.js:901
+msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
+msgstr "రెండు సంఖ్యలు ఒకదానికొకటి సమానం కాకపోతే, నాట్-ఈక్వల్-టు బ్లాక్ నిజం అని తిరిగి ఇస్తుంది."
+
 #: js/blocks/BooleanBlocks.js:1003
 msgid "The Boolean block is used to specify true or false."
 msgstr "బూలియన్ బ్లాక్ ట్రూ లేదా ఫాల్స్ ని నిర్దిష్టించడానికి ఉపయోగిస్తారు."
+
+#: js/blocks/DictBlocks.js:62
+msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
+msgstr "షో-డిక్షనరీ బ్లాక్ డిక్షనరీ యొక్క కంటెంట్‌లను స్క్రీన్ పైభాగంలో ప్రదర్శిస్తుంది."
 
 #: js/blocks/DictBlocks.js:77
 msgid "show dictionary"
@@ -4415,7 +4623,7 @@ msgstr "కీ2"
 #: js/blocks/DictBlocks.js:357
 #: js/blocks/DictBlocks.js:430
 #: js/blocks/DictBlocks.js:431
-#: js/blocks/IntervalsBlocks.js:1544
+#: js/blocks/IntervalsBlocks.js:1549
 #. TRANS: key, e.g., C in C Major
 msgid "key"
 msgstr "కీ"
@@ -4430,6 +4638,10 @@ msgstr "సెట్-డిక్ట్ బ్లాక్ ఒక కేటగ�
 #. TRANS: set a value in the dictionary for a given key
 msgid "set value"
 msgstr "కొరకు డిక్షనరీలో విలువను సెట్ చేయి"
+
+#: js/blocks/DictBlocks.js:468
+msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
+msgstr ""
 
 #: js/blocks/PenBlocks.js:30
 msgid "purple"
@@ -4749,6 +4961,11 @@ msgstr "పిచ్ యొక్క ప్రతి సంబంధాన్న
 msgid "map pitch to drum"
 msgstr "పిచ్ను ఒక డ్రమ్ ధ్వనికి మ్యాప్ చేయండి"
 
+#: js/blocks/DrumBlocks.js:406
+#: js/blocks/DrumBlocks.js:415
+msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
+msgstr "సెట్ డ్రమ్ బ్లాక్ ఏదైనా కలిగి ఉన్న గమనికల పిచ్‌ను భర్తీ చేయడానికి డ్రమ్ సౌండ్‌ను ఎంచుకుంటుంది."
+
 #: js/blocks/DrumBlocks.js:419
 msgid "In the example above, a kick drum sound will be played instead of sol."
 msgstr "ప్రాచుర్యంలో, ఒక కిక్ డ్రమ్ ధ్వని సొల్ కాదు."
@@ -4787,6 +5004,14 @@ msgstr "మౌస్ సూచి హీప్"
 #: js/blocks/EnsembleBlocks.js:97
 msgid "turtle index heap"
 msgstr "టర్టిల్ సూచి హీప్"
+
+#: js/blocks/EnsembleBlocks.js:104
+msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
+msgstr "మౌస్ సూచి హీప్ బ్లాక్ ఒక నిర్దిష్ట స్థానంలో నిర్దిష్ట మౌస్ కోసం హీప్లో విలువను తరిస్తుంది."
+
+#: js/blocks/EnsembleBlocks.js:111
+msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
+msgstr "టర్టిల్ సూచి హీప్ బ్లాక్ ఒక నిర్దిష్ట స్థానంలో నిర్దిష్ట టర్టిల్ కోసం హీప్లో విలువను తరిస్తుంది."
 
 #: js/blocks/EnsembleBlocks.js:121
 #: js/blocks/EnsembleBlocks.js:217
@@ -4945,6 +5170,10 @@ msgstr "నిర్దిష్టమైన టర్టిల్ కోసం 
 msgid "set mouse"
 msgstr "మౌస్ స్థానాన్ని సెట్ చేయండి"
 
+#: js/blocks/EnsembleBlocks.js:433
+msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
+msgstr ""
+
 #: js/blocks/EnsembleBlocks.js:444
 #: js/blocks/EnsembleBlocks.js:461
 #: js/blocks/GraphicsBlocks.js:247
@@ -4974,6 +5203,18 @@ msgstr "y"
 #. TRANS: set xy position for this turtle
 msgid "set turtle"
 msgstr "టర్టిల్ స్థానాన్ని సెట్ చేయండి"
+
+#: js/blocks/EnsembleBlocks.js:450
+msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
+msgstr ""
+
+#: js/blocks/EnsembleBlocks.js:497
+msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
+msgstr "నిర్దిష్టమైన మౌస్ ద్వారా అభివృద్ధి చేయబడిన బ్లాక్ల స్టాక్ను పంపిస్తుంది."
+
+#: js/blocks/EnsembleBlocks.js:512
+msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
+msgstr "నిర్దిష్టమైన టర్టిల్ ద్వారా అభివృద్ధి చేయబడిన బ్లాక్ల స్టాక్ను పంపిస్తుంది."
 
 #: js/blocks/EnsembleBlocks.js:553
 #. TRANS: y position for this mouse
@@ -5016,20 +5257,36 @@ msgstr "నిర్దిష్టమైన టర్టిల్ కోసం 
 msgid "mouse notes played"
 msgstr "మౌస్ ప్లే చేసిన నోట్లు"
 
+#: js/blocks/EnsembleBlocks.js:646
+msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
+msgstr "నిర్దిష్టమైన మౌస్ కోసం Elapse చేసిన నోట్ల సంఖ్యను తరిస్తుంది."
+
 #: js/blocks/EnsembleBlocks.js:660
 #. TRANS: notes played by this turtle
 msgid "turtle notes played"
 msgstr "టర్టిల్ ప్లే చేసిన నోట్లు"
+
+#: js/blocks/EnsembleBlocks.js:662
+msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
+msgstr "నిర్దిష్టమైన టర్టిల్ కోసం Elapse చేసిన నోట్ల సంఖ్యను తరిస్తుంది."
 
 #: js/blocks/EnsembleBlocks.js:698
 #. TRANS: convert current note for this turtle to piano key (1-88)
 msgid "mouse pitch number"
 msgstr "మౌస్ పిచ్ సంఖ్య"
 
+#: js/blocks/EnsembleBlocks.js:700
+msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
+msgstr "నిర్దిష్టమైన మౌస్ కోసం ప్రస్తుత పిచ్ సంఖ్యను తరిస్తుంది."
+
 #: js/blocks/EnsembleBlocks.js:714
 #. TRANS: convert current note for this turtle to piano key (1-88)
 msgid "turtle pitch number"
 msgstr "టర్టిల్ పిచ్ సంఖ్య"
+
+#: js/blocks/EnsembleBlocks.js:716
+msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
+msgstr "నిర్దిష్టమైన టర్టిల్ కోసం ప్రస్తుత పిచ్ సంఖ్యను తరిస్తుంది."
 
 #: js/blocks/EnsembleBlocks.js:830
 #: js/blocks/EnsembleBlocks.js:903
@@ -5060,9 +5317,17 @@ msgstr "టర్టిల్ సింక్"
 msgid "The Turtle sync block aligns the beat count between turtles."
 msgstr "టర్టిల్ సింక్ బ్లాక్ టర్టిల్ల మధ్య బీట్ కౌంటును అమర్చుకుంది."
 
+#: js/blocks/EnsembleBlocks.js:970
+msgid "The Found mouse block will return true if the specified mouse can be found."
+msgstr "నిర్దిష్టమైన మౌస్ కనబడినట్లు ఆపని తరిస్తుంది."
+
 #: js/blocks/EnsembleBlocks.js:978
 msgid "found mouse"
 msgstr "కనిపించిన మౌస్"
+
+#: js/blocks/EnsembleBlocks.js:988
+msgid "The Found turtle block will return true if the specified turtle can be found."
+msgstr "నిర్దిష్టమైన టర్టిల్ కనబడినట్లు ఆపని తరిస్తుంది."
 
 #: js/blocks/EnsembleBlocks.js:996
 msgid "found turtle"
@@ -5380,9 +5645,17 @@ msgstr "ఫార్వర్డ్ బ్లాక్ టర్టిల్‌�
 msgid "wrap"
 msgstr "ర్యాప్"
 
+#: js/blocks/GraphicsBlocks.js:1211
+msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
+msgstr "ర్యాప్ బ్లాక్ దానిలోని గ్రాఫిక్స్ చర్యల కోసం స్క్రీన్ చుట్టడాన్ని ప్రారంభిస్తుంది లేదా నిలిపివేస్తుంది."
+
 #: js/blocks/HeapBlocks.js:49
 msgid "The Heap block returns the heap."
 msgstr "హీప్ బ్లాక్ హీప్ను తిరిగిస్తుంది."
+
+#: js/blocks/HeapBlocks.js:127
+msgid "The Show-heap block displays the contents of the heap at the top of the screen."
+msgstr "షో-హీప్ బ్లాక్ స్క్రీన్ పైభాగంలో హీప్ యొక్క కంటెంట్‌లను ప్రదర్శిస్తుంది."
 
 #: js/blocks/HeapBlocks.js:142
 msgid "show heap"
@@ -5465,6 +5738,10 @@ msgstr "ప్రస్తుత మీటర్"
 msgid "beat factor"
 msgstr "బీట్ ఫ్యాక్టర్"
 
+#: js/blocks/MeterBlocks.js:117
+msgid "The Beat factor block returns the ratio of the note value to the meter note value."
+msgstr "బీట్ ఫ్యాక్టర్ బ్లాక్ నోట్ విలువ యొక్క నిష్పత్తిని మీటర్ నోట్ విలువకు అందిస్తుంది."
+
 #: js/blocks/MeterBlocks.js:188
 msgid "The Beats per minute block returns the current beats per minute."
 msgstr "బీట్స్ పెర్ మినిట్ బ్లాక్ ప్రస్తుత బీట్స్ పెర్ మినిట్ ను తిరిగిస్తుంది."
@@ -5516,6 +5793,13 @@ msgstr "మీటర్ లో ప్రస్తుత బీట్ సంఖ�
 #: js/blocks/MeterBlocks.js:629
 msgid "The Beat count block is the number of the current beat,"
 msgstr "బీట్ కౌంట్ బ్లాక్ ప్రస్తుత బీట్ యొక్క సంఖ్య ఉంది,"
+
+#: js/blocks/MeterBlocks.js:349
+#: js/blocks/MeterBlocks.js:362
+#: js/blocks/MeterBlocks.js:620
+#: js/blocks/MeterBlocks.js:633
+msgid "In the figure, it is used to take an action on the first beat of each measure."
+msgstr "చిత్రంలో, ప్రతి కొలత యొక్క మొదటి బీట్‌పై చర్య తీసుకోవడానికి ఇది ఉపయోగించబడుతుంది."
 
 #: js/blocks/MeterBlocks.js:360
 #: js/blocks/MeterBlocks.js:631
@@ -5620,6 +5904,10 @@ msgstr "ఆన్-ఎవ్రీ-నోట్ బ్లాక్ ప్రత�
 msgid "master beats per minute"
 msgstr "మాస్టర్ బీట్స్ పర్ మినిట్"
 
+#: js/blocks/MeterBlocks.js:996
+msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
+msgstr "నిమిషానికి మాస్టర్ బీట్స్ బ్లాక్ ప్రతి వాయిస్‌కి నిమిషానికి 1/4 నోట్ల సంఖ్యను సెట్ చేస్తుంది."
+
 #: js/blocks/MeterBlocks.js:1008
 #: js/blocks/MeterBlocks.js:1157
 #: js/blocks/MeterBlocks.js:1223
@@ -5665,9 +5953,17 @@ msgstr ""
 msgid "pickup"
 msgstr "పికప్"
 
+#: js/blocks/MeterBlocks.js:1384
+msgid "The Pickup block is used to accommodate any notes that come in before the beat."
+msgstr "బీట్‌కు ముందు వచ్చే ఏవైనా గమనికలను ఉంచడానికి పికప్ బ్లాక్ ఉపయోగించబడుతుంది."
+
 #: js/blocks/MeterBlocks.js:1425
 msgid "Pickup value cannot be negative."
 msgstr ""
+
+#: js/blocks/MeterBlocks.js:1454
+msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
+msgstr "సంగీతం యొక్క బీట్ మీటర్ బ్లాక్ ద్వారా నిర్ణయించబడుతుంది (డిఫాల్ట్‌గా, కొలతకు 4 1/4 గమనికలు)."
 
 #: js/blocks/MeterBlocks.js:1469
 msgid "number of beats"
@@ -5712,6 +6008,14 @@ msgstr "స్లర్"
 msgid "staccato"
 msgstr "స్టాకాటో"
 
+#: js/blocks/OrnamentBlocks.js:630
+msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
+msgstr "స్లర్ బ్లాక్ నోట్స్ యొక్క నిర్దేశిత రిథమిక్ విలువను కొనసాగిస్తూ నోట్స్‌ను నిలబెట్టడాన్ని పొడిగిస్తుంది."
+
+#: js/blocks/OrnamentBlocks.js:696
+msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
+msgstr "స్టాకాటో బ్లాక్ నోట్స్ యొక్క పేర్కొన్న రిథమిక్ విలువను కొనసాగిస్తూ అసలు నోట్ యొక్క పొడవును తగ్గిస్తుంది."
+
 #: js/blocks/VolumeBlocks.js:82
 msgid "synth volume"
 msgstr "సింథ్ వాల్యూమ్"
@@ -5753,6 +6057,10 @@ msgstr "సింథ్ కనబడలేదు"
 msgid "set drum volume"
 msgstr "డ్రం వాల్యూమ్ ను సెట్ చేయండి"
 
+#: js/blocks/VolumeBlocks.js:568
+msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
+msgstr "సెట్ సింథ్ వాల్యూమ్ బ్లాక్ నిర్దిష్ట సింథ్ యొక్క వాల్యూమ్‌ను మారుస్తుంది, ఉదా. గిటార్ వయోలిన్ స్నేర్ డ్రమ్ మొదలైనవి."
+
 #: js/blocks/VolumeBlocks.js:572
 msgid "The default volume is 50."
 msgstr "డిఫాల్ట్ వాల్యూమ్ 50 ఉంది."
@@ -5790,9 +6098,25 @@ msgstr "సెట్ రిలేటివ్ వాల్యూమ్ బ్ల
 msgid "set relative volume"
 msgstr "రిలేటివ్ వాల్యూమ్ ను సెట్ చేయండి."
 
+#: js/blocks/VolumeBlocks.js:880
+msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
+msgstr "Decrescendo బ్లాక్ ప్లే చేయబడిన ప్రతి నోట్‌కి నిర్దిష్ట మొత్తంలో కలిగి ఉన్న నోట్ల వాల్యూమ్‌ను తగ్గిస్తుంది."
+
+#: js/blocks/VolumeBlocks.js:884
+msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
+msgstr "ఉదాహరణకు, మీరు 5 విలువతో డిక్రెసెండో బ్లాక్‌లో 7 గమనికలను కలిగి ఉన్నట్లయితే, తుది గమనిక ప్రారంభ వాల్యూమ్ కంటే 35% తక్కువగా ఉంటుంది."
+
 #: js/blocks/VolumeBlocks.js:894
 msgid "decrescendo"
 msgstr "డెక్రెసెండో"
+
+#: js/blocks/VolumeBlocks.js:947
+msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
+msgstr "క్రెసెండో బ్లాక్ కలిగి ఉన్న నోట్‌ల వాల్యూమ్‌ను ప్లే చేయబడిన ప్రతి నోట్‌కి నిర్దిష్ట మొత్తంలో పెంచుతుంది."
+
+#: js/blocks/VolumeBlocks.js:951
+msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
+msgstr "ఉదాహరణకు, మీరు 5 విలువతో క్రెసెండో బ్లాక్‌లో 7 గమనికలను కలిగి ఉన్నట్లయితే, తుది గమనిక ప్రారంభ వాల్యూమ్ కంటే 35% ఎక్కువగా ఉంటుంది."
 
 #: js/blocks/VolumeBlocks.js:961
 msgid "crescendo"
@@ -5912,10 +6236,18 @@ msgstr "ఆస్కిలోస్కోప్ బ్లాక్ ఒక టూ
 msgid "oscilloscope"
 msgstr "ఆస్కిలోస్కోప్"
 
+#: js/blocks/WidgetBlocks.js:939
+msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
+msgstr "కస్టమ్ మోడ్ బ్లాక్ సంగీత మోడ్ (స్కేల్లో గానాల వడపోత) అన్నిటికి ఆవకాశాన్ని తెరిచివేస్తుంది."
+
 #: js/blocks/WidgetBlocks.js:947
 #. TRANS: musical mode is the pattern of half-steps in an octave, e.g., Major or Minor modes
 msgid "custom mode"
 msgstr "కస్టమ్ మోడ్"
+
+#: js/blocks/WidgetBlocks.js:1014
+msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
+msgstr ""
 
 #: js/blocks/WidgetBlocks.js:1022
 #. TRANS: musical chord progression builder
@@ -5944,6 +6276,10 @@ msgstr "పిచ్ డ్రమ్ మ్యాట్రిక్స్ పి
 msgid "pitch drum"
 msgstr ""
 
+#: js/blocks/WidgetBlocks.js:1357
+msgid "You must have at least one pitch block and one drum block in the matrix."
+msgstr "మీరు మ్యాట్రిక్స్లో కనీసం ఒక పిచ్ బ్లాక్ మరియు ఒక డ్రమ్ బ్లాక్ ఉండాలి."
+
 #: js/blocks/WidgetBlocks.js:1389
 msgid "The Pitch slider tool to is used to generate pitches at selected frequencies."
 msgstr "పిచ్ స్లైడర్ టూల్ ఎంచుకోబడి అంగులాలలో పిచ్లను ఉత్పత్తించడానికి ఉపయోగిస్తారు."
@@ -5962,6 +6298,10 @@ msgstr "క్రోమాటిక్ కీబోర్డ్"
 #. TRANS: widget to generate pitches using a slider
 msgid "music keyboard"
 msgstr "సంగీత కీబోర్డ్"
+
+#: js/blocks/WidgetBlocks.js:1541
+msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
+msgstr "మ్యూజిక్ కీబోర్డ్ బ్లాక్ నోట్లను సృష్టించడానికి పియానో కీబోర్డ్ను తెరిచివేస్తుంది."
 
 #: js/blocks/WidgetBlocks.js:1639
 msgid "The Pitch staircase tool to is used to generate pitches from a given ratio."
@@ -5991,6 +6331,14 @@ msgstr "ఫ్రేస్ మేకర్ బ్లాక్ సంగీత �
 #: js/blocks/WidgetBlocks.js:1984
 msgid "lyrics"
 msgstr "సాహిత్యం"
+
+#: js/blocks/WidgetBlocks.js:2090
+msgid "You must have at least one pitch block and one rhythm block in the matrix."
+msgstr "మీరు మ్యాట్రిక్స్లో కనీసం ఒక పిచ్ బ్లాక్ మరియు ఒక రిదాన్ బ్లాక్ ఉండాలి."
+
+#: js/blocks/WidgetBlocks.js:2152
+msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
+msgstr "స్టేటస్ బ్లాక్ మ్యూజిక్ బ్లాక్స్ యొక్క స్థితిని తనిఖీ చేయడానికి ఒక టూల్ తెరిచివేస్తుంది."
 
 #: js/blocks/WidgetBlocks.js:2316
 #: js/widgets/aiwidget.js:399
@@ -6037,12 +6385,24 @@ msgstr "డీబగ్గర్"
 msgid "Note value must be greater than 0."
 msgstr "నోట్ విల్యూ కనీసం 0 కంటే ఎక్కడ ఉండాలి."
 
+#: js/blocks/RhythmBlocks.js:62
+msgid "The Note value block is the value of the duration of the note currently being played."
+msgstr "గమనిక విలువ బ్లాక్ అనేది ప్రస్తుతం ప్లే చేయబడుతున్న నోట్ యొక్క వ్యవధి విలువ."
+
+#: js/blocks/RhythmBlocks.js:174
+msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
+msgstr "మిల్లీసెకన్ల బ్లాక్ నోట్ బ్లాక్‌ని పోలి ఉంటుంది, ఇది నోట్ వ్యవధిని పేర్కొనడానికి సమయాన్ని (MSలో) ఉపయోగిస్తుంది."
+
 #: js/blocks/RhythmBlocks.js:240
 #: js/blocks/RhythmBlocks.js:302
 #: js/blocks/RhythmBlocks.js:374
 #. TRANS: swing is a rhythmic variation that emphasises the offbeat
 msgid "swing"
 msgstr "స్వింగ్"
+
+#: js/blocks/RhythmBlocks.js:365
+msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
+msgstr "స్వింగ్ బ్లాక్ జత నోట్లపై పని చేస్తుంది (నోట్ విలువ ద్వారా పేర్కొనబడింది), మొదటి నోట్‌కి కొంత వ్యవధిని (స్వింగ్ విలువ ద్వారా పేర్కొనబడింది) జోడించి, రెండవ నోట్ నుండి అదే మొత్తాన్ని తీసుకుంటుంది."
 
 #: js/blocks/RhythmBlocks.js:379
 #. TRANS: the amount to shift to the offbeat note
@@ -6069,6 +6429,10 @@ msgstr ""
 #: js/blocks/RhythmBlocks.js:507
 msgid "Skip factor must be a whole number. Rounded down to %s."
 msgstr ""
+
+#: js/blocks/RhythmBlocks.js:550
+msgid "The Multiply note value block changes the duration of notes by changing their note values."
+msgstr "గుణకారం నోట్ విలువ బ్లాక్ నోట్ విలువలను మార్చడం ద్వారా నోట్ల వ్యవధిని మారుస్తుంది."
 
 #: js/blocks/RhythmBlocks.js:560
 #. TRANS: speed up note duration by some factor, e.g. convert 1/4 to 1/8 notes by using a factor of 2
@@ -6102,6 +6466,10 @@ msgstr "డాట్ బ్లాక్ నోట్ యొక్క కాల�
 msgid "Eg a dotted quarter note will play for 3/8 (1/4 + 1/8) of a beat."
 msgstr "ఉదా, ఒక డాట్ క్వార్టర్ నోట్ బీట్ కి 3/8 (1/4 + 1/8) ప్రకారం ప్రదర్శించబడుతుంది."
 
+#: js/blocks/RhythmBlocks.js:789
+msgid "A rest of the specified note value duration can be constructed using a Silence block."
+msgstr "పేర్కొన్న నోట్ విలువ వ్యవధిలో కొంత భాగాన్ని సైలెన్స్ బ్లాక్‌ని ఉపయోగించి నిర్మించవచ్చు."
+
 #: js/blocks/RhythmBlocks.js:838
 #. TRANS: Japanese only: note value block for drum
 msgid "note value drum"
@@ -6120,10 +6488,10 @@ msgid "The Note block specifies the duration (note value) of its contents."
 msgstr "నోటు బ్లాక్ అన్ని విషయాల కోసం విలువ (నోటు విలువ) ని నిర్దిష్టం చేస్తుంది."
 
 #: js/blocks/RhythmBlocks.js:1194
-#: js/blocks/PitchBlocks.js:1152
-#: js/blocks/PitchBlocks.js:1184
 #: js/blocks/ProgramBlocks.js:1449
 #: js/blocks/ProgramBlocks.js:1491
+#: js/blocks/PitchBlocks.js:1152
+#: js/blocks/PitchBlocks.js:1184
 #: js/widgets/status.js:238
 #: js/widgets/MusicKeyboardRendering.js:299
 #: plugins/rodi.rtp:192
@@ -6145,152 +6513,6 @@ msgstr "ఫ్రిక్వెన్సీని నిర్వచించ�
 msgid "octave space"
 msgstr "ఆక్టేవ్ స్పేస్"
 
-#: js/blocks/IntervalsBlocks.js:47
-msgid "set temperament"
-msgstr "టెంపరమెంట్ సెట్ చేయి"
-
-#: js/blocks/IntervalsBlocks.js:65
-#: js/blocks/MediaBlocks.js:874
-#: js/blocks/ToneBlocks.js:1121
-#: js/blocks/PitchBlocks.js:743
-#: js/blocks/PitchBlocks.js:1113
-#: js/blocks/PitchBlocks.js:1152
-#: js/blocks/PitchBlocks.js:1184
-#: js/blocks/PitchBlocks.js:1368
-#: js/blocks/PitchBlocks.js:1919
-#: js/blocks/PitchBlocks.js:1965
-#: js/blocks/PitchBlocks.js:2089
-#: js/turtleactions/IntervalsActions.js:267
-#: js/turtleactions/IntervalsActions.js:308
-#: js/widgets/status.js:785
-#: js/widgets/status.js:792
-#. TRANS: adjusts the shift up or down by one octave (twelve half-steps in the interval between two notes, one having twice or half the frequency in Hz of the other.)
-msgid "octave"
-msgstr "ఆక్టేవ్"
-
-#: js/blocks/IntervalsBlocks.js:96
-#: js/activity/search-controller.js:96
-msgid "temperament name"
-msgstr "ముఖ్యమైన పేరు"
-
-#: js/blocks/IntervalsBlocks.js:104
-msgid "The Temperament name block is used to select a tuning method."
-msgstr "టెంపరమెంట్ నేమ్ బ్లాక్ ట్యూనింగ్ పద్ధతిని ఎంచుకోవడానికి ఉపయోగిస్తారు."
-
-#: js/blocks/IntervalsBlocks.js:172
-msgid "doubly"
-msgstr "రెండుగుండే"
-
-#: js/blocks/IntervalsBlocks.js:177
-msgid "The Doubly block will double the size of an interval."
-msgstr "డబులీ బ్లాక్ అంతరాలం యొక్క పరిమాణం రెండుగుండే చేస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:276
-msgid "interval number"
-msgstr "అంతరాల సంఖ్య"
-
-#: js/blocks/IntervalsBlocks.js:334
-msgid "current interval"
-msgstr "ప్రస్తుత వ్యవధి"
-
-#: js/blocks/IntervalsBlocks.js:405
-#. TRANS: measure the distance between two pitches in semi-tones
-msgid "semi-tone interval measure"
-msgstr "రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచడానికి మెయిజర్"
-
-#: js/blocks/IntervalsBlocks.js:485
-#: js/blocks/IntervalsBlocks.js:630
-msgid "You must use two pitch blocks when measuring an interval."
-msgstr "మీరు ఒక ఇంటర్వల్ మీజరింగ్ చేసేందుకు రెండు పిచ్ బ్లాక్స్ ఉపయోగించాలి."
-
-#: js/blocks/IntervalsBlocks.js:548
-#. TRANS: measure the distance between two pitches in steps of musical scale
-msgid "scalar interval measure"
-msgstr "మ్యూజికల్ స్కేల్ స్టెప్ల మధ్య రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచడానికి మెయిజర్"
-
-#: js/blocks/IntervalsBlocks.js:752
-msgid "In the figure, we add sol# to sol."
-msgstr "చిత్రలో, మేము సోల్# ను సోల్కి జోడిస్తాము."
-
-#: js/blocks/IntervalsBlocks.js:807
-msgid "The output of the example is: do, mi, sol, sol, ti, mi"
-msgstr "ఉదాహరణకు ఆఉట్పుట్: దో, మి, సోల్, సోల్, టి, మి"
-
-#: js/blocks/IntervalsBlocks.js:1000
-msgid "The Chord block calculates common chords."
-msgstr "చార్డ్ బ్లాక్ సాధారణ చార్డ్లను గణిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:1002
-msgid "In the figure, we generate a C-major chord."
-msgstr "చిత్రలో, మేము సి-మేజర్ చార్డ్ రేపగాలాము."
-
-#: js/blocks/IntervalsBlocks.js:1007
-msgid "chord"
-msgstr "చార్డ్"
-
-#: js/blocks/IntervalsBlocks.js:1059
-msgid "The Ratio Interval block calculates an interval based on a ratio."
-msgstr "రేషియో ఇంటర్వల్ బ్లాక్ సంతోషం ఆధారంగా ఒక ఇంటర్వల్ను గణిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:1064
-msgid "ratio interval"
-msgstr "రేషియో ఇంటర్వల్"
-
-#: js/blocks/IntervalsBlocks.js:1139
-msgid "In the figure, we add la to sol."
-msgstr "చిత్రలో, మేము సోల్ కి లానిని జోడిస్తాము."
-
-#: js/blocks/IntervalsBlocks.js:1197
-#. TRANS: define a custom mode
-msgid "define mode"
-msgstr "కస్టమ్ మోడ్"
-
-#: js/blocks/IntervalsBlocks.js:1250
-msgid "movable Do"
-msgstr "మూవబుల్ డో"
-
-#: js/blocks/IntervalsBlocks.js:1297
-#. TRANS: mode length is the number of notes in the mode, e.g., 7 for major and minor scales; 12 for chromatic scales
-msgid "mode length"
-msgstr "మోడ్ పొడవు"
-
-#: js/blocks/IntervalsBlocks.js:1306
-msgid "The Mode length block is the number of notes in the current scale."
-msgstr "మోడ్ లెంథ్ బ్లాక్ ప్రస్తుత స్కేల్లో ఉన్న స్వరాల సంఖ్య."
-
-#: js/blocks/IntervalsBlocks.js:1308
-msgid "Most Western scales have 7 notes."
-msgstr "అనేక పశ్చిమ స్కేల్లు 7 స్వరాలు ఉన్నాయి."
-
-#: js/blocks/IntervalsBlocks.js:1360
-#. TRANS: the mode in music is 'major', 'minor', etc.
-msgid "current mode"
-msgstr "ప్రస్తుత మోడ్"
-
-#: js/blocks/IntervalsBlocks.js:1416
-#. TRANS: the key is a group of pitches with which a music composition is created
-msgid "current key"
-msgstr "ప్రస్తుత కీ"
-
-#: js/blocks/IntervalsBlocks.js:1471
-#: js/blocks/IntervalsBlocks.js:1516
-#. TRANS: set the key and mode, e.g. C Major
-msgid "set key"
-msgstr "కీని మరియు మోడ్ సెట్ చేయండి, ఉదా. C మేజర్"
-
-#: js/blocks/IntervalsBlocks.js:1525
-msgid "The Set key block is used to set the key and mode,"
-msgstr "కీని మరియు మోడ్ సెట్ చేయడానికి Set key బ్లాక్ ఉపయోగిస్తారు,"
-
-#: js/blocks/IntervalsBlocks.js:1531
-msgid "The Set key block is used to set the key and mode, eg C Major"
-msgstr "కీ మరియు మోడ్‌ను సెట్ చేయడానికి సెట్ కీ బ్లాక్ ఉపయోగించబడుతుంది, ఉదా సి మేజర్"
-
-#: js/blocks/IntervalsBlocks.js:1597
-#. TRANS: the number of pitches in the current temperament system
-msgid "temperament length"
-msgstr "స్వభావము పొడవు"
-
 #: js/blocks/FlowBlocks.js:47
 msgid "The Backward block runs code in reverse order (Musical retrograde)."
 msgstr "బ్యాక్వర్డ్ బ్లాక్ కోడ్ను ప్రతిపక్ష క్రమంలో అమలు చేస్తుంది (సంగీత రెట్రోగ్రేడ్)."
@@ -6302,6 +6524,10 @@ msgstr "ప్రతిపక్షం"
 #: js/blocks/FlowBlocks.js:130
 msgid "The Duplicate block will run each block multiple times."
 msgstr "డ్యూప్లికేట్ బ్లాక్ ప్రతి బ్లాక్ను అనేకసారి అమలు చేస్తుంది."
+
+#: js/blocks/FlowBlocks.js:132
+msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
+msgstr "ఉదాహరణ యొక్క అవుట్‌పుట్: సోల్, సోల్, సోల్, సోల్, రీ, రీ, రీ, రీ, రీ, సోల్, సోల్, సోల్, సోల్."
 
 #: js/blocks/FlowBlocks.js:172
 msgid "Duplicate value must be at least 1."
@@ -6373,11 +6599,22 @@ msgstr "ఈ పరిస్థితి నిజమేనంతలే విర
 msgid "while"
 msgstr "రాయు "
 
+#: js/blocks/FlowBlocks.js:934
+#: js/blocks/FlowBlocks.js:945
+#: js/blocks/FlowBlocks.js:999
+#: js/blocks/FlowBlocks.js:1010
+msgid "Conditionals lets your program take different actions depending on the condition."
+msgstr "షరతులు మీ ప్రోగ్రామ్ పరిస్థితిని బట్టి విభిన్న చర్యలు తీసుకోవడానికి అనుమతిస్తుంది."
+
 #: js/blocks/FlowBlocks.js:938
 #: js/blocks/FlowBlocks.js:1003
 #: js/blocks/FlowBlocks.js:1014
 msgid "In this example if the mouse button is pressed a snare drum will play."
 msgstr "ఈ ఉదాహరణలో మౌస్ బటన్ నొక్కితే స్నేర్ డ్రమ్ ప్లే అవుతుంది."
+
+#: js/blocks/FlowBlocks.js:949
+msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
+msgstr "ఈ ఉదాహరణలో మౌస్ బటన్‌ను నొక్కితే వల డ్రమ్ ప్లే అవుతుంది, లేకపోతే కిక్ డ్రమ్ ప్లే అవుతుంది."
 
 #: js/blocks/FlowBlocks.js:960
 #: js/blocks/FlowBlocks.js:1023
@@ -6396,6 +6633,10 @@ msgstr "లేకపోతే"
 #: js/blocks/FlowBlocks.js:1115
 msgid "The Forever block will repeat the contained blocks forever."
 msgstr "ఫారెవర్ బ్లాక్ అంతకుముందు ఉన్న బ్లాక్‌లను ఎప్పటికీ పునరావృత్తి చేస్తుంది."
+
+#: js/blocks/FlowBlocks.js:1117
+msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
+msgstr "సాధారణ డ్రమ్ మెషిన్ యొక్క ఈ ఉదాహరణలో కిక్ డ్రమ్ 1/4 గమనికలను ఎప్పటికీ ప్లే చేస్తుంది."
 
 #: js/blocks/FlowBlocks.js:1127
 msgid "forever"
@@ -6422,6 +6663,16 @@ msgstr "ఎంపికలు ఏమిటి ఎంపిక చేసేంద
 msgid "The Right block returns the position of the right of the canvas."
 msgstr "రైట్ బ్లాక్ క్యానవాస్ యొక్క కూడా స్థానాన్ని తరిస్తుంది."
 
+#: js/blocks/MediaBlocks.js:47
+#: js/blocks/MediaBlocks.js:131
+msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+msgstr "ఈ ఉదాహరణలో, మౌస్ కాన్వాస్ యొక్క కుడి అంచుకు చేరుకునే వరకు కుడివైపు కదులుతుంది; అప్పుడు అది కాన్వాస్ యొక్క ఎడమ వైపున మళ్లీ కనిపిస్తుంది."
+
+#: js/blocks/MediaBlocks.js:58
+#: js/blocks/MediaBlocks.js:142
+msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
+msgstr "ఈ ఉదాహరణలో, తాబేలు కాన్వాస్ యొక్క కుడి అంచుకు చేరుకునే వరకు కుడివైపుకు కదులుతుంది; అప్పుడు అది కాన్వాస్ యొక్క ఎడమ వైపున మళ్లీ కనిపిస్తుంది."
+
 #: js/blocks/MediaBlocks.js:129
 #: js/blocks/MediaBlocks.js:140
 msgid "The Left block returns the position of the left of the canvas."
@@ -6431,6 +6682,16 @@ msgstr "ఎడా బ్లాక్ క్యానవాస్ యొక్క
 #: js/blocks/MediaBlocks.js:225
 msgid "The Top block returns the position of the top of the canvas."
 msgstr "టాప్ బ్లాక్ క్యానవాస్ యొక్క ముక్కను తరిస్తుంది."
+
+#: js/blocks/MediaBlocks.js:216
+#: js/blocks/MediaBlocks.js:299
+msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+msgstr "ఈ ఉదాహరణలో, మౌస్ కాన్వాస్ ఎగువ అంచుకు చేరుకునే వరకు పైకి కదులుతుంది; అప్పుడు అది కాన్వాస్ దిగువన మళ్లీ కనిపిస్తుంది."
+
+#: js/blocks/MediaBlocks.js:227
+#: js/blocks/MediaBlocks.js:310
+msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
+msgstr "ఈ ఉదాహరణలో, తాబేలు కాన్వాస్ ఎగువ అంచుకు చేరుకునే వరకు పైకి కదులుతుంది; అప్పుడు అది కాన్వాస్ దిగువన మళ్లీ కనిపిస్తుంది."
 
 #: js/blocks/MediaBlocks.js:297
 #: js/blocks/MediaBlocks.js:308
@@ -6529,6 +6790,25 @@ msgstr "టు ఫ్రిక్వెన్సీ బ్లాక్ పిచ
 #. TRANS: name2 is name as in name of pitch (JAPANESE ONLY)
 msgid "name2"
 msgstr "పేరు2"
+
+#: js/blocks/MediaBlocks.js:874
+#: js/blocks/ToneBlocks.js:1121
+#: js/blocks/IntervalsBlocks.js:65
+#: js/blocks/PitchBlocks.js:743
+#: js/blocks/PitchBlocks.js:1113
+#: js/blocks/PitchBlocks.js:1152
+#: js/blocks/PitchBlocks.js:1184
+#: js/blocks/PitchBlocks.js:1368
+#: js/blocks/PitchBlocks.js:1919
+#: js/blocks/PitchBlocks.js:1965
+#: js/blocks/PitchBlocks.js:2089
+#: js/turtleactions/IntervalsActions.js:267
+#: js/turtleactions/IntervalsActions.js:308
+#: js/widgets/status.js:785
+#: js/widgets/status.js:792
+#. TRANS: adjusts the shift up or down by one octave (twelve half-steps in the interval between two notes, one having twice or half the frequency in Hz of the other.)
+msgid "octave"
+msgstr "ఆక్టేవ్"
 
 #: js/blocks/MediaBlocks.js:940
 msgid "The Avatar block is used to change the appearance of the mouse."
@@ -6642,6 +6922,10 @@ msgstr "పార్షల్ బరువు 0 నుండి 1 మధ్య�
 msgid "Partial block should be used inside of a Weighted-partials block."
 msgstr "పార్షల్ బ్లాక్ ఒక బరువును నిర్ధిష్టించడానికి పైన Weighted-partials బ్లాక్ లో ఉపయోగించాలి."
 
+#: js/blocks/ToneBlocks.js:331
+msgid "The Weighted partials block is used to specify the partials associated with a timbre."
+msgstr "వెయిటెడ్ పార్షియల్స్ బ్లాక్ అనేది టింబ్రేతో అనుబంధించబడిన పాక్షికాలను పేర్కొనడానికి ఉపయోగించబడుతుంది."
+
 #: js/blocks/ToneBlocks.js:339
 #. TRANS: partials are weighted components in a harmonic series
 msgid "weighted partials"
@@ -6672,6 +6956,14 @@ msgstr "ట్రెమోలో బ్లాక్ ఒక పలకింపు
 #: js/blocks/ToneBlocks.js:512
 msgid "Tremolo makes the sound pulse louder and quieter."
 msgstr "ట్రెమోలో ధ్వని పల్స్‌ను బిగ్గరగా మరియు నిశ్శబ్దంగా చేస్తుంది."
+
+#: js/blocks/ToneBlocks.js:514
+msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
+msgstr "రేటు (మొదటి వాదన) ధ్వని పల్స్ (సెకనుకు చక్రాలు) ఎంత వేగంగా నియంత్రిస్తుంది."
+
+#: js/blocks/ToneBlocks.js:518
+msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
+msgstr "లోతు (రెండవ వాదన) పల్సింగ్ ప్రభావం (0-100%) యొక్క బలాన్ని నియంత్రిస్తుంది."
 
 #: js/blocks/ToneBlocks.js:528
 #. TRANS: a wavering effect in a musical tone
@@ -6723,6 +7015,14 @@ msgstr "బేస్ ఫ్రిక్వెన్సీ"
 msgid "The Chorus block adds a chorus effect."
 msgstr "ఛోరస్ బ్లాక్ ఒక ఛోరస్ ప్రభావాన్ని జోడిస్తుంది."
 
+#: js/blocks/ToneBlocks.js:663
+msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
+msgstr "రేటు (మొదటి వాదన) కోరస్ మాడ్యులేషన్ వేగాన్ని నియంత్రిస్తుంది (సెకనుకు చక్రాలు)."
+
+#: js/blocks/ToneBlocks.js:667
+msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
+msgstr "ఆలస్యం (రెండవ ఆర్గ్యుమెంట్) కోరస్ వాయిస్‌ల (మిల్లీసెకన్లు) మధ్య సమయం ఆలస్యాన్ని సెట్ చేస్తుంది."
+
 #: js/blocks/ToneBlocks.js:671
 msgid "The depth (third argument) controls the amount of chorus effect (0-100%)."
 msgstr "లోతు (మూడవ వాదన) కోరస్ ప్రభావం (0-100%) మొత్తాన్ని నియంత్రిస్తుంది."
@@ -6740,6 +7040,14 @@ msgstr "దిగుమతి (MS)"
 #: js/blocks/ToneBlocks.js:739
 msgid "The Vibrato block adds a rapid, slight variation in pitch."
 msgstr "విబ్రాటో బ్లాక్ ఒక శీఘ్ర, స్లైట్ పరివర్తనాన్ని పిచ్చిలో జోడిస్తుంది."
+
+#: js/blocks/ToneBlocks.js:741
+msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
+msgstr "తీవ్రత (మొదటి వాదన) పిచ్ ఎంత మారుతుందో నియంత్రిస్తుంది (సెమిటోన్స్)."
+
+#: js/blocks/ToneBlocks.js:745
+msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
+msgstr "రేటు (రెండవ వాదన) పిచ్ వైవిధ్యం (సెకనుకు చక్రాలు) వేగాన్ని నియంత్రిస్తుంది."
 
 #: js/blocks/ToneBlocks.js:755
 #. TRANS: a rapid, slight variation in pitch
@@ -6764,11 +7072,20 @@ msgstr "సింథెసైజర్ పేరు"
 msgid "set default instrument"
 msgstr "డిఫాల్ట్ వాద్యంను సెట్ చేయండి"
 
+#: js/blocks/ToneBlocks.js:938
+msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
+msgstr "సెట్ డిఫాల్ట్ ఇన్‌స్ట్రుమెంట్ బ్లాక్ డిఫాల్ట్ ఇన్‌స్ట్రుమెంట్‌ని ఎలక్ట్రానిక్ సింథ్ నుండి మీకు నచ్చిన ఇన్‌స్ట్రుమెంట్‌కి మారుస్తుంది."
+
 #: js/blocks/ToneBlocks.js:988
 #: js/blocks/ToneBlocks.js:1039
 #. TRANS: set the characteristics of a custom instrument
 msgid "set instrument"
 msgstr "అనుకూల వాద్యంను సెట్ చేయండి"
+
+#: js/blocks/ToneBlocks.js:994
+#: js/blocks/ToneBlocks.js:1028
+msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
+msgstr "సెట్ ఇన్స్ట్రుమెంట్ బ్లాక్ సింథసైజర్ కోసం వాయిస్‌ని ఎంచుకుంటుంది, ఉదా. గిటార్ పియానో ​​వయోలిన్ లేదా సెల్లో."
 
 #: js/blocks/ToneBlocks.js:1022
 msgid "The Set instrument block selects a voice for the synthesizer,"
@@ -6800,6 +7117,14 @@ msgstr "ఫ్లోట్ను భాగంగా మార్చు"
 msgid "record notation"
 msgstr ""
 
+#: js/blocks/ExtrasBlocks.js:92
+msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
+msgstr ""
+
+#: js/blocks/ExtrasBlocks.js:125
+msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
+msgstr ""
+
 #: js/blocks/ExtrasBlocks.js:133
 msgid "save as ABC"
 msgstr "ABC రూపంలో భద్రపరచు"
@@ -6810,6 +7135,10 @@ msgstr "ABC రూపంలో భద్రపరచు"
 #: js/blocks/ExtrasBlocks.js:281
 msgid "title"
 msgstr "శీర్షిక"
+
+#: js/blocks/ExtrasBlocks.js:167
+msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
+msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:175
 msgid "save as Lilypond"
@@ -6822,6 +7151,10 @@ msgstr ""
 #: js/blocks/ExtrasBlocks.js:215
 msgid "save as SVG"
 msgstr "SVG రూపంలో భద్రపరచు"
+
+#: js/blocks/ExtrasBlocks.js:270
+msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
+msgstr ""
 
 #: js/blocks/ExtrasBlocks.js:278
 msgid "save as MusicXML"
@@ -6865,6 +7198,10 @@ msgstr "వేచి ఉండు"
 msgid "The Wait block pauses the program for a specified number of seconds."
 msgstr "వేచి ఉండు బ్లాక్ ప్రోగ్రామ్‌ను ప్రతిసారి నిర్దిష్టమైన సెకన్ల కోసం విరామిస్తుంది."
 
+#: js/blocks/ExtrasBlocks.js:519
+msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
+msgstr "ప్రోగ్రామ్ స్లో మోడ్‌లో నడుస్తున్నప్పుడు వ్యాఖ్య బ్లాక్ స్క్రీన్ పైభాగంలో వ్యాఖ్యను ప్రింట్ చేస్తుంది."
+
 #: js/blocks/ExtrasBlocks.js:527
 #: plugins/facebook.rtp:30
 msgid "comment"
@@ -6885,6 +7222,10 @@ msgstr "గ్రిడ్ ప్రదర్శించు"
 #: js/blocks/ExtrasBlocks.js:684
 msgid "The Display Grid Block changes the grid type"
 msgstr "డిస్ప్లే గ్రిడ్ బ్లాక్ గ్రిడ్ రకాన్ని మార్చుతుంది."
+
+#: js/blocks/ExtrasBlocks.js:953
+msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
+msgstr "డీబగ్ బ్లాక్ మీ కోడ్‌లో డీబగ్ పాయింట్‌ని జోడిస్తుంది. చేరుకున్నప్పుడు, అమలు పాజ్ చేయబడుతుంది మరియు మీరు వేరియబుల్‌లను తనిఖీ చేయవచ్చు."
 
 #: js/blocks/NumberBlocks.js:172
 msgid "The Int block returns an integer."
@@ -6921,6 +7262,10 @@ msgstr "Abs బ్లాక్ ఒక సంపూర్ణాంకంను �
 #: js/blocks/NumberBlocks.js:344
 msgid "abs"
 msgstr "సంపూర్ణాంకం"
+
+#: js/blocks/NumberBlocks.js:375
+msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
+msgstr "డిస్టన్స్ బ్లాక్ రెండు బిందువుల మధ్య దూరాన్ని తరపుచేస్తుంది. ఉదాహరణకు, మౌసు మరియు స్క్రీన్ యొక్క కేంద్రం మధ్య."
 
 #: js/blocks/NumberBlocks.js:383
 #: plugins/rodi.rtp:310
@@ -6982,279 +7327,13 @@ msgstr "అత్యధిక"
 msgid "The Number block holds a number."
 msgstr "నంబర్ బ్లాక్ ఒక సంఖ్యను ఉంచిపెడుతుంది."
 
+#: js/blocks/NumberBlocks.js:966
+msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
+msgstr ""
+
 #: js/blocks/NumberBlocks.js:974
 msgid "clamp"
 msgstr ""
-
-#: js/blocks/PitchBlocks.js:143
-#. TRANS: musical transposition (adjustment of pitch up or down)
-msgid "transposition"
-msgstr "స్వరాను సరిగా చేయడానికి సవరాను"
-
-#: js/blocks/PitchBlocks.js:174
-#. TRANS: step down one note in current musical scale
-msgid "scalar step down"
-msgstr "ప్రస్తుత సంగీత స్కేల్‌లో ఒక నోట్ క్రిందకి ఒక అంశం తగ్గిస్తుంది"
-
-#: js/blocks/PitchBlocks.js:198
-#. TRANS: step up one note in current musical scale
-msgid "scalar step up"
-msgstr "ప్రస్తుత సంగీత స్కేల్‌లో ఒక నోట్ పెరిగిపోయి ఉంచిస్తుంది"
-
-#: js/blocks/PitchBlocks.js:222
-#. TRANS: the change measured in half-steps between the current pitch and the previous pitch
-msgid "change in pitch"
-msgstr "ప్రస్తుత స్వరాన్ని మునుపటి స్వరంలో మారుకోవడానికి అనుమానాంకాల మార్గాన మార్గాన మారుతుంది."
-
-#: js/blocks/PitchBlocks.js:259
-#. TRANS: the change measured in scale-steps between the current pitch and the previous pitch
-msgid "scalar change in pitch"
-msgstr "ధ్వనిలో స్కాలర్ మారుతోంది"
-
-#: js/blocks/PitchBlocks.js:274
-#: js/blocks/PitchBlocks.js:492
-#: js/blocks/PitchBlocks.js:1862
-#: js/widgets/TemperamentUI.js:730
-#. TRANS: convert current note to piano key (1-88)
-#. TRANS: a mapping of pitch to the 88 piano keys
-msgid "pitch number"
-msgstr "పిచ్ సంఖ్య"
-
-#: js/blocks/PitchBlocks.js:372
-#: js/blocks/PitchBlocks.js:493
-#. TRANS: the current pitch expressed in Hertz
-msgid "pitch in hertz"
-msgstr "హెర్ట్జ్‌లో పిచ్"
-
-#: js/blocks/PitchBlocks.js:416
-msgid "current pitch"
-msgstr "ప్రస్తుత పిచ్"
-
-#: js/blocks/PitchBlocks.js:494
-msgid "alphabet"
-msgstr "అక్షరము"
-
-#: js/blocks/PitchBlocks.js:496
-#. TRANS: Translate as "alphabet class"
-msgid "letter class"
-msgstr "అక్షర వర్గం"
-
-#: js/blocks/PitchBlocks.js:497
-msgid "solfege class"
-msgstr "సొల్ఫేజ్ వర్గం"
-
-#: js/blocks/PitchBlocks.js:498
-msgid "staff y"
-msgstr "స్టాఫ్ Y"
-
-#: js/blocks/PitchBlocks.js:499
-msgid "solfege syllable"
-msgstr "సొల్ఫేజ్ అక్షరము"
-
-#: js/blocks/PitchBlocks.js:500
-msgid "pitch class"
-msgstr "పిచ్ వర్గం"
-
-#: js/blocks/PitchBlocks.js:501
-msgid "scalar class"
-msgstr "స్కాలర్ వర్గం"
-
-#: js/blocks/PitchBlocks.js:503
-msgid "nth degree"
-msgstr "ఎన్తో డిగ్రీ"
-
-#: js/blocks/PitchBlocks.js:504
-msgid "pitch to shade"
-msgstr "పిచ్ ను షేడ్ చేయి"
-
-#: js/blocks/PitchBlocks.js:505
-msgid "pitch to color"
-msgstr "పిచ్ ను రంగుకు"
-
-#: js/blocks/PitchBlocks.js:713
-#: js/widgets/musickeyboard.js:842
-#. TRANS: MIDI is a technical standard for electronic music
-msgid "MIDI"
-msgstr "MIDI"
-
-#: js/blocks/PitchBlocks.js:726
-#. TRANS: set an offset associated with the numeric piano keyboard mapping
-msgid "set pitch number offset"
-msgstr "పిచ్ సంఖ్య ఆఫ్‌సెట్ సెట్ చేయండి"
-
-#: js/blocks/PitchBlocks.js:768
-#. TRANS: convert piano key number (1-88) to pitch
-msgid "number to pitch"
-msgstr "నంబర్ ను పిచ్ కి మార్చండి"
-
-#: js/blocks/PitchBlocks.js:771
-msgid "The Number to pitch block will convert a pitch number to a pitch name."
-msgstr "నంబర్ టు పిచ్ బ్లాక్ పిచ్ నంబర్‌ను పిచ్ పేరుగా మారుస్తుంది."
-
-#: js/blocks/PitchBlocks.js:811
-#. TRANS: convert piano key number (1-88) to octave
-msgid "number to octave"
-msgstr "నంబర్ ను ఒక్టేవ్‌కి మార్చండి"
-
-#: js/blocks/PitchBlocks.js:813
-msgid "The Number to octave block will convert a pitch number to an octave."
-msgstr "Number to octave బ్లాక్ ఒక పిచ్ సంఖ్యను ఒక్టేవ్‌కు మార్చగలిగేది."
-
-#: js/blocks/PitchBlocks.js:822
-msgid "y to pitch"
-msgstr "Y ను పిచ్ కి"
-
-#: js/blocks/PitchBlocks.js:995
-msgid "accidental selector"
-msgstr "అక్షిడెంటల్ సెలెక్టర్"
-
-#: js/blocks/PitchBlocks.js:1014
-#: js/activity/search-controller.js:90
-msgid "east indian solfege"
-msgstr "తూర్పు భారత సొల్ఫేజ్"
-
-#: js/blocks/PitchBlocks.js:1019
-msgid "Pitch can be specified in terms of ni dha pa ma ga re sa."
-msgstr "పిచ్‌ను ni dha pa ma ga re sa పరంగా పేర్కొనవచ్చు."
-
-#: js/blocks/PitchBlocks.js:1030
-#: js/activity/search-controller.js:93
-msgid "note name"
-msgstr "గానం పేరు"
-
-#: js/blocks/PitchBlocks.js:1035
-msgid "Pitch can be specified in terms of C D E F G A B."
-msgstr "పిచ్‌ను C D E F G A B పరంగా పేర్కొనవచ్చు."
-
-#: js/blocks/PitchBlocks.js:1047
-msgid "solfege"
-msgstr "సోల్ఫేజ్"
-
-#: js/blocks/PitchBlocks.js:1052
-msgid "Pitch can be specified in terms of do re mi fa sol la ti."
-msgstr "పిచ్‌ను do re mi fa sol la ti పరంగా పేర్కొనవచ్చు."
-
-#: js/blocks/PitchBlocks.js:1100
-msgid "The Invert block rotates any contained notes around a target note."
-msgstr "ఇన్వర్ట్ బ్లాక్ లక్ష్య నోట్ చుట్టూ ఉన్న నోట్లను తిప్పుతుంది."
-
-#: js/blocks/PitchBlocks.js:1107
-#: js/widgets/modewidget.js:198
-#. TRANS: pitch inversion rotates a pitch around another pitch
-msgid "Invert"
-msgstr "అదనపు చేయు"
-
-#: js/blocks/PitchBlocks.js:1146
-#. TRANS: pitch inversion rotates a pitch around another pitch (odd number)
-msgid "invert (odd)"
-msgstr "వామకాలానికి రోటేట్ చేస్తుంది (అసమం)"
-
-#: js/blocks/PitchBlocks.js:1178
-#. TRANS: pitch inversion rotates a pitch around another pitch (even number)
-msgid "invert (even)"
-msgstr "వామకాలానికి రోటేట్ చేస్తుంది (సమం)"
-
-#: js/blocks/PitchBlocks.js:1199
-#. TRANS: register is the octave of the current pitch
-msgid "register"
-msgstr "రిజిస్టర్"
-
-#: js/blocks/PitchBlocks.js:1226
-#. TRANS: cents are units used to specify the ratio between pitches. There are 100 cents between successive notes.
-msgid "50 cents"
-msgstr "50 సెంట్లు"
-
-#: js/blocks/PitchBlocks.js:1261
-msgid "In the example shown above, sol is shifted up to sol#."
-msgstr "ప్రదర్శించిన ఉదాహరణలో, సోల్ ను సోల్# కి అప్ చేయబడింది."
-
-#: js/blocks/PitchBlocks.js:1267
-#. TRANS: adjust the amount of shift (up or down) of a pitch
-msgid "semi-tone transpose"
-msgstr "సెమి-టోన్ ట్రాన్స్పోజ్"
-
-#: js/blocks/PitchBlocks.js:1315
-#. TRANS: adjust the amount of shift (up or down) of a pitch
-msgid "transpose by ratio"
-msgstr "రేషియో ద్వారా ట్రాన్స్పోజ్"
-
-#: js/blocks/PitchBlocks.js:1356
-msgid "Ratio must be greater than 0"
-msgstr ""
-
-#: js/blocks/PitchBlocks.js:1413
-#. TRANS: down sixth means the note is five scale degrees below current note
-msgid "down sixth"
-msgstr "ఆచు లోను కుడియుతుంది"
-
-#: js/blocks/PitchBlocks.js:1432
-#. TRANS: down third means the note is two scale degrees below current note
-msgid "down third"
-msgstr "మూడు లోను కుడియుతుంది"
-
-#: js/blocks/PitchBlocks.js:1451
-#. TRANS: seventh means the note is the six scale degrees above current note
-msgid "seventh"
-msgstr "ఏడవ"
-
-#: js/blocks/PitchBlocks.js:1470
-#. TRANS: sixth means the note is the five scale degrees above current note
-msgid "sixth"
-msgstr "ఆరవ"
-
-#: js/blocks/PitchBlocks.js:1489
-#. TRANS: fifth means the note is the four scale degrees above current note
-msgid "fifth"
-msgstr "ఐదవ"
-
-#: js/blocks/PitchBlocks.js:1509
-#. TRANS: fourth means the note is three scale degrees above current note
-msgid "fourth"
-msgstr "నాలవ"
-
-#: js/blocks/PitchBlocks.js:1528
-#. TRANS: third means the note is two scale degrees above current note
-msgid "third"
-msgstr "మూడవ"
-
-#: js/blocks/PitchBlocks.js:1547
-#. TRANS: second means the note is one scale degree above current note
-msgid "second"
-msgstr "రెండవ"
-
-#: js/blocks/PitchBlocks.js:1592
-msgid "In the example shown above, sol is shifted up to la."
-msgstr "ప్రదర్శించిన ఉదాహరణలో, సోల్ ను లా కి అప్ చేయబడింది."
-
-#: js/blocks/PitchBlocks.js:1599
-#. TRANS: adjust the amount of shift (up or down) of a pitch by musical scale (scalar) steps
-msgid "scalar transpose"
-msgstr "స్కాలర్ ట్రాన్స్పోజ్"
-
-#: js/blocks/PitchBlocks.js:1634
-msgid "The Accidental block is used to create sharps and flats"
-msgstr "యాక్సిడెంటల్ బ్లాక్ షార్ప్స్ మరియు ఫ్లాట్స్ సృష్టించడానికి ఉపయోగించబడుతుంది."
-
-#: js/blocks/PitchBlocks.js:1641
-#. TRANS: An accidental is a modification to a pitch, e.g., sharp or flat.
-msgid "accidental override"
-msgstr "అక్షిడెంటల్ ఓవర్రైడ్"
-
-#: js/blocks/PitchBlocks.js:1901
-#: js/blocks/PitchBlocks.js:1947
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
-msgid "nth modal pitch"
-msgstr "మోడల్ పిచ్ యొక్క సంఖ్యాత్మక మ్యాపింగ్"
-
-#: js/blocks/PitchBlocks.js:2027
-#. TRANS: step some number of notes in current musical scale
-msgid "scalar step"
-msgstr "స్కాలర్ స్టెప్"
-
-#: js/blocks/PitchBlocks.js:2037
-msgid "eg if the last note played was sol, Scalar Step 1 will play la."
-msgstr "ఉదాహరణకు, చివరి ప్రదర్శించిన నోట్ సోల్ ఉండిగా, స్కాలర్ స్టెప్ 1 కు లా ప్రదర్శించబడుతుంది."
 
 #: js/blocks/ProgramBlocks.js:43
 msgid "The Load-heap-from-app block loads the heap from a web page."
@@ -7415,6 +7494,10 @@ msgstr "బ్లాక్ను నేయండి"
 msgid "block number"
 msgstr "బ్లాక్ సంఖ్య"
 
+#: js/blocks/ProgramBlocks.js:1061
+msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
+msgstr "రన్ బ్లాక్ బ్లాక్ ఒక బ్లాక్‌ను నడుపుతుంది. ఇది రెండు రకాల ఆర్గ్యుమెంట్‌లను అంగీకరిస్తుంది: బ్లాక్ నంబర్ లేదా బ్లాక్ పేరు."
+
 #: js/blocks/ProgramBlocks.js:1074
 #. TRANS: Run program beginning at this block.
 msgid "run block"
@@ -7475,6 +7558,16 @@ msgstr "ఓపెన్ ప్రాజెక్ట్ బ్లాక్ ఒక
 #: js/blocks/ProgramBlocks.js:1684
 msgid "open project"
 msgstr "ప్రాజెక్ట్ను తెరవండి"
+
+#: js/blocks/ProgramBlocks.js:1736
+#: js/blocks/ProgramBlocks.js:1749
+#: js/blocks/ProgramBlocks.js:1761
+msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
+msgstr "దయచేసి చెల్లుబాటు అయ్యే ప్రాజెక్ట్ URLని నమోదు చేయండి (ఉదాహరణకు: /index.html?id=123&run=true)."
+
+#: js/blocks/ProgramBlocks.js:1776
+msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
+msgstr "Music Blocks ప్రాజెక్ట్ లింక్‌లు మాత్రమే అనుమతించబడతాయి (అదే సైట్, musicblocks.sugarlabs.org, musicblocks.net)."
 
 #: js/blocks/ProgramBlocks.js:1786
 msgid "Please allow popups for this site"
@@ -7551,6 +7644,10 @@ msgstr "పూర్ణ నోట్"
 msgid "tuplet"
 msgstr "ట్యూప్లెట్"
 
+#: js/blocks/RhythmBlockPaletteBlocks.js:779
+msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
+msgstr "టుప్లెట్ బ్లాక్ ఒక ఘనీభవించిన సమయంలో ప్లే చేయబడిన గమనికల సమూహాన్ని రూపొందించడానికి ఉపయోగించబడుతుంది."
+
 #: js/blocks/RhythmBlockPaletteBlocks.js:1022
 msgid "septuplet"
 msgstr "సెప్ట్యూప్లెట్"
@@ -7571,6 +7668,10 @@ msgstr "సాధారణ ట్యూప్లెట్"
 msgid "Tuplets are a collection of notes that get scaled to a specific duration."
 msgstr "ట్యూప్లెట్లు ఒక నిర్దిష్ట కాలకోణానికి పెరిగిపోయి ఉంటాయి."
 
+#: js/blocks/RhythmBlockPaletteBlocks.js:1117
+msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
+msgstr "టుప్లెట్‌లను ఉపయోగించడం వలన 2 పవర్ ఆధారంగా లేని నోట్ల సమూహాలను సృష్టించడం సులభం అవుతుంది."
+
 #: js/blocks/SensorsBlocks.js:36
 msgid "The Input block prompts for keyboard input."
 msgstr "ఇన్‌పుట్ బ్లాక్ కీబోర్డ్ ఇన్‌పుట్ కోసం అడ్డం అంచనా ఇస్తుంది."
@@ -7590,6 +7691,10 @@ msgstr "ఇన్‌పుట్ విలువ"
 #: js/blocks/SensorsBlocks.js:148
 msgid "The Input-value block stores the input."
 msgstr "ఇన్‌పుట్-విలువ బ్లాక్ ఇన్‌పుట్‌ను భండారిస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:200
+msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
+msgstr ""
 
 #: js/blocks/SensorsBlocks.js:263
 msgid "loudness"
@@ -7615,17 +7720,49 @@ msgstr "క్లిక్ బ్లాక్ టర్టిల్ పై క�
 msgid "cursor over"
 msgstr "కర్సర్ మీద"
 
+#: js/blocks/SensorsBlocks.js:372
+msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
+msgstr "కర్సర్‌ను మౌస్‌పైకి తరలించినప్పుడు కర్సర్ ఓవర్ బ్లాక్ ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:381
+msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
+msgstr "కర్సర్‌ను తాబేలుపైకి తరలించినప్పుడు కర్సర్ ఓవర్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
+
 #: js/blocks/SensorsBlocks.js:412
 msgid "cursor out"
 msgstr "కర్సర్ బయటకి"
+
+#: js/blocks/SensorsBlocks.js:418
+msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
+msgstr "కర్సర్ మౌస్ నుండి తరలించబడినప్పుడు కర్సర్ అవుట్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:428
+msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
+msgstr "తాబేలు నుండి కర్సర్‌ను తరలించినప్పుడు కర్సర్ అవుట్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
 
 #: js/blocks/SensorsBlocks.js:458
 msgid "cursor button down"
 msgstr "కర్సర్ బటన్ డౌన్"
 
+#: js/blocks/SensorsBlocks.js:463
+msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
+msgstr "కర్సర్ బటన్ డౌన్ బ్లాక్ మౌస్‌పై కర్సర్ బటన్‌ను నొక్కినప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:472
+msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
+msgstr "కర్సర్ బటన్ డౌన్ బ్లాక్ తాబేలుపై కర్సర్ బటన్ నొక్కినప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
+
 #: js/blocks/SensorsBlocks.js:502
 msgid "cursor button up"
 msgstr "కర్సర్ బటన్ అప్"
+
+#: js/blocks/SensorsBlocks.js:507
+msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
+msgstr "మౌస్‌పై కర్సర్ బటన్ విడుదలైనప్పుడు కర్సర్ బటన్ అప్ బ్లాక్ ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:516
+msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
+msgstr "కర్సర్ బటన్ అప్ బ్లాక్ తాబేలుపై ఉన్నప్పుడు కర్సర్ బటన్ విడుదలైనప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
 
 #: js/blocks/SensorsBlocks.js:598
 #: plugins/rodi.rtp:216
@@ -7643,6 +7780,10 @@ msgstr "గెట్ పిక్సెల్ బ్లాక్ టర్టి
 #: js/blocks/SensorsBlocks.js:759
 msgid "time"
 msgstr "సమయం"
+
+#: js/blocks/SensorsBlocks.js:766
+msgid "The Time block returns the number of seconds that the program has been running."
+msgstr "టైమ్ బ్లాక్ ప్రోగ్రామ్ రన్ అవుతున్న సెకన్ల సంఖ్యను అందిస్తుంది."
 
 #: js/blocks/SensorsBlocks.js:805
 msgid "cursor y"
@@ -7679,6 +7820,30 @@ msgstr "టూ ASCII బ్లాక్ సంఖ్యలను అక్షర
 #: js/blocks/SensorsBlocks.js:1010
 msgid "The Keyboard block returns computer keyboard input."
 msgstr "కీబోర్డు బ్లాక్ కంప్యూటర్ కీబోర్డ్ ఇన్‌పుట్ను తెరిచిపెడతారు."
+
+#: js/blocks/SensorsBlocks.js:1050
+msgid "The Get red block returns the red component of the pixel under the mouse."
+msgstr "గెట్ రెడ్ బ్లాక్ మౌస్ కంపోజన్ట్‌ని తెరిచిపెట్టుతుంది."
+
+#: js/blocks/SensorsBlocks.js:1053
+msgid "The Get red block returns the red component of the pixel under the turtle."
+msgstr "గెట్ రెడ్ బ్లాక్ టర్టిల్ కంపోజన్ట్‌ని తెరిచిపెట్టుతుంది."
+
+#: js/blocks/SensorsBlocks.js:1061
+msgid "The Get green block returns the green component of the pixel under the mouse."
+msgstr "గెట్ గ్రీన్ బ్లాక్ మౌస్ కింద ఉన్న పిక్సెల్ యొక్క ఆకుపచ్చ భాగాన్ని అందిస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:1064
+msgid "The Get green block returns the green component of the pixel under the turtle."
+msgstr "గెట్ గ్రీన్ బ్లాక్ తాబేలు కింద ఉన్న పిక్సెల్ యొక్క ఆకుపచ్చ భాగాన్ని అందిస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:1072
+msgid "The Get blue block returns the blue component of the pixel under the mouse."
+msgstr "గెట్ బ్లూ బ్లాక్ మౌస్ కింద ఉన్న పిక్సెల్ యొక్క బ్లూ కాంపోనెంట్‌ను అందిస్తుంది."
+
+#: js/blocks/SensorsBlocks.js:1075
+msgid "The Get blue block returns the blue component of the pixel under the turtle."
+msgstr "గెట్ బ్లూ బ్లాక్ తాబేలు కింద ఉన్న పిక్సెల్ యొక్క బ్లూ కాంపోనెంట్‌ను అందిస్తుంది."
 
 #: js/blocks/ActionBlocks.js:58
 msgid "The Return block will return a value from an action."
@@ -7768,6 +7933,14 @@ msgstr "బ్రాడ్కాస్ట్"
 msgid "Each Start block is a separate voice."
 msgstr "ప్రతి ప్రారంభ బ్లాక్ ఒక విశిష్ట ధ్వని."
 
+#: js/blocks/ActionBlocks.js:1232
+msgid "All of the Start blocks run at the same time when the Play button is pressed."
+msgstr "Play బటన్‌ను నొక్కినప్పుడు అన్ని స్టార్ట్ బ్లాక్‌లు ఒకే సమయంలో అమలవుతాయి."
+
+#: js/blocks/ActionBlocks.js:1323
+msgid "The Action block is used to group together blocks so that they can be used more than once."
+msgstr "బ్లాక్‌లను సమూహపరచడానికి యాక్షన్ బ్లాక్ ఉపయోగించబడుతుంది, తద్వారా అవి ఒకటి కంటే ఎక్కువసార్లు ఉపయోగించబడతాయి."
+
 #: js/blocks/ActionBlocks.js:1327
 msgid "It is often used for storing a phrase of music that is repeated."
 msgstr "అది చిక్కగా ప్రతిపాదన చేసే సంగీతం యొక్క పదాన్ని నిల్వించడానికి సామాన్యంగా ఉపయోగిస్తారు."
@@ -7779,6 +7952,556 @@ msgstr ""
 #: js/blocks/ActionBlocks.js:1519
 msgid "define temperament"
 msgstr "నిర్ణయించు స్వభావం"
+
+#: js/blocks/IntervalsBlocks.js:47
+msgid "set temperament"
+msgstr "టెంపరమెంట్ సెట్ చేయి"
+
+#: js/blocks/IntervalsBlocks.js:55
+msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
+msgstr "మ్యూజిక్ బ్లాక్‌లు ఉపయోగించే ట్యూనింగ్ సిస్టమ్‌ను ఎంచుకోవడానికి సెట్ టెంపర్‌మెంట్ బ్లాక్ ఉపయోగించబడుతుంది."
+
+#: js/blocks/IntervalsBlocks.js:96
+#: js/activity/search-controller.js:96
+msgid "temperament name"
+msgstr "ముఖ్యమైన పేరు"
+
+#: js/blocks/IntervalsBlocks.js:104
+msgid "The Temperament name block is used to select a tuning method."
+msgstr "టెంపరమెంట్ నేమ్ బ్లాక్ ట్యూనింగ్ పద్ధతిని ఎంచుకోవడానికి ఉపయోగిస్తారు."
+
+#: js/blocks/IntervalsBlocks.js:172
+msgid "doubly"
+msgstr "రెండుగుండే"
+
+#: js/blocks/IntervalsBlocks.js:177
+msgid "The Doubly block will double the size of an interval."
+msgstr "డబులీ బ్లాక్ అంతరాలం యొక్క పరిమాణం రెండుగుండే చేస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:276
+msgid "interval number"
+msgstr "అంతరాల సంఖ్య"
+
+#: js/blocks/IntervalsBlocks.js:281
+msgid "The Interval number block returns the number of scalar steps in the current interval."
+msgstr "ఇంటర్వెల్ నంబర్ బ్లాక్ ప్రస్తుత విరామంలో స్కేలార్ దశల సంఖ్యను అందిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:334
+msgid "current interval"
+msgstr "ప్రస్తుత వ్యవధి"
+
+#: js/blocks/IntervalsBlocks.js:339
+msgid "The Current interval block returns the name of scalar steps in the current interval."
+msgstr "ప్రస్తుత విరామం బ్లాక్ ప్రస్తుత విరామంలో స్కేలార్ దశల పేరును అందిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:397
+msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
+msgstr "సెమీ-టోన్ ఇంటర్వెల్ బ్లాక్ సెమీ-టోన్‌లలో రెండు నోట్ల మధ్య దూరాన్ని కొలుస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:405
+#. TRANS: measure the distance between two pitches in semi-tones
+msgid "semi-tone interval measure"
+msgstr "రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచడానికి మెయిజర్"
+
+#: js/blocks/IntervalsBlocks.js:485
+#: js/blocks/IntervalsBlocks.js:630
+msgid "You must use two pitch blocks when measuring an interval."
+msgstr "మీరు ఒక ఇంటర్వల్ మీజరింగ్ చేసేందుకు రెండు పిచ్ బ్లాక్స్ ఉపయోగించాలి."
+
+#: js/blocks/IntervalsBlocks.js:540
+msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
+msgstr "స్కాలార్ ఇంటర్వల్ బ్లాక్ ప్రస్తుత కీ మరియు మోడ్ లో రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచివేస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:548
+#. TRANS: measure the distance between two pitches in steps of musical scale
+msgid "scalar interval measure"
+msgstr "మ్యూజికల్ స్కేల్ స్టెప్ల మధ్య రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచడానికి మెయిజర్"
+
+#: js/blocks/IntervalsBlocks.js:748
+msgid "The Semi-tone interval block calculates a relative interval based on half steps."
+msgstr "సెమీ-టోన్ ఇంటర్వెల్ బ్లాక్ సగం దశల ఆధారంగా సాపేక్ష విరామాన్ని గణిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:752
+msgid "In the figure, we add sol# to sol."
+msgstr "చిత్రలో, మేము సోల్# ను సోల్కి జోడిస్తాము."
+
+#: js/blocks/IntervalsBlocks.js:803
+msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
+msgstr "Arpeggio బ్లాక్ ప్రతి నోట్ బ్లాక్‌ను అనేకసార్లు అమలు చేస్తుంది, పేర్కొన్న తీగ ఆధారంగా ట్రాన్స్‌పోజిషన్‌ను జోడిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:807
+msgid "The output of the example is: do, mi, sol, sol, ti, mi"
+msgstr "ఉదాహరణకు ఆఉట్పుట్: దో, మి, సోల్, సోల్, టి, మి"
+
+#: js/blocks/IntervalsBlocks.js:1000
+msgid "The Chord block calculates common chords."
+msgstr "చార్డ్ బ్లాక్ సాధారణ చార్డ్లను గణిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:1002
+msgid "In the figure, we generate a C-major chord."
+msgstr "చిత్రలో, మేము సి-మేజర్ చార్డ్ రేపగాలాము."
+
+#: js/blocks/IntervalsBlocks.js:1007
+msgid "chord"
+msgstr "చార్డ్"
+
+#: js/blocks/IntervalsBlocks.js:1059
+msgid "The Ratio Interval block calculates an interval based on a ratio."
+msgstr "రేషియో ఇంటర్వల్ బ్లాక్ సంతోషం ఆధారంగా ఒక ఇంటర్వల్ను గణిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:1064
+msgid "ratio interval"
+msgstr "రేషియో ఇంటర్వల్"
+
+#: js/blocks/IntervalsBlocks.js:1115
+#: js/turtleactions/IntervalsActions.js:667
+msgid "Ratio must be a number greater than 0"
+msgstr ""
+
+#: js/blocks/IntervalsBlocks.js:1140
+msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
+msgstr "స్కేలార్ ఇంటర్వెల్ బ్లాక్ ప్రస్తుత మోడ్ ఆధారంగా సాపేక్ష విరామాన్ని గణిస్తుంది, మోడ్ వెలుపల ఉన్న అన్ని గమనికలను దాటవేస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:1144
+msgid "In the figure, we add la to sol."
+msgstr "చిత్రలో, మేము సోల్ కి లానిని జోడిస్తాము."
+
+#: js/blocks/IntervalsBlocks.js:1193
+msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
+msgstr "డిఫైన్ మోడ్ బ్లాక్ పిచ్ నంబర్‌లను పేర్కొనడం ద్వారా కస్టమ్ మోడ్‌ను నిర్వచించడానికి మిమ్మల్ని అనుమతిస్తుంది."
+
+#: js/blocks/IntervalsBlocks.js:1202
+#. TRANS: define a custom mode
+msgid "define mode"
+msgstr "కస్టమ్ మోడ్"
+
+#: js/blocks/IntervalsBlocks.js:1255
+msgid "movable Do"
+msgstr "మూవబుల్ డో"
+
+#: js/blocks/IntervalsBlocks.js:1259
+msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
+msgstr "మూవబుల్ డూ తప్పు అయినప్పుడు, సోల్ఫేజ్ నోట్ పేర్లు ఎల్లప్పుడూ నిర్దిష్ట పిచ్‌లతో ముడిపడి ఉంటాయి, ఉదా \"డూ\" అనేది ఎల్లప్పుడూ \"సి-సహజమైనది\" అయితే మూవబుల్ డూ నిజమైతే, సోల్ఫెజ్ నోట్ పేర్లు స్కేల్ డిగ్రీలకు కేటాయించబడతాయి \"డూ\" ఎల్లప్పుడూ మేజర్ స్కేల్ యొక్క మొదటి డిగ్రీ."
+
+#: js/blocks/IntervalsBlocks.js:1302
+#. TRANS: mode length is the number of notes in the mode, e.g., 7 for major and minor scales; 12 for chromatic scales
+msgid "mode length"
+msgstr "మోడ్ పొడవు"
+
+#: js/blocks/IntervalsBlocks.js:1311
+msgid "The Mode length block is the number of notes in the current scale."
+msgstr "మోడ్ లెంథ్ బ్లాక్ ప్రస్తుత స్కేల్లో ఉన్న స్వరాల సంఖ్య."
+
+#: js/blocks/IntervalsBlocks.js:1313
+msgid "Most Western scales have 7 notes."
+msgstr "అనేక పశ్చిమ స్కేల్లు 7 స్వరాలు ఉన్నాయి."
+
+#: js/blocks/IntervalsBlocks.js:1365
+#. TRANS: the mode in music is 'major', 'minor', etc.
+msgid "current mode"
+msgstr "ప్రస్తుత మోడ్"
+
+#: js/blocks/IntervalsBlocks.js:1421
+#. TRANS: the key is a group of pitches with which a music composition is created
+msgid "current key"
+msgstr "ప్రస్తుత కీ"
+
+#: js/blocks/IntervalsBlocks.js:1476
+#: js/blocks/IntervalsBlocks.js:1521
+#. TRANS: set the key and mode, e.g. C Major
+msgid "set key"
+msgstr "కీని మరియు మోడ్ సెట్ చేయండి, ఉదా. C మేజర్"
+
+#: js/blocks/IntervalsBlocks.js:1530
+msgid "The Set key block is used to set the key and mode,"
+msgstr "కీని మరియు మోడ్ సెట్ చేయడానికి Set key బ్లాక్ ఉపయోగిస్తారు,"
+
+#: js/blocks/IntervalsBlocks.js:1536
+msgid "The Set key block is used to set the key and mode, eg C Major"
+msgstr "కీ మరియు మోడ్‌ను సెట్ చేయడానికి సెట్ కీ బ్లాక్ ఉపయోగించబడుతుంది, ఉదా సి మేజర్"
+
+#: js/blocks/IntervalsBlocks.js:1602
+#. TRANS: the number of pitches in the current temperament system
+msgid "temperament length"
+msgstr "స్వభావము పొడవు"
+
+#: js/blocks/IntervalsBlocks.js:1607
+msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
+msgstr "టెంపరమెంట్ లెంగ్త్ బ్లాక్ ప్రస్తుత స్వభావ వ్యవస్థలోని పిచ్‌ల సంఖ్యను అందిస్తుంది. ఉదాహరణకు, ప్రామాణిక సమాన స్వభావానికి 12 లేదా 31-టోన్ స్వభావానికి 31."
+
+#: js/blocks/PitchBlocks.js:143
+#. TRANS: musical transposition (adjustment of pitch up or down)
+msgid "transposition"
+msgstr "స్వరాను సరిగా చేయడానికి సవరాను"
+
+#: js/blocks/PitchBlocks.js:174
+#. TRANS: step down one note in current musical scale
+msgid "scalar step down"
+msgstr "ప్రస్తుత సంగీత స్కేల్‌లో ఒక నోట్ క్రిందకి ఒక అంశం తగ్గిస్తుంది"
+
+#: js/blocks/PitchBlocks.js:178
+msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
+msgstr "స్కేల్‌లో మునుపటి గానంకి డౌన్ చేసే సెమీ-టోన్స్ సంఖ్యను తరిచేస్తుంది."
+
+#: js/blocks/PitchBlocks.js:198
+#. TRANS: step up one note in current musical scale
+msgid "scalar step up"
+msgstr "ప్రస్తుత సంగీత స్కేల్‌లో ఒక నోట్ పెరిగిపోయి ఉంచిస్తుంది"
+
+#: js/blocks/PitchBlocks.js:202
+msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
+msgstr "స్కేల్‌లో తరిగిన గానంకి డబ్బుల సంఖ్యను తరిచేస్తుంది."
+
+#: js/blocks/PitchBlocks.js:222
+#. TRANS: the change measured in half-steps between the current pitch and the previous pitch
+msgid "change in pitch"
+msgstr "ప్రస్తుత స్వరాన్ని మునుపటి స్వరంలో మారుకోవడానికి అనుమానాంకాల మార్గాన మార్గాన మారుతుంది."
+
+#: js/blocks/PitchBlocks.js:226
+msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
+msgstr "ప్రస్తుత ప్లే చేయబడుతున్న స్వరాన్ని మునుపటి ప్లే చేయబడిన స్వరాన్ని (అంశాలలో) వ్యత్యాసం ఉంది."
+
+#: js/blocks/PitchBlocks.js:259
+#. TRANS: the change measured in scale-steps between the current pitch and the previous pitch
+msgid "scalar change in pitch"
+msgstr "ధ్వనిలో స్కాలర్ మారుతోంది"
+
+#: js/blocks/PitchBlocks.js:261
+msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
+msgstr ""
+
+#: js/blocks/PitchBlocks.js:274
+#: js/blocks/PitchBlocks.js:492
+#: js/blocks/PitchBlocks.js:1862
+#: js/widgets/TemperamentUI.js:730
+#. TRANS: convert current note to piano key (1-88)
+#. TRANS: a mapping of pitch to the 88 piano keys
+msgid "pitch number"
+msgstr "పిచ్ సంఖ్య"
+
+#: js/blocks/PitchBlocks.js:280
+msgid "The Pitch number block is the value of the pitch of the note currently being played."
+msgstr "పిచ్ సంఖ్య బ్లాక్ ప్రస్తుతం ప్లే చేయబడుచున్న నోటు యొక్క పిచ్ యొక్క విలువ ఉంది."
+
+#: js/blocks/PitchBlocks.js:372
+#: js/blocks/PitchBlocks.js:493
+#. TRANS: the current pitch expressed in Hertz
+msgid "pitch in hertz"
+msgstr "హెర్ట్జ్‌లో పిచ్"
+
+#: js/blocks/PitchBlocks.js:377
+msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
+msgstr "పిచ్ హెర్ట్జ్‌లో"
+
+#: js/blocks/PitchBlocks.js:416
+msgid "current pitch"
+msgstr "ప్రస్తుత పిచ్"
+
+#: js/blocks/PitchBlocks.js:422
+msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
+msgstr "ప్రస్తుత పిచ్ బ్లాక్ పిచ్ కన్వర్టర్ బ్లాక్‌తో ఉపయోగించబడుతుంది. పై ఉదాహరణలో, ప్రస్తుత పిచ్, sol 4, 392 హెర్ట్జ్‌గా ప్రదర్శించబడుతుంది."
+
+#: js/blocks/PitchBlocks.js:468
+msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
+msgstr "ఈ బ్లాక్ చివరిగా ప్లే చేసిన నోట్ యొక్క పిచ్ విలువను హెర్ట్జ్, లెటర్ నేమ్, పిచ్ నంబర్, మొదలైన వివిధ ఫార్మాట్‌లలోకి మారుస్తుంది."
+
+#: js/blocks/PitchBlocks.js:494
+msgid "alphabet"
+msgstr "అక్షరము"
+
+#: js/blocks/PitchBlocks.js:496
+#. TRANS: Translate as "alphabet class"
+msgid "letter class"
+msgstr "అక్షర వర్గం"
+
+#: js/blocks/PitchBlocks.js:497
+msgid "solfege class"
+msgstr "సొల్ఫేజ్ వర్గం"
+
+#: js/blocks/PitchBlocks.js:498
+msgid "staff y"
+msgstr "స్టాఫ్ Y"
+
+#: js/blocks/PitchBlocks.js:499
+msgid "solfege syllable"
+msgstr "సొల్ఫేజ్ అక్షరము"
+
+#: js/blocks/PitchBlocks.js:500
+msgid "pitch class"
+msgstr "పిచ్ వర్గం"
+
+#: js/blocks/PitchBlocks.js:501
+msgid "scalar class"
+msgstr "స్కాలర్ వర్గం"
+
+#: js/blocks/PitchBlocks.js:503
+msgid "nth degree"
+msgstr "ఎన్తో డిగ్రీ"
+
+#: js/blocks/PitchBlocks.js:504
+msgid "pitch to shade"
+msgstr "పిచ్ ను షేడ్ చేయి"
+
+#: js/blocks/PitchBlocks.js:505
+msgid "pitch to color"
+msgstr "పిచ్ ను రంగుకు"
+
+#: js/blocks/PitchBlocks.js:713
+#: js/widgets/musickeyboard.js:842
+#. TRANS: MIDI is a technical standard for electronic music
+msgid "MIDI"
+msgstr "MIDI"
+
+#: js/blocks/PitchBlocks.js:726
+#. TRANS: set an offset associated with the numeric piano keyboard mapping
+msgid "set pitch number offset"
+msgstr "పిచ్ సంఖ్య ఆఫ్‌సెట్ సెట్ చేయండి"
+
+#: js/blocks/PitchBlocks.js:729
+msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
+msgstr "పిచ్ సంఖ్యలను పిచ్ మరియు ఆక్టేవ్‌కు మాపించడానికి ఆఫ్‌సెట్‌ను సెట్ చేయడానికి Set pitch number offset బ్లాక్ ఉపయోగిస్తారు."
+
+#: js/blocks/PitchBlocks.js:768
+#. TRANS: convert piano key number (1-88) to pitch
+msgid "number to pitch"
+msgstr "నంబర్ ను పిచ్ కి మార్చండి"
+
+#: js/blocks/PitchBlocks.js:771
+msgid "The Number to pitch block will convert a pitch number to a pitch name."
+msgstr "నంబర్ టు పిచ్ బ్లాక్ పిచ్ నంబర్‌ను పిచ్ పేరుగా మారుస్తుంది."
+
+#: js/blocks/PitchBlocks.js:811
+#. TRANS: convert piano key number (1-88) to octave
+msgid "number to octave"
+msgstr "నంబర్ ను ఒక్టేవ్‌కి మార్చండి"
+
+#: js/blocks/PitchBlocks.js:813
+msgid "The Number to octave block will convert a pitch number to an octave."
+msgstr "Number to octave బ్లాక్ ఒక పిచ్ సంఖ్యను ఒక్టేవ్‌కు మార్చగలిగేది."
+
+#: js/blocks/PitchBlocks.js:822
+msgid "y to pitch"
+msgstr "Y ను పిచ్ కి"
+
+#: js/blocks/PitchBlocks.js:825
+msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
+msgstr "Y to pitch బ్లాక్ స్టాఫ్ Y స్థానంను సరిపోయిన పిచ్ సారాంశంగా మార్చిపోతుంది."
+
+#: js/blocks/PitchBlocks.js:995
+msgid "accidental selector"
+msgstr "అక్షిడెంటల్ సెలెక్టర్"
+
+#: js/blocks/PitchBlocks.js:1001
+msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
+msgstr "అక్షిడెంటల్ సెలెక్టర్ బ్లాక్ ద్విగుభార్పణాతి, శార్ప్, స్వాభావికం, ఫ్లాట్, మరియు ద్విగుభార్పణాతి మధ్య ఎంచుకోవడానికి ఉపయోగిస్తారు."
+
+#: js/blocks/PitchBlocks.js:1014
+#: js/activity/search-controller.js:90
+msgid "east indian solfege"
+msgstr "తూర్పు భారత సొల్ఫేజ్"
+
+#: js/blocks/PitchBlocks.js:1019
+msgid "Pitch can be specified in terms of ni dha pa ma ga re sa."
+msgstr "పిచ్‌ను ni dha pa ma ga re sa పరంగా పేర్కొనవచ్చు."
+
+#: js/blocks/PitchBlocks.js:1030
+#: js/activity/search-controller.js:93
+msgid "note name"
+msgstr "గానం పేరు"
+
+#: js/blocks/PitchBlocks.js:1035
+msgid "Pitch can be specified in terms of C D E F G A B."
+msgstr "పిచ్‌ను C D E F G A B పరంగా పేర్కొనవచ్చు."
+
+#: js/blocks/PitchBlocks.js:1047
+msgid "solfege"
+msgstr "సోల్ఫేజ్"
+
+#: js/blocks/PitchBlocks.js:1052
+msgid "Pitch can be specified in terms of do re mi fa sol la ti."
+msgstr "పిచ్‌ను do re mi fa sol la ti పరంగా పేర్కొనవచ్చు."
+
+#: js/blocks/PitchBlocks.js:1100
+msgid "The Invert block rotates any contained notes around a target note."
+msgstr "ఇన్వర్ట్ బ్లాక్ లక్ష్య నోట్ చుట్టూ ఉన్న నోట్లను తిప్పుతుంది."
+
+#: js/blocks/PitchBlocks.js:1107
+#: js/widgets/modewidget.js:198
+#. TRANS: pitch inversion rotates a pitch around another pitch
+msgid "Invert"
+msgstr "అదనపు చేయు"
+
+#: js/blocks/PitchBlocks.js:1146
+#. TRANS: pitch inversion rotates a pitch around another pitch (odd number)
+msgid "invert (odd)"
+msgstr "వామకాలానికి రోటేట్ చేస్తుంది (అసమం)"
+
+#: js/blocks/PitchBlocks.js:1178
+#. TRANS: pitch inversion rotates a pitch around another pitch (even number)
+msgid "invert (even)"
+msgstr "వామకాలానికి రోటేట్ చేస్తుంది (సమం)"
+
+#: js/blocks/PitchBlocks.js:1199
+#. TRANS: register is the octave of the current pitch
+msgid "register"
+msgstr "రిజిస్టర్"
+
+#: js/blocks/PitchBlocks.js:1203
+msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
+msgstr "రిజిస్టర్ బ్లాక్ అనుసరించే గానాల రిజిస్టర్ (ఆక్టేవ్) పరిష్కరించడానికి సులభ మార్గానే అందిస్తుంది."
+
+#: js/blocks/PitchBlocks.js:1226
+#. TRANS: cents are units used to specify the ratio between pitches. There are 100 cents between successive notes.
+msgid "50 cents"
+msgstr "50 సెంట్లు"
+
+#: js/blocks/PitchBlocks.js:1257
+msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
+msgstr "సెమి-టోన్ ట్రాన్స్పోజిషన్ బ్లాక్ నోట్ బ్లాక్‌లో ఉండే పిచ్లను అప్ (లేదా) అడుగుపెడతాయి."
+
+#: js/blocks/PitchBlocks.js:1261
+msgid "In the example shown above, sol is shifted up to sol#."
+msgstr "ప్రదర్శించిన ఉదాహరణలో, సోల్ ను సోల్# కి అప్ చేయబడింది."
+
+#: js/blocks/PitchBlocks.js:1267
+#. TRANS: adjust the amount of shift (up or down) of a pitch
+msgid "semi-tone transpose"
+msgstr "సెమి-టోన్ ట్రాన్స్పోజ్"
+
+#: js/blocks/PitchBlocks.js:1307
+msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
+msgstr "రేషియో ద్వారా ట్రాన్స్పోజ్ బ్లాక్ నోట్ బ్లాక్‌లలో ఉన్న పిచ్‌లను ఒక నిష్పత్తి ద్వారా మారుస్తుంది."
+
+#: js/blocks/PitchBlocks.js:1315
+#. TRANS: adjust the amount of shift (up or down) of a pitch
+msgid "transpose by ratio"
+msgstr "రేషియో ద్వారా ట్రాన్స్పోజ్"
+
+#: js/blocks/PitchBlocks.js:1356
+msgid "Ratio must be greater than 0"
+msgstr ""
+
+#: js/blocks/PitchBlocks.js:1413
+#. TRANS: down sixth means the note is five scale degrees below current note
+msgid "down sixth"
+msgstr "ఆచు లోను కుడియుతుంది"
+
+#: js/blocks/PitchBlocks.js:1432
+#. TRANS: down third means the note is two scale degrees below current note
+msgid "down third"
+msgstr "మూడు లోను కుడియుతుంది"
+
+#: js/blocks/PitchBlocks.js:1451
+#. TRANS: seventh means the note is the six scale degrees above current note
+msgid "seventh"
+msgstr "ఏడవ"
+
+#: js/blocks/PitchBlocks.js:1470
+#. TRANS: sixth means the note is the five scale degrees above current note
+msgid "sixth"
+msgstr "ఆరవ"
+
+#: js/blocks/PitchBlocks.js:1489
+#. TRANS: fifth means the note is the four scale degrees above current note
+msgid "fifth"
+msgstr "ఐదవ"
+
+#: js/blocks/PitchBlocks.js:1509
+#. TRANS: fourth means the note is three scale degrees above current note
+msgid "fourth"
+msgstr "నాలవ"
+
+#: js/blocks/PitchBlocks.js:1528
+#. TRANS: third means the note is two scale degrees above current note
+msgid "third"
+msgstr "మూడవ"
+
+#: js/blocks/PitchBlocks.js:1547
+#. TRANS: second means the note is one scale degree above current note
+msgid "second"
+msgstr "రెండవ"
+
+#: js/blocks/PitchBlocks.js:1588
+msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
+msgstr "స్కాలర్ ట్రాన్స్పోజిషన్ బ్లాక్ నోట్ బ్లాక్ లో ఉండే పిచ్లను స్కేల్ పై అప్ (లేదా) అడుగుపెడతాయి."
+
+#: js/blocks/PitchBlocks.js:1592
+msgid "In the example shown above, sol is shifted up to la."
+msgstr "ప్రదర్శించిన ఉదాహరణలో, సోల్ ను లా కి అప్ చేయబడింది."
+
+#: js/blocks/PitchBlocks.js:1599
+#. TRANS: adjust the amount of shift (up or down) of a pitch by musical scale (scalar) steps
+msgid "scalar transpose"
+msgstr "స్కాలర్ ట్రాన్స్పోజ్"
+
+#: js/blocks/PitchBlocks.js:1634
+msgid "The Accidental block is used to create sharps and flats"
+msgstr "యాక్సిడెంటల్ బ్లాక్ షార్ప్స్ మరియు ఫ్లాట్స్ సృష్టించడానికి ఉపయోగించబడుతుంది."
+
+#: js/blocks/PitchBlocks.js:1641
+#. TRANS: An accidental is a modification to a pitch, e.g., sharp or flat.
+msgid "accidental override"
+msgstr "అక్షిడెంటల్ ఓవర్రైడ్"
+
+#: js/blocks/PitchBlocks.js:1764
+msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
+msgstr "హెర్ట్జ్ బ్లాక్ (నంబర్ బ్లాక్ తో కలిసి) ప్రత్యామ్నాయం చేస్తుంది చేయడానికి అనుమతిస్తుంది."
+
+#: js/blocks/PitchBlocks.js:1867
+msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
+msgstr "పిచ్ నంబర్ బ్లాక్ ఒక సంఖ్య ద్వారా అనుసంధానించబడిన ఒక పిచ్‌ను ప్రదర్శించడానికి, ఉదాహరణకు C కోసం 0 మరియు G కోసం 7 ఉంటుంది."
+
+#: js/blocks/PitchBlocks.js:1901
+#: js/blocks/PitchBlocks.js:1947
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+#. TRANS: a numeric mapping of the notes in an octave based on the musical mode
+msgid "nth modal pitch"
+msgstr "మోడల్ పిచ్ యొక్క సంఖ్యాత్మక మ్యాపింగ్"
+
+#: js/blocks/PitchBlocks.js:1904
+msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
+msgstr "ఎన్త్ మోడల్ పిచ్ మోడ్ కోసం సెమిటోన్‌లలో పిచ్‌ల నమూనాను తీసుకుంటుంది మరియు ప్రతి పాయింట్‌ను మోడ్ యొక్క డిగ్రీగా చేస్తుంది,"
+
+#: js/blocks/PitchBlocks.js:1908
+msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
+msgstr "1 ను నుంచి మరియు టోనల్ ఫ్రేమ్వర్క్ కొరకు (అందుకే సదాగా ఒక్కసారైనా 8 నోట్లు కాదు) అనేకమందికి విషయం లేదు."
+
+#: js/blocks/PitchBlocks.js:1952
+msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
+msgstr "ఎన్త్ మోడల్ పిచ్ ఇచ్చిన మోడ్ కోసం ఎన్త్ డిగ్రీగా ఇన్‌పుట్‌గా ఒక సంఖ్యను తీసుకుంటుంది. 0 మొదటి స్థానం, 1 రెండవది, -1 మొదటిదానికి ముందు నోట్ మొ."
+
+#: js/blocks/PitchBlocks.js:1956
+msgid "The pitches change according to the mode specified without any need for respellings."
+msgstr "పిచ్లు పునర్వ్యాఖ్యానం కోరకు స్పష్టంగా మారిపోతాయి."
+
+#: js/blocks/PitchBlocks.js:1999
+msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
+msgstr "స్కేల్ డిగ్రీ సంగీతంలో సామాన్యంగా ఒక అభ్యంతరము. స్కేల్ డిగ్రీ స్కేల్ లో ఏడు సాధ్యమైన స్థానాలను నిల్వ చేస్తుంది (1-7) మరియు అక్షరాల ద్వారా మార్పుల ద్వారా సవరించగలది."
+
+#: js/blocks/PitchBlocks.js:2003
+msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
+msgstr "స్కేల్ డిగ్రీ 1 సదాగా ఒక ఇచ్చిన స్కేల్ లో మొదటి పిచ్ గా, ఆక్టేవ"
+
+#: js/blocks/PitchBlocks.js:2027
+#. TRANS: step some number of notes in current musical scale
+msgid "scalar step"
+msgstr "స్కాలర్ స్టెప్"
+
+#: js/blocks/PitchBlocks.js:2033
+msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
+msgstr "స్కాల్లో తర్వాత పిచ్ ప్రదర్శించడానికి, స్కాలర్ స్టెప్ బ్లాక్ (నంబర్ బ్లాక్ తో కలిసి) ఉపయోగించబడుతుంది,"
+
+#: js/blocks/PitchBlocks.js:2037
+msgid "eg if the last note played was sol, Scalar Step 1 will play la."
+msgstr "ఉదాహరణకు, చివరి ప్రదర్శించిన నోట్ సోల్ ఉండిగా, స్కాలర్ స్టెప్ 1 కు లా ప్రదర్శించబడుతుంది."
+
+#: js/blocks/PitchBlocks.js:2074
+msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
+msgstr "పిచ్ బ్లాక్ నోట్ యొక్క ఫ్రిక్వెన్సీని నిర్ధారించడానికి ఒక నోట్ యొక్క పిచ్ పేరు మరియు ఆక్టేవ్ ను నిర్దిష్టించేది."
+
+#: js/blocks/PitchBlocks.js:2078
+msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
+msgstr ""
 
 #: js/turtleactions/DictActions.js:195
 msgid "Unknown key: %s"
@@ -7840,6 +8563,32 @@ msgstr ""
 #: js/turtleactions/VolumeActions.js:359
 msgid "Synth not found: %s"
 msgstr "సింథ్ కనుగొనబడలేదు: %s"
+
+#: js/turtleactions/RhythmActions.js:100
+msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:103
+msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:195
+msgid "Neighbor note value is too large for the current note duration."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:278
+#: js/turtleactions/RhythmActions.js:296
+#: js/turtleactions/RhythmActions.js:305
+msgid "Dot value must be a finite number."
+msgstr ""
+
+#: js/turtleactions/RhythmActions.js:286
+msgid "An argument of -1 results in a note value of 0."
+msgstr "ఆర్గ్యుమెంట్ -1 యొక్క పరిణామంగా 0 యొక్క నోట్ విల్యూ ఉంటుంది."
+
+#: js/turtleactions/RhythmActions.js:493
+msgid "The number in the Multiply note value block is too small. Try a bigger number."
+msgstr ""
 
 #: js/turtleactions/IntervalsActions.js:257
 msgid "one"
@@ -7911,85 +8660,83 @@ msgstr "నకిలీవేయబడిన పిచ్ సంఖ్యలన�
 msgid "Scalar interval must be within -63 to 69."
 msgstr ""
 
-#: js/turtleactions/IntervalsActions.js:725
+#: js/turtleactions/IntervalsActions.js:731
 msgid "The custom mode does not fit the new tuning, so it was reset."
 msgstr ""
 
-#: js/turtleactions/RhythmActions.js:278
-#: js/turtleactions/RhythmActions.js:296
-#: js/turtleactions/RhythmActions.js:305
-msgid "Dot value must be a finite number."
-msgstr ""
-
-#: js/turtleactions/RhythmActions.js:286
-msgid "An argument of -1 results in a note value of 0."
-msgstr "ఆర్గ్యుమెంట్ -1 యొక్క పరిణామంగా 0 యొక్క నోట్ విల్యూ ఉంటుంది."
+#: js/turtleactions/PitchActions.js:368
+msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
+msgstr "కస్టమ్ స్వభావానికి స్కేలార్ ట్రాన్స్‌పోజిషన్‌లు సెమిటోన్ ట్రాన్స్‌పోజిషన్‌లకు సమానం."
 
 #: js/turtleactions/ToneActions.js:62
 msgid "The input cannot be negative."
 msgstr "ఇన్‌పుట్ నేగటివ్ కాకపోవడం లేదు."
 
-#: js/turtleactions/ToneActions.js:199
+#: js/turtleactions/ToneActions.js:218
 msgid "Vibrato intensity must be between 1 and 100."
 msgstr "విబ్రాటో ఇంటెన్సిటి 1 నుండి 100 మధ్యలో ఉండాలి."
 
-#: js/turtleactions/ToneActions.js:205
+#: js/turtleactions/ToneActions.js:224
 msgid "Vibrato rate must be greater than 0."
 msgstr "విబ్రాటో రేట్ 0 కంటే ఎక్కువ ఉండాలి."
 
-#: js/turtleactions/ToneActions.js:265
+#: js/turtleactions/ToneActions.js:284
 msgid "Chorus rate must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:272
+#: js/turtleactions/ToneActions.js:291
 msgid "Chorus delay time must be greater than or equal to 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:279
-#: js/turtleactions/ToneActions.js:437
+#: js/turtleactions/ToneActions.js:298
+#: js/turtleactions/ToneActions.js:456
 #. TRANS: Depth is the intesity of the tremolo or chorus effect.
 msgid "Depth is out of range."
 msgstr "డెప్త్ అవుట్ ఆఫ్ రేంజ్ లో ఉంది."
 
-#: js/turtleactions/ToneActions.js:358
+#: js/turtleactions/ToneActions.js:377
 msgid "Phaser rate must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:365
+#: js/turtleactions/ToneActions.js:384
 msgid "Phaser octaves must be greater than or equal to 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:372
+#: js/turtleactions/ToneActions.js:391
 msgid "Phaser base frequency must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:429
+#: js/turtleactions/ToneActions.js:448
 msgid "Tremolo frequency must be greater than 0."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:489
+#: js/turtleactions/ToneActions.js:508
 msgid "Distortion must be from 0 to 100."
 msgstr "డిస్టోర్షన్ 0 నుండి 100 వరకు ఉండాలి."
 
-#: js/turtleactions/ToneActions.js:521
+#: js/turtleactions/ToneActions.js:540
 #. TRANS: partials components in a harmonic series
 msgid "Partial must be greater than or equal to 0."
 msgstr "పార్షియల్ 0 నుండి కనీసం ఎక్కువ ఉండాలి."
 
-#: js/turtleactions/ToneActions.js:528
+#: js/turtleactions/ToneActions.js:547
 msgid "Partial must be less than or equal to %s."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:536
+#: js/turtleactions/ToneActions.js:555
 msgid "Partial must be a whole number."
 msgstr ""
 
-#: js/turtleactions/ToneActions.js:582
-#: js/turtleactions/ToneActions.js:614
-#: js/turtleactions/ToneActions.js:646
+#: js/turtleactions/ToneActions.js:601
+#: js/turtleactions/ToneActions.js:633
+#: js/turtleactions/ToneActions.js:665
 #: js/widgets/timbre.js:369
 msgid "Unable to use synth due to existing oscillator."
 msgstr "ఇప్పటికే ఉన్న ఓసిలేటర్ కారణంగా సింథ్‌ని ఉపయోగించడం సాధ్యపడలేదు."
+
+#: js/widgets/LegoBricksEyeDropper.js:85
+msgid "Eye dropper active - hover over image to preview colors, click to select background color."
+msgstr "ఐ డ్రాపర్ సక్రియం - రంగులను ప్రివ్యూ చేయడానికి చిత్రంపై హోవర్ చేయండి, నేపథ్య రంగును ఎంచుకోవడానికి క్లిక్ చేయండి."
 
 #: js/widgets/LegoBricksEyeDropper.js:146
 msgid "Background color selected: %s"
@@ -8038,6 +8785,10 @@ msgstr ""
 #: js/widgets/modewidget.js:201
 msgid "Undo"
 msgstr "విస్తరించు"
+
+#: js/widgets/ReflectionBackend.js:48
+msgid "Reflection is not available on this host. The backend URL could not be determined."
+msgstr ""
 
 #: js/widgets/ReflectionReport.js:71
 msgid "No conversation to save."
@@ -8161,6 +8912,15 @@ msgstr ""
 #: js/widgets/ReflectionSession.js:113
 #: js/widgets/ReflectionSession.js:200
 msgid "Reading code"
+msgstr ""
+
+#: js/widgets/ReflectionSession.js:151
+msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
+msgstr ""
+
+#: js/widgets/ReflectionSession.js:159
+#: js/widgets/aidebugger.js:1156
+msgid "Nothing was sent. Your project stays here until you agree."
 msgstr ""
 
 #: js/widgets/ReflectionSession.js:196
@@ -8374,27 +9134,6 @@ msgstr "సెంట్లు సర్దుబాటు"
 msgid "Reset"
 msgstr "రీసెట్"
 
-#: js/widgets/TempoRows.js:66
-msgid "speed up"
-msgstr "వేగం పెరగండి"
-
-#: js/widgets/TempoRows.js:75
-msgid "slow down"
-msgstr "నిధానంగా చేయండి"
-
-#: js/widgets/TempoRows.js:97
-msgid "Click to tap tempo"
-msgstr ""
-
-#: js/widgets/TempoRows.js:100
-#: js/widgets/TempoWindow.js:116
-#: js/widgets/TempoTap.js:42
-#: js/widgets/TempoTap.js:43
-#: js/widgets/TempoTap.js:70
-#: js/widgets/TempoTap.js:71
-msgid "Tap tempo"
-msgstr ""
-
 #: js/widgets/aidebugger.js:232
 msgid "Debugger opened"
 msgstr ""
@@ -8455,6 +9194,14 @@ msgstr ""
 msgid "Borrowing from"
 msgstr ""
 
+#: js/widgets/aidebugger.js:688
+msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+msgstr ""
+
+#: js/widgets/aidebugger.js:691
+msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+msgstr ""
+
 #: js/widgets/aidebugger.js:710
 msgid "Why won't my project play?"
 msgstr ""
@@ -8513,6 +9260,11 @@ msgstr "సర్వర్ లోపం: AI బ్యాకెండ్ ను�
 msgid "Server error: Unable to connect to AI backend."
 msgstr "సర్వర్ లోపం: AI బ్యాకెండ్‌కి కనెక్ట్ చేయడం సాధ్యపడలేదు."
 
+#: js/widgets/aidebugger.js:1029
+#: js/widgets/aidebugger.js:1283
+msgid "Could not reach the AI assistant. Please check your connection and try again."
+msgstr ""
+
 #: js/widgets/aidebugger.js:1070
 msgid "Debugger is typing..."
 msgstr ""
@@ -8521,8 +9273,8 @@ msgstr ""
 msgid "Debugger is typing"
 msgstr ""
 
-#: js/widgets/aidebugger.js:1156
-msgid "Nothing was sent. Your project stays here until you agree."
+#: js/widgets/aidebugger.js:1144
+msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
 msgstr ""
 
 #: js/widgets/aidebugger.js:1175
@@ -8540,6 +9292,10 @@ msgstr "డీబగ్గర్ లోపం: ప్రాజెక్ట్ �
 #: js/widgets/aidebugger.js:1197
 msgid "Could not load project data. Starting with basic assistant..."
 msgstr ""
+
+#: js/widgets/aidebugger.js:1216
+msgid "AI Debugger is not available on this host. The backend URL could not be determined."
+msgstr "ఈ హోస్ట్‌లో AI డీబగ్గర్ అందుబాటులో లేదు. బ్యాకెండ్ URL నిర్ణయించబడలేదు."
 
 #: js/widgets/aidebugger.js:1260
 msgid "Server error: No initial response from AI backend."
@@ -8630,6 +9386,10 @@ msgstr ""
 #: js/widgets/arpeggio.js:404
 msgid "Click in the grid to add steps to the arpeggio."
 msgstr "ఆర్పెజియోకు చివరిని జోడించడానికి గ్రిడ్‌లో నొక్కండి."
+
+#: js/widgets/legobricks.js:224
+msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
+msgstr "LEGO బ్రిక్స్ - %s పిచ్ వరుసలతో పదబంధ తయారీదారు (ఫ్రీక్వెన్సీ, ఇన్స్ట్రుమెంట్ ద్వారా క్రమబద్ధీకరించబడింది)"
 
 #: js/widgets/meterwidget.js:249
 msgid "Meter opened"
@@ -8803,11 +9563,6 @@ msgstr ""
 msgid "Target pitch mode"
 msgstr ""
 
-#: js/widgets/HarmonyUtils.js:828
-#. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
-msgid "%1 in %2"
-msgstr ""
-
 #: js/widgets/MusicKeyboardInput.js:462
 #: js/widgets/MusicKeyboardInput.js:474
 msgid "MIDI device present."
@@ -8850,6 +9605,15 @@ msgstr ""
 #: js/widgets/TempoWindow.js:99
 msgid "Save tempo"
 msgstr "టెంపో భద్రపరచండి"
+
+#: js/widgets/TempoWindow.js:116
+#: js/widgets/TempoTap.js:42
+#: js/widgets/TempoTap.js:43
+#: js/widgets/TempoTap.js:70
+#: js/widgets/TempoTap.js:71
+#: js/widgets/TempoRows.js:100
+msgid "Tap tempo"
+msgstr ""
 
 #: js/widgets/TimbrePanels.js:168
 #: js/widgets/timbre.js:357
@@ -8952,6 +9716,10 @@ msgstr ""
 #: planet/js/StringHelper.js:106
 msgid "Submit"
 msgstr "సమర్పించు"
+
+#: js/widgets/aiwidget.js:706
+msgid "Please set your Groq API Key using the settings button (wrench icon) first."
+msgstr "దయచేసి ముందుగా సెట్టింగ్‌ల బటన్ (రెంచ్ చిహ్నం) ఉపయోగించి మీ Groq API కీని సెట్ చేయండి."
 
 #: js/widgets/oscilloscope.js:77
 msgid "Oscilloscope opened"
@@ -9108,6 +9876,10 @@ msgstr "గానాలను జోడించడానికి టేబు�
 
 #: js/widgets/phrasemaker.js:1394
 msgid "Phrase Maker closed"
+msgstr ""
+
+#: js/widgets/phrasemaker.js:3028
+msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
 msgstr ""
 
 #: js/widgets/phrasemaker.js:3037
@@ -9431,6 +10203,7 @@ msgstr ""
 msgid "note duration"
 msgstr ""
 
+#: js/widgets/MusicKeyboardRendering.js:227
 #: js/widgets/MusicKeyboardRendering.js:299
 msgid "column"
 msgstr ""
@@ -9596,6 +10369,10 @@ msgstr ""
 msgid "Help closed"
 msgstr ""
 
+#: js/widgets/help.js:92
+msgid "Start by dragging a block from the left panel and connect it to the Start block."
+msgstr "ఎడమ పానెల్ నుండి బ్లాక్‌ని లాగడం ద్వారా ప్రారంభించండి మరియు దానిని స్టార్ట్ బ్లాక్‌కి కనెక్ట్ చేయండి."
+
 #: js/widgets/help.js:313
 #: js/widgets/help.js:340
 #: js/widgets/help.js:727
@@ -9680,6 +10457,10 @@ msgstr ""
 msgid "Stack trace:"
 msgstr ""
 
+#: js/widgets/jseditor.js:1204
+msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
+msgstr "JavaScript బ్లాక్ కన్వర్షన్ అందుబాటులో లేదు ఎందుకంటే దాని కాన్ఫిగరేషన్ ఫైల్ లోడ్ కావడంలో విఫలమైంది."
+
 #: js/widgets/jseditor.js:1207
 msgid "JavaScript block conversion is still loading. Please try again."
 msgstr "JavaScript బ్లాక్ మార్పిడి ఇప్పటికీ లోడ్ అవుతోంది. దయచేసి మళ్లీ ప్రయత్నించండి."
@@ -9688,8 +10469,20 @@ msgstr "JavaScript బ్లాక్ మార్పిడి ఇప్పట�
 msgid "No valid blocks could be generated from the code."
 msgstr ""
 
+#: js/widgets/jseditor.js:1224
+msgid "The blocks changed after this code was made. Press Reset Code to make it again."
+msgstr ""
+
 #: js/widgets/jseditor.js:1331
 msgid "Kept as blocks, not in the code:"
+msgstr ""
+
+#: js/widgets/jseditor.js:1545
+msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
+msgstr ""
+
+#: js/widgets/jseditor.js:1559
+msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
 msgstr ""
 
 #: js/widgets/jseditor.js:1584
@@ -9727,6 +10520,10 @@ msgstr "దక్షిణాకాలంకే తిరిగించు"
 #: js/widgets/modewidget.js:227
 msgid "Click in the circle to select notes for the mode."
 msgstr "మోడ్ కోసం నోట్లను ఎంచుకోవడానికి వృత్తంలో నొక్కండి."
+
+#: js/widgets/modewidget.js:236
+msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
+msgstr ""
 
 #: js/widgets/modewidget.js:440
 msgid "Switching tuning replaces the current non-EDO temperament."
@@ -9773,6 +10570,10 @@ msgstr ""
 msgid "No mode to export."
 msgstr ""
 
+#: js/widgets/modewidget.js:1703
+msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
+msgstr ""
+
 #: js/widgets/modewidget.js:1707
 msgid "For a ratio-based tuning, import the file in the temperament widget."
 msgstr ""
@@ -9795,6 +10596,23 @@ msgstr "పిచ్‌ని మార్చడానికి అప్/డౌ
 
 #: js/widgets/pitchslider.js:354
 msgid "Click the Save button to create a note block."
+msgstr ""
+
+#: js/widgets/HarmonyUtils.js:851
+#. TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
+msgid "%1 in %2"
+msgstr ""
+
+#: js/widgets/TempoRows.js:66
+msgid "speed up"
+msgstr "వేగం పెరగండి"
+
+#: js/widgets/TempoRows.js:75
+msgid "slow down"
+msgstr "నిధానంగా చేయండి"
+
+#: js/widgets/TempoRows.js:97
+msgid "Click to tap tempo"
 msgstr ""
 
 #: js/activity/clear-confirmation.js:78
@@ -9980,14 +10798,6 @@ msgstr "చివరి అంశాన్ని పునరుద్ధరి�
 msgid "Restore all items"
 msgstr "అన్ని అంశాలను పునరుద్ధరించు"
 
-#: js/activity/block-drag-controller.js:1169
-msgid "Consider breaking this stack into parts."
-msgstr "ఈ స్టాక్‌ను భాగాలాగా విభాజించడానికి పరిగణించండి"
-
-#: js/activity/block-drag-controller.js:1186
-msgid "connected"
-msgstr ""
-
 #: js/activity/help-controller.js:145
 msgid "Windows/Linux"
 msgstr "Windows/Linux"
@@ -10081,6 +10891,10 @@ msgstr "టూల్‌బార్, ప్యాలెట్‌లు మరి
 msgid "Arrow keys"
 msgstr "బాణం కీలు"
 
+#: js/activity/help-controller.js:239
+msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
+msgstr "యాక్టివ్ బ్లాక్‌ను తరలించండి, ప్యాలెట్‌లను స్క్రోల్ చేయండి, టెంపో విడ్జెట్‌ను సర్దుబాటు చేయండి లేదా సందర్భాన్ని బట్టి వర్క్‌స్పేస్‌ను ప్యాన్ చేయండి."
+
 #: js/activity/help-controller.js:245
 msgid "Pan workspace right when horizontal scrolling is enabled."
 msgstr "క్షితిజసమాంతర స్క్రోలింగ్ ప్రారంభించబడినప్పుడు కార్యస్థలాన్ని కుడివైపుకి ప్యాన్ చేయండి."
@@ -10153,6 +10967,10 @@ msgstr "సహాయం తెరిచినప్పుడు సహాయ ప
 msgid "Adjust pitch by semitone when Pitch Slider is open."
 msgstr "పిచ్ స్లైడర్ తెరిచినప్పుడు సెమిటోన్ ద్వారా పిచ్‌ని సర్దుబాటు చేయండి."
 
+#: js/activity/help-controller.js:344
+msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
+msgstr "సత్వరమార్గాలు సందర్భోచితంగా ఉంటాయి. కొన్ని సంబంధిత ప్యానెల్, విడ్జెట్ లేదా మోడ్ సక్రియంగా ఉన్నప్పుడు మాత్రమే పని చేస్తాయి. Windows/Linux మరియు Mac సమానమైనవి కలిసి చూపబడతాయి."
+
 #: js/activity/selection-controller.js:394
 msgid "Select is enabled."
 msgstr "ఎంచుకోవడం ప్రారంభించబడింది."
@@ -10160,6 +10978,14 @@ msgstr "ఎంచుకోవడం ప్రారంభించబడిం�
 #: js/activity/selection-controller.js:395
 msgid "Select is disabled."
 msgstr "ఎంచుకోవడం నిలిపివేయబడింది."
+
+#: js/activity/block-drag-controller.js:1169
+msgid "Consider breaking this stack into parts."
+msgstr "ఈ స్టాక్‌ను భాగాలాగా విభాజించడానికి పరిగణించండి"
+
+#: js/activity/block-drag-controller.js:1186
+msgid "connected"
+msgstr ""
 
 #: js/palette/palette-loader.js:123
 msgid "Error regenerating palettes. Please refresh the page."
@@ -10198,6 +11024,10 @@ msgstr ""
 msgid "Practice Lessons Not Ready"
 msgstr ""
 
+#: js/practiceLessons/practiceUI.js:426
+msgid "The lesson file could not be loaded. Please check js/practiceLessons/practiceLessons.json."
+msgstr ""
+
 #: js/practiceLessons/practiceUI.js:451
 msgid "Practice"
 msgstr ""
@@ -10223,6 +11053,10 @@ msgstr ""
 
 #: js/practiceLessons/practiceUI.js:573
 msgid "Next Lesson"
+msgstr ""
+
+#: js/practiceLessons/practiceUI.js:592
+msgid "Starting the next lesson will clear the blocks on your canvas. Continue?"
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:724
@@ -10263,6 +11097,10 @@ msgstr ""
 
 #: js/practiceLessons/practiceUI.js:803
 msgid "The Bridge Is Still Sleeping"
+msgstr ""
+
+#: js/practiceLessons/practiceUI.js:805
+msgid "Beat hears a few echoes, but the stone tablet is waiting for A A B A. Try the bridge song again, then press Check My Work."
 msgstr ""
 
 #: js/practiceLessons/practiceUI.js:878
@@ -10507,6 +11345,10 @@ msgstr ""
 msgid "Explorer Book Updated"
 msgstr ""
 
+#: js/practiceLessons/practiceUI.js:1374
+msgid "Captain Cadence saves your page. You can edit it later from Help > Explorer Journal."
+msgstr ""
+
 #: js/practiceLessons/practiceUI.js:1386
 msgid "Page Saved For Later"
 msgstr ""
@@ -10569,6 +11411,10 @@ msgstr "కోడ్ స్నిపెట్"
 msgid "Error: Report could not be submitted. Try again later."
 msgstr "పొరపాటు: నివేదన చేయలేదు. తర్వాత ప్రయత్నించండి."
 
+#: planet/js/ProjectViewer.js:30
+msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
+msgstr "ఈ ప్రాజెక్ట్‌ను నివేదించడానికి ధన్యవాదాలు. ఈ ప్రాజెక్ట్‌ను Sugar Labs కోడ్ ఆఫ్ కండక్ట్ లోపాలను ఖచితం చేయడానికి కార్యదర్శకుడు శీఘ్రం పరిశీలిస్తారు."
+
 #: planet/js/ProjectViewer.js:33
 #: planet/js/StringHelper.js:96
 #: planet/js/StringHelper.js:98
@@ -10590,8 +11436,44 @@ msgid "Report description too long"
 msgstr "నివేదన వివరాలు అతిపెద్దవి"
 
 #: planet/js/ProjectViewer.js:92
+#: planet/js/LocalCard.js:54
+#: planet/js/GlobalCard.js:43
 msgid "Project thumbnail"
 msgstr ""
+
+#: planet/js/LocalCard.js:37
+msgid "View published project"
+msgstr "ప్రచురించబడిన ప్రాజెక్ట్‌ను వీక్షించండి"
+
+#: planet/js/LocalCard.js:42
+msgid "Being tracked"
+msgstr ""
+
+#: planet/js/LocalCard.js:57
+#: planet/js/Publisher.js:255
+#: planet/js/StringHelper.js:64
+msgid "Publish project"
+msgstr "ప్రాజెక్ట్‌ను ప్రచురించండి"
+
+#: planet/js/LocalCard.js:63
+msgid "Project name"
+msgstr ""
+
+#: planet/js/LocalCard.js:70
+msgid "Edit project"
+msgstr "ప్రాజెక్ట్‌ను సవరించండి"
+
+#: planet/js/LocalCard.js:73
+msgid "Delete project"
+msgstr "ప్రాజెక్ట్‌ను తొలగించండి"
+
+#: planet/js/LocalCard.js:76
+msgid "Download project"
+msgstr "ప్రాజెక్ట్‌ను డౌన్‌లోడ్ చేయండి"
+
+#: planet/js/LocalCard.js:82
+msgid "Duplicate project"
+msgstr "ప్రాజెక్ట్‌ను నకలు చేయండి"
 
 #: planet/js/LocalCard.js:138
 msgid "You do not have permission to unpublish this project from this browser."
@@ -10612,14 +11494,6 @@ msgstr ""
 #: planet/js/LocalCard.js:270
 msgid "Unpublish project"
 msgstr ""
-
-#: planet/js/SaveInterface.js:34
-msgid "Open in Music Blocks"
-msgstr "సంగీత బ్లాక్స్‌లో తెరవండి"
-
-#: planet/js/SaveInterface.js:37
-msgid "Open in Turtle Blocks"
-msgstr "టర్టిల్ బ్లాక్స్‌లో తెరువు చేయండి"
 
 #: planet/js/helper.js:226
 #: planet/js/StringHelper.js:82
@@ -10669,6 +11543,11 @@ msgstr ""
 msgid "Failed to export backup."
 msgstr ""
 
+#: planet/js/LocalPlanet.js:400
+#: planet/js/LocalPlanet.js:430
+msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
+msgstr ""
+
 #: planet/js/LocalPlanet.js:417
 msgid "Imported {n} project(s) ({s} skipped)."
 msgstr ""
@@ -10705,11 +11584,6 @@ msgstr "విశేషము - సర్వర్‌కు కనెక్ట�
 msgid "Republish project"
 msgstr ""
 
-#: planet/js/Publisher.js:255
-#: planet/js/StringHelper.js:64
-msgid "Publish project"
-msgstr "ప్రాజెక్ట్‌ను ప్రచురించండి"
-
 #: planet/js/Publisher.js:294
 #: planet/js/Publisher.js:311
 msgid "This field is required"
@@ -10730,6 +11604,10 @@ msgstr "సర్వర్ లోపం"
 #: planet/js/Publisher.js:565
 msgid "Try Again"
 msgstr "ప్రయాసం చేయండి"
+
+#: planet/js/Publisher.js:620
+msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
+msgstr ""
 
 #: planet/js/StringHelper.js:30
 msgid "Close Planet"
@@ -10849,6 +11727,10 @@ msgstr "లైక్స్ సంఖ్య:"
 msgid "Tags:"
 msgstr "ట్యాగ్‌లు:"
 
+#: planet/js/StringHelper.js:101
+msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
+msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">షుగర్ ల్యాబ్స్ ప్రవర్తనా నియమావళి</a>ని ఉల్లంఘించే ప్రాజెక్ట్‌లను నివేదించండి."
+
 #: planet/js/StringHelper.js:105
 msgid "Reason for reporting project"
 msgstr "ప్రాజెక్టును నివేదించడానికి కారణము"
@@ -10857,17 +11739,63 @@ msgstr "ప్రాజెక్టును నివేదించడాన�
 msgid "Download as File"
 msgstr "ఫైల్‌గా డౌన్‌లోడ్ చేయండి"
 
+#: planet/js/GlobalCard.js:56
+msgid "More Details"
+msgstr "మరిన్ని వివరాలు"
+
+#: planet/js/GlobalCard.js:59
+#: planet/js/SaveInterface.js:34
+msgid "Open in Music Blocks"
+msgstr "సంగీత బ్లాక్స్‌లో తెరవండి"
+
+#: planet/js/GlobalCard.js:68
+#: planet/js/GlobalCard.js:581
+msgid "Like project"
+msgstr ""
+
+#: planet/js/GlobalCard.js:73
+msgid "Share project"
+msgstr "ప్రాజెక్ట్ను భాగస్వామ్యం చేయండి"
+
+#: planet/js/GlobalCard.js:81
+msgid "Copy link to clipboard"
+msgstr "లింక్‌ను క్లిప్‌బోర్డ్‌కి కాపీ చేయండి"
+
 #: planet/js/GlobalCard.js:85
 msgid "Flags"
 msgstr "ధ్వజాలు"
 
-#: planet/js/GlobalCard.js:431
+#: planet/js/GlobalCard.js:86
+msgid "Run project on startup."
+msgstr "స్టార్టప్‌లో ప్రాజెక్ట్‌ను అమలు చేయండి."
+
+#: planet/js/GlobalCard.js:89
+msgid "Show code blocks on startup."
+msgstr "స్టార్టప్‌లో కోడ్ బ్లాక్‌లను చూపండి."
+
+#: planet/js/GlobalCard.js:92
+msgid "Collapse code blocks on startup."
+msgstr "ప్రారంభంలో కోడ్ బ్లాక్‌లను కుదించు."
+
+#: planet/js/GlobalCard.js:99
+msgid "Advanced Options"
+msgstr "అధునాతన ఎంపికలు"
+
+#: planet/js/GlobalCard.js:435
 msgid "Link copied to clipboard!"
 msgstr "లింక్ క్లిప్‌బోర్డ్‌కి కాపీ చేయబడింది!"
 
-#: planet/js/GlobalCard.js:438
+#: planet/js/GlobalCard.js:442
 msgid "Failed to copy link to clipboard"
 msgstr "లింక్‌ను క్లిప్‌బోర్డ్‌కి కాపీ చేయడంలో విఫలమైంది"
+
+#: planet/js/GlobalCard.js:581
+msgid "Unlike project"
+msgstr ""
+
+#: planet/js/SaveInterface.js:37
+msgid "Open in Turtle Blocks"
+msgstr "టర్టిల్ బ్లాక్స్‌లో తెరువు చేయండి"
 
 #: plugins/accelerometer.rtp:48
 msgid "motion x"
@@ -11101,942 +12029,9 @@ msgstr "నీటి"
 #~ msgid "Choose file"
 #~ msgstr ""
 
-#: js/piemenu-block-context.js:205
-
-#~ msgid "In order to copy a sample, you must reload the widget, import the sample again, and export it."
-#~ msgstr "శాంపిల్ కాపీ చేయడానికి, మీరు విడ్జెట్‌ను మళ్లీ లోడ్ చేయాలి, శాంపిల్ ఇంపోర్ట్ చేయాలి మరియు ఎగుమతి చేయాలి."
-
-#: js/gitDropdown.js:450
-
-#~ msgid "You are already tracking a project called \"%s\".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again."
-#~ msgstr ""
-
-#: js/gitDropdown.js:604
-
-#~ msgid "That name is already taken. Try adding a word or number to make it unique (e.g. \"%s 2\")."
-#~ msgstr ""
-
-#: js/gitDropdown.js:893
-
-#~ msgid "Start tracking your project first (while online), then you can save offline."
-#~ msgstr ""
-
-#: js/gitDropdown.js:1652
-
-#~ msgid "What did you change or add? Saving a moment before you time travel."
-#~ msgstr ""
-
-#: js/gitDropdown.js:1687
-
-#~ msgid "This will undo your recent changes and take you back to \"%s\". Do you want to mark this moment first?"
-#~ msgstr ""
-
-#: js/gitDropdown.js:1974
-
-#~ msgid "Going back will replace what you are working on right now. What would you like to do?"
-#~ msgstr ""
-
-#: js/planetInterface.js:371
-
-#~ msgid "Error: Unable to save because you ran out of local storage. Try deleting some saved projects."
-#~ msgstr "లోపం: మీ స్థానిక నిల్వ అయిపోయినందున సేవ్ చేయడం సాధ్యపడలేదు. సేవ్ చేసిన కొన్ని ప్రాజెక్ట్‌లను తొలగించడానికి ప్రయత్నించండి."
-
-#: js/turtledefs.js:450
-
-#~ msgid "Turtle Blocks is a Logo-inspired turtle that draws colorful pictures with snap-together visual-programming blocks."
-#~ msgstr "టర్టిల్ బ్లాక్స్ ఒంటరి ఆదరణ పొందిన కోడిగోరీ టర్టిల్, స్నాప్-టు-గెద్దల విజువల్-ప్రోగ్రామ"
-
-#: js/turtledefs.js:470
-
-#~ msgid "Music Blocks is a collection of tools for exploring fundamental musical concepts in a fun way."
-#~ msgstr "మ్యూజిక్ బ్లాక్స్ అనేది అందుబాటుల దారికే ఆధారమైన సంగీత అవగాహనాలను అనుభవించడానికి సాధనాల సమూహము."
-
-#: js/turtledefs.js:580
-
-#~ msgid "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes."
-#~ msgstr "ప్రధాన మరియు సహాయక టూల్‌బార్ కోసం సహాయ సందేశాలను ప్రదర్శిస్తుంది, బ్లాక్‌లు మరియు కాన్వాస్, మరియు పాలెట్‌ల కోసం కుడి-క్లిక్ సందర్భోచిత మెను."
-
-#: js/turtledefs.js:682
-
-#~ msgid "Press the Tab key on your keyboard to magically jump between the workspace, toolbar, and palette!"
-#~ msgstr "వర్క్‌స్పేస్, టూల్‌బార్ మరియు ప్యాలెట్ మధ్య అద్భుతంగా దూకడానికి మీ కీబోర్డ్‌లోని ట్యాబ్ కీని నొక్కండి!"
-
-#: js/turtledefs.js:761
-
-#~ msgid "This toolbar contains the palette buttons including Rhythm Pitch Tone Action and more."
-#~ msgstr "ఈ టూల్‌బార్‌లో Rhythm, Pitch, Tone, Action, మరియు మరోవి కలిగిన పాలెట్ బటన్లు ఉన్నాయి."
-
-#: js/turtledefs.js:765
-
-#~ msgid "Click to show the palettes of blocks and drag blocks from the palettes onto the canvas to use them."
-#~ msgstr "బ్లాక్‌ల పాలెట్లను చూపించడానికి మరియు పాలెట్ నుండి బ్లాక్‌లను క్యాన్వాస్‌కు వదలండించడానికి వాడండి."
-
-#: js/turtledefs.js:781
-
-#~ msgid "Turtle Blocks is an open source collection of tools for exploring musical concepts."
-#~ msgstr "టర్టిల్ బ్లాక్‌లు సంగీత సంవేదనాలను అన్వేషించడానికి ఉపకరణాల ఒక సమూహం."
-
-#: js/turtledefs.js:785
-
-#~ msgid "A full list of contributors can be found in the Turtle Blocks GitHub repository."
-#~ msgstr "కొన్నిసార్లు టర్టిల్ బ్లాక్‌లకు సంబంధించిన పూర్ణ యొక్క యొక్కటి టర్టిల్ బ్లాక్‌లు GitHub సంగ్రహణలో కనబడబడింది."
-
-#: js/turtledefs.js:806
-
-#~ msgid "Music Blocks is an open source collection of tools for exploring musical concepts."
-#~ msgstr "మ్యూజిక్ బ్లాక్‌లు సంగీత అవగాహన సాధించడానికి ఒక స్వతంత్ర సోఫ్ట్‌వేర్ సంగ్రహం."
-
-#: js/turtledefs.js:810
-
-#~ msgid "A full list of contributors can be found in the Music Blocks GitHub repository."
-#~ msgstr "మ్యూజిక్ బ్లాక్‌ల జిట్‌హబ్ రిపోజిటరీలో పూర్తి యొక్క యాచకుల జాబితా కనిపిస్తుంది."
-
-#: js/SaveInterface.js:306
-
-#~ msgid "To run this project, open Music Blocks in a web browser and drag and drop this file into the browser window."
-#~ msgstr "ఈ ప్రాజెక్ట్‌ను అమలు చేయడానికి, వెబ్ బ్రౌజర్‌లో మ్యూజిక్ బ్లాక్‌లను తెరిచి, ఈ ఫైల్‌ను బ్రౌజర్ విండోలోకి డ్రాగ్ చేసి డ్రాప్ చేయండి."
-
-#: js/SaveInterface.js:1163
-
-#~ msgid "ABC export rounded one or more Hertz pitches to the nearest note."
-#~ msgstr ""
-
-#: js/block.js:5980
-
-#~ msgid "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/block.js:5988
-
-#~ msgid "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/block.js:5996
-
-#~ msgid "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
-#~ msgstr ""
-
-#: js/blocks.js:5256
-
-#~ msgid "Forever loop detected inside a note value block. Unexpected things may happen."
-#~ msgstr "నోట్ వాల్యూ బ్లాక్‌లో అనంతమైన లూప్ గుర్తించబడింది. ఊహించని విషయాలు జరగవచ్చు."
-
-#: js/blocks.js:8603
-
-#~ msgid "Some blocks in this project are unsupported and were replaced with placeholders: %s"
-#~ msgstr ""
-
-#: js/gitTutorial.js:154
-
-#~ msgid "When you are ready, you can share your project with others and work on it together!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:159
-
-#~ msgid "You only need to do this once per project. After that, every moment you save is kept forever!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:171
-
-#~ msgid "Made something you like? Click %s to save a copy of your project at this point in time."
-#~ msgstr ""
-
-#: js/gitTutorial.js:178
-
-#~ msgid "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:193
-
-#~ msgid "Click %s to see every moment you have saved, from most recent to oldest."
-#~ msgstr ""
-
-#: js/gitTutorial.js:201
-
-#~ msgid "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-#~ msgstr ""
-
-#: js/gitTutorial.js:207
-
-#~ msgid "This is how programmers find and fix mistakes: they go back in time to see what changed!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:212
-
-#~ msgid "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:224
-
-#~ msgid "Seen a cool project on Planet? Click %s on any card to get your own copy."
-#~ msgstr ""
-
-#: js/gitTutorial.js:231
-
-#~ msgid "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-#~ msgstr ""
-
-#: js/gitTutorial.js:236
-
-#~ msgid "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
-#~ msgstr ""
-
-#: js/turtle-singer.js:2633
-
-#~ msgid "You can only tie notes of the same pitch. Did you mean to use slur?"
-#~ msgstr "మీరు ఒకే పిచ్ యొక్క గమనికలను మాత్రమే కట్టగలరు. మీరు స్లర్‌ని ఉపయోగించాలనుకుంటున్నారా?"
-
-#: js/turtle-singer.js:3393
-
-#~ msgid "synth cannot play chords."
-#~ msgstr "సింథ్ కార్డులను ప్లే చేయలేకపోవచ్చు."
-
-#: js/activity.js:1852
-
-#~ msgid "Firefox performance may be affected because the canvas is unusually large. For the best experience, consider resetting the browser zoom to 100%."
-#~ msgstr ""
-
 #: js/activity.js:2632
 
 #~ msgid "Could not load plugin:"
-#~ msgstr ""
-
-#: js/activity.js:2699
-
-#~ msgid "Invalid clipboard data. To paste blocks, first copy them from the Music Blocks canvas. To paste text, click inside an input field."
-#~ msgstr "చెల్లని క్లిప్‌బోర్డ్ డేటా. బ్లాక్‌లను అతికించడానికి, ముందుగా వాటిని మ్యూజిక్ బ్లాక్‌ల కాన్వాస్ నుండి కాపీ చేయండి. వచనాన్ని అతికించడానికి, ఇన్‌పుట్ ఫీల్డ్ లోపల క్లిక్ చేయండి."
-
-#: js/utils/ai-widget-lifecycle.js:220
-
-#~ msgid "Agreeing counts for all the AI tools until you reload the page."
-#~ msgstr ""
-
-#: js/utils/play-only-mode.js:32
-
-#~ msgid "Play only mode enabled. For full Music Blocks experience, use a larger display."
-#~ msgstr ""
-
-#: js/utils/plugin-utils.js:108
-
-#~ msgid "This plugin contains code that will be executed in your browser. It has not been loaded from the built-in plugins directory and may contain unsafe code."
-#~ msgstr "ఈ ప్లగ్ఇన్ మీ బ్రౌజర్‌లో అమలు చేయబడే కోడ్‌ని కలిగి ఉంది. ఇది అంతర్నిర్మిత ప్లగిన్‌ల డైరెక్టరీ నుండి లోడ్ చేయబడలేదు మరియు అసురక్షిత కోడ్‌ని కలిగి ఉండవచ్చు."
-
-#: js/utils/synthutils.js:2826
-
-#~ msgid "⚠️ Sound is disabled!\n\nPlease check your browser settings (Site Settings > Sound) to allow audio for Music Blocks."
-#~ msgstr "⚠️ సౌండ్ డిజేబుల్ చేయబడింది!\n\nమ్యూజిక్ బ్లాక్‌ల కోసం ఆడియోను అనుమతించడానికి దయచేసి మీ బ్రౌజర్ సెట్టింగ్‌లను (సైట్ సెట్టింగ్‌లు > సౌండ్) తనిఖీ చేయండి."
-
-#: js/blocks/BooleanBlocks.js:391
-
-#~ msgid "The Greater-than block returns True if the top number is greater than the bottom number."
-#~ msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే ఎక్కువగా ఉంటే గ్రేటర్-దాన్ బ్లాక్ ఒప్పు అని అందిస్తుంది."
-
-#: js/blocks/BooleanBlocks.js:496
-
-#~ msgid "The Less-than block returns True if the top number is less than the bottom number."
-#~ msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే తక్కువగా ఉంటే తక్కువ కంటే తక్కువ బ్లాక్ ఒప్పు అని అందిస్తుంది."
-
-#: js/blocks/BooleanBlocks.js:596
-
-#~ msgid "The Less-than-or-equal-to block returns True if the top number is less than or equal to the bottom number."
-#~ msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే తక్కువగా ఉంటే లేదా సమానంగా ఉంటే బ్లాక్ కంటే తక్కువ లేదా సమానం అనేది ఒప్పు అని అందిస్తుంది."
-
-#: js/blocks/BooleanBlocks.js:696
-
-#~ msgid "The Greater-than-or-equal-to block returns True if the top number is greater than or equal to the bottom number."
-#~ msgstr "ఎగువ సంఖ్య దిగువ సంఖ్య కంటే ఎక్కువ లేదా సమానంగా ఉన్నట్లయితే, బ్లాక్ కంటే ఎక్కువ లేదా సమానం-బ్లాక్ ఒప్పు అని అందిస్తుంది."
-
-#: js/blocks/BooleanBlocks.js:901
-
-#~ msgid "The Not-equal-to block returns True if the two numbers are not equal to each other."
-#~ msgstr "రెండు సంఖ్యలు ఒకదానికొకటి సమానం కాకపోతే, నాట్-ఈక్వల్-టు బ్లాక్ నిజం అని తిరిగి ఇస్తుంది."
-
-#: js/blocks/DictBlocks.js:62
-
-#~ msgid "The Show-dictionary block displays the contents of the dictionary at the top of the screen."
-#~ msgstr "షో-డిక్షనరీ బ్లాక్ డిక్షనరీ యొక్క కంటెంట్‌లను స్క్రీన్ పైభాగంలో ప్రదర్శిస్తుంది."
-
-#: js/blocks/DictBlocks.js:468
-
-#~ msgid "The Turtle key block selects a key in the turtle dictionary, such as pen size or heading."
-#~ msgstr ""
-
-#: js/blocks/DrumBlocks.js:406
-
-#: js/blocks/DrumBlocks.js:415
-
-#~ msgid "The Set drum block will select a drum sound to replace the pitch of any contained notes."
-#~ msgstr "సెట్ డ్రమ్ బ్లాక్ ఏదైనా కలిగి ఉన్న గమనికల పిచ్‌ను భర్తీ చేయడానికి డ్రమ్ సౌండ్‌ను ఎంచుకుంటుంది."
-
-#: js/blocks/EnsembleBlocks.js:104
-
-#~ msgid "The Mouse index heap block returns a value in the heap at a specified location for a specified mouse."
-#~ msgstr "మౌస్ సూచి హీప్ బ్లాక్ ఒక నిర్దిష్ట స్థానంలో నిర్దిష్ట మౌస్ కోసం హీప్లో విలువను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:111
-
-#~ msgid "The Turtle index heap block returns a value in the heap at a specified location for a specified turtle."
-#~ msgstr "టర్టిల్ సూచి హీప్ బ్లాక్ ఒక నిర్దిష్ట స్థానంలో నిర్దిష్ట టర్టిల్ కోసం హీప్లో విలువను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:433
-
-#~ msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-#~ msgstr ""
-
-#: js/blocks/EnsembleBlocks.js:450
-
-#~ msgid "The Set turtle block places the specified turtle at a specific x and y coordinate."
-#~ msgstr ""
-
-#: js/blocks/EnsembleBlocks.js:497
-
-#~ msgid "The Set mouse block sends a stack of blocks to be run by the specified mouse."
-#~ msgstr "నిర్దిష్టమైన మౌస్ ద్వారా అభివృద్ధి చేయబడిన బ్లాక్ల స్టాక్ను పంపిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:512
-
-#~ msgid "The Set turtle block sends a stack of blocks to be run by the specified turtle."
-#~ msgstr "నిర్దిష్టమైన టర్టిల్ ద్వారా అభివృద్ధి చేయబడిన బ్లాక్ల స్టాక్ను పంపిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:646
-
-#~ msgid "The Mouse elapse notes block returns the number of notes played by the specified mouse."
-#~ msgstr "నిర్దిష్టమైన మౌస్ కోసం Elapse చేసిన నోట్ల సంఖ్యను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:662
-
-#~ msgid "The Turtle elapse notes block returns the number of notes played by the specified turtle."
-#~ msgstr "నిర్దిష్టమైన టర్టిల్ కోసం Elapse చేసిన నోట్ల సంఖ్యను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:700
-
-#~ msgid "The Mouse pitch block returns the current pitch number being played by the specified mouse."
-#~ msgstr "నిర్దిష్టమైన మౌస్ కోసం ప్రస్తుత పిచ్ సంఖ్యను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:716
-
-#~ msgid "The Turtle pitch block returns the current pitch number being played by the specified turtle."
-#~ msgstr "నిర్దిష్టమైన టర్టిల్ కోసం ప్రస్తుత పిచ్ సంఖ్యను తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:970
-
-#~ msgid "The Found mouse block will return true if the specified mouse can be found."
-#~ msgstr "నిర్దిష్టమైన మౌస్ కనబడినట్లు ఆపని తరిస్తుంది."
-
-#: js/blocks/EnsembleBlocks.js:988
-
-#~ msgid "The Found turtle block will return true if the specified turtle can be found."
-#~ msgstr "నిర్దిష్టమైన టర్టిల్ కనబడినట్లు ఆపని తరిస్తుంది."
-
-#: js/blocks/GraphicsBlocks.js:1211
-
-#~ msgid "The Wrap block enables or disables screen wrapping for the graphics actions within it."
-#~ msgstr "ర్యాప్ బ్లాక్ దానిలోని గ్రాఫిక్స్ చర్యల కోసం స్క్రీన్ చుట్టడాన్ని ప్రారంభిస్తుంది లేదా నిలిపివేస్తుంది."
-
-#: js/blocks/HeapBlocks.js:127
-
-#~ msgid "The Show-heap block displays the contents of the heap at the top of the screen."
-#~ msgstr "షో-హీప్ బ్లాక్ స్క్రీన్ పైభాగంలో హీప్ యొక్క కంటెంట్‌లను ప్రదర్శిస్తుంది."
-
-#: js/blocks/MeterBlocks.js:117
-
-#~ msgid "The Beat factor block returns the ratio of the note value to the meter note value."
-#~ msgstr "బీట్ ఫ్యాక్టర్ బ్లాక్ నోట్ విలువ యొక్క నిష్పత్తిని మీటర్ నోట్ విలువకు అందిస్తుంది."
-
-#: js/blocks/MeterBlocks.js:349
-
-#: js/blocks/MeterBlocks.js:362
-
-#: js/blocks/MeterBlocks.js:620
-
-#: js/blocks/MeterBlocks.js:633
-
-#~ msgid "In the figure, it is used to take an action on the first beat of each measure."
-#~ msgstr "చిత్రంలో, ప్రతి కొలత యొక్క మొదటి బీట్‌పై చర్య తీసుకోవడానికి ఇది ఉపయోగించబడుతుంది."
-
-#: js/blocks/MeterBlocks.js:996
-
-#~ msgid "The Master beats per minute block sets the number of 1/4 notes per minute for every voice."
-#~ msgstr "నిమిషానికి మాస్టర్ బీట్స్ బ్లాక్ ప్రతి వాయిస్‌కి నిమిషానికి 1/4 నోట్ల సంఖ్యను సెట్ చేస్తుంది."
-
-#: js/blocks/MeterBlocks.js:1384
-
-#~ msgid "The Pickup block is used to accommodate any notes that come in before the beat."
-#~ msgstr "బీట్‌కు ముందు వచ్చే ఏవైనా గమనికలను ఉంచడానికి పికప్ బ్లాక్ ఉపయోగించబడుతుంది."
-
-#: js/blocks/MeterBlocks.js:1454
-
-#~ msgid "The beat of the music is determined by the Meter block (by default, 4 1/4 notes per measure)."
-#~ msgstr "సంగీతం యొక్క బీట్ మీటర్ బ్లాక్ ద్వారా నిర్ణయించబడుతుంది (డిఫాల్ట్‌గా, కొలతకు 4 1/4 గమనికలు)."
-
-#: js/blocks/OrnamentBlocks.js:630
-
-#~ msgid "The Slur block lengthens the sustain of notes while maintaining the specified rhythmic value of the notes."
-#~ msgstr "స్లర్ బ్లాక్ నోట్స్ యొక్క నిర్దేశిత రిథమిక్ విలువను కొనసాగిస్తూ నోట్స్‌ను నిలబెట్టడాన్ని పొడిగిస్తుంది."
-
-#: js/blocks/OrnamentBlocks.js:696
-
-#~ msgid "The Staccato block shortens the length of the actual note while maintaining the specified rhythmic value of the notes."
-#~ msgstr "స్టాకాటో బ్లాక్ నోట్స్ యొక్క పేర్కొన్న రిథమిక్ విలువను కొనసాగిస్తూ అసలు నోట్ యొక్క పొడవును తగ్గిస్తుంది."
-
-#: js/blocks/VolumeBlocks.js:568
-
-#~ msgid "The Set synth volume block will change the volume of a particular synth, eg guitar violin snare drum etc."
-#~ msgstr "సెట్ సింథ్ వాల్యూమ్ బ్లాక్ నిర్దిష్ట సింథ్ యొక్క వాల్యూమ్‌ను మారుస్తుంది, ఉదా. గిటార్ వయోలిన్ స్నేర్ డ్రమ్ మొదలైనవి."
-
-#: js/blocks/VolumeBlocks.js:880
-
-#~ msgid "The Decrescendo block will decrease the volume of the contained notes by a specified amount for every note played."
-#~ msgstr "Decrescendo బ్లాక్ ప్లే చేయబడిన ప్రతి నోట్‌కి నిర్దిష్ట మొత్తంలో కలిగి ఉన్న నోట్ల వాల్యూమ్‌ను తగ్గిస్తుంది."
-
-#: js/blocks/VolumeBlocks.js:884
-
-#~ msgid "For example if you have 7 notes in sequence contained in a Decrescendo block with a value of 5 the final note will be at 35% less than the starting volume."
-#~ msgstr "ఉదాహరణకు, మీరు 5 విలువతో డిక్రెసెండో బ్లాక్‌లో 7 గమనికలను కలిగి ఉన్నట్లయితే, తుది గమనిక ప్రారంభ వాల్యూమ్ కంటే 35% తక్కువగా ఉంటుంది."
-
-#: js/blocks/VolumeBlocks.js:947
-
-#~ msgid "The Crescendo block will increase the volume of the contained notes by a specified amount for every note played."
-#~ msgstr "క్రెసెండో బ్లాక్ కలిగి ఉన్న నోట్‌ల వాల్యూమ్‌ను ప్లే చేయబడిన ప్రతి నోట్‌కి నిర్దిష్ట మొత్తంలో పెంచుతుంది."
-
-#: js/blocks/VolumeBlocks.js:951
-
-#~ msgid "For example if you have 7 notes in sequence contained in a Crescendo block with a value of 5 the final note will be at 35% more than the starting volume."
-#~ msgstr "ఉదాహరణకు, మీరు 5 విలువతో క్రెసెండో బ్లాక్‌లో 7 గమనికలను కలిగి ఉన్నట్లయితే, తుది గమనిక ప్రారంభ వాల్యూమ్ కంటే 35% ఎక్కువగా ఉంటుంది."
-
-#: js/blocks/WidgetBlocks.js:939
-
-#~ msgid "The Custom mode block opens a tool to explore musical mode (the spacing of the notes in a scale)."
-#~ msgstr "కస్టమ్ మోడ్ బ్లాక్ సంగీత మోడ్ (స్కేల్లో గానాల వడపోత) అన్నిటికి ఆవకాశాన్ని తెరిచివేస్తుంది."
-
-#: js/blocks/WidgetBlocks.js:1014
-
-#~ msgid "The Chord progression block opens a tool to explore diatonic chords and build musical progressions."
-#~ msgstr ""
-
-#: js/blocks/WidgetBlocks.js:1357
-
-#~ msgid "You must have at least one pitch block and one drum block in the matrix."
-#~ msgstr "మీరు మ్యాట్రిక్స్లో కనీసం ఒక పిచ్ బ్లాక్ మరియు ఒక డ్రమ్ బ్లాక్ ఉండాలి."
-
-#: js/blocks/WidgetBlocks.js:1541
-
-#~ msgid "The Music keyboard block opens a piano keyboard that can be used to create notes."
-#~ msgstr "మ్యూజిక్ కీబోర్డ్ బ్లాక్ నోట్లను సృష్టించడానికి పియానో కీబోర్డ్ను తెరిచివేస్తుంది."
-
-#: js/blocks/WidgetBlocks.js:2090
-
-#~ msgid "You must have at least one pitch block and one rhythm block in the matrix."
-#~ msgstr "మీరు మ్యాట్రిక్స్లో కనీసం ఒక పిచ్ బ్లాక్ మరియు ఒక రిదాన్ బ్లాక్ ఉండాలి."
-
-#: js/blocks/WidgetBlocks.js:2152
-
-#~ msgid "The Status block opens a tool for inspecting the status of Music Blocks as it is running."
-#~ msgstr "స్టేటస్ బ్లాక్ మ్యూజిక్ బ్లాక్స్ యొక్క స్థితిని తనిఖీ చేయడానికి ఒక టూల్ తెరిచివేస్తుంది."
-
-#: js/blocks/RhythmBlocks.js:62
-
-#~ msgid "The Note value block is the value of the duration of the note currently being played."
-#~ msgstr "గమనిక విలువ బ్లాక్ అనేది ప్రస్తుతం ప్లే చేయబడుతున్న నోట్ యొక్క వ్యవధి విలువ."
-
-#: js/blocks/RhythmBlocks.js:174
-
-#~ msgid "The Milliseconds block is similar to a Note block except that it uses time (in MS) to specify the note duration."
-#~ msgstr "మిల్లీసెకన్ల బ్లాక్ నోట్ బ్లాక్‌ని పోలి ఉంటుంది, ఇది నోట్ వ్యవధిని పేర్కొనడానికి సమయాన్ని (MSలో) ఉపయోగిస్తుంది."
-
-#: js/blocks/RhythmBlocks.js:365
-
-#~ msgid "The Swing block works on pairs of notes (specified by note value), adding some duration (specified by swing value) to the first note and taking the same amount from the second note."
-#~ msgstr "స్వింగ్ బ్లాక్ జత నోట్లపై పని చేస్తుంది (నోట్ విలువ ద్వారా పేర్కొనబడింది), మొదటి నోట్‌కి కొంత వ్యవధిని (స్వింగ్ విలువ ద్వారా పేర్కొనబడింది) జోడించి, రెండవ నోట్ నుండి అదే మొత్తాన్ని తీసుకుంటుంది."
-
-#: js/blocks/RhythmBlocks.js:550
-
-#~ msgid "The Multiply note value block changes the duration of notes by changing their note values."
-#~ msgstr "గుణకారం నోట్ విలువ బ్లాక్ నోట్ విలువలను మార్చడం ద్వారా నోట్ల వ్యవధిని మారుస్తుంది."
-
-#: js/blocks/RhythmBlocks.js:789
-
-#~ msgid "A rest of the specified note value duration can be constructed using a Silence block."
-#~ msgstr "పేర్కొన్న నోట్ విలువ వ్యవధిలో కొంత భాగాన్ని సైలెన్స్ బ్లాక్‌ని ఉపయోగించి నిర్మించవచ్చు."
-
-#: js/blocks/IntervalsBlocks.js:55
-
-#~ msgid "The Set temperament block is used to choose the tuning system used by Music Blocks."
-#~ msgstr "మ్యూజిక్ బ్లాక్‌లు ఉపయోగించే ట్యూనింగ్ సిస్టమ్‌ను ఎంచుకోవడానికి సెట్ టెంపర్‌మెంట్ బ్లాక్ ఉపయోగించబడుతుంది."
-
-#: js/blocks/IntervalsBlocks.js:281
-
-#~ msgid "The Interval number block returns the number of scalar steps in the current interval."
-#~ msgstr "ఇంటర్వెల్ నంబర్ బ్లాక్ ప్రస్తుత విరామంలో స్కేలార్ దశల సంఖ్యను అందిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:339
-
-#~ msgid "The Current interval block returns the name of scalar steps in the current interval."
-#~ msgstr "ప్రస్తుత విరామం బ్లాక్ ప్రస్తుత విరామంలో స్కేలార్ దశల పేరును అందిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:397
-
-#~ msgid "The Semi-tone interval block measures the distance between two notes in semi-tones."
-#~ msgstr "సెమీ-టోన్ ఇంటర్వెల్ బ్లాక్ సెమీ-టోన్‌లలో రెండు నోట్ల మధ్య దూరాన్ని కొలుస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:540
-
-#~ msgid "The Scalar interval block measures the distance between two notes in the current key and mode."
-#~ msgstr "స్కాలార్ ఇంటర్వల్ బ్లాక్ ప్రస్తుత కీ మరియు మోడ్ లో రెండు స్వరాల మధ్య దూరం పరిమాణం పెంచివేస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:748
-
-#~ msgid "The Semi-tone interval block calculates a relative interval based on half steps."
-#~ msgstr "సెమీ-టోన్ ఇంటర్వెల్ బ్లాక్ సగం దశల ఆధారంగా సాపేక్ష విరామాన్ని గణిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:803
-
-#~ msgid "The Arpeggio block will run each note block multiple times, adding a transposition based on the specified chord."
-#~ msgstr "Arpeggio బ్లాక్ ప్రతి నోట్ బ్లాక్‌ను అనేకసార్లు అమలు చేస్తుంది, పేర్కొన్న తీగ ఆధారంగా ట్రాన్స్‌పోజిషన్‌ను జోడిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:1135
-
-#~ msgid "The Scalar interval block calculates a relative interval based on the current mode, skipping all notes outside of the mode."
-#~ msgstr "స్కేలార్ ఇంటర్వెల్ బ్లాక్ ప్రస్తుత మోడ్ ఆధారంగా సాపేక్ష విరామాన్ని గణిస్తుంది, మోడ్ వెలుపల ఉన్న అన్ని గమనికలను దాటవేస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:1188
-
-#~ msgid "The Define mode block allows you to define a custom mode by specifying pitch numbers."
-#~ msgstr "డిఫైన్ మోడ్ బ్లాక్ పిచ్ నంబర్‌లను పేర్కొనడం ద్వారా కస్టమ్ మోడ్‌ను నిర్వచించడానికి మిమ్మల్ని అనుమతిస్తుంది."
-
-#: js/blocks/IntervalsBlocks.js:1254
-
-#~ msgid "When Movable do is false, the solfege note names are always tied to specific pitches, eg \"do\" is always \"C-natural\" when Movable do is true, the solfege note names are assigned to scale degrees \"do\" is always the first degree of the major scale."
-#~ msgstr "మూవబుల్ డూ తప్పు అయినప్పుడు, సోల్ఫేజ్ నోట్ పేర్లు ఎల్లప్పుడూ నిర్దిష్ట పిచ్‌లతో ముడిపడి ఉంటాయి, ఉదా \"డూ\" అనేది ఎల్లప్పుడూ \"సి-సహజమైనది\" అయితే మూవబుల్ డూ నిజమైతే, సోల్ఫెజ్ నోట్ పేర్లు స్కేల్ డిగ్రీలకు కేటాయించబడతాయి \"డూ\" ఎల్లప్పుడూ మేజర్ స్కేల్ యొక్క మొదటి డిగ్రీ."
-
-#: js/blocks/IntervalsBlocks.js:1602
-
-#~ msgid "The Temperament length block returns the number of pitches in the current temperament system. For example, 12 for standard equal temperament or 31 for a 31-tone temperament."
-#~ msgstr "టెంపరమెంట్ లెంగ్త్ బ్లాక్ ప్రస్తుత స్వభావ వ్యవస్థలోని పిచ్‌ల సంఖ్యను అందిస్తుంది. ఉదాహరణకు, ప్రామాణిక సమాన స్వభావానికి 12 లేదా 31-టోన్ స్వభావానికి 31."
-
-#: js/blocks/FlowBlocks.js:132
-
-#~ msgid "The output of the example is: Sol, Sol, Sol, Sol, Re, Re, Re, Re, Sol, Sol, Sol, Sol."
-#~ msgstr "ఉదాహరణ యొక్క అవుట్‌పుట్: సోల్, సోల్, సోల్, సోల్, రీ, రీ, రీ, రీ, రీ, సోల్, సోల్, సోల్, సోల్."
-
-#: js/blocks/FlowBlocks.js:934
-
-#: js/blocks/FlowBlocks.js:945
-
-#: js/blocks/FlowBlocks.js:999
-
-#: js/blocks/FlowBlocks.js:1010
-
-#~ msgid "Conditionals lets your program take different actions depending on the condition."
-#~ msgstr "షరతులు మీ ప్రోగ్రామ్ పరిస్థితిని బట్టి విభిన్న చర్యలు తీసుకోవడానికి అనుమతిస్తుంది."
-
-#: js/blocks/FlowBlocks.js:949
-
-#~ msgid "In this example if the mouse button is pressed a snare drum will play, else a kick drum will play."
-#~ msgstr "ఈ ఉదాహరణలో మౌస్ బటన్‌ను నొక్కితే వల డ్రమ్ ప్లే అవుతుంది, లేకపోతే కిక్ డ్రమ్ ప్లే అవుతుంది."
-
-#: js/blocks/FlowBlocks.js:1117
-
-#~ msgid "In this example of a simple drum machine a kick drum will play 1/4 notes forever."
-#~ msgstr "సాధారణ డ్రమ్ మెషిన్ యొక్క ఈ ఉదాహరణలో కిక్ డ్రమ్ 1/4 గమనికలను ఎప్పటికీ ప్లే చేస్తుంది."
-
-#: js/blocks/MediaBlocks.js:47
-
-#: js/blocks/MediaBlocks.js:131
-
-#~ msgid "In this example, the mouse moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~ msgstr "ఈ ఉదాహరణలో, మౌస్ కాన్వాస్ యొక్క కుడి అంచుకు చేరుకునే వరకు కుడివైపు కదులుతుంది; అప్పుడు అది కాన్వాస్ యొక్క ఎడమ వైపున మళ్లీ కనిపిస్తుంది."
-
-#: js/blocks/MediaBlocks.js:58
-
-#: js/blocks/MediaBlocks.js:142
-
-#~ msgid "In this example, the turtle moves right until it reaches the right edge of the canvas; then it reappears at the left of the canvas."
-#~ msgstr "ఈ ఉదాహరణలో, తాబేలు కాన్వాస్ యొక్క కుడి అంచుకు చేరుకునే వరకు కుడివైపుకు కదులుతుంది; అప్పుడు అది కాన్వాస్ యొక్క ఎడమ వైపున మళ్లీ కనిపిస్తుంది."
-
-#: js/blocks/MediaBlocks.js:216
-
-#: js/blocks/MediaBlocks.js:299
-
-#~ msgid "In this example, the mouse moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~ msgstr "ఈ ఉదాహరణలో, మౌస్ కాన్వాస్ ఎగువ అంచుకు చేరుకునే వరకు పైకి కదులుతుంది; అప్పుడు అది కాన్వాస్ దిగువన మళ్లీ కనిపిస్తుంది."
-
-#: js/blocks/MediaBlocks.js:227
-
-#: js/blocks/MediaBlocks.js:310
-
-#~ msgid "In this example, the turtle moves upward until it reaches the top edge of the canvas; then it reappears at the bottom of the canvas."
-#~ msgstr "ఈ ఉదాహరణలో, తాబేలు కాన్వాస్ ఎగువ అంచుకు చేరుకునే వరకు పైకి కదులుతుంది; అప్పుడు అది కాన్వాస్ దిగువన మళ్లీ కనిపిస్తుంది."
-
-#: js/blocks/ToneBlocks.js:331
-
-#~ msgid "The Weighted partials block is used to specify the partials associated with a timbre."
-#~ msgstr "వెయిటెడ్ పార్షియల్స్ బ్లాక్ అనేది టింబ్రేతో అనుబంధించబడిన పాక్షికాలను పేర్కొనడానికి ఉపయోగించబడుతుంది."
-
-#: js/blocks/ToneBlocks.js:514
-
-#~ msgid "The rate (first argument) controls how fast the sound pulses (cycles per second)."
-#~ msgstr "రేటు (మొదటి వాదన) ధ్వని పల్స్ (సెకనుకు చక్రాలు) ఎంత వేగంగా నియంత్రిస్తుంది."
-
-#: js/blocks/ToneBlocks.js:518
-
-#~ msgid "The depth (second argument) controls the strength of the pulsing effect (0-100%)."
-#~ msgstr "లోతు (రెండవ వాదన) పల్సింగ్ ప్రభావం (0-100%) యొక్క బలాన్ని నియంత్రిస్తుంది."
-
-#: js/blocks/ToneBlocks.js:663
-
-#~ msgid "The rate (first argument) controls the speed of the chorus modulation (cycles per second)."
-#~ msgstr "రేటు (మొదటి వాదన) కోరస్ మాడ్యులేషన్ వేగాన్ని నియంత్రిస్తుంది (సెకనుకు చక్రాలు)."
-
-#: js/blocks/ToneBlocks.js:667
-
-#~ msgid "The delay (second argument) sets the time delay between chorus voices (milliseconds)."
-#~ msgstr "ఆలస్యం (రెండవ ఆర్గ్యుమెంట్) కోరస్ వాయిస్‌ల (మిల్లీసెకన్లు) మధ్య సమయం ఆలస్యాన్ని సెట్ చేస్తుంది."
-
-#: js/blocks/ToneBlocks.js:741
-
-#~ msgid "The intensity (first argument) controls how much the pitch varies (semitones)."
-#~ msgstr "తీవ్రత (మొదటి వాదన) పిచ్ ఎంత మారుతుందో నియంత్రిస్తుంది (సెమిటోన్స్)."
-
-#: js/blocks/ToneBlocks.js:745
-
-#~ msgid "The rate (second argument) controls the speed of the pitch variation (cycles per second)."
-#~ msgstr "రేటు (రెండవ వాదన) పిచ్ వైవిధ్యం (సెకనుకు చక్రాలు) వేగాన్ని నియంత్రిస్తుంది."
-
-#: js/blocks/ToneBlocks.js:938
-
-#~ msgid "The set default instrument block changes the default instrument from electronic synth to the instrument of your choice."
-#~ msgstr "సెట్ డిఫాల్ట్ ఇన్‌స్ట్రుమెంట్ బ్లాక్ డిఫాల్ట్ ఇన్‌స్ట్రుమెంట్‌ని ఎలక్ట్రానిక్ సింథ్ నుండి మీకు నచ్చిన ఇన్‌స్ట్రుమెంట్‌కి మారుస్తుంది."
-
-#: js/blocks/ToneBlocks.js:994
-
-#: js/blocks/ToneBlocks.js:1028
-
-#~ msgid "The Set instrument block selects a voice for the synthesizer, eg guitar piano violin or cello."
-#~ msgstr "సెట్ ఇన్స్ట్రుమెంట్ బ్లాక్ సింథసైజర్ కోసం వాయిస్‌ని ఎంచుకుంటుంది, ఉదా. గిటార్ పియానో ​​వయోలిన్ లేదా సెల్లో."
-
-#: js/blocks/ExtrasBlocks.js:92
-
-#~ msgid "The Record notation block captures music as it plays so that it can be saved as sheet music."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:125
-
-#~ msgid "The Save as ABC block saves the notes recorded with the Record notation block as an ABC file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:167
-
-#~ msgid "The Save as Lilypond block saves the notes recorded with the Record notation block as a Lilypond file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:270
-
-#~ msgid "The Save as MusicXML block saves the notes recorded with the Record notation block as a MusicXML file."
-#~ msgstr ""
-
-#: js/blocks/ExtrasBlocks.js:519
-
-#~ msgid "The Comment block prints a comment at the top of the screen when the program is running in slow mode."
-#~ msgstr "ప్రోగ్రామ్ స్లో మోడ్‌లో నడుస్తున్నప్పుడు వ్యాఖ్య బ్లాక్ స్క్రీన్ పైభాగంలో వ్యాఖ్యను ప్రింట్ చేస్తుంది."
-
-#: js/blocks/ExtrasBlocks.js:953
-
-#~ msgid "The Debug block adds a debug point in your code. When reached, execution will pause and you can inspect variables."
-#~ msgstr "డీబగ్ బ్లాక్ మీ కోడ్‌లో డీబగ్ పాయింట్‌ని జోడిస్తుంది. చేరుకున్నప్పుడు, అమలు పాజ్ చేయబడుతుంది మరియు మీరు వేరియబుల్‌లను తనిఖీ చేయవచ్చు."
-
-#: js/blocks/NumberBlocks.js:375
-
-#~ msgid "The Distance block returns the distance between two points. For example, between the mouse and the center of the screen."
-#~ msgstr "డిస్టన్స్ బ్లాక్ రెండు బిందువుల మధ్య దూరాన్ని తరపుచేస్తుంది. ఉదాహరణకు, మౌసు మరియు స్క్రీన్ యొక్క కేంద్రం మధ్య."
-
-#: js/blocks/NumberBlocks.js:966
-
-#~ msgid "The Clamp block restricts a number so it stays within a minimum and maximum range."
-#~ msgstr ""
-
-#: js/blocks/PitchBlocks.js:178
-
-#~ msgid "The Scalar step down block returns the number of semi-tones down to the previous note in the current key and mode."
-#~ msgstr "స్కేల్‌లో మునుపటి గానంకి డౌన్ చేసే సెమీ-టోన్స్ సంఖ్యను తరిచేస్తుంది."
-
-#: js/blocks/PitchBlocks.js:202
-
-#~ msgid "The Scalar step up block returns the number of semi-tones up to the next note in the current key and mode."
-#~ msgstr "స్కేల్‌లో తరిగిన గానంకి డబ్బుల సంఖ్యను తరిచేస్తుంది."
-
-#: js/blocks/PitchBlocks.js:226
-
-#~ msgid "The Change in pitch block is the difference (in half steps) between the current pitch being played and the previous pitch played."
-#~ msgstr "ప్రస్తుత ప్లే చేయబడుతున్న స్వరాన్ని మునుపటి ప్లే చేయబడిన స్వరాన్ని (అంశాలలో) వ్యత్యాసం ఉంది."
-
-#: js/blocks/PitchBlocks.js:261
-
-#~ msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-#~ msgstr ""
-
-#: js/blocks/PitchBlocks.js:280
-
-#~ msgid "The Pitch number block is the value of the pitch of the note currently being played."
-#~ msgstr "పిచ్ సంఖ్య బ్లాక్ ప్రస్తుతం ప్లే చేయబడుచున్న నోటు యొక్క పిచ్ యొక్క విలువ ఉంది."
-
-#: js/blocks/PitchBlocks.js:377
-
-#~ msgid "The Pitch in Hertz block is the value in Hertz of the pitch of the note currently being played."
-#~ msgstr "పిచ్ హెర్ట్జ్‌లో"
-
-#: js/blocks/PitchBlocks.js:422
-
-#~ msgid "The Current Pitch block is used with the Pitch Converter block. In the example above, current pitch, sol 4, is displayed as 392 hertz."
-#~ msgstr "ప్రస్తుత పిచ్ బ్లాక్ పిచ్ కన్వర్టర్ బ్లాక్‌తో ఉపయోగించబడుతుంది. పై ఉదాహరణలో, ప్రస్తుత పిచ్, sol 4, 392 హెర్ట్జ్‌గా ప్రదర్శించబడుతుంది."
-
-#: js/blocks/PitchBlocks.js:468
-
-#~ msgid "This block converts the pitch value of the last note played into different formats such as hertz, letter name, pitch number, et al."
-#~ msgstr "ఈ బ్లాక్ చివరిగా ప్లే చేసిన నోట్ యొక్క పిచ్ విలువను హెర్ట్జ్, లెటర్ నేమ్, పిచ్ నంబర్, మొదలైన వివిధ ఫార్మాట్‌లలోకి మారుస్తుంది."
-
-#: js/blocks/PitchBlocks.js:729
-
-#~ msgid "The Set pitch number offset block is used to set the offset for mapping pitch numbers to pitch and octave."
-#~ msgstr "పిచ్ సంఖ్యలను పిచ్ మరియు ఆక్టేవ్‌కు మాపించడానికి ఆఫ్‌సెట్‌ను సెట్ చేయడానికి Set pitch number offset బ్లాక్ ఉపయోగిస్తారు."
-
-#: js/blocks/PitchBlocks.js:825
-
-#~ msgid "Y to pitch block will convert a staff y position to corresponding pitch notation."
-#~ msgstr "Y to pitch బ్లాక్ స్టాఫ్ Y స్థానంను సరిపోయిన పిచ్ సారాంశంగా మార్చిపోతుంది."
-
-#: js/blocks/PitchBlocks.js:1001
-
-#~ msgid "The Accidental selector block is used to choose between double-sharp, sharp, natural, flat, and double-flat."
-#~ msgstr "అక్షిడెంటల్ సెలెక్టర్ బ్లాక్ ద్విగుభార్పణాతి, శార్ప్, స్వాభావికం, ఫ్లాట్, మరియు ద్విగుభార్పణాతి మధ్య ఎంచుకోవడానికి ఉపయోగిస్తారు."
-
-#: js/blocks/PitchBlocks.js:1203
-
-#~ msgid "The Register block provides an easy way to modify the register (octave) of the notes that follow it."
-#~ msgstr "రిజిస్టర్ బ్లాక్ అనుసరించే గానాల రిజిస్టర్ (ఆక్టేవ్) పరిష్కరించడానికి సులభ మార్గానే అందిస్తుంది."
-
-#: js/blocks/PitchBlocks.js:1257
-
-#~ msgid "The Semi-tone transposition block will shift the pitches contained inside Note blocks up (or down) by half steps."
-#~ msgstr "సెమి-టోన్ ట్రాన్స్పోజిషన్ బ్లాక్ నోట్ బ్లాక్‌లో ఉండే పిచ్లను అప్ (లేదా) అడుగుపెడతాయి."
-
-#: js/blocks/PitchBlocks.js:1307
-
-#~ msgid "The Transpose by Ratio block will shift the pitches contained inside Note blocks up (or down) by a ratio"
-#~ msgstr "రేషియో ద్వారా ట్రాన్స్పోజ్ బ్లాక్ నోట్ బ్లాక్‌లలో ఉన్న పిచ్‌లను ఒక నిష్పత్తి ద్వారా మారుస్తుంది."
-
-#: js/blocks/PitchBlocks.js:1588
-
-#~ msgid "The Scalar transposition block will shift the pitches contained inside Note blocks up (or down) the scale."
-#~ msgstr "స్కాలర్ ట్రాన్స్పోజిషన్ బ్లాక్ నోట్ బ్లాక్ లో ఉండే పిచ్లను స్కేల్ పై అప్ (లేదా) అడుగుపెడతాయి."
-
-#: js/blocks/PitchBlocks.js:1764
-
-#~ msgid "The Hertz block (in combination with a Number block) will play a sound at the specified frequency."
-#~ msgstr "హెర్ట్జ్ బ్లాక్ (నంబర్ బ్లాక్ తో కలిసి) ప్రత్యామ్నాయం చేస్తుంది చేయడానికి అనుమతిస్తుంది."
-
-#: js/blocks/PitchBlocks.js:1867
-
-#~ msgid "The Pitch Number block will play a pitch associated by its number, e.g. 0 for C and 7 for G."
-#~ msgstr "పిచ్ నంబర్ బ్లాక్ ఒక సంఖ్య ద్వారా అనుసంధానించబడిన ఒక పిచ్‌ను ప్రదర్శించడానికి, ఉదాహరణకు C కోసం 0 మరియు G కోసం 7 ఉంటుంది."
-
-#: js/blocks/PitchBlocks.js:1904
-
-#~ msgid "nth Modal Pitch takes the pattern of pitches in semitones for a mode and makes each point a degree of the mode,"
-#~ msgstr "ఎన్త్ మోడల్ పిచ్ మోడ్ కోసం సెమిటోన్‌లలో పిచ్‌ల నమూనాను తీసుకుంటుంది మరియు ప్రతి పాయింట్‌ను మోడ్ యొక్క డిగ్రీగా చేస్తుంది,"
-
-#: js/blocks/PitchBlocks.js:1908
-
-#~ msgid "starting from 1 and regardless of tonal framework (i.e. not always 8 notes in the octave)"
-#~ msgstr "1 ను నుంచి మరియు టోనల్ ఫ్రేమ్వర్క్ కొరకు (అందుకే సదాగా ఒక్కసారైనా 8 నోట్లు కాదు) అనేకమందికి విషయం లేదు."
-
-#: js/blocks/PitchBlocks.js:1952
-
-#~ msgid "Nth Modal Pitch takes a number as an input as the nth degree for the given mode. 0 is the first position, 1 is the second, -1 is the note before the first etc."
-#~ msgstr "ఎన్త్ మోడల్ పిచ్ ఇచ్చిన మోడ్ కోసం ఎన్త్ డిగ్రీగా ఇన్‌పుట్‌గా ఒక సంఖ్యను తీసుకుంటుంది. 0 మొదటి స్థానం, 1 రెండవది, -1 మొదటిదానికి ముందు నోట్ మొ."
-
-#: js/blocks/PitchBlocks.js:1956
-
-#~ msgid "The pitches change according to the mode specified without any need for respellings."
-#~ msgstr "పిచ్లు పునర్వ్యాఖ్యానం కోరకు స్పష్టంగా మారిపోతాయి."
-
-#: js/blocks/PitchBlocks.js:1999
-
-#~ msgid "Scale Degree is a common convention in music. Scale Degree offers seven possible positions in the scale (1-7) and can be modified via accidentals."
-#~ msgstr "స్కేల్ డిగ్రీ సంగీతంలో సామాన్యంగా ఒక అభ్యంతరము. స్కేల్ డిగ్రీ స్కేల్ లో ఏడు సాధ్యమైన స్థానాలను నిల్వ చేస్తుంది (1-7) మరియు అక్షరాల ద్వారా మార్పుల ద్వారా సవరించగలది."
-
-#: js/blocks/PitchBlocks.js:2003
-
-#~ msgid "Scale Degree 1 is always the first pitch in a given scale, regardless of octave."
-#~ msgstr "స్కేల్ డిగ్రీ 1 సదాగా ఒక ఇచ్చిన స్కేల్ లో మొదటి పిచ్ గా, ఆక్టేవ"
-
-#: js/blocks/PitchBlocks.js:2033
-
-#~ msgid "The Scalar Step block (in combination with a Number block) will play the next pitch in a scale,"
-#~ msgstr "స్కాల్లో తర్వాత పిచ్ ప్రదర్శించడానికి, స్కాలర్ స్టెప్ బ్లాక్ (నంబర్ బ్లాక్ తో కలిసి) ఉపయోగించబడుతుంది,"
-
-#: js/blocks/PitchBlocks.js:2074
-
-#~ msgid "The Pitch block specifies the pitch name and octave of a note that together determine the frequency of the note."
-#~ msgstr "పిచ్ బ్లాక్ నోట్ యొక్క ఫ్రిక్వెన్సీని నిర్ధారించడానికి ఒక నోట్ యొక్క పిచ్ పేరు మరియు ఆక్టేవ్ ను నిర్దిష్టించేది."
-
-#: js/blocks/PitchBlocks.js:2078
-
-#~ msgid "Changing the octave number keeps the pitch name but makes the note sound higher or lower."
-#~ msgstr ""
-
-#: js/blocks/ProgramBlocks.js:1061
-
-#~ msgid "The Run block block runs a block. It accepts two types of arguments: block number or block name."
-#~ msgstr "రన్ బ్లాక్ బ్లాక్ ఒక బ్లాక్‌ను నడుపుతుంది. ఇది రెండు రకాల ఆర్గ్యుమెంట్‌లను అంగీకరిస్తుంది: బ్లాక్ నంబర్ లేదా బ్లాక్ పేరు."
-
-#: js/blocks/ProgramBlocks.js:1736
-
-#: js/blocks/ProgramBlocks.js:1749
-
-#: js/blocks/ProgramBlocks.js:1761
-
-#~ msgid "Please enter a valid project URL (for example: /index.html?id=123&run=true)."
-#~ msgstr "దయచేసి చెల్లుబాటు అయ్యే ప్రాజెక్ట్ URLని నమోదు చేయండి (ఉదాహరణకు: /index.html?id=123&run=true)."
-
-#: js/blocks/ProgramBlocks.js:1776
-
-#~ msgid "Only Music Blocks project links are allowed (same site, musicblocks.sugarlabs.org, musicblocks.net)."
-#~ msgstr "Music Blocks ప్రాజెక్ట్ లింక్‌లు మాత్రమే అనుమతించబడతాయి (అదే సైట్, musicblocks.sugarlabs.org, musicblocks.net)."
-
-#: js/blocks/RhythmBlockPaletteBlocks.js:779
-
-#~ msgid "The Tuplet block is used to generate a group of notes played in a condensed amount of time."
-#~ msgstr "టుప్లెట్ బ్లాక్ ఒక ఘనీభవించిన సమయంలో ప్లే చేయబడిన గమనికల సమూహాన్ని రూపొందించడానికి ఉపయోగించబడుతుంది."
-
-#: js/blocks/RhythmBlockPaletteBlocks.js:1117
-
-#~ msgid "Using tuplets makes it easy to create groups of notes that are not based on a power of 2."
-#~ msgstr "టుప్లెట్‌లను ఉపయోగించడం వలన 2 పవర్ ఆధారంగా లేని నోట్ల సమూహాలను సృష్టించడం సులభం అవుతుంది."
-
-#: js/blocks/SensorsBlocks.js:200
-
-#~ msgid "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
-#~ msgstr ""
-
-#: js/blocks/SensorsBlocks.js:372
-
-#~ msgid "The Cursor over block triggers an event when the cursor is moved over a mouse."
-#~ msgstr "కర్సర్‌ను మౌస్‌పైకి తరలించినప్పుడు కర్సర్ ఓవర్ బ్లాక్ ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:381
-
-#~ msgid "The Cursor over block triggers an event when the cursor is moved over a turtle."
-#~ msgstr "కర్సర్‌ను తాబేలుపైకి తరలించినప్పుడు కర్సర్ ఓవర్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:418
-
-#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a mouse."
-#~ msgstr "కర్సర్ మౌస్ నుండి తరలించబడినప్పుడు కర్సర్ అవుట్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:428
-
-#~ msgid "The Cursor out block triggers an event when the cursor is moved off of a turtle."
-#~ msgstr "తాబేలు నుండి కర్సర్‌ను తరలించినప్పుడు కర్సర్ అవుట్ బ్లాక్ ఈవెంట్‌ను ప్రేరేపిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:463
-
-#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a mouse."
-#~ msgstr "కర్సర్ బటన్ డౌన్ బ్లాక్ మౌస్‌పై కర్సర్ బటన్‌ను నొక్కినప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:472
-
-#~ msgid "The Cursor button down block triggers an event when the cursor button is pressed on a turtle."
-#~ msgstr "కర్సర్ బటన్ డౌన్ బ్లాక్ తాబేలుపై కర్సర్ బటన్ నొక్కినప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:507
-
-#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a mouse."
-#~ msgstr "మౌస్‌పై కర్సర్ బటన్ విడుదలైనప్పుడు కర్సర్ బటన్ అప్ బ్లాక్ ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:516
-
-#~ msgid "The Cursor button up block triggers an event when the cursor button is released while over a turtle."
-#~ msgstr "కర్సర్ బటన్ అప్ బ్లాక్ తాబేలుపై ఉన్నప్పుడు కర్సర్ బటన్ విడుదలైనప్పుడు ఈవెంట్‌ను ట్రిగ్గర్ చేస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:766
-
-#~ msgid "The Time block returns the number of seconds that the program has been running."
-#~ msgstr "టైమ్ బ్లాక్ ప్రోగ్రామ్ రన్ అవుతున్న సెకన్ల సంఖ్యను అందిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:1050
-
-#~ msgid "The Get red block returns the red component of the pixel under the mouse."
-#~ msgstr "గెట్ రెడ్ బ్లాక్ మౌస్ కంపోజన్ట్‌ని తెరిచిపెట్టుతుంది."
-
-#: js/blocks/SensorsBlocks.js:1053
-
-#~ msgid "The Get red block returns the red component of the pixel under the turtle."
-#~ msgstr "గెట్ రెడ్ బ్లాక్ టర్టిల్ కంపోజన్ట్‌ని తెరిచిపెట్టుతుంది."
-
-#: js/blocks/SensorsBlocks.js:1061
-
-#~ msgid "The Get green block returns the green component of the pixel under the mouse."
-#~ msgstr "గెట్ గ్రీన్ బ్లాక్ మౌస్ కింద ఉన్న పిక్సెల్ యొక్క ఆకుపచ్చ భాగాన్ని అందిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:1064
-
-#~ msgid "The Get green block returns the green component of the pixel under the turtle."
-#~ msgstr "గెట్ గ్రీన్ బ్లాక్ తాబేలు కింద ఉన్న పిక్సెల్ యొక్క ఆకుపచ్చ భాగాన్ని అందిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:1072
-
-#~ msgid "The Get blue block returns the blue component of the pixel under the mouse."
-#~ msgstr "గెట్ బ్లూ బ్లాక్ మౌస్ కింద ఉన్న పిక్సెల్ యొక్క బ్లూ కాంపోనెంట్‌ను అందిస్తుంది."
-
-#: js/blocks/SensorsBlocks.js:1075
-
-#~ msgid "The Get blue block returns the blue component of the pixel under the turtle."
-#~ msgstr "గెట్ బ్లూ బ్లాక్ తాబేలు కింద ఉన్న పిక్సెల్ యొక్క బ్లూ కాంపోనెంట్‌ను అందిస్తుంది."
-
-#: js/blocks/ActionBlocks.js:1232
-
-#~ msgid "All of the Start blocks run at the same time when the Play button is pressed."
-#~ msgstr "Play బటన్‌ను నొక్కినప్పుడు అన్ని స్టార్ట్ బ్లాక్‌లు ఒకే సమయంలో అమలవుతాయి."
-
-#: js/blocks/ActionBlocks.js:1323
-
-#~ msgid "The Action block is used to group together blocks so that they can be used more than once."
-#~ msgstr "బ్లాక్‌లను సమూహపరచడానికి యాక్షన్ బ్లాక్ ఉపయోగించబడుతుంది, తద్వారా అవి ఒకటి కంటే ఎక్కువసార్లు ఉపయోగించబడతాయి."
-
-#: js/turtleactions/PitchActions.js:368
-
-#~ msgid "Scalar transpositions are equal to Semitone transpositions for custom temperament."
-#~ msgstr "కస్టమ్ స్వభావానికి స్కేలార్ ట్రాన్స్‌పోజిషన్‌లు సెమిటోన్ ట్రాన్స్‌పోజిషన్‌లకు సమానం."
-
-#: js/turtleactions/RhythmActions.js:100
-
-#~ msgid "This note is too long to play. Try fewer milliseconds, or use a smaller number in the Multiply note value block."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:103
-
-#~ msgid "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:195
-
-#~ msgid "Neighbor note value is too large for the current note duration."
-#~ msgstr ""
-
-#: js/turtleactions/RhythmActions.js:493
-
-#~ msgid "The number in the Multiply note value block is too small. Try a bigger number."
-#~ msgstr ""
-
-#: js/widgets/LegoBricksEyeDropper.js:85
-
-#~ msgid "Eye dropper active - hover over image to preview colors, click to select background color."
-#~ msgstr "ఐ డ్రాపర్ సక్రియం - రంగులను ప్రివ్యూ చేయడానికి చిత్రంపై హోవర్ చేయండి, నేపథ్య రంగును ఎంచుకోవడానికి క్లిక్ చేయండి."
-
-#: js/widgets/ReflectionBackend.js:48
-
-#~ msgid "Reflection is not available on this host. The backend URL could not be determined."
 #~ msgstr ""
 
 #: js/widgets/ReflectionSession.js:151
@@ -12044,37 +12039,10 @@ msgstr "నీటి"
 #~ msgid "Reflection will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
 #~ msgstr ""
 
-#: js/widgets/aidebugger.js:688
-
-#~ msgid "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~ msgstr ""
-
-#: js/widgets/aidebugger.js:691
-
-#~ msgid "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-#~ msgstr ""
-
-#: js/widgets/aidebugger.js:1029
-
-#: js/widgets/aidebugger.js:1283
-
-#~ msgid "Could not reach the AI assistant. Please check your connection and try again."
-#~ msgstr ""
-
 #: js/widgets/aidebugger.js:1144
 
 #~ msgid "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with:"
 #~ msgstr "AI డీబగ్గర్ మీ ప్రస్తుత ప్రాజెక్ట్ డేటాను విశ్లేషణ కోసం బాహ్య సర్వర్‌కి పంపుతుంది. మీ ప్రాజెక్ట్ బ్లాక్‌లు మరియు నిర్మాణం వీరితో భాగస్వామ్యం చేయబడుతుంది:"
-
-#: js/widgets/aidebugger.js:1216
-
-#~ msgid "AI Debugger is not available on this host. The backend URL could not be determined."
-#~ msgstr "ఈ హోస్ట్‌లో AI డీబగ్గర్ అందుబాటులో లేదు. బ్యాకెండ్ URL నిర్ణయించబడలేదు."
-
-#: js/widgets/legobricks.js:224
-
-#~ msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-#~ msgstr "LEGO బ్రిక్స్ - %s పిచ్ వరుసలతో పదబంధ తయారీదారు (ఫ్రీక్వెన్సీ, ఇన్స్ట్రుమెంట్ ద్వారా క్రమబద్ధీకరించబడింది)"
 
 #: js/widgets/SamplerTuner.js:311
 
@@ -12084,16 +12052,6 @@ msgstr "నీటి"
 #: js/widgets/SamplerTuner.js:320
 
 #~ msgid "Note:"
-#~ msgstr ""
-
-#: js/widgets/aiwidget.js:706
-
-#~ msgid "Please set your Groq API Key using the settings button (wrench icon) first."
-#~ msgstr "దయచేసి ముందుగా సెట్టింగ్‌ల బటన్ (రెంచ్ చిహ్నం) ఉపయోగించి మీ Groq API కీని సెట్ చేయండి."
-
-#: js/widgets/phrasemaker.js:3028
-
-#~ msgid "Could not open export window. This is often caused by a browser pop-up blocker — check your settings and try again."
 #~ msgstr ""
 
 #: js/widgets/temperament.js:1729
@@ -12115,36 +12073,6 @@ msgstr "నీటి"
 #~ msgid "Temperament imported:"
 #~ msgstr ""
 
-#: js/widgets/help.js:92
-
-#~ msgid "Start by dragging a block from the left panel and connect it to the Start block."
-#~ msgstr "ఎడమ పానెల్ నుండి బ్లాక్‌ని లాగడం ద్వారా ప్రారంభించండి మరియు దానిని స్టార్ట్ బ్లాక్‌కి కనెక్ట్ చేయండి."
-
-#: js/widgets/jseditor.js:1204
-
-#~ msgid "JavaScript block conversion is unavailable because its configuration file failed to load."
-#~ msgstr "JavaScript బ్లాక్ కన్వర్షన్ అందుబాటులో లేదు ఎందుకంటే దాని కాన్ఫిగరేషన్ ఫైల్ లోడ్ కావడంలో విఫలమైంది."
-
-#: js/widgets/jseditor.js:1224
-
-#~ msgid "The blocks changed after this code was made. Press Reset Code to make it again."
-#~ msgstr ""
-
-#: js/widgets/jseditor.js:1545
-
-#~ msgid "Cannot add breakpoint to line %s. Breakpoints can only be added after lines ending with '{' or ';'"
-#~ msgstr ""
-
-#: js/widgets/jseditor.js:1559
-
-#~ msgid "Cannot add breakpoint to line %s because there is already a breakpoint on an adjacent line."
-#~ msgstr ""
-
-#: js/widgets/modewidget.js:236
-
-#~ msgid "Non-EDO temperament: modes use its pitch count; switching the tuning replaces the temperament."
-#~ msgstr ""
-
 #: js/widgets/modewidget.js:688
 
 #~ msgid "Cannot overwrite built-in mode:"
@@ -12160,107 +12088,10 @@ msgstr "నీటి"
 #~ msgid "Mode deleted:"
 #~ msgstr ""
 
-#: js/widgets/modewidget.js:1703
-
-#~ msgid "Not a valid EDO mode. Import requires a mode that fits an equal division of the octave."
-#~ msgstr ""
-
 #: js/widgets/modewidget.js:1733
 
 #~ msgid "Mode imported:"
 #~ msgstr ""
-
-#: planet/js/ProjectViewer.js:30
-
-#~ msgid "Thank you for reporting this project. A moderator will review the project shortly, to verify violation of the Sugar Labs Code of Conduct."
-#~ msgstr "ఈ ప్రాజెక్ట్‌ను నివేదించడానికి ధన్యవాదాలు. ఈ ప్రాజెక్ట్‌ను Sugar Labs కోడ్ ఆఫ్ కండక్ట్ లోపాలను ఖచితం చేయడానికి కార్యదర్శకుడు శీఘ్రం పరిశీలిస్తారు."
-
-#: planet/js/LocalCard.js:37
-
-#~ msgid "View published project"
-#~ msgstr "ప్రచురించబడిన ప్రాజెక్ట్‌ను వీక్షించండి"
-
-#: planet/js/LocalCard.js:42
-
-#~ msgid "Being tracked"
-#~ msgstr ""
-
-#: planet/js/LocalCard.js:63
-
-#~ msgid "Project name"
-#~ msgstr ""
-
-#: planet/js/LocalCard.js:70
-
-#~ msgid "Edit project"
-#~ msgstr "ప్రాజెక్ట్‌ను సవరించండి"
-
-#: planet/js/LocalCard.js:73
-
-#~ msgid "Delete project"
-#~ msgstr "ప్రాజెక్ట్‌ను తొలగించండి"
-
-#: planet/js/LocalCard.js:76
-
-#~ msgid "Download project"
-#~ msgstr "ప్రాజెక్ట్‌ను డౌన్‌లోడ్ చేయండి"
-
-#: planet/js/LocalCard.js:82
-
-#~ msgid "Duplicate project"
-#~ msgstr "ప్రాజెక్ట్‌ను నకలు చేయండి"
-
-#: planet/js/LocalPlanet.js:400
-
-#: planet/js/LocalPlanet.js:430
-
-#~ msgid "Failed to import backup file. Please select a Music Blocks backup (.zip or .json) file."
-#~ msgstr ""
-
-#: planet/js/Publisher.js:620
-
-#~ msgid "You're currently offline. You can still fill in the details — your project will be queued and published automatically when you reconnect."
-#~ msgstr ""
-
-#: planet/js/StringHelper.js:101
-
-#~ msgid "Report projects which violate the <a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">Sugar Labs Code of Conduct</a>."
-#~ msgstr "<a href=\"https://github.com/sugarlabs/sugar-docs/blob/master/CODE_OF_CONDUCT.md\" target=\"_blank\" rel=\"noopener noreferrer\">షుగర్ ల్యాబ్స్ ప్రవర్తనా నియమావళి</a>ని ఉల్లంఘించే ప్రాజెక్ట్‌లను నివేదించండి."
-
-#: planet/js/GlobalCard.js:56
-
-#~ msgid "More Details"
-#~ msgstr "మరిన్ని వివరాలు"
-
-#: planet/js/GlobalCard.js:73
-
-#~ msgid "Share project"
-#~ msgstr "ప్రాజెక్ట్ను భాగస్వామ్యం చేయండి"
-
-#: planet/js/GlobalCard.js:81
-
-#~ msgid "Copy link to clipboard"
-#~ msgstr "లింక్‌ను క్లిప్‌బోర్డ్‌కి కాపీ చేయండి"
-
-#: planet/js/GlobalCard.js:86
-
-#~ msgid "Run project on startup."
-#~ msgstr "స్టార్టప్‌లో ప్రాజెక్ట్‌ను అమలు చేయండి."
-
-#: planet/js/GlobalCard.js:89
-
-#~ msgid "Show code blocks on startup."
-#~ msgstr "స్టార్టప్‌లో కోడ్ బ్లాక్‌లను చూపండి."
-
-#: planet/js/GlobalCard.js:92
-
-#~ msgid "Collapse code blocks on startup."
-#~ msgstr "ప్రారంభంలో కోడ్ బ్లాక్‌లను కుదించు."
-
-#: planet/js/GlobalCard.js:99
-
-#~ msgid "Advanced Options"
-#~ msgstr "అధునాతన ఎంపికలు"
 
 #: js/block.js:1809
 
@@ -12303,16 +12134,6 @@ msgstr "నీటి"
 
 #~ msgid "Most recent"
 #~ msgstr "చాలా ఇటము"
-
-#: js/help-controller.js:186
-
-#~ msgid "Move the active block, scroll palettes, adjust the tempo widget, or pan the workspace depending on context."
-#~ msgstr "యాక్టివ్ బ్లాక్‌ను తరలించండి, ప్యాలెట్‌లను స్క్రోల్ చేయండి, టెంపో విడ్జెట్‌ను సర్దుబాటు చేయండి లేదా సందర్భాన్ని బట్టి వర్క్‌స్పేస్‌ను ప్యాన్ చేయండి."
-
-#: js/help-controller.js:284
-
-#~ msgid "Shortcuts are context-sensitive. Some only work when a related panel, widget, or mode is active. Windows/Linux and Mac equivalents are shown together."
-#~ msgstr "సత్వరమార్గాలు సందర్భోచితంగా ఉంటాయి. కొన్ని సంబంధిత ప్యానెల్, విడ్జెట్ లేదా మోడ్ సక్రియంగా ఉన్నప్పుడు మాత్రమే పని చేస్తాయి. Windows/Linux మరియు Mac సమానమైనవి కలిసి చూపబడతాయి."
 
 #: js/toolbar-ui.js:139
 
