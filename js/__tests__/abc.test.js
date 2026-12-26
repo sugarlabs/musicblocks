@@ -1564,6 +1564,16 @@ describe("saveAbcOutput - lines of music", () => {
         ]);
     });
 
+    it("keeps the spacers of a voice in its own key and meter", () => {
+        const waltz = ["key", "G", "major", "meter", 3, 4, ...notes("G4", 18)];
+        const [tune] = abcjs.parseOnly(save({ 0: notes("C4", 4), 1: waltz }));
+
+        const [spacers] = tune.lines[1].staff;
+        expect(spacers.voices[0].map(element => element.rest?.type)).toEqual(["spacer"]);
+        expect(spacers.key.root).toBe("C");
+        expect(spacers.meter).toBeUndefined();
+    });
+
     it("adds no spacers when no later voice is longer", () => {
         expect(save({ 0: notes("C4", 24), 1: notes("E4", 8) })).not.toMatch(/^y$/m);
     });
@@ -1578,6 +1588,14 @@ describe("saveAbcOutput - lines of music", () => {
         const staged = ["meter", beats, noteValue, ...notes("C4", 2 * perLine, noteValue)];
 
         expect(readLines({ 0: staged })).toEqual([[line("C", perLine)], [line("C", perLine)]]);
+    });
+
+    it("starts the next line right after a note that runs over the end of one", () => {
+        const dottedHalf = [["D4"], 2, 1, null, null, -1, false];
+        const staged = [...notes("C4", 6), dottedHalf, ...notes("E4", 8)];
+
+        // The third line starts with the fifth measure, as if no note had run over.
+        expect(readLines({ 0: staged })).toEqual([[line("C", 6) + " D"], [line("E", 7)], ["E"]]);
     });
 
     it("counts the measures of a line from the end of a pickup", () => {

@@ -491,8 +491,9 @@ class AbcExporter {
     }
 
     // A line holds whole measures rather than a number of notes, so that voices in the same
-    // meter break their lines at the same barlines. Notes inside a note stay on the line of
-    // the note they are in.
+    // meter break their lines at the same barlines. A note that runs over the end of a line
+    // stays on it, and the next line starts right after the note. Notes inside a note stay on
+    // the line of the note they are in.
     __breakFullLine() {
         if (this.activeVoice !== 0) return;
         const measures = Math.ceil(ABC_LINE_SIXTEENTHS / this.measureSixteenths);
@@ -1117,7 +1118,7 @@ const saveAbcOutput = function (activity) {
     const roundedFrequencyWarnings = [];
     let atLineStart = true;
     let voice = 0;
-    const lineCounts = {};
+    const turtles = [];
 
     for (const t in activity.logo.notation.notationStaging) {
         // A turtle that staged only fields, a meter say, has notation to write
@@ -1129,6 +1130,7 @@ const saveAbcOutput = function (activity) {
 
         voice += 1;
         const voiceId = "t" + voice;
+        const lineCounts = {};
         // Every turtle starts a run in C major (Singer.reset()); its staged key changes
         // follow. The turtle's keySignature is the key it ended in.
         const keyField = processABCNotes(
@@ -1139,7 +1141,11 @@ const saveAbcOutput = function (activity) {
             roundedFrequencyWarnings,
             lineCounts
         );
-        const notes = activity.logo.notationNotes[t];
+        turtles.push({ voiceId, keyField, lineCounts, notes: activity.logo.notationNotes[t] });
+    }
+
+    const counts = turtles.flatMap(({ lineCounts }) => Object.values(lineCounts));
+    for (const { voiceId, keyField, lineCounts, notes } of turtles) {
         // A V: or K: field is only a field at the start of a line.
         if (!atLineStart) {
             outputParts.push("\n");
@@ -1149,21 +1155,23 @@ const saveAbcOutput = function (activity) {
         outputParts.push("K:" + keyField + "\n");
         outputParts.push(notes);
         atLineStart = notes === "" || notes.endsWith("\n");
-    }
 
-    // abcjs, which Music Blocks opens ABC files with, leaves a voice out of the lines it has
-    // no music on and moves the voices after it up into its place. A spacer (y) holds the
-    // place of a voice that ends before a later one, and takes no time.
-    const counts = Object.values(lineCounts);
-    Object.keys(lineCounts).forEach((id, i) => {
-        const missing = Math.max(...counts.slice(i)) - counts[i];
-        if (missing === 0) return;
-        if (!atLineStart) {
-            outputParts.push("\n");
+        // abcjs, which Music Blocks opens ABC files with, leaves a voice out of the lines it
+        // has no music on and moves the voices after it up into its place. A spacer (y) holds
+        // the place of a voice that ends before a later one, and takes no time. It goes right
+        // after the turtle's own notes: further on, abcjs would give it another turtle's key
+        // and meter.
+        for (const [id, count] of Object.entries(lineCounts)) {
+            const missing = Math.max(...counts) - count;
+            counts.shift();
+            if (missing === 0) continue;
+            if (!atLineStart) {
+                outputParts.push("\n");
+            }
+            outputParts.push("V:" + id + "\n" + "y\n".repeat(missing));
+            atLineStart = true;
         }
-        outputParts.push("V:" + id + "\n" + "y\n".repeat(missing));
-        atLineStart = true;
-    });
+    }
 
     const uniqueWarnings = [...new Set(roundedFrequencyWarnings)];
     for (const warning of uniqueWarnings) {
