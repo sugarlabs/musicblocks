@@ -12,6 +12,7 @@ needed is GH_TOKEN with permission to write issues there.
 Sections:
 
   Ready to merge      approved by a code owner, CI green, no conflicts
+  Waiting for checks  approved, but CI or mergeability is unconfirmed
   In review           waiting on a reviewer; also shown per CODEOWNERS area
   On hold             carries a HOLD_LABELS label (e.g. string freeze)
   With authors        changes requested, CI failing, merge conflict, or a
@@ -36,6 +37,7 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
+READINESS_CHECKS = {"CI passed", "Check DCO sign-off"}
 STALE_DAYS = 90
 TITLE_MAX = 72
 AREA_MARKER = "# Area:"  # comment line in CODEOWNERS that names the area of the rules below it
@@ -56,7 +58,22 @@ query($owner: String!, $name: String!, $cursor: String) {
         reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
         latestReviews(first: 20) { nodes { author { login __typename } state submittedAt } }
         comments(last: 10) { nodes { author { login __typename } createdAt } }
-        commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
+        commits(last: 1) {
+          nodes {
+            commit {
+              committedDate
+              statusCheckRollup {
+                state
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    ... on CheckRun { name conclusion checkSuite { app { slug } } }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -179,10 +196,36 @@ def days(dt):
     return (NOW - dt).days
 
 
+def pending_checks(rollup, mergeable):
+    """A successful rollup can contain only unrelated or skipped checks."""
+    if not rollup:
+        return "CI unavailable"
+    if rollup["state"] != "SUCCESS":
+        return "CI pending"
+    contexts = rollup.get("contexts")
+    if not contexts or contexts["pageInfo"]["hasNextPage"]:
+        return "Incomplete check results"
+    passed = set()
+    for check in contexts["nodes"]:
+        # Legacy status contexts have no CheckRun fields.
+        if not check or check.get("name") not in READINESS_CHECKS:
+            continue
+        app = check["checkSuite"]["app"]
+        if app and app["slug"] == "github-actions" and check["conclusion"] == "SUCCESS":
+            passed.add(check["name"])
+    missing = READINESS_CHECKS - passed
+    if missing:
+        return "Awaiting " + ", ".join(sorted(missing))
+    if mergeable != "MERGEABLE":
+        return "Checking for conflicts"
+    return None
+
+
 def evaluate(pr, rules, order):
     author = (pr["author"] or {}).get("login", "ghost")
     commit = pr["commits"]["nodes"][0]["commit"] if pr["commits"]["nodes"] else None
-    ci = (commit.get("statusCheckRollup") or {}).get("state") if commit else None
+    rollup = commit.get("statusCheckRollup") if commit else None
+    ci = (rollup or {}).get("state")
     conflict = pr["mergeable"] == "CONFLICTING"
     reviews = [r for r in pr["latestReviews"]["nodes"] if r["author"] and r["author"]["login"] != author]
     requested = []
@@ -208,7 +251,8 @@ def evaluate(pr, rules, order):
     author_times = [ts(commit["committedDate"])] if commit else []
     other_times = []
     for r in pr["latestReviews"]["nodes"]:
-        if human(r):
+        # An approval alone needs no reply. Inline comments are checked separately.
+        if human(r) and r["state"] != "APPROVED":
             (author_times if r["author"]["login"] == author else other_times).append((ts(r["submittedAt"]), r["author"]["login"]))
     inline = [t["comments"]["nodes"][-1] for t in pr.get("reviewThreads", {}).get("nodes", []) if t["comments"]["nodes"]]
     for c in pr["comments"]["nodes"] + inline:
@@ -244,7 +288,11 @@ def evaluate(pr, rules, order):
     elif blockers:
         route, waiting = "author", " ".join(blockers)
     elif pr["reviewDecision"] == "APPROVED":
-        route, waiting = "ready", "<kbd>approved</kbd> " + users(approved_by)
+        reason = pending_checks(rollup, pr["mergeable"])
+        if reason:
+            route, waiting = "waiting", f"<kbd>{reason}</kbd>"
+        else:
+            route, waiting = "ready", "<kbd>approved</kbd> " + users(approved_by)
     else:
         route = "review"
         if requested:
@@ -366,6 +414,7 @@ def render(prs, source_repo, rules, order):
     stale = [e for e in entries if e["stale"]]
     live = [e for e in entries if not e["stale"]]
     ready = [e for e in live if e["route"] == "ready"]
+    waiting = [e for e in live if e["route"] == "waiting" and not e["bot"]]
     review = [e for e in live if e["route"] == "review"]
     authors = [e for e in live if e["route"] == "author"]
     hold = [e for e in live if e["route"] == "hold"]
@@ -401,6 +450,15 @@ def render(prs, source_repo, rules, order):
         "",
         section(ready, open_=True),
         "",
+    ]
+    if waiting:
+        out += [
+            heading("Waiting for checks", len(waiting), "Approved PRs awaiting CI or conflict checks."),
+            "",
+            section(waiting),
+            "",
+        ]
+    out += [
         heading("In review", len(review), "**Code owners, start here.** These PRs are waiting on you, not on their authors. A PR touching two areas is listed under both. Waiting is how many days you have had each one."),
         "",
     ]
@@ -436,7 +494,7 @@ def render(prs, source_repo, rules, order):
         "",
         section(bots),
         "",
-        f"<sub>{len(prs)} open = {len(ready) + len(review) + len(authors) + len(hold) + len(stale)} above + {len(bots)} automated + {drafts} drafts · "
+        f"<sub>{len(prs)} open = {len(ready) + len(waiting) + len(review) + len(authors) + len(hold) + len(stale)} above + {len(bots)} automated + {drafts} drafts · "
         "Waiting / Idle = days since the author last pushed or commented · Age = days since opened"
         + (f" · **{unknown} PRs: merge state not yet computed by GitHub, conflicts may be missing**" if unknown else "") + "</sub>",
     ]
