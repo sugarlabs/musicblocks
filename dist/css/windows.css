@@ -188,7 +188,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.mb-system-dialog) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -300,7 +300,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.mb-system-dialog) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -380,7 +380,7 @@
     z-index: 10000;
   }
 
-  #floatingWindows > .windowFrame {
+  #floatingWindows > .windowFrame:not(.mb-system-dialog) {
     border-radius: 0;
     border: none;
     width: 100vw;
@@ -441,6 +441,69 @@
     background-color: rgba(0, 0, 0, 0.1);
     width: 100%;
     padding: 1px 3px;
+  }
+}
+
+/* System dialogs (alert / prompt modals) stay compact and centered within the
+   canvas on small viewports instead of filling the screen like widget windows. */
+@media (max-width: 600px) {
+  #floatingWindows > .windowFrame.mb-system-dialog {
+    position: fixed;
+    width: min(340px, calc(100vw - 24px));
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+    height: auto;
+    max-height: calc(100vh - var(--toolbar-total-height, 64px) - 24px);
+    overflow: hidden;
+    border-radius: 8px;
+    border: 2px solid var(--color-widget-frame-border);
+    display: flex;
+    flex-direction: column;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar {
+    height: 36px;
+    background-color: transparent;
+    border-bottom: 1px solid var(--color-widget-frame-border);
+    border: none;
+    padding: 4px;
+    align-items: center;
+    flex-shrink: 0;
+    box-shadow: none;
+    min-width: 0;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftButton {
+    width: 21px;
+    height: 21px;
+    padding: 0;
+    margin-left: 4px;
+    margin-right: 4px;
+    background-color: var(--color-widget-frame-border);
+    border-radius: 2px;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftTitle {
+    color: var(--color-text-secondary);
+    font-size: 1em;
+    padding: 0;
+    letter-spacing: 1.2px;
+  }
+
+  body.dark #floatingWindows > .windowFrame.mb-system-dialog > .wfTopBar .wftTitle {
+    color: var(--color-text-secondary);
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfWinBody {
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  #floatingWindows > .windowFrame.mb-system-dialog > .wfWinBody > .wfbWidget {
+    padding: 16px !important;
+    overflow: visible;
   }
 }
 
