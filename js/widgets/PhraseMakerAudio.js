@@ -345,13 +345,14 @@ const PhraseMakerAudio = {
                         // if pitch specified in hertz
                         note.push(pm.rowArgs[j]);
                     } else {
-                        if (
-                            // if graphic block
-                            PhraseMakerUtils.MATRIXGRAPHICS.indexOf(pm.rowLabels[j]) !== -1 ||
+                        if (PhraseMakerUtils.MATRIXGRAPHICS.indexOf(pm.rowLabels[j]) !== -1) {
+                            // if graphic block, push "action: value"
+                            note.push(pm.rowLabels[j] + ": " + pm.rowArgs[j]);
+                        } else if (
                             PhraseMakerUtils.MATRIXGRAPHICS2.indexOf(pm.rowLabels[j]) !== -1
                         ) {
-                            // push "action: value"
-                            note.push(pm.rowLabels[j] + ": " + pm.rowArgs[j]);
+                            // if graphic block with two values, push "action: value: value"
+                            note.push([pm.rowLabels[j], ...pm.rowArgs[j]].join(": "));
                         } else if (halftone(pm.rowLabels[j]) !== null) {
                             // push "halftone" + "octave"
                             note.push(halftone(pm.rowLabels[j]) + pm.rowArgs[j]);
