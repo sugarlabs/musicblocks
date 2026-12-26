@@ -244,7 +244,14 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     // With nested forevers, only the innermost one ever repeats, and a
     // forever with no notes after it has nothing to repeat.
     const staged = staging[turtle];
-    const lastRepeat = staged.lastIndexOf("begin repeat");
+    let lastRepeat = -1;
+    for (let s = 0; s < staged.length; s++) {
+        const entry = staged[s];
+        if (entry === "begin repeat") lastRepeat = s;
+        // What follows these entries is text or key/mode args, not a marker.
+        if (entry === "key") s += 2;
+        if (entry === "markup" || entry === "markdown") s++;
+    }
     const repeatStart = staged.slice(lastRepeat + 1).some(Array.isArray) ? lastRepeat : -1;
     // Lilypond cannot end a slur or hairpin on the note it starts on ("cannot end
     // slur", "unterminated slur"), so one that covers fewer than two notes is left
