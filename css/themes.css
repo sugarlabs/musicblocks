@@ -642,7 +642,28 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
         top: var(--toolbar-total-height, 64px) !important;
         width: 100vw !important;
+        display: flex !important;
+    }
+
+    #floatingWindows > .windowFrame.keyboard-shortcuts-frame > .wfTopBar {
+        min-width: 0;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame:where(
+            :not(:has(> .wfWinBody[style*="display: none"], > .wfWinBody[style*="display:none"]))
+        ) {
+        height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+        max-height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+    }
+
+    #floatingWindows
+        > .windowFrame.keyboard-shortcuts-frame:has(
+            > .wfWinBody[style*="display: none"],
+            > .wfWinBody[style*="display:none"]
+        ) {
         height: auto !important;
+        max-height: none !important;
     }
 
     #floatingWindows
