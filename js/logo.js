@@ -2334,6 +2334,48 @@ class Logo {
     }
 
     /**
+     * Resolves the turtle index to run when starting execution from a specific
+     * block (including mid-stack or nested blocks).
+     *
+     * @param {number} startHere - The starting block index.
+     * @returns {number} The resolved turtle index.
+     */
+    _resolveTurtleForBlock(startHere) {
+        const turtleCount = this.turtles.getTurtleCount();
+        let turtle = 0;
+        while (turtle < turtleCount) {
+            const candidate = this.turtles.getTurtle(turtle);
+            if (!candidate || !candidate.inTrash) {
+                break;
+            }
+            ++turtle;
+        }
+        if (turtle >= turtleCount) {
+            turtle = 0;
+        }
+
+        const ownerBlockId =
+            this.blocks && typeof this.blocks.findTopBlock === "function"
+                ? this.blocks.findTopBlock(startHere)
+                : startHere;
+        // eslint-disable-next-line eqeqeq
+        const resolvedId = ownerBlockId != null ? ownerBlockId : startHere;
+        const ownerBlock = this.blockList && this.blockList[resolvedId];
+        if (
+            ownerBlock &&
+            ["start", "drum"].includes(ownerBlock.name) &&
+            // eslint-disable-next-line eqeqeq
+            ownerBlock.value != null
+        ) {
+            const ownerTurtle = this.turtles.getTurtle(ownerBlock.value);
+            if (!ownerTurtle || !ownerTurtle.inTrash) {
+                turtle = ownerBlock.value;
+            }
+        }
+        return turtle;
+    }
+
+    /**
      * Initialises interpreter state and launches all turtle execution queues.
      *
      * This is the main entry point for program execution. It proceeds in two
@@ -2517,16 +2559,7 @@ class Logo {
         // that stack's turtle so other running turtles keep playing.
         let targetTurtle = null;
         if (startHere !== null && startHere !== undefined && this.turtles.turtleCount() > 0) {
-            targetTurtle = 0;
-            while (
-                this.turtles.getTurtle(targetTurtle).inTrash &&
-                targetTurtle < this.turtles.getTurtleCount()
-            ) {
-                ++targetTurtle;
-            }
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                targetTurtle = this.blockList[startHere].value;
-            }
+            targetTurtle = this._resolveTurtleForBlock(startHere);
         }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
             if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
@@ -2667,7 +2700,6 @@ class Logo {
             this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
         } else if (startHere !== null && startHere !== undefined) {
             const turtle = targetTurtle !== null ? targetTurtle : 0;
-
             const tur = this.turtles.ithTurtle(turtle);
 
             tur.queue = [];
