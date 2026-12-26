@@ -1982,7 +1982,9 @@ class Logo {
             );
         }
         this.dispatchUnissuedSignals(tur);
-        tur.singer.dropPendingNotes();
+        if (tur.singer && typeof tur.singer.dropPendingNotes === "function") {
+            tur.singer.dropPendingNotes();
+        }
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
 
@@ -2055,6 +2057,7 @@ class Logo {
         if (tur) {
             this._invalidateTurtleRun(tur);
             tur.initTurtle(this._exportingNotation);
+            tur._iterationBudget = this._MAX_ITERATIONS + 1;
         }
     }
 
@@ -2981,6 +2984,29 @@ class Logo {
     }
 
     /**
+     * Formats the infinite-loop abort error message including the offending
+     * turtle's name and/or index when available.
+     *
+     * @param {number|string|undefined} turtle - Turtle index/key.
+     * @param {Object|undefined} tur - Turtle instance.
+     * @returns {string}
+     */
+    _formatInfiniteLoopMessage(turtle, tur) {
+        const baseMsg = _("Infinite loop detected. Execution stopped to prevent browser freeze.");
+        const rawName = tur && typeof tur.name === "string" ? tur.name.trim() : "";
+        const hasIndex = turtle !== undefined && turtle !== null && String(turtle).length > 0;
+        let identifier = "";
+        if (rawName && hasIndex && rawName !== String(turtle)) {
+            identifier = `${rawName} (#${turtle})`;
+        } else if (rawName) {
+            identifier = rawName;
+        } else if (hasIndex) {
+            identifier = String(turtle);
+        }
+        return identifier ? `${baseMsg} (${_("Turtle")} ${identifier})` : baseMsg;
+    }
+
+    /**
      * Executes block `blk` synchronously, then continues the turtle's queue.
      *
      * This is the hot path of the interpreter and handles three phases per
@@ -3038,19 +3064,39 @@ class Logo {
 
             this.receivedArg = receivedArg;
 
-            if (--logo._iterationBudget <= 0) {
-                logo.deps.errorHandler(
-                    _("Infinite loop detected. Execution stopped to prevent browser freeze."),
-                    blk
-                );
-                logo.stopTurtle = true;
-                logo._alreadyRunning = false;
-                logo._syncCounter = 0;
-                logo._iterationBudget = logo._MAX_ITERATIONS + 1;
+            const tur = logo.turtles.ithTurtle(turtle);
+            if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
+            if (tur && !Number.isFinite(tur._iterationBudget)) {
+                tur._iterationBudget = Number.isFinite(logo._iterationBudget)
+                    ? logo._iterationBudget
+                    : logo._MAX_ITERATIONS + 1;
+            }
+            const entryGeneration =
+                tur && typeof tur.runGeneration === "number" ? tur.runGeneration : null;
+            const exitEarly = () => {
                 if (profilingEnabled) {
                     Logo._recordBlockTiming(logo, blk, profilingStart);
-                    performanceTracker.exitBlock();
+                    tracker.exitBlock();
                 }
+            };
+            const wasTurtleStopped = () =>
+                tur && entryGeneration !== null && tur.runGeneration !== entryGeneration;
+
+            const remainingBudget = tur ? --tur._iterationBudget : --logo._iterationBudget;
+            if (remainingBudget <= 0) {
+                logo.deps.errorHandler(logo._formatInfiniteLoopMessage(turtle, tur), blk);
+                if (tur) {
+                    tur._iterationBudget = logo._MAX_ITERATIONS + 1;
+                    logo.stopTurtleRun(turtle);
+                }
+                if (!tur || !logo.turtles.running()) {
+                    // stopTurtleRun -> _finishTurtle already cleared _alreadyRunning and marked this
+                    // turtle stopped, so run global teardown explicitly when no sibling remains.
+                    logo.doStopTurtles();
+                    logo._syncCounter = 0;
+                    logo._iterationBudget = logo._MAX_ITERATIONS + 1;
+                }
+                exitEarly();
                 return;
             }
 
@@ -3065,21 +3111,23 @@ class Logo {
 (1) Evaluate any arguments (beginning with connection[1]).
 ===========================================================================
 */
-            const tur = logo.turtles.ithTurtle(turtle);
-            if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
 
             if (proto.args > 0) {
                 for (let i = 1; i <= proto.args; i++) {
                     if (proto.dockTypes[i] === "in") {
-                        if (connections[i] !== null) {
-                            args.push(connections[i]);
-                        }
+                        if (connections[i] !== null) args.push(connections[i]);
                     } else {
                         args.push(logo.parseArg(logo, turtle, connections[i], blk, receivedArg));
                     }
 
+                    if (logo.stopTurtle || wasTurtleStopped()) {
+                        exitEarly();
+                        return;
+                    }
+
                     if (
+                        tur &&
                         tur.singer.inNoteBlock.length > 0 &&
                         connections[i] !== undefined &&
                         logo.blockList[connections[i]] !== undefined &&
@@ -3304,6 +3352,11 @@ class Logo {
                 }
 
                 logo.stopTurtle = true;
+            }
+
+            if (wasTurtleStopped()) {
+                exitEarly();
+                return;
             }
 
             /*

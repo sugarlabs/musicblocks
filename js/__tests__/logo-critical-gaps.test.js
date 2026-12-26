@@ -136,6 +136,7 @@ function makeTurtle(extra = {}) {
         embeddedGraphics: {},
         runningFromEvent: false,
         killAllVoices: jest.fn(),
+        dropPendingNotes: jest.fn(),
         noteDirection: 0
     };
     return {
@@ -165,6 +166,7 @@ function makeTurtle(extra = {}) {
         delayParameters: null,
         _transportTime: null,
         _transportEventId: null,
+        runGeneration: 0,
         container: { x: 0, y: 0 },
         x: 0,
         y: 0,
@@ -284,6 +286,418 @@ describe("_iterationBudget init order", () => {
 
         expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Infinite loop"), 0);
         expect(logo.stopTurtle).toBe(true);
+    });
+
+    test("tracks iteration budgets independently per turtle so combined runs do not abort", () => {
+        const turtle0 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo._MAX_ITERATIONS = 5;
+        logo._iterationBudget = 6;
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const makeFlowBlock = flowFn => ({
+            name: "print",
+            value: null,
+            connections: [null],
+            protoblock: {
+                args: 0,
+                dockTypes: ["flow"],
+                parameter: false,
+                flow: flowFn
+            },
+            isValueBlock: () => false,
+            isArgBlock: () => false
+        });
+
+        const ran = [0, 0];
+        logo.blockList = [
+            makeFlowBlock(() => {
+                ran[0] += 1;
+                return null;
+            }),
+            makeFlowBlock(() => {
+                ran[1] += 1;
+                return null;
+            })
+        ];
+
+        // Each turtle executes 4 blocks (8 combined > _MAX_ITERATIONS = 5), and neither hits the limit.
+        for (let i = 0; i < 4; i++) {
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            logo.runFromBlockNow(logo, 1, 1, 0, null);
+        }
+
+        expect(ran).toEqual([4, 4]);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(logo.stopTurtle).toBe(false);
+    });
+
+    test("exhausting one turtle's budget stops only that turtle and lets sibling turtles continue", () => {
+        const turtle0 = makeTurtle({ name: "melody", running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ name: "bass", running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo._MAX_ITERATIONS = 2;
+        logo._iterationBudget = 3;
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const ran = [0, 0];
+        logo.blockList = [
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: jest.fn(() => {
+                        ran[0] += 1;
+                        return null;
+                    })
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: jest.fn(() => {
+                        ran[1] += 1;
+                        return null;
+                    })
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+        // Third execution on turtle 0 exhausts its budget (3 -> 2 -> 1 -> 0).
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(ran[0]).toBe(2);
+        expect(turtle0.running).toBe(false);
+        expect(turtle1.running).toBe(true);
+        expect(logo.stopTurtle).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Infinite loop"), 0);
+        expect(activity.errorMsg.mock.calls[0][0]).toContain("melody (#0)");
+
+        // Turtle 1 keeps its full budget and continues executing normally.
+        logo.runFromBlockNow(logo, 1, 1, 0, null);
+        expect(ran[1]).toBe(1);
+        expect(logo.stopTurtle).toBe(false);
+    });
+
+    test("stops outer frame without queuing nextFlow when nested argument evaluation exhausts budget", () => {
+        const turtle0 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo._MAX_ITERATIONS = 1;
+        logo._iterationBudget = 2;
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const outerFlow = jest.fn(() => null);
+        const afterFlow = jest.fn(() => null);
+
+        logo.blockList = [
+            // Block 0: outer block taking arg block 1 and flowing to block 2
+            {
+                name: "forward",
+                value: null,
+                connections: [null, 1, 2],
+                protoblock: {
+                    args: 1,
+                    dockTypes: ["flow", "numberin", "flow"],
+                    parameter: false,
+                    flow: outerFlow
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            // Block 1: arg block whose evaluation exhausts turtle0's remaining budget via nested runFromBlockNow
+            {
+                name: "calculate",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["numberout"],
+                    arg: jest.fn(() => {
+                        logo.runFromBlockNow(logo, 0, 2, 0, null, 0);
+                        return 42;
+                    })
+                },
+                isValueBlock: () => true,
+                isArgBlock: () => true
+            },
+            // Block 2: subsequent flow block
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: afterFlow
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(outerFlow).not.toHaveBeenCalled();
+        expect(afterFlow).not.toHaveBeenCalled();
+        expect(turtle0.queue).toEqual([]);
+        expect(turtle0.running).toBe(false);
+        expect(turtle1.running).toBe(true);
+        expect(logo.stopTurtle).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Infinite loop"), 2);
+    });
+
+    test("stops cleanly without queuing childFlow when block flow itself stops the active turtle", () => {
+        const turtle0 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const childFlowBlock = jest.fn(() => null);
+        logo.blockList = [
+            {
+                name: "stopself",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: jest.fn(() => {
+                        logo.stopTurtleRun(0);
+                        return [1, 1];
+                    })
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: childFlowBlock
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(childFlowBlock).not.toHaveBeenCalled();
+        expect(turtle0.queue).toEqual([]);
+        expect(turtle0.running).toBe(false);
+        expect(turtle1.running).toBe(true);
+    });
+
+    test("runs global stop teardown on last-turtle abort and cancels deferred export completion", () => {
+        jest.useFakeTimers();
+        try {
+            const turtle0 = makeTurtle({ name: "lead", running: true, runGeneration: 0 });
+            const turtles = [turtle0];
+            const activity = makeActivity(turtle0);
+            activity.turtles.turtleList = turtles;
+            activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+            activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+            activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+            activity.turtles.turtleCount = jest.fn(() => turtles.length);
+            activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+            activity.turtles.markAllAsStopped = jest.fn(() => {
+                turtles.forEach(t => {
+                    t.running = false;
+                });
+            });
+
+            const logo = new Logo(activity);
+            logo._MAX_ITERATIONS = 1;
+            logo._iterationBudget = 2;
+            logo.initTurtle(0);
+            logo.runningLilypond = true;
+            logo.runningMIDI = true;
+
+            logo.blockList = [
+                {
+                    name: "print",
+                    value: null,
+                    connections: [null],
+                    protoblock: {
+                        args: 0,
+                        dockTypes: ["flow"],
+                        parameter: false,
+                        flow: jest.fn(() => null)
+                    },
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                }
+            ];
+
+            // First call succeeds; second call exhausts the only running turtle's budget.
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+            expect(logo.stopTurtle).toBe(true);
+            expect(logo.runningLilypond).toBe(false);
+            expect(logo.runningMIDI).toBe(false);
+            expect(activity.onStopTurtle).toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1500);
+
+            expect(activity.save.afterSaveLilypond).not.toHaveBeenCalled();
+            expect(activity.save.afterSaveMIDI).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("stops before evaluating second argument when first argument exhausts active turtle budget", () => {
+        const turtle0 = makeTurtle({ name: "melody", running: true, runGeneration: 0 });
+        const turtle1 = makeTurtle({ name: "bass", running: true, runGeneration: 0 });
+        const turtles = [turtle0, turtle1];
+        const activity = makeActivity(turtle0);
+        activity.turtles.turtleList = turtles;
+        activity.turtles.ithTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtle = jest.fn(idx => turtles[idx]);
+        activity.turtles.getTurtleCount = jest.fn(() => turtles.length);
+        activity.turtles.turtleCount = jest.fn(() => turtles.length);
+        activity.turtles.running = jest.fn(() => turtles.some(t => t.running));
+
+        const logo = new Logo(activity);
+        logo._MAX_ITERATIONS = 1;
+        logo._iterationBudget = 2;
+        logo.initTurtle(0);
+        logo.initTurtle(1);
+
+        const outerFlow = jest.fn(() => null);
+        const secondArgAction = jest.fn(() => 99);
+
+        logo.blockList = [
+            // Block 0: two-input block taking arg blocks 1 and 2
+            {
+                name: "setxy",
+                value: null,
+                connections: [null, 1, 2, null],
+                protoblock: {
+                    args: 2,
+                    dockTypes: ["flow", "numberin", "numberin", "flow"],
+                    parameter: false,
+                    flow: outerFlow
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            // Block 1: first Calculate argument exhausts turtle 0's budget via nested runFromBlockNow
+            {
+                name: "calculate",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["numberout"],
+                    arg: jest.fn(() => {
+                        logo.runFromBlockNow(logo, 0, 3, 0, null, 0);
+                        return 10;
+                    })
+                },
+                isValueBlock: () => true,
+                isArgBlock: () => true
+            },
+            // Block 2: second Calculate argument must NOT run after turtle 0 stopped
+            {
+                name: "calculate",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["numberout"],
+                    arg: secondArgAction
+                },
+                isValueBlock: () => true,
+                isArgBlock: () => true
+            },
+            // Block 3: block executed inside first argument that trips the budget
+            {
+                name: "print",
+                value: null,
+                connections: [null],
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow"],
+                    parameter: false,
+                    flow: jest.fn(() => null)
+                },
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+        expect(secondArgAction).not.toHaveBeenCalled();
+        expect(outerFlow).not.toHaveBeenCalled();
+        expect(turtle0.running).toBe(false);
+        expect(turtle1.running).toBe(true);
+        expect(logo.stopTurtle).toBe(false);
     });
 });
 
