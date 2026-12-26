@@ -167,7 +167,7 @@ describe("MeterBlocks setup", () => {
             notation: {
                 notationTempo: jest.fn()
             },
-            tempo: {
+            tempoCollection: {
                 BPMBlocks: [],
                 BPMs: [],
                 BPMTurtles: [],
@@ -462,8 +462,8 @@ describe("MeterBlocks setup", () => {
 
         expect(Singer.MeterActions.setMasterBPM).toHaveBeenCalledWith(120, 0.5, "master");
         expect(logo.notation.notationTempo).toHaveBeenCalledWith(0, 120, 0.5);
-        expect(logo.tempo.BPMBlocks).toContain("master");
-        expect(logo.tempo.BPMs).toEqual([120]);
+        expect(logo.tempoCollection.BPMBlocks).toContain("master");
+        expect(logo.tempoCollection.BPMs).toEqual([120]);
     });
 
     it("clamps legacy master BPM values and records tempo entries", () => {
@@ -487,9 +487,9 @@ describe("MeterBlocks setup", () => {
         block.flow([120], logo, 0, "legacy");
         expect(Singer.masterBPM).toBe(120);
         expect(Singer.defaultBPMFactor).toBe(TONEBPM / 120);
-        expect(logo.tempo.BPMBlocks).toContain("legacy");
+        expect(logo.tempoCollection.BPMBlocks).toContain("legacy");
         // The clamped tempo the block actually set.
-        expect(logo.tempo.BPMs).toEqual([30, 1000, 120]);
+        expect(logo.tempoCollection.BPMs).toEqual([30, 1000, 120]);
     });
 
     it("sets per-turtle BPM values and tempo metadata", () => {
@@ -502,8 +502,8 @@ describe("MeterBlocks setup", () => {
 
         expect(Singer.MeterActions.setBPM).toHaveBeenCalledWith(100, 0.25, 1, "bpm3");
         expect(logo.notation.notationTempo).toHaveBeenCalledWith(1, 100, 0.25);
-        expect(logo.tempo.BPMBlocks).toContain("bpm3");
-        expect(logo.tempo.BPMs).toEqual([100]);
+        expect(logo.tempoCollection.BPMBlocks).toContain("bpm3");
+        expect(logo.tempoCollection.BPMs).toEqual([100]);
     });
 
     it.each(["setmasterbpm2", "setbpm3"])(
@@ -556,8 +556,8 @@ describe("MeterBlocks setup", () => {
 
             block.flow(args, logo, 0, "bpmBlock");
 
-            expect(logo.tempo.BPMs).toEqual([120]);
-            expect(logo.tempo.BPMBlocks).toEqual(["bpmBlock"]);
+            expect(logo.tempoCollection.BPMs).toEqual([120]);
+            expect(logo.tempoCollection.BPMBlocks).toEqual(["bpmBlock"]);
         });
 
         it.each([Infinity, NaN])("treats a %s BPM like an empty label", bpm => {
@@ -566,7 +566,7 @@ describe("MeterBlocks setup", () => {
 
             block.flow([bpm, 0.25], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.BPMs).toEqual([""]);
+            expect(logo.tempoCollection.BPMs).toEqual([""]);
         });
 
         it("falls back to the slot's label when the BPM isn't a number", () => {
@@ -576,7 +576,7 @@ describe("MeterBlocks setup", () => {
 
             block.flow(["90", 0.25], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.BPMs).toEqual(["90"]);
+            expect(logo.tempoCollection.BPMs).toEqual(["90"]);
         });
     });
 
@@ -593,10 +593,10 @@ describe("MeterBlocks setup", () => {
 
         // One turtle per row, in step with BPMBlocks and BPMs. The turtle itself, not its index,
         // which shifts when a turtle is removed.
-        expect(logo.tempo.BPMTurtles).toEqual([turtles[0], turtles[2], turtles[1]]);
-        expect(logo.tempo.BPMTurtles[1]).toBe(turtles[2]);
-        expect(logo.tempo.BPMBlocks).toHaveLength(3);
-        expect(logo.tempo.BPMs).toHaveLength(3);
+        expect(logo.tempoCollection.BPMTurtles).toEqual([turtles[0], turtles[2], turtles[1]]);
+        expect(logo.tempoCollection.BPMTurtles[1]).toBe(turtles[2]);
+        expect(logo.tempoCollection.BPMBlocks).toHaveLength(3);
+        expect(logo.tempoCollection.BPMs).toHaveLength(3);
     });
 
     it("records no turtle outside a Tempo block", () => {
@@ -606,7 +606,7 @@ describe("MeterBlocks setup", () => {
 
         getBlock("setbpm3").flow([200, 0.25], logo, 2, "bpmBlock");
 
-        expect(logo.tempo.BPMTurtles).toEqual([]);
+        expect(logo.tempoCollection.BPMTurtles).toEqual([]);
     });
 
     describe("the beat value given to the Tempo widget", () => {
@@ -619,20 +619,20 @@ describe("MeterBlocks setup", () => {
         it.each(["setmasterbpm2", "setbpm3"])("%s gives its evaluated beat value", name => {
             getBlock(name).flow([120, 1 / 8], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.BPMs).toEqual([120]);
-            expect(logo.tempo.beatValues).toEqual([1 / 8]);
+            expect(logo.tempoCollection.BPMs).toEqual([120]);
+            expect(logo.tempoCollection.beatValues).toEqual([1 / 8]);
         });
 
         it.each([0, -0.25, NaN, Infinity, "1/8"])("gives 1/4 for a beat value of %s", beatValue => {
             getBlock("setmasterbpm2").flow([120, beatValue], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.beatValues).toEqual([0.25]);
+            expect(logo.tempoCollection.beatValues).toEqual([0.25]);
         });
 
         it("gives 1/4 for the legacy master BPM block, which has no beat value", () => {
             getBlock("setmasterbpm").flow([120], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.beatValues).toEqual([0.25]);
+            expect(logo.tempoCollection.beatValues).toEqual([0.25]);
         });
 
         it("keeps one beat value for each recorded BPM block", () => {
@@ -640,8 +640,8 @@ describe("MeterBlocks setup", () => {
             getBlock("setbpm3").flow([120, 1 / 8], logo, 0, "bpmBlock");
             getBlock("setmasterbpm2").flow([60, 1 / 2], logo, 0, "bpmBlock");
 
-            expect(logo.tempo.BPMs).toEqual([90, 120, 60]);
-            expect(logo.tempo.beatValues).toEqual([0.25, 1 / 8, 1 / 2]);
+            expect(logo.tempoCollection.BPMs).toEqual([90, 120, 60]);
+            expect(logo.tempoCollection.beatValues).toEqual([0.25, 1 / 8, 1 / 2]);
         });
     });
 
@@ -782,12 +782,12 @@ describe("MeterBlocks setup", () => {
 
     it("handles meter changes with defaults and widget state", () => {
         const block = getBlock("meter");
-        logo.insideMeterWidget = true;
+        logo.meterWidgetCollection = { turtle: 1, block: null };
         logo.inMusicKeyboard = true;
 
         block.flow([null, null], logo, 1, "meterBlk");
         expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "meterBlk");
-        expect(logo._meterBlock).toBe("meterBlk");
+        expect(logo.meterWidgetCollection.block).toBe("meterBlk");
         expect(logo.musicKeyboard.meterArgs).toEqual([null, null]);
         expect(Singer.MeterActions.setMeter).toHaveBeenCalledWith(4, 0.25, 1);
 

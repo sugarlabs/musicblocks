@@ -1801,7 +1801,11 @@ function setupPitchBlocks(activity) {
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
                 tur.singer.lastNoteTransposition = 0;
                 tur.singer.lastNoteScalarTransposition = 0;
-            } else if (logo.inPitchDrumMatrix) {
+            } else if (
+                logo.inPitchDrumMatrix &&
+                (logo.pitchDrumCollectionTurtle === undefined ||
+                    logo.pitchDrumCollectionTurtle === Number(turtle))
+            ) {
                 // The widget's rows are notes, so use the nearest note and octave. The pitch
                 // path would add the cents as semitones.
                 const note = obj;

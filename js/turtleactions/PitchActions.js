@@ -117,7 +117,11 @@ function setupPitchActions(activity) {
             if (
                 !activity.logo.inMatrix &&
                 !activity.logo.inMusicKeyboard &&
-                !activity.logo.inPitchDrumMatrix &&
+                !(
+                    activity.logo.inPitchDrumMatrix &&
+                    (activity.logo.pitchDrumCollectionTurtle === undefined ||
+                        activity.logo.pitchDrumCollectionTurtle === Number(turtle))
+                ) &&
                 !activity.logo.inArpeggio &&
                 tur.singer.inNoteBlock.length === 0
             ) {

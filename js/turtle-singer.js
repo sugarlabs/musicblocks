@@ -1647,7 +1647,11 @@ class Singer {
             } else if (tur.singer.lastPitch.length < n) {
                 tur.singer.lastPitch.push(pitchNumber);
             }
-        } else if (activity.logo.inPitchDrumMatrix) {
+        } else if (
+            activity.logo.inPitchDrumMatrix &&
+            (activity.logo.pitchDrumCollectionTurtle === undefined ||
+                activity.logo.pitchDrumCollectionTurtle === Number(turtle))
+        ) {
             invertInEdoSteps();
             // A rest ("rest" or "r") is not a row, and a pitch inside Set Drum
             // becomes a drum column instead.

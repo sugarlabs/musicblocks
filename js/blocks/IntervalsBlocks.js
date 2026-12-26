@@ -1570,19 +1570,18 @@ function setupIntervalsBlocks(activity) {
                     return;
                 }
 
-                // Get the mode name and set the mode block connection
-                const modename = Singer.IntervalsActions.GetModename(args[1]);
                 logo.modeBlock = activity.blocks.blockList[blk].connections[2];
+                const collection = logo.modeWidgetCollection;
+                if (
+                    collection &&
+                    String(collection.turtle) === String(turtle) &&
+                    collection.generation === activity.turtles.ithTurtle(turtle).runGeneration
+                ) {
+                    collection.block = logo.modeBlock;
+                }
 
                 // Set the key and mode using Singer.IntervalsActions.setKey method
                 Singer.IntervalsActions.setKey(args[0], args[1], turtle, blk);
-
-                // Update the key and mode for Turtle 0 if inside the mode widget
-                if (logo.insideModeWidget) {
-                    // Ensure logo the mode for Turtle 0 is set, since it is used by the mode widget
-                    activity.turtles.ithTurtle(0).singer.keySignature = args[0] + " " + modename;
-                    logo.notation.notationKey(0, args[0], modename);
-                }
             }
         }
     }

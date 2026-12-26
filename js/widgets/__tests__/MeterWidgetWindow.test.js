@@ -215,6 +215,18 @@ describe("MeterWidgetWindow", () => {
     });
 
     describe("_reset", () => {
+        test("runs the Meter stack on its original turtle", () => {
+            const meter = widget._readMeterBlock();
+            widget._makeInputs(meter);
+            widget._turtle = { singer: {} };
+            widget.activity.turtles = { turtleList: [widget._turtle] };
+            widget._reset(meter);
+            expect(widget.activity.logo.runLogoCommands).toHaveBeenCalledWith(
+                7,
+                undefined,
+                widget._turtle
+            );
+        });
         test("writes the toolbar values into the Meter block and runs the widget again", () => {
             const meter = widget._readMeterBlock();
             widget._makeInputs(meter);

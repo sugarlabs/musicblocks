@@ -240,6 +240,10 @@ function setupEnsembleBlocks(activity) {
             } else {
                 const tur = activity.turtles.ithTurtle(targetTurtle);
 
+                logo.cancelInputRequests(targetTurtle);
+                tur._inputWork = [];
+                tur._inputHandlerContext = null;
+                tur._inputResumeToken = null;
                 tur.queue = [];
                 tur.parentFlowQueue = [];
                 tur.unhighlightQueue = [];
@@ -535,7 +539,16 @@ function setupEnsembleBlocks(activity) {
 
             const targetTurtle = getTargetTurtle(activity.turtles, args[0]);
             if (targetTurtle !== null) {
-                logo.runFromBlock(logo, targetTurtle, args[1], isflow, receivedArg);
+                if (args[1] === null || args[1] === undefined) return;
+                const tur = activity.turtles.ithTurtle(targetTurtle);
+                const work = {
+                    blk: args[1],
+                    flow: isflow,
+                    arg: receivedArg,
+                    independent: true
+                };
+                if (tur._inputHandlerContext) (tur._inputWork ??= []).push(work);
+                else logo.runFromBlock(logo, targetTurtle, args[1], isflow, receivedArg, work);
             } else {
                 if (_THIS_IS_MUSIC_BLOCKS_) {
                     activity.errorMsg(_("Cannot find mouse") + " " + args[0], blk);

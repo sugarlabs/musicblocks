@@ -1060,7 +1060,29 @@ function setupActionBlocks(activity) {
                         return;
                     }
 
-                    if (tur.running) {
+                    const request = tur._inputRequest;
+                    const waitingForInput = request && request.runGeneration === tur.runGeneration;
+                    const handler = tur._inputHandlerContext;
+                    // Keep events in order until Input and its deferred handlers finish.
+                    if (
+                        !(tur.calculating > 0 || tur.singer?.justCounting?.length > 0) &&
+                        (waitingForInput ||
+                            tur._inputResumeToken ||
+                            handler ||
+                            tur._inputWork?.length)
+                    ) {
+                        (tur._inputWork ??= []).push({
+                            blk: logo.actions[args[1]],
+                            flow: false,
+                            arg: receivedArg,
+                            independent: true,
+                            fromEvent: true,
+                            resetClock:
+                                !tur.running ||
+                                (waitingForInput && !request.continuation) ||
+                                Boolean(handler && !handler.continuation)
+                        });
+                    } else if (tur.running) {
                         const queueBlock = new Queue(logo.actions[args[1]], 1, blk, receivedArg);
                         // Tells this run apart from the block after Listen, which
                         // is queued with the same parent.

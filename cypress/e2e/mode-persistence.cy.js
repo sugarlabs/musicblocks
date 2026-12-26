@@ -46,8 +46,15 @@ const waitForProjectLoaded = (expectedNames, opts = {}) => {
     });
 };
 
-const keySignature = win =>
-    win.ActivityContext.getActivity().turtles.ithTurtle(0).singer.keySignature;
+const keySignature = win => {
+    const activity = win.ActivityContext.getActivity();
+    // Imported projects may use a different turtle than the original workspace.
+    const start = activity.blocks.blockList.find(
+        block => block && !block.trash && block.name === "start"
+    );
+    expect(start, "loaded project start block").to.exist;
+    return activity.turtles.ithTurtle(start.value).singer.keySignature;
+};
 
 const PROJECT_BLOCKS = ["start", "modewidget", "setkey2", "modename"];
 

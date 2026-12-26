@@ -588,7 +588,12 @@ function setupExtrasBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const cblk = activity.blocks.blockList[blk].connections[1];
-            if (logo.inOscilloscope && cblk !== null) {
+            if (
+                logo.inOscilloscope &&
+                (logo.oscilloscopeCollectionTurtle === undefined ||
+                    logo.oscilloscopeCollectionTurtle === Number(turtle)) &&
+                cblk !== null
+            ) {
                 const name = activity.blocks.blockList[cblk].value;
                 let turtleIndex = -1;
                 for (let i = 0; i < activity.turtles.getTurtleCount(); i++) {

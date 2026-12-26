@@ -140,8 +140,9 @@ class MeterWidget {
      * @param {object} activity - The activity object.
      * @param {number} widgetBlock - The widget block number.
      * @param {number} [turtle] - The turtle that ran the Meter widget block.
+     * @param {number} [meterBlock] - The validated meter block to edit.
      */
-    constructor(activity, widgetBlock, turtle) {
+    constructor(activity, widgetBlock, turtle, meterBlock = activity.logo._meterBlock) {
         MeterWidget.installModules();
 
         /**
@@ -166,7 +167,7 @@ class MeterWidget {
          * @type {number}
          * @private
          */
-        this._meterBlock = this.activity.logo._meterBlock;
+        this._meterBlock = meterBlock;
 
         /**
          * Array to store strong beats.

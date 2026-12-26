@@ -90,6 +90,22 @@ describe("DOM query helpers", () => {
 });
 
 describe("hideDOMLabel()", () => {
+    it("keeps an unanswered Input visible while hiding an ordinary editor", () => {
+        const input = document.createElement("input");
+        input.id = "textLabel";
+        input.dataset.inputRequest = "true";
+        input.style.display = "block";
+        document.body.appendChild(input);
+        try {
+            hideDOMLabel();
+            expect(input.style.display).toBe("block");
+            delete input.dataset.inputRequest;
+            hideDOMLabel();
+            expect(input.style.display).toBe("none");
+        } finally {
+            input.remove();
+        }
+    });
     afterEach(() => {
         jest.restoreAllMocks();
     });
