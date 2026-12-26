@@ -724,10 +724,10 @@ Turtles.TurtlesModel = class {
     }
 
     /**
-     * @returns number of turtles
+     * @returns the turtles that count as mice, in turtle list order
      * (excluding turtles in the trash and companion turtles)
      */
-    turtleCount() {
+    getActiveTurtles() {
         const totalTurtles = this.getTurtleCount();
         const firstClaimer = new Int32Array(totalTurtles).fill(-1);
 
@@ -738,14 +738,23 @@ Turtles.TurtlesModel = class {
             }
         }
 
-        let count = 0;
+        const activeTurtles = [];
         for (let t = 0; t < totalTurtles; t++) {
             const comp = firstClaimer[t] !== -1 ? firstClaimer[t] : t;
-            if (comp === t && !this.getTurtle(t).inTrash) {
-                count += 1;
+            const turtle = this.getTurtle(t);
+            if (comp === t && !turtle.inTrash) {
+                activeTurtles.push(turtle);
             }
         }
-        return count;
+        return activeTurtles;
+    }
+
+    /**
+     * @returns number of turtles
+     * (excluding turtles in the trash and companion turtles)
+     */
+    turtleCount() {
+        return this.getActiveTurtles().length;
     }
 };
 

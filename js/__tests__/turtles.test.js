@@ -1415,7 +1415,8 @@ describe("turtleCount", () => {
         turtles = {
             getTurtleCount: jest.fn(),
             getTurtle: jest.fn(),
-            turtleCount: Turtles.TurtlesModel.prototype.turtleCount
+            turtleCount: Turtles.TurtlesModel.prototype.turtleCount,
+            getActiveTurtles: Turtles.TurtlesModel.prototype.getActiveTurtles
         };
     });
 
@@ -1455,6 +1456,19 @@ describe("turtleCount", () => {
         turtles.getTurtle.mockImplementation(t => ({ companionTurtle: t, inTrash: false }));
 
         expect(turtles.turtleCount()).toBe(1);
+    });
+
+    test("lists active turtles in order, skipping trashed and companion turtles", () => {
+        const list = [
+            { name: "A", companionTurtle: 1, inTrash: false },
+            { name: "companion of A", inTrash: false },
+            { name: "B", inTrash: true },
+            { name: "C", inTrash: false }
+        ];
+        turtles.getTurtleCount.mockReturnValue(list.length);
+        turtles.getTurtle.mockImplementation(t => list[t]);
+
+        expect(turtles.getActiveTurtles().map(turtle => turtle.name)).toEqual(["A", "C"]);
     });
 
     test("does not count a self-referencing turtle if someone else claims it first", () => {
