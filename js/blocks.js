@@ -169,6 +169,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "setnotevolume2",
     "setratio",
     "setscalartransposition",
+    "setsynthvolume2",
     "settimbre",
     "settransposition",
     "setvoice",
@@ -7078,6 +7079,7 @@ class Blocks {
                         case "setnotevolume2":
                         case "setratio":
                         case "setscalartransposition":
+                        case "setsynthvolume2":
                         case "settimbre":
                         case "settransposition":
                         case "setvoice":
@@ -7111,6 +7113,14 @@ class Blocks {
                                     { preserveSession: true }
                                 );
                                 return;
+                            }
+
+                            if (name === "setsynthvolume2" && len === 4) {
+                                // Legacy FlowBlock saves used [parent, synth, volume, next].
+                                // Insert an empty clamp-body slot so the continuation and any
+                                // repaired hidden block stay on dock 4 instead of doubling on dock 3.
+                                blockObjs[b][4].splice(3, 0, null);
+                                len = blockObjs[b][4].length;
                             }
 
                             if (last(blockObjs[b][4]) === null) {
@@ -7381,6 +7391,16 @@ class Blocks {
                             ": punting loading of new blocks!",
                         repairOutOfRange.blockData,
                         _("Cannot load project: invalid block connection detected.")
+                    );
+                    return;
+                }
+
+                if (Blocks.hasCycle(blockObjs)) {
+                    abortLoad(
+                        "Circular connection detected after block repair. Punting loading of new blocks!",
+                        blockObjs,
+                        _("Cannot load project: circular block connection detected."),
+                        { preserveSession: true }
                     );
                     return;
                 }
@@ -8308,7 +8328,13 @@ class Blocks {
                         break;
                     case "wrapmode":
                         postProcess = args => {
-                            that.blockList[args[0]].value = args[1];
+                            let wrapVal = args[1];
+                            if (wrapVal === null || wrapVal === true) {
+                                wrapVal = "on";
+                            } else if (wrapVal === false) {
+                                wrapVal = "off";
+                            }
+                            that.blockList[args[0]].value = wrapVal;
                             that.updateBlockText(args[0]);
                         };
 

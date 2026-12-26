@@ -321,6 +321,17 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
         }
     };
 
+    // A tie joins two notes, so a tie next to a rest isn't written.
+    const __tieTouchesRest = index => {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = index - 1;
+        while (before >= 0 && !Array.isArray(staging[turtle][before])) before--;
+        let after = index + 1;
+        while (after < staging[turtle].length && !Array.isArray(staging[turtle][after])) after++;
+        return isRest(staging[turtle][before]) || isRest(staging[turtle][after]);
+    };
+
     const __processTuplet = (logo, turtle, i, count) => {
         let j = 0;
         let k = 0;
@@ -371,7 +382,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else if (staging[turtle][i + j] === "tie") {
-                logo.notationNotes[turtle] += "~";
+                if (!__tieTouchesRest(i + j)) {
+                    logo.notationNotes[turtle] += "~";
+                }
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
             } else {
@@ -501,7 +514,9 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "\\harmonicsOff ";
                     break;
                 case "tie":
-                    logo.notationNotes[turtle] += "~";
+                    if (!__tieTouchesRest(i)) {
+                        logo.notationNotes[turtle] += "~";
+                    }
                     break;
                 case "key": {
                     let wroteKey = false;
@@ -905,6 +920,35 @@ const saveLilypondOutput = function (activity) {
 
     turtleCount += Object.keys(clonedStaging).length;
 
+    // Meter, pickup, swing, tempo marks, text and hairpins are written only on the
+    // pitched staff, so keep a staff that carries them even when all its notes are rests.
+    const __pitchedOnly = [
+        "meter",
+        "pickup",
+        "swing",
+        "tempo",
+        "markup",
+        "markdown",
+        "begin crescendo",
+        "begin decrescendo"
+    ];
+    const __onlyRests = entries => {
+        for (let i = 0; i < entries.length; i++) {
+            const obj = entries[i];
+            if (Array.isArray(obj)) {
+                if (!(Array.isArray(obj[0]) && obj[0].every(note => note === "R"))) {
+                    return false;
+                }
+            } else if (__pitchedOnly.includes(obj)) {
+                return false;
+            } else if (obj === "key") {
+                // Skip the key's root and mode, which could share a marker's name.
+                i += 2;
+            }
+        }
+        return true;
+    };
+
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
         // Check to see if there are any notes in the drum staging.
@@ -920,6 +964,11 @@ const saveLilypondOutput = function (activity) {
             clonedStaging[turtleCount.toString()] = [
                 ...activity.logo.notation.notationDrumStaging[t]
             ];
+            // A turtle that only plays drums stages a rest for each drum note;
+            // its drum staff already holds that time, so drop the staff of rests.
+            if (Array.isArray(clonedStaging[t]) && __onlyRests(clonedStaging[t])) {
+                clonedStaging[t] = [];
+            }
         } else {
             clonedStaging[turtleCount.toString()] = [];
         }

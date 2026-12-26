@@ -512,6 +512,22 @@ class AbcExporter {
         );
     }
 
+    /**
+     * Whether the tie staged at index i is next to a rest. A tie joins two notes, so such a
+     * tie isn't written.
+     * @param {number} i - index of the tie in the staging
+     * @returns {boolean}
+     */
+    __tieTouchesRest(i) {
+        const isRest = entry =>
+            Array.isArray(entry) && !entry[NOTATIONNOTE].some(pitch => pitch !== "R");
+        let before = i - 1;
+        while (before >= 0 && !Array.isArray(this.staging[before])) before--;
+        let after = i + 1;
+        while (after < this.staging.length && !Array.isArray(this.staging[after])) after++;
+        return isRest(this.staging[before]) || isRest(this.staging[after]);
+    }
+
     processStringMarker(obj, i) {
         switch (obj) {
             case "break":
@@ -589,6 +605,9 @@ class AbcExporter {
                 }
                 break;
             case "tie":
+                if (this.__tieTouchesRest(i)) {
+                    break;
+                }
                 if (this.parts.length > 0 && this.parts[this.parts.length - 1] === "| ") {
                     if (this.parts.length > 1 && this.parts[this.parts.length - 2].endsWith(" ")) {
                         const last = this.parts[this.parts.length - 2];

@@ -101,6 +101,85 @@ beforeAll(() => {
     global.toFraction = toFraction;
 });
 
+describe("ABC dynamics", () => {
+    const parse = text => parseAndCapture(ABCJS.parseOnly(`X:1\nM:2/4\nL:1/4\nK:C\n${text}\n`)[0]);
+    const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+    test("preserves all common dynamics before notes and rests", async () => {
+        const blocks = await parse("!pp!C !p!C | !mp!z !mf![CE] | !f!C !ff!C |");
+        const volumes = blocksOfType(blocks, "setsynthvolume");
+        expect(volumes.map(block => blocks[block[4][2]][1][1].value)).toEqual([
+            20, 35, 50, 65, 80, 100
+        ]);
+        expect(volumes.map(block => nameOf(blocks[blocks[block[4][3]][4][1]]))).toEqual([
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote",
+            "newnote"
+        ]);
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("captures the starting volume and restores it on each repeat pass", async () => {
+        const blocks = await parse("!p!C D |: C !f!D :|");
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const reset = blocks[repeat[4][2]];
+        expect(nameOf(reset)).toBe("setsynthvolume");
+        expect(nameOf(blocks[reset[4][2]])).toBe("namedbox");
+        const capture = blocksOfType(blocks, "storein2").find(
+            block => block[1][1].value === blocks[reset[4][2]][1][1].value
+        );
+        expect(nameOf(blocks[capture[4][1]])).toBe("synthvolumefactor");
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("links volume and tempo resets when both change inside a repeat", async () => {
+        const blocks = await parse("|: C !f!D [Q:1/4=120] E F :|");
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const volume = blocks[repeat[4][2]];
+        const tempo = blocks[blocks[volume[4][3]][4][1]];
+        expect(nameOf(volume)).toBe("setsynthvolume");
+        expect(nameOf(tempo)).toBe("setbpm3");
+        expect(nameOf(blocks[blocks[tempo[4][3]][4][1]])).toBe("nameddo");
+        blocks.forEach(block =>
+            block[4].forEach(id => {
+                if (id !== null) expect(blocks[id][4]).toContain(block[0]);
+            })
+        );
+    });
+
+    test("keeps staccato and applies a marking before its note", async () => {
+        const blocks = await parse("!p!.C D |");
+        const volume = blocksOfType(blocks, "setsynthvolume")[0];
+        expect(nameOf(blocks[blocks[volume[4][3]][4][1]])).toBe("newstaccato");
+    });
+
+    test("does not add volume blocks for unsupported decorations", async () => {
+        const blocks = await parse("!trill!C D |");
+        expect(blocksOfType(blocks, "setsynthvolume")).toHaveLength(0);
+    });
+
+    test("applies a dynamic attached to a spacer without adding a timed note or rest", async () => {
+        const blocks = await parse("!p!y C |");
+        const [volume] = blocksOfType(blocks, "setsynthvolume");
+        const [note] = blocksOfType(blocks, "newnote");
+        expect(blocks[volume[4][2]][1][1].value).toBe(35);
+        expect(blocks[volume[4][3]][4][1]).toBe(note[0]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
+        expect(blocksOfType(blocks, "rest2")).toHaveLength(0);
+    });
+});
+
 afterEach(() => {
     jest.clearAllMocks();
 });
