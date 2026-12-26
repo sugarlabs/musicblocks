@@ -636,6 +636,19 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(result).toBe("0/1");
     });
 
+    test.each([NaN, Infinity, -Infinity])(
+        "real FloatToStringBlock arg() rejects non-finite %p with NANERRORMSG",
+        nonFinite => {
+            activity.blocks.blockList[blk].connections[1] = "blk2";
+            logo.parseArg = jest.fn(() => nonFinite);
+            global.mixedNumber.mockClear();
+            const result = instances["FloatToStringBlock"].arg(logo, turtle, blk, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, blk);
+            expect(global.mixedNumber).not.toHaveBeenCalled();
+            expect(result).toBe("0/1");
+        }
+    );
+
     test("real SaveSVGBlock flow() calls errorMsg when args[0] is null", () => {
         instances["SaveSVGBlock"].flow([null], logo, turtle, blk);
         expect(activity.errorMsg).toHaveBeenCalled();
