@@ -317,7 +317,11 @@ jobs:
     # Cypress end-to-end tests
     # ----------------------------------------------------------------------
     e2e:
-        name: Cypress E2E
+        name: Cypress E2E (${{ matrix.shard }}/2)
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
         runs-on: ubuntu-26.04
         timeout-minutes: 30
         steps:
@@ -344,6 +348,10 @@ jobs:
                   fi
               shell: bash
 
+            - name: Select Cypress specs
+              id: specs
+              run: node .github/scripts/cypress-shard.js ${{ matrix.shard }} ${{ strategy.job-total }} >> "$GITHUB_OUTPUT"
+
             - name: Run Cypress E2E tests
               uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # v7.4.10
               with:
@@ -351,6 +359,7 @@ jobs:
                   start: npm start
                   wait-on: "http://127.0.0.1:3000"
                   wait-on-timeout: 120
+                  spec: ${{ steps.specs.outputs.files }}
                   browser: electron
                   config: video=false
 
@@ -358,7 +367,7 @@ jobs:
               if: failure()
               uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
-                  name: cypress-screenshots
+                  name: cypress-screenshots-${{ matrix.shard }}
                   path: cypress/screenshots
                   if-no-files-found: ignore
 
