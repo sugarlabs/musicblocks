@@ -151,6 +151,27 @@
                         <label for="local-search" class="material-icons project-search-icon" aria-hidden="true">search</label>
                     </div>
                 </div>
+                <div id="local-folder-controls" hidden>
+                    <div class="local-folder-row">
+                        <label for="local-folder-filter">
+                            <span id="local-folder-heading"></span>
+                            <select id="local-folder-filter" class="browser-default"></select>
+                        </label>
+                        <button type="button" id="local-folder-add" class="btn"></button>
+                        <button type="button" id="local-folder-rename" class="btn-flat"></button>
+                        <button type="button" id="local-folder-remove" class="btn-flat"></button>
+                    </div>
+                    <form id="local-folder-form" hidden>
+                        <div class="local-folder-row">
+                            <label for="local-folder-name">
+                                <span id="local-folder-name-label"></span>
+                                <input id="local-folder-name" type="text" required />
+                            </label>
+                            <button type="submit" id="local-folder-save" class="btn"></button>
+                            <button type="button" id="local-folder-cancel" class="btn-flat"></button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
         <div class="container">
