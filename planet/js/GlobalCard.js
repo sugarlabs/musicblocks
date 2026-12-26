@@ -51,11 +51,11 @@ class GlobalCard {
                         </div> 
                     </div> 
 
-                    <div class="card-action"> 
-                        <div class="flexcontainer"> 
+                         <div class="card-action">
+                        <div class="flexcontainer">
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "More Details"
-                            )}" id="global-project-more-details-{ID}"><i class="material-icons">info</i></a> 
+                            )}" id="global-project-more-details-{ID}"><i class="material-icons">info</i></a>
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Open in Music Blocks"
                             )}" id="global-project-open-{ID}"><i class="material-icons">launch</i></a>
@@ -64,7 +64,10 @@ class GlobalCard {
                             )}" id="global-project-fork-{ID}"><i class="material-icons">call_split</i></button>
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Merge with current project"
-                            )}" id="global-project-merge-{ID}"><i class="material-icons">merge_type</i></a> 
+                            )}" id="global-project-merge-{ID}"><i class="material-icons">merge_type</i></a>
+                            <button type="button" class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                "Unpublish project"
+                            )}" aria-label="${_("Unpublish project")}" id="global-project-unpublish-{ID}" style="display:none;"><i class="material-icons">cloud_off</i></button>
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Like project"
                             )}" id="global-project-like-{ID}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
@@ -72,7 +75,9 @@ class GlobalCard {
                             <div class="global-share-container" id="global-share-{ID}">
                                 <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                     "Share project"
-                                )}" id="global-project-share-{ID}"><i class="material-icons">share</i></a> 
+                                )}" id="global-project-share-{ID}"><i class="material-icons">share</i></a>
+
+
                             
                                 <div class="card share-card" id="global-sharebox-{ID}" style="display:none;"> 
                                     <div class="card-content shareurltext"> 
@@ -292,6 +297,20 @@ class GlobalCard {
         frag.getElementById(`global-project-merge-${this.id}`).addEventListener("click", evt => {
             Planet.GlobalPlanet.mergeGlobalProject(this.id);
         });
+
+        // set unpublish button listener
+
+        const unpublishBtn = frag.getElementById(`global-project-unpublish-${this.id}`);
+        if (
+            unpublishBtn &&
+            Planet.GlobalPlanet?.searchMode === "USER_PROJECTS" &&
+            Planet.ServerInterface?.ownsRepo?.(this.id)
+        ) {
+            unpublishBtn.style.display = "";
+            unpublishBtn.addEventListener("click", () => {
+                this.unpublish();
+            });
+        }
 
         // set share button listener
 
@@ -587,6 +606,80 @@ class GlobalCard {
         if (!button) return;
         this._setLikeTooltip(button, liked);
         if (typeof jQuery === "function") jQuery(button).tooltip({ delay: 50 });
+    }
+    unpublish() {
+        const Planet = this.Planet;
+        const repoName = this.id;
+        const notify = (message, isError = false) => {
+            Planet?.SaveInterface?.showToast?.(message, isError);
+        };
+
+        if (!repoName || !Planet.ServerInterface?.ownsRepo?.(repoName)) {
+            notify(
+                _("You do not have permission to unpublish this project from this browser."),
+                true
+            );
+            return;
+        }
+
+        const projectTable = Planet.LocalPlanet?.ProjectTable || {};
+        const matchingPublications = Object.entries(projectTable)
+            .filter(([, localProject]) => localProject?.PublishedData?.repoName === repoName)
+            .map(([localId, localProject]) => [localId, localProject.PublishedData]);
+
+        document.getElementById("unpublisher-title").textContent = this.ProjectData.ProjectName;
+        document.getElementById("unpublisher-button").onclick = () => {
+            Planet.ServerInterface.toggleProjectVisibility(repoName, false, async result => {
+                if (!result.success) {
+                    notify(_("Could not unpublish project. Please try again."), true);
+                    return;
+                }
+
+                const cached = Planet.GlobalPlanet.cache[repoName];
+                if (cached) cached.visible = 0;
+
+                try {
+                    for (const [localId, published] of matchingPublications) {
+                        const localProject = Planet.LocalPlanet?.ProjectTable?.[localId];
+                        if (localProject?.PublishedData === published) {
+                            const gitRepo = localProject.GitRepoData;
+                            if (!gitRepo?.repoName || gitRepo.repoName === repoName) {
+                                await Planet.ProjectStorage.addGitRepoData(
+                                    localId,
+                                    repoName,
+                                    published.ProjectDescription,
+                                    published.ProjectTags,
+                                    gitRepo?.hashedKey
+                                );
+                            }
+                            if (
+                                Planet.LocalPlanet?.ProjectTable?.[localId]?.PublishedData ===
+                                published
+                            ) {
+                                await Planet.ProjectStorage.addPublishedData(localId, null);
+                            }
+                        }
+                    }
+                    if (
+                        cached &&
+                        Planet.ServerInterface?.cacheManager?.cacheMetadata &&
+                        !(await Planet.ServerInterface.cacheManager.cacheMetadata(repoName, cached))
+                    ) {
+                        throw new Error("Could not cache project visibility.");
+                    }
+                    notify(_("Project unpublished."));
+                } catch (error) {
+                    console.error("[GlobalCard] Could not save publication state:", error);
+                    notify(
+                        _("Project unpublished, but the change could not be saved on this device."),
+                        true
+                    );
+                }
+                Planet.LocalPlanet?.updateProjects?.();
+                Planet.GlobalPlanet?.refreshProjects?.();
+            });
+        };
+        jQuery("#unpublisher").modal("open");
     }
 
     init(id) {
