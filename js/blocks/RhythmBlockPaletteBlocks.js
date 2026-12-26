@@ -72,7 +72,12 @@ function setupRhythmBlockPaletteBlocks(activity) {
         // A notation export runs on its own clock, not in real time, so a timer would fire
         // after the blocks that follow. Each note advances the turtle's time, so staging the
         // notes now still puts them in order.
-        if (logo._exportingNotation) {
+        // A counting run (Note counter, Sum note values, Glide) reads its result as soon as it
+        // returns, so a timer would fire too late to be counted and would then play the note.
+        if (
+            logo._exportingNotation ||
+            activity.turtles.ithTurtle(turtle).singer.justCounting.length > 0
+        ) {
             processNote();
             return;
         }
@@ -317,7 +322,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }
@@ -996,7 +1003,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                             totalBeats += beatValue;
                         }
 
-                        tur.doWait(totalBeats - beatValue);
+                        if (!tur.singer.suppressOutput) {
+                            tur.doWait(totalBeats - beatValue);
+                        }
                     } else {
                         tur.doWait(0);
                     }
@@ -1266,7 +1275,9 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     );
                 }
 
-                tur.doWait((arg0 - 1) * beatValue);
+                if (!tur.singer.suppressOutput) {
+                    tur.doWait((arg0 - 1) * beatValue);
+                }
             }
         }
     }
