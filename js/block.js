@@ -721,6 +721,7 @@ class Block {
         this.postProcessArg = null;
         this.controller = null;
 
+        this._thumbnailLoadGeneration = (this._thumbnailLoadGeneration || 0) + 1;
         this.protoblock = null;
         this.blocks = null;
         this.activity = null;
@@ -2495,7 +2496,11 @@ class Block {
         const image = new Image();
 
         image.onload = () => {
-            if (loadGeneration !== that._thumbnailLoadGeneration) {
+            if (
+                loadGeneration !== that._thumbnailLoadGeneration ||
+                !that.blocks ||
+                !that.container
+            ) {
                 return;
             }
 
@@ -2570,7 +2575,11 @@ class Block {
             that.updateCache();
         };
         image.onerror = () => {
-            if (loadGeneration !== that._thumbnailLoadGeneration) {
+            if (
+                loadGeneration !== that._thumbnailLoadGeneration ||
+                !that.blocks ||
+                !that.container
+            ) {
                 return;
             }
 
@@ -2693,6 +2702,48 @@ class Block {
     }
 
     /**
+     * Restores a saved redoActionHistory while excluding any entries that
+     * reference blocks permanently disposed by emptyTrash().
+     * @param {Array<object>} savedRedoHistory - Saved redo history array.
+     */
+    _restoreRedoHistory(savedRedoHistory) {
+        if (
+            this.blocks._disposedBlockIds instanceof Set &&
+            this.blocks._disposedBlockIds.size > 0 &&
+            Array.isArray(savedRedoHistory)
+        ) {
+            const disposed = this.blocks._disposedBlockIds;
+            for (let i = savedRedoHistory.length - 1; i >= 0; i--) {
+                const entry = savedRedoHistory[i];
+                if (!entry) continue;
+                if (
+                    disposed.has(entry.blockId) ||
+                    (entry.bottom !== undefined &&
+                        entry.bottom !== null &&
+                        disposed.has(entry.bottom))
+                ) {
+                    savedRedoHistory.splice(i, 1);
+                    continue;
+                }
+                if (entry.from && disposed.has(entry.from.parent)) {
+                    entry.from = { parent: null, slot: null };
+                }
+                if (entry.to && disposed.has(entry.to.parent)) {
+                    entry.to = { parent: null, slot: null };
+                }
+                if (
+                    entry.displaced !== undefined &&
+                    entry.displaced !== null &&
+                    disposed.has(entry.displaced)
+                ) {
+                    entry.displaced = null;
+                }
+            }
+        }
+        this.blocks.redoActionHistory = savedRedoHistory;
+    }
+
+    /**
      * Removes an unused reservation and restores redo history when still safe.
      * @param {object} reservation - Reservation returned by _reserveValueChange.
      */
@@ -2703,7 +2754,7 @@ class Block {
             if (redoIndex !== -1) {
                 this.blocks.redoActionHistory.splice(redoIndex, 1);
                 if (this.blocks.redoActionHistory.length === 0) {
-                    this.blocks.redoActionHistory = reservation.redoActionHistory;
+                    this._restoreRedoHistory(reservation.redoActionHistory);
                 }
             }
             return;
@@ -2712,7 +2763,7 @@ class Block {
         const wasLatestAction = actionIndex === this.blocks.actionHistory.length - 1;
         this.blocks.actionHistory.splice(actionIndex, 1);
         if (wasLatestAction && this.blocks.redoActionHistory.length === 0) {
-            this.blocks.redoActionHistory = reservation.redoActionHistory;
+            this._restoreRedoHistory(reservation.redoActionHistory);
         }
     }
 

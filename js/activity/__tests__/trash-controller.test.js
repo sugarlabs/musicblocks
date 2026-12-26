@@ -542,10 +542,12 @@ describe("TrashController.renderTrashView", () => {
         expect(trashView.querySelectorAll(".trash-item").length).toBe(2);
         expect(document.getElementById("restoreLastIcon")).not.toBeNull();
         expect(document.getElementById("restoreAllIcon")).not.toBeNull();
+        expect(document.getElementById("emptyTrashIcon")).not.toBeNull();
         expect(document.getElementById("restoreLastIcon").dataset.tooltip).toBe(
             "Restore last item"
         );
         expect(document.getElementById("restoreAllIcon").dataset.tooltip).toBe("Restore all items");
+        expect(document.getElementById("emptyTrashIcon").dataset.tooltip).toBe("Empty trash");
     });
 
     test("initializes restore controls with the standard toolbar tooltip", () => {
@@ -673,6 +675,7 @@ describe("setupTrashController", () => {
         expect(activity.trashController).toBe(controller);
         expect(typeof activity.restoreTrash).toBe("function");
         expect(typeof activity.restoreTrashPop).toBe("function");
+        expect(typeof activity.emptyTrash).toBe("function");
         expect(typeof activity._restoreTrashById).toBe("function");
         expect(typeof activity._renderTrashView).toBe("function");
         expect(typeof activity._showTrashPreviewPopup).toBe("function");
@@ -700,5 +703,236 @@ describe("setupTrashController", () => {
         activity._restoreTrashById("blk1");
 
         expect(spy).toHaveBeenCalledWith("blk1");
+    });
+});
+
+describe("TrashController.emptyTrash", () => {
+    test("notifies the user when the trash is already empty", () => {
+        const activity = makeActivity();
+        const controller = new TrashController(activity);
+
+        controller.emptyTrash();
+
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash can is empty.", 3000);
+    });
+
+    test("clears trashStacks and trashPreviews, hides trashView, and notifies user", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blk2 = makeBlock();
+        activity.blocks.trashStacks = ["blk1", "blk2"];
+        activity.blocks.trashPreviews = {
+            blk1: "data:image/svg+xml;utf8,<svg/>",
+            blk2: "data:image/svg+xml;utf8,<svg/>"
+        };
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        controller.emptyTrash();
+
+        expect(activity.blocks.trashStacks).toEqual([]);
+        expect(activity.blocks.trashPreviews).toEqual({});
+        expect(document.getElementById("trashView").classList.contains("hidden")).toBe(true);
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash emptied.", 3000);
+    });
+
+    test("emptyTrash button prompts for confirmation and aborts when canceled", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(false);
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        document.getElementById("emptyTrashIcon").click();
+
+        expect(confirmSpy).toHaveBeenCalledWith("Permanently empty the trash?");
+        expect(activity.blocks.trashStacks).toEqual(["blk1"]);
+        confirmSpy.mockRestore();
+    });
+
+    test("emptyTrash button empties trash when confirmed", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        document.getElementById("emptyTrashIcon").click();
+
+        expect(confirmSpy).toHaveBeenCalledWith("Permanently empty the trash?");
+        expect(activity.blocks.trashStacks).toEqual([]);
+        expect(activity.blocks.trashPreviews).toEqual({});
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash emptied.", 3000);
+        confirmSpy.mockRestore();
+    });
+
+    test("emptyTrash disposes trashed blocks, clears trashPositions, and prunes trash history", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blkChild = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.trashPositions = {
+            blk1: { x: 10, y: 20 },
+            blkChild: { x: 10, y: 40 }
+        };
+        activity.blocks.dragGroup = [];
+        activity.blocks.findDragGroup = jest.fn(() => {
+            activity.blocks.dragGroup = ["blk1", "blkChild"];
+        });
+        activity.blocks.disposeBlock = jest.fn();
+        activity.blocks.actionHistory = [
+            { type: "move", blockId: "other" },
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } }
+        ];
+        activity.blocks.redoActionHistory = [
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } },
+            { type: "value_change", blockId: "other" }
+        ];
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.blocks.findDragGroup).toHaveBeenCalledWith("blk1");
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blk1");
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blkChild");
+        expect(activity.blocks.trashPositions).toEqual({});
+        expect(activity.blocks.actionHistory).toEqual([{ type: "move", blockId: "other" }]);
+        expect(activity.blocks.redoActionHistory).toEqual([
+            { type: "value_change", blockId: "other" }
+        ]);
+    });
+
+    test("emptyTrash removes move, restore, and value_change entries referencing disposed blocks while preserving unrelated ops", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blkChild = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.dragGroup = [];
+        activity.blocks.findDragGroup = jest.fn(() => {
+            activity.blocks.dragGroup = ["blk1", "blkChild"];
+        });
+        activity.blocks.disposeBlock = jest.fn();
+        activity.blocks.actionHistory = [
+            { type: "move", blockId: "other", oldX: 10, oldY: 20, newX: 30, newY: 40 },
+            {
+                type: "move",
+                blockId: "blk1",
+                bottom: "blkChild",
+                from: { parent: null, slot: null },
+                to: { parent: null, slot: null },
+                oldX: 0,
+                oldY: 0,
+                newX: 50,
+                newY: 60
+            },
+            { type: "value_change", blockId: "blkChild", oldValue: 1, newValue: 2 },
+            { type: "trash", blockId: "blk1", from: { parent: null, slot: null } },
+            {
+                type: "move",
+                blockId: "liveNeighbour",
+                from: { parent: "blk1", slot: 1 },
+                to: { parent: "liveParent", slot: 1 },
+                displaced: "blkChild"
+            }
+        ];
+        activity.blocks.redoActionHistory = [
+            {
+                type: "move",
+                blockId: "blk1",
+                from: { parent: null, slot: null },
+                to: { parent: null, slot: null }
+            },
+            { type: "restore", blockId: "blk1" },
+            { type: "move", blockId: "other2", to: { parent: "blkChild", slot: 0 } }
+        ];
+        const liveStartBlock = makeBlock();
+        activity.turtles = {
+            turtleList: [
+                { startBlock: activity.blocks.blockList.blk1 },
+                { startBlock: liveStartBlock }
+            ]
+        };
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.turtles.turtleList[0].startBlock).toBeNull();
+        expect(activity.turtles.turtleList[1].startBlock).toBe(liveStartBlock);
+        expect(activity.blocks.actionHistory).toEqual([
+            { type: "move", blockId: "other", oldX: 10, oldY: 20, newX: 30, newY: 40 },
+            {
+                type: "move",
+                blockId: "liveNeighbour",
+                from: { parent: null, slot: null },
+                to: { parent: "liveParent", slot: 1 },
+                displaced: null
+            }
+        ]);
+        expect(activity.blocks.redoActionHistory).toEqual([
+            { type: "move", blockId: "other2", to: { parent: null, slot: null } }
+        ]);
+    });
+
+    test("emptyTrash stops pending playback before disposing blocks", () => {
+        const callOrder = [];
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity._cancelPendingRun = jest.fn(() => callOrder.push("cancelPendingRun"));
+        activity.toolbarController = {
+            hardStop: jest.fn(() => {
+                callOrder.push("hardStop");
+                return true;
+            })
+        };
+        activity.blocks.disposeBlock = jest.fn(() => callOrder.push("disposeBlock"));
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity._cancelPendingRun).toHaveBeenCalledTimes(1);
+        expect(activity.toolbarController.hardStop).toHaveBeenCalledWith(false);
+        expect(callOrder).toEqual(["cancelPendingRun", "hardStop", "disposeBlock"]);
+    });
+
+    test("emptyTrash falls back to logo.doStopTurtles when toolbarController is absent", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.logo = { doStopTurtles: jest.fn() };
+        activity.blocks.disposeBlock = jest.fn();
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.logo.doStopTurtles).toHaveBeenCalledTimes(1);
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blk1");
+    });
+
+    test("emptyTrash refuses to run while an undo or redo step is in flight", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.isUndoingOrRedoing = true;
+        activity.blocks.disposeBlock = jest.fn();
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.blocks.trashStacks).toEqual(["blk1"]);
+        expect(activity.blocks.disposeBlock).not.toHaveBeenCalled();
+        expect(activity.textMsg).toHaveBeenCalledWith(
+            "Wait for the current undo or redo to finish.",
+            3000
+        );
     });
 });

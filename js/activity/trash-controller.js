@@ -81,6 +81,142 @@ class TrashController {
     }
 
     /**
+     * Permanently clears all trashed blocks and previews from the trash can
+     * and hides the trash panel.
+     */
+    emptyTrash() {
+        const activity = this.activity;
+        if (this._isTrashEmpty()) {
+            activity.textMsg(_("Trash can is empty."), 3000);
+            return;
+        }
+        if (activity.blocks.isUndoingOrRedoing) {
+            activity.textMsg(_("Wait for the current undo or redo to finish."), 3000);
+            return;
+        }
+
+        const trashedStacks = Array.from(activity.blocks.trashStacks);
+        const disposedIds = new Set(trashedStacks);
+        if (
+            typeof activity.blocks.findDragGroup === "function" &&
+            Array.isArray(activity.blocks.dragGroup)
+        ) {
+            for (const stackId of trashedStacks) {
+                activity.blocks.findDragGroup(stackId);
+                for (const blk of activity.blocks.dragGroup) {
+                    disposedIds.add(blk);
+                }
+            }
+        }
+
+        if (activity.blocks.trashPositions) {
+            Object.keys(activity.blocks.trashPositions).forEach(key => {
+                delete activity.blocks.trashPositions[key];
+            });
+        }
+
+        activity.blocks.trashStacks.length = 0;
+        if (activity.blocks.trashPreviews) {
+            Object.keys(activity.blocks.trashPreviews).forEach(key => {
+                delete activity.blocks.trashPreviews[key];
+            });
+        }
+
+        if (activity.turtles && Array.isArray(activity.turtles.turtleList)) {
+            for (const turtle of activity.turtles.turtleList) {
+                if (!turtle || turtle.startBlock === null || turtle.startBlock === undefined) {
+                    continue;
+                }
+                const startBlk = turtle.startBlock;
+                const matchesDisposed =
+                    disposedIds.has(startBlk) ||
+                    (typeof startBlk === "object" &&
+                        (disposedIds.has(startBlk.blockIndex) ||
+                            Array.from(disposedIds).some(
+                                id =>
+                                    activity.blocks.blockList &&
+                                    activity.blocks.blockList[id] === startBlk
+                            )));
+                if (matchesDisposed) {
+                    turtle.startBlock = null;
+                }
+            }
+        }
+
+        if (typeof activity._cancelPendingRun === "function") {
+            activity._cancelPendingRun();
+        }
+        if (
+            activity.toolbarController &&
+            typeof activity.toolbarController.hardStop === "function"
+        ) {
+            activity.toolbarController.hardStop(false);
+        } else if (activity.logo && typeof activity.logo.doStopTurtles === "function") {
+            activity.logo.doStopTurtles();
+        }
+
+        if (!(activity.blocks._disposedBlockIds instanceof Set)) {
+            activity.blocks._disposedBlockIds = new Set();
+        }
+        for (const blk of disposedIds) {
+            activity.blocks._disposedBlockIds.add(blk);
+        }
+
+        if (typeof activity.blocks.disposeBlock === "function") {
+            for (const blk of disposedIds) {
+                activity.blocks.disposeBlock(blk);
+            }
+        }
+
+        const pruneTrashHistory = history => {
+            if (!Array.isArray(history)) return;
+            for (let i = history.length - 1; i >= 0; i--) {
+                const entry = history[i];
+                if (!entry) continue;
+                const referencesDisposedPrimary =
+                    disposedIds.has(entry.blockId) ||
+                    (entry.bottom !== undefined &&
+                        entry.bottom !== null &&
+                        disposedIds.has(entry.bottom));
+                if (referencesDisposedPrimary) {
+                    history.splice(i, 1);
+                    continue;
+                }
+                if (entry.from && disposedIds.has(entry.from.parent)) {
+                    entry.from = { parent: null, slot: null };
+                }
+                if (entry.to && disposedIds.has(entry.to.parent)) {
+                    entry.to = { parent: null, slot: null };
+                }
+                if (
+                    entry.displaced !== undefined &&
+                    entry.displaced !== null &&
+                    disposedIds.has(entry.displaced)
+                ) {
+                    entry.displaced = null;
+                }
+            }
+        };
+        pruneTrashHistory(activity.blocks.actionHistory);
+        pruneTrashHistory(activity.blocks.redoActionHistory);
+
+        this._hideTrashPreviewPopup();
+        if (this._trashViewClickHandler) {
+            document.removeEventListener("click", this._trashViewClickHandler);
+            this._trashViewClickHandler = null;
+        }
+        if (window.jQuery) {
+            window.jQuery("#trashView .tooltipped").tooltip("remove");
+        }
+        const trashView = document.getElementById("trashView");
+        if (trashView) {
+            trashView.classList.add("hidden");
+        }
+
+        activity.textMsg(_("Trash emptied."), 3000);
+    }
+
+    /**
      * Restores a specific block (and its drag group) from the trash by id.
      * @param {number} blockId
      */
@@ -378,8 +514,32 @@ class TrashController {
         restoreLastIcon.setAttribute("aria-label", _("Restore last item"));
         restoreAllIcon.setAttribute("aria-label", _("Restore all items"));
 
+        const emptyTrashIcon = document.createElement("button");
+        emptyTrashIcon.id = "emptyTrashIcon";
+        emptyTrashIcon.type = "button";
+        emptyTrashIcon.classList.add("restore-control", "empty-trash-icon", "tooltipped");
+        emptyTrashIcon.setAttribute("data-tooltip", _("Empty trash"));
+        emptyTrashIcon.setAttribute("data-position", "bottom");
+        emptyTrashIcon.setAttribute("aria-label", _("Empty trash"));
+        const emptyTrashIconInner = document.createElement("i");
+        emptyTrashIconInner.className = "material-icons md-48";
+        emptyTrashIconInner.setAttribute("aria-hidden", "true");
+        emptyTrashIconInner.textContent = "delete_forever";
+        emptyTrashIcon.appendChild(emptyTrashIconInner);
+        emptyTrashIcon.addEventListener("click", () => {
+            if (
+                typeof window !== "undefined" &&
+                typeof window.confirm === "function" &&
+                !window.confirm(_("Permanently empty the trash?"))
+            ) {
+                return;
+            }
+            this.emptyTrash();
+        });
+
         buttonContainer.appendChild(restoreLastIcon);
         buttonContainer.appendChild(restoreAllIcon);
+        buttonContainer.appendChild(emptyTrashIcon);
         trashView.appendChild(buttonContainer);
 
         // Render trash items
@@ -521,6 +681,7 @@ const setupTrashController = activity => {
 
     activity.restoreTrash = () => controller.restoreTrash();
     activity.restoreTrashPop = () => controller.restoreLastFromTrash();
+    activity.emptyTrash = () => controller.emptyTrash();
     activity._restoreTrashById = blockId => controller.restoreTrashById(blockId);
     activity._renderTrashView = () => controller.renderTrashView();
     activity._showTrashPreviewPopup = (imgSrc, event) =>
