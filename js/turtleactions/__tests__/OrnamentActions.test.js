@@ -54,6 +54,8 @@ describe("OrnamentActions", () => {
             blocks: { blockList: { 1: {}, 2: {}, 3: {}, 4: {} } },
             errorMsg: (msg, blk) => errorMsgCalls.push({ msg, blk }),
             logo: {
+                // The real one appends a counter; the old fixed name keeps these lookups readable.
+                constructListenerName: (prefix, blk, idx) => `_${prefix}_${idx}_${blk}`,
                 setDispatchBlock: (blk, idx, name) =>
                     dispatchCalls.push({ blk, turtleIndex: idx, listenerName: name }),
                 setTurtleListener: (idx, name, fn) => {
@@ -219,6 +221,29 @@ describe("OrnamentActions", () => {
             } finally {
                 global.MusicBlocks = originalMusicBlocks;
             }
+        });
+    });
+
+    describe("a block that runs inside itself", () => {
+        test("gives each run its own listener, which ends that run once", () => {
+            // An action that calls itself runs the same Staccato block again before the first
+            // run ends. The real constructListenerName appends a counter like this one.
+            let count = 0;
+            activity.logo.constructListenerName = (prefix, blk, idx) =>
+                `_${prefix}_${idx}_${blk}_${++count}`;
+            Singer.OrnamentActions.setStaccato(4, 0, 1);
+            Singer.OrnamentActions.setStaccato(8, 0, 1);
+            expect(turtle.singer.staccato).toEqual([1 / 4, 1 / 8]);
+
+            const [outerEnd, innerEnd] = [
+                listenerFunctions["_staccato_0_1_1"],
+                listenerFunctions["_staccato_0_1_2"]
+            ];
+            innerEnd();
+            innerEnd();
+            expect(turtle.singer.staccato).toEqual([1 / 4]);
+            outerEnd();
+            expect(turtle.singer.staccato).toEqual([]);
         });
     });
 

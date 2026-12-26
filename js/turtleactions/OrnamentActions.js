@@ -33,6 +33,29 @@
  * @returns {void}
  */
 function setupOrnamentActions(activity) {
+    // Each run of an ornament clamp gets its own listener, which removes itself when the clamp
+    // ends. With one name per block, a block that runs inside itself (an action that calls
+    // itself) would end the outer run's ornament at the inner run's end.
+    const setClampListener = (tur, turtle, blk, prefix, cleanup) => {
+        const listenerName = activity.logo.constructListenerName(prefix, blk, turtle);
+        if (blk !== undefined && blk in activity.blocks.blockList) {
+            activity.logo.setDispatchBlock(blk, turtle, listenerName);
+        } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
+            const mouse = Mouse.getMouseFromTurtle(tur);
+            if (mouse !== null) mouse.MB.listeners.push(listenerName);
+        }
+
+        let cleanedUp = false;
+        const listener = () => {
+            if (cleanedUp) return;
+            cleanedUp = true;
+            activity.logo.stage?.removeEventListener?.(listenerName, listener, false);
+            if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
+            cleanup();
+        };
+        activity.logo.setTurtleListener(turtle, listenerName, listener);
+    };
+
     Singer.OrnamentActions = class {
         /**
          * Shortens the length of the actual note while maintaining the specified rhythmic value of the notes.
@@ -51,17 +74,7 @@ function setupOrnamentActions(activity) {
             }
             tur.singer.staccato.push(1 / value);
 
-            const listenerName = "_staccato_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => tur.singer.staccato.pop();
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            setClampListener(tur, turtle, blk, "staccato", () => tur.singer.staccato.pop());
         }
 
         /**
@@ -85,22 +98,12 @@ function setupOrnamentActions(activity) {
                 activity.logo.notation.notationBeginSlur(turtle);
             }
 
-            const listenerName = "_slur_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, "slur", () => {
                 tur.singer.staccato.pop();
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndSlur(turtle);
                 }
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
 
         /**
@@ -130,21 +133,11 @@ function setupOrnamentActions(activity) {
             tur.singer.neighborStepPitch.push(interval);
             tur.singer.neighborNoteValue.push(noteValue);
 
-            const listenerName = "_neighbor_" + turtle + "_" + blk;
-            if (blk !== undefined && blk in activity.blocks.blockList) {
-                activity.logo.setDispatchBlock(blk, turtle, listenerName);
-            } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
-                const mouse = Mouse.getMouseFromTurtle(tur);
-                if (mouse !== null) mouse.MB.listeners.push(listenerName);
-            }
-
-            const __listener = () => {
+            setClampListener(tur, turtle, blk, "neighbor", () => {
                 tur.singer.inNeighbor.pop();
                 tur.singer.neighborStepPitch.pop();
                 tur.singer.neighborNoteValue.pop();
-            };
-
-            activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            });
         }
     };
 }
