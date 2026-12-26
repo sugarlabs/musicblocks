@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, ErrorHandler, pubsub */
 /* exported GitDropdownUI */
 
 const gitStorage = {
@@ -74,6 +74,9 @@ class GitDropdownUI {
         this._BASE_URL = "";
         this._prefetchPromise = null;
         this._prefetchRepo = null;
+        this._acknowledgedSaveOrders = new Map();
+        this._saveSequence = 0;
+        this.RequestTimeout = 20_000;
         // sha -> Promise of the parsed project at that saved moment
         this._commitDataCache = new Map();
         this._changeSummaryPromise = null;
@@ -148,7 +151,7 @@ class GitDropdownUI {
                 gitStorage.removeItem("mbGitCurrentDraftId");
                 gitStorage.removeItem("mbGitCurrentProjectId");
                 this.clearForNewProject();
-            } else if (e.data.type === "MB_SYNC_COMPLETE") {
+            } else if (e.data.type === "MB_SYNC_COMPLETE" || e.data.type === "MB_HISTORY_CHANGED") {
                 // OfflineCommitManager finished pushing drafts to GitHub.
                 // 1. Show a success toast so the student knows their offline saves landed.
                 const count = e.data.synced || 0;
@@ -156,7 +159,7 @@ class GitDropdownUI {
                     count === 1
                         ? _("1 offline save synced to GitHub")
                         : _("%s offline saves synced to GitHub").replace(/%s/g, count);
-                this._showToast(synced + " ✔", "success");
+                if (e.data.type === "MB_SYNC_COMPLETE") this._showToast(synced + " ✔", "success");
                 // 2. Invalidate the prefetch cache so the panel shows live data.
                 this._prefetchPromise = null;
                 this._prefetchCommits();
@@ -301,7 +304,7 @@ class GitDropdownUI {
      * @param {number}  [timeout] Max wait in ms (default 10 000)
      * @returns {Promise<MessageEvent>}
      */
-    _waitForMessage(type, timeout = 10_000) {
+    _waitForMessage(type, timeout = 10_000, requestId) {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 window.removeEventListener("message", handler);
@@ -311,7 +314,11 @@ class GitDropdownUI {
             function handler(e) {
                 // Reject messages from other origins.
                 if (e.origin !== window.location.origin) return;
-                if (e.data && e.data.type === type) {
+                if (
+                    e.data &&
+                    e.data.type === type &&
+                    (requestId === undefined || e.data.requestId === requestId)
+                ) {
                     clearTimeout(timer);
                     window.removeEventListener("message", handler);
                     resolve(e.data);
@@ -730,6 +737,7 @@ class GitDropdownUI {
             return;
         }
 
+        const projectId = this._getProjectGitData()?.projectId;
         const defaultMsg = this._defaultCommitMessage();
         const message = await window.MBDialog.prompt({
             title: _("Mark This Moment"),
@@ -738,108 +746,264 @@ class GitDropdownUI {
             okText: _("Mark This Moment"),
             cancelText: _("Cancel")
         });
-        if (message === null) return;
+        if (message === null || !this._isOpenProject(projectId) || this._getRepoName() !== repoName)
+            return;
 
         await this._doCommit(repoName, this._getHashedKey(), message.trim() || defaultMsg);
     }
 
-    async _doCommit(repoName, hashedKey, commitMessage) {
-        const projectData = this._getProjectData();
+    _acknowledgeSave(projectId, savedHash, saveOrder) {
+        const previous = this._acknowledgedSaveOrders.get(projectId);
+        if (saveOrder !== undefined && previous !== undefined && saveOrder < previous) return;
+        if (saveOrder !== undefined) this._acknowledgedSaveOrders.set(projectId, saveOrder);
+        if (!this._isOpenProject(projectId)) return;
+        try {
+            if (savedHash) this._setLastSavedHash(savedHash);
+            else this.onSaveLocally(projectId);
+        } catch (error) {
+            if (typeof ErrorHandler !== "undefined")
+                ErrorHandler.recoverable(error, { operation: "gitSavedSnapshotHash" });
+        }
+    }
+
+    _captureWorkspace() {
+        return {
+            projectId: this._getProjectGitData()?.projectId,
+            exported: this.activity.prepareExport()
+        };
+    }
+
+    async _saveBeforeRestore(
+        commitTarget,
+        commitMessage,
+        saveMessage,
+        projectId = this._getProjectGitData()?.projectId
+    ) {
+        if (!this._isOpenProject(projectId)) {
+            this._showToast(_("Project changed. Open history again to restore a version."), "info");
+            return;
+        }
+        const snapshot = this._captureWorkspace();
+        const saved = await this._doCommit(
+            this._getRepoName(),
+            this._getHashedKey(),
+            saveMessage,
+            snapshot
+        );
+        if (saved) await this._restoreCommit(commitTarget, commitMessage, snapshot);
+    }
+
+    async _doCommit(repoName, hashedKey, commitMessage, snapshot) {
+        if (snapshot && !this._isOpenProject(snapshot.projectId)) return false;
+        const offlineManager = this.activity?.planet?.planet?.OfflineCommitManager;
+        this._saveSequence = Math.max(Date.now(), this._saveSequence + 1);
+        const saveOrder = offlineManager?.reserveSave?.() ?? this._saveSequence;
+        let projectData;
+        let savedHash;
+        try {
+            const exported = snapshot ? snapshot.exported : this.activity.prepareExport();
+            projectData = JSON.parse(exported);
+            if (!projectData || typeof projectData !== "object")
+                throw new Error("Invalid project export");
+            savedHash = this._simpleHash(exported);
+        } catch (error) {
+            if (typeof ErrorHandler !== "undefined")
+                ErrorHandler.recoverable(error, { operation: "gitExportSnapshot" });
+            this._showToast(_("Could not export this project. Please try saving again."), "error");
+            return false;
+        }
         const projectId = this._getProjectGitData()?.projectId;
+        const server = projectId ? offlineManager?.server : undefined;
         const thumbnail = this._getThumbnail();
 
-        // ── Step 1: instant offline check ────────────────────────────────────
-        // navigator.onLine is updated synchronously by the browser when the
-        // OS network interface changes — no fetch needed, no waiting.
-        // If the device has no network right now, skip straight to offline draft.
-        if (this._isOffline()) {
-            return this._saveOfflineDraft(
+        const saveOffline = (uncertain = false, onlineBridge = false) =>
+            this._saveOfflineDraft(
                 repoName,
                 hashedKey,
                 projectData,
                 commitMessage,
-                projectId
+                projectId,
+                savedHash,
+                saveOrder,
+                uncertain,
+                server,
+                ...(onlineBridge ? [true, thumbnail] : [])
             );
+
+        // Only Planet can persist a save intent and serialize uploads for this project.
+        if (!server) return saveOffline(false, !this._isOffline());
+
+        if (this._isOffline()) {
+            // Reserve a queue slot before reconnect can start another save.
+            return offlineManager
+                ._queueProjectOperation(projectId, saveOffline, true)
+                .catch(error => {
+                    if (typeof ErrorHandler !== "undefined")
+                        ErrorHandler.recoverable(error, { operation: "gitOfflineDraftQueue" });
+                    this._showToast(
+                        _("Could not save this moment — the server returned an error."),
+                        "error"
+                    );
+                    return false;
+                });
         }
 
-        // ── Step 2: attempt the commit, abort instantly if network drops ──────
-        // Wire an AbortController to the browser "offline" event so that if
-        // the network disappears *while* the PUT /edit is in-flight, the fetch
-        // is cancelled immediately — no "network unreachable" toast, just a
-        // silent fallback to an offline draft.
-        // If express is slow but alive the offline event never fires and we
-        // simply wait for the response as usual.
-        const controller = new AbortController();
-        const abortOnOffline = () => controller.abort("offline");
-        window.addEventListener("offline", abortOnOffline, { once: true });
+        const save = async () => {
+            if (this._isOffline()) return saveOffline();
+            // Cancel dispatch or interrupt an in-flight PUT on disconnect.
+            const controller = new AbortController();
+            const abortOnOffline = () => controller.abort();
+            let timer;
+            window.addEventListener("offline", abortOnOffline, { once: true });
 
-        const body = { repoName, key: hashedKey, projectData, thumbnail, commitMessage };
+            const body = { repoName, key: hashedKey, projectData, thumbnail, commitMessage };
 
-        try {
-            this._showToast(_("Saving this moment…"), "info");
-            const res = await fetch(`${this._BASE_URL}/edit`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-                signal: controller.signal
-            });
+            try {
+                this._showToast(_("Saving this moment…"), "info");
+                const send = async () => {
+                    if (!destinationMatches()) {
+                        return { success: false, error: "SAVE_REPOSITORY_CHANGED" };
+                    }
+                    if (controller.signal.aborted) return { skipped: true };
+                    timer = setTimeout(() => controller.abort(), this.RequestTimeout);
+                    const res = await fetch(`${this._BASE_URL}/edit`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body),
+                        signal: controller.signal
+                    });
 
-            // Fetch succeeded — clean up the offline listener
-            window.removeEventListener("offline", abortOnOffline);
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                if (res.status === 401 || res.status === 403) {
-                    this._showToast(_("You don't have permission to save this project."), "error");
-                    return false;
-                }
-                throw new Error(err.message || `HTTP ${res.status}`);
-            }
-
-            this.onSaveLocally(projectId);
-            document
-                .getElementById("planet-iframe")
-                ?.contentWindow?.postMessage(
-                    { type: "MB_GIT_UPDATED", repoName },
-                    window.location.origin
-                );
-            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this._prefetchCommits(); // Refresh cache after a new commit
-            this._showToast(_("Moment saved!") + " ✔", "success");
-            return true;
-        } catch (e) {
-            window.removeEventListener("offline", abortOnOffline);
-
-            // ── Network error or mid-commit disconnect → silent offline draft ─
-            // AbortError  = we aborted because the offline event fired
-            // TypeError   = browser-level network failure ("Failed to fetch")
-            // !onLine     = network dropped just before the check reached catch
-            const isNetworkFailure =
-                e.name === "AbortError" || e instanceof TypeError || this._isOffline();
-
-            if (isNetworkFailure) {
-                console.warn(
-                    "[GitDropdownUI] Network lost during commit — saving offline draft.",
-                    e
-                );
-                return this._saveOfflineDraft(
-                    repoName,
-                    hashedKey,
+                    const reply = await server.readEditResponse(res);
+                    if (reply.success) server._invalidateEditedProject?.(repoName);
+                    return reply;
+                };
+                const result = await offlineManager.dispatchOnline(
+                    projectId,
                     projectData,
                     commitMessage,
-                    projectId
+                    saveOrder,
+                    send,
+                    repoName
                 );
-            } else {
-                // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
+                if (!result.success) {
+                    if (result.error === "SAVE_REPOSITORY_CHANGED") return result;
+                    if (result.error === "LOCAL_COPY_NOT_KEPT") {
+                        this._showToast(
+                            result.uncertain
+                                ? _(
+                                      "Upload status is unknown and no local copy was kept. Keep this tab open and save a local copy."
+                                  )
+                                : _(
+                                      "The upload was not sent and no local copy was kept. Keep this tab open and save a local copy."
+                                  ),
+                            "error"
+                        );
+                        return false;
+                    }
+                    if (result.status === 401 || result.status === 403) {
+                        this._showToast(
+                            _("You don't have permission to save this project."),
+                            "error"
+                        );
+                        return false;
+                    }
+                    throw new Error(result.error || `HTTP ${result.status}`);
+                }
+                if (result.offline) {
+                    this._acknowledgeSave(projectId, savedHash, saveOrder);
+                    if (result.cleanupPending)
+                        this._showToast(
+                            _(
+                                "Saved locally. Retry status could not be stored. Keep this tab open and try saving again."
+                            ),
+                            "info"
+                        );
+                    else this._showDraftStatus(result.uncertain);
+                    return true;
+                }
+
+                this._acknowledgeSave(projectId, savedHash, saveOrder);
+                try {
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+                } catch (error) {
+                    if (typeof ErrorHandler !== "undefined")
+                        ErrorHandler.recoverable(error, { operation: "gitClearSavedRevision" });
+                }
+                if (result.cleanupPending)
+                    this._showToast(
+                        _(
+                            "Saved online. Local sync status could not be saved. Keep this tab open and try saving again."
+                        ),
+                        "info"
+                    );
+                else this._showToast(_("Moment saved!") + " ✔", "success");
+                this._prefetchCommits();
+                return true;
+            } catch (e) {
+                // A failed intent write sent no PUT. Keep this queue slot until
+                // the local draft attempt finishes, even if we are still online.
+                if (e.beforeDispatch) return saveOffline();
                 console.error("[GitDropdownUI] commit server error:", e);
                 this._showToast(
                     _("Could not save this moment — the server returned an error."),
                     "error"
                 );
                 return false;
+            } finally {
+                clearTimeout(timer);
+                window.removeEventListener("offline", abortOnOffline);
             }
+        };
+        const fallback = (error, receiptFlushFailed = false) => {
+            if (
+                !receiptFlushFailed &&
+                error.message !== "ERROR_CONNECTION_FAILURE" &&
+                !error.uncertain &&
+                !this._isOffline()
+            )
+                throw error;
+            return saveOffline();
+        };
+        const destinationMatches = () => {
+            const projects = offlineManager.storage?.data?.Projects;
+            return !projects || projects[projectId]?.GitRepoData?.repoName === repoName;
+        };
+        try {
+            const result = await offlineManager.commitAfterPending(
+                projectId,
+                repoName,
+                hashedKey,
+                save,
+                saveOrder,
+                fallback,
+                destinationMatches
+            );
+            if (result?.error === "SAVE_REPOSITORY_CHANGED") {
+                this._showToast(
+                    _("The project's repository changed. Reopen the project before saving."),
+                    "error"
+                );
+                return false;
+            }
+            return result;
+        } catch (error) {
+            console.error("[GitDropdownUI] Pending saves could not sync:", error);
+            this._showToast(
+                _("Could not save this moment — the server returned an error."),
+                "error"
+            );
+            return false;
         }
+    }
+
+    _showDraftStatus(paused) {
+        this._showToast(
+            paused
+                ? _("Saved locally. The earlier online save is unconfirmed; syncing is paused.")
+                : _("Saved offline ✔ — will sync when you reconnect."),
+            paused ? "info" : "success"
+        );
     }
 
     /**
@@ -853,36 +1017,137 @@ class GitDropdownUI {
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
-        this._showToast(_("Saving offline draft…"), "info");
+    async _saveOfflineDraft(
+        repoName,
+        hashedKey,
+        projectData,
+        commitMessage,
+        projectId,
+        savedHash,
+        saveOrder,
+        reconcileBeforeRetry = false,
+        server,
+        onlineBridge = false,
+        thumbnail
+    ) {
+        this._showToast(
+            onlineBridge ? _("Saving this moment…") : _("Saving offline draft…"),
+            "info"
+        );
 
         const planetIframe = document.getElementById("planet-iframe");
-        if (!planetIframe || !planetIframe.contentWindow) {
+        if (!server && (!planetIframe || !planetIframe.contentWindow)) {
             this._showToast(_("Could not save offline — planet frame unavailable."), "error");
             return false;
         }
 
-        planetIframe.contentWindow.postMessage(
-            {
-                type: "MB_OFFLINE_COMMIT",
-                // Pass the project ID so Planet.js can find the right project in IndexedDB.
-                // This covers the case where the project was created online and the iframe
-                // has been re-initialised since then (CurrentProject would be null otherwise).
-                projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
-                repoName,
-                hashedKey,
-                projectData,
-                commitMessage
-            },
-            "*"
-        );
+        const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+        const reply = server
+            ? new Promise((resolve, reject) => {
+                  Promise.resolve(
+                      server.commitProject(
+                          projectId,
+                          repoName,
+                          hashedKey,
+                          projectData,
+                          commitMessage,
+                          resolve,
+                          true,
+                          saveOrder,
+                          reconcileBeforeRetry
+                      )
+                  ).catch(reject);
+              })
+            : this._waitForMessage(
+                  "MB_OFFLINE_COMMIT_RESULT",
+                  onlineBridge ? this.RequestTimeout * 7 : 10_000,
+                  requestId
+              );
+        if (!server)
+            planetIframe.contentWindow.postMessage(
+                {
+                    // Older Planet frames ignore the hold flag on the legacy message.
+                    type: onlineBridge
+                        ? "MB_ONLINE_COMMIT"
+                        : reconcileBeforeRetry
+                          ? "MB_OFFLINE_COMMIT_HELD"
+                          : "MB_OFFLINE_COMMIT",
+                    requestId,
+                    // Pass the project ID so Planet.js can find the right project in IndexedDB.
+                    // This covers the case where the project was created online and the iframe
+                    // has been re-initialised since then (CurrentProject would be null otherwise).
+                    projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
+                    repoName,
+                    hashedKey,
+                    projectData,
+                    commitMessage,
+                    saveOrder,
+                    ...(onlineBridge ? { thumbnail } : {})
+                },
+                "*"
+            );
 
         try {
-            const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
+            const result = await reply;
             if (result.success) {
-                this.onSaveLocally(projectId);
-                this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
+                this._acknowledgeSave(projectId, savedHash, saveOrder);
+                if (onlineBridge && !result.offline) {
+                    try {
+                        gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                        gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+                    } catch (error) {
+                        if (typeof ErrorHandler !== "undefined")
+                            ErrorHandler.recoverable(error, { operation: "gitClearSavedRevision" });
+                    }
+                    if (result.cleanupPending) {
+                        this._showToast(
+                            _(
+                                "Saved online. Local sync status could not be saved. Keep this tab open and try saving again."
+                            ),
+                            "info"
+                        );
+                    } else this._showToast(_("Moment saved!") + " ✔", "success");
+                    this._prefetchCommits();
+                    return true;
+                }
+                if (result.cleanupPending) {
+                    this._showToast(
+                        _(
+                            "Saved locally. Retry status could not be stored. Keep this tab open and try saving again."
+                        ),
+                        "info"
+                    );
+                } else {
+                    this._showDraftStatus(
+                        result.uncertain ||
+                            reconcileBeforeRetry ||
+                            server?.offlineManager?.hasUnconfirmedWrite?.(projectId)
+                    );
+                }
                 return true;
+            } else if (result.error === "LOCAL_COPY_NOT_KEPT") {
+                this._showToast(
+                    result.uncertain
+                        ? _(
+                              "Upload status is unknown and no local copy was kept. Keep this tab open and save a local copy."
+                          )
+                        : _(
+                              "The upload was not sent and no local copy was kept. Keep this tab open and save a local copy."
+                          ),
+                    "error"
+                );
+            } else if (result.status === 401 || result.status === 403) {
+                this._showToast(_("You don't have permission to save this project."), "error");
+            } else if (result.error === "SAVE_REPOSITORY_CHANGED") {
+                this._showToast(
+                    _("The project's repository changed. Reopen the project before saving."),
+                    "error"
+                );
+            } else if (result.error === "OFFLINE_MANAGER_NOT_INITIALISED") {
+                this._showToast(
+                    _("Project syncing is unavailable. Reopen Music Blocks and try saving again."),
+                    "error"
+                );
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
                 this._showToast(
                     _("You've reached 5 offline saves. Connect to the internet to sync first."),
@@ -905,8 +1170,21 @@ class GitDropdownUI {
                 );
             }
         } catch (e) {
-            console.error("[GitDropdownUI] offline commit bridge timeout:", e);
-            this._showToast(_("Offline save timed out — please try again."), "error");
+            console.error("[GitDropdownUI] offline commit failed:", e);
+            this._showToast(
+                reconcileBeforeRetry
+                    ? _(
+                          "Upload status is unknown and no local copy was confirmed. Keep this tab open and save a local copy."
+                      )
+                    : server
+                      ? _("Could not save the draft locally. Please try again.")
+                      : onlineBridge
+                        ? _(
+                              "Planet has not confirmed the save yet. Check the project's history before saving again."
+                          )
+                        : _("Offline save timed out — please try again."),
+                "error"
+            );
         }
         return false;
     }
@@ -1635,6 +1913,7 @@ class GitDropdownUI {
     }
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
+        const openedProjectId = this._getProjectGitData()?.projectId;
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
@@ -1644,8 +1923,10 @@ class GitDropdownUI {
 
         this._showUnsavedGuard(
             async () => {
+                if (!this._isOpenProject(openedProjectId)) return;
                 const repoName = this._getRepoName();
                 if (repoName) {
+                    const projectId = this._getProjectGitData()?.projectId;
                     const defaultMsg = this._defaultCommitMessage();
                     const msg = await window.MBDialog.prompt({
                         title: _("Mark This Moment"),
@@ -1656,23 +1937,27 @@ class GitDropdownUI {
                         okText: _("Mark & Go Back"),
                         cancelText: _("Cancel")
                     });
-                    if (msg === null) return;
-                    const saved = await this._doCommit(
-                        repoName,
-                        this._getHashedKey(),
+                    if (msg === null || !this._isOpenProject(projectId)) return;
+                    await this._saveBeforeRestore(
+                        commitTarget,
+                        commitMessage,
                         msg.trim() || defaultMsg
                     );
-                    if (!saved) return;
+                    return;
                 }
                 await this._restoreCommit(commitTarget, commitMessage);
             },
             async () => {
-                await this._restoreCommit(commitTarget, commitMessage);
+                await this._restoreCommit(commitTarget, commitMessage, {
+                    projectId: openedProjectId,
+                    exported: this.activity.prepareExport()
+                });
             }
         );
     }
 
     async _clearChanges(commitTarget, commitMessage) {
+        const openedProjectId = this._getProjectGitData()?.projectId;
         const { frame, widget, cleanup } = this._buildSystemDialog(_("Undo Your Changes"));
         this._centerFrame(frame);
 
@@ -1709,6 +1994,7 @@ class GitDropdownUI {
 
         btnSave.addEventListener("click", async () => {
             cleanup();
+            if (!this._isOpenProject(openedProjectId)) return;
             const repoName = this._getRepoName();
             if (repoName) {
                 const defaultMsg = this._defaultCommitMessage();
@@ -1719,19 +2005,20 @@ class GitDropdownUI {
                     okText: _("Mark & Go Back"),
                     cancelText: _("Cancel")
                 });
-                if (userMsg === null) return;
-                const saved = await this._doCommit(
-                    repoName,
-                    this._getHashedKey(),
+                if (userMsg === null || !this._isOpenProject(openedProjectId)) return;
+                await this._saveBeforeRestore(
+                    commitTarget,
+                    commitMessage,
                     userMsg.trim() || defaultMsg
                 );
-                if (!saved) return;
+                return;
             }
             await this._restoreCommit(commitTarget, commitMessage);
         });
 
         btnDiscard.addEventListener("click", async () => {
             cleanup();
+            if (!this._isOpenProject(openedProjectId)) return;
             await this._restoreCommit(commitTarget, commitMessage);
         });
 
@@ -1871,7 +2158,8 @@ class GitDropdownUI {
         return true;
     }
 
-    async _restoreCommit(commitTarget, commitMessage) {
+    async _restoreCommit(commitTarget, commitMessage, snapshot = this._captureWorkspace()) {
+        if (this._restoreInProgress) return;
         const repoName = this._getRepoName();
         let sha = null;
         let message = commitMessage;
@@ -1885,6 +2173,7 @@ class GitDropdownUI {
             sha = commitTarget;
         }
 
+        this._restoreInProgress = true;
         try {
             this._showToast(_("Travelling back in time…"), "info");
             const draftId =
@@ -1932,37 +2221,115 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(parsedProjectData);
-
-            this.onSaveLocally();
-
-            if (draftId) {
-                // Pending offline draft — track by draftId, clear any SHA
-                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-            } else if (sha) {
-                // Live GitHub commit — track by SHA, clear any draftId
-                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
-            } else {
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+            if (!this._isOpenProject(snapshot.projectId)) {
+                this._showToast(
+                    _("Project changed. Open history again to restore a version."),
+                    "info"
+                );
+                return;
             }
+            if (this.activity.prepareExport() !== snapshot.exported) {
+                this._showUnsavedGuard(
+                    () =>
+                        this._saveBeforeRestore(
+                            commitTarget,
+                            commitMessage,
+                            this._defaultCommitMessage(),
+                            snapshot.projectId
+                        ),
+                    () =>
+                        this._restoreCommit(commitTarget, commitMessage, {
+                            projectId: snapshot.projectId,
+                            exported: this.activity.prepareExport()
+                        })
+                );
+                return;
+            }
+            this.activity.sendAllToTrash(false, true);
+            await this._loadRestoredBlocks(parsedProjectData, () => {
+                if (!this._isOpenProject(snapshot.projectId)) return;
 
-            const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
-                message
-            )
-                ? _("Start point")
-                : message;
-            this._showToast(
-                _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
-                "success"
-            );
+                this.onSaveLocally();
+
+                if (draftId) {
+                    // Pending offline draft — track by draftId, clear any SHA
+                    gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                } else if (sha) {
+                    // Live GitHub commit — track by SHA, clear any draftId
+                    gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                } else {
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                }
+
+                const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
+                    message
+                )
+                    ? _("Start point")
+                    : message;
+                this._showToast(
+                    _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
+                    "success"
+                );
+            });
         } catch (e) {
             console.error("[GitDropdownUI] restoreCommit error:", e);
             this._showToast(_("Could not travel back to that version. Try again."), "error");
+        } finally {
+            this._restoreInProgress = false;
         }
+    }
+
+    _loadRestoredBlocks(data, onLoaded) {
+        return new Promise((resolve, reject) => {
+            let token;
+            const editor = document.getElementById("canvasHolder");
+            const wasInert = editor?.inert;
+            const keyboardWasEnabled = this.activity.keyboardEnableFlag;
+            if (editor) editor.inert = true;
+            this.activity.keyboardEnableFlag = false;
+            // Empty projects can finish before loadNewBlocks returns its token.
+            const earlyResults = new Map();
+            const settle = (completedToken, error) => {
+                if (token === undefined) {
+                    earlyResults.set(completedToken, error);
+                    return;
+                }
+                if (completedToken !== token) return;
+                cleanup();
+                if (error) {
+                    reject(error);
+                    return;
+                }
+                try {
+                    onLoaded();
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            };
+            const onFinished = result => settle(result.token);
+            const onFailed = result =>
+                settle(result.token, result.error || new Error("Could not load restored blocks"));
+            const cleanup = () => {
+                if (editor) editor.inert = wasInert;
+                this.activity.keyboardEnableFlag = keyboardWasEnabled;
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+            };
+            pubsub.on("finishedLoading", onFinished);
+            pubsub.on("loadFailed", onFailed);
+            try {
+                token = this.activity.blocks.loadNewBlocks(data);
+                if (earlyResults.has(token)) settle(token, earlyResults.get(token));
+                earlyResults.clear();
+            } catch (error) {
+                cleanup();
+                reject(error);
+            }
+        });
     }
 
     _showUnsavedGuard(onSaveFirst, onJustGoBack) {

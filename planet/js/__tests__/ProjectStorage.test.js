@@ -110,6 +110,140 @@ describe("ProjectStorage", () => {
     });
 
     describe("save()", () => {
+        it("keeps a persisted draft available even if the next read would fail", async () => {
+            storage.data = { Projects: { p: {} } };
+            const draft = { id: "draft", status: "pending" };
+            const write = mockLocalforage.setItem.getMockImplementation();
+            mockLocalforage.setItem.mockImplementationOnce(async (key, value) => {
+                await write(key, value);
+                mockLocalforage.getItem.mockRejectedValueOnce(new Error("read unavailable"));
+            });
+
+            await expect(storage.addCommitDraft("p", draft)).resolves.toBe(true);
+            expect(storage.data.Projects.p.commitDrafts).toEqual([draft]);
+            expect(
+                JSON.parse(mockLocalforage._store[storage.LocalStorageKey]).Projects.p
+            ).toHaveProperty("commitDrafts", [draft]);
+        });
+
+        it("excludes a failed draft from later saves and replay", async () => {
+            storage.data = { Projects: { p: {} } };
+            const failed = { id: "failed", status: "pending" };
+            const newer = { id: "newer", status: "pending" };
+            let startWrite;
+            const writing = new Promise(resolve => {
+                startWrite = resolve;
+            });
+            let rejectWrite;
+            mockLocalforage.setItem.mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        rejectWrite = reject;
+                        startWrite();
+                    })
+            );
+            const failure = expect(storage.addCommitDraft("p", failed)).rejects.toThrow("quota");
+            await writing;
+            expect(storage.getPendingDraftCount("p")).toBe(0);
+            const second = storage.addCommitDraft("p", newer);
+            rejectWrite(new Error("quota"));
+            await failure;
+            await expect(second).resolves.toBe(true);
+            const saved = await storage.get(storage.LocalStorageKey);
+            expect(saved.Projects.p.commitDrafts).toEqual([newer]);
+        });
+
+        it("does not acknowledge an upload outcome when its backup cannot be updated", async () => {
+            const draft = {
+                id: "a",
+                status: "pending",
+                attemptId: "first",
+                reconcileBeforeRetry: true
+            };
+            const original = { Projects: { p: { commitDrafts: [draft] } } };
+            storage.data = original;
+            await storage.set(storage.LocalStorageKey, original);
+            mockLocalforage.setItem.mockImplementation(async (key, value) => {
+                if (key === storage.BackupStorageKey) throw new Error("backup quota");
+                mockLocalforage._store[key] = value;
+            });
+            await expect(
+                storage.save({ projectId: "p", id: "a", attemptId: "first", outcome: "synced" })
+            ).rejects.toThrow("backup quota");
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(original);
+        });
+
+        it("leaves an older backup alone when another attempt owns the replay marker", async () => {
+            const draft = { id: "a", status: "pending" };
+            const original = { Projects: { p: { commitDrafts: [draft] } } };
+            await storage.set(storage.LocalStorageKey, original);
+            const replayKey = "mbGitReplay:p:a";
+            localStorage.setItem(replayKey, "other");
+            try {
+                await storage.save({
+                    projectId: "p",
+                    id: "a",
+                    outcome: "synced",
+                    attemptId: "first",
+                    replayKey
+                });
+                expect(await storage.get(storage.BackupStorageKey)).toEqual(original);
+            } finally {
+                localStorage.removeItem(replayKey);
+            }
+        });
+
+        test.each(["retry", "remove", "synced"])(
+            "backup retains a known %s outcome only for its attempt",
+            async outcome => {
+                const draft = {
+                    id: "a",
+                    attemptId: "first",
+                    status: "pending",
+                    reconcileBeforeRetry: true
+                };
+                const other = { ...draft, id: "b", attemptId: "other" };
+                const differentAttempt = { ...draft, attemptId: "later" };
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { p: { commitDrafts: [draft, other, differentAttempt] } }
+                });
+                await storage.save({ projectId: "p", id: "a", attemptId: "first", outcome });
+                const backup = await storage.get(storage.BackupStorageKey);
+                const drafts = backup.Projects.p.commitDrafts;
+                expect(drafts).toContainEqual(other);
+                expect(drafts).toContainEqual(differentAttempt);
+                if (outcome === "remove") expect(drafts).toEqual([other, differentAttempt]);
+                else {
+                    expect(drafts[0].status).toBe(outcome === "retry" ? "pending" : "synced");
+                    expect(drafts[0].reconcileBeforeRetry).toBeUndefined();
+                }
+            }
+        );
+        test.each([false, true])(
+            "backup recovery retains an unconfirmed upload with existing snapshot=%s",
+            async prior => {
+                const intent = {
+                    id: "a",
+                    attemptId: "first",
+                    status: "pending",
+                    reconcileBeforeRetry: true,
+                    data: [["A"]]
+                };
+                storage.data = {
+                    Projects: { p: { ProjectName: "Song", commitDrafts: [] } },
+                    LikedProjects: {}
+                };
+                if (prior) await storage.save();
+                storage.data.Projects.p.commitDrafts.push(intent);
+                await storage.save({ projectId: "p", ...intent, outcome: "pending" });
+                const backup = await storage.get(storage.BackupStorageKey);
+                expect(backup.Projects.p.commitDrafts).toEqual([intent]);
+                mockLocalforage._store[storage.LocalStorageKey] = "invalid JSON";
+                await storage.restore();
+                expect(storage.data.Projects.p.commitDrafts).toEqual([intent]);
+            }
+        );
+
         it("should save data under the primary key", async () => {
             storage.data = { Projects: {}, LikedProjects: {} };
             await storage.save();
@@ -1135,6 +1269,16 @@ describe("ProjectStorage", () => {
             await storage.addGitRepoData("proj1", "remix-of-guitar-song", "", [], "key");
 
             expect(storage.data.Projects.proj1.RemixedFrom.repoName).toBe("guitar-song");
+        });
+
+        it("clears cached history only when the linked repository changes", async () => {
+            storage.data.Projects.proj1 = { GitRepoData: { repoName: "old" } };
+            const commits = [{ sha: "old-commit" }];
+            await storage.setCachedCommits("proj1", commits);
+            await storage.addGitRepoData("proj1", "old", "Updated description", [], "key");
+            expect(storage.getCachedCommits("proj1")).toEqual(commits);
+            await storage.addGitRepoData("proj1", "new", "", [], "key");
+            expect(storage.getCachedCommits("proj1")).toEqual([]);
         });
 
         it("setRemixedFrom should do nothing for a missing project or repo", async () => {

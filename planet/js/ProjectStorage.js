@@ -226,7 +226,9 @@ class ProjectStorage {
                 DateLastModified: Date.now()
             };
         }
-        this.data.Projects[id].GitRepoData = {
+        const project = this.data.Projects[id];
+        if (project.GitRepoData?.repoName !== repoName) project.cachedCommits = [];
+        project.GitRepoData = {
             repoName,
             description: description || "",
             tags: tags || [],
@@ -279,8 +281,8 @@ class ProjectStorage {
      * @returns {number}
      */
     getPendingDraftCount(id) {
-        const drafts = this.data.Projects[id]?.commitDrafts || [];
-        return drafts.filter(d => d.status === "pending").length;
+        const drafts = this.data.Projects[id]?.commitDrafts;
+        return Array.isArray(drafts) ? drafts.filter(d => d.status === "pending").length : 0;
     }
 
     /**
@@ -291,22 +293,7 @@ class ProjectStorage {
      * @returns {Promise<boolean>} true if saved, false if capped
      */
     async addCommitDraft(id, draft) {
-        if (!this.data.Projects[id]) return false;
-
-        // Ensure the field exists on older project entries loaded from storage
-        if (!Array.isArray(this.data.Projects[id].commitDrafts)) {
-            this.data.Projects[id].commitDrafts = [];
-        }
-
-        const pendingCount = this.getPendingDraftCount(id);
-        if (pendingCount >= 5) {
-            // Cap reached — caller must show a blocking message to the student
-            return false;
-        }
-
-        this.data.Projects[id].commitDrafts.push(draft);
-        await this.save();
-        return true;
+        return this.save(undefined, { projectId: id, draft });
     }
 
     /**
@@ -340,15 +327,16 @@ class ProjectStorage {
      * @param {string} draftId   the draft's uuid
      * @param {string} status    new status string
      * @param {string} [sha]     GitHub commit SHA (set after successful sync)
+     * @param {object} [outcome] Confirmed attempt to reconcile in the backup.
      * @returns {Promise<void>}
      */
-    async updateDraftStatus(id, draftId, status, sha) {
+    async updateDraftStatus(id, draftId, status, sha, outcome) {
         if (!this.data.Projects[id]) return;
         const draft = (this.data.Projects[id].commitDrafts || []).find(d => d.id === draftId);
         if (!draft) return;
         draft.status = status;
         if (sha) draft.sha = sha;
-        await this.save();
+        await this.save(outcome);
     }
 
     /**
@@ -360,13 +348,14 @@ class ProjectStorage {
      * commit without a readable date matches nothing.
      * @param {string} id  project ID
      * @param {Array<{message: string, date: string}>} commits  cached commits, newest first
+     * @param {string} [repoName] repository whose history is being reconciled
      * @returns {Promise<void>}
      */
-    async removeSyncedDrafts(id, commits) {
+    async removeSyncedDrafts(id, commits, repoName) {
         const drafts = this.data.Projects[id]?.commitDrafts;
         if (!Array.isArray(drafts) || !Array.isArray(commits) || commits.length === 0) return;
         const synced = drafts
-            .filter(d => d.status === "synced")
+            .filter(d => d.status === "synced" && (!repoName || d.repoName === repoName))
             .sort((a, b) => b.timestamp - a.timestamp);
         const remove = new Set();
         let before = Infinity;
@@ -494,24 +483,99 @@ class ProjectStorage {
         }
     }
 
-    async save() {
+    // Keep the previous project snapshot without rolling a confirmed upload
+    // back to pending if the primary copy is later lost.
+    _applyBackupOutcome(existing, outcome) {
+        const drafts = existing.Projects?.[outcome.projectId]?.commitDrafts;
+        if (!Array.isArray(drafts)) return;
+        const index = drafts.findIndex(draft => {
+            if (draft.id !== outcome.id || draft.status !== "pending") return false;
+            if (draft.attemptId || !outcome.attemptId)
+                return draft.reconcileBeforeRetry && draft.attemptId === outcome.attemptId;
+            // A restored backup can predate the attempt. Only its independent
+            // replay marker can identify the upload in that case.
+            return (
+                outcome.replayKey && localStorage.getItem(outcome.replayKey) === outcome.attemptId
+            );
+        });
+        if (index < 0) return;
+        if (outcome.outcome === "remove") {
+            drafts.splice(index, 1);
+            return;
+        }
+        const draft = drafts[index];
+        delete draft.reconcileBeforeRetry;
+        delete draft.attemptId;
+        if (outcome.outcome === "synced") {
+            draft.status = "synced";
+            draft.sha = outcome.sha || null;
+            if (outcome.repoName) draft.repoName = outcome.repoName;
+        }
+    }
+
+    async save(outcome, newDraft) {
         const run = this._saveQueue.then(async () => {
             this._saveInProgress = true;
             try {
+                if (
+                    newDraft &&
+                    (!this.data.Projects[newDraft.projectId] ||
+                        this.getPendingDraftCount(newDraft.projectId) >= 5)
+                )
+                    return false;
                 // Write backup of current persisted data before overwriting primary.
-                // Best-effort: if the backup slot hits quota, do not block saving
-                // the primary library or locking out startup recovery.
-                const existing = await this.get(this.LocalStorageKey);
+                let existing = await this.get(this.LocalStorageKey);
+                if (existing === null && outcome && outcome.outcome !== "pending") {
+                    existing = await this.get(this.BackupStorageKey);
+                }
+                if (outcome?.outcome === "pending") {
+                    existing ??= { ...this.data, Projects: {} };
+                    existing.Projects ??= {};
+                    const project = (existing.Projects[outcome.projectId] ??= {
+                        ...this.data.Projects[outcome.projectId],
+                        commitDrafts: []
+                    });
+                    project.commitDrafts ??= [];
+                    if (!project.commitDrafts.some(d => d.id === outcome.id)) {
+                        const intent = { ...outcome };
+                        delete intent.projectId;
+                        delete intent.outcome;
+                        project.commitDrafts.push(intent);
+                    }
+                }
                 if (existing !== null) {
+                    if (outcome && outcome.outcome !== "pending")
+                        this._applyBackupOutcome(existing, outcome);
                     try {
                         await this.set(this.BackupStorageKey, existing);
                     } catch (backupErr) {
+                        if (outcome) throw backupErr;
                         console.warn("[ProjectStorage] Failed to update backup:", backupErr);
                     }
                 }
 
-                await this.set(this.LocalStorageKey, this.data);
+                if (newDraft) {
+                    const { projectId, draft } = newDraft;
+                    const project = this.data.Projects[projectId];
+                    if (!project) return false;
+                    // Use the write result directly so a failed read-back cannot
+                    // hide a persisted draft from the live replay queue.
+                    const drafts = Array.isArray(project.commitDrafts) ? project.commitDrafts : [];
+                    const snapshot = {
+                        ...this.data,
+                        Projects: {
+                            ...this.data.Projects,
+                            [projectId]: { ...project, commitDrafts: [...drafts, draft] }
+                        }
+                    };
+                    await this.LocalStorage.setItem(this.LocalStorageKey, JSON.stringify(snapshot));
+                    if (!Array.isArray(project.commitDrafts)) project.commitDrafts = [];
+                    project.commitDrafts.push(draft);
+                } else {
+                    await this.set(this.LocalStorageKey, this.data);
+                }
                 this.TimeLastSaved = Date.now();
+                if (newDraft) return true;
             } finally {
                 this._saveInProgress = false;
             }

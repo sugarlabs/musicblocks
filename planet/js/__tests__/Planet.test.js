@@ -859,6 +859,125 @@ describe("Planet", () => {
             expect(planet.initPlanets).toHaveBeenCalledWith("manifest-data");
         });
 
+        it.each([true, false])(
+            "accepts an online handoff only for the selected repository (%s)",
+            async matches => {
+                const listener = jest.spyOn(window, "addEventListener");
+                mockProjectStorage.data = {
+                    Projects: {
+                        project: { GitRepoData: { repoName: matches ? "chosen" : "replacement" } }
+                    }
+                };
+                mockServerInterface.commitProject = jest.fn(
+                    (id, repo, key, data, message, callback) => callback({ success: true })
+                );
+                await planet.init();
+                const onMessage = listener.mock.calls.find(call => call[0] === "message")[1];
+                listener.mockRestore();
+                const source = { postMessage: jest.fn() };
+                await onMessage({
+                    origin: window.location.origin,
+                    source,
+                    data: {
+                        type: "MB_ONLINE_COMMIT",
+                        projectId: "project",
+                        repoName: "chosen",
+                        requestId: "online"
+                    }
+                });
+                if (matches) {
+                    expect(mockServerInterface.commitProject.mock.calls[0][6]).toBe(false);
+                } else {
+                    expect(mockServerInterface.commitProject).not.toHaveBeenCalled();
+                }
+                expect(source.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ requestId: "online", success: matches }),
+                    window.location.origin
+                );
+            }
+        );
+
+        it.each([
+            ["success", false],
+            ["success", true],
+            ["legacy held", true],
+            ["callback then rejection", true],
+            ["cap", false],
+            ["cap", true],
+            ["rejected", false],
+            ["missing project", false]
+        ])(
+            "echoes offline save request IDs on %s with uncertainty=%s",
+            async (outcome, uncertain) => {
+                const saved = ["success", "legacy held", "callback then rejection"].includes(
+                    outcome
+                );
+                const listener = jest.spyOn(window, "addEventListener");
+                mockProjectStorage.getCurrentProjectID = jest.fn(() => null);
+                mockServerInterface.commitProject = jest.fn(
+                    (id, repo, key, data, message, callback) => {
+                        if (outcome === "rejected") return Promise.reject(new Error("disk"));
+                        callback(
+                            saved
+                                ? { success: true }
+                                : {
+                                      success: false,
+                                      error: "OFFLINE_DRAFT_CAP_REACHED"
+                                  }
+                        );
+                        if (outcome === "callback then rejection")
+                            return Promise.reject(new Error("late failure"));
+                    }
+                );
+                await planet.init();
+                const onMessage = listener.mock.calls.find(call => call[0] === "message")[1];
+                listener.mockRestore();
+                const source = { postMessage: jest.fn() };
+                await onMessage({
+                    origin: window.location.origin,
+                    source,
+                    data: {
+                        type:
+                            uncertain && outcome !== "legacy held"
+                                ? "MB_OFFLINE_COMMIT_HELD"
+                                : "MB_OFFLINE_COMMIT",
+                        reconcileBeforeRetry: outcome === "legacy held",
+                        requestId: "request-C",
+                        saveOrder: 424242,
+                        repoName: "repo",
+                        projectId: outcome === "missing project" ? null : "project"
+                    }
+                });
+                expect(source.postMessage).toHaveBeenCalledTimes(1);
+                expect(source.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        type: "MB_OFFLINE_COMMIT_RESULT",
+                        requestId: "request-C",
+                        success: saved,
+                        ...(saved
+                            ? {}
+                            : {
+                                  error:
+                                      outcome === "cap"
+                                          ? "OFFLINE_DRAFT_CAP_REACHED"
+                                          : outcome === "rejected"
+                                            ? "LOCAL_SAVE_FAILED"
+                                            : "NO_PROJECT_ID"
+                              })
+                    }),
+                    window.location.origin
+                );
+                if (outcome !== "missing project") {
+                    const args = mockServerInterface.commitProject.mock.calls[0];
+                    expect(args[6]).toBe(true);
+                    expect(args[7]).toBe(424242);
+                    expect(args[8]).toBe(uncertain);
+                } else {
+                    expect(mockServerInterface.commitProject).not.toHaveBeenCalled();
+                }
+            }
+        );
+
         it.each([
             ["parent", "same", "repo", true],
             ["other", "same", "repo", false],

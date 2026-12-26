@@ -12,6 +12,9 @@
 "use strict";
 
 const GitDropdownUI = require("../gitDropdown");
+const { PubSub } = require("../pubsub");
+const OfflineCommitManager = require("../../planet/js/OfflineCommitManager");
+const ServerInterface = require("../../planet/js/ServerInterface");
 
 describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     let gitDropdown;
@@ -25,9 +28,34 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     let iframeMessages;
     let mockIframe;
 
+    const useSaveQueue = (projectId = "p1", overrides = {}) => {
+        const manager = {
+            server: { readEditResponse: ServerInterface.prototype.readEditResponse },
+            commitAfterPending: (id, repo, key, save) => save(),
+            dispatchOnline: async (id, data, message, order, send) => {
+                let result;
+                try {
+                    result = await send();
+                } catch (_) {
+                    result = { uncertain: true };
+                }
+                return result.uncertain
+                    ? { success: true, offline: true, uncertain: true }
+                    : result;
+            },
+            ...overrides
+        };
+        mockActivity.planet.planet = { OfflineCommitManager: manager };
+        if (!mockActivity.planet.getCurrentGitRepoData)
+            mockActivity.planet.getCurrentGitRepoData = () => ({ projectId });
+        return manager;
+    };
+
     beforeEach(() => {
         localStorage.clear();
         GitDropdownUI.gitStorage._reset();
+        global.ErrorHandler = { recoverable: jest.fn() };
+        global.pubsub = new PubSub();
         iframeMessages = [];
 
         global.window.MBDialog = {
@@ -78,13 +106,20 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                                 })
                             );
                         }, 5);
-                    } else if (msg.type === "MB_OFFLINE_COMMIT") {
+                    } else if (
+                        msg.type === "MB_OFFLINE_COMMIT" ||
+                        msg.type === "MB_OFFLINE_COMMIT_HELD" ||
+                        msg.type === "MB_ONLINE_COMMIT"
+                    ) {
                         setTimeout(() => {
                             window.dispatchEvent(
                                 new MessageEvent("message", {
                                     data: {
                                         type: "MB_OFFLINE_COMMIT_RESULT",
-                                        success: true
+                                        requestId: msg.requestId,
+                                        success:
+                                            msg.type !== "MB_ONLINE_COMMIT" ||
+                                            Boolean(msg.projectId)
                                     },
                                     origin: window.location.origin
                                 })
@@ -121,7 +156,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             sendAllToTrash: jest.fn(),
             _allClear: jest.fn(),
             blocks: {
-                loadNewBlocks: jest.fn()
+                loadNewBlocks: jest.fn(() => {
+                    global.pubsub.emit("finishedLoading", { token: 1 });
+                    return 1;
+                })
             }
         };
 
@@ -132,6 +170,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 json: () =>
                     Promise.resolve({
                         success: true,
+                        message: "Project updated successfully",
                         repository: "test-repo",
                         key: "key-123",
                         sha: "sha-new"
@@ -540,7 +579,406 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     describe("Save a Moment (_doCommit)", () => {
+        test.each(["", "[[", null])(
+            "does not replace a failed export (%p) with an empty save",
+            async exported => {
+                mockActivity.prepareExport.mockReturnValue(exported);
+                const draft = jest.spyOn(gitDropdown, "_saveOfflineDraft");
+                const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation();
+                expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(false);
+                expect(global.fetch).not.toHaveBeenCalled();
+                expect(draft).not.toHaveBeenCalled();
+                expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+            }
+        );
+
+        test("saves an ordinary draft if connectivity is lost while waiting in the queue", async () => {
+            let offline = false;
+            jest.spyOn(gitDropdown, "_isOffline").mockImplementation(() => offline);
+            const snapshot = gitDropdown._getProjectData();
+            const draft = jest.spyOn(gitDropdown, "_saveOfflineDraft").mockResolvedValue(true);
+            const manager = useSaveQueue("p1", {
+                reserveSave: () => 42,
+                commitAfterPending: jest.fn((id, repo, key, save) => {
+                    offline = true;
+                    return save();
+                }),
+                server: {
+                    commitProject: jest.fn(),
+                    readEditResponse: ServerInterface.prototype.readEditResponse
+                }
+            });
+            expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(true);
+            expect(global.fetch).not.toHaveBeenCalled();
+            expect(draft).toHaveBeenCalledWith(
+                "repo",
+                "key",
+                snapshot,
+                "save",
+                "p1",
+                expect.any(String),
+                42,
+                false,
+                manager.server
+            );
+        });
+
+        test("does not send a PUT if the repository changes while the save intent is stored", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const project = { GitRepoData: { repoName: "original" } };
+            useSaveQueue("p1", {
+                storage: { data: { Projects: { p1: project } } },
+                dispatchOnline: async (id, data, message, order, send) => {
+                    project.GitRepoData.repoName = "replacement";
+                    return send();
+                }
+            });
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+
+            await expect(gitDropdown._doCommit("original", "key", "save")).resolves.toBe(false);
+            expect(global.fetch).not.toHaveBeenCalled();
+            expect(toast).toHaveBeenCalledWith(
+                "The project's repository changed. Reopen the project before saving.",
+                "error"
+            );
+        });
+
+        test("waits for Planet's save queue and retains the captured project snapshot", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+            let resume;
+            const pending = new Promise(resolve => {
+                resume = resolve;
+            });
+            const commitAfterPending = jest.fn(async (id, repo, key, save) => {
+                await pending;
+                return save();
+            });
+            useSaveQueue("p1", { commitAfterPending, reserveSave: () => 42 });
+            const saving = gitDropdown._doCommit("my-repo", "my-key", "New save");
+            const originalHash = gitDropdown._simpleHash(mockActivity.prepareExport());
+            expect(global.fetch).not.toHaveBeenCalled();
+            mockActivity.prepareExport.mockReturnValue("different project data");
+            resume();
+            expect(await saving).toBe(true);
+            expect(commitAfterPending).toHaveBeenCalledWith(
+                "p1",
+                "my-repo",
+                "my-key",
+                expect.any(Function),
+                42,
+                expect.any(Function),
+                expect.any(Function)
+            );
+            const request = global.fetch.mock.calls.find(call => call[1]?.method === "PUT");
+            expect(JSON.parse(request[1].body).projectData).toEqual({ blocks: ["note1"] });
+            expect(gitDropdown._getLastSavedHash()).toBe(originalHash);
+        });
+
+        test("does not bypass a failed pending sync with an online write", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            useSaveQueue("p1", {
+                commitAfterPending: jest.fn().mockRejectedValue(new Error("sync failed"))
+            });
+            expect(await gitDropdown._doCommit("my-repo", "my-key", "New save")).toBe(false);
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
+
+        test("does not turn a pending-sync server rejection into an offline save", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const offline = jest.spyOn(gitDropdown, "_saveOfflineDraft");
+            useSaveQueue("p1", {
+                commitAfterPending: jest.fn((id, repo, key, save, order, fallback) =>
+                    fallback(new Error("FORBIDDEN"))
+                )
+            });
+            expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(false);
+            expect(offline).not.toHaveBeenCalled();
+        });
+
+        test.each(["ERROR_CONNECTION_FAILURE", "Bad Gateway"])(
+            "keeps the captured snapshot offline on %s",
+            async error => {
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                const snapshot = gitDropdown._getProjectData();
+                const fallback = jest
+                    .spyOn(gitDropdown, "_saveOfflineDraft")
+                    .mockResolvedValue(true);
+                const manager = useSaveQueue("p1", {
+                    reserveSave: () => 43,
+                    commitAfterPending: jest.fn((id, repo, key, save, order, onFailure) =>
+                        onFailure(
+                            Object.assign(new Error(error), {
+                                uncertain: error === "Bad Gateway"
+                            })
+                        )
+                    )
+                });
+                expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(true);
+                expect(global.fetch).not.toHaveBeenCalled();
+                expect(fallback).toHaveBeenCalledWith(
+                    "repo",
+                    "key",
+                    snapshot,
+                    "save",
+                    "p1",
+                    expect.any(String),
+                    43,
+                    false,
+                    manager.server
+                );
+            }
+        );
+
+        test.each([true, false])(
+            "queues an offline save before a later online save: stored=%s",
+            async stored => {
+                const manager = Object.create(OfflineCommitManager.prototype);
+                manager._projectOperations = new Map();
+                manager._draftOrders = new Map();
+                manager._draftWrites = new Map();
+                manager._pendingStatusWrites = new Map();
+                manager._saveSequence = 0;
+                manager._monitor = { isOnline: false };
+                manager.storage = {
+                    save: jest.fn().mockResolvedValue(),
+                    data: {
+                        Projects: { p1: { commitDrafts: [], GitRepoData: { repoName: "repo" } } }
+                    }
+                };
+                manager.server = {
+                    offlineManager: manager,
+                    readEditResponse: ServerInterface.prototype.readEditResponse,
+                    commitProject: ServerInterface.prototype.commitProject
+                };
+                mockActivity.planet.planet = { OfflineCommitManager: manager };
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+                jest.spyOn(gitDropdown, "_isOffline").mockImplementation(() => !manager.isOnline);
+                const events = [];
+                let release, entered;
+                const pause = new Promise(resolve => {
+                    release = resolve;
+                });
+                const started = new Promise(resolve => {
+                    entered = resolve;
+                });
+                manager.saveDraft = jest.fn(async (id, data, message, order) => {
+                    entered();
+                    await pause;
+                    if (!stored) return { saved: false, reason: "cap" };
+                    manager.storage.data.Projects.p1.commitDrafts.push({
+                        id: "A",
+                        status: "pending"
+                    });
+                    manager._draftOrders.set("A", order);
+                    events.push("draft A");
+                    return { saved: true };
+                });
+                manager._syncPending = jest.fn(async () => {
+                    events.push("sync A");
+                    manager.storage.data.Projects.p1.commitDrafts[0].status = "synced";
+                    return { success: true, synced: 1 };
+                });
+                global.fetch.mockImplementation(async () => {
+                    events.push("write B");
+                    return {
+                        ok: true,
+                        json: async () => ({ message: "Project updated successfully" })
+                    };
+                });
+                const first = gitDropdown._doCommit("repo", "key", "A");
+                await started;
+                manager._monitor.isOnline = true;
+                const second = gitDropdown._doCommit("repo", "key", "B");
+                await Promise.resolve();
+                expect(events).toEqual([]);
+                expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalled();
+                release();
+                expect(await Promise.all([first, second])).toEqual([stored, true]);
+                expect(events).toEqual(stored ? ["draft A", "sync A", "write B"] : ["write B"]);
+            }
+        );
+
+        test.each([false, true])(
+            "keeps the snapshot when a receipt cannot flush (offline=%s)",
+            async offline => {
+                const manager = Object.create(OfflineCommitManager.prototype);
+                manager._projectOperations = new Map();
+                const receipt = { id: "a", attemptId: "first", outcome: "synced" };
+                manager._pendingStatusWrites = new Map([["p1", receipt]]);
+                manager._saveSequence = 0;
+                manager.storage = {
+                    save: jest.fn().mockRejectedValue(new Error("quota exceeded"))
+                };
+                manager.server = {
+                    commitProject: jest.fn((id, repo, key, data, message, callback) =>
+                        callback({ success: true })
+                    )
+                };
+                mockActivity.planet.planet = { OfflineCommitManager: manager };
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(offline);
+                expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(true);
+                expect(global.fetch).not.toHaveBeenCalled();
+                expect(manager.server.commitProject).toHaveBeenCalledTimes(1);
+                expect(manager.server.commitProject.mock.calls[0]).toEqual([
+                    "p1",
+                    "repo",
+                    "key",
+                    { blocks: ["note1"] },
+                    "save",
+                    expect.any(Function),
+                    true,
+                    expect.any(Number),
+                    false
+                ]);
+                expect(manager._pendingStatusWrites.has("p1")).toBe(true);
+            }
+        );
+
+        const savePhases = [
+            "disconnected before dispatch",
+            "intent write failed",
+            "pending sync failed",
+            "uncertain PUT"
+        ];
+        test.each(savePhases)(
+            "waits past the bridge deadline for the real draft result: %s",
+            async phase => {
+                jest.useFakeTimers();
+                try {
+                    const manager = Object.create(OfflineCommitManager.prototype);
+                    manager._projectOperations = new Map();
+                    manager._draftOrders = new Map();
+                    manager._draftWrites = new Map();
+                    manager._pendingStatusWrites = new Map();
+                    manager._saveSequence = 0;
+                    manager._monitor = { isOnline: true };
+                    manager.storage = {
+                        data: {
+                            Projects: {
+                                p1: { commitDrafts: [], GitRepoData: { repoName: "repo" } }
+                            }
+                        },
+                        save: jest.fn().mockResolvedValue(),
+                        updateDraftStatus: jest.fn().mockResolvedValue()
+                    };
+                    manager.server = {
+                        offlineManager: manager,
+                        readEditResponse: ServerInterface.prototype.readEditResponse,
+                        commitProject: ServerInterface.prototype.commitProject,
+                        reconcileEditProject: ServerInterface.prototype.reconcileEditProject,
+                        editProject: jest.fn((repo, key, data, message, callback) => {
+                            events.push(`upload ${message}`);
+                            callback({ success: true });
+                        })
+                    };
+                    jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                    if (phase === "pending sync failed") {
+                        jest.spyOn(manager, "_pendingDraftIds").mockReturnValueOnce(
+                            new Set(["older"])
+                        );
+                        jest.spyOn(manager, "_syncPending").mockResolvedValueOnce({
+                            success: false,
+                            error: "ERROR_CONNECTION_FAILURE"
+                        });
+                    }
+                    mockActivity.planet.planet = { OfflineCommitManager: manager };
+                    jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({
+                        projectId: "p1"
+                    });
+                    const offline = jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                    if (phase === "disconnected before dispatch")
+                        offline.mockReturnValueOnce(false).mockReturnValueOnce(true);
+                    if (phase === "intent write failed")
+                        manager.storage.save.mockRejectedValueOnce(new Error("local write failed"));
+                    const events = [];
+                    let release, entered;
+                    const pause = new Promise(resolve => {
+                        release = resolve;
+                    });
+                    const started = new Promise(resolve => {
+                        entered = resolve;
+                    });
+                    let intentAtDispatch;
+                    let savesAtDispatch;
+                    manager.storage.addCommitDraft = jest.fn(async (id, draft) => {
+                        if (draft.message === "A") {
+                            entered();
+                            await pause;
+                        }
+                        manager.storage.data.Projects.p1.commitDrafts.push(draft);
+                        events.push(`stored ${draft.message}`);
+                        return true;
+                    });
+                    global.fetch.mockImplementation(async () => {
+                        events.push("write B");
+                        return {
+                            ok: true,
+                            json: async () => ({ message: "Project updated successfully" })
+                        };
+                    });
+                    if (phase === "uncertain PUT")
+                        global.fetch.mockImplementationOnce(async () => {
+                            savesAtDispatch = manager.storage.save.mock.calls.length;
+                            intentAtDispatch = {
+                                ...manager.storage.data.Projects.p1.commitDrafts[0]
+                            };
+                            entered();
+                            await pause;
+                            return { ok: false, status: 502, text: async () => "{}" };
+                        });
+                    const toast = jest.spyOn(gitDropdown, "_showToast");
+                    const first = gitDropdown._doCommit("repo", "key", "A");
+                    let settled = false;
+                    first.then(() => {
+                        settled = true;
+                    });
+                    await Promise.race([started, first]);
+                    expect(settled).toBe(false);
+                    const second = gitDropdown._doCommit("repo", "key", "B");
+                    await jest.advanceTimersByTimeAsync(10_001);
+                    expect(events).toEqual([]);
+                    expect(settled).toBe(false);
+                    expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalled();
+                    release();
+                    expect(await Promise.all([first, second])).toEqual([true, true]);
+                    if (phase === "uncertain PUT") {
+                        expect(savesAtDispatch).toBeGreaterThan(0);
+                        expect(intentAtDispatch).toMatchObject({
+                            message: "A",
+                            reconcileBeforeRetry: true
+                        });
+                    }
+                    expect(events).toEqual(
+                        phase === "uncertain PUT"
+                            ? ["stored B"]
+                            : ["stored A", "upload A", "write B"]
+                    );
+                    const firstDraft = manager.storage.data.Projects.p1.commitDrafts[0];
+                    expect(firstDraft.status).toBe(
+                        phase === "uncertain PUT" ? "pending" : "synced"
+                    );
+                    if (phase === "uncertain PUT") {
+                        expect(firstDraft.reconcileBeforeRetry).toBe(true);
+                        expect(
+                            manager.storage.data.Projects.p1.commitDrafts[1].reconcileBeforeRetry
+                        ).toBeUndefined();
+                        expect(toast).toHaveBeenLastCalledWith(
+                            expect.stringContaining("syncing is paused"),
+                            "info"
+                        );
+                    }
+                    expect(manager._projectOperations.size).toBe(0);
+                } finally {
+                    jest.useRealTimers();
+                }
+            }
+        );
+
         test("commits to backend online and updates session hashes", async () => {
+            const manager = useSaveQueue();
+            manager.server._invalidateEditedProject = jest.fn();
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 
             global.fetch.mockResolvedValueOnce({
@@ -548,7 +986,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 status: 200,
                 json: () =>
                     Promise.resolve({
-                        success: true,
+                        message: "Project updated successfully",
                         sha: "commit-sha-789"
                     })
             });
@@ -563,13 +1001,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 })
             );
 
-            expect(localStorage.getItem("mbGitLastSavedHash")).toBeTruthy();
-            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash:p1")).toBeTruthy();
+            expect(localStorage.getItem("mbGitCurrentSha:p1")).toBeNull();
             expect(saved).toBe(true);
-            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
-                { type: "MB_GIT_UPDATED", repoName: "my-repo" },
-                window.location.origin
-            );
+            expect(manager.server._invalidateEditedProject).toHaveBeenCalledWith("my-repo");
         });
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
@@ -593,6 +1028,216 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(saved).toBe(true);
         });
 
+        test.each([false, true])(
+            "describes the offline draft's actual sync state: uncertain=%s",
+            async uncertain => {
+                const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+                expect(
+                    await gitDropdown._saveOfflineDraft(
+                        "repo",
+                        "key",
+                        [],
+                        "save",
+                        undefined,
+                        "hash",
+                        1,
+                        uncertain
+                    )
+                ).toBe(true);
+                expect(toast).toHaveBeenLastCalledWith(
+                    uncertain
+                        ? "Saved locally. The earlier online save is unconfirmed; syncing is paused."
+                        : "Saved offline ✔ — will sync when you reconnect.",
+                    uncertain ? "info" : "success"
+                );
+            }
+        );
+
+        test.each([true, false])(
+            "preserves successful saves when hash storage fails: offline=%s",
+            async offline => {
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(offline);
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+                global.fetch.mockResolvedValue({
+                    ok: true,
+                    json: async () => ({ message: "Project updated successfully" })
+                });
+                const writeHash = jest
+                    .spyOn(gitDropdown, "_setLastSavedHash")
+                    .mockImplementation(() => {
+                        throw new DOMException("Quota exceeded", "QuotaExceededError");
+                    });
+                const prepareExport = jest.spyOn(mockActivity, "prepareExport");
+                const saved = await gitDropdown._doCommit("repo", "key", "save");
+                expect(saved).toBe(true);
+                expect(writeHash).toHaveBeenCalled();
+                expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(expect.any(Error), {
+                    operation: "gitSavedSnapshotHash"
+                });
+                // Capturing the snapshot and its hash must not re-export during acknowledgement.
+                expect(prepareExport).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test.each([true, false])(
+            "an older acknowledgement cannot replace a newer successful hash: %s",
+            async newerSuccess => {
+                const replies = [];
+                jest.spyOn(gitDropdown, "_waitForMessage").mockImplementation(
+                    () => new Promise(resolve => replies.push(resolve))
+                );
+                const first = gitDropdown._saveOfflineDraft(
+                    "repo",
+                    "key",
+                    [],
+                    "A",
+                    undefined,
+                    "hash-A",
+                    1
+                );
+                const second = gitDropdown._saveOfflineDraft(
+                    "repo",
+                    "key",
+                    [],
+                    "C",
+                    undefined,
+                    "hash-C",
+                    2
+                );
+                replies[1]({ success: newerSuccess, error: "OFFLINE_DRAFT_CAP_REACHED" });
+                await second;
+                replies[0]({ success: true });
+                await first;
+                expect(localStorage.getItem("mbGitLastSavedHash")).toBe(
+                    newerSuccess ? "hash-C" : "hash-A"
+                );
+            }
+        );
+
+        test.each(["fetch", "error body"])(
+            "bounds a stalled toolbar %s while the browser stays online",
+            async phase => {
+                jest.useFakeTimers();
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+                useSaveQueue();
+                const remove = jest.spyOn(window, "removeEventListener");
+                global.fetch.mockImplementationOnce((url, { signal }) => {
+                    const stalled = () =>
+                        new Promise((resolve, reject) => {
+                            signal.addEventListener("abort", () =>
+                                reject(new DOMException("aborted", "AbortError"))
+                            );
+                        });
+                    return phase === "fetch"
+                        ? stalled()
+                        : Promise.resolve({ ok: false, status: 500, text: stalled });
+                });
+                try {
+                    const result = gitDropdown._doCommit("repo", "key", "save");
+                    await jest.advanceTimersByTimeAsync(gitDropdown.RequestTimeout);
+                    await expect(result).resolves.toBe(true);
+                    expect(localStorage.getItem("mbGitLastSavedHash:p1")).toBeTruthy();
+                    expect(remove).toHaveBeenCalledWith("offline", expect.any(Function));
+                    expect(jest.getTimerCount()).toBe(0);
+                } finally {
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        test.each(["slow storage", "disconnect", "cleanup failure"])(
+            "handles %s before or after the PUT",
+            async phase => {
+                jest.useFakeTimers();
+                try {
+                    const manager = {
+                        server: { readEditResponse: ServerInterface.prototype.readEditResponse },
+                        commitAfterPending: (id, repo, key, save) => save(),
+                        dispatchOnline: async (id, data, msg, order, send) => {
+                            await new Promise(resolve =>
+                                setTimeout(resolve, gitDropdown.RequestTimeout + 1)
+                            );
+                            const result = await send();
+                            return result.skipped
+                                ? { success: true, offline: true, cleanupPending: true }
+                                : { ...result, cleanupPending: phase === "cleanup failure" };
+                        }
+                    };
+                    mockActivity.planet.planet = { OfflineCommitManager: manager };
+                    jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({
+                        projectId: "p1"
+                    });
+                    jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+                    jest.spyOn(gitDropdown, "_prefetchCommits").mockImplementation(() => {});
+                    const toast = jest.spyOn(gitDropdown, "_showToast");
+                    global.fetch.mockResolvedValue({
+                        ok: true,
+                        json: async () => ({ message: "Project updated successfully" })
+                    });
+                    if (phase === "cleanup failure")
+                        jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+                            throw new Error("denied");
+                        });
+                    const result = gitDropdown._doCommit("repo", "key", "save");
+                    await jest.advanceTimersByTimeAsync(gitDropdown.RequestTimeout);
+                    expect(global.fetch).not.toHaveBeenCalled();
+                    if (phase === "disconnect") window.dispatchEvent(new Event("offline"));
+                    await jest.advanceTimersByTimeAsync(1);
+                    await expect(result).resolves.toBe(true);
+                    if (phase === "disconnect") {
+                        expect(global.fetch).not.toHaveBeenCalled();
+                        expect(toast).toHaveBeenLastCalledWith(
+                            expect.stringContaining("Retry status"),
+                            "info"
+                        );
+                    } else {
+                        expect(global.fetch).toHaveBeenCalledTimes(1);
+                        if (phase === "cleanup failure")
+                            expect(toast).toHaveBeenLastCalledWith(
+                                expect.stringContaining("Saved online"),
+                                "info"
+                            );
+                    }
+                } finally {
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        test("reports a rejected direct draft write as a local failure", async () => {
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            const server = { commitProject: jest.fn().mockRejectedValue(new Error("disk")) };
+            await expect(
+                gitDropdown._saveOfflineDraft("r", "k", [], "m", "p", null, 1, false, server)
+            ).resolves.toBe(false);
+            expect(toast).toHaveBeenLastCalledWith(expect.stringContaining("locally"), "error");
+        });
+
+        test("matches concurrent offline replies to their own requests", async () => {
+            mockIframe.contentWindow.postMessage.mockImplementation(() => {});
+            const first = gitDropdown._saveOfflineDraft("repo", "key", "A", "first");
+            const second = gitDropdown._saveOfflineDraft("repo", "key", "C", "second");
+            const requests = mockIframe.contentWindow.postMessage.mock.calls.map(call => call[0]);
+            expect(requests[0].requestId).not.toBe(requests[1].requestId);
+            const reply = (request, success) =>
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        origin: window.location.origin,
+                        data: {
+                            type: "MB_OFFLINE_COMMIT_RESULT",
+                            requestId: request.requestId,
+                            success,
+                            error: success ? undefined : "OFFLINE_DRAFT_CAP_REACHED"
+                        }
+                    })
+                );
+            reply(requests[1], true);
+            reply(requests[0], false);
+            await expect(first).resolves.toBe(false);
+            await expect(second).resolves.toBe(true);
+        });
+
         test("reports a failed offline draft when the five-draft limit is reached", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
             jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
@@ -606,23 +1251,44 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
         });
 
-        test("falls back to an offline draft when the network drops mid-commit", async () => {
+        test("aborts an in-flight toolbar write on the browser offline event", async () => {
+            useSaveQueue();
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
-            global.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+            global.fetch.mockImplementationOnce(
+                (url, { signal }) =>
+                    new Promise((resolve, reject) => {
+                        signal.addEventListener("abort", () =>
+                            reject(new DOMException("aborted", "AbortError"))
+                        );
+                    })
+            );
+            const result = gitDropdown._doCommit("repo", "key", "save");
+            window.dispatchEvent(new Event("offline"));
+            await expect(result).resolves.toBe(true);
+            expect(localStorage.getItem("mbGitLastSavedHash:p1")).toBeTruthy();
+        });
 
-            const saved = await gitDropdown._doCommit("my-repo", "my-key", "Network drop");
+        test("hands online saves to Planet when its manager is unavailable directly", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+            const saved = await gitDropdown._doCommit("my-repo", "my-key", "Startup");
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    type: "MB_OFFLINE_COMMIT",
-                    commitMessage: "Network drop"
+                    type: "MB_ONLINE_COMMIT",
+                    projectId: "p1",
+                    commitMessage: "Startup",
+                    repoName: "my-repo",
+                    thumbnail: "data:image/png;base64,abc"
                 }),
                 "*"
             );
             expect(saved).toBe(true);
+            expect(global.fetch).not.toHaveBeenCalled();
         });
 
         test("reports a permission failure when the server rejects the commit", async () => {
+            useSaveQueue();
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
             global.fetch.mockResolvedValueOnce({
                 ok: false,
@@ -644,7 +1310,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
         });
 
-        test("reports a server failure when the commit returns an error status", async () => {
+        test("keeps a local copy when the server returns an ambiguous error status", async () => {
+            useSaveQueue();
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
             global.fetch.mockResolvedValueOnce({
                 ok: false,
@@ -655,14 +1322,14 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Broken moment");
 
-            expect(saved).toBe(false);
+            expect(saved).toBe(true);
             expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_GIT_UPDATED" }),
                 expect.any(String)
             );
             expect(showToast).toHaveBeenCalledWith(
-                "Could not save this moment — the server returned an error.",
-                "error"
+                expect.stringContaining("earlier online save is unconfirmed"),
+                "info"
             );
         });
 
@@ -713,7 +1380,14 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._confirmTimeTravel(target, "Old moment");
             await saveFirst();
 
-            expect(restore).toHaveBeenCalledWith(target, "Old moment");
+            expect(restore).toHaveBeenCalledWith(
+                target,
+                "Old moment",
+                expect.objectContaining({
+                    exported: mockActivity.prepareExport(),
+                    projectId: undefined
+                })
+            );
         });
 
         test("keeps current blocks when saving before undo fails", async () => {
@@ -734,6 +1408,167 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(restore).not.toHaveBeenCalled();
         });
+
+        test.each([".confirm-button", ".git-guard-discard-btn"])(
+            "undo ignores %s when another project opened during the dialog",
+            async selector => {
+                const project = { projectId: "p1", repoName: "first" };
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue(project);
+                const commit = jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+                const projectData = [[0, "start", 0, 0, [null, null]]];
+                await gitDropdown._clearChanges({ projectData }, "old");
+                project.projectId = "p2";
+                document.querySelector(".mb-system-dialog " + selector).click();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(commit).not.toHaveBeenCalled();
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["upload", "history", "project switch"])(
+            "keeps edits made during %s before restore",
+            async phase => {
+                let exported = '[["saved"]]';
+                jest.spyOn(mockActivity, "prepareExport").mockImplementation(() => exported);
+                let projectId = "p1";
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockImplementation(() => ({
+                    projectId
+                }));
+                const guard = jest
+                    .spyOn(gitDropdown, "_showUnsavedGuard")
+                    .mockImplementation(() => {});
+                const snapshot = gitDropdown._captureWorkspace();
+                const projectData = [[0, "start", 0, 0, [null, null]]];
+                const target = { sha: "old", projectData };
+                if (phase === "upload") {
+                    jest.spyOn(gitDropdown, "_doCommit").mockImplementation(
+                        async (repo, key, message, captured) => {
+                            expect(captured.exported).toBe(exported);
+                            exported = '[["later edits"]]';
+                            return true;
+                        }
+                    );
+                    await gitDropdown._saveBeforeRestore(target, "old", "save");
+                } else {
+                    delete target.projectData;
+                    global.fetch.mockImplementation(async () => {
+                        if (phase === "history") exported = '[["later edits"]]';
+                        else projectId = "p2";
+                        return { ok: true, json: async () => projectData };
+                    });
+                    await gitDropdown._restoreCommit(target, "old", snapshot);
+                }
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                if (phase !== "project switch") expect(guard).toHaveBeenCalledTimes(1);
+                else expect(guard).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["save", "discard"])(
+            "keeps the guard bound to its opening project when choosing %s",
+            async choice => {
+                let projectId = "p1";
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockImplementation(() => ({
+                    projectId
+                }));
+                jest.spyOn(gitDropdown, "_hasUnsavedChanges").mockReturnValue(true);
+                let actions;
+                jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation((...callbacks) => {
+                    actions = callbacks;
+                });
+                const projectData = [[0, "start", 0, 0, [null, null]]];
+                await gitDropdown._confirmTimeTravel({ projectData }, "old");
+                projectId = "p2";
+                await actions[choice === "save" ? 0 : 1]();
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["save", "discard"])(
+            "keeps the original project when %s is selected after switching projects",
+            async choice => {
+                let projectId = "p1";
+                let exported = '[["original"]]';
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockImplementation(() => ({
+                    projectId
+                }));
+                jest.spyOn(mockActivity, "prepareExport").mockImplementation(() => exported);
+                const snapshot = gitDropdown._captureWorkspace();
+                exported = '[["new edits"]]';
+                let actions;
+                jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation((...callbacks) => {
+                    actions = callbacks;
+                });
+                const commit = jest.spyOn(gitDropdown, "_doCommit").mockResolvedValue(true);
+                await gitDropdown._restoreCommit(
+                    { projectData: [[0, "start", 0, 0, [null, null]]], sha: "old" },
+                    "old",
+                    snapshot
+                );
+                projectId = "p2";
+                await actions[choice === "save" ? 0 : 1]();
+                expect(commit).not.toHaveBeenCalled();
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["finishedLoading", "loadFailed", "switched"])(
+            "updates revision state only for the completed restore (%s)",
+            async outcome => {
+                mockActivity.blocks.loadNewBlocks.mockReturnValue(7);
+                const editor = { inert: false };
+                const originalGet = document.getElementById.getMockImplementation();
+                document.getElementById.mockImplementation(id =>
+                    id === "canvasHolder" ? editor : originalGet(id)
+                );
+                mockActivity.keyboardEnableFlag = true;
+                let projectId = "p1";
+                jest.spyOn(gitDropdown, "_getProjectGitData").mockImplementation(() => ({
+                    projectId
+                }));
+                const saved = jest.spyOn(gitDropdown, "onSaveLocally");
+                const key = gitDropdown._projectKey("mbGitCurrentSha");
+                localStorage.setItem(key, "old");
+                const toast = jest.spyOn(gitDropdown, "_showToast");
+                const restore = gitDropdown._restoreCommit({ sha: "new", projectData: [] }, "New");
+                expect(editor.inert).toBe(true);
+                expect(mockActivity.keyboardEnableFlag).toBe(false);
+                await gitDropdown._restoreCommit({ sha: "other", projectData: [] }, "Other");
+                expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+                expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                global.pubsub.emit("finishedLoading", { token: 6 });
+                expect(localStorage.getItem(key)).toBe("old");
+                expect(saved).not.toHaveBeenCalled();
+                expect(toast).not.toHaveBeenCalledWith(expect.any(String), "success");
+
+                if (outcome === "switched") projectId = "p2";
+                mockActivity.prepareExport.mockReturnValue("[]");
+                global.pubsub.emit(outcome === "switched" ? "finishedLoading" : outcome, {
+                    token: 7,
+                    error: new Error("load aborted")
+                });
+                await restore;
+                expect(editor.inert).toBe(false);
+                expect(mockActivity.keyboardEnableFlag).toBe(true);
+                if (outcome === "finishedLoading") {
+                    expect(saved).toHaveBeenCalledTimes(1);
+                    expect(gitDropdown._getLastSavedHash()).toBe(gitDropdown._simpleHash("[]"));
+                    expect(localStorage.getItem(key)).toBe("new");
+                    expect(toast).toHaveBeenCalledWith(
+                        expect.stringContaining("Traveled back"),
+                        "success"
+                    );
+                } else {
+                    expect(saved).not.toHaveBeenCalled();
+                    expect(localStorage.getItem(key)).toBe("old");
+                    expect(toast).not.toHaveBeenCalledWith(expect.any(String), "success");
+                }
+            }
+        );
 
         test("_restoreCommit loads project blocks into workspace", async () => {
             const projectData = [[0, "start", 0, 0, [null, null]]];
@@ -1255,6 +2090,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             localStorage.setItem("mbGitRepoName", "drum-beat");
             localStorage.setItem("mbGitHashedKey", "drum-key");
             useProject(guitar);
+            useSaveQueue("guitar");
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 
             await gitDropdown._showCommitFlow();
@@ -1345,6 +2181,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
         test("keeps a draft on the project it started in when the project changes mid-commit", async () => {
             useProject(guitar);
+            const manager = useSaveQueue("guitar");
+            const dispatch = jest.spyOn(manager, "dispatchOnline");
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
             global.fetch.mockImplementationOnce(async () => {
                 useProject(copy);
@@ -1353,10 +2191,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             await gitDropdown._doCommit("guitar-song", "guitar-key", "Lost connection");
 
-            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ type: "MB_OFFLINE_COMMIT", projectId: "guitar" }),
-                "*"
+            expect(dispatch).toHaveBeenCalledWith(
+                "guitar",
+                expect.anything(),
+                "Lost connection",
+                expect.any(Number),
+                expect.any(Function),
+                "guitar-song"
             );
+            expect(localStorage.getItem("mbGitLastSavedHash:copy")).toBeNull();
         });
 
         test("keeps the Time Travel position of each project", async () => {
@@ -1415,10 +2258,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             localStorage.setItem("mbGitCurrentSha:guitar", "riff-sha");
             localStorage.setItem("mbGitCurrentSha:drums", "groove-sha");
             useProject(guitar);
+            useSaveQueue("guitar");
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
             global.fetch.mockImplementationOnce(async () => {
                 useProject({ ...guitar, projectId: "drums", repoName: "drum-beat" });
-                return { ok: true, status: 200, json: () => Promise.resolve({ success: true }) };
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ message: "Project updated successfully" })
+                };
             });
 
             await gitDropdown._doCommit("guitar-song", "guitar-key", "Chorus");
@@ -1623,6 +2471,22 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "Not Tracking Yet"
             );
             expect(doCommitSpy).not.toHaveBeenCalled();
+        });
+
+        test("a recovered status refreshes history without announcing a new upload", () => {
+            const prefetch = jest
+                .spyOn(gitDropdown, "_prefetchCommits")
+                .mockImplementation(() => {});
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: { type: "MB_HISTORY_CHANGED", projectId: "p1" },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            expect(prefetch).toHaveBeenCalled();
+            expect(toast).not.toHaveBeenCalled();
         });
 
         test("MB_SYNC_COMPLETE invalidates prefetch cache and triggers commits refresh", () => {

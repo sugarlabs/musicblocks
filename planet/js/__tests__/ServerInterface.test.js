@@ -733,8 +733,10 @@ describe("ServerInterface", () => {
         it("keeps an edit successful when the gallery was removed during offline startup", async () => {
             mockPlanet.GlobalPlanet = { cache: { repo: {} }, refreshProjects: jest.fn() };
             jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            const refresh = jest.spyOn(server, "_invalidateEditedProject");
             const callback = jest.fn();
             await server.editProject("repo", "key", [], "Update", callback);
+            await refresh.mock.results[0].value;
             expect(callback).toHaveBeenCalledWith({ success: true });
             expect(mockPlanet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
             expect(mockCacheManager.deleteMetadata).toHaveBeenCalledWith("repo");
@@ -749,8 +751,10 @@ describe("ServerInterface", () => {
                 })
             };
             jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            const refresh = jest.spyOn(server, "_invalidateEditedProject");
             const callback = jest.fn();
             await server.editProject("repo", "key", [], "Update", callback);
+            await refresh.mock.results[0].value;
             expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
             expect(callback).toHaveBeenCalledTimes(1);
             expect(callback).toHaveBeenCalledWith({ success: true });
@@ -921,17 +925,21 @@ describe("ServerInterface", () => {
             jest.spyOn(server, "_post").mockResolvedValue(
                 success ? { success: true } : { error: "DENIED" }
             );
+            const refresh = jest.spyOn(server, "_invalidateEditedProject");
             const callback = jest.fn();
             await server.editProject("repo", "key", [], "Update", callback);
+            if (success) await refresh.mock.results[0].value;
             expect(server._post).toHaveBeenCalledWith(
                 "/edit",
                 { repoName: "repo", key: "key", projectData: [], commitMessage: "Update" },
-                "PUT"
+                "PUT",
+                false
             );
             expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success }));
             if (success) {
                 expect(mockPlanet.GlobalPlanet.cache.repo.ProjectData).toBeNull();
                 expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+                expect(mockCacheManager.cacheProject).toHaveBeenCalledTimes(1);
                 expect(mockCacheManager.cacheProject).toHaveBeenCalledWith("repo", null);
                 expect(mockCacheManager.deleteMetadata).toHaveBeenCalledWith("repo");
             } else {
