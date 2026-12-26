@@ -19,7 +19,8 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget,
+   HarmonicExplorerWindow, requirejs
  */
 
 /*
@@ -2594,6 +2595,102 @@ function setupWidgetBlocks(activity) {
             return [args[0], 1];
         }
     }
+    /**
+     * Represents a block for opening the Harmonic Series Explorer widget (RFC #11265).
+     * @extends StackClampBlock
+     */
+    class HarmonicExplorerBlock extends StackClampBlock {
+        /**
+         * Creates a HarmonicExplorerBlock instance.
+         */
+        constructor() {
+            super("harmonicexplorer");
+            this.setCapability("collapsible");
+            this.setPalette("widgets", activity);
+            this.beginnerBlock(false);
+
+            this.setHelpString([
+                _(
+                    "The Harmonic Explorer block opens a tool to explore overtone ladders, stretched partials, and temperament tuning offsets."
+                ),
+                "documentation",
+                ""
+            ]);
+
+            //.TRANS: harmonic series overtone explorer widget
+            this.formBlock({ name: _("harmonic explorer"), canCollapse: true });
+            this.makeMacro((x, y) => [
+                [0, "harmonicexplorer", x, y, [null, 1, 2]],
+                [1, "vspace", 0, 0, [0, null]],
+                [2, "hiddennoflow", 0, 0, [0, null]]
+            ]);
+        }
+
+        /**
+         * Handles the flow of data for the HarmonicExplorer block.
+         * @param {number[]} args - The arguments passed to the block.
+         * @param {object} logo - The logo object.
+         * @param {object} turtle - The turtle object.
+         * @param {object} blk - The block object.
+         * @returns {number[]} - The output values.
+         */
+        flow(args, logo, turtle, blk) {
+            logo.insideHarmonicExplorer = true;
+
+            const listenerName = "_harmonicexplorer_" + turtle + "_" + blk;
+            logo.setDispatchBlock(blk, turtle, listenerName);
+
+            const resetFlag = () => {
+                logo.insideHarmonicExplorer = false;
+            };
+
+            const cleanupOnError = () => {
+                logo.harmonicExplorerWidget = null;
+                resetFlag();
+            };
+
+            const __listener = () => {
+                if (logo.harmonicExplorerWidget && logo.harmonicExplorerWidget !== "loading") {
+                    if (typeof logo.harmonicExplorerWidget.syncFromLogo === "function") {
+                        logo.harmonicExplorerWidget.syncFromLogo();
+                    }
+                    if (logo.harmonicExplorerWidget.widgetWindow) {
+                        logo.harmonicExplorerWidget.widgetWindow.show();
+                    }
+                    resetFlag();
+                    return;
+                }
+                if (logo.harmonicExplorerWidget === "loading") {
+                    resetFlag();
+                    return;
+                }
+                logo.harmonicExplorerWidget = "loading";
+                _lazyLoadWidget(
+                    logo,
+                    "harmonicExplorerWidget",
+                    _getWidgetDependencies(
+                        typeof HarmonicExplorerWindow !== "undefined"
+                            ? HarmonicExplorerWindow
+                            : null,
+                        [
+                            "widgets/HarmonicExplorerMath",
+                            "widgets/HarmonicExplorerAudio",
+                            "widgets/HarmonicExplorerSave",
+                            "widgets/harmonicexplorer"
+                        ]
+                    ),
+                    () => new HarmonicExplorerWindow(activity, { turtle }),
+                    () => resetFlag(),
+                    cleanupOnError
+                );
+            };
+
+            logo.setTurtleListener(turtle, listenerName, __listener);
+
+            if (args.length === 1) return [args[0], 1];
+        }
+    }
+
     // Set up AIDebugger for both Music Blocks and Turtle Blocks
     new AIDebugger().setup(activity);
     // Set up blocks if this is Music Blocks environment
@@ -2607,6 +2704,7 @@ function setupWidgetBlocks(activity) {
         new TemperamentBlock().setup(activity);
         new ModeWidgetBlock().setup(activity);
         new ChordBuilderBlock().setup(activity);
+        new HarmonicExplorerBlock().setup(activity);
         new MeterWidgetBlock().setup(activity);
         new TempoBlock().setup(activity);
         new SamplerBlock().setup(activity);

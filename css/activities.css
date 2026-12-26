@@ -4201,3 +4201,114 @@ body.highcontrast .help-tour-highlighted {
         animation: none;
     }
 }
+
+/* Harmonic Series Explorer Widget (RFC #11265 Phase 1) */
+.harmonic-explorer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    font-size: 13px;
+}
+
+.harmonic-explorer__toolbar,
+.harmonic-explorer__advanced {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.harmonic-explorer__advanced[hidden] {
+    display: none;
+}
+
+.harmonic-explorer__btn,
+.harmonic-explorer__toggle,
+.harmonic-explorer__partial {
+    cursor: pointer;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 4px 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.harmonic-explorer__btn[aria-pressed="true"],
+.harmonic-explorer__toggle[aria-pressed="true"] {
+    outline: 2px solid currentColor;
+    font-weight: 700;
+}
+
+.harmonic-explorer__select,
+.harmonic-explorer__input {
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 3px 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.harmonic-explorer__select {
+    width: auto;
+    min-width: 110px;
+    text-align: left;
+    font-weight: 400 !important;
+    padding: 3px 6px !important;
+    border: 1px solid currentColor !important;
+    background-color: transparent;
+}
+
+.harmonic-explorer__select option {
+    color: #111;
+    background-color: #fff;
+}
+
+.harmonic-explorer__input {
+    width: 72px;
+}
+
+.harmonic-explorer__field {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.harmonic-explorer__field-label {
+    opacity: 0.85;
+}
+
+.harmonic-explorer__temperament,
+.harmonic-explorer__status {
+    min-height: 18px;
+    font-size: 12px;
+    opacity: 0.9;
+}
+
+.harmonic-explorer__ladder {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.harmonic-explorer__row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.harmonic-explorer__partial {
+    flex: 1 1 auto;
+    text-align: left;
+    font-family: monospace;
+}
+
+.harmonic-explorer__partial:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
