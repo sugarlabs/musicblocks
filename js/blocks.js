@@ -13,7 +13,7 @@
    global docById, define,
 
     BACKWARDCOMPATIBILITYDICT, DEFAULTACCIDENTAL,
-    DEFAULTBLOCKSCALE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTFILTER,
+    DEFAULTBLOCKSCALE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTFILTER, DRUMNAMES,
     DEFAULTFILTERTYPE, DEFAULTINTERVAL, DEFAULTINVERT, DEFAULTMODE,
     DEFAULTNOISE, DEFAULTOSCILLATORTYPE, DEFAULTTEMPERAMENT,
     DEFAULTVOICE, NATURAL, NUMBERBLOCKDEFAULT,
@@ -2946,8 +2946,13 @@ class Blocks {
                 case "grid":
                     label = _(myBlock.value);
                     break;
+                case "drumname": {
+                    if (myBlock.value === null) myBlock.value = DEFAULTDRUM;
+                    const drum = DRUMNAMES.find(entry => entry[1] === myBlock.value);
+                    label = drum?.[5] ?? _(myBlock.value);
+                    break;
+                }
                 case "filtertype":
-                case "drumname":
                 case "effectsname":
                 case "voicename":
                 case "oscillatortype":
@@ -2956,9 +2961,6 @@ class Blocks {
                         switch (myBlock.name) {
                             case "filtertype":
                                 myBlock.value = DEFAULTFILTERTYPE;
-                                break;
-                            case "drumname":
-                                myBlock.value = DEFAULTDRUM;
                                 break;
                             case "effectsname":
                                 myBlock.value = DEFAULTEFFECT;

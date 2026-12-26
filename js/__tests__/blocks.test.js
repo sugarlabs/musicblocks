@@ -107,6 +107,16 @@ global.DEFAULTBLOCKSCALE = 1.0;
 global.STANDARDBLOCKHEIGHT = 20;
 global.DEFAULTACCIDENTAL = "natural";
 global.DEFAULTDRUM = "snare";
+global.DRUMNAMES = [
+    [
+        "electronic hollow kick",
+        "electronic hollow kick",
+        "images/synth.svg",
+        "bd",
+        "electronic",
+        "hollow kick"
+    ]
+];
 global.DEFAULTEFFECT = "none";
 global.DEFAULTFILTER = "none";
 global.DEFAULTFILTERTYPE = "lowpass";
@@ -8268,6 +8278,10 @@ describe("Blocks Foundation", () => {
             blocks.updateBlockText(1);
 
             expect(wideBlock.text.text).toBe(longLabel);
+            wideBlock.value = "electronic hollow kick";
+            blocks.updateBlockText(0);
+            expect(wideBlock.text.text).toBe("hollow kick");
+            expect(wideBlock.value).toBe("electronic hollow kick");
             expect(normalBlock.text.text.endsWith("...")).toBe(true);
             expect(normalBlock.text.text.length).toBeLessThan(longLabel.length);
         });
