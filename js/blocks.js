@@ -269,7 +269,19 @@ class Blocks {
      * @returns {Set<number>} Indices of blocks with repairable parent pointers.
      */
     static getRepairedParentIndices(blockObjs) {
-        const repaired = new Set();
+        return new Set(Blocks.getRepairedParents(blockObjs).keys());
+    }
+
+    /**
+     * Maps each block whose parent pointer `_loadNewBlocksNow()` overwrites to
+     * the block that ends up above it. The repair puts a new hidden, divide or
+     * vspace block in between, so that is the repairing block's index.
+     *
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {Map<number, number>} Repaired block index to its new ancestor.
+     */
+    static getRepairedParents(blockObjs) {
+        const repaired = new Map();
         if (!Array.isArray(blockObjs)) {
             return repaired;
         }
@@ -288,15 +300,15 @@ class Blocks {
                     isInRange(nextBlock) &&
                     getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
                 ) {
-                    repaired.add(nextBlock);
+                    repaired.set(nextBlock, b);
                 }
             }
             if (LEGACY_NOTE_BLOCKS.has(name) && connections.length >= 3) {
                 if (isInRange(connections[2])) {
-                    repaired.add(connections[2]);
+                    repaired.set(connections[2], b);
                 }
                 if (isInRange(connections[1])) {
-                    repaired.add(connections[1]);
+                    repaired.set(connections[1], b);
                 }
             }
             if (name === "action" && connections.length >= 3) {
@@ -305,7 +317,7 @@ class Blocks {
                     isInRange(nextBlock) &&
                     getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
                 ) {
-                    repaired.add(nextBlock);
+                    repaired.set(nextBlock, b);
                 }
             }
         }
@@ -357,16 +369,17 @@ class Blocks {
      *
      * @param {Array} blockObjs - Array of block tuples to inspect.
      * @param {Object} [options] - Optional behavior flags.
-     * @param {boolean} [options.ignoreRepairedParents=false] - Skip dock 0 on
-     *   blocks whose parent pointer will be overwritten during loader repair.
+     * @param {boolean} [options.ignoreRepairedParents=false] - For blocks whose
+     *   parent pointer will be overwritten during loader repair, follow the
+     *   parent the repair gives them instead of dock 0.
      * @returns {boolean} True if a circular connection is detected.
      */
     static hasCycle(blockObjs, options = {}) {
         if (!Array.isArray(blockObjs) || blockObjs.length === 0) {
             return false;
         }
-        const ignoreRepaired = options.ignoreRepairedParents
-            ? Blocks.getRepairedParentIndices(blockObjs)
+        const repairedParents = options.ignoreRepairedParents
+            ? Blocks.getRepairedParents(blockObjs)
             : null;
         const adj = new Map();
         const parentOf = new Map();
@@ -385,14 +398,13 @@ class Blocks {
                 }
             }
 
-            // Record parent back-pointer (dock 0) for parent-cycle detection.
-            const parentId = connections[0];
-            if (
-                parentId !== null &&
-                parentId !== undefined &&
-                !(ignoreRepaired && ignoreRepaired.has(b))
-            ) {
-                parentOf.set(id, parentId);
+            // Record parent back-pointer (dock 0) for parent-cycle detection,
+            // by array position as the loader reads connections. A block the
+            // repair re-parents gets the repairing block above it.
+            const parentId =
+                repairedParents && repairedParents.has(b) ? repairedParents.get(b) : connections[0];
+            if (parentId !== null && parentId !== undefined) {
+                parentOf.set(b, parentId);
             }
 
             // Build directed adjacency from child docks only (index >= 1).

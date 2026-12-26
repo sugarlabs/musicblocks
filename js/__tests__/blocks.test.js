@@ -3747,6 +3747,84 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        // The repair moves the block after a clamp under a new hidden block, so
+        // the check has to follow that new parent, not skip the parent pointer.
+        it("rejects a parent cycle that the clamp repair would close", () => {
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [1, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(closedByRepair);
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
+        });
+
+        it("rejects a longer parent cycle that the clamp repair would close", () => {
+            // The clamp hangs below the block after the block after it.
+            const closedByRepair = [
+                [0, "vibrato", 0, 0, [2, null, null, null, 1]],
+                [1, "forward", 0, 0, [0, 2]],
+                [2, "forward", 0, 0, [1, null]]
+            ];
+            expect(Blocks.hasCycle(closedByRepair, { ignoreRepairedParents: true })).toBe(true);
+        });
+
+        it("accepts a stale parent cycle that the clamp repair removes", () => {
+            // 2 and 3 are each other's parent until the repair puts 2 below the clamp.
+            const repairable = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "vibrato", 0, 0, [0, null, null, null, 2]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            expect(Blocks.hasCycle(repairable)).toBe(true);
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+        });
+
+        it("accepts stale parent cycles that the Note and Action repairs remove", () => {
+            // In each project 2 and 3 are each other's parent until the repair
+            // puts 2 below block 1 (Note) or block 0 (Action).
+            const noteArgument = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 4 }], 0, 0, [3]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const noteClamp = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "note", 0, 0, [0, null, 2, null]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            const actionFirstBlock = [
+                [0, "action", 0, 0, [null, 1, 2, null]],
+                [1, ["text", { value: "action" }], 0, 0, [0]],
+                [2, "forward", 0, 0, [3, null]],
+                [3, "forward", 0, 0, [2, null]]
+            ];
+            for (const repairable of [noteArgument, noteClamp, actionFirstBlock]) {
+                expect(Blocks.hasCycle(repairable)).toBe(true);
+                expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            }
+        });
+
+        it("follows repaired parents by array position, not by the stored block id", () => {
+            const renumbered = [
+                [10, "backward", 0, 0, [null, 1]],
+                [0, "forward", 0, 0, [99, null]]
+            ];
+            expect(Blocks.hasCycle(renumbered, { ignoreRepairedParents: true })).toBe(false);
+        });
+
         it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
             const repairable = [
                 [0, "backward", 0, 0, [null, 1]],
