@@ -97,6 +97,48 @@ const mountJournalContent = () => {
     return document.getElementById("explorer-journal-content");
 };
 
+const mockDownload = () => {
+    const createObjectURL = jest.fn(() => "blob:note");
+    const revokeObjectURL = jest.fn();
+    const originalCreateElement = document.createElement.bind(document);
+    const originalCreateObjectURL = global.URL.createObjectURL;
+    const originalRevokeObjectURL = global.URL.revokeObjectURL;
+    let anchor;
+
+    global.URL.createObjectURL = createObjectURL;
+    global.URL.revokeObjectURL = revokeObjectURL;
+    jest.spyOn(document, "createElement").mockImplementation(tag => {
+        const element = originalCreateElement(tag);
+        if (tag === "a") {
+            anchor = element;
+            jest.spyOn(element, "click").mockImplementation(() => {});
+        }
+        return element;
+    });
+
+    return {
+        get anchor() {
+            return anchor;
+        },
+        createObjectURL,
+        revokeObjectURL,
+        readText: () => {
+            const blob = createObjectURL.mock.calls[0][0];
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsText(blob);
+            });
+        },
+        restore: () => {
+            document.createElement.mockRestore();
+            global.URL.createObjectURL = originalCreateObjectURL;
+            global.URL.revokeObjectURL = originalRevokeObjectURL;
+        }
+    };
+};
+
 beforeEach(() => {
     document.body.innerHTML = "";
     localStorage.clear();
@@ -898,6 +940,60 @@ describe("ExplorerJournalUI index", () => {
 
         expect(() => ExplorerJournalUI.renderIndex()).not.toThrow();
     });
+
+    test("hides the export-all button when there are no notes", () => {
+        const container = mountJournalContent();
+
+        ExplorerJournalUI.renderIndex();
+
+        expect(container.querySelector("#journal-export-all")).toBeNull();
+    });
+
+    test("shows the export-all button for a general note with no lesson notes", () => {
+        PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+
+        ExplorerJournalUI.renderIndex();
+
+        expect(container.querySelector("#journal-export-all")).not.toBeNull();
+    });
+
+    test("hides the export-all button when notes are removed", () => {
+        const page = PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderIndex();
+        expect(container.querySelector("#journal-export-all")).not.toBeNull();
+
+        PracticeManager.deleteGeneralNote(page.id);
+        ExplorerJournalUI.updateExportVisibility();
+
+        expect(container.querySelector("#journal-export-all")).toBeNull();
+    });
+
+    test("exports every lesson and general note entry into one text file", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        const lessonPage = PracticeManager.ensureJournalPage(PracticeProblems[0]);
+        PracticeManager.saveJournalNote(PracticeProblems[0], "Lesson thought: C# & <3", "prompt");
+        PracticeManager.createGeneralNote('My "Ideas": 1/2', "First thought");
+        const generalPage = PracticeManager.getGeneralNotes()[0];
+        PracticeManager.saveGeneralNoteEntry(generalPage.id, "Second thought");
+        const container = mountJournalContent();
+
+        ExplorerJournalUI.renderIndex();
+        const download = mockDownload();
+        container.querySelector("#journal-export-all").onclick();
+
+        expect(download.anchor.download).toBe("Explorer Journal.txt");
+        expect(download.anchor.click).toHaveBeenCalledTimes(1);
+        expect(download.createObjectURL.mock.calls[0][0].type).toBe("text/plain;charset=utf-8");
+        expect(await download.readText()).toBe(
+            `${lessonPage.title}\n\nLesson thought: C# & <3\n\n---\n\n` +
+                'My "Ideas": 1/2\n\nFirst thought\n\nSecond thought'
+        );
+        expect(download.revokeObjectURL).toHaveBeenCalledWith("blob:note");
+
+        download.restore();
+    });
 });
 
 describe("ExplorerJournalUI lesson page", () => {
@@ -978,10 +1074,13 @@ describe("ExplorerJournalUI completion prompt", () => {
     test("saves nothing when the box was left empty", () => {
         ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
         document.getElementById("journal-prompt-note").value = "   ";
+        const saveJournal = jest.spyOn(PracticeManager, "saveJournal");
 
         document.getElementById("save-journal-prompt").onclick();
 
         expect(PracticeManager.getJournalPage(1).artifacts.notes).toEqual([]);
+        expect(saveJournal).not.toHaveBeenCalled();
+        saveJournal.mockRestore();
     });
 
     test("skipping still leaves a blank page ready", () => {
@@ -1117,6 +1216,12 @@ describe("ExplorerJournalUI general note page", () => {
 
         expect(PracticeManager.getGeneralNote(page.id).artifacts.notes[0].text).toBe("first");
         expect(document.getElementById("practice-quest-notice").className).toContain("hint");
+    });
+
+    test("has no individual export button on note entries", () => {
+        const { container } = openNote("My Ideas", "first thought");
+
+        expect(container.querySelector(".journal-export-note")).toBeNull();
     });
 
     test("removes an entry", () => {
@@ -1386,6 +1491,69 @@ describe("ExplorerJournalUI panel lifecycle", () => {
 
         expect(document.querySelectorAll("#explorer-journal-panel")).toHaveLength(1);
         expect(document.getElementById("explorer-journal-panel").style.display).toBe("flex");
+    });
+
+    test("refreshes export visibility after saving through the completion prompt", async () => {
+        await ExplorerJournalUI.open();
+        expect(document.getElementById("journal-export-all")).toBeNull();
+        ExplorerJournalUI.close();
+
+        ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
+        document.getElementById("journal-prompt-note").value = "The bridge sang";
+        document.getElementById("save-journal-prompt").onclick();
+
+        await ExplorerJournalUI.open();
+
+        expect(document.getElementById("journal-export-all")).not.toBeNull();
+    });
+
+    test("does not write to storage when reopening a mounted index", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        await ExplorerJournalUI.open();
+        ExplorerJournalUI.close();
+        const saveJournal = jest.spyOn(PracticeManager, "saveJournal");
+
+        await ExplorerJournalUI.open();
+
+        expect(saveJournal).not.toHaveBeenCalled();
+        saveJournal.mockRestore();
+    });
+
+    test("does not overwrite another tab's newer save when reopening the index", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        await ExplorerJournalUI.open();
+        ExplorerJournalUI.close();
+        const newerJournal = JSON.stringify({
+            version: 1,
+            pages: {
+                1: {
+                    id: "lesson-1",
+                    level: 1,
+                    title: "Page 1",
+                    artifacts: { notes: [{ id: "n1", text: "from another tab" }] }
+                }
+            },
+            generalNotes: []
+        });
+        localStorage.setItem("mb_explorer_journal", newerJournal);
+
+        await ExplorerJournalUI.open();
+
+        expect(localStorage.getItem("mb_explorer_journal")).toBe(newerJournal);
+    });
+
+    test("preserves an open note editor when the completion prompt saves", () => {
+        const page = PracticeManager.createGeneralNote("Ideas", "first thought");
+        const container = mountJournalContent();
+        ExplorerJournalUI.renderGeneralNotePage(page.id);
+        container.querySelector("textarea[data-note-id]").value = "unsaved work";
+        ExplorerJournalUI.showCompletionPrompt(PracticeProblems[0]);
+        document.getElementById("journal-prompt-note").value = "The bridge sang";
+
+        document.getElementById("save-journal-prompt").onclick();
+
+        expect(container.querySelector("#journal-general-page-title")).not.toBeNull();
+        expect(container.querySelector("textarea[data-note-id]").value).toBe("unsaved work");
     });
 
     test("its close button hides the panel", async () => {

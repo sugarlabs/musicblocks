@@ -1462,6 +1462,34 @@
     border-left-color: color-mix(in srgb, var(--color-brand-primary) 42%, #ffb703);
 }
 
+.journal-index-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.journal-export-all {
+    width: 100%;
+    min-height: 38px;
+    margin-top: 14px;
+    padding: 8px 14px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: 8px;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.journal-export-all:hover {
+    filter: brightness(0.95);
+}
+
+.journal-index-actions .journal-fab-add {
+    margin-top: 0;
+}
+
 .journal-fab-add {
     width: 100%;
     min-height: 44px;
