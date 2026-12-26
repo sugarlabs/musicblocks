@@ -116,6 +116,7 @@ function makeBlocks(blockList) {
         adjustExpandableClampBlock: jest.fn(),
         _countBlocksInStack: jest.fn(() => 1),
         _addRemoveVspaceBlock: jest.fn(),
+        _adjustNoteVspaceBlocks: jest.fn(),
         _adjustExpandableTwoArgBlock: jest.fn(),
         sendStackToTrash: jest.fn(),
         findUniqueActionName: jest.fn(v => v),
