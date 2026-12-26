@@ -40,9 +40,26 @@ class Converter {
     }
 
     afterly2pdf(data, callback) {
-        !data.success
-            ? callback(false, data.error)
-            : callback(true, this.getDataURL(data.data.contenttype, data.data.blob));
+        if (!data || typeof data !== "object") {
+            callback(false, "Invalid conversion response");
+            return;
+        }
+        if (data.success !== true) {
+            callback(false, data.error || "Invalid conversion response");
+            return;
+        }
+        if (
+            !data.data ||
+            typeof data.data !== "object" ||
+            typeof data.data.contenttype !== "string" ||
+            data.data.contenttype.length === 0 ||
+            typeof data.data.blob !== "string" ||
+            data.data.blob.length === 0
+        ) {
+            callback(false, data.error || "Invalid conversion response");
+            return;
+        }
+        callback(true, this.getDataURL(data.data.contenttype, data.data.blob));
     }
 
     // Ancillary Functions
