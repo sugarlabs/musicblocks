@@ -1946,18 +1946,19 @@ function TemperamentWidget() {
             }
         }
 
+        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         const startPitchParsed = parseNoteString(this._logo.synth.startingPitch);
         const note = startPitchParsed[0];
         const octave = startPitchParsed[1];
         const newStack1 = [
             [0, "settemperament", 150, 150, [null, 1, 2, 3, null]],
-            [1, ["temperamentname", { value: this.inTemperament }], 0, 0, [0]],
+            // Only a custom temperament is registered under its unique name below.
+            [1, ["temperamentname", { value: isCustom ? value : this.inTemperament }], 0, 0, [0]],
             [2, ["notename", { value: note }], 0, 0, [0]],
             [3, ["number", { value: octave }], 0, 0, [0]]
         ];
         this.activity.blocks.loadNewBlocks(newStack1);
 
-        const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
         // A bounded fraction can round a playable pitch to unison or the period.
