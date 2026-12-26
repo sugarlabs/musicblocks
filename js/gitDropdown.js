@@ -1972,11 +1972,9 @@ class GitDropdownUI {
     }
 
     async _restoreCommit(commitTarget, commitMessage, options = {}) {
-        const {
-            expectedHash = null,
-            projectId = this._getProjectGitData()?.projectId,
-            repoName = this._getRepoName()
-        } = options;
+        const hasProjectId = Object.prototype.hasOwnProperty.call(options, "projectId");
+        const { expectedHash = null, repoName = this._getRepoName() } = options;
+        const projectId = hasProjectId ? options.projectId : this._getProjectGitData()?.projectId;
         if (!this._isOpenProject(projectId)) {
             this._showToast(_("Could not travel back to that version. Try again."), "error");
             return;
