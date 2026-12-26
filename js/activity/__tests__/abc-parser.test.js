@@ -2720,9 +2720,12 @@ describe("transpose= on a K: or V: field", () => {
         expect(pitchesOf(blocks)).toEqual(["E4", "B♭3", "D♭4", "F4", "B♭4", "A4"]);
     });
 
-    test("spells a note that would need a triple sharp from the next letter", async () => {
-        const blocks = await parse("X:1\nL:1/4\nK:C transpose=2\n^^B|\n");
-        expect(pitchesOf(blocks)).toEqual(["D♯5"]);
+    test.each([
+        ["C transpose=2", "^^B", "D♯5"],
+        ["C# transpose=5", "__F", "A♭4"]
+    ])("respells a note past a double sharp or flat: K:%s %s", async (key, note, pitch) => {
+        const blocks = await parse(`X:1\nL:1/4\nK:${key}\n${note}|\n`);
+        expect(pitchesOf(blocks)).toEqual([pitch]);
     });
 
     test("keeps a quarter tone's cents", async () => {

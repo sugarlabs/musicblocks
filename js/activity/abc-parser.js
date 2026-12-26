@@ -181,8 +181,8 @@ function _transposeNote(name, octave, interval) {
     const target = semitonesOf(written) + _ABC_SUFFIX_SEMITONES[name.slice(1)] + interval.semitones;
     let position = written + interval.letters;
     let alter = target - semitonesOf(position);
-    // A triple sharp or flat has no name, so spell it from the next letter.
-    if (Math.abs(alter) > 2) {
+    // A triple sharp or flat has no name, so spell it from the nearest letter that works.
+    while (Math.abs(alter) > 2) {
         position += Math.sign(alter);
         alter = target - semitonesOf(position);
     }
