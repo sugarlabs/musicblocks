@@ -3177,6 +3177,110 @@ describe("Blocks Foundation", () => {
     });
 
     describe("Stack Cleanup And Dock Adjustment", () => {
+        const makeExpandable = (connections, isArg = false) => ({
+            connections,
+            isExpandableBlock: () => true,
+            isArgFlowClampBlock: () => false,
+            isLeftClampBlock: () => false,
+            isArgBlock: () => isArg
+        });
+
+        it("matches uncached depth through a non-expandable parent", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [
+                makeExpandable([null, 1, null]),
+                {
+                    ...makeExpandable([0, 2]),
+                    isExpandableBlock: () => false
+                },
+                makeExpandable([1, null])
+            ];
+            const depths = new Map();
+
+            expect(blocks._getNestingDepth(2, depths)).toBe(blocks._getNestingDepth(2));
+            expect(depths).toEqual(
+                new Map([
+                    [0, 1],
+                    [1, 2],
+                    [2, 2]
+                ])
+            );
+        });
+
+        it.each(["isArgFlowClampBlock", "isLeftClampBlock"])(
+            "counts a last-dock child as nested with %s",
+            clampType => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [
+                    { ...makeExpandable([null, 1]), [clampType]: () => true },
+                    makeExpandable([0, null])
+                ];
+
+                expect(blocks._getNestingDepth(1)).toBe(2);
+                expect(blocks._getNestingDepth(1, new Map())).toBe(2);
+            }
+        );
+
+        it("leaves cached depths intact when a parent walk is circular", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [
+                makeExpandable([1, 1, null]),
+                makeExpandable([0, 0, null]),
+                makeExpandable([null, null])
+            ];
+            const depths = new Map([[2, 1]]);
+
+            expect(() => blocks._getNestingDepth(0, depths)).toThrow(
+                "Circular parent connections during block layout"
+            );
+            expect(depths).toEqual(new Map([[2, 1]]));
+        });
+
+        it("checks each parent once when ranking a long sequence of clamps", () => {
+            const blocks = new Blocks(mockActivity);
+            const count = 2000;
+            const checkParent = jest.fn(() => true);
+            blocks.blockList = Array.from({ length: count }, (_, i) => ({
+                ...makeExpandable([i === 0 ? null : i - 1, null, i + 1 < count ? i + 1 : null]),
+                isExpandableBlock: checkParent
+            }));
+            blocks._checkArgClampBlocks = blocks.blockList.map((_, i) => i).reverse();
+            blocks._adjustTheseStacks = [];
+            blocks._adjustArgClampBlock = jest.fn();
+            blocks._expandClamps = jest.fn();
+
+            blocks._cleanupStacks();
+
+            expect(checkParent).toHaveBeenCalledTimes(count - 1);
+            expect(blocks._adjustArgClampBlock).toHaveBeenNthCalledWith(1, [0]);
+            expect(blocks._adjustArgClampBlock).toHaveBeenLastCalledWith([count - 1]);
+        });
+
+        it("ranks nested arguments before their clamps and recalculates after reconnecting", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [
+                makeExpandable([null, 1, 3]),
+                makeExpandable([0, 2], true),
+                makeExpandable([1, null]),
+                makeExpandable([0, null, null])
+            ];
+            blocks._checkArgClampBlocks = [0, 1, 3];
+            blocks._checkTwoArgBlocks = [2];
+            blocks._adjustTheseStacks = [];
+            const order = [];
+            blocks._adjustArgClampBlock = ([blk]) => order.push(blk);
+            blocks._adjustExpandableTwoArgBlock = ([blk]) => order.push(blk);
+            blocks._expandClamps = jest.fn();
+
+            blocks._cleanupStacks();
+            expect(order.splice(0)).toEqual([2, 1, 3, 0]);
+
+            blocks.blockList[1].connections[1] = null;
+            blocks.blockList[2].connections[0] = null;
+            blocks._cleanupStacks();
+            expect(order).toEqual([1, 2, 3, 0]);
+        });
+
         it("should expand clamps once after adjusting all queued docks", () => {
             const blocks = new Blocks(mockActivity);
             const callOrder = [];
