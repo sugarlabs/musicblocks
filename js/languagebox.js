@@ -58,9 +58,11 @@ class LanguageBox {
      * @returns {void}
      */
     ja_onclick() {
+        let previousKana = null;
         this._language = "ja-kanji";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
+            previousKana = this.activity.storage.kanaPreference ?? null;
             this.activity.storage.kanaPreference = "kanji";
         } catch (e) {
             // Continue switching language even if preference cannot be persisted.
@@ -68,7 +70,7 @@ class LanguageBox {
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
-        this.hide();
+        this.hide(previousKana);
     }
 
     /**
@@ -76,9 +78,11 @@ class LanguageBox {
      * @returns {void}
      */
     kana_onclick() {
+        let previousKana = null;
         this._language = "ja-kana";
         // Guard against SecurityError if activity.storage points to restricted storage.
         try {
+            previousKana = this.activity.storage.kanaPreference ?? null;
             this.activity.storage.kanaPreference = "kana";
         } catch (e) {
             // Continue switching language even if preference cannot be persisted.
@@ -86,7 +90,7 @@ class LanguageBox {
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
-        this.hide();
+        this.hide(previousKana);
     }
 
     /**
@@ -333,7 +337,7 @@ class LanguageBox {
         reloadWindow();
     }
 
-    hide() {
+    hide(previousKana) {
         const MSGPrefix = "<a href='#' class='language-link'>";
         const MSGSuffix = "</a>";
         const MSG = {
@@ -372,22 +376,35 @@ class LanguageBox {
             // Fall back to null so language selection still proceeds.
         }
 
-        if (savedLanguagePreference === this._language) {
-            if (this._language.includes("ja")) {
-                this._language = this._language.split("-")[0];
-            }
+        const isSameJapanese =
+            savedLanguagePreference === "ja" &&
+            ((this._language === "ja-kanji" && previousKana !== "kana") ||
+                (this._language === "ja-kana" && previousKana === "kana"));
 
-            try {
-                localStorage.setItem("languagePreference", this._language);
-            } catch (e) {
-                console.warn("Could not save language preference:", e);
-            }
+        if (savedLanguagePreference === this._language || isSameJapanese) {
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
             // Guard against SecurityError if activity.storage points to restricted storage.
             try {
                 this.activity.storage.languagePreference = this._language;
             } catch (e) {
+                if (previousKana !== undefined) {
+                    try {
+                        if (previousKana === null) {
+                            delete this.activity.storage.kanaPreference;
+                        } else {
+                            this.activity.storage.kanaPreference = previousKana;
+                        }
+                    } catch (restoreError) {
+                        // Storage is restricted; ignore rollback failure.
+                    }
+                    if (
+                        typeof window !== "undefined" &&
+                        typeof window._resetKanaCache === "function"
+                    ) {
+                        window._resetKanaCache();
+                    }
+                }
                 this.activity.textMsg(_("Could not save language preference."));
                 return;
             }
@@ -398,11 +415,11 @@ class LanguageBox {
             ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {
-                if (this._language.includes("ja")) {
-                    this._language = this._language.split("-")[0];
-                }
+                const msgKey = this._language.includes("ja")
+                    ? this._language.split("-")[0]
+                    : this._language;
 
-                this.activity.textMsg(MSGPrefix + MSG[this._language] + MSGSuffix);
+                this.activity.textMsg(MSGPrefix + (MSG[msgKey] || MSG.default) + MSGSuffix);
             }
         }
 
