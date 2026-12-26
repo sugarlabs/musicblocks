@@ -1695,7 +1695,7 @@ class ProjectManager {
             clearCanvas
         ) => {
             // Checked first: the steps below replace the project that is open.
-            if (!_isProjectData(obj)) {
+            if (!_isProjectData(obj) || that.blocks.constructor.isLoadable?.(obj) === false) {
                 throw new Error("The file does not contain a Music Blocks project.");
             }
             if (that.blocks.isLoading()) {

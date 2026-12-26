@@ -364,6 +364,46 @@ class Blocks {
     }
 
     /**
+     * Checks whether `loadNewBlocks()` would accept a parsed project, so that
+     * callers can check it before they clear the workspace. Trailing playback
+     * queue and legacy metadata rows are ignored, as the loader removes them.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True if the loader would accept the project.
+     */
+    static isLoadable(data) {
+        if (!Array.isArray(data) || !data.every(Array.isArray)) {
+            return false;
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        let end = data.findIndex(Blocks.isPlaybackQueueEntry);
+        if (end === -1) {
+            end = data.length;
+        } else if (
+            !data
+                .slice(end)
+                .every(row => Blocks.isPlaybackQueueEntry(row) || Blocks.isLegacyMetadataEntry(row))
+        ) {
+            return false;
+        }
+        while (end > 0 && Blocks.isLegacyMetadataEntry(data[end - 1])) {
+            end--;
+        }
+
+        const blockObjs = data.slice(0, end);
+        return (
+            blockObjs.length > 0 &&
+            blockObjs.every(row => Array.isArray(row[4])) &&
+            Blocks.findIncompleteLegacyRecord(blockObjs) === null &&
+            Blocks.findOutOfRangeConnection(blockObjs, { ignoreRepairedParents: true }) === null &&
+            !Blocks.hasCycle(blockObjs, { ignoreRepairedParents: true })
+        );
+    }
+
+    /**
      * Checks serialized block data for circular connections (self-loops or multi-block cycles)
      * across both child docks (index >= 1) and parent docks (index 0).
      *
