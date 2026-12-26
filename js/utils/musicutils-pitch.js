@@ -638,7 +638,7 @@ var calcOctave = (currentOctave, arg, lastNotePlayed, currentNote, temperament) 
                     : typeof arg === "string" && arg.trim() !== ""
                       ? Number(arg)
                       : NaN;
-            return clampNumber(Math.floor(num), 1, 9, changedCurrent);
+            return num === 0 ? 0 : clampNumber(Math.floor(num), 1, 9, changedCurrent);
         }
     }
 };

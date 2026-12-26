@@ -4626,11 +4626,15 @@ describe("calcOctave", () => {
         expect(calcOctave(4, "7", ["C"], "C")).toBe(7);
     });
 
-    it("should clamp numeric arguments to the 1..9 octave range", () => {
-        expect(calcOctave(4, 0, ["C"], "C")).toBe(1);
+    it.each([0, "0"])("preserves explicit octave zero (%p)", octave => {
+        expect(calcOctave(4, octave, ["A4"], "A")).toBe(0);
+    });
+
+    it("should floor and clamp other numeric arguments to the 1..9 octave range", () => {
+        expect(calcOctave(4, -1, ["C"], "C")).toBe(1);
+        expect(calcOctave(4, 0.5, ["C"], "C")).toBe(1);
         expect(calcOctave(4, 12, ["C"], "C")).toBe(9);
         expect(calcOctave(4, 3.7, ["C"], "C")).toBe(3);
-        expect(calcOctave(4, "0", ["C"], "C")).toBe(1);
         expect(calcOctave(4, "12", ["C"], "C")).toBe(9);
         expect(calcOctave(4, "3.7", ["C"], "C")).toBe(3);
     });
