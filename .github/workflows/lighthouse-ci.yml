@@ -64,7 +64,7 @@ jobs:
           LHCI_PROFILE: ${{ matrix.preset }}
         run: |
           lhci autorun --config=./lighthouserc.js 2>&1 | tee lighthouse-output.txt
-          echo "LIGHTHOUSE_EXIT_CODE=$?" >> $GITHUB_ENV
+          echo "LIGHTHOUSE_EXIT_CODE=$?" >> "$GITHUB_ENV"
 
       - name: Parse Lighthouse Results
         id: parse
@@ -76,13 +76,21 @@ jobs:
           # Read the saved reports. manifest.json only exists with lhci's
           # "filesystem" upload target; "temporary-public-storage" writes links.json.
           REPORT_DIR=".lighthouseci"
+          reports=("$REPORT_DIR"/lhr-*.json)
 
-          # Average score of one category over all runs, as a percentage
-          average_score() {
-            score=$(jq -s --arg id "$1" \
-              '[.[].categories[$id].score | numbers] | add / length * 100 | round' \
-              "$REPORT_DIR"/lhr-*.json 2>/dev/null) || score="N/A"
-            echo "$score"
+          # Keep the score numeric for the emoji step and report how many runs contributed.
+          write_score() {
+            local prefix="$1" result score runs
+            # jq skips empty files, so check the report count before averaging.
+            result=$(jq -ser --arg id "$2" --argjson total "${#reports[@]}" '
+              select(length == $total) |
+              [.[].categories[$id].score | numbers] |
+              (if length == 0 then "N/A" else (add / length * 100 | round) end) as $score |
+              "\($score) \(length)/\($total)"
+            ' "${reports[@]}" 2>/dev/null) || result="N/A N/A"
+            read -r score runs <<< "$result"
+            echo "${prefix}_SCORE=$score"
+            echo "${prefix}_RUNS=$runs"
           }
 
           # Get report URL from temporary-public-storage, or link to this run,
@@ -91,11 +99,11 @@ jobs:
           REPORT_URL=$(jq -ser 'first(.[0][] | select(test("^https://\\S+\\z")))' \
             "$REPORT_DIR/links.json" 2>/dev/null || echo "$RUN_URL")
 
-          echo "PERF_SCORE=$(average_score performance)" >> $GITHUB_OUTPUT
-          echo "A11Y_SCORE=$(average_score accessibility)" >> $GITHUB_OUTPUT
-          echo "BP_SCORE=$(average_score best-practices)" >> $GITHUB_OUTPUT
-          echo "SEO_SCORE=$(average_score seo)" >> $GITHUB_OUTPUT
-          echo "REPORT_URL=$REPORT_URL" >> $GITHUB_OUTPUT
+          write_score PERF performance >> "$GITHUB_OUTPUT"
+          write_score A11Y accessibility >> "$GITHUB_OUTPUT"
+          write_score BP best-practices >> "$GITHUB_OUTPUT"
+          write_score SEO seo >> "$GITHUB_OUTPUT"
+          echo "REPORT_URL=$REPORT_URL" >> "$GITHUB_OUTPUT"
 
       - name: Get Score Emoji
         id: emoji
@@ -113,10 +121,10 @@ jobs:
             fi
           }
 
-          echo "PERF_EMOJI=$(get_emoji '${{ steps.parse.outputs.PERF_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "A11Y_EMOJI=$(get_emoji '${{ steps.parse.outputs.A11Y_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "BP_EMOJI=$(get_emoji '${{ steps.parse.outputs.BP_SCORE }}')" >> $GITHUB_OUTPUT
-          echo "SEO_EMOJI=$(get_emoji '${{ steps.parse.outputs.SEO_SCORE }}')" >> $GITHUB_OUTPUT
+          echo "PERF_EMOJI=$(get_emoji '${{ steps.parse.outputs.PERF_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "A11Y_EMOJI=$(get_emoji '${{ steps.parse.outputs.A11Y_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "BP_EMOJI=$(get_emoji '${{ steps.parse.outputs.BP_SCORE }}')" >> "$GITHUB_OUTPUT"
+          echo "SEO_EMOJI=$(get_emoji '${{ steps.parse.outputs.SEO_SCORE }}')" >> "$GITHUB_OUTPUT"
 
       - name: Comment on PR
         # Fork PRs get a read-only GITHUB_TOKEN under pull_request, so posting a
@@ -130,12 +138,12 @@ jobs:
 
             **Profile:** `${{ matrix.preset }}`
 
-            | Category | Score | Status |
-            |----------|-------|--------|
-            | ⚡ Performance | **${{ steps.parse.outputs.PERF_SCORE }}** | ${{ steps.emoji.outputs.PERF_EMOJI }} |
-            | ♿ Accessibility | **${{ steps.parse.outputs.A11Y_SCORE }}** | ${{ steps.emoji.outputs.A11Y_EMOJI }} |
-            | ✅ Best Practices | **${{ steps.parse.outputs.BP_SCORE }}** | ${{ steps.emoji.outputs.BP_EMOJI }} |
-            | 🔍 SEO | **${{ steps.parse.outputs.SEO_SCORE }}** | ${{ steps.emoji.outputs.SEO_EMOJI }} |
+            | Category | Score | Runs scored | Status |
+            |----------|-------|-------------|--------|
+            | ⚡ Performance | **${{ steps.parse.outputs.PERF_SCORE }}** | ${{ steps.parse.outputs.PERF_RUNS }} | ${{ steps.emoji.outputs.PERF_EMOJI }} |
+            | ♿ Accessibility | **${{ steps.parse.outputs.A11Y_SCORE }}** | ${{ steps.parse.outputs.A11Y_RUNS }} | ${{ steps.emoji.outputs.A11Y_EMOJI }} |
+            | ✅ Best Practices | **${{ steps.parse.outputs.BP_SCORE }}** | ${{ steps.parse.outputs.BP_RUNS }} | ${{ steps.emoji.outputs.BP_EMOJI }} |
+            | 🔍 SEO | **${{ steps.parse.outputs.SEO_SCORE }}** | ${{ steps.parse.outputs.SEO_RUNS }} | ${{ steps.emoji.outputs.SEO_EMOJI }} |
 
             ### Score Legend
             - 🟢 90-100: Excellent

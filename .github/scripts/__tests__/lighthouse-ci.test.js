@@ -51,8 +51,8 @@ describeShell("lighthouse-ci.yml report steps", () => {
     let dir;
 
     // Runs a step the way the runner does: `bash -e`, with ${{ }} filled in first.
-    function runStep(name, outputs = {}) {
-        const outputFile = path.join(dir, "github-output");
+    function runStep(name, outputs = {}, outputName = "github-output") {
+        const outputFile = path.join(dir, outputName);
         fs.writeFileSync(outputFile, "");
         const script = getScript(name).replace(
             /\$\{\{ steps\.parse\.outputs\.(\w+) \}\}/g,
@@ -73,6 +73,8 @@ describeShell("lighthouse-ci.yml report steps", () => {
         const written = Object.fromEntries(
             lines.map(line => [line.split("=")[0], line.slice(line.indexOf("=") + 1)])
         );
+        expect(lines.every(line => /^[A-Z0-9_]+=.+$/.test(line))).toBe(true);
+        expect(lines).toHaveLength(Object.keys(written).length);
         return { status: result.status, stderr: result.stderr, outputs: written };
     }
 
@@ -117,6 +119,10 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_SCORE: "90",
             BP_SCORE: "70",
             SEO_SCORE: "60",
+            PERF_RUNS: "3/3",
+            A11Y_RUNS: "3/3",
+            BP_RUNS: "3/3",
+            SEO_RUNS: "3/3",
             REPORT_URL: REPORT_LINK
         });
     });
@@ -128,11 +134,58 @@ describeShell("lighthouse-ci.yml report steps", () => {
         expect(runStep("Parse Lighthouse Results").outputs.PERF_SCORE).toBe("29");
     });
 
-    test("ignores a run in which Lighthouse could not score a category", () => {
-        writeReport(0, 0.6);
-        writeReport(1, null);
+    test("counts only numeric scores per category, including zero", () => {
+        writeReport(0, 0.6, null, 1, 0);
+        writeReport(1, null, null, 1, 0);
+        writeReport(2, 0, null, 1, 0);
 
-        expect(runStep("Parse Lighthouse Results").outputs.PERF_SCORE).toBe("60");
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(outputs).toEqual({
+            PERF_SCORE: "30",
+            PERF_RUNS: "2/3",
+            A11Y_SCORE: "N/A",
+            A11Y_RUNS: "0/3",
+            BP_SCORE: "100",
+            BP_RUNS: "3/3",
+            SEO_SCORE: "0",
+            SEO_RUNS: "3/3",
+            REPORT_URL: RUN_LINK
+        });
+    });
+
+    test("keeps runs with a missing category in the denominator", () => {
+        writeReport(0, 0.7);
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-1.json"), '{"categories":{}}');
+
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(outputs.PERF_SCORE).toBe("70");
+        expect(outputs.PERF_RUNS).toBe("1/2");
+    });
+
+    test("writes both steps' outputs to a path containing spaces", () => {
+        const outputName = "github output";
+        writeReport(0, 0.9);
+        const parsed = runStep("Parse Lighthouse Results", {}, outputName);
+        const emoji = runStep("Get Score Emoji", parsed.outputs, outputName);
+
+        expect(parsed.status).toBe(0);
+        expect(parsed.outputs.PERF_SCORE).toBe("90");
+        expect(emoji.status).toBe(0);
+        expect(emoji.outputs.PERF_EMOJI).toBe("🟢");
+    });
+
+    test("still writes every output when the reports directory is missing", () => {
+        fs.rmdirSync(path.join(dir, ".lighthouseci"));
+
+        const { status, outputs } = runStep("Parse Lighthouse Results");
+
+        expect(status).toBe(0);
+        expect(Object.keys(outputs)).toHaveLength(9);
+        expect(outputs.PERF_SCORE).toBe("N/A");
+        expect(outputs.PERF_RUNS).toBe("N/A");
+        expect(outputs.REPORT_URL).toBe(RUN_LINK);
     });
 
     test("reports N/A and links to the workflow run when there are no reports", () => {
@@ -144,19 +197,24 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_SCORE: "N/A",
             BP_SCORE: "N/A",
             SEO_SCORE: "N/A",
+            PERF_RUNS: "N/A",
+            A11Y_RUNS: "N/A",
+            BP_RUNS: "N/A",
+            SEO_RUNS: "N/A",
             REPORT_URL: RUN_LINK
         });
     });
 
-    test("reports N/A when a saved report is not valid JSON", () => {
+    test.each(["", '{"categories": {'])("reports N/A for an invalid report (%j)", content => {
         writeReport(0, 0.8);
-        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-1.json"), '{"categories": {');
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-1.json"), content);
         writeLinks();
 
         const { status, outputs } = runStep("Parse Lighthouse Results");
 
         expect(status).toBe(0);
         expect(outputs.PERF_SCORE).toBe("N/A");
+        expect(outputs.PERF_RUNS).toBe("N/A");
         expect(outputs.REPORT_URL).toBe(REPORT_LINK);
     });
 
@@ -166,12 +224,13 @@ describeShell("lighthouse-ci.yml report steps", () => {
 
         const { outputs } = runStep("Parse Lighthouse Results");
 
-        expect(Object.keys(outputs)).toHaveLength(5);
+        expect(Object.keys(outputs)).toHaveLength(9);
         expect(outputs.PERF_SCORE).toBe("N/A");
     });
 
     // A stray line in GITHUB_OUTPUT fails the step, so compare the whole output.
     test.each([
+        ["has an insecure URL", '{"http://localhost/": "http://example.org/report"}'],
         ["is empty because the upload failed", "{}"],
         ["is not valid JSON", `{"http://localhost/": "${REPORT_LINK}"} oops`],
         ["holds something other than a link", '{"http://localhost/": {"a": 1, "b": 2}}'],
@@ -185,6 +244,10 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_SCORE: "100",
             BP_SCORE: "100",
             SEO_SCORE: "100",
+            PERF_RUNS: "1/1",
+            A11Y_RUNS: "1/1",
+            BP_RUNS: "1/1",
+            SEO_RUNS: "1/1",
             REPORT_URL: RUN_LINK
         });
     });
@@ -206,14 +269,14 @@ describeShell("lighthouse-ci.yml report steps", () => {
 });
 
 describe("lighthouse-ci.yml report comment", () => {
-    test("only uses values that the earlier steps write", () => {
-        const written = getScript("Parse Lighthouse Results") + getScript("Get Score Emoji");
-        const names = text => new Set(text.match(/\b[A-Z0-9]+_(SCORE|EMOJI|URL)(?==)/g));
-        const used = [...findStep("Comment on PR").matchAll(/outputs\.(\w+)/g)].map(m => m[1]);
-
-        expect(new Set(used)).toEqual(
-            new Set([...names(written)].filter(name => written.includes(`echo "${name}=`)))
-        );
+    test("displays each score with its own run count and status", () => {
+        const comment = findStep("Comment on PR");
+        for (const key of ["PERF", "A11Y", "BP", "SEO"]) {
+            const row = comment.split("\n").find(line => line.includes(`outputs.${key}_SCORE`));
+            expect(row).toContain(`steps.parse.outputs.${key}_RUNS`);
+            expect(row).toContain(`steps.emoji.outputs.${key}_EMOJI`);
+        }
+        expect(comment).toContain("steps.parse.outputs.REPORT_URL");
     });
 });
 
