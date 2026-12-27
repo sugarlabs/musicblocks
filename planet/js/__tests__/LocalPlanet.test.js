@@ -810,5 +810,96 @@ describe("LocalPlanet", () => {
             expect(parsed[0].name).toBe("deflated.tb");
             expect(ZipHelper.decodeUtf8(parsed[0].data)).toBe(content.toString("utf8"));
         });
+
+        it("imports a Global Planet repo ZIP using metaData.json projectName and updatedAt", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const updatedAt = "2026-12-27T08:41:34.442Z";
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "musicblocks-planet-My-First-Melody-uuid/metaData.json",
+                    data: JSON.stringify({
+                        projectName: "My First Melody",
+                        createdAt: updatedAt,
+                        updatedAt,
+                        theme: "music,math",
+                        isMusicBlocks: true
+                    })
+                },
+                {
+                    name: "musicblocks-planet-My-First-Melody-uuid/projectData.json",
+                    data: '[[0,["start"],0,0,[]]]'
+                }
+            ]);
+
+            const file = {
+                name: "My-First-Melody-uuid.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 1, skipped: 0 });
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "My First Melody",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null,
+                        DateLastModified: Date.parse(updatedAt)
+                    }
+                ]
+            });
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Imported 1 project(s).",
+                false
+            );
+        });
+
+        it("falls back to folder or archive name when repo ZIP lacks valid metaData.json", async () => {
+            const ZipHelper = require("../ZipHelper");
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const zipBytes = ZipHelper.createZip([
+                {
+                    name: "repo-folder/metaData.json",
+                    data: "{invalid json"
+                },
+                {
+                    name: "repo-folder/projectData.json",
+                    data: '[[0,["start"],0,0,[]]]'
+                }
+            ]);
+
+            const file = {
+                name: "FallbackArchive.zip",
+                arrayBuffer: jest.fn().mockResolvedValue(zipBytes.buffer)
+            };
+
+            await localPlanet.importBackupFile(file);
+
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledWith({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "repo-folder",
+                        ProjectData: '[[0,["start"],0,0,[]]]',
+                        ProjectImage: null
+                    }
+                ]
+            });
+        });
     });
 });

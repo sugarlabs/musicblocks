@@ -238,6 +238,7 @@ function _removeGitKey(storage, key) {
 const MAX_MXL_ARCHIVE_SIZE = 20 * 1024 * 1024;
 const _MAX_MXL_SCORE_SIZE = 20 * 1024 * 1024;
 const _MAX_MXL_CONTAINER_SIZE = 1024 * 1024;
+const _MAX_PROJECT_ZIP_SIZE = 20 * 1024 * 1024;
 const _ZIP_EOCD_SIGNATURE = 0x06054b50;
 const _ZIP_CENTRAL_SIGNATURE = 0x02014b50;
 const _ZIP_LOCAL_SIGNATURE = 0x04034b50;
@@ -474,6 +475,168 @@ const extractMXMLFromMXL = async archive => {
     const scoreBytes = await _readZipEntry(bytes, view, scoreEntry, _MAX_MXL_SCORE_SIZE);
     return _decodeMxlXml(scoreBytes);
 };
+
+const _isIgnorableZipPath = normalizedPath => {
+    const baseName = normalizedPath.split("/").pop();
+    return (
+        !baseName ||
+        normalizedPath.endsWith("/") ||
+        normalizedPath.startsWith("__MACOSX/") ||
+        baseName.startsWith("._")
+    );
+};
+
+const _getZipDirAndBase = normalizedPath => {
+    const slashIndex = normalizedPath.lastIndexOf("/");
+    return {
+        dir: slashIndex === -1 ? "" : normalizedPath.slice(0, slashIndex),
+        baseName: slashIndex === -1 ? normalizedPath : normalizedPath.slice(slashIndex + 1)
+    };
+};
+
+const _readZipMetaName = async (bytes, view, metaEntry) => {
+    if (!metaEntry) {
+        return null;
+    }
+    try {
+        const metaBytes = await _readZipEntry(bytes, view, metaEntry, _MAX_MXL_CONTAINER_SIZE);
+        const meta = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(metaBytes));
+        const rawName = meta && (meta.projectName || meta.ProjectName || meta.name);
+        return typeof rawName === "string" && rawName.trim().length > 0 ? rawName.trim() : null;
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * Extracts a Music Blocks project (and optional projectName from Planet metaData.json
+ * or backup manifest.json) from a downloaded project .zip archive.
+ *
+ * @param {ArrayBuffer|ArrayBufferView} archive - Raw ZIP archive bytes
+ * @returns {Promise<{ obj: Array, projectName: string|null }>} Parsed block list and name
+ */
+const extractProjectFromZip = async archive => {
+    const bytes = _isArrayBuffer(archive)
+        ? new Uint8Array(archive)
+        : ArrayBuffer.isView(archive)
+          ? new Uint8Array(archive.buffer, archive.byteOffset, archive.byteLength)
+          : null;
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > _MAX_PROJECT_ZIP_SIZE) {
+        throw new Error("Compressed project archive is empty or exceeds the 20 MiB limit.");
+    }
+
+    const { entries, view } = _findZipEntries(bytes);
+    const activeEntries = entries
+        .map(entry => ({ entry, normalized: entry.name.replace(/\\/g, "/") }))
+        .filter(({ normalized }) => !_isIgnorableZipPath(normalized));
+
+    const manifestItem = activeEntries.find(
+        ({ normalized }) => _getZipDirAndBase(normalized).baseName.toLowerCase() === "manifest.json"
+    );
+    if (manifestItem) {
+        const manifestBytes = await _readZipEntry(
+            bytes,
+            view,
+            manifestItem.entry,
+            _MAX_MXL_CONTAINER_SIZE
+        );
+        const manifest = JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)
+        );
+        if (manifest && Array.isArray(manifest.projects)) {
+            if (manifest.projects.length !== 1) {
+                throw new Error("Backup archive does not contain a single project.");
+            }
+            const proj = manifest.projects[0];
+            const projectName =
+                proj && typeof proj.ProjectName === "string" && proj.ProjectName.trim().length > 0
+                    ? proj.ProjectName.trim()
+                    : null;
+            let rawText = null;
+            if (typeof proj?.ProjectData === "string") {
+                rawText = proj.ProjectData;
+            } else if (Array.isArray(proj?.ProjectData)) {
+                rawText = JSON.stringify(proj.ProjectData);
+            } else if (typeof proj?.file === "string") {
+                const targetPath = proj.file.replace(/\\/g, "/");
+                const targetItem = activeEntries.find(
+                    ({ normalized }) =>
+                        normalized === targetPath || entryMatchesBase(normalized, targetPath)
+                );
+                if (targetItem) {
+                    const dataBytes = await _readZipEntry(
+                        bytes,
+                        view,
+                        targetItem.entry,
+                        _MAX_MXL_SCORE_SIZE
+                    );
+                    rawText = new TextDecoder("utf-8", { fatal: true }).decode(dataBytes);
+                }
+            }
+            if (rawText !== null) {
+                const obj = parseProjectFileData(
+                    rawText.replace(/\n/g, " "),
+                    proj.file || "project.tb"
+                );
+                if (obj !== null && _isProjectData(obj)) {
+                    return { obj, projectName };
+                }
+            }
+            throw new Error("Cannot find valid project data in backup archive.");
+        }
+    }
+
+    const projectDataItem = activeEntries.find(
+        ({ normalized }) =>
+            _getZipDirAndBase(normalized).baseName.toLowerCase() === "projectdata.json"
+    );
+    if (projectDataItem) {
+        const dataBytes = await _readZipEntry(
+            bytes,
+            view,
+            projectDataItem.entry,
+            _MAX_MXL_SCORE_SIZE
+        );
+        const rawText = new TextDecoder("utf-8", { fatal: true }).decode(dataBytes);
+        const obj = parseProjectFileData(rawText.replace(/\n/g, " "), "projectData.json");
+        if (obj === null || !_isProjectData(obj)) {
+            throw new Error("Cannot find valid project data in project archive.");
+        }
+        const { dir } = _getZipDirAndBase(projectDataItem.normalized);
+        const metaItem =
+            activeEntries.find(({ normalized }) => {
+                const info = _getZipDirAndBase(normalized);
+                return info.dir === dir && info.baseName.toLowerCase() === "metadata.json";
+            }) ||
+            activeEntries.find(
+                ({ normalized }) =>
+                    _getZipDirAndBase(normalized).baseName.toLowerCase() === "metadata.json"
+            );
+        const projectName = await _readZipMetaName(bytes, view, metaItem ? metaItem.entry : null);
+        return { obj, projectName };
+    }
+
+    const fallbackItem = activeEntries.find(({ normalized }) => {
+        const { baseName } = _getZipDirAndBase(normalized);
+        return /\.(tb|ta|html|json)$/i.test(baseName) && baseName.toLowerCase() !== "metadata.json";
+    });
+    if (fallbackItem) {
+        const { baseName } = _getZipDirAndBase(fallbackItem.normalized);
+        const dataBytes = await _readZipEntry(bytes, view, fallbackItem.entry, _MAX_MXL_SCORE_SIZE);
+        const rawText = new TextDecoder("utf-8", { fatal: true }).decode(dataBytes);
+        const obj = parseProjectFileData(rawText.replace(/\n/g, " "), baseName);
+        if (obj !== null && _isProjectData(obj)) {
+            const stripped = baseName.replace(/\.(tb|ta|html|json)$/i, "").trim();
+            return { obj, projectName: stripped || null };
+        }
+    }
+
+    throw new Error("Cannot find project data in this archive.");
+};
+
+function entryMatchesBase(normalized, target) {
+    return normalized.split("/").pop() === target.split("/").pop();
+}
 
 class ProjectManager {
     constructor(activity) {
@@ -1604,7 +1767,10 @@ class ProjectManager {
             that.stopLoadAnimation();
         };
 
-        const getProjectName = file => {
+        const getProjectName = (file, overrideName) => {
+            if (typeof overrideName === "string" && overrideName.trim().length > 0) {
+                return overrideName.trim();
+            }
             const extensionIndex = file.name.lastIndexOf(".");
             return extensionIndex === -1 ? file.name : file.name.slice(0, extensionIndex);
         };
@@ -1623,8 +1789,55 @@ class ProjectManager {
             reader.readAsArrayBuffer(file);
         };
 
-        const initialiseLocalImportedProject = async file => {
-            const baseName = getProjectName(file) || _("My Project");
+        const readProjectZipFile = (file, reader) => {
+            if (file.size > _MAX_PROJECT_ZIP_SIZE) {
+                const error = new Error("Compressed project archive exceeds the 20 MiB limit.");
+                ErrorHandler.capture(error, { operation: "zipImport" });
+                that.errorMsg(_("Cannot load project from the file. Please check the file type."));
+                return;
+            }
+            reader.readAsArrayBuffer(file);
+        };
+
+        const createZipReader = (
+            file,
+            { withLoadAnimation = false, allowMerge = false, paletteDict } = {}
+        ) => {
+            const zipReader = new FileReader();
+            zipReader.onload = async event => {
+                that.loading = true;
+                document.body.style.cursor = "wait";
+                if (withLoadAnimation) {
+                    that.doLoadAnimation();
+                }
+                try {
+                    const result =
+                        (event && event.target && event.target.result) || zipReader.result;
+                    const { obj, projectName } = await extractProjectFromZip(result);
+                    for (const name in paletteDict) {
+                        paletteDict[name].hideMenu(true);
+                    }
+                    if (allowMerge && that.merging) {
+                        that.merging = false;
+                        that.blocks.loadNewBlocks(obj, true);
+                        that.refreshCanvas();
+                        finishLoading();
+                    } else {
+                        await replaceProjectFromFile(obj, file, "zipImport", false, projectName);
+                    }
+                } catch (e) {
+                    ErrorHandler.capture(e, { operation: "zipImport" });
+                    that.errorMsg(
+                        _("Cannot load project from the file. Please check the file type.")
+                    );
+                    finishLoading();
+                }
+            };
+            return zipReader;
+        };
+
+        const initialiseLocalImportedProject = async (file, overrideName) => {
+            const baseName = getProjectName(file, overrideName) || _("My Project");
             let projectName = baseName;
             let suffix = 2;
             const projectExists = async name => {
@@ -1709,7 +1922,8 @@ class ProjectManager {
             obj,
             file,
             errorOperation,
-            clearCanvas
+            clearCanvas,
+            overrideName
         ) => {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj) || that.blocks.constructor.isLoadable?.(obj) === false) {
@@ -1733,7 +1947,7 @@ class ProjectManager {
             } else {
                 try {
                     await saveLocalSession();
-                    await initialiseLocalImportedProject(file);
+                    await initialiseLocalImportedProject(file, overrideName);
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
                     finishLoading();
@@ -1759,7 +1973,7 @@ class ProjectManager {
 
             try {
                 const initialization = that.planet
-                    ? that.planet.initialiseNewProject(getProjectName(file), false)
+                    ? that.planet.initialiseNewProject(getProjectName(file, overrideName), false)
                     : null;
 
                 await Promise.all([trashComplete, initialization]);
@@ -1773,9 +1987,15 @@ class ProjectManager {
             }
         };
 
-        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas, overrideName) => {
             const replacement = projectReplacementQueue.then(() =>
-                performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
+                performProjectReplacementFromFile(
+                    obj,
+                    file,
+                    errorOperation,
+                    clearCanvas,
+                    overrideName
+                )
             );
 
             projectReplacementQueue = replacement.catch(() => {});
@@ -1976,6 +2196,12 @@ class ProjectManager {
                 };
 
                 const file = that.fileChooser.files[0];
+                const zipReader = createZipReader(file, {
+                    withLoadAnimation: true,
+                    allowMerge: true,
+                    paletteDict: that.palettes.dict
+                });
+
                 if (file) {
                     const extension = file.name.split(".").pop().toLowerCase();
                     const isMidi = extension === "mid" || extension === "midi";
@@ -1988,6 +2214,8 @@ class ProjectManager {
                         abcReader.readAsText(file);
                     } else if (isMXML) {
                         readMXMLFile(file, mxmlReader);
+                    } else if (extension === "zip") {
+                        readProjectZipFile(file, zipReader);
                     } else {
                         reader.readAsText(file);
                     }
@@ -2153,6 +2381,10 @@ class ProjectManager {
                 }
             };
 
+            const zipReader = createZipReader(files[0], {
+                paletteDict: that.blocks.palettes.dict
+            });
+
             if (files[0] !== undefined) {
                 const extension = files[0].name.split(".").pop().toLowerCase();
 
@@ -2172,6 +2404,12 @@ class ProjectManager {
                     extension === "xml" || extension === "musicxml" || extension === "mxl";
                 if (isMXML) {
                     readMXMLFile(files[0], mxmlReader);
+                    return;
+                }
+
+                if (extension === "zip") {
+                    readProjectZipFile(files[0], zipReader);
+                    window.scroll(0, 0);
                     return;
                 }
                 reader.readAsText(files[0]);
@@ -2321,13 +2559,19 @@ const setupProjectManager = activity => {
 if (typeof define === "function" && define.amd) {
     define(function () {
         window.setupProjectManager = setupProjectManager;
-        return { setupProjectManager, ProjectManager, extractMXMLFromMXL };
+        return {
+            setupProjectManager,
+            ProjectManager,
+            extractMXMLFromMXL,
+            extractProjectFromZip
+        };
     });
 } else if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         setupProjectManager,
         ProjectManager,
         extractMXMLFromMXL,
+        extractProjectFromZip,
         MAX_MXL_ARCHIVE_SIZE
     };
 }

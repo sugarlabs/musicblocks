@@ -14,7 +14,7 @@ const { Blob } = require("node:buffer");
 const { DecompressionStream } = require("node:stream/web");
 const { TextDecoder } = require("node:util");
 const { PubSub } = require("../pubsub");
-const { makeMXL } = require("./helpers/mxl.js");
+const { makeMXL, makeZip } = require("./helpers/mxl.js");
 const Blocks = require("../blocks");
 
 const originalBlob = global.Blob;
@@ -81,11 +81,11 @@ afterEach(() => {
 // Load module (once; globals are set before this line)
 // ---------------------------------------------------------------------------
 
-let ProjectManager, setupProjectManager;
+let ProjectManager, setupProjectManager, extractProjectFromZip;
 beforeAll(() => {
     // Clear Jest's module cache so the module picks up the globals
     jest.resetModules();
-    ({ ProjectManager, setupProjectManager } = require(
+    ({ ProjectManager, setupProjectManager, extractProjectFromZip } = require(
         path.resolve(__dirname, "../project-manager.js")
     ));
 });
@@ -5615,5 +5615,254 @@ describe("_finishLoading", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.update).toBe(true);
+    });
+});
+
+describe("Global Planet .zip import", () => {
+    let origFileReader;
+
+    afterEach(() => {
+        if (origFileReader) {
+            global.FileReader = origFileReader;
+            origFileReader = undefined;
+        }
+    });
+
+    it("extractProjectFromZip reads projectData.json and metaData.json projectName", async () => {
+        const blocksData = JSON.stringify([[0, "start", 100, 100, [null, null]]]);
+        const metaData = JSON.stringify({
+            projectName: "My First Melody",
+            updatedAt: "2026-12-27T08:41:34.442Z"
+        });
+        const archive = makeZip([
+            {
+                name: "musicblocks-planet-My-First-Melody-abc123/metaData.json",
+                contents: metaData
+            },
+            {
+                name: "musicblocks-planet-My-First-Melody-abc123/projectData.json",
+                contents: blocksData
+            }
+        ]);
+
+        const result = await extractProjectFromZip(
+            archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength)
+        );
+        expect(result).toEqual({
+            obj: [[0, "start", 100, 100, [null, null]]],
+            projectName: "My First Melody"
+        });
+    });
+
+    it("extractProjectFromZip handles single-project backup manifest and rejects multi-project backups", async () => {
+        const singleZip = makeZip([
+            {
+                name: "manifest.json",
+                contents: JSON.stringify({
+                    format: "musicblocks-planet-backup",
+                    version: 1,
+                    projects: [{ file: "Song.tb", ProjectName: "Backup Song" }]
+                })
+            },
+            {
+                name: "Song.tb",
+                contents: JSON.stringify([[0, "start", 0, 0, [null, null]]])
+            }
+        ]);
+
+        await expect(extractProjectFromZip(singleZip)).resolves.toEqual({
+            obj: [[0, "start", 0, 0, [null, null]]],
+            projectName: "Backup Song"
+        });
+
+        const multiZip = makeZip([
+            {
+                name: "manifest.json",
+                contents: JSON.stringify({
+                    format: "musicblocks-planet-backup",
+                    version: 1,
+                    projects: [
+                        { file: "A.tb", ProjectName: "A" },
+                        { file: "B.tb", ProjectName: "B" }
+                    ]
+                })
+            }
+        ]);
+
+        await expect(extractProjectFromZip(multiZip)).rejects.toThrow(/single project/i);
+    });
+
+    it("extractProjectFromZip falls back to plain .tb entry and ignores macOS resource files", async () => {
+        const archive = makeZip([
+            { name: "__MACOSX/._Waltz.tb", contents: "ignored" },
+            {
+                name: "Waltz.tb",
+                contents: JSON.stringify([[0, "start", 10, 20, [null, null]]])
+            }
+        ]);
+
+        await expect(extractProjectFromZip(archive)).resolves.toEqual({
+            obj: [[0, "start", 10, 20, [null, null]]],
+            projectName: "Waltz"
+        });
+    });
+
+    it.each(["change", "drop"])(
+        "%s handler loads a Global Planet .zip archive using metaData.json projectName",
+        async handlerType => {
+            origFileReader = global.FileReader;
+            const archive = makeZip([
+                {
+                    name: "musicblocks-planet-My-First-Melody-uuid/metaData.json",
+                    contents: JSON.stringify({ projectName: "My First Melody" })
+                },
+                {
+                    name: "musicblocks-planet-My-First-Melody-uuid/projectData.json",
+                    contents: JSON.stringify([[0, "start", 100, 100, [null, null]]])
+                }
+            ]);
+            const archiveBuffer = archive.buffer.slice(
+                archive.byteOffset,
+                archive.byteOffset + archive.byteLength
+            );
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = archiveBuffer;
+                    this.onload = null;
+                    this.readAsArrayBuffer = jest.fn(() => {
+                        this.promise = this.onload({ target: { result: this.result } });
+                        return this.promise;
+                    });
+                    readers.push(this);
+                }
+                readAsText() {}
+            }
+            global.FileReader = MockFR;
+            jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+            const listeners = {};
+            const stage = {
+                update: jest.fn(),
+                addEventListener: jest.fn((event, fn) => {
+                    listeners[event] = fn;
+                }),
+                removeAllEventListeners: jest.fn(event => {
+                    delete listeners[event];
+                }),
+                dispatchEvent: jest.fn(event => listeners[event]?.())
+            };
+            const planet = {
+                saveLocally: jest.fn().mockResolvedValue(undefined),
+                closePlanet: jest.fn(),
+                initialiseNewProject: jest.fn().mockResolvedValue(undefined)
+            };
+            const activity = makeActivity({ stage, planet });
+            activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
+            const canvasHolder = { addEventListener: jest.fn() };
+            const origDocQuery = document.querySelector;
+            document.querySelector = jest.fn(sel =>
+                sel === "#canvasHolder" ? canvasHolder : origDocQuery.call(document, sel)
+            );
+            const origGetEl = document.getElementById;
+            document.getElementById = jest.fn(id =>
+                id === "canvasHolder" ? canvasHolder : origGetEl.call(document, id)
+            );
+
+            try {
+                const fileHandlers = {};
+                activity.fileChooser.addEventListener = jest.fn((evt, fn) => {
+                    fileHandlers[evt] = fn;
+                });
+                const pm = new ProjectManager(activity);
+                pm._setupFileHandlers();
+                const dropHandler = canvasHolder.addEventListener.mock.calls.find(
+                    c => c[0] === "drop"
+                )[1];
+
+                const file = {
+                    name: "My-First-Melody-uuid.zip",
+                    size: archive.byteLength
+                };
+                activity.fileChooser.files = [file];
+                if (handlerType === "change") {
+                    fileHandlers.change();
+                } else {
+                    dropHandler({
+                        stopPropagation: jest.fn(),
+                        preventDefault: jest.fn(),
+                        dataTransfer: { files: [file] }
+                    });
+                }
+
+                await readers[4].promise;
+
+                expect(readers[4].readAsArrayBuffer).toHaveBeenCalledWith(file);
+                expect(planet.initialiseNewProject).toHaveBeenCalledWith("My First Melody", false);
+                expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([
+                    [0, "start", 100, 100, [null, null]]
+                ]);
+                global.pubsub.emit("finishedLoading", { token: undefined });
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            } finally {
+                document.querySelector = origDocQuery;
+                document.getElementById = origGetEl;
+            }
+        }
+    );
+
+    it("change handler rejects oversized or corrupt .zip archives", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = new Uint8Array([1, 2, 3, 4]).buffer;
+                this.onload = null;
+                this.readAsArrayBuffer = jest.fn(() => {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                });
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+
+        const origGetEl = document.getElementById;
+        document.getElementById = jest.fn(id =>
+            id === "canvasHolder" ? { addEventListener: jest.fn() } : origGetEl.call(document, id)
+        );
+        try {
+            const fileHandlers = {};
+            const activity = makeActivity();
+            activity.fileChooser.addEventListener = jest.fn((evt, fn) => {
+                fileHandlers[evt] = fn;
+            });
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            // Oversized archive rejected before reading
+            activity.fileChooser.files = [{ name: "huge.zip", size: MAX_MXL_ARCHIVE_SIZE + 1 }];
+            fileHandlers.change();
+            expect(readers[4].readAsArrayBuffer).not.toHaveBeenCalled();
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project from the file. Please check the file type."
+            );
+
+            // Corrupt archive fails extraction cleanly
+            activity.errorMsg.mockClear();
+            activity.fileChooser.files = [{ name: "bad.zip", size: 4 }];
+            fileHandlers.change();
+            await readers[readers.length - 1].promise;
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(expect.any(Error), {
+                operation: "zipImport"
+            });
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project from the file. Please check the file type."
+            );
+            expect(activity.loading).toBe(false);
+        } finally {
+            document.getElementById = origGetEl;
+        }
     });
 });
