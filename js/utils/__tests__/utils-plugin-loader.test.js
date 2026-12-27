@@ -184,6 +184,188 @@ describe("processPluginData script cleanup", () => {
         errorSpy.mockRestore();
     });
 
+    it("rolls back pending eval entries and skips detached script removal when main blob fails", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const activity = createActivity();
+        const originalFlow = jest.fn();
+        activity.logo.evalFlowDict.kept = originalFlow;
+        activity.logo.evalFlowDict.untrusted = "return 'kept_untrusted';";
+
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            // Leave script detached before onerror fires
+            script.onerror({ type: "error" });
+            return script;
+        });
+
+        await expect(
+            processPluginData(
+                activity,
+                JSON.stringify({
+                    FLOWPLUGINS: {
+                        kept: "return true;",
+                        addedFlow: "return 1;"
+                    },
+                    PARAMETERPLUGINS: {
+                        addedParam: "value = 42;"
+                    }
+                }),
+                "plugins/failing.json"
+            )
+        ).rejects.toThrow("Failed to load plugin script");
+
+        expect(activity.logo.evalFlowDict.kept).toBe(originalFlow);
+        expect(activity.logo.evalFlowDict.addedFlow).toBeUndefined();
+        expect(activity.logo.evalParameterDict.addedParam).toBeUndefined();
+        expect(activity.logo.evalFlowDict.untrusted).toBe("return 'kept_untrusted';");
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        errorSpy.mockRestore();
+    });
+
+    it("safely quotes registry names containing quotes or newlines and tolerates pre-detached scripts on load", async () => {
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        const activity = createActivity();
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            blobUrls
+                .get(script.src)
+                .text()
+                .then(code => {
+                    Function(code)();
+                    script.remove();
+                    script.onload();
+                });
+            return script;
+        });
+
+        await processPluginData(
+            activity,
+            JSON.stringify({
+                FLOWPLUGINS: {
+                    'quoted"block\nline': "return 7;"
+                },
+                PARAMETERPLUGINS: {
+                    'param"\\key': "value = 99;"
+                }
+            }),
+            "plugins/special-keys.json"
+        );
+
+        expect(typeof activity.logo.evalFlowDict['quoted"block\nline']).toBe("function");
+        expect(activity.logo.evalFlowDict['quoted"block\nline']()).toBe(7);
+        expect(typeof activity.logo.evalParameterDict['param"\\key']).toBe("function");
+        expect(activity.logo.evalParameterDict['param"\\key']()).toBe(99);
+    });
+
+    it("cleans unresolved registry entries if onload fires without populating them", async () => {
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        const activity = createActivity();
+        const priorFn = jest.fn();
+        activity.logo.evalFlowDict.kept = priorFn;
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            script.onload();
+            return script;
+        });
+
+        await processPluginData(
+            activity,
+            JSON.stringify({
+                FLOWPLUGINS: {
+                    kept: "return 1;",
+                    missingFn: "return 2;"
+                }
+            }),
+            "plugins/empty-load.json"
+        );
+
+        expect(activity.logo.evalFlowDict.kept).toBe(priorFn);
+        expect(activity.logo.evalFlowDict.missingFn).toBeUndefined();
+    });
+
+    it("preserves newer callbacks and pre-existing functions across overlapping concurrent plugin loads", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const activity = createActivity();
+        const originalFlow = jest.fn(() => "original");
+        activity.logo.evalFlowDict.shared = originalFlow;
+
+        const pendingScripts = [];
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            pendingScripts.push(script);
+            return script;
+        });
+
+        // Case 1: Overlapping failures (A fails, then B fails) must keep originalFlow intact
+        const failA = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'a';" } }),
+            "plugins/a.json"
+        );
+        const failB = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'b';" } }),
+            "plugins/b.json"
+        );
+        pendingScripts[0].onerror({ type: "error" });
+        pendingScripts[1].onerror({ type: "error" });
+        await expect(failA).rejects.toThrow("Failed to load plugin script");
+        await expect(failB).rejects.toThrow("Failed to load plugin script");
+        expect(activity.logo.evalFlowDict.shared).toBe(originalFlow);
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        // Case 2: Overlapping failures in reverse order (newer fails first, older fails second)
+        // must preserve originalFlow and detach both temporary scripts
+        pendingScripts.length = 0;
+        const revA = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'rev-a';" } }),
+            "plugins/rev-a.json"
+        );
+        const revB = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'rev-b';" } }),
+            "plugins/rev-b.json"
+        );
+        const [revScriptA, revScriptB] = pendingScripts;
+        revScriptB.onerror({ type: "error" });
+        revScriptA.onerror({ type: "error" });
+        await expect(revB).rejects.toThrow("Failed to load plugin script");
+        await expect(revA).rejects.toThrow("Failed to load plugin script");
+        expect(activity.logo.evalFlowDict.shared).toBe(originalFlow);
+        expect(revScriptA.parentNode).toBeNull();
+        expect(revScriptB.parentNode).toBeNull();
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        // Case 3: Newer load resolves first; older load completing later must not overwrite newer
+        pendingScripts.length = 0;
+        const loadOld = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'older';" } }),
+            "plugins/old.json"
+        );
+        const loadNew = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'newer';" } }),
+            "plugins/new.json"
+        );
+        const [oldScript, newScript] = pendingScripts;
+        Function(await blobUrls.get(newScript.src).text())();
+        newScript.onload();
+        await loadNew;
+
+        Function(await blobUrls.get(oldScript.src).text())();
+        oldScript.onload();
+        await loadOld;
+
+        expect(typeof activity.logo.evalFlowDict.shared).toBe("function");
+        expect(activity.logo.evalFlowDict.shared()).toBe("newer");
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        errorSpy.mockRestore();
+    });
+
     it("returns null and logs error when plugin data is invalid JSON", async () => {
         const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
         const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
@@ -1457,5 +1639,261 @@ describe("parameter and setter plugins", () => {
         expect(activity.pluginObjs.PARAMETERPLUGINS).toHaveProperty("fiber");
         expect(activity.pluginObjs.SETTERPLUGINS).toHaveProperty("setfiber");
         expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ food: "#123456" });
+    });
+});
+
+describe("bundled Nutrition plugin parameters", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const nutritionJson = fs.readFileSync(
+        path.resolve(__dirname, "../../../plugins/nutrition.json"),
+        "utf8"
+    );
+
+    let processPluginData;
+    let updatePluginObj;
+    let PluginController;
+    let activity;
+    let originalCreateObjectURL;
+    let originalRevokeObjectURL;
+    let originalBlob;
+    let originalGlobalActivity;
+    let originalProtoBlock;
+    let appendChildSpy;
+    let debugSpy;
+
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        jest.resetModules();
+        document.head.innerHTML = "";
+
+        global._ = msg => msg;
+        global.PALETTEICONS = {};
+        global.PALETTEFILLCOLORS = {};
+        global.PALETTESTROKECOLORS = {};
+        global.PALETTEHIGHLIGHTCOLORS = {};
+        global.HIGHLIGHTSTROKECOLORS = {};
+        global.MULTIPALETTES = [[], [], []];
+        global.platformColor = { paletteColors: {} };
+        window.__mb_plugin_registry = {};
+
+        originalCreateObjectURL = URL.createObjectURL;
+        originalRevokeObjectURL = URL.revokeObjectURL;
+        originalBlob = global.Blob;
+        global.Blob = class {
+            constructor(parts) {
+                this.parts = parts;
+            }
+        };
+        const blobs = new Map();
+        URL.createObjectURL = jest.fn(blob => {
+            const url = `blob:plugin-${blobs.size}`;
+            blobs.set(url, blob);
+            return url;
+        });
+        URL.revokeObjectURL = jest.fn();
+
+        // Run each Blob script the way the browser would: as a classic, non-strict script.
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            Function(blobs.get(script.src).parts.join(""))();
+            script.onload();
+            return script;
+        });
+
+        // ProtoBlock.parameterBlock() marks the blocks whose labels updateParameterBlock refreshes.
+        originalProtoBlock = global.ProtoBlock;
+        global.ProtoBlock = class {
+            constructor(name) {
+                this.name = name;
+                this.staticLabels = [];
+                this.dockTypes = [];
+            }
+
+            adjustWidthToLabel() {}
+            parameterBlock() {
+                this.parameter = true;
+            }
+            zeroArgBlock() {}
+            oneArgBlock() {}
+            oneArgMathBlock() {}
+            mediaBlock() {}
+        };
+        debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+
+        ({ processPluginData, updatePluginObj } = require("../plugin-utils.js"));
+        ({ PluginController } = require("../../activity/plugin-controller.js"));
+
+        activity = createActivity();
+        activity.blocks.blockList = [];
+        activity.errorMsg = jest.fn();
+        activity.textMsg = jest.fn();
+        activity.stage = { addEventListener: jest.fn() };
+        activity.palettes.dict = {};
+        activity.palettes.add = jest.fn(name => {
+            activity.palettes.dict[name] = { name };
+        });
+        activity.logo.pluginVars = {};
+        // The plugin's flow, arg and parameter code reads globalActivity.
+        originalGlobalActivity = global.globalActivity;
+        global.globalActivity = activity;
+
+        await processPluginData(activity, nutritionJson, "plugins/nutrition.json");
+    });
+
+    afterEach(() => {
+        appendChildSpy.mockRestore();
+        debugSpy.mockRestore();
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+        global.Blob = originalBlob;
+        global.ProtoBlock = originalProtoBlock;
+        global.globalActivity = originalGlobalActivity;
+        document.head.innerHTML = "";
+        delete window.__mb_plugin_registry;
+        jest.useRealTimers();
+    });
+
+    const parameterBlockNames = () =>
+        Object.values(activity.blocks.protoBlockDict)
+            .filter(protoblock => protoblock.parameter)
+            .map(protoblock => protoblock.name);
+
+    // As Blocks.updateParameterBlock calls it through Logo.safePluginExecute:
+    // code(logo, turtle, blk, name).
+    const parameterValue = name => activity.logo.evalParameterDict[name](activity.logo, 0, 0, name);
+
+    // As Logo evaluates an arg plugin: the code stores its result on the block.
+    const argValue = name => {
+        activity.blocks.blockList = [{ name, value: null }];
+        activity.logo.evalArgDict[name](activity.logo, 0, 0);
+        return activity.blocks.blockList[0].value;
+    };
+
+    const eat = food => {
+        activity.blocks.blockList = [{ name: "eat", connections: [null, 1, null] }, { name: food }];
+        activity.logo.evalFlowDict.eat(activity.logo, 0, 0);
+    };
+
+    it("registers a parameter function under the name of each parameter block", () => {
+        const names = parameterBlockNames();
+        expect(names).toEqual(
+            expect.arrayContaining(["calories", "protein", "carbohydrates", "fiber", "fat"])
+        );
+
+        // Blocks.updateParameterBlock only refreshes a label when the block's name is a key.
+        expect(Object.keys(activity.logo.evalParameterDict).sort()).toEqual([...names].sort());
+        for (const name of names) {
+            expect(typeof activity.logo.evalParameterDict[name]).toBe("function");
+        }
+    });
+
+    // banana [105, 1, 27, 3, 0] + bread [69, 4, 12, 2, 1]
+    it("reports the calories eaten so far under the calories block name", () => {
+        eat("banana");
+        eat("bread");
+
+        expect(activity.logo.evalParameterDict).toHaveProperty("calories");
+        expect(parameterValue("calories")).toBe(174);
+        expect(parameterValue("calories")).toBe(argValue("calories"));
+    });
+
+    it("reports the carbohydrates eaten so far from the plugin's carbohydrate total", () => {
+        eat("banana");
+        eat("bread");
+
+        expect(parameterValue("carbohydrates")).toBe(39);
+        expect(parameterValue("carbohydrates")).toBe(argValue("carbohydrates"));
+    });
+
+    it("reports the same value as the matching arg block for every parameter block", () => {
+        eat("banana");
+        eat("bread");
+
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(argValue(name));
+        }
+    });
+
+    it("shows each total on its block label through Blocks.updateParameterBlock", () => {
+        const originalBlockScale = global.DEFAULTBLOCKSCALE;
+        const originalDragController = global.setupBlockDragController;
+        global.DEFAULTBLOCKSCALE = 1;
+        global.setupBlockDragController = () => {};
+
+        try {
+            const Blocks = require("../../blocks.js");
+            const { Logo } = require("../../logo.js");
+            activity.logo.safePluginExecute = Logo.prototype.safePluginExecute;
+            const blocks = new Blocks({
+                storage: {},
+                trashcan: {},
+                turtles: {},
+                boundary: {},
+                macroDict: {},
+                palettes: activity.palettes,
+                logo: activity.logo,
+                blocksContainer: { addChild() {}, removeChild() {}, children: [] },
+                canvas: {},
+                refreshCanvas() {},
+                errorMsg() {},
+                setSelectionMode() {},
+                stopLoadAnimation() {},
+                setHomeContainers() {},
+                tick() {}
+            });
+
+            eat("banana");
+            eat("bread");
+
+            const names = parameterBlockNames();
+            blocks.blockList = names.map(name => ({
+                name,
+                protoblock: activity.blocks.protoBlockDict[name],
+                text: { text: "" },
+                container: { updateCache: jest.fn() }
+            }));
+            const label = name => blocks.blockList[names.indexOf(name)].text.text;
+
+            names.forEach((name, blk) => {
+                expect(blocks.updateParameterBlock(activity.logo, 0, blk)).toBe(true);
+            });
+            expect(label("calories")).toBe("174");
+            expect(label("carbohydrates")).toBe("39");
+            for (const name of names) {
+                expect(label(name)).toBe(String(argValue(name)));
+            }
+        } finally {
+            global.DEFAULTBLOCKSCALE = originalBlockScale;
+            global.setupBlockDragController = originalDragController;
+        }
+    });
+
+    it("reports 0 rather than an empty label before eating and after digesting", () => {
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(0);
+        }
+
+        eat("cake");
+        activity.blocks.blockList = [{ name: "digest", connections: [null, null] }];
+        activity.logo.evalFlowDict.digest(activity.logo, 0, 0);
+
+        for (const name of parameterBlockNames()) {
+            expect(parameterValue(name)).toBe(0);
+        }
+    });
+
+    it("removes every parameter entry when the eatme palette is deleted", () => {
+        const controller = new PluginController(activity);
+        controller.initializePluginState();
+        updatePluginObj(activity, JSON.parse(nutritionJson));
+        const protoList = Object.values(activity.blocks.protoBlockDict).filter(
+            protoblock => protoblock.palette === activity.palettes.dict.eatme
+        );
+
+        controller.deletePluginFromSession("eatme", protoList);
+
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({});
     });
 });

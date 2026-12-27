@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, lazyLoad, HelpWidget, StatsWindow, CallGraphWidget, JSEditor, getMacroExpansion, debugLog */
+/* global _, lazyLoad, ensureJSEditorLibs, HelpWidget, StatsWindow, CallGraphWidget, JSEditor, getMacroExpansion, debugLog */
 
 /* exported setupHelpController, HelpController */
 
@@ -51,28 +51,36 @@ class HelpController {
             return;
         }
 
-        await lazyLoad([
-            "widgets/jseditor",
-            "activity/js-export/samples/sample",
-            "activity/js-export/export",
-            "activity/js-export/interface",
-            "activity/js-export/constraints",
-            "activity/js-export/ASTutils",
-            "activity/js-export/generate",
-            "activity/js-export/ast2blocklist",
-            "activity/js-export/ast2blocks.config",
-            "activity/js-export/API/GraphicsBlocksAPI",
-            "activity/js-export/API/PenBlocksAPI",
-            "activity/js-export/API/RhythmBlocksAPI",
-            "activity/js-export/API/MeterBlocksAPI",
-            "activity/js-export/API/PitchBlocksAPI",
-            "activity/js-export/API/IntervalsBlocksAPI",
-            "activity/js-export/API/ToneBlocksAPI",
-            "activity/js-export/API/OrnamentBlocksAPI",
-            "activity/js-export/API/VolumeBlocksAPI",
-            "activity/js-export/API/DrumBlocksAPI",
-            "activity/js-export/API/DictBlocksAPI"
-        ]);
+        const loads = [
+            lazyLoad([
+                "widgets/jseditor",
+                "activity/js-export/samples/sample",
+                "activity/js-export/export",
+                "activity/js-export/interface",
+                "activity/js-export/constraints",
+                "activity/js-export/ASTutils",
+                "activity/js-export/generate",
+                "activity/js-export/ast2blocklist",
+                "activity/js-export/ast2blocks.config",
+                "activity/js-export/API/GraphicsBlocksAPI",
+                "activity/js-export/API/PenBlocksAPI",
+                "activity/js-export/API/RhythmBlocksAPI",
+                "activity/js-export/API/MeterBlocksAPI",
+                "activity/js-export/API/PitchBlocksAPI",
+                "activity/js-export/API/IntervalsBlocksAPI",
+                "activity/js-export/API/ToneBlocksAPI",
+                "activity/js-export/API/OrnamentBlocksAPI",
+                "activity/js-export/API/VolumeBlocksAPI",
+                "activity/js-export/API/DrumBlocksAPI",
+                "activity/js-export/API/DictBlocksAPI"
+            ])
+        ];
+        if (typeof ensureJSEditorLibs === "function") {
+            loads.push(ensureJSEditorLibs());
+        } else if (!window.acorn || !window.astring || !window.CodeJar) {
+            throw new Error("JavaScript Editor libraries are unavailable.");
+        }
+        await Promise.all(loads);
         new JSEditor(this.activity);
     }
 

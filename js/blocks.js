@@ -131,18 +131,26 @@ const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
 const MAXPENDINGPERBLOCK = 2;
 
 const CLAMP_REPAIR_BLOCKS = new Set([
+    "accidental",
     "arpeggio",
     "articulation",
     "backward",
+    "chorus",
     "crescendo",
+    "decrescendo",
+    "definemode",
+    "dis",
     "drift",
     "duplicatenotes",
+    "harmonic2",
     "interval",
     "invert1",
     "fill",
     "flat",
     "hollowline",
+    "mapdrum",
     "multiplybeatfactor",
+    "neighbor2",
     "note",
     "newnote",
     "newslur",
@@ -150,15 +158,19 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "newswing",
     "newswing2",
     "osctime",
+    "phaser",
     "pluck",
     "ratiointerval",
     "rhythmicdot",
     "rhythmicdot2",
     "semitoneinterval",
     "setbpm",
+    "setdrum",
     "setnotevolume2",
     "setratio",
     "setscalartransposition",
+    "setsynthvolume2",
+    "settimbre",
     "settransposition",
     "setvoice",
     "sharp",
@@ -168,6 +180,7 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "swing",
     "switch",
     "tie",
+    "tremolo",
     "tuplet2",
     "vibrato"
 ]);
@@ -199,7 +212,8 @@ class Blocks {
 
     /**
      * Returns true only for explicitly supported trailing legacy metadata rows
-     * (`_saved_font_scale` with a non-object scalar connections slot).
+     * (`_saved_font_scale` with a non-object scalar connections slot, or `turtle`
+     * with a numeric heading in that slot).
      *
      * @param {*} entry - Serialized project row.
      * @returns {boolean} True if entry is a supported legacy metadata record.
@@ -212,6 +226,10 @@ class Blocks {
         const connections = entry[4];
         if (typeof connections === "object" && connections !== null) {
             return false;
+        }
+        // Turtle Blocks saves a turtle row (heading at index 4) and a font scale row.
+        if (name === "turtle") {
+            return typeof connections === "number";
         }
         return name === "_saved_font_scale";
     }
@@ -252,7 +270,19 @@ class Blocks {
      * @returns {Set<number>} Indices of blocks with repairable parent pointers.
      */
     static getRepairedParentIndices(blockObjs) {
-        const repaired = new Set();
+        return new Set(Blocks.getRepairedParents(blockObjs).keys());
+    }
+
+    /**
+     * Maps each block whose parent pointer `_loadNewBlocksNow()` overwrites to
+     * the block that ends up above it. The repair puts a new hidden, divide or
+     * vspace block in between, so that is the repairing block's index.
+     *
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {Map<number, number>} Repaired block index to its new ancestor.
+     */
+    static getRepairedParents(blockObjs) {
+        const repaired = new Map();
         if (!Array.isArray(blockObjs)) {
             return repaired;
         }
@@ -271,15 +301,15 @@ class Blocks {
                     isInRange(nextBlock) &&
                     getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
                 ) {
-                    repaired.add(nextBlock);
+                    repaired.set(nextBlock, b);
                 }
             }
             if (LEGACY_NOTE_BLOCKS.has(name) && connections.length >= 3) {
                 if (isInRange(connections[2])) {
-                    repaired.add(connections[2]);
+                    repaired.set(connections[2], b);
                 }
                 if (isInRange(connections[1])) {
-                    repaired.add(connections[1]);
+                    repaired.set(connections[1], b);
                 }
             }
             if (name === "action" && connections.length >= 3) {
@@ -288,7 +318,7 @@ class Blocks {
                     isInRange(nextBlock) &&
                     getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
                 ) {
-                    repaired.add(nextBlock);
+                    repaired.set(nextBlock, b);
                 }
             }
         }
@@ -340,16 +370,17 @@ class Blocks {
      *
      * @param {Array} blockObjs - Array of block tuples to inspect.
      * @param {Object} [options] - Optional behavior flags.
-     * @param {boolean} [options.ignoreRepairedParents=false] - Skip dock 0 on
-     *   blocks whose parent pointer will be overwritten during loader repair.
+     * @param {boolean} [options.ignoreRepairedParents=false] - For blocks whose
+     *   parent pointer will be overwritten during loader repair, follow the
+     *   parent the repair gives them instead of dock 0.
      * @returns {boolean} True if a circular connection is detected.
      */
     static hasCycle(blockObjs, options = {}) {
         if (!Array.isArray(blockObjs) || blockObjs.length === 0) {
             return false;
         }
-        const ignoreRepaired = options.ignoreRepairedParents
-            ? Blocks.getRepairedParentIndices(blockObjs)
+        const repairedParents = options.ignoreRepairedParents
+            ? Blocks.getRepairedParents(blockObjs)
             : null;
         const adj = new Map();
         const parentOf = new Map();
@@ -368,14 +399,13 @@ class Blocks {
                 }
             }
 
-            // Record parent back-pointer (dock 0) for parent-cycle detection.
-            const parentId = connections[0];
-            if (
-                parentId !== null &&
-                parentId !== undefined &&
-                !(ignoreRepaired && ignoreRepaired.has(b))
-            ) {
-                parentOf.set(id, parentId);
+            // Record parent back-pointer (dock 0) for parent-cycle detection,
+            // by array position as the loader reads connections. A block the
+            // repair re-parents gets the repairing block above it.
+            const parentId =
+                repairedParents && repairedParents.has(b) ? repairedParents.get(b) : connections[0];
+            if (parentId !== null && parentId !== undefined) {
+                parentOf.set(b, parentId);
             }
 
             // Build directed adjacency from child docks only (index >= 1).
@@ -2208,7 +2238,10 @@ class Blocks {
                         oldBlock
                     ]);
                 }
-            } else if (this.blockList[parentblk].name === "pitch") {
+            } else if (
+                this.blockList[parentblk].name === "pitch" ||
+                this.blockList[parentblk].name === "custompitch"
+            ) {
                 cblk = this.blockList[parentblk].connections[2];
                 if (cblk === null) {
                     /**
@@ -2248,10 +2281,18 @@ class Blocks {
                     ]);
                 }
 
+                // Only standard "pitch" blocks automatically restore a solfege/notename
+                // placeholder when their note slot is disconnected. Other blocks such as
+                // "custompitch" intentionally leave an open dock so users can drop arbitrary
+                // expressions or custom note blocks into slot 1.
+                if (this.blockList[parentblk].name !== "pitch") {
+                    return;
+                }
+
                 const oblk = this.blockList[parentblk].connections[1];
                 if (oblk === null) {
                     /**
-                     * Restore the name (solfege/notename/etc.) placeholder for the
+                     * Restore the name (solfege/notename/customNote/etc.) placeholder for the
                      * pitch block's first argument slot. Capture the future block index
                      * now so the postProcess closure is immune to the list growing
                      * further before execution.
@@ -2261,11 +2302,15 @@ class Blocks {
                         const parentblk = args[0];
                         const value = args[1];
                         const blk = args[2];
+                        const customID = args[3];
 
                         this.blockList[parentblk].connections[1] = blk;
 
                         const pitch = value;
                         this.blockList[blk].value = pitch;
+                        if (customID) {
+                            this.blockList[blk].customID = customID;
+                        }
                         if (this.blockList[blk].name === "eastindiansolfege") {
                             const obj = splitSolfege(pitch);
                             let label = WESTERN2EISOLFEGENAMES[obj[0]];
@@ -2287,8 +2332,9 @@ class Blocks {
 
                     // When the removed block was itself in the name slot, mirror its
                     // type in the replacement placeholder (e.g. notename → notename,
-                    // eastindiansolfege → eastindiansolfege). When the block came from
-                    // the octave slot (a number), fall back to the default "solfege".
+                    // eastindiansolfege → eastindiansolfege, customNote → customNote).
+                    // When the block came from the octave slot (a number), fall back
+                    // to the default "solfege".
                     let newBlockName = "solfege";
                     let newBlockValue = "sol";
                     switch (this.blockList[oldBlock].name) {
@@ -2304,6 +2350,10 @@ class Blocks {
                             newBlockName = this.blockList[oldBlock].name;
                             newBlockValue = "G";
                             break;
+                        case "customNote":
+                            newBlockName = this.blockList[oldBlock].name;
+                            newBlockValue = this.blockList[oldBlock].value || "C(+0¢)";
+                            break;
                         default:
                             break;
                     }
@@ -2311,7 +2361,8 @@ class Blocks {
                     this._makeNewBlockWithConnections(newBlockName, 0, [parentblk], postProcess, [
                         parentblk,
                         newBlockValue,
-                        nameBlkIdx
+                        nameBlkIdx,
+                        this.blockList[oldBlock].customID
                     ]);
                 }
             } else if (this.blockList[parentblk].name === "storein") {
@@ -5675,7 +5726,8 @@ class Blocks {
                     "setpitchnumberoffset",
                     "invert1",
                     "tofrequency",
-                    "nthmodalpitch"
+                    "nthmodalpitch",
+                    "custompitch"
                 ].includes(this.blockList[myBlock.connections[0]].name) &&
                 this.blockList[myBlock.connections[0]].connections[2] === blk
             ) {
@@ -5947,6 +5999,9 @@ class Blocks {
                                 myBlock.manualAccidental !== null
                             ) {
                                 valObj.manualAccidental = myBlock.manualAccidental;
+                            }
+                            if (myBlock.customID !== undefined && myBlock.customID !== null) {
+                                valObj.customID = myBlock.customID;
                             }
                             blockItem = [b, [myBlock.name, valObj], x, y, []];
                             break;
@@ -6525,8 +6580,9 @@ class Blocks {
                 }
 
                 /**
-                 * Turtle Blocks (.tb) files may end with `_saved_font_scale`
-                 * metadata entries whose connections field (index 4) is a scalar.
+                 * Turtle Blocks (.tb) files may end with `turtle` and
+                 * `_saved_font_scale` metadata entries whose connections field
+                 * (index 4) is a scalar.
                  * Only strip explicitly supported legacy metadata so malformed
                  * block records after a valid block are rejected instead.
                  */
@@ -6801,8 +6857,8 @@ class Blocks {
                     while (currentActionNames.includes(name)) {
                         name = oldName + i.toString();
                         i += 1;
-                        /** Should never happen... but just in case. */
-                        if (i > this.blockList.length) {
+                        /** Unreachable (N names, N + 1 candidates); safety guard only. */
+                        if (i > currentActionNames.length + 1) {
                             console.debug("Could not generate unique action name.");
                             break;
                         }
@@ -6985,18 +7041,26 @@ class Blocks {
                     }
 
                     switch (name) {
+                        case "accidental":
                         case "arpeggio":
                         case "articulation":
                         case "backward":
+                        case "chorus":
                         case "crescendo":
+                        case "decrescendo":
+                        case "definemode":
+                        case "dis":
                         case "drift":
                         case "duplicatenotes":
                         case "interval":
                         case "invert1":
                         case "fill":
                         case "flat":
+                        case "harmonic2":
                         case "hollowline":
+                        case "mapdrum":
                         case "multiplybeatfactor":
+                        case "neighbor2":
                         case "note":
                         case "newnote":
                         case "newslur":
@@ -7004,15 +7068,19 @@ class Blocks {
                         case "newswing":
                         case "newswing2":
                         case "osctime":
+                        case "phaser":
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":
                         case "rhythmicdot2":
                         case "semitoneinterval":
                         case "setbpm":
+                        case "setdrum":
                         case "setnotevolume2":
                         case "setratio":
                         case "setscalartransposition":
+                        case "setsynthvolume2":
+                        case "settimbre":
                         case "settransposition":
                         case "setvoice":
                         case "sharp":
@@ -7022,6 +7090,7 @@ class Blocks {
                         case "swing":
                         case "switch":
                         case "tie":
+                        case "tremolo":
                         case "tuplet2":
                         case "vibrato":
                             len = blockObjs[b][4].length;
@@ -7040,9 +7109,18 @@ class Blocks {
                                         name +
                                         ": punting loading of new blocks!",
                                     blockObjs[b],
-                                    _("Cannot load project: malformed block structure detected.")
+                                    _("Cannot load project: malformed block structure detected."),
+                                    { preserveSession: true }
                                 );
                                 return;
+                            }
+
+                            if (name === "setsynthvolume2" && len === 4) {
+                                // Legacy FlowBlock saves used [parent, synth, volume, next].
+                                // Insert an empty clamp-body slot so the continuation and any
+                                // repaired hidden block stay on dock 4 instead of doubling on dock 3.
+                                blockObjs[b][4].splice(3, 0, null);
+                                len = blockObjs[b][4].length;
                             }
 
                             if (last(blockObjs[b][4]) === null) {
@@ -7313,6 +7391,16 @@ class Blocks {
                             ": punting loading of new blocks!",
                         repairOutOfRange.blockData,
                         _("Cannot load project: invalid block connection detected.")
+                    );
+                    return;
+                }
+
+                if (Blocks.hasCycle(blockObjs)) {
+                    abortLoad(
+                        "Circular connection detected after block repair. Punting loading of new blocks!",
+                        blockObjs,
+                        _("Cannot load project: circular block connection detected."),
+                        { preserveSession: true }
                     );
                     return;
                 }
@@ -7972,6 +8060,9 @@ class Blocks {
                             if (info && info.manualAccidental !== undefined) {
                                 that.blockList[thisBlock].manualAccidental = info.manualAccidental;
                             }
+                            if (info && info.customID !== undefined) {
+                                that.blockList[thisBlock].customID = info.customID;
+                            }
                             that.updateBlockText(thisBlock);
                         };
 
@@ -8237,7 +8328,13 @@ class Blocks {
                         break;
                     case "wrapmode":
                         postProcess = args => {
-                            that.blockList[args[0]].value = args[1];
+                            let wrapVal = args[1];
+                            if (wrapVal === null || wrapVal === true) {
+                                wrapVal = "on";
+                            } else if (wrapVal === false) {
+                                wrapVal = "off";
+                            }
+                            that.blockList[args[0]].value = wrapVal;
                             that.updateBlockText(args[0]);
                         };
 
@@ -8930,6 +9027,54 @@ class Blocks {
             this.blockList[blkIdx] = null;
         };
 
+        const applyValueChange = (blockId, value, text, customID, octave = undefined) => {
+            const block = this.blockList[blockId];
+            if (!block) {
+                return;
+            }
+            if (!["media", "audiofile", "loadFile", "customNote"].includes(block.name)) {
+                if (!block.label) block.label = { value, style: {} };
+                block.label.value = value;
+                block._labelChanged(true, true);
+            }
+
+            block.value = value;
+            if (customID !== undefined) {
+                block.customID = customID;
+            }
+            if (text !== null && block.text) {
+                block.text.text = text;
+            }
+            if (
+                octave !== undefined &&
+                block.connections &&
+                block.connections[0] !== null &&
+                typeof this.setPitchOctave === "function"
+            ) {
+                this.setPitchOctave(block.connections[0], octave);
+                const parentBlock = this.blockList[block.connections[0]];
+                const octaveBlockIdx =
+                    parentBlock && parentBlock.connections ? parentBlock.connections[2] : null;
+                const octaveBlock =
+                    octaveBlockIdx !== null && octaveBlockIdx !== undefined
+                        ? this.blockList[octaveBlockIdx]
+                        : null;
+                if (octaveBlock && typeof octaveBlock._updateAccessibleElement === "function") {
+                    octaveBlock._updateAccessibleElement();
+                }
+            }
+            if (block.name === "media" && typeof block.loadThumbnail === "function") {
+                block.loadThumbnail(null);
+            } else if (["audiofile", "loadFile"].includes(block.name)) {
+                this.updateBlockText(blockId);
+            }
+            block.updateCache();
+            if (typeof block._updateAccessibleElement === "function") {
+                block._updateAccessibleElement();
+            }
+            this.activity.refreshCanvas();
+        };
+
         /**
          * Where a block is docked: its parent and the connection it uses there.
          * @param {Block} myBlock
@@ -8962,7 +9107,7 @@ class Blocks {
          * @private
          * @returns {Promise}
          */
-        this._moveStack = async (action, dock, x, y, filler = null) => {
+        this._moveStack = async (action, dock, x, y, filler = null, argClamp = null) => {
             const { blockId: blk, bottom = null } = action;
             const parent = this.blockList[blk].connections[0];
             const parentBlock = this.blockList[parent];
@@ -8992,11 +9137,50 @@ class Blocks {
                 this.adjustDocks(this.findTopBlock(parent), true);
             }
 
-            if (!(await this._dockStack(blk, dock))) {
+            /**
+             * A redo whose slots cannot be put back inserts the block again: into the slot
+             * it had if that is free, otherwise onto the argument it was first dropped on.
+             */
+            const unrestored = argClamp ? this._snapshotArgSlots(argClamp.blk) : null;
+            const reinsert = argClamp && !this._restoreArgSlots(argClamp) && dock === action.to;
+            let target = dock;
+            let before = null;
+            if (reinsert) {
+                before = this._snapshotArgSlots(argClamp.blk);
+                const clamp = this.blockList[argClamp.blk];
+                const end = (clamp.isArgumentLikeBlock() ? 2 : 1) + before.slots.length;
+                const free = dock.slot < end && clamp.connections[dock.slot] === null;
+                target = { parent: argClamp.blk, slot: free ? dock.slot : dock.slot - 1 };
+            }
+
+            const docked = await this._dockStack(blk, target);
+            /** A dock can still refuse the block, such as one inside a collapsed stack. */
+            const refused =
+                argClamp &&
+                target.parent === argClamp.blk &&
+                this.blockList[blk].connections[0] === null;
+            if (refused) {
+                /** Take back the slots restored for a block that never arrived. */
+                this._restoreArgSlots(unrestored);
+            }
+            if (!docked || refused) {
                 this.moveBlock(blk, x, y);
+            } else if (
+                reinsert &&
+                this.blockList[blk].connections[0] === argClamp.blk &&
+                this.blockList[argClamp.blk].connections.includes(blk)
+            ) {
+                /** The next undo and redo start from what this insert did. */
+                action.to = this.dockOf(this.blockList[blk]);
+                action.argClampBefore = before;
+                action.argClampAfter = this._snapshotArgSlots(argClamp.blk, blk);
             }
 
             if (!parentBlock) {
+                if (argClamp) {
+                    this._adjustArgClampBlock([argClamp.blk]);
+                    this.adjustDocks(this.findTopBlock(argClamp.blk), true);
+                }
                 return;
             }
 
@@ -9019,13 +9203,61 @@ class Blocks {
         };
 
         /**
+         * Record which arguments an arg clamp holds, and the size of each slot.
+         * @param {number} blk
+         * @param {number|null} without - an argument to record as an empty slot
+         * @private
+         * @returns {{blk: number, args: Array<number|null>, slots: number[]}}
+         */
+        this._snapshotArgSlots = (blk, without = null) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const slots = clamp.argClampSlots.slice();
+            const args = clamp.connections
+                .slice(first, first + slots.length)
+                .map(c => (c === without ? null : c));
+            return { blk, args, slots };
+        };
+
+        /**
+         * Put back the argument slots an insert into an occupied arg-clamp slot shifted.
+         * Delete extracts blocks without recording history, so a clamp that no longer
+         * holds the same arguments is left as it is.
+         * @param {{blk: number, args?: Array<number|null>, slots?: number[]}} saved
+         * @private
+         * @returns {boolean} false when the slots could not be put back
+         */
+        this._restoreArgSlots = ({ blk, args, slots }) => {
+            const clamp = this.blockList[blk];
+            const first = clamp.isArgumentLikeBlock() ? 2 : 1;
+            const count = clamp.argClampSlots.length;
+            /** Trash cleanup removes the saved arguments once one is gone for good. */
+            if (!args) {
+                return false;
+            }
+            const held = list =>
+                list
+                    .filter(c => c !== null)
+                    .sort((a, b) => a - b)
+                    .join();
+            if (held(clamp.connections.slice(first, first + count)) !== held(args)) {
+                return false;
+            }
+            const connections = clamp.connections.slice();
+            connections.splice(first, count, ...args);
+            clamp.connections = connections;
+            clamp.updateArgSlots(slots.slice());
+            return true;
+        };
+
+        /**
          * Dock a loose stack onto a connection, wherever that connection is now.
          * @param {number} blk
-         * @param {{parent: number|null, slot: number|null}} dock
+         * @param {{parent: number|null, slot: number|null, exact?: boolean}} dock
          * @private
          * @returns {Promise<boolean>} false when there is nothing to dock onto
          */
-        this._dockStack = async (blk, { parent, slot } = {}) => {
+        this._dockStack = async (blk, { parent, slot, exact } = {}) => {
             const myBlock = this.blockList[blk];
             const parentBlock = this.blockList[parent];
             if (!parentBlock || parentBlock.trash || !parentBlock.docks[slot] || myBlock.trash) {
@@ -9038,8 +9270,102 @@ class Blocks {
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
             // Keep the recorded dock when several docks sit at the same spot.
-            await this.blockMoved(blk, false, { targetBlock: parent, connectionIndex: slot });
+            const target = { targetBlock: parent, connectionIndex: slot };
+            if (exact) target.exact = true;
+            await this.blockMoved(blk, false, target);
             return true;
+        };
+
+        /**
+         * Keep the replacement visible if both stacks share the saved position.
+         * @param {number} blk - Restored root.
+         * @param {number} other - Replacement root.
+         */
+        this._separateRestoredStack = (blk, other) => {
+            const bounds = id => {
+                this.findDragGroup(id);
+                const box = this._getBlockBounds(this.blockList[id]);
+                for (const child of this.dragGroup) {
+                    const block = this.blockList[child];
+                    if (!block?.container) continue;
+                    const rect = this._getBlockBounds(block);
+                    box.left = Math.min(box.left, rect.left);
+                    box.right = Math.max(box.right, rect.right);
+                    box.top = Math.min(box.top, rect.top);
+                    box.bottom = Math.max(box.bottom, rect.bottom);
+                }
+                return box;
+            };
+            const taken = bounds(other);
+            const loose = bounds(blk);
+            if (
+                loose.left >= taken.right ||
+                loose.right <= taken.left ||
+                loose.top >= taken.bottom ||
+                loose.bottom <= taken.top
+            ) {
+                return;
+            }
+
+            const view = this._getWorkspaceViewport();
+            const gap = this.activity.cellSize;
+            const right = taken.right + gap - loose.left;
+            const left = taken.left - gap - loose.right;
+            const down = taken.bottom + gap - loose.top;
+            const up = taken.top - gap - loose.bottom;
+            const offsets = [
+                [right, 0],
+                [left, 0],
+                [0, down],
+                [0, up]
+            ];
+            const [dx, dy] =
+                offsets.find(
+                    ([x, y]) =>
+                        !view ||
+                        (loose.left + x >= view.left &&
+                            loose.right + x <= view.right &&
+                            loose.top + y >= view.top &&
+                            loose.bottom + y <= view.bottom)
+                ) || offsets[0];
+            this.moveStackRelative(blk, dx, dy);
+        };
+
+        /**
+         * Only reuse the original socket. A replacement, even a default block,
+         * belongs to the current project and must never be displaced.
+         * @param {number} blk - Restored stack root.
+         * @param {object} dock - Original parent and socket.
+         * @returns {Promise<boolean>} Whether the stack was reconnected.
+         */
+        this.reconnectFromTrash = async (blk, { parent, slot, owner, slots }) => {
+            const root = this.blockList[blk];
+            const target = this.blockList[parent];
+            if (!root?.container || root.trash || root.connections[0] !== null) return false;
+            if (
+                !target ||
+                target !== owner ||
+                target.trash ||
+                target.inCollapsed ||
+                target.collapsed ||
+                !target.container ||
+                target.connections.length !== slots ||
+                !target.docks[slot] ||
+                !root.docks[0] ||
+                !this._testConnectionType(root.docks[0][2], target.docks[slot][2])
+            ) {
+                return false;
+            }
+
+            this.findDragGroup(blk);
+            if (this.dragGroup.includes(parent)) return false;
+            if (target.connections[slot] !== null) {
+                const other = target.connections[slot];
+                if (this.blockList[other]?.container) this._separateRestoredStack(blk, other);
+                return false;
+            }
+            await this._dockStack(blk, { parent, slot, exact: true });
+            return root.connections[0] === parent && target.connections[slot] === blk;
         };
 
         /**
@@ -9097,6 +9423,15 @@ class Blocks {
                 this.actionHistory = this.actionHistory.filter(isStillRestorable);
                 this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
 
+                // A move outlives an argument its saved slots name; only the slots go.
+                for (const action of [...this.actionHistory, ...this.redoActionHistory]) {
+                    for (const key of ["argClampBefore", "argClampAfter"]) {
+                        if (action[key]?.args?.some(id => evictedIds.has(String(id)))) {
+                            action[key] = { blk: action[key].blk };
+                        }
+                    }
+                }
+
                 for (let i = 0; i < evictedGroup.length; i++) {
                     this.disposeBlock(evictedGroup[i]);
                 }
@@ -9129,7 +9464,8 @@ class Blocks {
                     action.from,
                     action.oldX,
                     action.oldY,
-                    action.displaced
+                    action.displaced,
+                    action.argClampBefore
                 );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
@@ -9139,26 +9475,13 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.oldValue, style: {} };
-                        block.label.value = action.oldValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.oldValue;
-                    if (action.oldText !== null && block.text) {
-                        block.text.text = action.oldText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.oldValue,
+                    action.oldText,
+                    action.oldCustomID,
+                    action.oldOctave
+                );
             }
 
             redoHistory.push(action);
@@ -9183,34 +9506,30 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                await this._moveStack(action, action.to, action.newX, action.newY);
+                await this._moveStack(
+                    action,
+                    action.to,
+                    action.newX,
+                    action.newY,
+                    null,
+                    action.argClampAfter
+                );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "restore") {
+                const dock = this.trashPositions[action.blockId]?.dock;
                 this.activity._restoreTrashById(action.blockId);
+                if (dock) await this.reconnectFromTrash(action.blockId, dock);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.newValue, style: {} };
-                        block.label.value = action.newValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.newValue;
-                    if (action.newText !== null && block.text) {
-                        block.text.text = action.newText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.newValue,
+                    action.newText,
+                    action.newCustomID,
+                    action.newOctave
+                );
             }
 
             history.push(action);
@@ -9312,6 +9631,16 @@ class Blocks {
                         x: this.blockList[blk].container.x - dragDx,
                         y: this.blockList[blk].container.y - dragDy
                     };
+                    // The drag group keeps its internal links. Only its root lost a dock.
+                    if (blk === thisBlock && from?.slot > 0 && this.blockList[from.parent]) {
+                        const owner = this.blockList[from.parent];
+                        this.trashPositions[blk].dock = {
+                            parent: from.parent,
+                            slot: from.slot,
+                            owner,
+                            slots: owner.connections.length
+                        };
+                    }
                 }
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);

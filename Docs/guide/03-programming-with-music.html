@@ -1458,19 +1458,19 @@
 	  <p>Another example of graphics synchronized to the music by placing the
 	    graphics commands inside of <em>Note value</em> blocks. <a href="https://musicblocks.sugarlabs.org/index.html?id=1734456316657915&amp;run=True">RUN LIVE</a></p>
 	  <p><img alt="graphics" src="./graphics5.svg" title="using beat to synchronize graphics" /></p>
-	  <p>Another approach to graphics is to use modulate them based on the
+	  <p>Another approach to graphics is to modulate them based on the
 	    <a href="#335-beat">beat</a>. In the example above, we call the same graphics
 	    action for each note, but the parameters associated with the action,
 	    such as pen width, are dependent upon which beat we are on. On Beat 1,
-	    the pen size is set to <code>50</code> and the volume to <code>75</code>. On Beat <code>3</code>, the
-	    pen size is set to <code>25</code> and the volume to <code>50</code>. On off beats, the pen
-	    size is set to <code>5</code> and the volume to <code>5</code>. The resultant graphic is
-	    shown below. <a href="">RUN LIVE</a></p>
+	    the pen size is set to <code>25</code> and the volume to <code>75</code>. On Beat <code>3</code>, the
+	    pen size is set to <code>15</code> and the volume to <code>50</code>. On off beats, the pen
+	    size is set to <code>5</code> and the volume to <code>25</code>. The resultant graphic is
+	    shown below. <!-- <a href="">RUN LIVE</a> --></p>
 	  <p><img alt="graphics" src="./graphics6.svg" title="graphics modulated by beat" /></p>
 	  <p>The <em>On-Every-Note-Do</em> block lets you specify an action to take
 	    whenever a note is played. In the example above, the note value is
 	    used to determine the portion of an arc to draw, i.e., a 1/4 note
-	    draws a 1/4 circle, a 1/2 note draw 1/2 circle, and a whole note draws
+	    draws a 1/4 circle, a 1/2 note draws a 1/2 circle, and a whole note draws
 	    a full circle.</p>
 	  <p><img alt="on-every-note-do" src="../documentation/arc_block.svg" /></p>
 	  <p>The <em>On-Every-Note-Do</em> block is found in the Crab Canon project on the

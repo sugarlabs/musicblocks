@@ -968,6 +968,54 @@ describe("ASTUtils", () => {
             ]);
         });
 
+        it("should keep only the last Default block in a switch", () => {
+            // Music Blocks runs the last Default when no Case matches,
+            // and JavaScript allows only one default clause, so an
+            // earlier Default must not be exported.
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["case", [1], body("one")],
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(2);
+            expect(result[0].cases[0].test).toEqual({ type: "Literal", value: 1 });
+            expect(result[0].cases[1].test).toBeNull();
+            expect(result[0].cases[1].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("second"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
+        it("should keep only the last of three Default blocks with no Case", () => {
+            const body = name => [["incrementOne", [name]]];
+            const flows = [
+                [
+                    "switch",
+                    [1],
+                    [
+                        ["defaultcase", null, body("first")],
+                        ["defaultcase", null, body("second")],
+                        ["defaultcase", null, body("third")]
+                    ]
+                ]
+            ];
+            const result = ASTUtils._getBlockAST(flows, 0);
+            expect(result[0].cases).toHaveLength(1);
+            expect(result[0].cases[0].test).toBeNull();
+            expect(result[0].cases[0].consequent).toEqual([
+                ...ASTUtils._getBlockAST(body("third"), 0),
+                { type: "BreakStatement", label: null }
+            ]);
+        });
+
         it("should return the AST for a case block", () => {
             const flows = [["case", ["testArg"], ["flow"]]];
             const iteratorNum = 0;
@@ -1271,6 +1319,101 @@ describe("ASTUtils", () => {
                 expect(code).toContain(`mouse.getBox("${name}")`);
             }
         );
+    });
+
+    describe("boxes shared between stacks", () => {
+        afterEach(() => ASTUtils.setSharedBoxes([]));
+
+        // Exports each stack, printing its reads after its flows, and runs the stacks in order
+        // against one set of boxes.
+        const run = async stacks => {
+            ASTUtils.setSharedBoxes(stacks.map(({ flows, reads = [] }) => [...flows, reads]));
+            const codes = stacks.map(({ flows, reads = [] }) => {
+                const body = ASTUtils._getBlockAST(flows);
+                for (const read of ASTUtils._getArgsAST(reads)) {
+                    body.push({
+                        type: "ExpressionStatement",
+                        expression: ASTUtils._getMouseCallExpression("print", [read])
+                    });
+                }
+                return astring.generate({ type: "Program", body });
+            });
+            const boxes = {};
+            const printed = [];
+            const mouse = {
+                setBox: (name, value) => (boxes[name] = value),
+                getBox: name => boxes[name],
+                incrementBox: (name, delta) => (boxes[name] = (boxes[name] ?? 0) + delta),
+                print: value => printed.push(value)
+            };
+            const AsyncFunction = (async () => {}).constructor;
+            for (const code of codes) {
+                await new AsyncFunction("mouse", code)(mouse);
+            }
+            return { codes, printed, boxes };
+        };
+
+        it("keeps a box used in only one stack as a variable", async () => {
+            const { codes, printed } = await run([
+                {
+                    flows: [
+                        ["storein2_count", [5]],
+                        ["increment", [["box", "count"], 2]]
+                    ],
+                    reads: [["box", "count"]]
+                }
+            ]);
+            expect(codes[0]).toContain("var count = 5;");
+            expect(codes[0]).not.toContain("Box(");
+            expect(printed).toEqual([7]);
+        });
+
+        it("lets a stack read and change a box another stack stored", async () => {
+            const { codes, printed } = await run([
+                { flows: [["storein", ["count", 5]]] },
+                {
+                    flows: [["increment", [["box", "count"], 2]]],
+                    reads: [
+                        ["box", "count"],
+                        ["box", ["count"]]
+                    ]
+                }
+            ]);
+            expect(codes[0]).toContain('mouse.setBox("count", 5)');
+            expect(codes[1]).toContain('mouse.incrementBox("count", 2)');
+            expect(codes.join("\n")).not.toContain("var ");
+            expect(printed).toEqual([7, 7]);
+        });
+
+        it.each([
+            [["increment", ["count", 2]], 7],
+            [["incrementOne", ["count"]], 6],
+            [["decrementOne", ["count"]], 4]
+        ])(
+            "shares a box that another stack changes with %j naming it by text",
+            async (flow, expected) => {
+                const { codes, boxes } = await run([
+                    { flows: [["storein2_count", [5]]] },
+                    { flows: [flow] }
+                ]);
+                expect(codes.join("\n")).not.toContain("var ");
+                expect(boxes.count).toBe(expected);
+            }
+        );
+
+        it("reads a box that no stack stores through getBox", async () => {
+            const { codes } = await run([{ flows: [], reads: [["box", "count"]] }]);
+            expect(codes[0]).toContain('mouse.getBox("count")');
+        });
+
+        it("doesn't share boxes from an earlier program", async () => {
+            await run([
+                { flows: [["storein2_count", [5]]] },
+                { flows: [], reads: [["box", "count"]] }
+            ]);
+            const { codes } = await run([{ flows: [["storein2_count", [5]]] }]);
+            expect(codes[0]).toContain("var count = 5;");
+        });
     });
 
     describe("getMouseAST", () => {

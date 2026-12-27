@@ -483,6 +483,33 @@ describe("setupPitchBlocks", () => {
             block.flow([0, 0], logo, 0, 10);
             expect(activity.errorMsg).toHaveBeenCalled();
 
+            // Zero, negative, non-finite, and null inputs fall back to 1 and report an error
+            activity.blocks.blockList[10].connections[1] = 20;
+            activity.blocks.blockList[20] = { name: "number", value: 0 };
+            for (const [badInput, expectedMsg] of [
+                [0, "Ratio must be greater than 0"],
+                [-1.5, "Ratio must be greater than 0"],
+                [Infinity, NANERRORMSG],
+                [NaN, NANERRORMSG],
+                ["abc", NANERRORMSG],
+                [null, NOINPUTERRORMSG]
+            ]) {
+                activity.errorMsg.mockClear();
+                Singer.PitchActions.setRatioTranspose.mockClear();
+                const res = block.flow([badInput, 20], logo, 0, 10);
+                expect(res).toEqual([20, 1]);
+                expect(activity.errorMsg).toHaveBeenCalledWith(expectedMsg, 10);
+                expect(Singer.PitchActions.setRatioTranspose).toHaveBeenCalledWith(1, 0, 10);
+            }
+
+            // Valid positive finite ratio passes through without error
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setRatioTranspose.mockClear();
+            const resValid = block.flow([1.5, 20], logo, 0, 10);
+            expect(resValid).toEqual([20, 1]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(Singer.PitchActions.setRatioTranspose).toHaveBeenCalledWith(1.5, 0, 10);
+
             spy.mockRestore();
         });
         it("SetTranspositionBlock", () => {
@@ -1060,6 +1087,50 @@ describe("setupPitchBlocks", () => {
                 activity.blocks.blockList[20] = { name: "number", value: 0 };
                 logo.parseArg.mockReturnValue(0);
                 expect(block.arg(logo, 0, 10)).toBe("C4");
+            } finally {
+                global.numberToPitch = saved;
+                logo.synth.inTemperament = "equal";
+            }
+        });
+
+        it("uses evaluated arg1 for computed numeric blocks with null or undefined value", () => {
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = global.numberToPitch;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["outputtools"];
+            const tur = activity.turtles.ithTurtle(0);
+            try {
+                logo.synth.inTemperament = "equal";
+                logo.synth.startingPitch = "C4";
+                tur.singer.pitchNumberOffset = 0;
+                activity.blocks.blockList[10].connections[1] = 20;
+
+                // Computed frequency >= 55 Hz where block.value is null (e.g. plus block)
+                activity.blocks.blockList[20] = { name: "plus", value: null };
+                logo.parseArg.mockReturnValue(440);
+                expect(block.arg(logo, 0, 10)).toBe(440);
+
+                // Boundary at 55 Hz stays in frequency branch (< 55 vs <= 55)
+                logo.parseArg.mockReturnValue(55);
+                expect(block.arg(logo, 0, 10)).toBe(55);
+
+                // Computed pitch number < 55 where block.value is undefined (0 = A0, 12 = A1)
+                activity.blocks.blockList[20] = { name: "plus", value: undefined };
+                logo.parseArg.mockReturnValue(12);
+                expect(block.arg(logo, 0, 10)).toBe("A1");
+
+                // Fractional computed, plain number, and numeric-string inputs all round consistently (2.75 -> 3 = C1 vs 2 = C0)
+                activity.blocks.blockList[20] = { name: "divide", value: null };
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+
+                activity.blocks.blockList[20] = { name: "number", value: 2.75 };
+                logo.parseArg.mockReturnValue(2.75);
+                expect(block.arg(logo, 0, 10)).toBe("C1");
+
+                activity.blocks.blockList[20] = { name: "text", value: "2.75" };
+                logo.parseArg.mockReturnValue("2.75");
+                expect(block.arg(logo, 0, 10)).toBe("C1");
             } finally {
                 global.numberToPitch = saved;
                 logo.synth.inTemperament = "equal";
@@ -1695,7 +1766,6 @@ describe("setupPitchBlocks", () => {
 
         it("CustomPitchBlock passes parsed cents to playPitch", () => {
             const cpBlock = createdBlocks["custompitch"];
-            if (cpBlock instanceof DummyFlowBlock) return;
             cpBlock.flow(["D(+25" + CENTSSYMBOL + ")", 2], logo, 0, 10);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 2, 25, 0, 10);
 
@@ -1704,6 +1774,27 @@ describe("setupPitchBlocks", () => {
 
             cpBlock.flow(["^B(+0" + CENTSSYMBOL + ")", 4], logo, 0, 12);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("^B", 4, 0, 0, 12);
+        });
+
+        it("PitchBlock with custom note string passes parsed cents to playPitch", () => {
+            const pitchBlock = createdBlocks["pitch"];
+            pitchBlock.flow(["D(+25" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 25, 0, 10);
+        });
+
+        it("CustomPitchBlock consistently parses decimal, spaced, solfege, and custom-name cents", () => {
+            const cpBlock = createdBlocks["custompitch"];
+            cpBlock.flow(["D(+14.5" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 14.5, 0, 10);
+
+            cpBlock.flow(["D#(+12 c)", 3], logo, 0, 11);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D#", 3, 12, 0, 11);
+
+            cpBlock.flow(["sol(-14" + CENTSSYMBOL + ")", 4], logo, 0, 12);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("sol", 4, -14, 0, 12);
+
+            cpBlock.flow(["M3(+20" + CENTSSYMBOL + ")", 4], logo, 0, 13);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("M3", 4, 20, 0, 13);
         });
 
         it("pitch numbers >12 are scale degrees (not Hz) when EDO >12", () => {

@@ -974,6 +974,235 @@ describe("Test 8: Title and meter extraction", () => {
     });
 });
 
+describe("Test 8b: Pickup", () => {
+    const THREE_FOUR =
+        "<divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time>";
+    // One <measure> per string, the first one implicit and holding the attributes.
+    const pickupScore = (measures, attributes = THREE_FOUR) =>
+        '<score-partwise><part id="P1">' +
+        measures
+            .map((notes, index) =>
+                index === 0
+                    ? `<measure number="0" implicit="yes"><attributes>${attributes}</attributes>${notes}</measure>`
+                    : `<measure number="${index}">${notes}</measure>`
+            )
+            .join("") +
+        "</part></score-partwise>";
+    const quarters = (...steps) => steps.map(step => SIMPLE_NOTE(step, 4, "quarter")).join("");
+
+    // Each pickup block's [numerator, denominator].
+    const pickupsOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => blockName(block) === "pickup")
+            .map(pickup => {
+                const divide = byId.get(pickup[4][1]);
+                return [byId.get(divide[4][1])[1][1].value, byId.get(divide[4][2])[1][1].value];
+            });
+    };
+
+    // The blocks from the meter down to settimbre, following each one's next link.
+    const preambleOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const names = [];
+        let block = blocks.find(b => blockName(b) === "meter");
+        while (block !== undefined) {
+            if (blockName(block) !== "vspace") names.push(blockName(block));
+            if (blockName(block) === "settimbre") break;
+            block = byId.get(block[4].at(-1));
+        }
+        return names;
+    };
+
+    it("imports a short first measure as a pickup block", async () => {
+        const { blocks } = await parseAndCapture(
+            pickupScore([quarters("G"), quarters("C", "D", "E"), quarters("F", "G", "A")])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+        expect(noteValues(blocks)).toHaveLength(7);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("puts the pickup between the key and the tempo", async () => {
+        const tempo =
+            "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            '<per-minute>90</per-minute></metronome></direction-type><sound tempo="90"/></direction>';
+        const { blocks } = await parseAndCapture(
+            pickupScore([tempo + quarters("G"), quarters("C", "D", "E")])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "setbpm3", "settimbre"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("measures the pickup from its notes and gaps, not chord tones or grace notes", async () => {
+        const eighth = (step, extra = "") =>
+            `<note>${extra}<pitch><step>${step}</step><octave>4</octave></pitch>` +
+            "<duration>2</duration><type>eighth</type></note>";
+        const grace =
+            "<note><grace/><pitch><step>B</step><octave>3</octave></pitch><type>16th</type></note>";
+        const { blocks } = await parseAndCapture(
+            pickupScore(
+                [
+                    grace +
+                        eighth("C") +
+                        eighth("E", "<chord/>") +
+                        "<forward><duration>1</duration></forward>",
+                    quarters("C", "D", "E")
+                ],
+                "<divisions>4</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+
+        expect(pickupsOf(blocks)).toEqual([[3, 16]]);
+    });
+
+    it("leaves out the pickup when the first measure is full or is the only one", async () => {
+        const full = await parseAndCapture(
+            pickupScore([quarters("C", "D", "E"), quarters("F", "G", "A")])
+        );
+        const alone = await parseAndCapture(pickupScore([quarters("G")]));
+
+        expect(pickupsOf(full.blocks)).toEqual([]);
+        expect(preambleOf(full.blocks)).toEqual(["meter", "setkey2", "settimbre"]);
+        expect(pickupsOf(alone.blocks)).toEqual([]);
+    });
+
+    it("leaves out the pickup when the first measure has no length", async () => {
+        const empty = await parseAndCapture(pickupScore(["", quarters("C", "D", "E")]));
+        const blankForward = await parseAndCapture(
+            pickupScore(["<forward><duration></duration></forward>", quarters("C", "D", "E")])
+        );
+
+        for (const { blocks } of [empty, blankForward]) {
+            expect(pickupsOf(blocks)).toEqual([]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it("imports a pickup that has no note value of its own", async () => {
+        const thirtySecond =
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>1</duration><type>32nd</type></note>";
+        const tripletEighth =
+            "<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration>" +
+            "<type>eighth</type><time-modification><actual-notes>3</actual-notes>" +
+            "<normal-notes>2</normal-notes></time-modification></note>";
+        const short = await parseAndCapture(
+            pickupScore(
+                [thirtySecond, quarters("C", "D", "E")],
+                "<divisions>8</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+        const triplet = await parseAndCapture(
+            pickupScore(
+                [tripletEighth, quarters("C", "D", "E")],
+                "<divisions>3</divisions><time><beats>3</beats><beat-type>4</beat-type></time>"
+            )
+        );
+
+        expect(pickupsOf(short.blocks)).toEqual([[1, 32]]);
+        expect(pickupsOf(triplet.blocks)).toEqual([[1, 12]]);
+        expect(preambleOf(short.blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
+    });
+
+    it("imports a pickup that only a decimal duration gives the length of", async () => {
+        const shortNote =
+            "<note><pitch><step>G</step><octave>4</octave></pitch>" +
+            "<duration>0.1</duration></note>";
+        const { blocks } = await parseAndCapture(pickupScore([shortNote, quarters("C", "D", "E")]));
+
+        expect(pickupsOf(blocks)).toEqual([[1, 40]]);
+    });
+
+    it("gives a voice that rests through the pickup the same pickup", async () => {
+        const voice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
+        const bass =
+            "<backup><duration>3</duration></backup>" +
+            "<note><pitch><step>C</step><octave>3</octave></pitch><voice>2</voice>" +
+            "<duration>3</duration><type>half</type><dot/></note>";
+        const { blocks } = await parseAndCapture(
+            pickupScore([voice(1, quarters("G")), voice(1, quarters("C", "D", "E")) + bass])
+        );
+
+        expect(pickupsOf(blocks)).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("gives both voices the pickup when only the second one plays in it", async () => {
+        const inVoice = (n, notes) => notes.replace(/<\/pitch>/g, `</pitch><voice>${n}</voice>`);
+        const back = duration => `<backup><duration>${duration}</duration></backup>`;
+        const full =
+            inVoice(1, quarters("C", "D", "E")) + back(3) + inVoice(2, quarters("E", "F", "G"));
+        const rest =
+            "<note><rest/><duration>1</duration><voice>1</voice><type>quarter</type></note>";
+        const gap = "<forward><duration>1</duration></forward>";
+
+        for (const firstVoice of [rest, gap]) {
+            const { blocks } = await parseAndCapture(
+                pickupScore([firstVoice + back(1) + inVoice(2, quarters("G")), full])
+            );
+
+            expect(pickupsOf(blocks)).toEqual([
+                [1, 4],
+                [1, 4]
+            ]);
+            // Each voice has its quarter of pickup and then three quarters.
+            expect(noteValues(blocks)).toEqual(Array(8).fill([1, 4]));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it("reimports the pickup that the exporter writes", async () => {
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
+        global.getMidiDrum = () => ({});
+        const saveMxmlOutput = require("../../mxml");
+        const note = (pitch, value = 4) => [[pitch], value, 0, null, null, false, false, null];
+
+        const exported = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [
+                        "meter",
+                        3,
+                        4,
+                        "pickup",
+                        "4",
+                        note("G4"),
+                        note("C5"),
+                        note("C5"),
+                        note("D5"),
+                        note("E5", 2),
+                        note("E5")
+                    ]
+                }
+            }
+        });
+        expect(exported).toContain('implicit="yes"');
+
+        const { blocks } = await parseAndCapture(exported);
+
+        expect(pickupsOf(blocks)).toEqual([[1, 4]]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 2],
+            [1, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+});
+
 describe("Test 9: Degenerate input guards", () => {
     beforeEach(() => {
         global._.mockClear();
@@ -1523,6 +1752,206 @@ describe("Test 12: Tempo", () => {
         expect(dNote[4][0]).toBe(secondTempo[0] + 5);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it.each([
+        '<sound tempo="90"><offset>-23</offset></sound>',
+        "<direction><direction-type><words>Slower</words></direction-type>" +
+            '<offset sound="yes">-23</offset><sound tempo="90"/></direction>'
+    ])("places a negative playback offset on the intended fractional beat: %s", async mark => {
+        const note = "<note><rest/><duration>1</duration></note>";
+        const xml = scorePartwise(note.repeat(24) + mark, "<divisions>10</divisions>");
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+
+        expect(tempos(blocks)).toEqual([90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("uses the new divisions for a tempo one beat before the end of a forward", async () => {
+        const xml = scorePartwise(
+            "<note><rest/><duration>4</duration></note>" +
+                "<forward><duration>4</duration></forward>" +
+                "<attributes><divisions>8</divisions></attributes>" +
+                '<sound tempo="90"><offset>-8</offset></sound>' +
+                "<note><rest/><duration>8</duration></note>",
+            "<divisions>4</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it.each([
+        ["0.3333333333333333", 26, 8, 2],
+        ["0.16666666666666666", 13, 2, 1],
+        ["0.14285714285714285", 59, 8, 3]
+    ])(
+        "preserves the rest boundary after a backup over %s",
+        async (duration, count, backup, index) => {
+            const rest = `<note><rest/><duration>${duration}</duration></note>`;
+            const xml = scorePartwise(
+                rest.repeat(count) +
+                    `<backup><duration>${backup}</duration></backup><sound tempo="90"/>` +
+                    rest.repeat(3),
+                "<divisions>1</divisions>"
+            );
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempo[4][0]).toBe(notes[index - 1][4][3]);
+            expect(notes[index][4][0]).toBe(tempo[0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it.each([
+        ["0.3333333333333333", 19, 6],
+        ["0.06666666666666667", 31, 2]
+    ])("keeps cancellation at the second rest for duration %s", async (duration, count, amount) => {
+        for (const movement of [
+            `<sound tempo="90"><offset>-${amount}</offset></sound>`,
+            `<backup><duration>${amount}</duration></backup><sound tempo="90"/>`
+        ]) {
+            const rest = `<note><rest/><duration>${duration}</duration></note>`;
+            const xml = scorePartwise(rest.repeat(count) + movement, "<divisions>3</divisions>");
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempo[4][0]).toBe(notes[0][4][3]);
+            expect(notes[1][4][0]).toBe(tempo[0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    });
+
+    it.each([
+        ["11", "0.2", 17, "3", 2],
+        ["1", "0.8333333333333334", 25, "20", 1],
+        ["3", "0.23", 11, "2.3", 1],
+        ["3", "0.14285714285714285", 150, "21", 3]
+    ])(
+        "preserves cancellation boundaries at divisions %s",
+        async (divisions, duration, count, amount, index) => {
+            for (const movement of [
+                `<sound tempo="90"><offset>-${amount}</offset></sound>`,
+                `<backup><duration>${amount}</duration></backup><sound tempo="90"/>`
+            ]) {
+                const rest = `<note><rest/><duration>${duration}</duration></note>`;
+                const { blocks } = await parseAndCapture(
+                    scorePartwise(
+                        rest.repeat(count) + movement,
+                        `<divisions>${divisions}</divisions>`
+                    )
+                );
+                const notes = blocks.filter(b => blockName(b) === "newnote");
+                const tempo = blocks.find(b => blockName(b) === "setbpm3");
+                expect(tempo[4][0]).toBe(notes[index - 1][4][3]);
+                expect(notes[index][4][0]).toBe(tempo[0] + 5);
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            }
+        }
+    );
+
+    it.each([
+        '<sound tempo="90"><offset>-1125899906842624</offset></sound>',
+        '<direction><offset sound="yes">-1125899906842624</offset><sound tempo="90"/></direction>'
+    ])("preserves an exact positive remainder for %s", async mark => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>1</duration></note>" +
+                    "<note><rest/><duration>1125899906842624</duration></note>" +
+                    mark,
+                "<divisions>1125899906842624</divisions>"
+            )
+        );
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const [, tempo] = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([60, 90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps a tempo that cancels a large cursor at beat zero", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>6619980261472175</duration></note>" +
+                    '<sound tempo="90"><offset>-6619980261472175</offset></sound>',
+                "<divisions>3130015723831543</divisions>"
+            )
+        );
+        expect(tempos(blocks)).toEqual([90]);
+    });
+
+    it("preserves a one-unit remainder after a large backup", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                '<sound tempo="60"/>' +
+                    "<note><rest/><duration>1</duration></note>" +
+                    "<note><rest/><duration>1125899906842624</duration></note>" +
+                    "<backup><duration>1125899906842624</duration></backup>" +
+                    '<sound tempo="90"/>',
+                "<divisions>1125899906842624</divisions>"
+            )
+        );
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const [, tempo] = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([60, 90]);
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    const hugeDivisions = `1${"0".repeat(308)}`;
+    it.each([
+        ["fractional subtraction", "5", "<duration>0.3</duration>", 50, "14.7", 1],
+        ["a fractional cursor", "5", "<duration>0.3</duration>", 26, "7.5", 1],
+        ["an integer offset from a fractional cursor", "5", "<duration>0.1</duration>", 81, "8", 1],
+        ["round-off in the beat cursor", "5", "<duration>0.1</duration>", 41, "4", 1],
+        ["a recurring seventh", "1", "<duration>0.14285714285714285</duration>", 59, "8", 3],
+        ["a recurring sixth", "1", "<duration>0.16666666666666666</duration>", 13, "2", 1],
+        ["a recurring third", "1", "<duration>0.3333333333333333</duration>", 26, "8", 2],
+        ["cursor overflow", hugeDivisions, "<type>quarter</type>", 4, hugeDivisions, 3]
+    ])(
+        "places a negative offset at the correct rest despite %s",
+        async (_, divisions, value, count, offset, index) => {
+            const note = `<note><rest/>${value}</note>`;
+            const xml = scorePartwise(
+                note.repeat(count) + `<sound tempo="90"><offset>-${offset}</offset></sound>`,
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            const notes = blocks.filter(b => blockName(b) === "newnote");
+            const tempo = blocks.find(b => blockName(b) === "setbpm3");
+            expect(tempos(blocks)).toEqual([90]);
+            expect(tempo[4][0]).toBe(notes[index - 1][4][3]);
+            expect(notes[index][4][0]).toBe(tempo[0] + 5);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it.each([
+        [5, 1, -3],
+        [1, 0.1, -0.3]
+    ])("returns to the initial tempo with divisions %s", async (divisions, duration, offset) => {
+        const note = `<note><rest/><duration>${duration}</duration></note>`;
+        const xml = scorePartwise(
+            '<sound tempo="60"/>' +
+                note.repeat(3) +
+                `<sound tempo="90"><offset>${offset}</offset></sound>`,
+            `<divisions>${divisions}</divisions>`
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
     it("applies a sound offset before inserting a later tempo change", async () => {
@@ -4395,6 +4824,143 @@ describe("MusicXML pitched-note instrument selection", () => {
 
         expect(voice[1][1].value).toBe("violin");
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+});
+
+describe("MusicXML accents", () => {
+    const marks = (...names) =>
+        `<notations><articulations>${names.map(name => `<${name}/>`).join("")}</articulations></notations>`;
+    const quarter = (step, opts = "") =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+        `<duration>8</duration><type>quarter</type>${opts}</note>`;
+
+    // The notes in playing order, each with the clamps around it, outermost first.
+    const clampedNotes = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const visited = new Set();
+        const walk = (id, clamps) => {
+            const notes = [];
+            for (let block = byId.get(id); block; block = byId.get(block[4].at(-1))) {
+                if (visited.has(block)) throw new Error("Cycle in imported flow");
+                visited.add(block);
+                const name = blockName(block);
+                if (name === "newnote") {
+                    const pitch = blocks.find(
+                        other => blockName(other) === "pitch" && other[4][0] === block[4][2]
+                    );
+                    notes.push([pitch ? byId.get(pitch[4][1])[1][1].value : "R", ...clamps]);
+                } else if (["articulation", "newstaccato"].includes(name)) {
+                    notes.push(...walk(block[4][2], [...clamps, name]));
+                }
+            }
+            return notes;
+        };
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        return walk(timbre[4][2], []);
+    };
+    const importMeasure = async measure => {
+        const { blocks } = await parseAndCapture(scorePartwise(measure));
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+        return blocks;
+    };
+
+    it("puts an accented note in a set relative volume block of 25", async () => {
+        const blocks = await importMeasure(quarter("C", marks("accent")) + quarter("D"));
+        const [accent, ...others] = blocks.filter(block => blockName(block) === "articulation");
+
+        expect(others).toEqual([]);
+        expect(blocks.find(block => block[0] === accent[4][1])[1]).toEqual([
+            "number",
+            { value: 25 }
+        ]);
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"], ["D"]]);
+    });
+
+    it("keeps an accent and a staccato on one note", async () => {
+        const blocks = await importMeasure(
+            quarter("C", marks("accent", "staccato")) + quarter("D", marks("staccato"))
+        );
+
+        expect(clampedNotes(blocks)).toEqual([
+            ["C", "newstaccato", "articulation"],
+            ["D", "newstaccato"]
+        ]);
+    });
+
+    it("accents a chord once", async () => {
+        const chordNote = `<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${marks("accent")}</note>`;
+        const blocks = await importMeasure(quarter("C", marks("accent")) + chordNote);
+
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"]]);
+        expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["C", "E"]);
+    });
+
+    it("accents a chord whose accent is on a later note", async () => {
+        const chordNote = `<note><chord/><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type>${marks("accent")}</note>`;
+        const blocks = await importMeasure(quarter("F") + chordNote + quarter("D"));
+
+        expect(clampedNotes(blocks)).toEqual([["F", "articulation"], ["D"]]);
+        expect(pitches(blocks).map(pitch => pitch.name)).toEqual(["F", "A", "D"]);
+    });
+
+    it("adds no block for an accent on a rest", async () => {
+        const blocks = await importMeasure(
+            `<note><rest/><duration>8</duration><type>quarter</type>${marks("accent")}</note>` +
+                quarter("D")
+        );
+
+        expect(clampedNotes(blocks)).toEqual([["R"], ["D"]]);
+    });
+
+    it("takes the accent of a tied note from the note that is struck", async () => {
+        const start = '<tie type="start"/>';
+        const stop = '<tie type="stop"/>';
+        const blocks = await importMeasure(
+            quarter("C", start + marks("accent")) +
+                quarter("C", stop) +
+                quarter("D", start) +
+                quarter("D", stop + marks("accent")) +
+                quarter("E")
+        );
+
+        expect(clampedNotes(blocks)).toEqual([["C", "articulation"], ["D"], ["E"]]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 2],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps the accent of a note tied into a first ending on both passes", async () => {
+        const blocks = await importMeasure(
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+                quarter("C", `<tie type="start"/>${marks("accent")}`) +
+                '<barline location="left"><ending number="1" type="start"/></barline>' +
+                quarter("C", `<tie type="stop"/>${marks("staccato")}`) +
+                '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                '<barline location="left"><ending number="2" type="start"/></barline>' +
+                quarter("F")
+        );
+
+        // The staccato is only in the first ending, so the second pass has the accent alone.
+        expect(clampedNotes(blocks)).toEqual([
+            ["C", "newstaccato", "articulation"],
+            ["C", "articulation"],
+            ["F"]
+        ]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    it("keeps an accented first note linked to the instrument before it", async () => {
+        const blocks = await importMeasure(quarter("C", marks("accent")));
+        const accent = blocks.find(block => blockName(block) === "articulation");
+
+        expect(blockName(blocks.find(block => block[0] === accent[4][0]))).toBe("settimbre");
     });
 });
 

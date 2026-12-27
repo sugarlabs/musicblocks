@@ -301,6 +301,168 @@ describe("CallGraphWidget", () => {
         expect(activity.isInputON).toBe(true);
     });
 
+    test("preserves activity.isInputON on blur and destroy when another lock or editable element is active", () => {
+        const previousWidgetWindows = window.widgetWindows;
+        const otherInput = document.createElement("textarea");
+        document.body.appendChild(otherInput);
+        try {
+            // Case 1: another lock-owning widget window is active
+            window.widgetWindows = {
+                ...previousWidgetWindows,
+                hasActiveInputLock: jest.fn(() => true),
+                isEditableElement: jest.fn(() => false)
+            };
+            activity.isInputON = true;
+            const widget = new CallGraphWidget(activity);
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget.searchInput.dispatchEvent(new FocusEvent("blur"));
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(
+                widget.widgetWindow
+            );
+            expect(activity.isInputON).toBe(true);
+
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Case 2: focus moves straight into another editable element (relatedTarget)
+            window.widgetWindows = {
+                ...previousWidgetWindows,
+                hasActiveInputLock: jest.fn(() => false),
+                isEditableElement: jest.fn(el => el === otherInput)
+            };
+            const widget2 = new CallGraphWidget(activity);
+            activity.isInputON = false;
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget2.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: otherInput })
+            );
+            expect(activity.isInputON).toBe(true);
+
+            // Case 3: destroy while external editable element holds focus preserves lock
+            otherInput.focus();
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            widget2.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Case 4: blur to non-editable element with no other lock releases isInputON
+            document.body.focus();
+            const widget3 = new CallGraphWidget(activity);
+            widget3.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget3.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: document.body })
+            );
+            expect(activity.isInputON).toBe(false);
+
+            // Case 5: blur -> external editable (fallback tracking) -> body releases isInputON
+            widget3.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget3.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: otherInput })
+            );
+            expect(activity.isInputON).toBe(true);
+            otherInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+            expect(activity.isInputON).toBe(false);
+            widget3.destroy();
+        } finally {
+            otherInput.remove();
+            window.widgetWindows = previousWidgetWindows;
+        }
+    });
+
+    test("reconciles isInputON across Code Map -> BPM/AI textarea -> canvas and null relatedTarget -> second widget", () => {
+        const previousWidgetWindows = window.widgetWindows;
+        const prevDocById = global.docById;
+        const prevMakeAccessible = global.makeKeyboardAccessible;
+        global.docById = id => document.getElementById(id);
+        global.makeKeyboardAccessible = require("../../utils/dom-helpers").makeKeyboardAccessible;
+
+        const floatingWindows = document.createElement("div");
+        floatingWindows.id = "floatingWindows";
+        const bpmInput = document.createElement("input");
+        bpmInput.type = "text";
+        const aiTextarea = document.createElement("textarea");
+        const secondWidgetInput = document.createElement("input");
+        secondWidgetInput.type = "search";
+        document.body.append(floatingWindows, bpmInput, aiTextarea, secondWidgetInput);
+
+        require("../widgetWindows.js");
+        const origWindowFor = window.widgetWindows.windowFor;
+        window.widgetWindows.openWindows = {};
+        window.widgetWindows.windowFor = jest.fn(() => widgetWin);
+
+        try {
+            const widget = new CallGraphWidget(activity);
+            secondWidgetInput.addEventListener("focus", () => {
+                activity.isInputON = true;
+            });
+
+            // 1. Code Map search -> Tempo BPM input -> AI textarea -> canvas click away
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+
+            bpmInput.focus();
+            widget.searchInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: bpmInput }));
+            expect(activity.isInputON).toBe(true);
+
+            aiTextarea.focus();
+            bpmInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: aiTextarea }));
+            expect(activity.isInputON).toBe(true);
+
+            document.body.focus();
+            aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+            expect(activity.isInputON).toBe(false);
+
+            // 2. Blur with null relatedTarget: preserves if activeElement moved to editable,
+            // or clears cleanly to body and re-enables lock when focusing another widget input.
+            widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            bpmInput.focus();
+            widget.searchInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+            expect(activity.isInputON).toBe(true);
+
+            document.body.focus();
+            bpmInput.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+            expect(activity.isInputON).toBe(false);
+
+            secondWidgetInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+            widget.destroy();
+
+            // 3. Code Map search -> AI text field -> close Code Map -> blur AI field to canvas
+            const widget2 = new CallGraphWidget(activity);
+            activity.isInputON = false;
+            widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+            expect(activity.isInputON).toBe(true);
+
+            aiTextarea.focus();
+            widget2.searchInput.dispatchEvent(
+                new FocusEvent("blur", { relatedTarget: aiTextarea })
+            );
+            expect(activity.isInputON).toBe(true);
+
+            // Closing Code Map while AI text field is focused must preserve lock
+            widget2.destroy();
+            expect(activity.isInputON).toBe(true);
+
+            // Blurring the AI text field back to the canvas must still release lock
+            aiTextarea.blur();
+            aiTextarea.dispatchEvent(new FocusEvent("blur", { relatedTarget: document.body }));
+            expect(activity.isInputON).toBe(false);
+        } finally {
+            window.widgetWindows.windowFor = origWindowFor;
+            window.widgetWindows = previousWidgetWindows;
+            global.docById = prevDocById;
+            global.makeKeyboardAccessible = prevMakeAccessible;
+            floatingWindows.remove();
+            bpmInput.remove();
+            aiTextarea.remove();
+            secondWidgetInput.remove();
+        }
+    });
+
     test("destroy removes listeners and cleans up references", () => {
         const widget = new CallGraphWidget(activity);
         activity.codeMapWidget = widget;

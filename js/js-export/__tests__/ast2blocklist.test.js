@@ -290,6 +290,116 @@ describe("AST2BlockList Class", () => {
             expect(AST2BlockList.toBlockList(AST, config)[1][1]).toBe("repeat");
         });
 
+        // A box can also be named like the loop iterator itself; exporting
+        // `for (let i0 = 0; ...) { var i0 = 5; }` does not even parse.
+        test("should not let the loop iterator collide with a box of the same name", async () => {
+            const ASTUtils = require("../ASTutils");
+            const astring = require("../../../lib/astring.min");
+            global.JSInterface = require("../interface");
+            let loop;
+            try {
+                loop = astring.generate(
+                    ASTUtils._getForLoopAST(
+                        [2],
+                        [
+                            ["storein2_i0", [5]],
+                            ["print", [["box", "i0"]]]
+                        ],
+                        0
+                    )
+                );
+            } finally {
+                delete global.JSInterface;
+            }
+
+            const printed = [];
+            const mouse = { print: async value => printed.push(value) };
+            await new Function(
+                "MathUtility",
+                "mouse",
+                `return (async () => {
+                ${loop}
+            })();`
+            )(MathUtility, mouse);
+            expect(printed).toEqual([5, 5]);
+
+            const AST = acorn.parse(wrap(loop), { ecmaVersion: 2020 });
+            expect(AST2BlockList.toBlockList(AST, config)[1][1]).toBe("repeat");
+        });
+
+        test("should not shadow the box the repeat count comes from", async () => {
+            const ASTUtils = require("../ASTutils");
+            const astring = require("../../../lib/astring.min");
+            global.JSInterface = require("../interface");
+            let loop;
+            try {
+                loop = astring.generate(
+                    ASTUtils._getForLoopAST([["box", "i0"]], [["print", [["box", "i0"]]]], 0)
+                );
+            } finally {
+                delete global.JSInterface;
+            }
+
+            const printed = [];
+            const mouse = { print: async value => printed.push(value) };
+            await new Function(
+                "MathUtility",
+                "mouse",
+                `return (async () => {
+                let i0 = 3;
+                ${loop}
+            })();`
+            )(MathUtility, mouse);
+            expect(printed).toEqual([3, 3, 3]);
+
+            const AST = acorn.parse(wrap(loop), { ecmaVersion: 2020 });
+            expect(AST2BlockList.toBlockList(AST, config)[1][1]).toBe("repeat");
+        });
+
+        test("should keep avoiding names when i0 and _i0 are both taken", async () => {
+            const ASTUtils = require("../ASTutils");
+            const astring = require("../../../lib/astring.min");
+            global.JSInterface = require("../interface");
+            let loop;
+            try {
+                loop = astring.generate(
+                    ASTUtils._getForLoopAST(
+                        [2],
+                        [
+                            ["storein2_i0", [5]],
+                            ["storein2__i0", [6]],
+                            [
+                                "print",
+                                [
+                                    [
+                                        "plus",
+                                        [
+                                            ["box", "i0"],
+                                            ["box", "_i0"]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ],
+                        0
+                    )
+                );
+            } finally {
+                delete global.JSInterface;
+            }
+
+            const printed = [];
+            const mouse = { print: async value => printed.push(value) };
+            await new Function(
+                "MathUtility",
+                "mouse",
+                `return (async () => {
+                ${loop}
+            })();`
+            )(MathUtility, mouse);
+            expect(printed).toEqual([11, 11]);
+        });
+
         test("should convert a plain counting loop to a Repeat block", () => {
             const AST = acorn.parse(wrap("for (let i = 0; i < 4; i++) {}"), {
                 ecmaVersion: 2020
@@ -2696,5 +2806,50 @@ describe("AST2BlockList Class", () => {
             "synthvolumefactor",
             ["text", { value: "piano" }]
         ]);
+    });
+
+    test("does not mutate the shared name_map config entry on repeated conversions", () => {
+        const catchAllEntry = config.body_blocks.find(entry => entry.name_map?.playNote);
+        expect(catchAllEntry).toBeDefined();
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const mappedCode = `
+        new Mouse(async mouse => {
+            await mouse.playNote(1 / 4, async () => {
+                await mouse.playPitch("C", 4);
+                return mouse.ENDFLOW;
+            });
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const mappedAST = acorn.parse(mappedCode, { ecmaVersion: 2020 });
+        const blocks = AST2BlockList.toBlockList(mappedAST, config);
+        expect(blocks.some(block => block[1] === "newnote")).toBe(true);
+        expect(catchAllEntry.name).toBeUndefined();
+
+        const unknownCode = `
+        new Mouse(async mouse => {
+            await mouse.unknownFlow(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const unknownAST = acorn.parse(unknownCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(unknownAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
+        expect(catchAllEntry.name).toBeUndefined();
+    });
+
+    test("rejects prototype property names on the name_map catch-all entry", () => {
+        const protoCode = `
+        new Mouse(async mouse => {
+            await mouse.toString(1);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+        const protoAST = acorn.parse(protoCode, { ecmaVersion: 2020 });
+        expect(() => AST2BlockList.toBlockList(protoAST, config)).toThrow(
+            expect.objectContaining({ prefix: "Unsupported statement: " })
+        );
     });
 });

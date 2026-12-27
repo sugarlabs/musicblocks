@@ -425,7 +425,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
             expect(planet.loadProjectFromData).not.toHaveBeenCalled();
@@ -444,7 +447,10 @@ describe("Planet", () => {
 
             await planet.closeButton();
 
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(planet.planetClose).not.toHaveBeenCalled();
         });
@@ -497,7 +503,10 @@ describe("Planet", () => {
             await planet.closeButton();
 
             // Verifies MB_NEW_PROJECT was posted and loadNewProject called
-            expect(parentPostMessage).toHaveBeenCalledWith({ type: "MB_NEW_PROJECT" }, "*");
+            expect(parentPostMessage).toHaveBeenCalledWith(
+                { type: "MB_NEW_PROJECT" },
+                window.location.origin
+            );
             expect(planet.loadNewProject).toHaveBeenCalled();
             expect(currentGitRepo).toBeNull();
             expect(currentGitKey).toBeNull();
@@ -622,13 +631,13 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Project Beta"
                 },
-                "*"
+                window.location.origin
             );
             expect(parentPostMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({
                     repoName: proj1Git.repoName
                 }),
-                "*"
+                window.location.origin
             );
 
             // Git menu receives project B's repository/key state rather than retaining project A's
@@ -697,7 +706,7 @@ describe("Planet", () => {
                     projectId: proj2Id,
                     projectName: "Remaining Untracked Project"
                 },
-                "*"
+                window.location.origin
             );
 
             // Git menu clears active project's credentials rather than retaining them
@@ -761,6 +770,10 @@ describe("Planet", () => {
         let mockStringHelper;
         let mockProjectStorage;
         let mockServerInterface;
+        let mockOfflineCommitManager;
+        let reconnectCallback;
+        let syncCompleteCallback;
+        let mockGlobalPlanet;
 
         beforeEach(() => {
             planet = new Planet(true, {});
@@ -772,11 +785,31 @@ describe("Planet", () => {
 
             mockStringHelper = { init: jest.fn() };
             mockProjectStorage = { init: jest.fn().mockResolvedValue() };
-            mockServerInterface = { init: jest.fn(), getTagManifest: jest.fn() };
+            mockServerInterface = {
+                init: jest.fn(),
+                getTagManifest: jest.fn(),
+                attachOfflineManager: jest.fn()
+            };
+            mockOfflineCommitManager = {};
+            reconnectCallback = null;
+            syncCompleteCallback = null;
+            mockGlobalPlanet = {
+                init: jest.fn()
+            };
+
+            global.GlobalPlanet = jest.fn().mockReturnValue(mockGlobalPlanet);
 
             global.StringHelper = jest.fn().mockReturnValue(mockStringHelper);
             global.ProjectStorage = jest.fn().mockReturnValue(mockProjectStorage);
             global.ServerInterface = jest.fn().mockReturnValue(mockServerInterface);
+            global.NetworkMonitor = jest.fn();
+            global.OfflineCommitManager = jest.fn(
+                (storage, server, onReconnect, onSyncComplete) => {
+                    reconnectCallback = onReconnect;
+                    syncCompleteCallback = onSyncComplete;
+                    return mockOfflineCommitManager;
+                }
+            );
 
             document.body.innerHTML = `
                 <button id="close-planet"></button>
@@ -789,6 +822,9 @@ describe("Planet", () => {
             delete global.StringHelper;
             delete global.ProjectStorage;
             delete global.ServerInterface;
+            delete global.NetworkMonitor;
+            delete global.OfflineCommitManager;
+            delete global.GlobalPlanet;
             document.body.innerHTML = "";
         });
 
@@ -891,6 +927,287 @@ describe("Planet", () => {
             );
             expect(planet._postGitState).toHaveBeenCalledWith("guitar");
         });
+
+        it("should recover Global Planet when connectivity is restored", async () => {
+            const recoverFromOffline = jest.fn().mockReturnValue(true);
+            planet.GlobalPlanet = { recoverFromOffline };
+
+            await planet.init();
+
+            expect(global.OfflineCommitManager).toHaveBeenCalledWith(
+                mockProjectStorage,
+                mockServerInterface,
+                expect.any(Function),
+                expect.any(Function)
+            );
+
+            expect(mockServerInterface.attachOfflineManager).toHaveBeenCalledWith(
+                mockOfflineCommitManager
+            );
+
+            reconnectCallback();
+
+            expect(recoverFromOffline).toHaveBeenCalledTimes(1);
+            expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps a healthy Global Planet list intact until queued changes sync", async () => {
+            const refreshProjects = jest.fn();
+            const recoverFromOffline = jest.fn().mockReturnValue(false);
+
+            planet.GlobalPlanet = {
+                recoverFromOffline,
+                refreshProjects
+            };
+
+            await planet.init();
+
+            planet.ConnectedToServer = true;
+
+            reconnectCallback();
+
+            expect(recoverFromOffline).toHaveBeenCalledTimes(1);
+            expect(refreshProjects).not.toHaveBeenCalled();
+
+            syncCompleteCallback();
+
+            expect(refreshProjects).toHaveBeenCalledTimes(1);
+            expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
+        });
+
+        it("should retry the tag manifest when startup failed before Global Planet initialized", async () => {
+            const offlineGlobalPlanet = {
+                recoverFromOffline: jest.fn().mockReturnValue(false),
+                destroy: jest.fn()
+            };
+
+            await planet.init();
+
+            planet.ConnectedToServer = false;
+            planet.GlobalPlanet = offlineGlobalPlanet;
+            const publisher = { recoverFromOffline: jest.fn() };
+            planet.LocalPlanet = { Publisher: publisher };
+
+            mockServerInterface.getTagManifest.mockImplementationOnce(callback => {
+                callback({
+                    success: true,
+                    data: { music: { TagName: "Music" } }
+                });
+            });
+
+            reconnectCallback();
+
+            expect(offlineGlobalPlanet.recoverFromOffline).toHaveBeenCalledTimes(1);
+
+            expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(2);
+
+            expect(planet.ConnectedToServer).toBe(true);
+            expect(planet.TagsManifest).toEqual({
+                music: { TagName: "Music" }
+            });
+
+            expect(publisher.recoverFromOffline).toHaveBeenCalledTimes(1);
+            expect(offlineGlobalPlanet.destroy).toHaveBeenCalledTimes(1);
+            expect(global.GlobalPlanet).toHaveBeenCalledWith(planet);
+            expect(mockGlobalPlanet.init).toHaveBeenCalledTimes(1);
+        });
+
+        it("ignores a late startup manifest failure after reconnect succeeds", async () => {
+            const callbacks = [];
+
+            mockServerInterface.getTagManifest.mockImplementation(callback => {
+                callbacks.push(callback);
+            });
+
+            planet.initPlanets.mockImplementation(data => {
+                planet.ConnectedToServer = data.success;
+                planet.LocalPlanet = {};
+            });
+
+            await planet.init();
+
+            expect(callbacks).toHaveLength(1);
+
+            // Start the reconnect request while startup is still pending.
+            reconnectCallback();
+
+            expect(callbacks).toHaveLength(2);
+
+            const manifest = {
+                success: true,
+                data: { music: { TagName: "Music" } }
+            };
+
+            // Newer reconnect request succeeds first.
+            callbacks[1](manifest);
+
+            expect(planet.initPlanets).toHaveBeenCalledTimes(1);
+            expect(planet.initPlanets).toHaveBeenCalledWith(manifest);
+            expect(planet.ConnectedToServer).toBe(true);
+
+            // Original startup request fails afterward.
+            callbacks[0]({ success: false });
+
+            // Stale failure must be ignored.
+            expect(planet.initPlanets).toHaveBeenCalledTimes(1);
+            expect(planet.ConnectedToServer).toBe(true);
+        });
+
+        it("accepts a pending startup success when the reconnect request fails", async () => {
+            const callbacks = [];
+
+            mockServerInterface.getTagManifest.mockImplementation(callback => {
+                callbacks.push(callback);
+            });
+
+            planet.initPlanets.mockImplementation(data => {
+                planet.ConnectedToServer = data.success;
+                planet.LocalPlanet = {};
+            });
+
+            await planet.init();
+
+            expect(callbacks).toHaveLength(1);
+
+            // Reconnect starts another request.
+            reconnectCallback();
+
+            expect(callbacks).toHaveLength(2);
+
+            // The reconnect request fails first.
+            callbacks[1]({ success: false });
+
+            // The original startup request succeeds later.
+            const manifest = {
+                success: true,
+                data: { music: { TagName: "Music" } }
+            };
+
+            callbacks[0](manifest);
+
+            expect(planet.initPlanets).toHaveBeenCalledTimes(1);
+            expect(planet.initPlanets).toHaveBeenCalledWith(manifest);
+            expect(planet.ConnectedToServer).toBe(true);
+        });
+
+        it("retries failed reconnect manifest requests and stops after success", async () => {
+            jest.useFakeTimers();
+
+            try {
+                await planet.init();
+
+                planet.ConnectedToServer = false;
+                planet.LocalPlanet = {};
+                planet.GlobalPlanet = {
+                    recoverFromOffline: jest.fn().mockReturnValue(false),
+                    destroy: jest.fn()
+                };
+
+                const manifest = {
+                    success: true,
+                    data: { music: { TagName: "Music" } }
+                };
+
+                mockServerInterface.getTagManifest
+                    .mockImplementationOnce(cb => cb({ success: false }))
+                    .mockImplementationOnce(cb => cb({ success: false }))
+                    .mockImplementationOnce(cb => cb(manifest));
+
+                reconnectCallback();
+
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(2);
+
+                jest.advanceTimersByTime(2000);
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(3);
+
+                jest.advanceTimersByTime(4000);
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(4);
+
+                expect(planet.ConnectedToServer).toBe(true);
+                expect(planet.TagsManifest).toEqual(manifest.data);
+
+                jest.advanceTimersByTime(10000);
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(4);
+            } finally {
+                planet._finishReconnectRecovery();
+                jest.useRealTimers();
+            }
+        });
+
+        it("retries a failed project refresh without another online transition", async () => {
+            jest.useFakeTimers();
+
+            try {
+                await planet.init();
+                planet.ConnectedToServer = true;
+
+                const recoverFromOffline = jest
+                    .fn()
+                    .mockReturnValueOnce(false)
+                    .mockImplementationOnce(() => {
+                        planet._scheduleReconnectRetry();
+                        return true;
+                    })
+                    .mockImplementationOnce(() => {
+                        planet._finishReconnectRecovery();
+                        return true;
+                    });
+
+                planet.GlobalPlanet = {
+                    isLoadingProjects: true,
+                    recoverFromOffline,
+                    refreshProjects: jest.fn()
+                };
+
+                reconnectCallback();
+
+                expect(recoverFromOffline).toHaveBeenCalledTimes(1);
+                expect(planet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
+
+                // A pending request fails after connectivity has returned.
+                planet._scheduleReconnectRetry();
+
+                jest.advanceTimersByTime(2000);
+
+                expect(recoverFromOffline).toHaveBeenCalledTimes(2);
+
+                jest.advanceTimersByTime(4000);
+
+                expect(recoverFromOffline).toHaveBeenCalledTimes(3);
+
+                jest.advanceTimersByTime(10000);
+
+                expect(recoverFromOffline).toHaveBeenCalledTimes(3);
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(1);
+            } finally {
+                planet._finishReconnectRecovery();
+                jest.useRealTimers();
+            }
+        });
+
+        it("stops reconnect retries after the configured limit", async () => {
+            jest.useFakeTimers();
+
+            try {
+                await planet.init();
+                planet.ConnectedToServer = false;
+
+                mockServerInterface.getTagManifest.mockImplementation(cb => cb({ success: false }));
+
+                reconnectCallback();
+
+                jest.advanceTimersByTime(2000);
+                jest.advanceTimersByTime(4000);
+                jest.advanceTimersByTime(20000);
+
+                // Initial startup request + three reconnect attempts.
+                expect(mockServerInterface.getTagManifest).toHaveBeenCalledTimes(4);
+                expect(planet._reconnectRetriesLeft).toBe(0);
+            } finally {
+                planet._finishReconnectRecovery();
+                jest.useRealTimers();
+            }
+        });
     });
 
     describe("initPlanets", () => {
@@ -974,6 +1291,58 @@ describe("Planet", () => {
             expect(document.body.classList.contains("dark")).toBe(true);
             expect(document.body.classList.contains("light")).toBe(false);
             expect(document.body.classList.contains("highcontrast")).toBe(false);
+        });
+    });
+
+    describe("messages sent back to the parent page", () => {
+        let planet;
+        let mockProjectStorage;
+
+        beforeEach(() => {
+            planet = new Planet(true, {});
+            planet.prepareUserID = jest.fn();
+            planet.initPlanets = jest.fn();
+            mockProjectStorage = {
+                init: jest.fn().mockResolvedValue(),
+                getCurrentProjectID: () => null
+            };
+            global.StringHelper = jest.fn().mockReturnValue({ init: jest.fn() });
+            global.ProjectStorage = jest.fn().mockReturnValue(mockProjectStorage);
+            global.ServerInterface = jest
+                .fn()
+                .mockReturnValue({ init: jest.fn(), getTagManifest: jest.fn() });
+            document.body.innerHTML = `
+                <button id="close-planet"></button>
+                <button id="planet-open-file"></button>
+                <button id="planet-new-project"></button>
+            `;
+        });
+
+        afterEach(() => {
+            delete global.StringHelper;
+            delete global.ProjectStorage;
+            delete global.ServerInterface;
+            document.body.innerHTML = "";
+        });
+
+        it("replies to the parent page's own origin instead of any origin", async () => {
+            const addListener = jest.spyOn(window, "addEventListener");
+            await planet.init();
+            const onMessage = addListener.mock.calls.filter(c => c[0] === "message").pop()[1];
+            addListener.mockRestore();
+            const source = { postMessage: jest.fn() };
+
+            await onMessage({
+                data: { type: "MB_GET_LOCAL_HISTORY" },
+                origin: window.location.origin,
+                source
+            });
+
+            expect(source.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_LOCAL_HISTORY_RESULT" }),
+                window.location.origin
+            );
+            expect(source.postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
         });
     });
 });

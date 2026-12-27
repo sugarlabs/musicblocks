@@ -19,6 +19,12 @@
 /* exported setupFlowBlocks */
 
 function setupFlowBlocks(activity) {
+    // Marks a Default entry in a Switch's case list. A Symbol, not a
+    // string: a selector holding that text used to match the first
+    // Default as if it were a Case with that value, while the
+    // JavaScript exporter keeps only the last Default.
+    const SWITCH_DEFAULT = Symbol("switch default");
+
     /**
      * Represents a block for running code in reverse order (Musical retrograde).
      * @extends {FlowClampBlock}
@@ -66,37 +72,54 @@ function setupFlowBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
+            // Set up the listener for the backward block before pushing onto
+            // tur.singer.backward so nested backward blocks resolve their
+            // dispatch target against the enclosing backward block.
+            const listenerName = "_backward_" + turtle + "_" + blk;
+            const __listener = event => tur.singer.backward.pop();
+            logo.setTurtleListener(turtle, listenerName, __listener);
+            logo.setDispatchBlock(blk, turtle, listenerName);
+
+            // If setDispatchBlock did not register listenerName on a reachable
+            // continuation block (e.g. backward is the last block in a stack
+            // or repeat body, or its reverse-order predecessor is an enclosing
+            // backward/action boundary), track the enclosing queue boundary so
+            // runFromBlockNow pops this frame as soon as childFlow finishes.
+            let hasReachableDispatch = false;
+            for (const targetBlk in tur.endOfClampSignals) {
+                const signals = tur.endOfClampSignals[targetBlk];
+                const idx = signals ? signals.lastIndexOf(listenerName) : -1;
+                if (idx !== -1) {
+                    const target = activity.blocks.blockList[targetBlk];
+                    if (target && (target.name === "backward" || target.name === "action")) {
+                        signals.splice(idx, 1);
+                        if (signals.length === 0) {
+                            delete tur.endOfClampSignals[targetBlk];
+                        }
+                    } else {
+                        hasReachableDispatch = true;
+                    }
+                    break;
+                }
+            }
+
+            if (!hasReachableDispatch) {
+                if (!tur._backwardClampBoundaries) {
+                    tur._backwardClampBoundaries = [];
+                }
+                tur._backwardClampBoundaries.push({
+                    boundary: tur.queue ? tur.queue.length : 0,
+                    listenerName,
+                    runDepth: logo._runDepth || 0
+                });
+            }
+
             // Push the current block to the backward stack
             tur.singer.backward.push(blk);
 
             // Set child to bottom block inside clamp
             const childFlow = activity.blocks.findBottomBlock(args[0]);
             const childFlowCount = 1;
-
-            // Set up the listener for the backward block
-            const listenerName = "_backward_" + turtle + "_" + blk;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            // Get the next block in the sequence
-            const nextBlock = activity.blocks.blockList[blk].connections[2];
-
-            // Pop the backward stack if there is no next block
-            if (nextBlock === null) {
-                tur.singer.backward.pop();
-            } else {
-                // Register the listener for the end of the clamp
-                if (nextBlock in tur.endOfClampSignals) {
-                    tur.endOfClampSignals[nextBlock].push(listenerName);
-                } else {
-                    tur.endOfClampSignals[nextBlock] = [listenerName];
-                }
-            }
-
-            // Set up the listener function
-            const __listener = event => tur.singer.backward.pop();
-
-            // Set the turtle listener
-            logo.setTurtleListener(turtle, listenerName, __listener);
 
             // Return the child flow and child flow count
             return [childFlow, childFlowCount];
@@ -366,7 +389,7 @@ function setupFlowBlocks(activity) {
 
             const cases = logo.switchCases[turtle][switchBlk];
             const i = cases.length;
-            cases[i - 1].push(["__default__", args[0]]);
+            cases[i - 1].push([SWITCH_DEFAULT, args[0]]);
         }
     }
 
@@ -509,7 +532,7 @@ function setupFlowBlocks(activity) {
                 let switchCase;
                 const argBlk = activity.blocks.blockList[switchBlk].connections[1];
                 if (argBlk === null || argBlk === undefined) {
-                    switchCase = "__default__";
+                    switchCase = SWITCH_DEFAULT;
                 } else {
                     switchCase = logo.parseArg(logo, turtle, argBlk, switchBlk, receivedArg);
                 }
@@ -520,11 +543,14 @@ function setupFlowBlocks(activity) {
                 const activeCasesLength = activeCases.length;
                 for (let i = 0; i < activeCasesLength; i++) {
                     const currentCase = activeCases[i];
-                    if (currentCase[0] === switchCase) {
+                    if (currentCase[0] === SWITCH_DEFAULT) {
+                        // Record it and keep scanning: a matching Case
+                        // wins, and with more than one Default the
+                        // last one is the one that runs.
+                        caseFlow = currentCase[1];
+                    } else if (currentCase[0] === switchCase) {
                         caseFlow = currentCase[1];
                         break;
-                    } else if (currentCase[0] === "__default__") {
-                        caseFlow = currentCase[1];
                     }
                 }
 

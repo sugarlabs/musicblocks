@@ -407,12 +407,14 @@ const GitTutorial = (() => {
         if (media.type === "video") {
             // loop attribute → video replays automatically.
             // Controls are rendered below the video (not native browser controls).
-            const video = _el("video", { className: "gt-video", id: `gt-video-${stepIndex}` }, [
-                _el("source", { src: media.src, type: "video/mp4" })
-            ]);
+            const video = _el("video", {
+                className: "gt-video",
+                id: `gt-video-${stepIndex}`,
+                dataset: { src: media.src }
+            });
             video.muted = true;
             video.playsInline = true;
-            video.preload = "auto";
+            video.preload = "none";
             video.loop = true;
 
             const playSvg = _svgEl("svg", { class: "gt-icon-play", viewBox: "0 0 24 24" }, [
@@ -580,6 +582,15 @@ const GitTutorial = (() => {
         if (!stepEl) return;
         const video = stepEl.querySelector(".gt-video");
         if (!video) return;
+
+        // Attach the <source> lazily so inactive tutorial videos aren't downloaded upfront
+        if (video.dataset.src && !video.querySelector("source")) {
+            video.appendChild(_el("source", { src: video.dataset.src, type: "video/mp4" }));
+            video.preload = "auto";
+            if (typeof video.load === "function") {
+                video.load();
+            }
+        }
 
         // Always restart from the beginning (loop handles the replay after that)
         video.currentTime = 0;

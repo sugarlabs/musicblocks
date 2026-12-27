@@ -344,6 +344,13 @@ class Painter {
 
             // Save the current stroke width
             const savedStroke = this.stroke;
+
+            // Set XY can move in any direction and Back moves against the mouse's
+            // heading, so take the heading from the line itself.
+            const lineHeading =
+                nx === ox && ny === oy
+                    ? this.turtle.orientation
+                    : (Math.atan2(nx - ox, oy - ny) * 180) / Math.PI;
             this.stroke = 1;
             if (this.turtle.ctx.lineWidth !== this.stroke) {
                 this.turtle.ctx.lineWidth = this.stroke;
@@ -355,7 +362,7 @@ class Painter {
             // Draw a hollow line
             const step = savedStroke < 3 ? 0.5 : (savedStroke - 2) / 2;
 
-            let capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            let capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             let dx = step * Math.sin(capAngleRadians);
             let dy = -step * Math.cos(capAngleRadians);
 
@@ -369,11 +376,11 @@ class Painter {
             let nyScaled = (ny + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation + 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading + 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            let oAngleRadians = (this.turtle.orientation / 180) * Math.PI;
+            let oAngleRadians = (lineHeading / 180) * Math.PI;
             let cx = nx;
             let cy = ny;
             let sa = oAngleRadians - Math.PI;
@@ -387,11 +394,11 @@ class Painter {
             nyScaled = (oy + dy) * turtlesScale;
             this._svgOutput += nxScaled + "," + nyScaled + " ";
 
-            capAngleRadians = ((this.turtle.orientation - 90) * Math.PI) / 180.0;
+            capAngleRadians = ((lineHeading - 90) * Math.PI) / 180.0;
             dx = step * Math.sin(capAngleRadians);
             dy = -step * Math.cos(capAngleRadians);
 
-            oAngleRadians = ((this.turtle.orientation + 180) / 180) * Math.PI;
+            oAngleRadians = ((lineHeading + 180) / 180) * Math.PI;
             cx = ox;
             cy = oy;
             sa = oAngleRadians - Math.PI;
@@ -867,21 +874,55 @@ class Painter {
         }
 
         const turtles = this.turtles;
-
-        // old turtle point
-        let ox = turtles.screenX2turtleX(this.turtle.container.x);
-        let oy = turtles.screenY2turtleY(this.turtle.container.y);
-
         const angleRadians = (this.turtle.orientation * Math.PI) / 180.0;
-
-        // new turtle point
-        let nx = ox + Number(steps) * Math.sin(angleRadians);
-        let ny = oy + Number(steps) * Math.cos(angleRadians);
 
         // Batch read operations: get canvas dimensions once
         const dimensions = this._getCanvasDimensions();
         const w = dimensions.width;
         const h = dimensions.height;
+
+        const wrap = this.wrap !== null ? this.wrap : WRAP;
+        const EPS = 1e-12;
+        let remaining = Math.abs(steps);
+
+        // If the turtle starts strictly outside the canvas in Wrap Mode (e.g., after a
+        // non-wrap move or canvas shrink), normalize it inside before computing endpoints
+        // so segments never draw off-canvas (skip for zero-step moves).
+        if (!this._fillState && wrap && remaining > EPS && w > EPS && h > EPS) {
+            let startSx = this.turtle.container.x;
+            let startSy = this.turtle.container.y;
+            if (startSx < 0 || startSx > w || startSy < 0 || startSy > h) {
+                if (Math.abs(totalSteps) > MAX_WRAP_STEPS) {
+                    this.turtles.activity.errorMsg(
+                        _("Steps must be within -%s to %s when Wrap Mode is on.").replace(
+                            /%s/g,
+                            MAX_WRAP_STEPS
+                        )
+                    );
+                    return;
+                }
+                if (startSx < 0 || startSx > w) {
+                    startSx = ((startSx % w) + w) % w;
+                }
+                if (startSy < 0 || startSy > h) {
+                    startSy = ((startSy % h) + h) % h;
+                }
+                this.turtle.container.x = startSx;
+                this.turtle.container.y = startSy;
+                this.turtle.x = turtles.screenX2turtleX(startSx);
+                this.turtle.y = turtles.screenY2turtleY(startSy);
+                this.turtle.ctx.moveTo(startSx, startSy);
+                this.closeSVG();
+            }
+        }
+
+        // old turtle point
+        let ox = turtles.screenX2turtleX(this.turtle.container.x);
+        let oy = turtles.screenY2turtleY(this.turtle.container.y);
+
+        // new turtle point
+        let nx = ox + Number(steps) * Math.sin(angleRadians);
+        let ny = oy + Number(steps) * Math.cos(angleRadians);
 
         const out = this._outOfBounds(
             turtles.turtleX2screenX(nx),
@@ -889,8 +930,6 @@ class Painter {
             w,
             h
         );
-
-        const wrap = this.wrap !== null ? this.wrap : WRAP;
 
         if (this._fillState || !wrap || !out) {
             this._move(ox, oy, nx, ny, true, linePart);
@@ -906,65 +945,103 @@ class Painter {
                 return;
             }
 
-            const stepUnit = 5;
-            let xIncrease, yIncrease;
-            if (steps > 0) {
-                xIncrease = stepUnit * Math.sin(angleRadians);
-                yIncrease = stepUnit * Math.cos(angleRadians);
+            if (remaining <= EPS) {
+                this._scheduleCanvasUpdate();
+            } else if (!(w > EPS) || !(h > EPS)) {
+                this._move(ox, oy, nx, ny, true, linePart);
+                this._scheduleCanvasUpdate();
             } else {
-                xIncrease = -stepUnit * Math.sin(angleRadians);
-                yIncrease = -stepUnit * Math.cos(angleRadians);
-                steps = -steps;
+                const dir = steps >= 0 ? 1 : -1;
+                const rawTurtleDx = dir * Math.sin(angleRadians);
+                const rawTurtleDy = dir * Math.cos(angleRadians);
+                const turtleDx = Math.abs(rawTurtleDx) <= EPS ? 0 : rawTurtleDx;
+                const turtleDy = Math.abs(rawTurtleDy) <= EPS ? 0 : rawTurtleDy;
+                const baseSx = turtles.turtleX2screenX(0);
+                const baseSy = turtles.turtleY2screenY(0);
+                const screenDx = turtles.turtleX2screenX(turtleDx) - baseSx;
+                const screenDy = turtles.turtleY2screenY(turtleDy) - baseSy;
+
+                if (Math.hypot(screenDx, screenDy) <= EPS) {
+                    this._move(ox, oy, nx, ny, true, linePart);
+                    this._scheduleCanvasUpdate();
+                } else {
+                    let sx = this.turtle.container.x;
+                    let sy = this.turtle.container.y;
+
+                    // Advance from edge to edge so every wrapped segment ends cleanly on the
+                    // canvas boundary and the total distance equals Math.abs(steps).
+                    while (remaining > EPS) {
+                        let wrapped = false;
+                        if (sx >= w - EPS && screenDx > EPS) {
+                            sx = 0;
+                            wrapped = true;
+                        } else if (sx <= EPS && screenDx < -EPS) {
+                            sx = w;
+                            wrapped = true;
+                        }
+                        if (sy >= h - EPS && screenDy > EPS) {
+                            sy = 0;
+                            wrapped = true;
+                        } else if (sy <= EPS && screenDy < -EPS) {
+                            sy = h;
+                            wrapped = true;
+                        }
+                        if (wrapped) {
+                            this.turtle.container.x = sx;
+                            this.turtle.container.y = sy;
+                            this.turtle.x = turtles.screenX2turtleX(sx);
+                            this.turtle.y = turtles.screenY2turtleY(sy);
+                            this.turtle.ctx.moveTo(sx, sy);
+                            this.closeSVG();
+                        }
+
+                        const tX =
+                            screenDx > EPS
+                                ? (w - sx) / screenDx
+                                : screenDx < -EPS
+                                  ? -sx / screenDx
+                                  : Infinity;
+                        const tY =
+                            screenDy > EPS
+                                ? (h - sy) / screenDy
+                                : screenDy < -EPS
+                                  ? -sy / screenDy
+                                  : Infinity;
+                        const tHit = Math.min(tX, tY);
+                        const segSteps = Math.min(remaining, tHit);
+
+                        // Start a new path for each segment; otherwise every stroke() redraws
+                        // all the earlier segments and the loop slows down quadratically.
+                        this.turtle.ctx.beginPath();
+                        this.turtle.ctx.moveTo(sx, sy);
+
+                        ox = turtles.screenX2turtleX(sx);
+                        oy = turtles.screenY2turtleY(sy);
+                        if (segSteps === tHit) {
+                            const hitX = tX <= tHit + EPS;
+                            const hitY = tY <= tHit + EPS;
+                            nx = hitX
+                                ? turtles.screenX2turtleX(screenDx > 0 ? w : 0)
+                                : ox + segSteps * turtleDx;
+                            ny = hitY
+                                ? turtles.screenY2turtleY(screenDy > 0 ? h : 0)
+                                : oy + segSteps * turtleDy;
+                        } else {
+                            nx = ox + segSteps * turtleDx;
+                            ny = oy + segSteps * turtleDy;
+                        }
+
+                        this._move(ox, oy, nx, ny, true);
+                        sx = this.turtle.container.x;
+                        sy = this.turtle.container.y;
+                        this.turtle.ctx.moveTo(sx, sy);
+
+                        remaining -= segSteps;
+                    }
+
+                    this._scheduleCanvasUpdate();
+                }
             }
-
-            while (steps >= 0) {
-                let wrapped = false;
-                if (this.turtle.container.x > w) {
-                    this.turtle.container.x = 0;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                    wrapped = true;
-                }
-                if (this.turtle.container.x < 0) {
-                    this.turtle.container.x = w;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                    wrapped = true;
-                }
-                if (this.turtle.container.y > h) {
-                    this.turtle.container.y = 0;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                    wrapped = true;
-                }
-                if (this.turtle.container.y < 0) {
-                    this.turtle.container.y = h;
-                    this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-                    wrapped = true;
-                }
-                if (wrapped) {
-                    this.closeSVG();
-                }
-
-                // Start a new path for each segment; otherwise every stroke() redraws
-                // all the earlier segments and the loop slows down quadratically.
-                this.turtle.ctx.beginPath();
-                this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-
-                // Get old turtle point
-                oy = turtles.screenY2turtleY(this.turtle.container.y);
-                ox = turtles.screenX2turtleX(this.turtle.container.x);
-
-                // Increment new turtle point
-                nx = ox + xIncrease;
-                ny = oy + yIncrease;
-
-                this._move(ox, oy, nx, ny, true);
-                this.turtle.container.x = turtles.turtleX2screenX(nx);
-                this.turtle.container.y = turtles.turtleY2screenY(ny);
-                this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
-
-                steps -= stepUnit;
-            }
-
-            this._scheduleCanvasUpdate();
         }
         // Update media positions
         if (typeof this.turtle._updateMediaPositions === "function") {
@@ -1787,6 +1864,7 @@ class Painter {
      */
     doStartFill() {
         /// Start tracking points here
+        this.closeSVG();
         this.turtle.ctx.beginPath();
         this._fillState = true;
     }

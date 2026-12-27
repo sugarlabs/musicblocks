@@ -59,7 +59,12 @@ class LanguageBox {
      */
     ja_onclick() {
         this._language = "ja-kanji";
-        this.activity.storage.kanaPreference = "kanji";
+        // Guard against SecurityError if activity.storage points to restricted storage.
+        try {
+            this.activity.storage.kanaPreference = "kanji";
+        } catch (e) {
+            // Continue switching language even if preference cannot be persisted.
+        }
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
@@ -72,7 +77,12 @@ class LanguageBox {
      */
     kana_onclick() {
         this._language = "ja-kana";
-        this.activity.storage.kanaPreference = "kana";
+        // Guard against SecurityError if activity.storage points to restricted storage.
+        try {
+            this.activity.storage.kanaPreference = "kana";
+        } catch (e) {
+            // Continue switching language even if preference cannot be persisted.
+        }
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
@@ -383,8 +393,8 @@ class LanguageBox {
             }
 
             if (
-                (this._language === "ja" || this._language === "ja-kana") &&
-                this.activity.storage.kanaPreference === "kana"
+                this._language === "ja-kana" ||
+                (this._language === "ja" && this.activity.storage.kanaPreference === "kana")
             ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {

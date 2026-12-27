@@ -492,6 +492,22 @@ describe("setupToneBlocks", () => {
             ).toEqual(0.5);
             expect(ret).toEqual([1, 1]);
         });
+
+        it("should not update timbre distortion state when effect is rejected", () => {
+            const dis = getBlock("dis");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doDistortion.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = dis.flow([NaN, 1], logo, turtle, "disBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].distortionActive
+            ).toBeUndefined();
+            expect(logo.timbre.distortionEffect).toEqual([]);
+            expect(logo.timbre.distortionParams).toEqual([]);
+            expect(ret).toEqual([1, 1]);
+        });
     });
 
     describe("TremoloBlock", () => {
@@ -630,6 +646,35 @@ describe("setupToneBlocks", () => {
         });
     });
 
+    // These clamps end their effect through a listener on the block after
+    // them (Logo.setDispatchBlock), so from the palette they come with a
+    // hidden block there, as Vibrato and Tremolo do.
+    describe.each([
+        ["dis", [40]],
+        ["phaser", [0.5, 3, 392]],
+        ["chorus", [1.5, 3.5, 70]]
+    ])("%s macro", (name, defaults) => {
+        it("makes the clamp with its defaults and a hidden block after it", () => {
+            const macro = getBlock(name).macro(10, 20);
+            const clamp = macro[0];
+            expect(clamp.slice(0, 4)).toEqual([0, name, 10, 20]);
+
+            const connections = clamp[4];
+            expect(connections).toHaveLength(defaults.length + 3);
+            expect(connections[0]).toBeNull();
+            defaults.forEach((value, i) => {
+                const arg = macro[connections[i + 1]];
+                expect(arg[1]).toEqual(["number", { value }]);
+                expect(arg[4]).toEqual([0]);
+            });
+            expect(connections[defaults.length + 1]).toBeNull();
+
+            const hidden = macro[connections[defaults.length + 2]];
+            expect(hidden[1]).toBe("hidden");
+            expect(hidden[4]).toEqual([0, null]);
+        });
+    });
+
     describe("VibratoBlock", () => {
         it("should call doVibrato and return correct flow", () => {
             const vibrato = getBlock("vibrato");
@@ -666,6 +711,22 @@ describe("setupToneBlocks", () => {
             expect(
                 global.instrumentsEffects[turtle][logo.timbre.instrumentName].vibratoRate
             ).toEqual(16);
+            expect(ret).toEqual([33, 1]);
+        });
+
+        it("should not update timbre vibrato state when effect is rejected", () => {
+            const vibrato = getBlock("vibrato");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doVibrato.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = vibrato.flow([NaN, 1 / 16, 33], logo, turtle, "vibratoBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].vibratoActive
+            ).toBeUndefined();
+            expect(logo.timbre.vibratoEffect).toEqual([]);
+            expect(logo.timbre.vibratoParams).toEqual([]);
             expect(ret).toEqual([33, 1]);
         });
     });

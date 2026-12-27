@@ -545,14 +545,6 @@ class TimbreWidget {
                 this._undo();
             };
 
-        // cell.onclick = function () {
-        //     docById('timbreDiv').style.visibility = 'hidden';
-        //     docById('timbreButtonsDiv').style.visibility = 'hidden';
-        //     docById('this.timbreTableDiv').style.visibility = 'hidden';
-        //     docById('timbreName').classList.remove('hasKeyboard');
-        //     this.activity.logo.hideMsgs();
-        // };
-
         _unhighlightButtons = button => {
             addFilterButtonCell.style.backgroundColor = platformColor.widgetButton;
             synthButtonCell.style.backgroundColor = platformColor.widgetButton;

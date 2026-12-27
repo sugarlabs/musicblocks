@@ -827,6 +827,76 @@ function _compareTempoOffsets(a, b) {
     return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
 }
 
+// Subtract before converting back to beats. A negative playback offset and a
+// backup can both cancel most of the cursor, magnifying conversion round-off.
+function _subtractTempoDuration(offset, offsetError, duration, divisions) {
+    const units = offset * divisions;
+    if (!Number.isFinite(units)) return offset - duration / divisions;
+    if (offsetError === 0 && offset === duration / divisions) return 0;
+    if (offsetError === 0 && Number.isSafeInteger(units) && Number.isSafeInteger(duration)) {
+        return (units - duration) / divisions;
+    }
+    if (_compareTempoOffsets(units, duration) === 0) return 0;
+
+    // Find the smallest decimal scale that represents both operands as safe
+    // integers. Only the accumulated cursor can carry arithmetic round-off.
+    for (let scale = 1; Number.isFinite(scale); scale *= 10) {
+        const scaled = units * scale;
+        const cursor = Math.round(scaled);
+        const length = Math.round(duration * scale);
+        if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(length)) break;
+        // Compare against the compensated beat position. Rounding a recurring
+        // fraction to a nearby decimal can move the tempo past a note boundary.
+        const error = cursor / scale / divisions - offset + offsetError;
+        // Stop before scaling loses half a unit: reconstructing the cursor
+        // can hide rounding that becomes significant after subtraction.
+        if (
+            length / scale === duration &&
+            Math.abs(error) <= (Number.EPSILON / 2) * Math.abs(offset) &&
+            Number.EPSILON * Math.abs(scaled) < 0.5
+        ) {
+            const result = (cursor - length) / scale / divisions;
+            const direct = offset - duration / divisions;
+            return result > 0 &&
+                direct > 0 &&
+                Math.abs(result - direct) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, direct)
+                : result;
+        }
+    }
+    const beats = duration / divisions;
+    const difference = offset - beats;
+    // Recover the rounding error of duration / divisions with an error-free
+    // product (Dekker splitting). Compensating only the cursor can amplify
+    // the division error when most of the two beat positions cancel.
+    const splitBeats = 134217729 * beats;
+    const splitDivisions = 134217729 * divisions;
+    if (Number.isFinite(splitBeats) && Number.isFinite(splitDivisions)) {
+        const beatsHigh = splitBeats - (splitBeats - beats);
+        const beatsLow = beats - beatsHigh;
+        const divisionsHigh = splitDivisions - (splitDivisions - divisions);
+        const divisionsLow = divisions - divisionsHigh;
+        const product = beats * divisions;
+        const productError =
+            beatsHigh * divisionsHigh -
+            product +
+            beatsHigh * divisionsLow +
+            beatsLow * divisionsHigh +
+            beatsLow * divisionsLow;
+        const divisionError = (duration - product - productError) / divisions;
+        if (Number.isFinite(divisionError)) {
+            const result = difference - (offsetError + divisionError);
+            return result > 0 &&
+                difference > 0 &&
+                Math.abs(result - difference) <= Number.EPSILON * 8 * Math.abs(offset)
+                ? Math.min(result, difference)
+                : result;
+        }
+    }
+    const uncertainty = (Number.EPSILON * Math.abs(beats)) / 2;
+    return Math.abs(offsetError) <= uncertainty ? difference : difference - offsetError;
+}
+
 /**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
@@ -876,14 +946,19 @@ function _tempoChanges(partEls) {
                         (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
                     );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
-                        changes.push({
-                            measureIndex,
-                            offset:
-                                Number.isFinite(soundOffset) && divisions > 0
-                                    ? offset + soundOffset / divisions
-                                    : offset,
-                            tempoBpm
-                        });
+                        let playbackOffset = offset;
+                        if (Number.isFinite(soundOffset) && divisions > 0) {
+                            playbackOffset =
+                                soundOffset < 0
+                                    ? _subtractTempoDuration(
+                                          offset,
+                                          offsetError,
+                                          -soundOffset,
+                                          divisions
+                                      )
+                                    : offset + soundOffset / divisions;
+                        }
+                        changes.push({ measureIndex, offset: playbackOffset, tempoBpm });
                     }
                     continue;
                 }
@@ -894,19 +969,25 @@ function _tempoChanges(partEls) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
-                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                            const units = offset * divisions;
+                            const exactUnits =
+                                offsetError === 0 &&
+                                Number.isSafeInteger(units) &&
+                                Number.isSafeInteger(length);
+                            if (
+                                exactUnits
+                                    ? units <= length
+                                    : _compareTempoOffsets(offset, beats) <= 0
+                            ) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {
-                                // Subtract in the current division units before converting back.
-                                const units = offset * divisions;
-                                const nearestUnit = Math.round(units);
-                                const stableUnits =
-                                    Math.abs(units - nearestUnit) <=
-                                    Number.EPSILON * 2 * Math.abs(units)
-                                        ? nearestUnit
-                                        : units;
-                                offset = (stableUnits - length) / divisions;
+                                offset = _subtractTempoDuration(
+                                    offset,
+                                    offsetError,
+                                    length,
+                                    divisions
+                                );
                                 offsetError = 0;
                             }
                         } else {
@@ -1035,12 +1116,30 @@ function _mergeLyrics(existing, incoming) {
  * @param {number} prevId - the previous block's id, for this note's top connection
  * @param {Array<{number: string, text: string}>} lyrics - this note's verses
  * @param {boolean} staccato - whether to wrap the note in newstaccato
+ * @param {boolean} accent - whether to wrap the note in a set relative volume
+ *     clamp, the block Save as MusicXML writes an <accent> for, at its palette 25
  * @returns {Array} the pushed block literals
  */
-function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], staccato = false) {
+function _createNoteBlocks(
+    blockId,
+    duration,
+    content,
+    prevId,
+    lyrics = [],
+    staccato = false,
+    accent = false
+) {
     if (staccato) {
         const noteBlockId = blockId + 5;
-        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId + 4, lyrics);
+        const noteBlocks = _createNoteBlocks(
+            noteBlockId,
+            duration,
+            content,
+            blockId + 4,
+            lyrics,
+            false,
+            accent
+        );
         const hiddenId = noteBlockId + noteBlocks.length;
         noteBlocks[noteBlocks.length - 1][4][1] = null;
         return [
@@ -1049,6 +1148,19 @@ function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], stac
             [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
             [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
             [blockId + 4, "vspace", 0, 0, [blockId, noteBlockId]],
+            ...noteBlocks,
+            [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
+        ];
+    }
+
+    if (accent) {
+        const noteBlockId = blockId + 2;
+        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId, lyrics);
+        const hiddenId = noteBlockId + noteBlocks.length;
+        noteBlocks[noteBlocks.length - 1][4][1] = null;
+        return [
+            [blockId, "articulation", 0, 0, [prevId, blockId + 1, noteBlockId, hiddenId]],
+            [blockId + 1, ["number", { value: 25 }], 0, 0, [blockId]],
             ...noteBlocks,
             [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
         ];
@@ -1155,6 +1267,9 @@ function _setNoteDuration(blocks, noteId, duration) {
     if (note[1] === "newstaccato") {
         note = byId.get(byId.get(note[4][2])[4][1]);
     }
+    if (note[1] === "articulation") {
+        note = byId.get(note[4][2]);
+    }
     const divide = byId.get(note[4][1]);
     byId.get(divide[4][1])[1][1].value = duration[0];
     byId.get(divide[4][2])[1][1].value = duration[1];
@@ -1183,6 +1298,54 @@ function _initialTimeSignature(partEl) {
         beats: Number.isFinite(beats) && beats > 0 ? beats : 4,
         beatType: Number.isFinite(beatType) && beatType > 0 ? beatType : 4
     };
+}
+
+/**
+ * The length of the pickup a part starts with: a first measure shorter than the
+ * time signature, with more measures after it. Save as MusicXML writes a pickup
+ * block this way, as an implicit first measure. A short first measure counts even
+ * without implicit="yes", which some scores leave out. The measure is read the way
+ * _processPart reads it: notes that aren't chord tones or grace notes, and
+ * <forward> gaps, up to the first <backup>.
+ * @param {Element} partEl - a MusicXML <part> element
+ * @param {{beats: number, beatType: number}} timeSignature
+ * @returns {[number, number]|null} its length in whole notes, or null when the
+ *     part has no pickup
+ */
+function _pickupLength(partEl, timeSignature) {
+    const measures = partEl.querySelectorAll(":scope > measure");
+    if (measures.length < 2) return null;
+
+    let divisions = 1;
+    let length = null;
+    for (const child of measures[0].children) {
+        if (child.tagName === "backup") break;
+        let duration = null;
+        if (child.tagName === "attributes") {
+            const divisionsText = _text(child, "divisions");
+            if (divisionsText !== null) divisions = Number(divisionsText);
+        } else if (child.tagName === "forward") {
+            const durationText = _text(child, "duration");
+            const forwardLength = durationText?.trim() ? Number(durationText) : NaN;
+            if (Number.isFinite(forwardLength) && forwardLength > 0 && divisions > 0) {
+                duration = [forwardLength, divisions * 4];
+            }
+        } else if (
+            child.tagName === "note" &&
+            child.querySelector(":scope > chord, :scope > grace") === null
+        ) {
+            duration = _noteDuration(child, divisions);
+        }
+        if (duration !== null) {
+            length = length === null ? duration : _addFractions(length, duration);
+        }
+    }
+
+    if (length === null) return null;
+    const [numerator, denominator] = length;
+    if (numerator * timeSignature.beatType >= timeSignature.beats * denominator) return null;
+    // A <duration> can be a decimal, and the Pickup block takes a whole number over another.
+    return _toIntegerFraction(length);
 }
 
 /**
@@ -1274,7 +1437,7 @@ function _pitchedInstrumentName(doc, partEl) {
 }
 
 /**
- * Builds the start/turtlename/meter/setkey2/[tempo]/settimbre preamble for one
+ * Builds the start/turtlename/meter/setkey2/[pickup]/[tempo]/settimbre preamble for one
  * part, in the same spirit js/activity/abc-parser.js's _buildStartBlock uses --
  * but computed from named segment-start ids rather than literal numbers or
  * array-position arithmetic (preamble.length - N once silently pointed at the
@@ -1289,6 +1452,8 @@ function _pitchedInstrumentName(doc, partEl) {
  * @param {number|null} tempoBpm - quarter notes per minute, or null to omit
  *     the tempo block entirely (MusicXML tempo is optional)
  * @param {string} instrumentName - resolved instrument for the part
+ * @param {[number, number]|null} [pickup] - the pickup's length in whole notes,
+ *     or null to omit the pickup block
  * @returns {{preamble: Array, settimbreId: number, nextBlockId: number}}
  */
 function _buildPreamble(
@@ -1298,16 +1463,20 @@ function _buildPreamble(
     timeSignature,
     keySignature,
     tempoBpm,
-    instrumentName
+    instrumentName,
+    pickup = null
 ) {
     const startSeg = startId; // start, print, text, setturtlename2, text -- 5 blocks
     const meterSeg = startSeg + 5; // meter, number, divide, number, number, vspace -- 6 blocks
     const keySeg = meterSeg + 6; // setkey2, notename, modename -- 3 blocks
-    const tempoSeg = keySeg + 3; // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
+    const pickupSeg = keySeg + 3; // pickup, divide, number, number, vspace -- 5 blocks, optional
+    const tempoSeg = pickupSeg + (pickup !== null ? 5 : 0); // setbpm3, number, divide, number, number, vspace -- 6 blocks, optional
     const timbreSeg = tempoSeg + (tempoBpm !== null ? 6 : 0); // settimbre, voicename, hidden -- 3 blocks
     const nextBlockId = timbreSeg + 3;
-    const afterKeySeg = tempoBpm !== null ? tempoSeg : timbreSeg;
-    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : keySeg;
+    const afterPickupSeg = tempoBpm !== null ? tempoSeg : timbreSeg;
+    const afterKeySeg = pickup !== null ? pickupSeg : afterPickupSeg;
+    const beforeTempoSeg = pickup !== null ? pickupSeg + 4 : keySeg;
+    const beforeTimbreSeg = tempoBpm !== null ? tempoSeg + 5 : beforeTempoSeg;
 
     const preamble = [
         [startSeg, ["start", { collapsed: false }], 100, 100, [null, startSeg + 1, null]],
@@ -1340,12 +1509,28 @@ function _buildPreamble(
         // same conversion js/midi.js's finalizeTracks() uses for its setbpm3 block.
         const bpmValue = (tempoBpm * timeSignature.beatType) / 4;
         preamble.push(
-            [tempoSeg, ["setbpm3"], 0, 0, [keySeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]],
+            [
+                tempoSeg,
+                ["setbpm3"],
+                0,
+                0,
+                [beforeTempoSeg, tempoSeg + 1, tempoSeg + 2, tempoSeg + 5]
+            ],
             [tempoSeg + 1, ["number", { value: bpmValue }], 0, 0, [tempoSeg]],
             [tempoSeg + 2, "divide", 0, 0, [tempoSeg, tempoSeg + 3, tempoSeg + 4]],
             [tempoSeg + 3, ["number", { value: 1 }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 4, ["number", { value: timeSignature.beatType }], 0, 0, [tempoSeg + 2]],
             [tempoSeg + 5, "vspace", 0, 0, [tempoSeg, timbreSeg]]
+        );
+    }
+
+    if (pickup !== null) {
+        preamble.push(
+            [pickupSeg, "pickup", 0, 0, [keySeg, pickupSeg + 1, pickupSeg + 4]],
+            [pickupSeg + 1, "divide", 0, 0, [pickupSeg, pickupSeg + 2, pickupSeg + 3]],
+            [pickupSeg + 2, ["number", { value: pickup[0] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 3, ["number", { value: pickup[1] }], 0, 0, [pickupSeg + 1]],
+            [pickupSeg + 4, "vspace", 0, 0, [pickupSeg, afterPickupSeg]]
         );
     }
 
@@ -1929,6 +2114,7 @@ function _processPart(
     let tieContent = null;
     let tieLyrics = [];
     let tieStaccato = false;
+    let tieAccent = false;
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
@@ -1948,7 +2134,7 @@ function _processPart(
         }
     }
 
-    const emitNote = (duration, content, lyrics = [], staccato = false) => {
+    const emitNote = (duration, content, lyrics = [], staccato = false, accent = false) => {
         let startId = blockId;
         let previousVolumeBlock = null;
         let keyBlock = null;
@@ -1970,7 +2156,15 @@ function _processPart(
         });
         pendingVolumes = [];
 
-        const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics, staccato);
+        const blocks = _createNoteBlocks(
+            blockId,
+            duration,
+            content,
+            prevId,
+            lyrics,
+            staccato,
+            accent
+        );
         if (keyBlock !== null)
             keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
         if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
@@ -1995,11 +2189,12 @@ function _processPart(
 
     const flushTie = () => {
         if (tieDuration !== null) {
-            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato);
+            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato, tieAccent);
             tieDuration = null;
             tieContent = null;
             tieLyrics = [];
             tieStaccato = false;
+            tieAccent = false;
         }
         if (firstEndingBodyTie === null) applyDeferredKey();
     };
@@ -2123,13 +2318,14 @@ function _processPart(
                                 instrumentMap,
                                 interval
                             );
-                        emitNote(tieDuration, tieContent, tieLyrics, staccato);
+                        emitNote(tieDuration, tieContent, tieLyrics, staccato, tieAccent);
                         firstEndingBodyTie = { index, duration, content, repeat };
                         repeat.bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
                         tieLyrics = [];
                         tieStaccato = false;
+                        tieAccent = false;
                     }
                     repeat.firstEndingStartIndex = noteStartIds.length;
                 }
@@ -2201,6 +2397,10 @@ function _processPart(
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
             const content = _noteContent(child, instrumentMap, interval);
+            const isAccented = note =>
+                note.querySelector(":scope > notations > articulations > accent") !== null;
+            // An accent on any note of a chord is for the whole chord. A rest has none.
+            let hasAccent = content !== null && isAccented(child);
 
             // The <chord/> notes that follow sound with this one (a triad, or a
             // kick and hi-hat on the same beat), so they join its content
@@ -2222,6 +2422,7 @@ function _processPart(
                             : content.type === "drum" && nextUnpitched !== null
                               ? { name: _drumName(next, instrumentMap) }
                               : null;
+                    if (member !== null && isAccented(next)) hasAccent = true;
                     // Each sounding note on its own: the lead's content.chord
                     // already holds the members pushed so far, and comparing
                     // the whole chord against one note would keep a doubled C.
@@ -2283,20 +2484,23 @@ function _processPart(
                 if (hasTieStart) {
                     tieDuration = combined;
                 } else {
-                    emitNote(combined, tieContent, tieLyrics, tieStaccato);
+                    emitNote(combined, tieContent, tieLyrics, tieStaccato, tieAccent);
                     tieDuration = null;
                     tieContent = null;
                     applyDeferredKey();
                     tieLyrics = [];
                     tieStaccato = false;
+                    tieAccent = false;
                 }
             } else if (hasTieStart && !hasTieStop) {
                 tieDuration = duration;
                 tieContent = content;
                 tieLyrics = lyrics;
                 tieStaccato = hasStaccato;
+                // Only the first note of a tie is struck, so an accent on a later one adds none.
+                tieAccent = hasAccent;
             } else {
-                emitNote(duration, content, lyrics, hasStaccato);
+                emitNote(duration, content, lyrics, hasStaccato, hasAccent);
             }
 
             advanceOffset((duration[0] * 4) / duration[1]);
@@ -2373,7 +2577,8 @@ function _buildPartBlocks(
         timeSignature,
         keySignature,
         tempoBpm,
-        instrumentName
+        instrumentName,
+        _pickupLength(partEl, timeSignature)
     );
     const { noteBlocks, producedNotes, lastBlockId, firstBlockId } = _processPart(
         partEl,

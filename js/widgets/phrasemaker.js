@@ -283,6 +283,97 @@ class PhraseMaker {
          * @private
          */
         this._lyricsInputs = [];
+
+        /**
+         * Timer manager for tracking and cancelling widget timeouts.
+         * @type {ManagedTimer|null}
+         * @private
+         */
+        this._timerManager = null;
+
+        /**
+         * Pending debounced/delayed sort timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._sortTimeout = null;
+
+        /**
+         * Pending instrument/pitch preview timeout ID.
+         * @type {number|null}
+         * @private
+         */
+        this._previewTimeout = null;
+    }
+
+    /**
+     * Retrieves or initializes the ManagedTimer instance for PhraseMaker.
+     * Shares `this._timerManager` with PhraseMakerAudio.
+     * @returns {Object|null} The timer manager instance.
+     * @private
+     */
+    _getTimerManager() {
+        if (!this._timerManager) {
+            if (typeof ManagedTimer !== "undefined") {
+                this._timerManager = new ManagedTimer();
+            } else if (typeof require !== "undefined") {
+                try {
+                    const ManagedTimerCtor = require("../utils/ManagedTimer");
+                    this._timerManager = new ManagedTimerCtor();
+                } catch (e) {
+                    this._timerManager = null;
+                }
+            }
+        }
+        return this._timerManager || null;
+    }
+
+    /**
+     * Schedules a timeout tracked by ManagedTimer when available.
+     * @param {Function} callback - Function to invoke when the timer fires.
+     * @param {number} delay - Delay in milliseconds.
+     * @returns {number} Timer identifier.
+     * @private
+     */
+    _setManagedTimeout(callback, delay) {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.setTimeout === "function") {
+            return timerManager.setTimeout(callback, delay);
+        }
+        return setTimeout(callback, delay);
+    }
+
+    /**
+     * Cancels a single tracked timeout ID if present.
+     * @param {number|null|undefined} id - Timer identifier to cancel.
+     * @private
+     */
+    _clearManagedTimeout(id) {
+        if (id === null || id === undefined) {
+            return;
+        }
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearTimeout === "function") {
+            timerManager.clearTimeout(id);
+        } else {
+            clearTimeout(id);
+        }
+    }
+
+    /**
+     * Cancels all pending widget timeouts so none fire after close.
+     * @private
+     */
+    _clearManagedTimers() {
+        const timerManager = this._getTimerManager();
+        if (timerManager && typeof timerManager.clearAll === "function") {
+            timerManager.clearAll();
+        } else {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._clearManagedTimeout(this._previewTimeout);
+        }
+        this._sortTimeout = null;
+        this._previewTimeout = null;
     }
 
     /**
@@ -1130,8 +1221,19 @@ class PhraseMaker {
                 inputCell.addEventListener("mouseout", event => {
                     event.target.style.backgroundColor = this.platformColor.lyricsInputBackground;
                 });
-                lyricsInput.addEventListener("focus", () => (this.activity.isInputON = true));
-                lyricsInput.addEventListener("blur", () => (this.activity.isInputON = false));
+                lyricsInput.addEventListener("focus", () => {
+                    if (this.activity) {
+                        this.activity.isInputON = true;
+                    }
+                });
+                lyricsInput.addEventListener("blur", event => {
+                    if (
+                        this.activity &&
+                        this._canReleaseInputLock(event?.relatedTarget || null, lyricsInput)
+                    ) {
+                        this.activity.isInputON = false;
+                    }
+                });
                 lyricsInput.addEventListener("input", event => {
                     this._lyrics[i] = event.target.value;
                 });
@@ -1194,7 +1296,9 @@ class PhraseMaker {
 
         // Sort them if there are note blocks.
         if (!this.sorted) {
-            setTimeout(() => {
+            this._clearManagedTimeout(this._sortTimeout);
+            this._sortTimeout = this._setManagedTimeout(() => {
+                this._sortTimeout = null;
                 this._sort();
             }, 1000);
         } else {
@@ -1226,6 +1330,64 @@ class PhraseMaker {
                 item.titleHoverAttr.cursor = "pointer";
             }
         }
+    }
+
+    /**
+     * Returns true when releasing input focus from a Phrase Maker lyrics input
+     * will not clobber another lock-owning window or an active editable element.
+     *
+     * Delegates to window.widgetWindows.canReleaseInputLock() in production
+     * (which also tracks DOM removal). The fallback below is only used when
+     * widgetWindows.js is not loaded or is replaced by a partial test mock
+     * providing only hasActiveInputLock / isEditableElement.
+     *
+     * @private
+     * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
+     * @param {Element|null} [excludedEl=null] - Lyrics input losing focus.
+     * @param {Object|null} [excludeWin=this.widgetWindow] - Window to exclude from lock checks.
+     * @returns {boolean}
+     */
+    _canReleaseInputLock(nextFocused = null, excludedEl = null, excludeWin = this.widgetWindow) {
+        const ww = typeof window !== "undefined" ? window.widgetWindows : null;
+        if (ww && typeof ww.canReleaseInputLock === "function") {
+            return ww.canReleaseInputLock(this.activity, excludeWin, nextFocused, excludedEl);
+        }
+        // Fallback for standalone/mocked widgetWindows without canReleaseInputLock.
+        const lockedByOtherWindow = Boolean(
+            ww && typeof ww.hasActiveInputLock === "function" && ww.hasActiveInputLock(excludeWin)
+        );
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        const isEditable = Boolean(
+            candidate &&
+            (ww && typeof ww.isEditableElement === "function"
+                ? ww.isEditableElement(candidate)
+                : candidate.tagName === "INPUT" ||
+                  candidate.tagName === "TEXTAREA" ||
+                  candidate.isContentEditable)
+        );
+        if (candidate && candidate !== excludedEl && isEditable) {
+            if (typeof candidate.addEventListener === "function") {
+                this._trackedBlurListeners ??= new WeakMap();
+                const prev = this._trackedBlurListeners.get(candidate);
+                if (prev && typeof candidate.removeEventListener === "function") {
+                    candidate.removeEventListener("blur", prev);
+                }
+                const onBlur = e2 => {
+                    this._trackedBlurListeners.delete(candidate);
+                    if (
+                        this.activity &&
+                        this._canReleaseInputLock(e2?.relatedTarget || null, candidate, null)
+                    ) {
+                        this.activity.isInputON = false;
+                    }
+                };
+                this._trackedBlurListeners.set(candidate, onBlur);
+                candidate.addEventListener("blur", onBlur, { once: true });
+            }
+            return false;
+        }
+        return !lockedByOtherWindow;
     }
 
     /**
@@ -1287,6 +1449,7 @@ class PhraseMaker {
         this._stopOrCloseClicked = true;
         this.playingNow = false;
         PhraseMakerAudio.clearPlaybackTimers(this);
+        this._clearManagedTimers();
         if (this.activity && typeof this.activity.hideMsgs === "function") {
             this.activity.hideMsgs();
         }
@@ -1555,7 +1718,7 @@ class PhraseMaker {
 
             this.makeClickable();
             if (label === "pitch") {
-                setTimeout(() => {
+                this._setManagedTimeout(() => {
                     this.pitchBlockAdded(newBlock);
                 }, 200);
             }
@@ -1575,7 +1738,7 @@ class PhraseMaker {
      * @param {number} blockN - The index of the block being added.
      */
     pitchBlockAdded(blockN, retryCount = 0) {
-        setTimeout(() => {
+        this._setManagedTimeout(() => {
             this.init(this.activity);
             let i;
             for (i = 0; i < this.columnBlocksMap.length; i++) {
@@ -2583,7 +2746,9 @@ class PhraseMaker {
                     timeout = 0;
                 }
 
-                setTimeout(() => {
+                this._clearManagedTimeout(this._previewTimeout);
+                this._previewTimeout = this._setManagedTimeout(() => {
+                    this._previewTimeout = null;
                     this.activity.logo.synth.setMasterVolume(DEFAULTVOLUME);
                     this._deps.Singer.setSynthVolume(this.activity.logo, 0, label, DEFAULTVOLUME);
                     this.activity.logo.synth.trigger(0, "G4", 1 / 4, label, null, null, false);

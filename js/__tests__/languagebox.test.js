@@ -637,5 +637,59 @@ describe("LanguageBox Class", () => {
                 getItemSpy.mockRestore();
             }
         });
+
+        it("should not throw when kanaPreference write throws SecurityError in ja_onclick and kana_onclick", () => {
+            const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.ja_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kanji");
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kana");
+                expect(hideSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                mockActivity.storage = originalStorage;
+                hideSpy.mockRestore();
+            }
+        });
+
+        it("should show Hiragana message in hide() even when kanaPreference write throws", () => {
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                get() {
+                    return "kanji";
+                },
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
+
+        it("should show English message when switching from Hiragana to English", () => {
+            languageBox.kana_onclick();
+            mockActivity.textMsg.mockClear();
+
+            languageBox.enUS_onclick();
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
     });
 });

@@ -383,6 +383,16 @@ describe("showContents", () => {
         document.getElementById.mockRestore();
     });
 
+    it("stops the slow startup timer when Music Blocks opens", () => {
+        window.stopSlowBootTimer = jest.fn();
+
+        const pm = new ProjectManager(makeActivity());
+        pm.showContents();
+
+        expect(window.stopSlowBootTimer).toHaveBeenCalledTimes(1);
+        delete window.stopSlowBootTimer;
+    });
+
     it("clears fallback timer globals when stopSplashLoadingText is absent", () => {
         delete window.stopSplashLoadingText;
         const timeoutSpy = jest.fn();
@@ -585,7 +595,7 @@ describe("_loadStart", () => {
         // cleared before justLoadStart()/the fallback attempt runs, or the
         // new stack renders on top of the leftovers instead of replacing
         // them (reported against this fix).
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
@@ -626,7 +636,7 @@ describe("_loadStart", () => {
             { operation: "loadSessionData" }
         );
         expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
@@ -656,9 +666,45 @@ describe("_loadStart", () => {
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(removeItem).not.toHaveBeenCalled();
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
+    it("keeps a Planet project that fails to load and starts a new one", async () => {
+        const order = [];
+        const planet = {
+            openCurrentProject: jest
+                .fn()
+                .mockResolvedValue(JSON.stringify([[0, "forward", 0, 0, [null, 99]]])),
+            initialiseNewProject: jest.fn(() => {
+                order.push("new project");
+                return Promise.resolve("p2");
+            })
+        };
+        const activity = makeActivity({ planet });
+        activity.justLoadStart = jest.fn(() => order.push("start block"));
+        activity.blocks.loadNewBlocks = jest.fn(() => {
+            const token = 78;
+            const err = new Error("Out-of-range connection 99 in block 0");
+            err.preserveSession = true;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", { token, error: err });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // Clearing the failed load must not save the empty workspace over it.
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+        expect(activity.sendAllToTrash).not.toHaveBeenCalledWith(false, false);
+        // The new project gets its own slot before its start block loads.
+        expect(planet.initialiseNewProject).toHaveBeenCalledWith(undefined, false);
+        expect(order).toEqual(["new project", "start block"]);
+        expect(activity.errorMsg).toHaveBeenCalled();
     });
 
     it("deletes the session key when removeItem is not a function", async () => {
@@ -762,7 +808,7 @@ describe("_loadStart", () => {
             operation: "loadSessionData"
         });
         expect(removeItem).toHaveBeenCalledWith("SESSIONTest");
-        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
@@ -1177,6 +1223,39 @@ describe("prepareExport", () => {
                 ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value === true))
             }
         ]);
+    });
+
+    it("exports a customNote block with customID if set and omits null customID (Issue #4724)", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            {
+                name: "customNote",
+                trash: false,
+                value: "C(+14¢)",
+                customID: "my_temperament",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            },
+            {
+                name: "customNote",
+                trash: false,
+                value: "D(+0¢)",
+                customID: null,
+                collapsed: false,
+                container: { x: 10, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1]).toEqual([
+            "customNote",
+            { value: "C(+14¢)", customID: "my_temperament" }
+        ]);
+        expect(result[1][1]).toEqual(["customNote", { value: "D(+0¢)" }]);
     });
 
     it("exports namedbox with privateData", () => {
@@ -4226,6 +4305,107 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("restores +16 clefs from raw ABC, handles inline [K:], and does not leak across tunes", async () => {
+        const realABCJS = require("abcjs");
+        const { setupActivityAbcParser } = require("../activity/abc-parser.js");
+        const origABCJS = global.ABCJS;
+        origFileReader = global.FileReader;
+
+        const runRawAbcImport = async rawAbc => {
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = rawAbc;
+                    this.onload = null;
+                    readers.push(this);
+                }
+                readAsText() {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                }
+                readAsArrayBuffer() {}
+            }
+            global.FileReader = MockFR;
+            global.ensureABCJS.mockResolvedValueOnce(undefined);
+            global.ABCJS = { parseOnly: realABCJS.parseOnly };
+
+            const captured = [];
+            const activity = makeActivity();
+            activity.blocks = {
+                loadNewBlocks: jest.fn(blocks => captured.push(blocks)),
+                clear: jest.fn()
+            };
+            setupActivityAbcParser(activity);
+            const handlers = captureHandlers(activity);
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "plus16.abc" }];
+            handlers.change();
+            await readers[2].promise;
+            return captured.map(blocks => {
+                const byId = new Map(blocks.map(block => [block[0], block]));
+                return blocks
+                    .filter(block => block[1] === "pitch")
+                    .map(block => [
+                        byId.get(block[4][1])[1][1].value,
+                        byId.get(block[4][2])[1][1].value
+                    ]);
+            });
+        };
+
+        try {
+            // 1. Header K:C clef=treble+16 without manual tune mutation
+            expect(await runRawAbcImport("X:1\nL:1/4\nK:C clef=treble+16\nC D|\n")).toEqual([
+                [
+                    ["C", 6],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 2. Inline [K:C clef=treble+16] keeps preceding note at octave 4 and shifts following note to 6
+            expect(await runRawAbcImport("X:1\nL:1/4\nK:C\nC [K:C clef=treble+16] D|\n")).toEqual([
+                [
+                    ["C", 4],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 3. Second tune without +16 stays at octave 4 (no leak from Tune 1)
+            expect(
+                await runRawAbcImport("X:1\nL:1/4\nK:C clef=treble+16\nC|\nX:2\nL:1/4\nK:C\nC|\n")
+            ).toEqual([[["C", 6]], [["C", 4]]]);
+
+            // 4. First voice without an explicit clef stays at octave 4; V:2 +16 shifts only V:2
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1\nV:2 clef=treble+16\nK:C\n[V:1] C|\n[V:2] D|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 4],
+                    ["D", 6]
+                ]
+            ]);
+
+            // 5. Bare [V:1] in the body keeps V:1's header +16 shift across lines
+            expect(
+                await runRawAbcImport(
+                    "X:1\nL:1/4\nV:1 clef=treble+16\nV:2\nK:C\n[V:1] C|\n[V:2] D|\n[V:1] E|\n[V:2] F|\n"
+                )
+            ).toEqual([
+                [
+                    ["C", 6],
+                    ["E", 6],
+                    ["D", 4],
+                    ["F", 4]
+                ]
+            ]);
+        } finally {
+            global.ABCJS = origABCJS;
+        }
     });
 
     it.each([

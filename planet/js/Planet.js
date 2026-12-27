@@ -33,6 +33,9 @@ class Planet {
         this.LocalStorage = storage;
         this.ConnectedToServer = null;
         this.TagsManifest = null;
+        this._manifestRequestId = 0;
+        this._reconnectRetriesLeft = 0;
+        this._reconnectRetryTimer = null;
         this.IsMusicBlocks = isMusicBlocks;
         this.UserIDCookie = "UserID";
         this.UserID = null;
@@ -135,6 +138,8 @@ class Planet {
             const hashedKey = repoName
                 ? gitData.hashedKey || localStorage.getItem("mb_git_key_" + repoName) || ""
                 : "";
+            // Our own origin, not "*": this message carries the repo key, and "*"
+            // would hand it to whatever page the planet frame is embedded in.
             window.parent.postMessage(
                 {
                     type: "MB_GIT_STATE",
@@ -146,7 +151,7 @@ class Planet {
                     // rather than the sanitised repo slug.
                     projectName: project ? project.ProjectName || "" : ""
                 },
-                "*"
+                window.location.origin
             );
         } catch (e) {
             console.debug("[Planet] Could not post git state:", e);
@@ -229,7 +234,7 @@ class Planet {
             // Tell the parent window (gitDropdown) that git state is being cleared
             // so it can reset its repo/key tracking and prefetch cache immediately.
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, window.location.origin);
             } catch (e) {
                 /* ignore cross-origin */
             }
@@ -265,6 +270,87 @@ class Planet {
         document.body.appendChild(overlay);
     }
 
+    _startReconnectRecovery() {
+        this._finishReconnectRecovery();
+        this._reconnectRetriesLeft = 2;
+        this._attemptReconnectRecovery();
+    }
+
+    _finishReconnectRecovery() {
+        this._reconnectRetriesLeft = 0;
+
+        if (this._reconnectRetryTimer !== null) {
+            clearTimeout(this._reconnectRetryTimer);
+            this._reconnectRetryTimer = null;
+        }
+    }
+
+    _scheduleReconnectRetry() {
+        if (this._reconnectRetriesLeft <= 0 || this._reconnectRetryTimer !== null) {
+            return;
+        }
+
+        const delay = 2000 * (3 - this._reconnectRetriesLeft);
+        this._reconnectRetriesLeft--;
+
+        this._reconnectRetryTimer = setTimeout(() => {
+            this._reconnectRetryTimer = null;
+
+            // A future online transition will start a new recovery cycle.
+            if (this.OfflineCommitManager?.isOnline === false) {
+                this._reconnectRetriesLeft = 0;
+                return;
+            }
+
+            this._attemptReconnectRecovery();
+        }, delay);
+    }
+
+    _attemptReconnectRecovery() {
+        let recovered = false;
+
+        if (this.GlobalPlanet && typeof this.GlobalPlanet.recoverFromOffline === "function") {
+            recovered = this.GlobalPlanet.recoverFromOffline();
+        }
+
+        if (recovered) return;
+
+        if (this.ConnectedToServer) {
+            // Preserve loaded pages and scroll position when the list is healthy.
+            // Keep recovery available if a pending list request fails later.
+            if (!this.GlobalPlanet?.isLoadingProjects) {
+                this._finishReconnectRecovery();
+            }
+            return;
+        }
+
+        this.ServerInterface.getTagManifest(data => {
+            if (!data || !data.success) {
+                if (!this.ConnectedToServer) this._scheduleReconnectRetry();
+                return;
+            }
+
+            if (this.ConnectedToServer) return;
+
+            // A successful recovery invalidates older startup responses.
+            ++this._manifestRequestId;
+
+            if (!this.LocalPlanet) {
+                this.initPlanets(data);
+                return;
+            }
+
+            this.ConnectedToServer = true;
+            this.TagsManifest = data.data;
+            this.LocalPlanet.Publisher?.recoverFromOffline();
+
+            if (this.GlobalPlanet) this.GlobalPlanet.destroy();
+
+            this.GlobalPlanet = new GlobalPlanet(this);
+            this.GlobalPlanet.init();
+        });
+    }
+
     async init() {
         this.StringHelper = new StringHelper(this);
         this.StringHelper.init();
@@ -278,7 +364,13 @@ class Planet {
         if (typeof OfflineCommitManager !== "undefined" && typeof NetworkMonitor !== "undefined") {
             this.OfflineCommitManager = new OfflineCommitManager(
                 this.ProjectStorage,
-                this.ServerInterface
+                this.ServerInterface,
+                () => this._startReconnectRecovery(),
+                () => {
+                    if (this.ConnectedToServer) {
+                        this.GlobalPlanet?.refreshProjects();
+                    }
+                }
             );
             this.ServerInterface.attachOfflineManager(this.OfflineCommitManager);
         } else {
@@ -349,7 +441,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_ID"
                         },
-                        "*"
+                        window.location.origin
                     );
                     return;
                 }
@@ -363,7 +455,7 @@ class Planet {
                         try {
                             e.source?.postMessage(
                                 { type: "MB_OFFLINE_COMMIT_RESULT", ...result },
-                                "*"
+                                window.location.origin
                             );
                         } catch (_) {
                             /* cross-origin guard */
@@ -387,7 +479,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_OR_MANAGER"
                         },
-                        "*"
+                        window.location.origin
                     );
                     return;
                 }
@@ -412,11 +504,14 @@ class Planet {
                         this._postGitState(id);
                         if (this.LocalPlanet) this.LocalPlanet.updateProjects();
                     }
-                    e.source?.postMessage({ type: "MB_OFFLINE_CREATE_RESULT", ...result }, "*");
+                    e.source?.postMessage(
+                        { type: "MB_OFFLINE_CREATE_RESULT", ...result },
+                        window.location.origin
+                    );
                 } catch (err) {
                     e.source?.postMessage(
                         { type: "MB_OFFLINE_CREATE_RESULT", success: false, error: String(err) },
-                        "*"
+                        window.location.origin
                     );
                 }
                 return;
@@ -435,7 +530,7 @@ class Planet {
                             data: [],
                             isOffline: true
                         },
-                        "*"
+                        window.location.origin
                     );
                     return;
                 }
@@ -447,7 +542,7 @@ class Planet {
                         data: history,
                         isOffline: true
                     },
-                    "*"
+                    window.location.origin
                 );
                 return;
             }
@@ -461,11 +556,13 @@ class Planet {
             }
         });
 
-        this.ServerInterface.getTagManifest(
-            function (data) {
-                this.initPlanets(data);
-            }.bind(this)
-        );
+        const requestId = ++this._manifestRequestId;
+
+        this.ServerInterface.getTagManifest(data => {
+            if (requestId !== this._manifestRequestId || this.ConnectedToServer) return;
+
+            this.initPlanets(data);
+        });
     }
 
     async closeButton() {
@@ -478,7 +575,7 @@ class Planet {
 
         if (projectMissing) {
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, window.location.origin);
             } catch (e) {
                 /* ignore cross-origin */
             }

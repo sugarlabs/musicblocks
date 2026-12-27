@@ -89,6 +89,7 @@ describe("setupIntervalsBlocks", () => {
         }));
 
         global.NOINPUTERRORMSG = "No input";
+        global.NANERRORMSG = "Not a number";
         global.DEFAULTCHORD = "major";
         global.CHORDNAMES = ["major"];
         global.CHORDVALUES = [
@@ -573,10 +574,48 @@ describe("setupIntervalsBlocks", () => {
 
         it("normalizes invalid ratios", () => {
             activity.blocks.blockList.blkRatio = { connections: [null, "conn1"] };
-            activity.blocks.blockList.conn1 = { name: "number", value: -5 };
-            createdBlocks.ratiointerval.flow([-5, "childBlk"], logo, turtleIndex, "blkRatio");
+            activity.blocks.blockList.conn1 = { name: "number", value: 0 };
+            for (const [badInput, expectedMsg] of [
+                [0, "Ratio must be a number greater than 0"],
+                [-5, "Ratio must be a number greater than 0"],
+                [Infinity, NANERRORMSG],
+                [-Infinity, NANERRORMSG],
+                [NaN, NANERRORMSG],
+                ["abc", NANERRORMSG],
+                [null, NOINPUTERRORMSG],
+                [undefined, NOINPUTERRORMSG]
+            ]) {
+                activity.errorMsg.mockClear();
+                Singer.IntervalsActions.setRatioInterval.mockClear();
+                const res = createdBlocks.ratiointerval.flow(
+                    [badInput, "childBlk"],
+                    logo,
+                    turtleIndex,
+                    "blkRatio"
+                );
+                expect(res).toEqual(["childBlk", 1]);
+                expect(activity.errorMsg).toHaveBeenCalledWith(expectedMsg, "blkRatio");
+                expect(Singer.IntervalsActions.setRatioInterval).toHaveBeenCalledWith(
+                    1,
+                    turtleIndex,
+                    "blkRatio"
+                );
+            }
+        });
+
+        it("passes valid positive finite ratio without error", () => {
+            activity.blocks.blockList.blkRatio = { connections: [null, "conn1"] };
+            activity.blocks.blockList.conn1 = { name: "number", value: 1.5 };
+            const res = createdBlocks.ratiointerval.flow(
+                [1.5, "childBlk"],
+                logo,
+                turtleIndex,
+                "blkRatio"
+            );
+            expect(res).toEqual(["childBlk", 1]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
             expect(Singer.IntervalsActions.setRatioInterval).toHaveBeenCalledWith(
-                1,
+                1.5,
                 turtleIndex,
                 "blkRatio"
             );

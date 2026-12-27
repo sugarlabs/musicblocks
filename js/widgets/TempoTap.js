@@ -25,7 +25,7 @@
 /**
  * @file TempoTap.js
  * @description Tempo widget tap tempo: setting a row's tempo from the average interval between
- * taps, flashing the tap button, and forgetting the taps after two seconds without one.
+ * taps, flashing the tap button, and resetting the sequence after a pause.
  *
  * The methods are moved as they were from the Tempo class, which copies them onto
  * Tempo.prototype (see Tempo.installModules), so `this` is still the widget.
@@ -91,18 +91,22 @@ class TempoTap {
 
     /**
      * @private
+     * @param {number} maxInterval - Longest gap between taps in milliseconds.
      * @returns {void}
      */
-    _scheduleTapReset() {
+    _scheduleTapReset(maxInterval) {
         const resetCallback = () => {
             this._tapTimes = [];
             this._tapTimeout = null;
             this._lastTapIndex = null;
         };
         if (this.widgetWindow && this.widgetWindow.timerManager) {
-            this._tapTimeout = this.widgetWindow.timerManager.setTimeout(resetCallback, 2001);
+            this._tapTimeout = this.widgetWindow.timerManager.setTimeout(
+                resetCallback,
+                maxInterval + 1
+            );
         } else {
-            this._tapTimeout = setTimeout(resetCallback, 2001);
+            this._tapTimeout = setTimeout(resetCallback, maxInterval + 1);
         }
     }
 
@@ -140,13 +144,18 @@ class TempoTap {
             this._tapTimeout = null;
         }
 
+        const [minBPM, maxBPM] = this._bpmLimits(id);
+        // Keep the usual two seconds, but allow a full beat at the row's slowest tempo.
+        const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+        // Reserve one millisecond for the reset after the last valid tap.
+        const maxInterval = Math.min(MAX_TIMEOUT_MS - 1, Math.max(2000, Math.ceil(60000 / minBPM)));
         const lastTap = this._tapTimes[this._tapTimes.length - 1];
-        if (!lastTap || now - lastTap > 2000) {
+        if (!lastTap || now - lastTap > maxInterval) {
             this._tapTimes = [now];
             if (this.activity && typeof this.activity.textMsg === "function") {
                 this.activity.textMsg(_("Tap again to set tempo"), 1500);
             }
-            this._scheduleTapReset();
+            this._scheduleTapReset(maxInterval);
             return null;
         }
 
@@ -162,12 +171,11 @@ class TempoTap {
         const avgInterval = totalInterval / (this._tapTimes.length - 1);
 
         if (avgInterval <= 0) {
-            this._scheduleTapReset();
+            this._scheduleTapReset(maxInterval);
             return null;
         }
 
         let newBPM = Math.round((60 * 1000) / avgInterval);
-        const [minBPM, maxBPM] = this._bpmLimits(id);
         if (newBPM < minBPM) {
             newBPM = minBPM;
         } else if (newBPM > maxBPM) {
@@ -180,7 +188,7 @@ class TempoTap {
             this.BPMInputs[id].value = newBPM;
         }
 
-        this._scheduleTapReset();
+        this._scheduleTapReset(maxInterval);
         return newBPM;
     }
 }

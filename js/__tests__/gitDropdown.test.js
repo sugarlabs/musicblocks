@@ -855,6 +855,17 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             [
                 "incomplete legacy vibrato with fewer than 2 connections",
                 [[0, "vibrato", 0, 0, [null]]]
+            ],
+            [
+                "incomplete settimbre with fewer than 2 connections",
+                [[0, "settimbre", 0, 0, [null]]]
+            ],
+            [
+                "parent cycle that the clamp repair would close",
+                [
+                    [0, "vibrato", 0, 0, [1, null, null, null, 1]],
+                    [1, "forward", 0, 0, [0, null]]
+                ]
             ]
         ])(
             "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
@@ -2512,6 +2523,33 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     source: mockIframe.contentWindow
                 })
             );
+
+        test("the default name for a saved moment goes through _()", async () => {
+            window.MBDialog.prompt.mockResolvedValueOnce(null);
+            localStorage.setItem("mbGitRepoName", "my-song");
+
+            await gitDropdown._showCommitFlow();
+
+            const { defaultValue } = window.MBDialog.prompt.mock.calls[0][0];
+            expect(defaultValue).toMatch(/^\[Saved at .+ on .+\]$/);
+            expect(defaultValue).not.toMatch(/%[12s]/);
+        });
+
+        test("a translation can put the date before the time", async () => {
+            global._ = () => "%2, %1";
+            jest.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("TIME");
+            jest.spyOn(Date.prototype, "toLocaleDateString").mockReturnValue("DATE");
+
+            try {
+                expect(gitDropdown._defaultCommitMessage()).toBe("DATE, TIME");
+
+                global._ = () => "%2, %1 / %1";
+                expect(gitDropdown._defaultCommitMessage()).toBe("DATE, TIME / TIME");
+            } finally {
+                Date.prototype.toLocaleTimeString.mockRestore();
+                Date.prototype.toLocaleDateString.mockRestore();
+            }
+        });
 
         test("the track my project dialog goes through _()", async () => {
             window.MBDialog.prompt.mockResolvedValueOnce(null);
