@@ -637,6 +637,26 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(domMouseScrollEvent.stopPropagation).toHaveBeenCalled();
     });
 
+    test("onclose removes wheel and DOMMouseScroll listeners from keyboardDiv and keyTable", () => {
+        const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._keysLayout = jest.fn().mockReturnValue([]);
+        keyboard.init();
+
+        const removeKbSpy = jest.spyOn(keyboard.keyboardDiv, "removeEventListener");
+        const removeTableSpy = jest.spyOn(keyboard.keyTable, "removeEventListener");
+        const handler = keyboard._stopPropagationHandler;
+
+        expect(typeof handler).toBe("function");
+
+        keyboard.widgetWindow.onclose();
+
+        expect(removeKbSpy).toHaveBeenCalledWith("wheel", handler);
+        expect(removeKbSpy).toHaveBeenCalledWith("DOMMouseScroll", handler);
+        expect(removeTableSpy).toHaveBeenCalledWith("wheel", handler);
+        expect(removeTableSpy).toHaveBeenCalledWith("DOMMouseScroll", handler);
+        expect(keyboard._stopPropagationHandler).toBeNull();
+    });
+
     test("onclose stops sequence playback, releases active key, and stops all voices", () => {
         const keyboard = new MusicKeyboard(mockActivity);
         keyboard._keysLayout = jest.fn().mockReturnValue([]);

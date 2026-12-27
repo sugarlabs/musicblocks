@@ -827,6 +827,19 @@ function MusicKeyboard(activity) {
                 myNode.replaceChildren();
             }
 
+            if (this.keyboardDiv && this._stopPropagationHandler) {
+                this.keyboardDiv.removeEventListener("wheel", this._stopPropagationHandler);
+                this.keyboardDiv.removeEventListener(
+                    "DOMMouseScroll",
+                    this._stopPropagationHandler
+                );
+            }
+            if (this.keyTable && this._stopPropagationHandler) {
+                this.keyTable.removeEventListener("wheel", this._stopPropagationHandler);
+                this.keyTable.removeEventListener("DOMMouseScroll", this._stopPropagationHandler);
+            }
+            this._stopPropagationHandler = null;
+
             this.stopMetronome();
             this._clearWidgetTimers();
 
@@ -1019,13 +1032,13 @@ function MusicKeyboard(activity) {
          */
         this.keyTable = document.createElement("div");
 
-        const stopPropagationHandler = e => {
+        this._stopPropagationHandler = e => {
             e.stopPropagation();
         };
-        this.keyboardDiv.addEventListener("wheel", stopPropagationHandler);
-        this.keyboardDiv.addEventListener("DOMMouseScroll", stopPropagationHandler);
-        this.keyTable.addEventListener("wheel", stopPropagationHandler);
-        this.keyTable.addEventListener("DOMMouseScroll", stopPropagationHandler);
+        this.keyboardDiv.addEventListener("wheel", this._stopPropagationHandler);
+        this.keyboardDiv.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
+        this.keyTable.addEventListener("wheel", this._stopPropagationHandler);
+        this.keyTable.addEventListener("DOMMouseScroll", this._stopPropagationHandler);
 
         /**
          * Appends keyboard and table divs to the widget window body.
