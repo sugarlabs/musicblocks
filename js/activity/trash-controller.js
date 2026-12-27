@@ -178,6 +178,19 @@ class TrashController {
                 }
             }
         } else if (restoredBlock.name === "action") {
+            // Bring back the loose do blocks that went to the trash with it,
+            // except any with their own trash entry (Delete all), which come
+            // back with that entry.
+            const ownEntries = new Set(activity.blocks.trashStacks.map(String));
+            const callers = (restoredBlock.trashedCallers ?? []).filter(
+                b => activity.blocks.blockList[b]?.trash && !ownEntries.has(String(b))
+            );
+            for (const b of callers) {
+                activity.blocks.blockList[b].trash = false;
+                activity.blocks.blockList[b].show();
+            }
+            restoredBlock.trashedCallers = [];
+
             const actionArg = activity.blocks.blockList[restoredBlock.connections[1]];
             if (actionArg !== null && actionArg !== undefined) {
                 let label;
@@ -199,8 +212,8 @@ class TrashController {
                         actionArg.label.value = translatedName;
                     }
                     actionArg.container.updateCache();
-                    for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
-                        const me = activity.blocks.blockList[activity.blocks.dragGroup[b]];
+                    for (const b of [...activity.blocks.dragGroup, ...callers]) {
+                        const me = activity.blocks.blockList[b];
                         if (
                             ["nameddo", "nameddoArg", "namedcalc", "namedcalcArg"].includes(
                                 me.name

@@ -3306,6 +3306,34 @@ describe("Blocks Foundation", () => {
                 expect(() => run(blocks)).not.toThrow();
             });
 
+            it("deleteActionBlock hides a loose do block for the action and keeps it for restore", async () => {
+                mockActivity.palettes.removeActionPrototype = jest.fn();
+                const nameddo = connections => ({
+                    name: "nameddo",
+                    privateData: "chorus",
+                    trash: false,
+                    connections,
+                    hide: jest.fn()
+                });
+                const loose = nameddo([null, null]);
+                const docked = nameddo([5, null]);
+                blocks.blockList = [
+                    { name: "action", trash: false, connections: [null, 1, null] },
+                    { name: "text", value: "chorus", trash: false },
+                    loose,
+                    docked
+                ];
+                const action = blocks.blockList[0];
+
+                await blocks.deleteActionBlock(action);
+
+                expect(loose.trash).toBe(true);
+                expect(loose.hide).toHaveBeenCalled();
+                expect(docked.trash).toBe(false);
+                expect(docked.hide).not.toHaveBeenCalled();
+                expect(action.trashedCallers.map(Number)).toEqual([2]);
+            });
+
             it("deleteActionBlock skips the empty slot", async () => {
                 mockActivity.palettes.removeActionPrototype = jest.fn();
                 blocks.blockList.push({ name: "text", value: "chorus", trash: false });

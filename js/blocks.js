@@ -8785,6 +8785,9 @@ class Blocks {
             const actionArg = this.blockList[myBlock.connections[1]];
             if (actionArg) {
                 const actionName = actionArg.value;
+                /** Loose do blocks for this action go to the trash with it, and
+                    come back when it is restored (see trash-controller). */
+                myBlock.trashedCallers = [];
                 /** Look for any "orphan" action blocks. */
                 for (const blk of Object.keys(this.blockList)) {
                     const thisBlock = this.blockList[blk];
@@ -8856,9 +8859,12 @@ class Blocks {
 
                     if (blockValue === actionName) {
                         thisBlock.trash = true;
+                        thisBlock.hide();
+                        myBlock.trashedCallers.push(blk);
                         if (argBlock !== null) {
                             argBlock.hide();
                             argBlock.trash = true;
+                            myBlock.trashedCallers.push(thisBlock.connections[1]);
                         }
                     }
                 }
