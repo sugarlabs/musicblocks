@@ -726,6 +726,49 @@ function _metronomeTempo(metronomeEl) {
 }
 
 /**
+ * Returns the passes an alternate ending is played on, e.g. [1, 2] for "1, 2".
+ * @param {string|undefined} number - an <ending> element's number attribute
+ * @returns {number[]}
+ */
+function _endingPasses(number) {
+    return (number ?? "").split(",").map(Number);
+}
+
+/**
+ * Returns how many times a backward repeat is played (2 unless it says otherwise).
+ * @param {Element} repeatEl - a MusicXML <repeat direction="backward"> element
+ * @returns {number}
+ */
+function _repeatTimes(repeatEl) {
+    const times = Number(repeatEl.getAttribute("times"));
+    return Number.isSafeInteger(times) && times > 0 ? times : 2;
+}
+
+/**
+ * Returns how many times the next backward repeat after a barline is played.
+ * @param {Element} partEl - the MusicXML <part> being read
+ * @param {Element} measureEl - the measure holding barlineEl
+ * @param {Element} barlineEl - the barline to look on from
+ * @returns {number}
+ */
+function _nextRepeatTimes(partEl, measureEl, barlineEl) {
+    const measures = Array.from(partEl.querySelectorAll(":scope > measure"));
+    const measureIndex = measures.indexOf(measureEl);
+    for (let index = measureIndex; index < measures.length; index++) {
+        const children = Array.from(measures[index].children);
+        const start = index === measureIndex ? children.indexOf(barlineEl) + 1 : 0;
+        for (const child of children.slice(start)) {
+            const repeatEl =
+                child.tagName === "barline"
+                    ? child.querySelector(':scope > repeat[direction="backward"]')
+                    : null;
+            if (repeatEl !== null) return _repeatTimes(repeatEl);
+        }
+    }
+    return 2;
+}
+
+/**
  * Returns the Music Blocks volume for a supported MusicXML <dynamics>
  * element, or null when there is no supported marking.
  * @param {Element|null} dynamicsEl - a MusicXML <dynamics> element
@@ -2576,10 +2619,16 @@ function _processPart(
                 const repeat = repeatStack.at(-1);
                 const endingType = endingEl?.getAttribute("type");
                 const endingNumber = endingEl?.getAttribute("number")?.trim();
+                // An ending played on every pass, e.g. "1, 2" of two, is just the body.
+                const endingPasses = _endingPasses(endingNumber);
+                const startsFirstEnding =
+                    endingType === "start" &&
+                    endingPasses.includes(1) &&
+                    Math.max(...endingPasses) < _nextRepeatTimes(partEl, measureEl, child);
                 if (endingType === "start") {
-                    openEndings.push({ number: endingNumber, repeat });
+                    openEndings.push({ number: endingNumber, repeat, first: startsFirstEnding });
                 }
-                if (endingType === "start" && endingNumber === "1") {
+                if (startsFirstEnding) {
                     // A tie may legitimately continue from the repeat body
                     // into the first ending. Emit its body note now so it is
                     // part of the final-pass clone, then extend that note if
@@ -2614,9 +2663,7 @@ function _processPart(
                     if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
-                    const parsedTimes = Number(repeatEl.getAttribute("times"));
-                    const times =
-                        Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
+                    const times = _repeatTimes(repeatEl);
                     const startIndex = repeat.startIndex ?? lastRepeatEnd + 1;
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {
@@ -2644,11 +2691,8 @@ function _processPart(
                         ending => ending.number === endingNumber
                     );
                     if (endingIndex !== -1) {
-                        const [{ repeat: owner }] = openEndings.splice(endingIndex, 1);
-                        if (
-                            endingNumber === "1" &&
-                            (direction !== "backward" || owner !== repeat)
-                        ) {
+                        const [{ repeat: owner, first }] = openEndings.splice(endingIndex, 1);
+                        if (first && (direction !== "backward" || owner !== repeat)) {
                             owner.firstEndingStartIndex = null;
                             owner.bodyTieDurations = [];
                             if (firstEndingBodyTie?.repeat === owner) {
