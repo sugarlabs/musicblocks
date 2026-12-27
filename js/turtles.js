@@ -1072,7 +1072,7 @@ Turtles.TurtlesView = class {
         const turtlesStage = this.stage;
         // We put the buttons on the stage so they will be on top
 
-        const _makeButton = (svg, object, x, y) => {
+        const _makeButton = (svg, object) => {
             const container = document.createElement("div");
             container.setAttribute("id", "" + object.name);
             container.setAttribute("class", "tooltipped");
@@ -1120,13 +1120,7 @@ Turtles.TurtlesView = class {
             img.src = "data:image/svg+xml;base64," + window.btoa(base64Encode(svg));
             img.setAttribute("alt", object.label || object.name || "Canvas button");
 
-            // Batch DOM reads before writes to avoid forced synchronous layout
-            const rightPos = document.body.clientWidth - x;
             container.appendChild(img);
-            container.setAttribute(
-                "style",
-                "position: absolute; right:" + rightPos + "px;  top: " + y + "px;"
-            );
             docById("buttoncontainerTOP").appendChild(container);
             return container;
         };
@@ -1212,17 +1206,13 @@ Turtles.TurtlesView = class {
          * Assigns click listener function to doGrid() method.
          */
         const __makeGridButton = () => {
-            this.gridButton = _makeButton(
-                CARTESIANBUTTON,
-                {
-                    name: "Grid",
-                    label: _("Grid")
-                },
-                this._w - 10 - 3 * 55,
-                getTopButtonY()
-            );
+            this.gridButton = _makeButton(CARTESIANBUTTON, {
+                name: "Grid",
+                label: _("Grid")
+            });
             if (this.gridButton !== null) {
                 this.gridButton.style.visibility = this._isShrunk ? "hidden" : "visible";
+                this.gridButton.style.display = this._isShrunk ? "none" : "";
             }
             const that = this;
             this.gridButton.onclick = () => {
@@ -1232,15 +1222,10 @@ Turtles.TurtlesView = class {
 
         const __makeClearButton = () => {
             // Create the Clear button using the existing _makeButton helper
-            this._clearButton = _makeButton(
-                CLEARBUTTON,
-                {
-                    name: "Clear",
-                    label: _("Clear")
-                },
-                this._w - 5 - 2 * 55,
-                getTopButtonY()
-            );
+            this._clearButton = _makeButton(CLEARBUTTON, {
+                name: "Clear",
+                label: _("Clear")
+            });
 
             // Assign click listener to the Clear button
             this._clearButton.onclick = () => {
@@ -1253,23 +1238,21 @@ Turtles.TurtlesView = class {
          * Assigns click listener function to call __collapse() method.
          */
         const __makeCollapseButton = () => {
-            this._collapseButton = _makeButton(
-                COLLAPSEBUTTON,
-                {
-                    name: "Collapse",
-                    label: _("Collapse")
-                },
-                this._w - 55,
-                getTopButtonY()
-            );
+            this._collapseButton = _makeButton(COLLAPSEBUTTON, {
+                name: "Collapse",
+                label: _("Collapse")
+            });
             if (this._collapseButton !== null) {
                 this._collapseButton.style.visibility = this._isShrunk ? "hidden" : "visible";
+                this._collapseButton.style.display = this._isShrunk ? "none" : "";
             }
 
             this._collapseButton.onclick = () => {
                 __hideAuxToolbar();
                 this._expandButton.style.visibility = "visible";
+                this._expandButton.style.display = "";
                 this._collapseButton.style.visibility = "hidden";
+                this._collapseButton.style.display = "none";
                 this.activity.helpfulWheelItems.forEach(ele => {
                     if (ele.label === "Expand") {
                         ele.display = true;
@@ -1287,8 +1270,11 @@ Turtles.TurtlesView = class {
             __hideAuxToolbar();
 
             this._expandButton.style.visibility = "visible";
+            this._expandButton.style.display = "";
             this._collapseButton.style.visibility = "hidden";
+            this._collapseButton.style.display = "none";
             this.gridButton.style.visibility = "hidden";
+            this.gridButton.style.display = "none";
             this.activity.helpfulWheelItems.forEach(ele => {
                 if (ele.label === "Expand") {
                     ele.display = true;
@@ -1310,17 +1296,13 @@ Turtles.TurtlesView = class {
          * Assigns click listener function to remove stage and add it at posiion 0.
          */
         const __makeExpandButton = () => {
-            this._expandButton = _makeButton(
-                EXPANDBUTTON,
-                {
-                    name: "Expand",
-                    label: _("Expand")
-                },
-                this._w - 55,
-                getTopButtonY()
-            );
+            this._expandButton = _makeButton(EXPANDBUTTON, {
+                name: "Expand",
+                label: _("Expand")
+            });
             if (this._expandButton !== null) {
                 this._expandButton.style.visibility = this._isShrunk ? "visible" : "hidden";
+                this._expandButton.style.display = this._isShrunk ? "" : "none";
             }
 
             this._expandButton.onclick = () => {
@@ -1334,8 +1316,11 @@ Turtles.TurtlesView = class {
             this.setStageScale(1.0);
             this._expandedBoundary.visible = true;
             this.gridButton.style.visibility = "visible";
+            this.gridButton.style.display = "";
             this._collapseButton.style.visibility = "visible";
+            this._collapseButton.style.display = "";
             this._expandButton.style.visibility = "hidden";
+            this._expandButton.style.display = "none";
             this.activity.helpfulWheelItems.forEach(ele => {
                 if (ele.label === "Expand") {
                     ele.display = false;
@@ -1407,14 +1392,17 @@ Turtles.TurtlesView = class {
             }
             const cont = document.createElement("div");
             document.body.appendChild(cont);
+
             // showContents() reveals only the buttons that exist when the loading screen goes away.
             const loaded = docById("load-container")?.style.display === "none";
-            cont.style.display = second || loaded ? "block" : "none";
+            cont.style.display = second || loaded ? "inline-flex" : "none";
+            cont.style.top = getTopButtonY() + "px";
+
             cont.setAttribute("id", "buttoncontainerTOP");
+            __makeGridButton();
+            __makeClearButton();
             __makeCollapseButton();
             __makeExpandButton();
-            __makeClearButton();
-            __makeGridButton();
             jQuery
                 .noConflict()(".tooltipped")
                 .each(function () {
@@ -1580,8 +1568,8 @@ Turtles.TurtlesView = class {
                 typeof window !== "undefined" && typeof window.requestAnimationFrame === "function"
                     ? window.requestAnimationFrame
                     : typeof requestAnimationFrame === "function"
-                      ? requestAnimationFrame
-                      : null;
+                        ? requestAnimationFrame
+                        : null;
 
             if (scheduleRaf) {
                 if (!ticking) {

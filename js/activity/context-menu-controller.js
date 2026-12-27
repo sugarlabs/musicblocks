@@ -16,10 +16,6 @@
 
 /* exported setupContextMenuController, ContextMenuController */
 
-// Intrinsic size of the bottom-right palette button artwork. Used to convert
-// the button's top edge into an offset from the bottom of the viewport.
-const PALETTE_BUTTON_SIZE = 42;
-
 /*
  * Hides the helpful wheel (if currently shown) and ticks the activity so the
  * canvas re-renders. Shared by the wheel-item action helpers below (each of
@@ -188,16 +184,11 @@ class ContextMenuController {
     setupPaletteMenu() {
         const activity = this.activity;
         activity.helpfulWheelItems = [];
-        const btnSize = activity.cellSize;
         const createButton = (icon, label, action) => {
-            const button = this.makeButton(icon, label, x, y, btnSize, 0);
+            const button = this.makeButton(icon, label);
             this.loadButtonDragHandler(button, action, activity);
-            x += btnSize;
             return button;
         };
-
-        let x = window.innerWidth - 4 * btnSize - 27.5;
-        const y = window.innerHeight - 57.5;
 
         const removeButtonContainer = document.getElementById("buttoncontainerBOTTOM");
         if (removeButtonContainer) {
@@ -217,7 +208,7 @@ class ContextMenuController {
 
         const ButtonHolder = document.createElement("div");
         ButtonHolder.setAttribute("id", "buttoncontainerBOTTOM");
-        ButtonHolder.style.display = "block";
+        ButtonHolder.style.display = "inline-flex";
         document.body.appendChild(ButtonHolder);
 
         activity.homeButtonContainer = createButton(
@@ -522,7 +513,7 @@ class ContextMenuController {
     /**
      * Makes non-toolbar buttons, e.g., the palette menu buttons.
      */
-    makeButton(name, label, x, y) {
+    makeButton(name, label) {
         const activity = this.activity;
         const container = document.createElement("div");
         container.setAttribute("id", "" + label);
@@ -570,16 +561,7 @@ class ContextMenuController {
         const altText = label ? label.replace(/\s*\[.*\]$/, "") : "Toolbar button";
         img.setAttribute("alt", altText);
 
-        // Anchor to the viewport, not to the document, so the buttons stay
-        // pinned to the bottom-right corner in fullscreen and while scrolling.
-        // x and y are viewport coordinates of the button's top-left corner.
-        const rightPos = window.innerWidth - x;
-        const bottomPos = Math.max(0, window.innerHeight - y - PALETTE_BUTTON_SIZE);
         container.appendChild(img);
-        container.setAttribute(
-            "style",
-            "position: fixed; right:" + rightPos + "px;  bottom: " + bottomPos + "px;"
-        );
         document.getElementById("buttoncontainerBOTTOM").appendChild(container);
         return container;
     }
@@ -640,15 +622,14 @@ class ContextMenuController {
         const auxToolbar = document.getElementById("aux-toolbar");
         let dy;
 
-        // function to increase or decrease the "top" property of the top-right corner buttons
+        // function to increase or decrease the "top" property of the top-right pill container
 
-        const topRightButtons = document.querySelectorAll("#buttoncontainerTOP .tooltipped");
+        const topContainer = document.getElementById("buttoncontainerTOP");
 
         this.changeTopButtonsPosition = value => {
-            topRightButtons.forEach(child => {
-                const btnY = Number.parseFloat(child.style.top) || 70 + LEADING + 6;
-                child.style.top = `${btnY + value}px`;
-            });
+            if (!topContainer) return;
+            const btnY = Number.parseFloat(topContainer.style.top) || 70 + LEADING + 6;
+            topContainer.style.top = `${btnY + value}px`;
         };
 
         if (!resize && activity.toolbarHeight === 0) {

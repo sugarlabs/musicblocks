@@ -859,32 +859,37 @@ describe("aux toolbar collapse and expand", () => {
 
             const buttonIds = ["Grid", "Clear", "Collapse"];
             const baseTop = 70 + LEADING + 6;
-            buttonIds.forEach(id => {
-                expect(document.getElementById(id).style.top).toBe(`${baseTop}px`);
-            });
+            const topContainer = document.getElementById("buttoncontainerTOP");
+            expect(topContainer.style.top).toBe(`${baseTop}px`);
+            expect(Array.from(topContainer.children).map(el => el.id)).toEqual([
+                "Grid",
+                "Clear",
+                "Collapse",
+                "Expand"
+            ]);
+            expect(document.getElementById("Expand").style.display).toBe("none");
 
-            // Opening the menu shifts existing buttons; fullscreen then rebuilds them on resize.
+            // Opening the menu shifts the pill container; fullscreen then rebuilds them on resize.
             activityMock.toolbarHeight = 64;
             document.getElementById("aux-toolbar").style.display = "block";
-            buttonIds.forEach(id => {
-                document.getElementById(id).style.top = `${baseTop + 64}px`;
-            });
+            topContainer.style.top = `${baseTop + 64}px`;
             const oldGrid = document.getElementById("Grid");
             turtles._resizeHandler();
             jest.advanceTimersByTime(150);
 
             expect(document.getElementById("Grid")).not.toBe(oldGrid);
+            expect(document.getElementById("buttoncontainerTOP").style.top).toBe(
+                `${baseTop + 64}px`
+            );
             buttonIds.forEach(id => {
-                expect(document.getElementById(id).style.top).toBe(`${baseTop + 64}px`);
+                expect(document.getElementById(id).style.display).toBe("");
             });
 
             activityMock.toolbarHeight = 0;
             document.getElementById("aux-toolbar").style.display = "none";
             turtles._resizeHandler();
             jest.advanceTimersByTime(150);
-            buttonIds.forEach(id => {
-                expect(document.getElementById(id).style.top).toBe(`${baseTop}px`);
-            });
+            expect(document.getElementById("buttoncontainerTOP").style.top).toBe(`${baseTop}px`);
         } finally {
             jest.useRealTimers();
             global.platformColor = originalPlatformColor;

@@ -1200,6 +1200,55 @@ body.highcontrast #aux-toolbar .aux-group > li > a.toolbar-btn-focused {
     display: none !important;
 }
 
+/* Corner canvas button pill containers (matches .toolbar-pill-group) */
+#buttoncontainerTOP:where(:not([style*="display: none"]):not([style*="display:none"])),
+body:not(.play-only) #buttoncontainerBOTTOM:where(:not([style*="display: none"]):not([style*="display:none"])) {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    border-radius: var(--radius-lg, 8px);
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    z-index: 100;
+}
+
+#buttoncontainerTOP:not([style*="display: none"]):not([style*="display:none"]) {
+    position: absolute;
+    right: 12px;
+}
+
+body:not(.play-only) #buttoncontainerBOTTOM:not([style*="display: none"]):not([style*="display:none"]) {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+}
+
+#buttoncontainerTOP > .tooltipped,
+body:not(.play-only) #buttoncontainerBOTTOM > .tooltipped {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+
+body.dark #buttoncontainerTOP,
+body.dark:not(.play-only) #buttoncontainerBOTTOM {
+    background: rgba(17, 24, 39, 0.72);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+body.highcontrast #buttoncontainerTOP,
+body.highcontrast:not(.play-only) #buttoncontainerBOTTOM {
+    background: #000000;
+    border: 1px solid #ffffff;
+}
+
 /* Dropdown menu restoration and theming */
 .materialize-iso .dropdown-content {
     min-width: 200px !important;
