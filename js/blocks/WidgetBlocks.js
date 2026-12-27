@@ -604,6 +604,8 @@ function setupWidgetBlocks(activity) {
             if (interruption) return interruption;
 
             logo.inSample = true;
+            // The widget is reused between runs, so forget the last run's Set Sample block.
+            logo.sample.timbreBlock = null;
 
             const listenerName = "_sampler_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);

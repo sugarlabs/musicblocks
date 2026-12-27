@@ -822,6 +822,16 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
         });
 
+        it("forgets the Set Sample block of an earlier run", () => {
+            const sampler = getBlock("sampler");
+            sampler.flow(["childBlk"], logo, 0, "samplerBlk");
+            logo.sample.timbreBlock = "earlierRunBlk";
+
+            sampler.flow(["childBlk"], logo, 0, "samplerBlk");
+
+            expect(logo.sample.timbreBlock).toBeNull();
+        });
+
         it("stops collecting the timbre once the sampler opens", () => {
             const sampler = getBlock("sampler");
             sampler.flow(["childBlk"], logo, 0, "samplerBlk");
