@@ -2800,6 +2800,8 @@ describe("Slurs", () => {
         ["a slur that ends inside a triplet", "(C(3DE)F|", ["C D E"]],
         ["a slur over staccato notes", "(.C.D)E|", ["C D"]],
         ["a slur over a key change", "(C[K:G]D)E|", ["C D"]],
+        ["a slur that ends on a tied note", "(CD-|D)E|", ["C D"]],
+        ["a slur that starts on the second of two tied notes", "C-(CD)E|", ["C D"]],
         ["a slur inside another one", "(C(DE)F)|", ["C D E F"]],
         ["two slurs that start together", "((CD)E)F|", ["C D E"]],
         ["a slur that starts where one ends", "(CD(E)FG)|", ["C D E", "F G"]],
@@ -3214,6 +3216,12 @@ describe("Ties", () => {
         const blocks = await importAbc("C- D E F |");
 
         expect(pitchNames(blocks).map(([name]) => name)).toEqual(["C", "D", "E", "F"]);
+    });
+
+    test("a dynamic on the second tied note is kept", async () => {
+        const blocks = await importAbc("!p!C- !f!C D |");
+
+        expect(blocksOfType(blocks, "setsynthvolume")).toHaveLength(2);
     });
 
     test("a tie is not folded across a repeat bar line", async () => {
