@@ -1598,6 +1598,32 @@ describe("ExplorerJournalUI panel lifecycle", () => {
         expect(localStorage.getItem("mb_explorer_journal")).toBe(newerJournal);
     });
 
+    test("does not overwrite another tab's newer journal when exporting notes", async () => {
+        PracticeManager.progress[1] = { complete: true, badges: [] };
+        await ExplorerJournalUI.open();
+        ExplorerJournalUI.close();
+        const newerJournal = JSON.stringify({
+            version: 1,
+            pages: {
+                1: {
+                    id: "lesson-1",
+                    level: 1,
+                    title: "Page 1",
+                    artifacts: { notes: [{ id: "n1", text: "from another tab" }] }
+                }
+            },
+            generalNotes: []
+        });
+        localStorage.setItem("mb_explorer_journal", newerJournal);
+
+        await ExplorerJournalUI.open();
+        const download = mockDownload();
+        ExplorerJournalUI.exportAllNotesAsTxt();
+        download.restore();
+
+        expect(localStorage.getItem("mb_explorer_journal")).toBe(newerJournal);
+    });
+
     test("preserves an open note editor when the completion prompt saves", () => {
         const page = PracticeManager.createGeneralNote("Ideas", "first thought");
         const container = mountJournalContent();

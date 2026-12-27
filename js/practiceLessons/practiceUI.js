@@ -1478,10 +1478,7 @@ const ExplorerJournalUI = {
     },
 
     exportAllNotesAsTxt() {
-        const pages = [
-            ...PracticeManager.syncCompletedJournalPages(PracticeProblems),
-            ...PracticeManager.getGeneralNotes()
-        ];
+        const pages = [...PracticeManager.getJournalPages(), ...PracticeManager.getGeneralNotes()];
         const sections = [];
 
         pages.forEach(page => {
