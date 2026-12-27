@@ -129,31 +129,31 @@ app.use((req, res, next) => {
 });
 
 // Environment-aware static file serving
-app.use(
-    express.static(path.join(__dirname), {
-        // Disable caching in development, enable in production
-        maxAge: isDev ? 0 : "1h",
-        etag: isDev ? false : true,
-        lastModified: isDev ? false : true,
+const staticOptions = {
+    // Disable caching in development, enable in production
+    maxAge: isDev ? 0 : "1h",
+    etag: isDev ? false : true,
+    lastModified: isDev ? false : true,
 
-        // Block all dotfiles (.git, .npmrc, .editorconfig, etc.)
-        // Express defaults to "ignore" which is unsafe.
-        dotfiles: "deny",
+    // Block all dotfiles (.git, .npmrc, .editorconfig, etc.)
+    // Express defaults to "ignore" which is unsafe.
+    dotfiles: "deny",
 
-        // Set explicit no-cache headers in development
-        setHeaders: (res, filePath) => {
-            if (isDev) {
-                res.setHeader(
-                    "Cache-Control",
-                    "no-store, no-cache, must-revalidate, proxy-revalidate"
-                );
-                res.setHeader("Pragma", "no-cache");
-                res.setHeader("Expires", "0");
-                res.setHeader("Surrogate-Control", "no-store");
-            }
+    // Set explicit no-cache headers in development
+    setHeaders: (res, filePath) => {
+        if (isDev) {
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+            res.setHeader("Pragma", "no-cache");
+            res.setHeader("Expires", "0");
+            res.setHeader("Surrogate-Control", "no-store");
         }
-    })
-);
+    }
+};
+
+// Mount /.well-known separately so dotfiles: "deny" does not reject the
+// allowlisted directory itself while still denying dotfiles inside it.
+app.use("/.well-known", express.static(path.join(__dirname, ".well-known"), staticOptions));
+app.use(express.static(path.join(__dirname), staticOptions));
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 3000;

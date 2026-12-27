@@ -64,4 +64,24 @@ describe("static file access", () => {
         expect(res.status).toBe(200);
         expect(res.headers["content-type"]).toMatch(/text\/html/);
     });
+
+    it("serves allowlisted files under /.well-known/", async () => {
+        const res = await request(port, "/.well-known/funding-manifest-urls");
+        expect(res.status).toBe(200);
+        expect(res.body.length).toBeGreaterThan(0);
+    });
+
+    it.each(["/.git/config", "/.well-known/../package.json"])(
+        "continues to block sensitive path %s",
+        async urlPath => {
+            const res = await request(port, urlPath);
+            expect(res.status).toBe(403);
+            expect(res.body).toBe("Forbidden");
+        }
+    );
+
+    it("still denies dotfiles inside /.well-known/", async () => {
+        const res = await request(port, "/.well-known/.secret");
+        expect([403, 404]).toContain(res.status);
+    });
 });
