@@ -994,6 +994,32 @@ describe("PracticeValidator stored values", () => {
         expect(PracticeValidator.hasToggleStore()).toBe(false);
     });
 
+    test("counting down from a box that starts at one is not a toggle", () => {
+        useBlocks({
+            init: { name: "storein2", value: "count", trash: false, connections: [null, "n", "s"] },
+            n: { name: "number", value: 1, trash: false, connections: ["init"] },
+            s: { name: "storein2", value: "count", trash: false, connections: ["init", "calc"] },
+            calc: { name: "minus", trash: false, connections: ["s", "box", "one"] },
+            box: { name: "namedbox", value: "count", trash: false, connections: ["calc"] },
+            one: { name: "number", value: 1, trash: false, connections: ["calc"] }
+        });
+
+        expect(PracticeValidator.hasToggleStore()).toBe(false);
+    });
+
+    test("a toggle buried inside a bigger sum is not stored as a toggle", () => {
+        useBlocks({
+            s: { name: "storein2", value: "flip", trash: false, connections: [null, "sum", null] },
+            sum: { name: "plus", trash: false, connections: ["s", "ten", "mod"] },
+            ten: { name: "number", value: 10, trash: false, connections: ["sum"] },
+            mod: { name: "mod", trash: false, connections: ["sum", "box", "two"] },
+            box: { name: "namedbox", value: "flip", trash: false, connections: ["mod"] },
+            two: { name: "number", value: 2, trash: false, connections: ["mod"] }
+        });
+
+        expect(PracticeValidator.hasToggleStore()).toBe(false);
+    });
+
     test("a plain store is not a toggle", () => {
         useBlocks({
             s: { name: "storein", trash: false, connections: [null, "name", "one", null] },

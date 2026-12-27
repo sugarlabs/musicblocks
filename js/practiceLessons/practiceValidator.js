@@ -788,35 +788,24 @@ const PracticeValidator = {
             const valueId = this.getStoreValueId(block);
             if (valueId === null || valueId === undefined) return false;
 
-            return this.argTreeHasToggle(valueId, blockList);
+            return this.isToggleValue(blockList[valueId], blockList);
         });
     },
 
-    // 1 minus the box, or a count taken mod 2, can only land on 0 or 1.
-    argTreeHasToggle(blockId, blockList, seen = new Set()) {
-        if (blockId === null || blockId === undefined || seen.has(blockId)) return false;
-
-        const block = blockList[blockId];
+    // 1 minus the box, or a count taken mod 2, can only land on 0 or 1. The 1 and the 2
+    // have to be typed in: a box that starts at 1 and counts down is not a toggle.
+    isToggleValue(block, blockList) {
         if (!block || block.trash) return false;
 
-        seen.add(blockId);
-        if (
-            block.name === "minus" &&
-            this.getNumericValue(block.connections?.[1], blockList) === TOGGLE_MINUEND
-        ) {
-            return true;
-        }
+        const isNumber = (blockId, value) => {
+            const argument = blockList[blockId];
+            return argument?.name === "number" && Number(argument.value) === value;
+        };
 
-        if (
-            block.name === "mod" &&
-            this.getNumericValue(block.connections?.[2], blockList) === TOGGLE_MODULUS
-        ) {
-            return true;
-        }
+        if (block.name === "minus") return isNumber(block.connections?.[1], TOGGLE_MINUEND);
+        if (block.name === "mod") return isNumber(block.connections?.[2], TOGGLE_MODULUS);
 
-        return (block.connections || [])
-            .slice(1)
-            .some(connectionId => this.argTreeHasToggle(connectionId, blockList, seen));
+        return false;
     },
 
     getStoreValueId(block) {
