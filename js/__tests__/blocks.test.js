@@ -1119,6 +1119,128 @@ describe("renameDos", () => {
                 "myAction"
             ]);
         });
+
+        it("syncs label.value with the full new name and leaves skipBlock untouched", () => {
+            const originalGetTextWidth = global.getTextWidth;
+            global.getTextWidth = jest.fn(() => TEXTWIDTH + 1);
+            const longName = "a".repeat(STRINGLEN + 10);
+
+            try {
+                const renamed = textBlock("myAction", 0);
+                renamed.label = { value: "myAction" };
+                const skipped = textBlock("myAction", 2);
+                skipped.label = { value: "myAction" };
+                const noLabel = textBlock("myAction", 4);
+                noLabel.label = null;
+                blocks.blockList = [
+                    parentBlock("do", [null, 1]),
+                    renamed,
+                    parentBlock("do", [null, 3]),
+                    skipped,
+                    parentBlock("do", [null, 5]),
+                    noLabel
+                ];
+
+                blocks.renameDos("myAction", longName, 3);
+
+                expect(renamed.value).toBe(longName);
+                expect(renamed.text.text).toBe(`${longName.slice(0, STRINGLEN)}...`);
+                expect(renamed.label.value).toBe(longName);
+                expect(skipped.label.value).toBe("myAction");
+                expect(noLabel.value).toBe(longName);
+            } finally {
+                global.getTextWidth = originalGetTextWidth;
+            }
+        });
+    });
+});
+
+describe("renameBoxes and renameStoreinBoxes", () => {
+    let blocks;
+
+    beforeEach(() => {
+        const mockActivity = {
+            storage: {},
+            trashcan: {},
+            turtles: {},
+            boundary: {},
+            macroDict: {},
+            palettes: { dict: {}, show: jest.fn() },
+            logo: { synth: { loadSynth: jest.fn() } },
+            blocksContainer: { x: 0, y: 0 },
+            canvas: { width: 800, height: 600 },
+            refreshCanvas: jest.fn(),
+            errorMsg: jest.fn(),
+            setSelectionMode: jest.fn(),
+            stopLoadAnimation: jest.fn(),
+            setHomeContainers: jest.fn(),
+            __tick: jest.fn()
+        };
+        blocks = new Blocks(mockActivity);
+    });
+
+    it("renameBoxes updates label.value when present and skips missing label", () => {
+        const withLabel = {
+            name: "text",
+            value: "oldBox",
+            trash: false,
+            connections: [0],
+            text: { text: "oldBox" },
+            label: { value: "oldBox" },
+            container: { updateCache: jest.fn() }
+        };
+        const withoutLabel = {
+            name: "text",
+            value: "oldBox",
+            trash: false,
+            connections: [0],
+            text: { text: "oldBox" },
+            label: null,
+            container: { updateCache: jest.fn() }
+        };
+        blocks.blockList = [
+            { name: "box", connections: [null, 1], trash: false },
+            withLabel,
+            withoutLabel
+        ];
+
+        expect(() => blocks.renameBoxes("oldBox", "newBox")).not.toThrow();
+        expect(withLabel.value).toBe("newBox");
+        expect(withLabel.text.text).toBe("newBox");
+        expect(withLabel.label.value).toBe("newBox");
+        expect(withoutLabel.value).toBe("newBox");
+    });
+
+    it("renameStoreinBoxes updates label.value when present and skips missing label", () => {
+        const withLabel = {
+            name: "text",
+            value: "oldBox",
+            trash: false,
+            connections: [0],
+            text: { text: "oldBox" },
+            label: { value: "oldBox" },
+            container: { updateCache: jest.fn() }
+        };
+        const withoutLabel = {
+            name: "text",
+            value: "oldBox",
+            trash: false,
+            connections: [0],
+            text: { text: "oldBox" },
+            label: null,
+            container: { updateCache: jest.fn() }
+        };
+        blocks.blockList = [
+            { name: "storein", connections: [null, 1], trash: false },
+            withLabel,
+            withoutLabel
+        ];
+
+        expect(() => blocks.renameStoreinBoxes("oldBox", "newBox")).not.toThrow();
+        expect(withLabel.value).toBe("newBox");
+        expect(withLabel.text.text).toBe("newBox");
+        expect(withLabel.label.value).toBe("newBox");
+        expect(withoutLabel.value).toBe("newBox");
     });
 });
 
