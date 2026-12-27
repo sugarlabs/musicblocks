@@ -114,6 +114,7 @@ describe("Activity Toolbar Integration", () => {
         activity.logo = {
             _alreadyRunning: false,
             doStopTurtles: jest.fn(),
+            invalidateMultisampleRun: jest.fn(),
             turtleDelay: 0,
             tempo: {
                 isMoving: false,
@@ -960,15 +961,17 @@ describe("Activity Toolbar Integration", () => {
             await dropProjectFile();
 
             expect(activity.toolbarController.hardStop).not.toHaveBeenCalled();
+            // Preparation may still be pending before a turtle starts running.
+            expect(activity.logo.invalidateMultisampleRun).toHaveBeenCalledTimes(1);
+            expect(activity.logo.invalidateMultisampleRun.mock.invocationCallOrder[0]).toBeLessThan(
+                activity.blocks.loadNewBlocks.mock.invocationCallOrder[0]
+            );
             expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
     });
 
     describe("sendAllToTrash and pasted Object.keys loop execution", () => {
-        beforeEach(() => {
-            activity.logo.invalidateMultisampleRun = jest.fn();
-        });
         test("sendAllToTrash iterates Object.keys on palettes and blockList to move blocks to trash", () => {
             const hideMenu = jest.fn();
             activity.palettes = { dict: { rhythm: { hideMenu } } };
