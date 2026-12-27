@@ -141,7 +141,9 @@ class TempoKeyboard {
         if (event.key === "t" || event.key === "T" || event.code === "KeyT") {
             event.preventDefault();
             event.stopPropagation();
-            this.tapTempo(id);
+            if (!event.repeat) {
+                this.tapTempo(id);
+            }
         }
     }
 }

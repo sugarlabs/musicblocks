@@ -1044,6 +1044,40 @@ describe("PracticeValidator rhythm maker workflow", () => {
         expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(true);
     });
 
+    test("recognizes the rhythm action inside a set drum block", () => {
+        useBlocks({
+            ...rhythmAction,
+            start: { name: "start", trash: false, connections: [null, "drum", null] },
+            drum: {
+                name: "setdrum",
+                trash: false,
+                connections: ["start", "drumname", "call", null]
+            },
+            drumname: { name: "drumname", value: "kick drum", trash: false, connections: ["drum"] },
+            call: { name: "nameddo", value: "drumbeat", trash: false, connections: ["drum", null] }
+        });
+
+        expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(true);
+    });
+
+    test("does not recognize a rhythm action inside a zero repeat in set drum", () => {
+        useBlocks({
+            ...rhythmAction,
+            start: { name: "start", trash: false, connections: [null, "drum", null] },
+            drum: {
+                name: "setdrum",
+                trash: false,
+                connections: ["start", "drumname", "rep", null]
+            },
+            drumname: { name: "drumname", value: "kick drum", trash: false, connections: ["drum"] },
+            rep: { name: "repeat", trash: false, connections: ["drum", "count", "call", null] },
+            count: { name: "number", value: 0, trash: false, connections: ["rep"] },
+            call: { name: "nameddo", value: "drumbeat", trash: false, connections: ["rep", null] }
+        });
+
+        expect(PracticeValidator.validate({ expected: { rhythmMakerWorkflow: true } })).toBe(false);
+    });
+
     test("fails while the rhythm action is never played", () => {
         useBlocks(rhythmAction);
 

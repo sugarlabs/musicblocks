@@ -79,6 +79,7 @@ const makeActivity = (overrides = {}) => ({
     inTempoWidget: false,
     scrollBlockContainer: false,
     turtleBlocksScale: 1,
+    getStageScale: () => 1,
     update: false,
     stageDirty: false,
     paste: { style: { visibility: "hidden" }, value: "", focus: jest.fn() },
@@ -919,6 +920,33 @@ describe("KeyboardController", () => {
             expect(activity.blocksContainer.y).toBe(0);
         });
 
+        it("scrolls by CSS pixels at device pixel ratio 2", () => {
+            // Same 800x600 CSS canvas with a 1600x1200 backing store.
+            const activity = makeActivity({
+                turtleBlocksScale: 2,
+                canvas: { width: 1600, height: 1200 }
+            });
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_UP }));
+            expect(activity.blocksContainer.y).toBe(300);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.PAGE_DOWN }));
+            expect(activity.blocksContainer.y).toBe(0);
+            controller.__keyPressed(makeEvent({ keyCode: KEYCODE.END }));
+            expect(activity.blocksContainer.y).toBe(-100 + 300);
+
+            const savedDisplay = disableHorizScrollIcon.style.display;
+            disableHorizScrollIcon.style.display = "block";
+            try {
+                controller.__keyPressed(makeEvent({ keyCode: 220, key: "\\" }));
+                expect(activity.blocksContainer.x).toBe(-80);
+                controller.__keyPressed(makeEvent({ keyCode: 191, key: "/" }));
+                expect(activity.blocksContainer.x).toBe(0);
+            } finally {
+                disableHorizScrollIcon.style.display = savedDisplay;
+            }
+        });
+
         it("brings all blocks home when there is no active block or palette", () => {
             const activity = makeActivity();
             const controller = createController(activity);
@@ -948,6 +976,91 @@ describe("KeyboardController", () => {
             expect(() => {
                 controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
             }).not.toThrow();
+        });
+    });
+
+    describe.each([
+        ["Ctrl+F", "ctrlKey"],
+        ["Cmd+F", "metaKey"]
+    ])("block search shortcut (%s)", (_shortcut, modifier) => {
+        let activity, controller;
+
+        beforeEach(() => {
+            activity = makeActivity();
+            activity.searchWidget.focus = jest.fn();
+            activity.searchController = { showSearchWidget: jest.fn() };
+            controller = createController(activity);
+        });
+
+        it("opens Block Search when it is hidden", () => {
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it("focuses Block Search when it is visible", () => {
+            activity.searchWidget.style.visibility = "visible";
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchWidget.focus).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+        });
+
+        describe.each(["hidden", "visible"])("when Block Search is %s", visibility => {
+            it.each([
+                [
+                    "Alt is held",
+                    event => {
+                        event.altKey = true;
+                    }
+                ],
+                [
+                    "Shift is held",
+                    event => {
+                        event.shiftKey = true;
+                    }
+                ],
+                [
+                    "the keyboard is disabled",
+                    () => {
+                        activity.keyboardEnableFlag = false;
+                    }
+                ],
+                [
+                    "a modal is visible",
+                    () => {
+                        elementRegistry.lilypondModal.style.display = "block";
+                    }
+                ],
+                [
+                    "a text input is active",
+                    () => {
+                        activity.isInputON = true;
+                    }
+                ],
+                [
+                    "a widget window is open",
+                    () => {
+                        window.widgetWindows.openWindows = { tempo: true };
+                    }
+                ]
+            ])("leaves browser find available when %s", (_condition, setUp) => {
+                activity.searchWidget.style.visibility = visibility;
+                const event = makeEvent({ keyCode: 70, [modifier]: true });
+                setUp(event);
+
+                controller.__keyPressed(event);
+
+                expect(event.preventDefault).not.toHaveBeenCalled();
+                expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+                expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+            });
         });
     });
 });

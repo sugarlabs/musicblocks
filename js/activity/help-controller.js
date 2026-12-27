@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, lazyLoad, HelpWidget, StatsWindow, JSEditor, getMacroExpansion, debugLog */
+/* global _, lazyLoad, ensureJSEditorLibs, HelpWidget, StatsWindow, CallGraphWidget, JSEditor, getMacroExpansion, debugLog */
 
 /* exported setupHelpController, HelpController */
 
@@ -19,6 +19,7 @@ class HelpController {
      */
     constructor(activity) {
         this.activity = activity;
+        this._codeMapLoadPromise = null;
     }
 
     /*
@@ -50,28 +51,36 @@ class HelpController {
             return;
         }
 
-        await lazyLoad([
-            "widgets/jseditor",
-            "activity/js-export/samples/sample",
-            "activity/js-export/export",
-            "activity/js-export/interface",
-            "activity/js-export/constraints",
-            "activity/js-export/ASTutils",
-            "activity/js-export/generate",
-            "activity/js-export/ast2blocklist",
-            "activity/js-export/ast2blocks.config",
-            "activity/js-export/API/GraphicsBlocksAPI",
-            "activity/js-export/API/PenBlocksAPI",
-            "activity/js-export/API/RhythmBlocksAPI",
-            "activity/js-export/API/MeterBlocksAPI",
-            "activity/js-export/API/PitchBlocksAPI",
-            "activity/js-export/API/IntervalsBlocksAPI",
-            "activity/js-export/API/ToneBlocksAPI",
-            "activity/js-export/API/OrnamentBlocksAPI",
-            "activity/js-export/API/VolumeBlocksAPI",
-            "activity/js-export/API/DrumBlocksAPI",
-            "activity/js-export/API/DictBlocksAPI"
-        ]);
+        const loads = [
+            lazyLoad([
+                "widgets/jseditor",
+                "activity/js-export/samples/sample",
+                "activity/js-export/export",
+                "activity/js-export/interface",
+                "activity/js-export/constraints",
+                "activity/js-export/ASTutils",
+                "activity/js-export/generate",
+                "activity/js-export/ast2blocklist",
+                "activity/js-export/ast2blocks.config",
+                "activity/js-export/API/GraphicsBlocksAPI",
+                "activity/js-export/API/PenBlocksAPI",
+                "activity/js-export/API/RhythmBlocksAPI",
+                "activity/js-export/API/MeterBlocksAPI",
+                "activity/js-export/API/PitchBlocksAPI",
+                "activity/js-export/API/IntervalsBlocksAPI",
+                "activity/js-export/API/ToneBlocksAPI",
+                "activity/js-export/API/OrnamentBlocksAPI",
+                "activity/js-export/API/VolumeBlocksAPI",
+                "activity/js-export/API/DrumBlocksAPI",
+                "activity/js-export/API/DictBlocksAPI"
+            ])
+        ];
+        if (typeof ensureJSEditorLibs === "function") {
+            loads.push(ensureJSEditorLibs());
+        } else if (!window.acorn || !window.astring || !window.CodeJar) {
+            throw new Error("JavaScript Editor libraries are unavailable.");
+        }
+        await Promise.all(loads);
         new JSEditor(this.activity);
     }
 
@@ -80,6 +89,45 @@ class HelpController {
             await lazyLoad("widgets/statistics");
             this.activity.statsWindow = new StatsWindow(this.activity);
         }
+    }
+
+    async showCodeMap() {
+        const existingWidget = this.activity.codeMapWidget;
+        if (existingWidget && existingWidget.isOpen) {
+            existingWidget.refresh();
+            if (typeof existingWidget.widgetWindow?.show === "function") {
+                existingWidget.widgetWindow.show();
+            }
+            if (typeof existingWidget.widgetWindow?.takeFocus === "function") {
+                existingWidget.widgetWindow.takeFocus();
+            }
+            return existingWidget;
+        }
+
+        if (!this._codeMapLoadPromise) {
+            this._codeMapLoadPromise = (async () => {
+                await lazyLoad([
+                    "widgets/CallGraphAnalyzer",
+                    "widgets/CallGraphLayout",
+                    "widgets/CallGraphWidget"
+                ]);
+                if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
+                    this.activity.codeMapWidget = new CallGraphWidget(this.activity);
+                }
+                return this.activity.codeMapWidget;
+            })()
+                .catch(err => {
+                    if (typeof debugLog === "function") {
+                        debugLog("Failed to open Code Map:", err);
+                    }
+                    return null;
+                })
+                .finally(() => {
+                    this._codeMapLoadPromise = null;
+                });
+        }
+
+        return this._codeMapLoadPromise;
     }
 
     showKeyboardShortcuts() {
@@ -450,6 +498,7 @@ const setupHelpController = activity => {
     activity.showKeyboardShortcuts = (...args) => controller.showKeyboardShortcuts(...args);
     activity.toggleJSWindow = (...args) => controller.toggleJSEditor(...args);
     activity.doAnalytics = (...args) => controller.showStats(...args);
+    activity.showCodeMap = (...args) => controller.showCodeMap(...args);
     activity._saveHelpBlocks = (...args) => controller.saveHelpBlocks(...args);
 
     return controller;

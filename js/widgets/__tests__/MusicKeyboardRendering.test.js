@@ -192,11 +192,23 @@ describe("MusicKeyboardRendering", () => {
         expect(firstDurationCell.getAttribute("tabindex")).toBe("-1");
         expect(keyboard._createpiesubmenu).toHaveBeenCalledWith("cells-1", "250", "0.25");
 
-        const left = { key: "ArrowLeft", preventDefault: jest.fn(), target: secondCell };
-        secondCell.onkeydown(left);
-        expect(left.preventDefault).toHaveBeenCalled();
-        expect(firstDurationCell.getAttribute("tabindex")).toBe("0");
-        expect(secondCell.getAttribute("tabindex")).toBe("-1");
+        for (const [from, key, to] of [
+            [secondCell, "ArrowRight", secondCell],
+            [secondCell, "ArrowLeft", firstDurationCell],
+            [firstDurationCell, "ArrowLeft", firstDurationCell],
+            [firstDurationCell, "ArrowRight", secondCell]
+        ]) {
+            from.focus();
+            const workspaceKeydown = jest.fn();
+            document.addEventListener("keydown", workspaceKeydown, { once: true });
+            const arrow = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true });
+            from.dispatchEvent(arrow);
+            document.removeEventListener("keydown", workspaceKeydown);
+            expect(arrow.defaultPrevented).toBe(true);
+            expect(workspaceKeydown).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(to);
+            expect(to.getAttribute("tabindex")).toBe("0");
+        }
 
         expect(secondGridCell.getAttribute("tabindex")).toBe("-1");
         expect(secondGridCell.getAttribute("role")).toBe("button");
@@ -335,6 +347,18 @@ describe("MusicKeyboardRendering", () => {
             expect(keyboard.loadHandler).toHaveBeenCalledTimes(keyboard.idContainer.length);
             expect(keyboard.idContainer.map(entry => entry[0])).toEqual(["whiteRow0", "hertzRow0"]);
             expect(keyboard.addKeyboardShortcuts).toHaveBeenCalled();
+        });
+
+        test("shows the shortcut letter on white padding keys", () => {
+            drawKeyboard([
+                { noteName: "G", noteOctave: 4, blockNumber: 5 },
+                { noteName: "A", noteOctave: 4, blockNumber: 100001 },
+                { noteName: "B", noteOctave: 4, blockNumber: 100002 }
+            ]);
+
+            expect(docById("whiteRow0").textContent).toBe("(A)G4");
+            expect(docById("whiteRow1").textContent).toBe("(S)");
+            expect(docById("whiteRow2").textContent).toBe("(D)");
         });
 
         test("always ends the white keys with a rest key", () => {

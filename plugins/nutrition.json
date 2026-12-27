@@ -34,9 +34,9 @@
         "water": "const get_eatme = function (name, label) {    const block = new ProtoBlock(name);    block.palette = globalActivity.palettes.dict['eatme'];    globalActivity.blocks.protoBlockDict[name] = block;    block.staticLabels.push(label);    block.adjustWidthToLabel();    block.oneArgMathBlock();    block.dockTypes[1] = 'mediain';};const show_value = function (name, label) {    const block = new ProtoBlock(name);    block.palette = globalActivity.palettes.dict['eatme'];    globalActivity.blocks.protoBlockDict[name] = block;    block.staticLabels.push(label);    block.adjustWidthToLabel();    block.parameterBlock();};const eat = function (name, label) {    const block = new ProtoBlock(name);    block.palette = globalActivity.palettes.dict['eatme'];    globalActivity.blocks.protoBlockDict[name] = block;    block.staticLabels.push(label);    block.adjustWidthToLabel();    block.oneArgBlock();    block.dockTypes[1] = 'mediain';};const action = function (name, label) {    const block = new ProtoBlock(name);    block.palette = globalActivity.palettes.dict['eatme'];    globalActivity.blocks.protoBlockDict[name] = block;    block.staticLabels.push(label);    block.adjustWidthToLabel();    block.zeroArgBlock();};const food_block = function (blkname, name) {    const block = new ProtoBlock(blkname);    block.palette = globalActivity.palettes.dict['food'];    globalActivity.blocks.protoBlockDict[blkname] = block;    block.image = globalActivity.pluginsImages[blkname];    block.staticLabels.push(name);    block.adjustWidthToLabel();    block.mediaBlock();};food_block('water', _('water'));"
     },
     "PARAMETERPLUGINS": {
-        "calories )": "value = globalActivity.logo.pluginVars['nutrition']['calories'];",
+        "calories": "value = globalActivity.logo.pluginVars['nutrition']['calories'];",
         "protein": "value = globalActivity.logo.pluginVars['nutrition']['protein'];",
-        "carbohydrates": "value = globalActivity.logo.pluginVars['nutrition']['carbohydrates'];",
+        "carbohydrates": "value = globalActivity.logo.pluginVars['nutrition']['carbohydrate'];",
         "fiber": "value = globalActivity.logo.pluginVars['nutrition']['fiber'];",
         "fat": "value = globalActivity.logo.pluginVars['nutrition']['fat'];"
     },

@@ -135,7 +135,6 @@
     "osvVulnerabilityAlerts": true,
 
     "ignoreDeps": [
-        "jquery-ui-dist",
         "materialize-css",
         "ajv"
     ]

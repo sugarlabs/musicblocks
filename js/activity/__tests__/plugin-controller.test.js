@@ -94,10 +94,13 @@ describe("PluginController.initializePluginState", () => {
             PALETTEFILLCOLORS: {},
             PALETTESTROKECOLORS: {},
             PALETTEHIGHLIGHTCOLORS: {},
+            HIGHLIGHTSTROKECOLORS: {},
             FLOWPLUGINS: {},
             ARGPLUGINS: {},
             BLOCKPLUGINS: {},
             MACROPLUGINS: {},
+            SETTERPLUGINS: {},
+            PARAMETERPLUGINS: {},
             ONLOAD: {},
             ONSTART: {},
             ONSTOP: {}
@@ -271,7 +274,8 @@ describe("PluginController.loadBuiltInPluginFromXHR", () => {
         xhrMock.status = 200;
         await xhrMock.onload();
 
-        await promise;
+        const result = await promise;
+        expect(result).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
     });
@@ -285,9 +289,57 @@ describe("PluginController.loadBuiltInPluginFromXHR", () => {
         xhrMock.status = 200;
         await xhrMock.onload();
 
-        await promise;
+        const result = await promise;
+        expect(result).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
+    });
+
+    test("resolves false cleanly when processRawPluginData rejects", async () => {
+        const activity = makeActivity();
+        global.processRawPluginData.mockRejectedValue(new Error("parse failure"));
+        setupPluginController(activity);
+
+        const promise = activity.pluginController.loadBuiltInPluginFromXHR("weather");
+        xhrMock.status = 200;
+        await xhrMock.onload();
+
+        await expect(promise).resolves.toBe(false);
+        expect(activity.storage.plugins).toBeNull();
+    });
+
+    test("resolves false cleanly when xhr.send throws synchronously", async () => {
+        const activity = makeActivity();
+        xhrMock.send.mockImplementation(() => {
+            throw new Error("network failure");
+        });
+        setupPluginController(activity);
+
+        const result = await activity.pluginController.loadBuiltInPluginFromXHR("weather");
+        expect(result).toBe(false);
+    });
+
+    test("accepts status 0 with non-empty body under file:// protocol", async () => {
+        const originalSelf = global.self;
+        global.self = { location: { protocol: "file:" } };
+
+        try {
+            const activity = makeActivity();
+            const parsed = { PALETTEPLUGINS: { weather: {} } };
+            global.processRawPluginData.mockResolvedValue(parsed);
+            global.preparePluginExports.mockReturnValue(JSON.stringify(parsed));
+            setupPluginController(activity);
+
+            xhrMock.responseText = '{"PALETTEPLUGINS":{"weather":{}}}';
+            xhrMock.status = 0;
+
+            const promise = activity.pluginController.loadBuiltInPluginFromXHR("weather");
+            await xhrMock.onload();
+
+            expect(await promise).toBe(true);
+        } finally {
+            global.self = originalSelf;
+        }
     });
 
     test("resolves false on network error (onerror)", async () => {
@@ -332,8 +384,12 @@ describe("PluginController.loadPluginFromFileContent", () => {
         global.preparePluginExports.mockReturnValue(raw);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent(raw, "file:nutrition.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            raw,
+            "file:nutrition.json"
+        );
 
+        expect(loaded).toBe(true);
         expect(global.processRawPluginData).toHaveBeenCalledWith(
             activity,
             raw,
@@ -343,26 +399,107 @@ describe("PluginController.loadPluginFromFileContent", () => {
         expect(activity.storage.plugins).toBe(raw);
     });
 
-    test("does not persist when processRawPluginData returns null", async () => {
+    test("does not persist and returns false when processRawPluginData returns null", async () => {
         const activity = makeActivity();
         global.processRawPluginData.mockResolvedValue(null);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent("bad", "file:bad.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            "bad",
+            "file:bad.json"
+        );
 
+        expect(loaded).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
     });
 
-    test("does not persist when processRawPluginData returns undefined", async () => {
+    test("does not persist and returns false when processRawPluginData returns undefined", async () => {
         const activity = makeActivity();
         global.processRawPluginData.mockResolvedValue(undefined);
         setupPluginController(activity);
 
-        await activity.pluginController.loadPluginFromFileContent("bad", "file:bad.json");
+        const loaded = await activity.pluginController.loadPluginFromFileContent(
+            "bad",
+            "file:bad.json"
+        );
 
+        expect(loaded).toBe(false);
         expect(global.preparePluginExports).not.toHaveBeenCalled();
         expect(activity.storage.plugins).toBeNull();
+    });
+});
+
+describe("PluginController.loadPluginFromFile", () => {
+    const originalFileReader = global.FileReader;
+    let readerMock;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.useFakeTimers();
+        readerMock = {
+            result: "",
+            error: null,
+            onload: null,
+            onerror: null,
+            onabort: null,
+            readAsText: jest.fn()
+        };
+        global.FileReader = jest.fn(() => readerMock);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.FileReader = originalFileReader;
+    });
+
+    test("returns false when no file is provided", async () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+
+        await expect(activity.pluginController.loadPluginFromFile(null)).resolves.toBe(false);
+    });
+
+    test("reads file content, processes plugin, and resolves true", async () => {
+        const activity = makeActivity();
+        const raw = '{"PALETTEPLUGINS":{"nutrition":{}}}';
+        const parsed = { PALETTEPLUGINS: { nutrition: {} } };
+        global.processRawPluginData.mockResolvedValue(parsed);
+        global.preparePluginExports.mockReturnValue(raw);
+        setupPluginController(activity);
+
+        const promise = activity.pluginController.loadPluginFromFile({ name: "nutrition.json" });
+        readerMock.result = raw;
+        readerMock.onload();
+        jest.advanceTimersByTime(200);
+
+        await expect(promise).resolves.toBe(true);
+        expect(global.processRawPluginData).toHaveBeenCalledWith(
+            activity,
+            raw,
+            "file:nutrition.json"
+        );
+    });
+
+    test("rejects cleanly on FileReader error, abort, or processing failure", async () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+
+        const errPromise = activity.pluginController.loadPluginFromFile({ name: "broken.json" });
+        readerMock.error = new Error("disk read failed");
+        readerMock.onerror();
+        await expect(errPromise).rejects.toThrow("disk read failed");
+
+        const abortPromise = activity.pluginController.loadPluginFromFile({ name: "aborted.json" });
+        readerMock.onabort();
+        await expect(abortPromise).rejects.toThrow("aborted");
+
+        global.processRawPluginData.mockRejectedValueOnce(new Error("corrupt plugin"));
+        const procPromise = activity.pluginController.loadPluginFromFile({ name: "bad.json" });
+        readerMock.result = "{";
+        readerMock.onload();
+        jest.advanceTimersByTime(200);
+        await expect(procPromise).rejects.toThrow("corrupt plugin");
     });
 });
 
@@ -461,6 +598,63 @@ describe("PluginController.deletePluginFromStorage", () => {
         expect(() => {
             activity.pluginController.deletePluginFromStorage("weather", []);
         }).not.toThrow();
+    });
+
+    test("removes the palette's highlight stroke color and its setter and parameter blocks", () => {
+        const activity = makeActivity({
+            plugins: makeStorageObj({
+                HIGHLIGHTSTROKECOLORS: { weather: "#ddd", maths: "#eee" },
+                SETTERPLUGINS: { settemperature: "code", setangle: "code" },
+                PARAMETERPLUGINS: { temperature: "value = 1;", angle: "value = 2;" }
+            })
+        });
+        const protoList = [{ name: "settemperature" }, { name: "temperature" }];
+        setupPluginController(activity);
+
+        expect(activity.pluginController.deletePluginFromStorage("weather", protoList)).toBe(true);
+
+        const stored = JSON.parse(activity.storage.plugins);
+        expect(stored.HIGHLIGHTSTROKECOLORS).toEqual({ maths: "#eee" });
+        expect(stored.SETTERPLUGINS).toEqual({ setangle: "code" });
+        expect(stored.PARAMETERPLUGINS).toEqual({ angle: "value = 2;" });
+    });
+
+    test("deletePluginFromSession removes the palette's entries from pluginObjs", () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginController.initializePluginState();
+        Object.assign(activity.pluginObjs, {
+            PALETTEPLUGINS: { weather: "icon", maths: "icon" },
+            HIGHLIGHTSTROKECOLORS: { weather: "#ddd", maths: "#eee" },
+            SETTERPLUGINS: { settemperature: "code", setangle: "code" },
+            PARAMETERPLUGINS: { temperature: "value = 1;", angle: "value = 2;" }
+        });
+
+        activity.pluginController.deletePluginFromSession("weather", [
+            { name: "settemperature" },
+            { name: "temperature" }
+        ]);
+
+        expect(activity.pluginObjs.PALETTEPLUGINS).toEqual({ maths: "icon" });
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ maths: "#eee" });
+        expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ setangle: "code" });
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ angle: "value = 2;" });
+    });
+
+    test("deletePluginFromSession tolerates missing sections and pluginObjs", () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginObjs = { PALETTEPLUGINS: { weather: "icon" } };
+
+        expect(() =>
+            activity.pluginController.deletePluginFromSession("weather", [{ name: "x" }])
+        ).not.toThrow();
+        expect(activity.pluginObjs.PALETTEPLUGINS).toEqual({});
+
+        activity.pluginObjs = null;
+        expect(() =>
+            activity.pluginController.deletePluginFromSession("weather", [])
+        ).not.toThrow();
     });
 
     test("handles missing optional keys (BLOCKPLUGINS, ARGPLUGINS, MACROPLUGINS, etc.) without error", () => {

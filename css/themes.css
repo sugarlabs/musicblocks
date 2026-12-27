@@ -129,6 +129,25 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     background-color: var(--color-bg-secondary) !important;
 }
 
+/* Widget cells and panels rendered with light platformColor backgrounds
+   (labelColor, selectorBackground, selectorSelected, rulerHighlight) need dark
+   inverse text in dark mode instead of inheriting light .wfbWidget text. */
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow > td.headcol td,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget table[id^="rulerCellTable"] td,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #editOctave .editMenus,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit #preview,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit #done_ {
+    color: var(--color-text-inverse) !important;
+}
+
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit input {
+    color: var(--color-selector-text) !important;
+}
+
 .dark .popupMsg {
     background-color: var(--color-brand-primary-hover);
     /* --color-text-secondary (#d1d5db) was designed for text on the dark
@@ -597,6 +616,31 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
 .highcontrast .mb-system-dialog .wfbWidget {
     color: #fff !important;
     background-color: #000 !important;
+}
+
+/* Widget cells and panels rendered with light/white platformColor surfaces
+   need dark inverse text in high-contrast mode instead of white-on-white or
+   white-on-cyan. */
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow > td.headcol td,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
+.highcontrast
+    #floatingWindows
+    > .windowFrame
+    > .wfWinBody
+    .wfbWidget
+    table[id^="rulerCellTable"]
+    td,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #editOctave .editMenus,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit #preview,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit #done_ {
+    color: var(--color-text-inverse) !important;
+}
+
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #userEdit input {
+    color: var(--color-selector-text) !important;
 }
 
 .highcontrast .popupMsg {
@@ -1627,8 +1671,21 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     border: 1px solid var(--color-border-primary) !important;
 }
 
-.dark .aidebugger-consent-banner {
+.dark .aidebugger-consent-banner,
+.dark .ai-consent-banner {
     background-color: var(--color-warning-bg) !important;
+    color: var(--color-text-primary) !important;
+    border: 1px solid var(--color-border-primary) !important;
+}
+
+.dark .ai-consent-accept {
+    background-color: var(--color-brand-primary) !important;
+    color: var(--color-text-inverse) !important;
+    border: 1px solid var(--color-brand-primary) !important;
+}
+
+.dark .ai-consent-cancel {
+    background-color: var(--color-bg-secondary) !important;
     color: var(--color-text-primary) !important;
     border: 1px solid var(--color-border-primary) !important;
 }
@@ -1674,10 +1731,23 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     border: 1px solid var(--color-border-primary) !important;
 }
 
-.highcontrast .aidebugger-consent-banner {
+.highcontrast .aidebugger-consent-banner,
+.highcontrast .ai-consent-banner {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
     border: 1px solid var(--color-border-primary) !important;
+}
+
+.highcontrast .ai-consent-accept {
+    background-color: var(--color-brand-primary) !important;
+    color: var(--color-text-inverse) !important;
+    border: 2px solid var(--color-border-primary) !important;
+}
+
+.highcontrast .ai-consent-cancel {
+    background-color: var(--color-bg-primary) !important;
+    color: var(--color-text-primary) !important;
+    border: 2px solid var(--color-border-primary) !important;
 }
 
 /* Music Keyboard Widget & Keys across themes */
@@ -1713,4 +1783,106 @@ table.black > tbody > tr > td.spacer {
 .highcontrast #mkbOuterDiv {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
+}
+
+/* ==========================================================================
+   Timbre Widget — dark & high-contrast
+   ========================================================================== */
+
+.dark #timbreTable {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+}
+
+#timbreTable label {
+    color: inherit;
+}
+
+.dark #timbreTable .s,
+.dark #timbreTable #s0,
+.dark #timbreTable #s1,
+.dark #timbreTable #s2,
+.dark #timbreTable #s3,
+.dark #timbreTable #s4,
+.dark #timbreTable #s5,
+.dark #timbreTable #sOsc0,
+.dark #timbreTable #sOsc1,
+.dark #timbreTable #sFx0,
+.dark #timbreTable #sFx1,
+.dark #timbreTable #sFx2,
+.dark #timbreTable #sS0,
+.dark #timbreTable #sS1 {
+    color: var(--color-text-primary);
+    text-shadow: none;
+}
+
+.dark #timbreTable .circle {
+    background-color: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+}
+
+.dark #timbreTable .rangeslidervalue {
+    background-color: var(--color-bg-tertiary);
+    color: var(--color-text-primary);
+}
+
+.dark #timbreTable select {
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+}
+
+.highcontrast #timbreTable {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+}
+
+.highcontrast #timbreTable .s,
+.highcontrast #timbreTable #s0,
+.highcontrast #timbreTable #s1,
+.highcontrast #timbreTable #s2,
+.highcontrast #timbreTable #s3,
+.highcontrast #timbreTable #s4,
+.highcontrast #timbreTable #s5,
+.highcontrast #timbreTable #sOsc0,
+.highcontrast #timbreTable #sOsc1,
+.highcontrast #timbreTable #sFx0,
+.highcontrast #timbreTable #sFx1,
+.highcontrast #timbreTable #sFx2,
+.highcontrast #timbreTable #sS0,
+.highcontrast #timbreTable #sS1 {
+    color: var(--color-text-primary);
+    text-shadow: none;
+}
+
+.highcontrast #timbreTable .circle {
+    background-color: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+}
+
+.highcontrast #timbreTable .rangeslidervalue {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-primary);
+}
+
+.highcontrast #timbreTable select {
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+}
+
+/* "what changed" line under each Time Travel moment */
+.git-tt-changes {
+    font-size: 12px;
+    font-weight: 600;
+    color: #4b5563;
+    margin: 2px 0 6px;
+    word-break: break-word;
+}
+.dark .git-tt-changes {
+    color: #d1d5db;
+}
+.highcontrast .git-tt-changes {
+    color: #fff !important;
 }

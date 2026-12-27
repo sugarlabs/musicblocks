@@ -92,6 +92,11 @@ describe("HarmonyUtils.describeInterval", () => {
         expect(HarmonyUtils.describeInterval(Infinity, E4)).toBeNull();
         expect(HarmonyUtils.describeInterval(undefined, E4)).toBeNull();
     });
+
+    it("returns null when the frequency ratio overflows or underflows", () => {
+        expect(HarmonyUtils.describeInterval(1e-308, 1e308)).toBeNull();
+        expect(HarmonyUtils.describeInterval(1e308, 1e-308)).toBeNull();
+    });
 });
 
 describe("HarmonyUtils.findChord", () => {
@@ -122,6 +127,13 @@ describe("HarmonyUtils.findChord", () => {
     it("returns null for dyads and unknown shapes", () => {
         expect(HarmonyUtils.findChord([0, 4])).toBeNull();
         expect(HarmonyUtils.findChord([0, 1, 2])).toBeNull();
+    });
+
+    it("normalizes negative pitch classes, filters non-finite values, and handles non-arrays", () => {
+        expect(HarmonyUtils.findChord([0, -8, -5])).toEqual({ name: "major", root: 0 });
+        expect(HarmonyUtils.findChord([0, 4, NaN, 7])).toEqual({ name: "major", root: 0 });
+        expect(HarmonyUtils.findChord(null)).toBeNull();
+        expect(HarmonyUtils.findChord(undefined)).toBeNull();
     });
 });
 
@@ -169,6 +181,82 @@ describe("HarmonyUtils.analyze", () => {
         ]);
         expect(result.intervals).toHaveLength(1);
         expect(result.intervals[0].name).toBe("major 3");
+        expect(result.chord).toBeNull();
+    });
+
+    it("filters null or non-finite interval results without breaking chord voice alignment", () => {
+        const spy = jest.spyOn(HarmonyUtils, "describeInterval");
+        spy.mockImplementationOnce(() => null)
+            .mockImplementationOnce(() => ({ name: "minor 3", semitones: 3, played: 1.2 }))
+            .mockImplementationOnce(() => ({ name: "minor 6", semitones: 8, played: 1.6 }))
+            .mockImplementationOnce(() => ({ name: "invalid", semitones: NaN, played: 1 }));
+
+        try {
+            const result = HarmonyUtils.analyze([
+                { label: "E4", frequency: E4 },
+                { label: "SKIP", frequency: E4 + 1 },
+                { label: "G4", frequency: G4 },
+                { label: "C5", frequency: 2 * C4 },
+                { label: "BAD", frequency: 2 * E4 }
+            ]);
+
+            expect(result.intervals).toHaveLength(2);
+            expect(result.chord).toEqual({ name: "major", root: "C5" });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it("normalizes negative semitones when computing chord pitch classes", () => {
+        const spy = jest.spyOn(HarmonyUtils, "describeInterval");
+        spy.mockImplementationOnce(() => ({
+            name: "minor 6",
+            semitones: -8,
+            played: 0.63
+        })).mockImplementationOnce(() => ({ name: "perfect 4", semitones: -5, played: 0.75 }));
+
+        try {
+            const result = HarmonyUtils.analyze([
+                { label: "C4", frequency: C4 },
+                { label: "E4", frequency: E4 },
+                { label: "G4", frequency: G4 }
+            ]);
+            expect(result.chord).toEqual({ name: "major", root: "C4" });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it("handles missing rootVoice label or unmatched chord root safely", () => {
+        const spy = jest.spyOn(HarmonyUtils, "findChord").mockReturnValueOnce({
+            name: "major",
+            root: 99
+        });
+        try {
+            const result = HarmonyUtils.analyze([
+                { label: "C4", frequency: C4 },
+                { label: "E4", frequency: E4 },
+                { label: "G4", frequency: G4 }
+            ]);
+            expect(result.chord).toEqual({ name: "major", root: "" });
+        } finally {
+            spy.mockRestore();
+        }
+
+        const noLabel = HarmonyUtils.analyze([
+            { frequency: C4 },
+            { label: "E4", frequency: E4 },
+            { label: "G4", frequency: G4 }
+        ]);
+        expect(noLabel.chord).toEqual({ name: "major", root: "" });
+    });
+
+    it("handles extreme frequency ratios without crashing", () => {
+        const result = HarmonyUtils.analyze([
+            { label: "LOW", frequency: 1e-308 },
+            { label: "HIGH", frequency: 1e308 }
+        ]);
+        expect(result.intervals).toEqual([]);
         expect(result.chord).toBeNull();
     });
 });
@@ -395,6 +483,14 @@ describe("HarmonyUtils.classifyConsonance", () => {
     it("returns null for an invalid interval", () => {
         expect(HarmonyUtils.classifyConsonance(null)).toBeNull();
         expect(HarmonyUtils.classifyConsonance({ played: NaN, semitones: 7 })).toBeNull();
+        expect(HarmonyUtils.classifyConsonance({ played: 1.25, semitones: NaN })).toBeNull();
+        expect(HarmonyUtils.classifyConsonance({ played: 1.5, semitones: NaN })).toBeNull();
+    });
+
+    it("normalizes negative semitones when classifying consonance", () => {
+        expect(HarmonyUtils.classifyConsonance({ played: 200 / 320, semitones: -8 })).toBe(
+            "imperfect"
+        );
     });
 });
 
@@ -601,10 +697,42 @@ describe("HarmonyUtils.noteToPitchClass", () => {
         }
     });
 
+    it("parses numeric A-based pitch numbers (matching numberToPitch)", () => {
+        expect(HarmonyUtils.noteToPitchClass(0)).toBe(9); // A0
+        expect(HarmonyUtils.noteToPitchClass(1)).toBe(10); // A#0
+        expect(HarmonyUtils.noteToPitchClass(2)).toBe(11); // B0
+        expect(HarmonyUtils.noteToPitchClass(3)).toBe(0); // C1
+        expect(HarmonyUtils.noteToPitchClass(39)).toBe(0); // C4
+        expect(HarmonyUtils.noteToPitchClass(-1)).toBe(8); // G#
+        expect(HarmonyUtils.noteToPitchClass(3.2)).toBe(0); // rounds to 3 (C)
+    });
+
+    it("delegates numeric pitches to numberToPitch when available", () => {
+        const originalHelper = global.numberToPitch;
+        try {
+            global.numberToPitch = jest.fn(num => {
+                const table = ["A", "B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭"];
+                return [table[((num % 12) + 12) % 12], 4];
+            });
+            expect(HarmonyUtils.noteToPitchClass(0)).toBe(9);
+            expect(HarmonyUtils.noteToPitchClass(1)).toBe(10);
+            expect(HarmonyUtils.noteToPitchClass(39)).toBe(0);
+            expect(HarmonyUtils.noteToPitchClass(0.49999999999999994)).toBe(9);
+            expect(HarmonyUtils.noteToPitchClass(-0.1)).toBe(9);
+            expect(global.numberToPitch).toHaveBeenCalledWith(0);
+            expect(global.numberToPitch).toHaveBeenCalledWith(39);
+        } finally {
+            global.numberToPitch = originalHelper;
+        }
+    });
+
     it("returns null for invalid inputs", () => {
         expect(HarmonyUtils.noteToPitchClass(null)).toBeNull();
         expect(HarmonyUtils.noteToPitchClass(undefined)).toBeNull();
         expect(HarmonyUtils.noteToPitchClass("")).toBeNull();
+        expect(HarmonyUtils.noteToPitchClass(NaN)).toBeNull();
+        expect(HarmonyUtils.noteToPitchClass(Infinity)).toBeNull();
+        expect(HarmonyUtils.noteToPitchClass(-Infinity)).toBeNull();
         expect(HarmonyUtils.noteToPitchClass("invalid")).toBeNull();
         expect(HarmonyUtils.noteToPitchClass("NaNHz")).toBeNull();
     });
@@ -628,6 +756,7 @@ describe("HarmonyUtils.parseKey", () => {
 
     it("normalizes numeric key signatures using A-based convention (matching numberToPitch)", () => {
         expect(HarmonyUtils.parseKey(0)).toEqual(["A", "major"]);
+        expect(HarmonyUtils.parseKey(1)).toEqual(["B♭", "major"]);
         expect(HarmonyUtils.parseKey(2)).toEqual(["B", "major"]);
         expect(HarmonyUtils.parseKey(3)).toEqual(["C", "major"]);
         expect(HarmonyUtils.parseKey(39)).toEqual(["C", "major"]);
@@ -762,6 +891,25 @@ describe("HarmonyUtils.romanNumeral", () => {
             expect(res.inversionName).toBe("1st inversion");
             expect(res.roman).toBe("i⁶");
             expect(res.formatted).toBe("i⁶ (1st inversion) in C minor");
+        });
+    });
+
+    describe("Translation", () => {
+        afterEach(() => {
+            global._.mockImplementation(str => str);
+        });
+
+        it("does not use the In scale's name as the preposition (#11029)", () => {
+            // locales/ja.json translates the msgid "in" as the Japanese In scale.
+            global._.mockImplementation(str => (str === "in" ? "陰音階" : str));
+            const res = HarmonyUtils.romanNumeral("G", "major", "C major", "G");
+            expect(res.formatted).toBe("V in C major");
+        });
+
+        it("lets translators reorder the chord and the key", () => {
+            global._.mockImplementation(str => (str === "%1 in %2" ? "%2 の %1" : str));
+            const res = HarmonyUtils.romanNumeral("G", "dominant 7th", "C major", "B");
+            expect(res.formatted).toBe("C major の V⁶₅ (1st inversion)");
         });
     });
 
@@ -931,6 +1079,53 @@ describe("HarmonyUtils.romanNumeral", () => {
             const res2 = HarmonyUtils.romanNumeral("261.63Hz", "major", "C major", "261.63Hz");
             expect(res2).not.toBeNull();
             expect(res2.roman).toBe("I");
+        });
+
+        it("handles numeric pitch inputs and 0 for root, key, and bass", () => {
+            const rootZero = HarmonyUtils.romanNumeral(0, "major", "A major");
+            expect(rootZero).not.toBeNull();
+            expect(rootZero.roman).toBe("I");
+            expect(rootZero.formatted).toBe("I in A major");
+
+            const bassZero = HarmonyUtils.romanNumeral(39, "major", "C major", 0);
+            expect(bassZero).not.toBeNull();
+            expect(bassZero.roman).toBe("I/A");
+            expect(bassZero.inversion).toBe(-1);
+            expect(bassZero.formatted).toBe("I/A in C major");
+
+            const stringRootBassZero = HarmonyUtils.romanNumeral("C", "major", "C major", 0);
+            expect(stringRootBassZero).not.toBeNull();
+            expect(stringRootBassZero.roman).toBe("I/A");
+            expect(stringRootBassZero.inversion).toBe(-1);
+
+            const firstInv = HarmonyUtils.romanNumeral(39, "major", "C major", 43);
+            expect(firstInv).not.toBeNull();
+            expect(firstInv.roman).toBe("I⁶");
+            expect(firstInv.inversion).toBe(1);
+
+            const secondInv = HarmonyUtils.romanNumeral(39, "major", "C major", 46);
+            expect(secondInv).not.toBeNull();
+            expect(secondInv.roman).toBe("I⁶⁴");
+            expect(secondInv.inversion).toBe(2);
+
+            const minorInv = HarmonyUtils.romanNumeral(0, "minor", "A minor", 3);
+            expect(minorInv).not.toBeNull();
+            expect(minorInv.roman).toBe("i⁶");
+            expect(minorInv.inversion).toBe(1);
+
+            const allNumeric = HarmonyUtils.romanNumeral(0, "major", 0);
+            expect(allNumeric).not.toBeNull();
+            expect(allNumeric.roman).toBe("I");
+            expect(allNumeric.formatted).toBe("I in A major");
+
+            const flatSlash = HarmonyUtils.romanNumeral(39, "major", "C major", 1);
+            expect(flatSlash).not.toBeNull();
+            expect(flatSlash.roman).toBe("I/B♭");
+            expect(flatSlash.inversion).toBe(-1);
+
+            expect(HarmonyUtils.romanNumeral(NaN, "major", "C major")).toBeNull();
+            expect(HarmonyUtils.romanNumeral(Infinity, "major", "C major")).toBeNull();
+            expect(HarmonyUtils.romanNumeral(39, "major", "C major", NaN).inversion).toBe(0);
         });
     });
 });
