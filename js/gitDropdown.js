@@ -433,7 +433,12 @@ class GitDropdownUI {
         const top = Math.max(8, Math.min(triggerRect.bottom, window.innerHeight - 80));
         menu.style.left = `${(parseFloat(menu.style.left) || 0) + left - menuRect.left}px`;
         menu.style.top = `${(parseFloat(menu.style.top) || 0) + top - menuRect.top}px`;
-        menu.style.maxHeight = `${Math.max(0, window.innerHeight - top - 8)}px`;
+        // Override the shared dropdown rule's !important height cap.
+        menu.style.setProperty(
+            "max-height",
+            `${Math.max(0, window.innerHeight - top - 8)}px`,
+            "important"
+        );
         menu.style.overflowY = "auto";
     }
 

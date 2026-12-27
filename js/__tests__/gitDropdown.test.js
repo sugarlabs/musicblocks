@@ -145,7 +145,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     test("keeps the project menu inside a narrow viewport and below its trigger", () => {
         const menu = {
-            style: { left: "300px", top: "64px" },
+            style: Object.assign(document.createElement("div").style, {
+                left: "300px",
+                top: "64px"
+            }),
             getBoundingClientRect: () => ({ left: 300, top: 64, width: 240, height: 300 })
         };
         const originalGet = document.getElementById;
@@ -161,6 +164,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(menu.style.top).toBe("64px");
             expect(menu.style.maxWidth).toBe("304px");
             expect(menu.style.maxHeight).toBe("168px");
+            expect(menu.style.getPropertyPriority("max-height")).toBe("important");
             expect(menu.style.overflowY).toBe("auto");
         } finally {
             document.getElementById = originalGet;
