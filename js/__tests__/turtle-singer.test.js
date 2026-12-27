@@ -1359,6 +1359,25 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         activityMock.logo = logoMock;
     });
 
+    test("should restore the key, movable do and pitch number offset after counting", () => {
+        const singer = turtleMock.singer;
+        singer.keySignature = "C major";
+        singer.movable = false;
+        singer.pitchNumberOffset = 39;
+        // The counted stack runs Set key, Movable do and Set pitch number offset.
+        logoMock.runFromBlockNow = jest.fn(() => {
+            singer.keySignature = "D minor";
+            singer.movable = true;
+            singer.pitchNumberOffset = 41;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(singer.keySignature).toBe("C major");
+        expect(singer.movable).toBe(false);
+        expect(singer.pitchNumberOffset).toBe(39);
+    });
+
     test("should keep the counted stack out of the notation", () => {
         logoMock.runWithoutNotation = jest.fn();
 
@@ -2197,6 +2216,25 @@ describe("noteCounter regression behavior", () => {
 
         expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
         expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
+    test("should restore the key, movable do and pitch number offset after counting", () => {
+        singer.keySignature = "C major";
+        singer.movable = false;
+        singer.pitchNumberOffset = 39;
+        // The counted stack runs Set key, Movable do and Set pitch number offset.
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.keySignature = "D minor";
+            singer.movable = true;
+            singer.pitchNumberOffset = 41;
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(activityMock.logo.runFromBlockNow).toHaveBeenCalled();
+        expect(singer.keySignature).toBe("C major");
+        expect(singer.movable).toBe(false);
+        expect(singer.pitchNumberOffset).toBe(39);
     });
 
     test("should restore execution state after counting notes", () => {
