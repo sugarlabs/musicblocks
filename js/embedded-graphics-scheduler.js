@@ -175,6 +175,7 @@ class EmbeddedGraphicsScheduler {
                 case "settranslucency":
                 case "setgrey":
                 case "setpensize":
+                case "setfont":
                     this._pen(tur, suppressOutput, turtle, name, b, waitTime);
                     break;
 
@@ -183,6 +184,10 @@ class EmbeddedGraphicsScheduler {
                     if (!suppressOutput) {
                         this._pen(tur, suppressOutput, turtle, name, null, waitTime);
                     }
+                    break;
+
+                case "background":
+                    this._background(tur, suppressOutput, turtle, waitTime);
                     break;
 
                 case "clear":
@@ -344,6 +349,9 @@ class EmbeddedGraphicsScheduler {
                 case "setpensize":
                     tur.painter.doSetPensize(arg);
                     break;
+                case "setfont":
+                    tur.painter.doSetFont(arg);
+                    break;
             }
         };
 
@@ -351,6 +359,20 @@ class EmbeddedGraphicsScheduler {
             _penSwitch(...readArgs());
         } else {
             this._runLater(tur, timeout, readArgs, _penSwitch);
+        }
+    }
+
+    _background(tur, suppressOutput, turtle, timeout) {
+        const logo = this._logo;
+        const _setBackground = () => {
+            logo.turtles.setBackgroundColor(turtle);
+            logo.svgOutput = "";
+        };
+
+        if (suppressOutput) {
+            _setBackground();
+        } else {
+            logo._timerManager.setGuardedTimeout(_setBackground, timeout, this._stopped(tur));
         }
     }
 

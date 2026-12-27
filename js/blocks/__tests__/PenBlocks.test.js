@@ -325,4 +325,26 @@ describe("setupPenBlocks", () => {
         activity.blocks.blockList.background.flow([], logo, 0);
         expect(logo.svgOutput).toBe("");
     });
+
+    test("background inside a note waits for the note's graphics", () => {
+        turtle.singer.inNoteBlock.push("note1");
+        turtle.singer.embeddedGraphics.note1 = [];
+        logo.svgOutput = "<path/>";
+
+        activity.blocks.blockList.background.flow([], logo, 0, "background");
+
+        expect(turtle.singer.embeddedGraphics.note1).toEqual(["background"]);
+        expect(activity.turtles.setBackgroundColor).not.toHaveBeenCalled();
+        expect(logo.svgOutput).toBe("<path/>");
+    });
+
+    test("setfont inside a note waits for the note's graphics", () => {
+        turtle.singer.inNoteBlock.push("note1");
+        turtle.singer.embeddedGraphics.note1 = [];
+
+        activity.blocks.blockList.setfont.flow(["Arial"], logo, 0, "setfont");
+
+        expect(turtle.singer.embeddedGraphics.note1).toEqual(["setfont"]);
+        expect(painter.doSetFont).not.toHaveBeenCalled();
+    });
 });
