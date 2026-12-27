@@ -201,11 +201,13 @@ class LocalPlanet {
 
     async _mergeProject(id) {
         const Planet = this.Planet;
+        // Read now: the source can be deleted while the merge waits.
+        const source = this.ProjectTable[id].ProjectData;
         const d = await Planet.ProjectStorage.getCurrentProjectData();
 
         if (d === null) {
             await Planet.ProjectStorage.initialiseNewProject();
-            Planet.loadProjectFromData(this.ProjectTable[id].ProjectData);
+            Planet.loadProjectFromData(source);
         } else {
             // Deleting the open project changes the current one, but the hidden
             // workspace still holds the deleted blocks, so load it before merging.
@@ -221,7 +223,7 @@ class LocalPlanet {
                 if ((await Planet.loadProjectFromData(currentData)) === false) return;
                 if (Planet.ProjectStorage.getCurrentProjectID() !== currentID) return;
             }
-            Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
+            Planet.loadProjectFromData(source, true);
         }
     }
 

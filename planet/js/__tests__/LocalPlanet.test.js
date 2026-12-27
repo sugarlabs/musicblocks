@@ -561,6 +561,32 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledTimes(1);
         });
 
+        it("should still merge the source when it is deleted while the merge waits", async () => {
+            const projects = {
+                keeper: { ProjectData: "keeper-data" },
+                source: { ProjectData: "source-data" }
+            };
+            mockPlanet.ProjectStorage.data.Projects = projects;
+            mockPlanet.ProjectStorage.getCurrentProjectData.mockResolvedValueOnce("keeper-data");
+            mockPlanet.ProjectStorage.getCurrentProjectID = jest.fn(() => "keeper");
+            mockPlanet.oldCurrentProjectID = "deleted";
+            localPlanet.ProjectTable = projects;
+            let finishReplacement;
+            mockPlanet.loadProjectFromData.mockReturnValueOnce(
+                new Promise(resolve => {
+                    finishReplacement = resolve;
+                })
+            );
+
+            const merging = localPlanet.mergeProject("source");
+            await new Promise(resolve => setTimeout(resolve, 0));
+            delete projects.source;
+            finishReplacement(true);
+            await merging;
+
+            expect(mockPlanet.loadProjectFromData).toHaveBeenLastCalledWith("source-data", true);
+        });
+
         it("should merge once when Merge is pressed again while it waits", async () => {
             localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
             mockPlanet.ProjectStorage.getCurrentProjectData.mockResolvedValue("data1");
