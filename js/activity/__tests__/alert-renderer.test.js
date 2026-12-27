@@ -738,6 +738,17 @@ describe("AlertRenderer hide methods", () => {
         expect(activity.printText.classList.remove).not.toHaveBeenCalled();
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
+
+    test("hideErrorMsg hides the canvas fallback and arrow when the banner is absent", () => {
+        activity.errorText = null;
+        activity.errorMsgText.parent.visible = true;
+
+        renderer.hideErrorMsg();
+
+        expect(activity.errorMsgText.parent.visible).toBe(false);
+        expect(activity.errorMsgArrow.removeAllChildren).toHaveBeenCalled();
+        expect(activity.refreshCanvas).toHaveBeenCalled();
+    });
 });
 
 // ---------------------------------------------------------------------------

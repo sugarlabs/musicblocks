@@ -508,7 +508,7 @@ class AlertRenderer {
      */
     hideErrorMsg() {
         const activity = this.activity;
-        if (!activity.errorMsgText || !activity.errorText) {
+        if (!activity.errorMsgText) {
             return;
         }
 
@@ -522,7 +522,9 @@ class AlertRenderer {
     hideErrorUI() {
         const activity = this.activity;
         activity.errorMsgText.parent.visible = false;
-        activity.errorText.classList.remove("show");
+        if (activity.errorText) {
+            activity.errorText.classList.remove("show");
+        }
         this.hideArrows();
         for (const i in activity.errorArtwork) {
             activity.errorArtwork[i].visible = false;
