@@ -11,7 +11,7 @@
 
 /* global cy, describe, it, expect */
 
-describe("dialog overflow", () => {
+describe("dialog overflow", { retries: 0 }, () => {
     const body = ".mb-system-dialog .wfWinBody";
     const action = ".mb-system-dialog .confirm-button";
 
@@ -30,6 +30,37 @@ describe("dialog overflow", () => {
             expect(rect.right).to.be.at.most(viewport.innerWidth);
         });
     };
+
+    it("keeps Track my project actions above the real toolbar", () => {
+        cy.viewport(320, 240);
+        cy.visit("http://127.0.0.1:3000/");
+        cy.waitForAppReady();
+        cy.waitForStylesheetsToLoad();
+        cy.get("#gitProjectBtn").click();
+        cy.get("#git-create").click();
+        cy.window().should(win => {
+            const windows = win.getComputedStyle(win.document.getElementById("floatingWindows"));
+            const toolbar = win.getComputedStyle(win.document.getElementById("toolbars"));
+            expect(Number(windows.zIndex)).to.be.greaterThan(Number(toolbar.zIndex));
+        });
+        cy.get(".mb-system-dialog .wfWinBody").scrollTo("bottom", { ensureScrollable: false });
+        cy.contains(".mb-system-dialog .confirm-button", "Next")
+            .should($button => {
+                const button = $button[0];
+                const rect = button.getBoundingClientRect();
+                const doc = button.ownerDocument;
+                for (const y of [rect.top + 2, rect.bottom - 2]) {
+                    expect(
+                        button.contains(doc.elementFromPoint(rect.left + rect.width / 2, y))
+                    ).to.equal(true);
+                }
+            })
+            .click();
+        cy.contains(".mb-system-dialog .wftTitle", "About Your Project").should("be.visible");
+        cy.get(".mb-system-dialog .wfWinBody").scrollTo("bottom", { ensureScrollable: false });
+        cy.contains(".mb-system-dialog .cancel-button", "Cancel").click();
+        cy.get(".windowFrame.mb-system-dialog").should("not.exist");
+    });
 
     [320, 1024].forEach(width => {
         it(`keeps long-dialog actions reachable at ${width}px and after resize`, () => {

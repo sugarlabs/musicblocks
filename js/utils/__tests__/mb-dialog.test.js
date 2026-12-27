@@ -93,6 +93,23 @@ describe("MBDialog", () => {
             expect(document.querySelector(".confirm-button").textContent).toBe("Got it");
         });
 
+        test.each(["", "9000"])(
+            "restores the window stacking context after closing: %s",
+            zIndex => {
+                const windows = document.createElement("div");
+                windows.id = "floatingWindows";
+                if (zIndex) windows.style.setProperty("z-index", zIndex, "important");
+                document.body.appendChild(windows);
+                window.MBDialog.alert("Message");
+                expect(windows.style.zIndex).toBe("10006");
+                document.querySelector(".confirm-button").click();
+                expect(windows.style.zIndex).toBe(zIndex);
+                expect(windows.style.getPropertyPriority("z-index")).toBe(
+                    zIndex ? "important" : ""
+                );
+            }
+        );
+
         test("closes the dialog when OK is clicked", () => {
             const onCloseMock = jest.fn();
             window.MBDialog.alert("Message", "Title", { onClose: onCloseMock });

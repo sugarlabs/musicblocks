@@ -100,6 +100,12 @@
                 : null;
 
         const container = document.getElementById("floatingWindows") || document.body;
+        const previousZIndex = container.style.getPropertyValue("z-index");
+        const previousZPriority = container.style.getPropertyPriority("z-index");
+        // On mobile, floatingWindows is a stacking context below the toolbar.
+        // Raise the modal's context, not just the frame inside it.
+        if (container !== document.body)
+            container.style.setProperty("z-index", "10006", "important");
 
         const overlay = document.createElement("div");
         overlay.className = `mb-dialog-overlay ${DIALOG_CLASS}`;
@@ -227,6 +233,13 @@
             document.removeEventListener("mouseup", onMouseUp, true);
             frame.remove();
             overlay.remove();
+            if (container !== document.body) {
+                if (previousZIndex) {
+                    container.style.setProperty("z-index", previousZIndex, previousZPriority);
+                } else {
+                    container.style.removeProperty("z-index");
+                }
+            }
             if (typeof options.onClose === "function") {
                 options.onClose();
             }
