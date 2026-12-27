@@ -1,0 +1,621 @@
+/* Seasonal year recap. js/YearRecap.js lists everything to delete with it. */
+
+@font-face {
+    /* Unbounded by The Unbounded Project Authors, SIL Open Font License 1.1 */
+    font-family: "Unbounded";
+    font-weight: 900;
+    font-display: swap;
+    src: url("../fonts/unbounded-900.woff2") format("woff2");
+}
+
+@property --recap-light {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #64a6f9;
+}
+
+@property --recap-deep {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #1f3fd6;
+}
+
+/* Banner on the Local tab */
+.recap-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 20px;
+    width: 100%;
+    padding: 22px 28px;
+    border: 0;
+    border-radius: 18px;
+    background: radial-gradient(circle at 85% 50%, #64a6f9, #1f3fd6 60%);
+    color: #ffffff;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+}
+
+.recap-banner:focus {
+    background: radial-gradient(circle at 85% 50%, #64a6f9, #1f3fd6 60%);
+}
+
+.recap-banner strong {
+    font-family: "Unbounded", Roboto, sans-serif;
+    font-size: 1.35rem;
+    font-weight: 900;
+}
+
+/* Story */
+.recap {
+    --recap-side: max(28px, 7vw);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: radial-gradient(
+        circle at var(--recap-spot, 72%) 48%,
+        var(--recap-light),
+        var(--recap-deep) 68%
+    );
+    color: #ffffff;
+    font-size: 1.3rem;
+    font-weight: 400;
+    line-height: 1.45;
+    transition:
+        --recap-light 0.6s,
+        --recap-deep 0.6s;
+}
+
+.recap[data-scene="cover"],
+.recap[data-scene="reveal"],
+.recap[data-scene="share"],
+.recap[data-scene="empty"],
+.recap[data-scene="finale"] {
+    --recap-spot: 50%;
+}
+
+.recap-cat {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.5s;
+    pointer-events: none;
+}
+
+.recap-cat.ready {
+    opacity: 1;
+}
+
+.recap-cat.ready.away {
+    opacity: 0;
+}
+
+.recap-flat-cat {
+    position: absolute;
+    right: 8vw;
+    bottom: 12vh;
+    width: min(36vw, 340px);
+}
+
+.recap[data-scene="share"] .recap-flat-cat {
+    display: none;
+}
+
+.recap-progress {
+    position: absolute;
+    top: 22px;
+    left: var(--recap-side);
+    right: calc(var(--recap-side) + 104px);
+    display: flex;
+    gap: 6px;
+}
+
+.recap-progress i {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.recap-progress i.done {
+    background: #ffffff;
+}
+
+.recap-close {
+    position: absolute;
+    top: 2px;
+    right: calc(var(--recap-side) - 10px);
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: #ffffff;
+    font-size: 2.2rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* The icon font sets its own size, so this needs the extra class */
+.recap .recap-sound {
+    position: absolute;
+    top: 2px;
+    right: calc(var(--recap-side) + 38px);
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: #ffffff;
+    font-size: 1.7rem;
+    line-height: 44px;
+    cursor: pointer;
+}
+
+.recap .recap-sound:focus,
+.recap .recap-close:focus {
+    background: none;
+}
+
+.recap-controls {
+    position: absolute;
+    right: var(--recap-side);
+    bottom: 28px;
+    left: var(--recap-side);
+    display: flex;
+    gap: 12px;
+    pointer-events: none;
+}
+
+.recap-button {
+    min-height: 50px;
+    padding: 0 30px;
+    border: 0;
+    border-radius: 25px;
+    background: #ffffff;
+    color: #16163a;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.recap .recap-button:focus {
+    background: #ffffff;
+}
+
+.recap-controls .recap-button:last-child {
+    margin-left: auto;
+}
+
+.recap .recap-back,
+.recap .recap-back:focus {
+    background: rgba(10, 10, 40, 0.35);
+    color: #ffffff;
+}
+
+.recap-banner:focus-visible,
+.recap button:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 4px;
+}
+
+.recap-banner:focus-visible {
+    outline-color: #1f3fd6;
+}
+
+/* Text sits beside the cat on wide screens and above it on tall ones */
+.recap-stage {
+    position: absolute;
+    inset: 60px var(--recap-side) 96px;
+    display: flex;
+    overflow-y: auto;
+}
+
+.recap-card {
+    width: min(50%, 620px);
+    margin: auto 0;
+}
+
+.recap h2 {
+    margin: 0 0 20px;
+    font-family: "Unbounded", Roboto, sans-serif;
+    font-size: clamp(2rem, 4.4vw, 4rem);
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    overflow-wrap: break-word;
+}
+
+.recap p {
+    max-width: 32em;
+    margin: 0 0 20px;
+}
+
+.recap .recap-note {
+    font-size: 1rem;
+}
+
+.recap h2 span,
+.recap h2 b {
+    display: block;
+    font-weight: 900;
+}
+
+.recap .recap-number {
+    font-size: clamp(1.6rem, 3.4vw, 3rem);
+}
+
+.recap .recap-number b {
+    margin: 0.04em 0 0.06em -0.05em;
+    font-size: clamp(7rem, 21vw, 19rem);
+    line-height: 0.88;
+    letter-spacing: -0.06em;
+}
+
+/* Published and likes, side by side */
+.recap .recap-pair {
+    display: flex;
+    gap: clamp(20px, 4vw, 56px);
+    font-size: clamp(1.1rem, 1.9vw, 1.7rem);
+}
+
+.recap .recap-pair b {
+    margin-bottom: 0.08em;
+    font-size: clamp(4.5rem, 12vw, 11rem);
+    line-height: 0.9;
+    letter-spacing: -0.06em;
+}
+
+/* The 3D cat holds this up; without it, the words are shown here */
+.recap .recap-ribbon {
+    padding: 12px 30px;
+    background: #ffd43b;
+    color: #1b1464;
+    font-family: "Unbounded", Roboto, sans-serif;
+    font-size: 1.6rem;
+    font-weight: 900;
+}
+
+.recap[data-cat="3d"] .recap-ribbon {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* Cover: the year stands behind the cat */
+.recap[data-scene="cover"] .recap-stage {
+    z-index: -1;
+}
+
+.recap[data-scene="cover"] {
+    isolation: isolate;
+}
+
+.recap-cover {
+    width: 100%;
+    margin: 0;
+    text-align: center;
+}
+
+.recap .recap-title {
+    margin: 2vh 0 0;
+    font-size: clamp(1.3rem, 3vw, 2.4rem);
+}
+
+.recap .recap-title b {
+    font-size: min(24vw, 58vh);
+    line-height: 1;
+    letter-spacing: -0.06em;
+    white-space: nowrap;
+}
+
+.recap-cover p {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: 0 auto;
+}
+
+/* Months */
+.recap-bars {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: clamp(4px, 0.7vw, 10px);
+    font-size: 1rem;
+    text-align: center;
+}
+
+.recap-bars > div > div {
+    display: flex;
+    align-items: flex-end;
+    height: min(34vh, 280px);
+    margin-bottom: 6px;
+}
+
+.recap-bars i {
+    display: block;
+    width: 100%;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.42);
+    font-style: normal;
+    transform-origin: bottom;
+    animation: recap-grow 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+.recap-bars i b {
+    display: block;
+    padding-top: 6px;
+}
+
+.recap-bars .recap-busiest i {
+    background: #ffe14d;
+    color: #16163a;
+}
+
+@keyframes recap-grow {
+    from {
+        transform: scaleY(0);
+    }
+}
+
+/* Kinds */
+.recap .recap-kinds ul {
+    margin: 28px 0 0;
+    padding: 0;
+}
+
+.recap .recap-kinds li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    margin-bottom: 10px;
+    padding: 14px 26px;
+    border-radius: 32px;
+    color: #16163a;
+    font-size: 1.3rem;
+    font-weight: 700;
+    list-style: none;
+    transform-origin: left;
+    animation: recap-slide 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+@keyframes recap-slide {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+/* Published projects, one card each */
+.recap .recap-projects-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+    max-height: 44vh;
+    margin: 0 0 20px;
+    padding: 4px 4px 8px;
+    overflow-y: auto;
+}
+
+.recap .recap-projects-list li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 8px 6px;
+    max-width: 230px;
+    padding: 10px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #16163a;
+    list-style: none;
+}
+
+.recap-projects-list img {
+    grid-column: 1 / -1;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 11px;
+    background: #96d3f3;
+    object-fit: cover;
+}
+
+.recap-projects-list strong {
+    display: -webkit-box;
+    overflow: hidden;
+    padding-left: 4px;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.recap-likes {
+    padding-right: 4px;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.recap-likes::before {
+    content: "\2665\00a0";
+    color: #d81b60;
+}
+
+.recap-projects-list:focus-visible {
+    outline: 3px solid #ffffff;
+}
+
+/* The outfit: the cat has the stage */
+.recap-reveal,
+.recap-empty,
+.recap-finale {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    margin: 0;
+    padding-top: 1vh;
+    text-align: center;
+}
+
+.recap .recap-reveal h2,
+.recap .recap-empty h2,
+.recap .recap-finale h2 {
+    margin: 0;
+    font-size: clamp(2.2rem, 6vw, 4.4rem);
+}
+
+.recap .recap-reveal p,
+.recap .recap-empty p,
+.recap .recap-finale p {
+    margin: 0 auto;
+}
+
+/* Collectible card */
+.recap-share {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    padding: 10px 0;
+    perspective: 1100px;
+}
+
+.recap-share .recap-button {
+    position: relative;
+}
+
+.recap-share p {
+    margin: 0;
+}
+
+.recap-collectible {
+    position: relative;
+    height: min(68vh, 760px);
+    max-width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: 26px;
+    box-shadow: 0 14px 34px rgba(4, 8, 60, 0.4);
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, -6deg));
+    transition: transform 0.18s ease-out;
+}
+
+.recap-collectible canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* A band of foil that follows the pointer */
+.recap-collectible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        115deg,
+        transparent calc(var(--shine, 20%) - 26%),
+        rgba(255, 240, 120, 0.3) calc(var(--shine, 20%) - 12%),
+        rgba(255, 255, 255, 0.45) var(--shine, 20%),
+        rgba(120, 230, 255, 0.3) calc(var(--shine, 20%) + 12%),
+        transparent calc(var(--shine, 20%) + 26%)
+    );
+    mix-blend-mode: soft-light;
+}
+
+@media (max-aspect-ratio: 9/10) {
+    .recap {
+        --recap-spot: 50%;
+        font-size: 1.15rem;
+    }
+
+    .recap-card:not(.recap-share) {
+        width: 100%;
+        margin: 0;
+        padding-top: 2vh;
+    }
+
+    .recap h2 {
+        font-size: clamp(1.8rem, 8.5vw, 4rem);
+    }
+
+    .recap .recap-number {
+        font-size: clamp(1.4rem, 6.5vw, 3rem);
+    }
+
+    .recap .recap-number b {
+        font-size: clamp(6rem, 36vw, 18rem);
+    }
+
+    .recap-bars > div > div {
+        height: 19vh;
+    }
+
+    .recap .recap-kinds ul {
+        margin-top: 8px;
+    }
+
+    .recap .recap-kinds li {
+        margin-bottom: 6px;
+        padding: 7px 20px;
+        font-size: 1.1rem;
+    }
+
+    /* A row to swipe through, so the cat keeps its place */
+    .recap .recap-projects-list {
+        display: flex;
+        overflow-x: auto;
+    }
+
+    .recap .recap-projects-list li {
+        flex: 0 0 132px;
+        align-content: start;
+    }
+
+    .recap .recap-title b {
+        font-size: 24.5vw;
+    }
+
+    .recap-collectible {
+        height: min(58vh, 104vw);
+    }
+
+    .recap-flat-cat {
+        right: 0;
+        left: 0;
+        width: 50vw;
+        margin: 0 auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recap,
+    .recap-cat,
+    .recap-collectible {
+        transition: none;
+    }
+
+    .recap-bars i,
+    .recap .recap-kinds li {
+        animation: none;
+    }
+}

@@ -14,7 +14,7 @@
 
    _, setCookie, getCookie, StringHelper, ProjectStorage, ServerInterface,
    Converter, SaveInterface, LocalPlanet, GlobalPlanet,
-   NetworkMonitor, OfflineCommitManager
+   NetworkMonitor, OfflineCommitManager, YearRecap
 */
 /*
    exported
@@ -604,6 +604,7 @@ class Planet {
         if (this.GlobalPlanet) this.GlobalPlanet.destroy();
         this.GlobalPlanet = new GlobalPlanet(this);
         this.GlobalPlanet.init();
+        if (typeof YearRecap !== "undefined") new YearRecap(this).init();
     }
 }
 
