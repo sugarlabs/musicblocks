@@ -1283,7 +1283,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
     });
 
     describe("downloadManifestForRun & resolveTestedBaseSha", () => {
-        test("preserves 1A and 2A metadata fields across downloaded artifact ZIPs", async () => {
+        test("preserves execution, fingerprint, and duplicate metadata fields across downloaded artifact ZIPs", async () => {
             const github = createMockGithub({
                 artifactsByRun: {
                     1000: [{ id: 10, name: MANIFEST_ARTIFACT_NAME, expired: false }]
@@ -1367,7 +1367,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     workflowRun: { head_sha: "prhead1111111111111111111111111111111111" },
                     prManifest: { sha: "merge_commit_sha" }
                 })
-            ).toBe("tested_master_parent");
+            ).toEqual({ sha: "tested_master_parent", exact: true });
 
             expect(
                 await resolveTestedBaseSha({
@@ -1381,7 +1381,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     workflowRun: { head_sha: "prhead1111111111111111111111111111111111" },
                     prManifest: { sha: "mismatched_merge" }
                 })
-            ).toBe("stale_base");
+            ).toEqual({ sha: "stale_base", exact: false });
         });
     });
 
@@ -1813,7 +1813,10 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 head_sha: `recent_${i}`
             }));
             const github = createMockGithub({
-                openPrs: [{ number: 420, base: { sha: baseSha }, head: { sha: prSha } }],
+                openPrs: [{ number: 420, base: { sha: "stale" }, head: { sha: prSha } }],
+                commitsByRef: {
+                    merge_older: { parents: [{ sha: baseSha }, { sha: prSha }] }
+                },
                 artifactsByRun: {
                     1000: [{ id: 10, name: MANIFEST_ARTIFACT_NAME, expired: false }],
                     1999: [{ id: 11, name: MANIFEST_ARTIFACT_NAME, expired: false }],
@@ -1821,6 +1824,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 },
                 zipByArtifact: {
                     10: manifestZip({
+                        sha: "merge_older",
                         failures: [],
                         skipped: [],
                         executedFiles: [],
@@ -1845,7 +1849,10 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     workflow_runs:
                         page === 1
                             ? page1Runs
-                            : [{ id: 1999, conclusion: "success", head_sha: baseSha }]
+                            : [
+                                  { id: 19990, conclusion: "success", head_sha: baseSha },
+                                  { id: 1999, conclusion: "success", head_sha: baseSha }
+                              ]
                 }
             }));
             github.rest.actions.listJobsForWorkflowRun.mockImplementation(async ({ run_id }) => {
@@ -1902,6 +1909,146 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 core: createMockCore()
             });
             expect(page2ErrRes.baselineMatchType).toBe("latest-master");
+        });
+
+        test("uses only the newest artifact per name across workflow re-runs", async () => {
+            const baseSha = "base000000000000000000000000000000000000";
+            const prSha = "prhead1111111111111111111111111111111111";
+            const mergeSha = "merge_rerun_sha";
+            const failA = {
+                id: "jest :: a.test.js :: flaky",
+                job: "Jest",
+                file: "a.test.js",
+                title: "flaky",
+                kind: "assertion"
+            };
+            const failB = {
+                id: "jest :: b.test.js :: real",
+                job: "Jest",
+                file: "b.test.js",
+                title: "real",
+                kind: "assertion"
+            };
+
+            const github = createMockGithub({
+                openPrs: [{ number: 420, base: { sha: baseSha }, head: { sha: prSha } }],
+                commitsByRef: {
+                    [mergeSha]: { parents: [{ sha: baseSha }, { sha: prSha }] }
+                },
+                masterRuns: [{ id: 901, conclusion: "success", head_sha: baseSha }],
+                artifactsByRun: {
+                    901: [
+                        {
+                            id: 1,
+                            name: MANIFEST_ARTIFACT_NAME,
+                            expired: false,
+                            created_at: "2026-12-27T10:00:00Z"
+                        },
+                        {
+                            id: 2,
+                            name: MANIFEST_ARTIFACT_NAME,
+                            expired: false,
+                            created_at: "2026-12-27T10:15:00Z"
+                        }
+                    ],
+                    1000: [
+                        {
+                            id: 3,
+                            name: MANIFEST_ARTIFACT_NAME,
+                            expired: false,
+                            created_at: "2026-12-27T10:05:00Z"
+                        },
+                        {
+                            id: 4,
+                            name: MANIFEST_ARTIFACT_NAME,
+                            expired: false,
+                            created_at: "2026-12-27T10:20:00Z"
+                        }
+                    ]
+                },
+                zipByArtifact: {
+                    1: manifestZip({
+                        failures: [failB],
+                        skipped: [],
+                        executedFiles: ["b.test.js"]
+                    }),
+                    2: manifestZip({
+                        failures: [],
+                        skipped: [],
+                        executedFiles: ["b.test.js"],
+                        passedHashes: [hashId(failB.id)]
+                    }),
+                    3: manifestZip({
+                        sha: mergeSha,
+                        failures: [failA, failB],
+                        skipped: [],
+                        executedFiles: ["a.test.js", "b.test.js"]
+                    }),
+                    4: manifestZip({
+                        sha: mergeSha,
+                        failures: [failB],
+                        skipped: [],
+                        executedFiles: ["a.test.js", "b.test.js"]
+                    })
+                }
+            });
+
+            const res = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+            expect(res.diffCounts).toEqual({
+                existing: 0,
+                newFailures: 1,
+                fixed: 0,
+                inconclusive: 0
+            });
+            const body = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(body).toContain("`b.test.js`");
+            expect(body).not.toContain("`a.test.js`");
+        });
+
+        test("marks baseline inconclusive when merge commit lookup fails and falls back to pr.base.sha", async () => {
+            const baseSha = "base000000000000000000000000000000000000";
+            const prSha = "prhead1111111111111111111111111111111111";
+            const github = createMockGithub({
+                openPrs: [{ number: 420, base: { sha: baseSha }, head: { sha: prSha } }],
+                masterRuns: [{ id: 901, conclusion: "success", head_sha: baseSha }],
+                artifactsByRun: {
+                    1000: [{ id: 10, name: MANIFEST_ARTIFACT_NAME, expired: false }],
+                    901: [{ id: 11, name: MANIFEST_ARTIFACT_NAME, expired: false }]
+                },
+                zipByArtifact: {
+                    10: manifestZip({
+                        sha: "missing_merge_commit_sha",
+                        failures: [
+                            {
+                                id: "jest :: b.test.js :: broken",
+                                job: "Jest",
+                                file: "b.test.js",
+                                title: "broken",
+                                kind: "assertion"
+                            }
+                        ]
+                    }),
+                    11: manifestZip({ failures: [], executedFiles: ["b.test.js"] })
+                }
+            });
+
+            const res = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+
+            expect(res.baselineMatchType).toBe("unverified-pr-base");
+            const body = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(body).toContain("Verdict (Inconclusive baseline)");
+            expect(body).toContain("could not be verified");
+            expect(body).toContain("for reference only");
+            expect(body).toContain("Only in PR (vs. `pr.base.sha` — reference only)");
+            expect(body).not.toContain("latest `master`");
         });
     });
 });

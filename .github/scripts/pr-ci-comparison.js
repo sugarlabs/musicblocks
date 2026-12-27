@@ -1067,6 +1067,9 @@ function formatFailureComment({
     ];
 
     const hasExactBaseline = Boolean(masterBaseline && masterBaseline.matchType === "pr-base");
+    const isUnverifiedBaseMatch = Boolean(
+        masterBaseline && masterBaseline.matchType === "unverified-pr-base"
+    );
 
     if (prManifest && masterBaseline && masterBaseline.manifest && diff) {
         const baselineSha = (masterBaseline.run.head_sha || "").slice(0, 7) || "unknown";
@@ -1074,15 +1077,22 @@ function formatFailureComment({
             ? `[${baselineSha}](${masterBaseline.run.html_url})`
             : `\`${baselineSha}\``;
         const baseSha = (pr && pr.base && pr.base.sha ? pr.base.sha : "").slice(0, 7);
-        const baselineNote = hasExactBaseline
-            ? `${baselineRef} (PR base commit)`
-            : `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
+        let baselineNote;
+        if (hasExactBaseline) {
+            baselineNote = `${baselineRef} (PR base commit)`;
+        } else if (isUnverifiedBaseMatch) {
+            baselineNote = `${baselineRef} (\`pr.base.sha\` \`${baseSha || "unknown"}\`; exact tested \`master\` commit could not be verified)`;
+        } else {
+            baselineNote = `${baselineRef} (latest \`master\` run; PR base \`${baseSha || "unknown"}\` had no manifest)`;
+        }
 
         const errorChangedCount = diff.existing.filter(item => item.errorChanged).length;
         const errorNotComparedCount = diff.existing.filter(item => item.errorNotCompared).length;
         let verdict;
         let usedJobsFallbackVerdict = false;
-        if (!hasExactBaseline) {
+        if (isUnverifiedBaseMatch) {
+            verdict = `> **Verdict (Inconclusive baseline):** Exact \`master\` commit tested by this PR could not be verified; comparing against \`pr.base.sha\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
+        } else if (!hasExactBaseline) {
             verdict = `> **Verdict (Inconclusive baseline):** Exact baseline for PR base \`${baseSha || "unknown"}\` is unavailable; comparing against latest \`master\` run ${baselineRef} for reference only — differences below may reflect \`master\` changes rather than this PR.`;
         } else if (diff.newFailures.length > 0) {
             verdict = `> **Verdict:** **${diff.newFailures.length} new failure(s)** introduced by this PR.`;
@@ -1114,9 +1124,10 @@ function formatFailureComment({
                 " PR job statuses could not be fetched, so failed non-Jest jobs may be missing.";
         }
 
-        const existingCol = hasExactBaseline ? "Existing on `master`" : "In PR & latest `master`";
+        const baselineLabel = isUnverifiedBaseMatch ? "`pr.base.sha`" : "latest `master`";
+        const existingCol = hasExactBaseline ? "Existing on `master`" : `In PR & ${baselineLabel}`;
         const newCol = hasExactBaseline ? "New in PR" : "Only in PR (approx.)";
-        const fixedCol = hasExactBaseline ? "Fixed by PR" : "Only on latest `master`";
+        const fixedCol = hasExactBaseline ? "Fixed by PR" : `Only on ${baselineLabel}`;
 
         lines.push(
             verdict,
@@ -1148,15 +1159,16 @@ function formatFailureComment({
     );
 
     if (prManifest && diff) {
+        const baselineLabel = isUnverifiedBaseMatch ? "`pr.base.sha`" : "latest `master`";
         const newLabel = hasExactBaseline
             ? "New failures introduced by this PR"
-            : "Only in PR (vs. latest `master` — reference only)";
+            : `Only in PR (vs. ${baselineLabel} — reference only)`;
         const existingLabel = hasExactBaseline
             ? "Already failing on `master`"
-            : "Failing in both PR and latest `master`";
+            : `Failing in both PR and ${baselineLabel}`;
         const fixedLabel = hasExactBaseline
             ? "Failures fixed by this PR"
-            : "Only failing on latest `master`";
+            : `Only failing on ${baselineLabel}`;
 
         const sections = [
             formatFailureSection(newLabel, diff.newFailures, {
@@ -1307,8 +1319,8 @@ async function fetchRunJobs({ github, owner, repo, runId }) {
 }
 
 /**
- * Downloads and merges all failure manifests (`jest-failure-manifest` and `failure-manifest-*`)
- * from a workflow run's artifacts while preserving 1A/2A execution, fingerprint, and duplicate metadata.
+ * Downloads the newest artifact per manifest name (`jest-failure-manifest` and `failure-manifest-*`)
+ * for a workflow run while preserving execution, fingerprint, and duplicate metadata.
  *
  * @param {Object} params - API client and run metadata.
  * @returns {Promise<Object|null>} Merged manifest or null if none found.
@@ -1320,13 +1332,32 @@ async function downloadManifestForRun({ github, owner, repo, runId }) {
         run_id: runId,
         per_page: 100
     });
-    const manifestArtifacts = artifacts.filter(
-        item =>
-            item &&
-            !item.expired &&
-            (item.name === MANIFEST_ARTIFACT_NAME ||
-                (typeof item.name === "string" && item.name.startsWith(MANIFEST_ARTIFACT_PREFIX)))
-    );
+    const latestByName = new Map();
+    for (const item of artifacts) {
+        if (
+            !item ||
+            item.expired ||
+            (item.name !== MANIFEST_ARTIFACT_NAME &&
+                !(typeof item.name === "string" && item.name.startsWith(MANIFEST_ARTIFACT_PREFIX)))
+        ) {
+            continue;
+        }
+        const prev = latestByName.get(item.name);
+        if (!prev) {
+            latestByName.set(item.name, item);
+            continue;
+        }
+        const prevTime = Date.parse(prev.created_at || "");
+        const itemTime = Date.parse(item.created_at || "");
+        if (Number.isFinite(itemTime) && Number.isFinite(prevTime) && itemTime !== prevTime) {
+            if (itemTime > prevTime) {
+                latestByName.set(item.name, item);
+            }
+        } else if (Number(item.id) > Number(prev.id)) {
+            latestByName.set(item.name, item);
+        }
+    }
+    const manifestArtifacts = Array.from(latestByName.values());
     if (manifestArtifacts.length === 0) {
         return null;
     }
@@ -1428,7 +1459,7 @@ async function downloadManifestForRun({ github, owner, repo, runId }) {
  * (`parents[0].sha` of the tested merge commit) rather than a stale `pr.base.sha`.
  *
  * @param {Object} params - API client, PR, run, and PR manifest metadata.
- * @returns {Promise<string|null>} Tested `master` commit SHA or `pr.base.sha` fallback.
+ * @returns {Promise<{sha: string|null, exact: boolean}>} Tested `master` SHA and whether it was verified.
  */
 async function resolveTestedBaseSha({ github, owner, repo, pr, workflowRun, prManifest }) {
     const fallbackBaseSha = (pr && pr.base && pr.base.sha) || null;
@@ -1438,7 +1469,7 @@ async function resolveTestedBaseSha({ github, owner, repo, pr, workflowRun, prMa
         (pr && pr.head && pr.head.sha === headSha ? pr.merge_commit_sha : null);
 
     if (!mergeSha || mergeSha === headSha) {
-        return fallbackBaseSha;
+        return { sha: fallbackBaseSha, exact: false };
     }
 
     try {
@@ -1454,13 +1485,13 @@ async function resolveTestedBaseSha({ github, owner, repo, pr, workflowRun, prMa
             parents[0].sha &&
             (!headSha || (parents[1] && parents[1].sha === headSha))
         ) {
-            return parents[0].sha;
+            return { sha: parents[0].sha, exact: true };
         }
     } catch {
-        return fallbackBaseSha;
+        return { sha: fallbackBaseSha, exact: false };
     }
 
-    return fallbackBaseSha;
+    return { sha: fallbackBaseSha, exact: false };
 }
 
 /**
@@ -1470,7 +1501,14 @@ async function resolveTestedBaseSha({ github, owner, repo, pr, workflowRun, prMa
  * @param {Object} params - API client and lookup parameters.
  * @returns {Promise<{run: Object, manifest: Object, matchType: string}|null>} Baseline data or null.
  */
-async function findBaselineMaster({ github, owner, repo, workflowId, baseSha }) {
+async function findBaselineMaster({
+    github,
+    owner,
+    repo,
+    workflowId,
+    baseSha,
+    exactBaseSha = true
+}) {
     const expectedRepo = `${owner}/${repo}`;
     let fallback = null;
 
@@ -1504,16 +1542,22 @@ async function findBaselineMaster({ github, owner, repo, workflowId, baseSha }) 
         );
 
         if (baseSha) {
-            const baseMatch = validRuns.find(run => run.head_sha === baseSha);
-            if (baseMatch) {
+            for (const run of validRuns) {
+                if (run.head_sha !== baseSha) {
+                    continue;
+                }
                 const manifest = await downloadManifestForRun({
                     github,
                     owner,
                     repo,
-                    runId: baseMatch.id
+                    runId: run.id
                 });
                 if (manifest) {
-                    return { run: baseMatch, manifest, matchType: "pr-base" };
+                    return {
+                        run,
+                        manifest,
+                        matchType: exactBaseSha ? "pr-base" : "unverified-pr-base"
+                    };
                 }
             }
         }
@@ -1676,7 +1720,7 @@ async function handlePrCiComparison({ github, context, core }) {
     let masterBaseline = null;
     let testedBaseSha = pr.base && pr.base.sha;
     if (prManifest) {
-        testedBaseSha = await resolveTestedBaseSha({
+        const resolvedBase = await resolveTestedBaseSha({
             github,
             owner,
             repo,
@@ -1684,12 +1728,14 @@ async function handlePrCiComparison({ github, context, core }) {
             workflowRun,
             prManifest
         });
+        testedBaseSha = resolvedBase.sha;
         masterBaseline = await findBaselineMaster({
             github,
             owner,
             repo,
             workflowId: workflowRun.workflow_id,
-            baseSha: testedBaseSha
+            baseSha: testedBaseSha,
+            exactBaseSha: resolvedBase.exact
         }).catch(err => {
             core.warning(`Failed to fetch master baseline manifest: ${err.message}`);
             return null;
