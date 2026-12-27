@@ -6400,7 +6400,8 @@ class Blocks {
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
-            if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
+            const threwWithoutAbort = this._lastLoadFailed && !this._callbacksClearedOnAbort;
+            if (threwWithoutAbort) {
                 this._failAfterLoadCallbacks(loadError);
             }
             this._callbacksClearedOnAbort = false;
@@ -6410,6 +6411,17 @@ class Blocks {
                 this._loadInProgress = true;
                 this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, true);
                 return;
+            }
+
+            if (threwWithoutAbort) {
+                document.body.style.cursor = "default";
+                const loadContainer = document.getElementById("load-container");
+                if (loadContainer) {
+                    loadContainer.style.display = "none";
+                }
+                if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
+                    this.activity.stopLoadAnimation();
+                }
             }
 
             const callbacks = [...this._afterLoadCallbacks];
