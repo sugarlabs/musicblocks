@@ -642,6 +642,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     #floatingWindows > .windowFrame.keyboard-shortcuts-frame {
         top: var(--toolbar-total-height, 64px) !important;
         width: 100vw !important;
+        min-width: 0 !important;
         display: flex !important;
     }
 

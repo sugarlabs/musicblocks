@@ -400,6 +400,9 @@ describe("HelpController.showKeyboardShortcuts", () => {
             const css = smallViewport[1];
 
             expect(css).toMatch(
+                /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*min-width:\s*0\s*!important/
+            );
+            expect(css).toMatch(
                 /\.windowFrame\.keyboard-shortcuts-frame[^{]*\{[^}]*display:\s*flex\s*!important/
             );
             expect(css).toMatch(
