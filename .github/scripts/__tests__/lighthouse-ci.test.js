@@ -1,0 +1,227 @@
+/**
+ * @license
+ * MusicBlocks v3.8.0
+ * Copyright (C) 2026 Sugar Labs
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* global describe, test, expect, beforeEach, afterEach */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const WORKFLOW = path.resolve(__dirname, "../../workflows/lighthouse-ci.yml");
+const steps = fs.readFileSync(WORKFLOW, "utf8").split(/^ {6}- (?=name: )/m);
+
+function findStep(name) {
+    const step = steps.find(text => text.startsWith(`name: ${name}\n`));
+    if (!step) throw new Error(`Could not find step "${name}"`);
+    return step;
+}
+
+// Returns the script under a step's `run: |` key, without its indentation.
+function getScript(name) {
+    return findStep(name)
+        .split("        run: |\n")[1]
+        .replace(/^ {10}/gm, "");
+}
+
+const REPORT_LINK = "https://storage.googleapis.com/lighthouse/reports/abc.report.html";
+const RUN_LINK = "https://github.com/sugarlabs/musicblocks/actions/runs/42";
+
+// The steps need bash and jq. GitHub's runners have both, so only skip locally.
+const hasShellTools = ["bash", "jq"].every(tool => spawnSync(tool, ["--version"]).status === 0);
+const describeShell = hasShellTools || process.env.CI ? describe : describe.skip;
+
+describeShell("lighthouse-ci.yml report steps", () => {
+    let dir;
+
+    // Runs a step the way the runner does: `bash -e`, with ${{ }} filled in first.
+    function runStep(name, outputs = {}) {
+        const outputFile = path.join(dir, "github-output");
+        fs.writeFileSync(outputFile, "");
+        const script = getScript(name).replace(
+            /\$\{\{ steps\.parse\.outputs\.(\w+) \}\}/g,
+            (match, key) => outputs[key] || ""
+        );
+        const result = spawnSync("bash", ["-e", "-c", script], {
+            cwd: dir,
+            encoding: "utf8",
+            env: {
+                ...process.env,
+                GITHUB_OUTPUT: outputFile,
+                GITHUB_SERVER_URL: "https://github.com",
+                GITHUB_REPOSITORY: "sugarlabs/musicblocks",
+                GITHUB_RUN_ID: "42"
+            }
+        });
+        const lines = fs.readFileSync(outputFile, "utf8").trim().split("\n");
+        const written = Object.fromEntries(
+            lines.map(line => [line.split("=")[0], line.slice(line.indexOf("=") + 1)])
+        );
+        return { status: result.status, stderr: result.stderr, outputs: written };
+    }
+
+    function writeReport(index, performance, accessibility = 1, bestPractices = 1, seo = 1) {
+        const categories = {
+            "performance": { score: performance },
+            "accessibility": { score: accessibility },
+            "best-practices": { score: bestPractices },
+            "seo": { score: seo }
+        };
+        fs.writeFileSync(
+            path.join(dir, ".lighthouseci", `lhr-${index}.json`),
+            JSON.stringify({ categories })
+        );
+    }
+
+    function writeLinks() {
+        fs.writeFileSync(
+            path.join(dir, ".lighthouseci", "links.json"),
+            JSON.stringify({ "http://localhost:45319/index.html": REPORT_LINK })
+        );
+    }
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "lighthouse-ci-"));
+        fs.mkdirSync(path.join(dir, ".lighthouseci"));
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("averages the scores of all runs and links to the uploaded report", () => {
+        [0.8, 0.8, 0.77].forEach((score, i) => writeReport(i, score, 0.9, 0.7, 0.6));
+        writeLinks();
+
+        const { status, outputs } = runStep("Parse Lighthouse Results");
+
+        expect(status).toBe(0);
+        expect(outputs).toEqual({
+            PERF_SCORE: "79",
+            A11Y_SCORE: "90",
+            BP_SCORE: "70",
+            SEO_SCORE: "60",
+            REPORT_URL: REPORT_LINK
+        });
+    });
+
+    test("does not lose a point to floating-point rounding", () => {
+        // 0.29 * 100 is 28.999999999999996
+        writeReport(0, 0.29);
+
+        expect(runStep("Parse Lighthouse Results").outputs.PERF_SCORE).toBe("29");
+    });
+
+    test("ignores a run in which Lighthouse could not score a category", () => {
+        writeReport(0, 0.6);
+        writeReport(1, null);
+
+        expect(runStep("Parse Lighthouse Results").outputs.PERF_SCORE).toBe("60");
+    });
+
+    test("reports N/A and links to the workflow run when there are no reports", () => {
+        const { status, outputs } = runStep("Parse Lighthouse Results");
+
+        expect(status).toBe(0);
+        expect(outputs).toEqual({
+            PERF_SCORE: "N/A",
+            A11Y_SCORE: "N/A",
+            BP_SCORE: "N/A",
+            SEO_SCORE: "N/A",
+            REPORT_URL: RUN_LINK
+        });
+    });
+
+    test("reports N/A when a saved report is not valid JSON", () => {
+        writeReport(0, 0.8);
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-1.json"), '{"categories": {');
+        writeLinks();
+
+        const { status, outputs } = runStep("Parse Lighthouse Results");
+
+        expect(status).toBe(0);
+        expect(outputs.PERF_SCORE).toBe("N/A");
+        expect(outputs.REPORT_URL).toBe(REPORT_LINK);
+    });
+
+    test("reports N/A once when a report cannot be read", () => {
+        writeReport(0, 0.8);
+        fs.mkdirSync(path.join(dir, ".lighthouseci", "lhr-1.json"));
+
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(Object.keys(outputs)).toHaveLength(5);
+        expect(outputs.PERF_SCORE).toBe("N/A");
+    });
+
+    // A stray line in GITHUB_OUTPUT fails the step, so compare the whole output.
+    test.each([
+        ["is empty because the upload failed", "{}"],
+        ["is not valid JSON", `{"http://localhost/": "${REPORT_LINK}"} oops`],
+        ["holds something other than a link", '{"http://localhost/": {"a": 1, "b": 2}}'],
+        ["holds a link with a line break", `{"http://localhost/": "${REPORT_LINK}\\nSEO_SCORE=1"}`]
+    ])("links to the workflow run when links.json %s", (_, content) => {
+        writeReport(0, 0.8);
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "links.json"), content);
+
+        expect(runStep("Parse Lighthouse Results").outputs).toEqual({
+            PERF_SCORE: "80",
+            A11Y_SCORE: "100",
+            BP_SCORE: "100",
+            SEO_SCORE: "100",
+            REPORT_URL: RUN_LINK
+        });
+    });
+
+    test("gives each parsed score the matching status", () => {
+        writeReport(0, 0.49, 0.9, 0.5);
+        const parsed = runStep("Parse Lighthouse Results").outputs;
+
+        const { stderr, outputs } = runStep("Get Score Emoji", { ...parsed, SEO_SCORE: "N/A" });
+
+        expect(stderr).toBe("");
+        expect(outputs).toEqual({
+            PERF_EMOJI: "🔴",
+            A11Y_EMOJI: "🟢",
+            BP_EMOJI: "🟠",
+            SEO_EMOJI: "⚪"
+        });
+    });
+});
+
+describe("lighthouse-ci.yml report comment", () => {
+    test("only uses values that the earlier steps write", () => {
+        const written = getScript("Parse Lighthouse Results") + getScript("Get Score Emoji");
+        const names = text => new Set(text.match(/\b[A-Z0-9]+_(SCORE|EMOJI|URL)(?==)/g));
+        const used = [...findStep("Comment on PR").matchAll(/outputs\.(\w+)/g)].map(m => m[1]);
+
+        expect(new Set(used)).toEqual(
+            new Set([...names(written)].filter(name => written.includes(`echo "${name}=`)))
+        );
+    });
+});
+
+describe("lighthouse-ci.yml report artifact", () => {
+    test("includes hidden files, because the reports are in a dot-directory", () => {
+        const step = findStep("Upload Lighthouse Reports");
+
+        expect(step).toMatch(/^ {10}path: \.lighthouseci\/$/m);
+        expect(step).toMatch(/^ {10}include-hidden-files: true$/m);
+    });
+});
