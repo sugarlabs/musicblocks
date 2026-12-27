@@ -200,6 +200,88 @@ describe("GraphicsBlocks", () => {
                 expectRefused(method, ON);
             }
         );
+
+        const inputs = [
+            ["forward", "forward", n => [n], "doForward", n => [n]],
+            ["back", "back", n => [n], "doForward", n => [-n]],
+            ["arc radius", "arc", n => [90, n], "doArc", n => [90, n]],
+            ["setxy X", "setxy", n => [n, 0], "doSetXY", n => [n, 0]],
+            ["setxy Y", "setxy", n => [0, n], "doSetXY", n => [0, n]]
+        ];
+        const rows = (offLimit, onLimit) =>
+            inputs.flatMap(([label, ...input]) => [
+                [label, offLimit, false, ...input],
+                [label, -offLimit, false, ...input],
+                [label, onLimit, true, ...input],
+                [label, -onLimit, true, ...input]
+            ]);
+
+        test.each(rows(5000, 20000))(
+            "%s: accepts the limit %d with toolbar %s",
+            (label, value, toolbar, name, args, method, painterArgs) => {
+                run(name, args(value), null, toolbar);
+                expectMoved(method, painterArgs(value));
+            }
+        );
+
+        test.each(rows(5001, 20001))(
+            "%s: refuses %d with toolbar %s",
+            (label, value, toolbar, name, args, method) => {
+                run(name, args(value), null, toolbar);
+                expectRefused(method, toolbar ? ON : OFF);
+            }
+        );
+
+        describe("inside an every-beat action", () => {
+            let companion;
+
+            beforeEach(() => {
+                turtle = 1;
+                companion = {
+                    singer: { inNoteBlock: [], suppressOutput: false, embeddedGraphics: [[]] },
+                    painter: {
+                        doForward: jest.fn(),
+                        doArc: jest.fn(),
+                        doSetXY: jest.fn(),
+                        wrap: null
+                    }
+                };
+                activity.turtles.companionTurtle.mockImplementation(i => (i === 1 ? 0 : i));
+                activity.turtles.ithTurtle.mockImplementation(i =>
+                    i === 1 ? companion : turtleObj
+                );
+            });
+
+            test.each(cases)(
+                "%s: the owner's Wrap off refuses 6000 with toolbar on",
+                (name, args, tooFar, method) => {
+                    run(name, args, false, true);
+                    expectRefused(method, OFF);
+                    expect(companion.painter[method]).not.toHaveBeenCalled();
+                }
+            );
+
+            test.each(cases)(
+                "%s: the owner's Wrap on accepts 6000 with toolbar off",
+                (name, args, tooFar, method, painterArgs) => {
+                    run(name, args, true, false);
+                    expectMoved(method, painterArgs);
+                    expect(companion.painter[method]).not.toHaveBeenCalled();
+                }
+            );
+
+            test("forward: the companion's Wrap off does not limit the owner", () => {
+                companion.painter.wrap = false;
+                run("forward", [6000], null, true);
+                expectMoved("doForward", [6000]);
+            });
+
+            test("forward: the companion's Wrap on does not widen the owner's limit", () => {
+                companion.painter.wrap = true;
+                run("forward", [6000], null, false);
+                expectRefused("doForward", OFF);
+            });
+        });
     });
 
     test("setupGraphicsBlocks initializes without crashing", () => {

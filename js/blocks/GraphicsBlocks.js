@@ -46,11 +46,14 @@ function setupGraphicsBlocks(activity) {
 
     /**
      * A Wrap clamp's value wins; without one, the toolbar Wrap setting applies.
+     * The value is read from the mouse that actually moves (the owner, when the
+     * running turtle is a companion), because that is the one the painter reads.
      * @param {number} turtle - The turtle number.
      * @returns {boolean} Whether Wrap Mode is on for this turtle.
      */
     function isWrapOn(turtle) {
-        const wrap = activity.turtles.ithTurtle(turtle).painter.wrap;
+        const mover = activity.turtles.companionTurtle(turtle);
+        const wrap = activity.turtles.ithTurtle(mover).painter.wrap;
         return wrap !== null ? wrap : WRAP;
     }
 
