@@ -1568,8 +1568,9 @@ function _buildPreamble(
  * @param {Array<number>} noteEndIds - each note's own trailing hidden
  *     spacer's id, parallel to noteStartIds
  * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
- * @param {Array<{before: number|null, after: number|null}>} noteVolumes - the
- *     synth volume before and after each note's own dynamics (null if none yet)
+ * @param {Array<{before: number|null, after: number|null, own: boolean}>} noteVolumes - the
+ *     synth volume before and after each note's own dynamics (null if none yet), and
+ *     whether the note has dynamics of its own
  * @param {{beats: number, beatType: number}} timeSignature
  * @param {number} blockId - the next free block id
  * @param {string} instrumentName - resolved instrument for the part
@@ -1747,7 +1748,7 @@ function _applyRepeats(
         // first note sets a dynamic of its own.
         const startVolume = noteVolumes[startIndex].before ?? _MXML_DYNAMIC_VOLUMES.mp;
         const needsVolumeReset =
-            noteVolumes[startIndex].before === noteVolumes[startIndex].after &&
+            !noteVolumes[startIndex].own &&
             (noteVolumes[endIndex].after ?? _MXML_DYNAMIC_VOLUMES.mp) !== startVolume;
 
         if (
@@ -2404,6 +2405,9 @@ function _processPart(
     let nextTempoIndex = 0;
     let pendingVolumes = [];
     let currentVolume = null;
+    // The volume the later endings of the repeat just closed start at, since each is
+    // played after the repeat's body, not after the ending before it
+    let laterEndingVolume = null;
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
@@ -2433,7 +2437,8 @@ function _processPart(
             pendingKey = null;
         }
         const volumeBefore = currentVolume;
-        if (pendingVolumes.length > 0) currentVolume = pendingVolumes.at(-1);
+        const ownVolume = pendingVolumes.length > 0;
+        if (ownVolume) currentVolume = pendingVolumes.at(-1);
         pendingVolumes.forEach(volume => {
             const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId, instrumentName);
             noteBlocks.push(...volumeBlocks);
@@ -2462,7 +2467,7 @@ function _processPart(
         noteEndIds.push(blocks[blocks.length - 1][0]);
         noteTempoBpms.push(currentTempoBpm);
         noteKeys.push(currentKey);
-        noteVolumes.push({ before: volumeBefore, after: currentVolume });
+        noteVolumes.push({ before: volumeBefore, after: currentVolume, own: ownVolume });
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
@@ -2630,6 +2635,9 @@ function _processPart(
                 const endingNumber = endingEl?.getAttribute("number")?.trim();
                 if (endingType === "start") {
                     openEndings.push({ number: endingNumber, repeat });
+                    if (endingNumber !== "1" && laterEndingVolume !== null) {
+                        currentVolume = laterEndingVolume;
+                    }
                 }
                 if (endingType === "start" && endingNumber === "1") {
                     // A tie may legitimately continue from the repeat body
@@ -2661,8 +2669,11 @@ function _processPart(
                         tieAccent = false;
                     }
                     repeat.firstEndingStartIndex = noteStartIds.length;
+                    repeat.bodyEndVolume = currentVolume;
                 }
                 if (direction === "backward") {
+                    // Only a repeat with a first ending has later endings to start.
+                    laterEndingVolume = repeat.bodyEndVolume ?? null;
                     if (repeat.firstEndingStartIndex !== null && tieDuration !== null) {
                         flushTie();
                     }
@@ -2685,6 +2696,7 @@ function _processPart(
                     else {
                         repeat.firstEndingStartIndex = null;
                         repeat.bodyTieDurations = [];
+                        repeat.bodyEndVolume = undefined;
                     }
                     if (firstEndingBodyTie?.repeat === repeat) {
                         applyDeferredKey();
@@ -2692,6 +2704,8 @@ function _processPart(
                     }
                 }
                 if (endingType === "stop" || endingType === "discontinue") {
+                    // The last ending closes without a repeat; the endings are over.
+                    if (direction !== "backward") laterEndingVolume = null;
                     const endingIndex = openEndings.findLastIndex(
                         ending => ending.number === endingNumber
                     );
