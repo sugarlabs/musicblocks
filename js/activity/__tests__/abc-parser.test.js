@@ -2538,6 +2538,24 @@ describe("Key and meter changes inside a tune", () => {
         expectLinked(blocks);
     });
 
+    test("a volume mark on the last spacer of a voice is kept", async () => {
+        const blocks = await parse("X:1\nM:2/4\nL:1/4\nK:C\nC D |\n!p!y\n");
+
+        expect(blocksOfType(blocks, "setsynthvolume")).toHaveLength(1);
+        expectLinked(blocks);
+    });
+
+    test("a voice that ends first on a shared staff leaves the other one its notes", async () => {
+        const blocks = await parse(
+            "X:1\nM:4/4\nL:1/4\n%%score (1 2)\nK:C\n" +
+                "V:1\nC D E F |\nV:2\nC, D, E, F, |\nV:1\ny\nV:2\nG, A, B, C |\n"
+        );
+
+        expect(scoreOrder(blocks, 0)).toEqual(["C4", "D4", "E4", "F4"]);
+        expect(scoreOrder(blocks, 1)).toEqual(["C3", "D3", "E3", "F3", "G3", "A3", "B3", "C4"]);
+        expectLinked(blocks);
+    });
+
     test("a meter change before a line with only a spacer holds for the notes after it", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F |\nM:3/4\ny\nC D E |\n");
 
