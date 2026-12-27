@@ -533,6 +533,7 @@ class ScoreWidget {
 
         this.widgetWindow.onclose = () => {
             this._closed = true;
+            this._renderAgain = false;
             clearTimeout(this._renderTimer);
             if (this.logo.scoreWidget === this) {
                 this.logo.scoreWidget = null;
@@ -768,6 +769,7 @@ class ScoreWidget {
      * @returns {Promise<void>}
      */
     async _render() {
+        if (this._closed) return;
         if (this._rendering) {
             this._renderAgain = true;
             return;

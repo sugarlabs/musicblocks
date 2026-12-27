@@ -1094,6 +1094,31 @@ describe("ScoreWidget in a window", () => {
         win.onclose();
     });
 
+    it("does not draw again when closed while a redraw waits", async () => {
+        let loaded;
+        global.ensureABCJS = () => new Promise(resolve => (loaded = resolve));
+        try {
+            const { widget, win } = open(round());
+            await Promise.resolve();
+            const exported = jest.spyOn(widget, "_exportAbc");
+            const legend = jest.spyOn(widget, "_showLegend");
+            widget._render();
+            expect(widget._renderAgain).toBe(true);
+            win.onclose();
+            expect(widget._renderAgain).toBe(false);
+            loaded();
+            for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0));
+            expect(exported).not.toHaveBeenCalled();
+            expect(legend).not.toHaveBeenCalled();
+            expect(widget._rendering).toBe(false);
+
+            await widget._render();
+            expect(exported).not.toHaveBeenCalled();
+        } finally {
+            global.ensureABCJS = () => Promise.resolve();
+        }
+    });
+
     it("lets go of logo when closed", () => {
         const { win, activity } = open(round());
         win.onclose();
