@@ -19,6 +19,7 @@
  * @jest-environment node
  */
 
+const fs = require("fs");
 const http = require("http");
 const path = require("path");
 
@@ -81,7 +82,16 @@ describe("static file access", () => {
     );
 
     it("still denies dotfiles inside /.well-known/", async () => {
-        const res = await request(port, "/.well-known/.secret");
-        expect([403, 404]).toContain(res.status);
+        const secretPath = path.resolve(__dirname, "../../.well-known/.secret");
+        fs.writeFileSync(secretPath, "do-not-serve");
+        try {
+            const res = await request(port, "/.well-known/.secret");
+            // express.static defaults to fallthrough: true, so dotfiles: "deny"
+            // falls through to Express's 404 handler instead of sending 403.
+            expect(res.status).toBe(404);
+            expect(res.body).not.toContain("do-not-serve");
+        } finally {
+            fs.rmSync(secretPath, { force: true });
+        }
     });
 });
