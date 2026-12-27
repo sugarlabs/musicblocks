@@ -84,7 +84,9 @@ function setupNumberBlocks(activity) {
     };
 
     /**
-     * Get octave value from parent pitch block
+     * Get octave value from parent pitch block. Only a Number block's value is known at
+     * this point: the Pitch block reads its octave after its note, so a Box or a math
+     * block there still holds null or the value from the previous note.
      */
     const getOctaveFromParent = cblk0 => {
         if (cblk0 === null) return undefined;
@@ -98,7 +100,8 @@ function setupNumberBlocks(activity) {
             par.connections[2] !== null &&
             par.connections[2] !== undefined
         ) {
-            return activity.blocks.blockList[par.connections[2]].value;
+            const octaveBlock = activity.blocks.blockList[par.connections[2]];
+            return octaveBlock.name === "number" ? octaveBlock.value : undefined;
         }
         return undefined;
     };
