@@ -1475,16 +1475,24 @@ async function findBaselineMaster({ github, owner, repo, workflowId, baseSha }) 
     let fallback = null;
 
     for (let page = 1; page <= 3; page++) {
-        const res = await github.rest.actions.listWorkflowRuns({
-            owner,
-            repo,
-            workflow_id: workflowId,
-            branch: "master",
-            event: "push",
-            status: "completed",
-            per_page: 100,
-            page
-        });
+        let res;
+        try {
+            res = await github.rest.actions.listWorkflowRuns({
+                owner,
+                repo,
+                workflow_id: workflowId,
+                branch: "master",
+                event: "push",
+                status: "completed",
+                per_page: 100,
+                page
+            });
+        } catch (err) {
+            if (fallback) {
+                break;
+            }
+            throw err;
+        }
         const runs = Array.isArray(res && res.data && res.data.workflow_runs)
             ? res.data.workflow_runs
             : [];

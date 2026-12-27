@@ -1889,6 +1889,19 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             });
             const masterErrBody = github.rest.issues.createComment.mock.calls[1][0].body;
             expect(masterErrBody).toContain("master job statuses unavailable");
+
+            github.rest.actions.listWorkflowRuns.mockImplementation(async ({ page = 1 }) => {
+                if (page === 2) {
+                    throw new Error("GitHub API rate limit");
+                }
+                return { data: { workflow_runs: page1Runs } };
+            });
+            const page2ErrRes = await handlePrCiComparison({
+                github,
+                context: createMockContext({ pull_requests: [] }),
+                core: createMockCore()
+            });
+            expect(page2ErrRes.baselineMatchType).toBe("latest-master");
         });
     });
 });
