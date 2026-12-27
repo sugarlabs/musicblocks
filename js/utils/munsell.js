@@ -6776,7 +6776,7 @@ let getMunsellColor = (hue, value, chroma) => {
     if (v1 < 0) {
         v1 = 0;
         v2 = 0;
-    } else if (v1 > 10) {
+    } else if (v1 >= 10) {
         v1 = 10;
         v2 = 10;
     }

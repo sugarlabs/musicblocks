@@ -86,6 +86,20 @@ describe("munsell", () => {
             expect(getMunsellColor(-10, -10, -10)).toBeDefined();
             expect(getMunsellColor(110, 110, 110)).toBeDefined();
         });
+
+        it("should clamp values between 100 and 110 to v=10 without reading the next hue", () => {
+            expect(getMunsellColor(0, 100, 0)).toBe("#ffffff");
+            expect(getMunsellColor(0, 105, 0)).toBe("#ffffff");
+            expect(getMunsellColor(10, 105, 50)).toBe("#ffffff");
+            expect(getMunsellColor(0, 109.9, 0)).toBe("#ffffff");
+            expect(getMunsellColor(97.5, 105, 0)).toBe("#ffffff");
+            expect(getMunsellColor(0, 110, 0)).toBe("#ffffff");
+        });
+
+        it("should still interpolate values strictly below 100", () => {
+            expect(getMunsellColor(0, 95, 0)).not.toBe("#ffffff");
+            expect(getMunsellColor(0, 95, 0)).toMatch(/^rgba\(/);
+        });
     });
 
     describe("getcolor", () => {
