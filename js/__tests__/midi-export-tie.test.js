@@ -152,6 +152,8 @@ function makeProgram() {
     require("../turtleactions/RhythmActions")(activity);
     require("../turtleactions/PitchActions")(activity);
     require("../turtleactions/DrumActions")(activity);
+    // Play Drum sets up the drum's volume through VolumeActions.
+    require("../turtleactions/VolumeActions")(activity);
 
     const note = (value, blk, pitches, drums = []) => {
         Singer.RhythmActions.playNote(value, "newnote", 0, blk);
@@ -322,6 +324,27 @@ describe("Save as MIDI with a Tie", () => {
                 [kick, 960, expect.any(Number)]
             ].sort((a, b) => a[1] - b[1] || a[0] - b[0])
         );
+    });
+
+    test("a Tie that ends inside Set Drum keeps the replayed drum hit", () => {
+        const { activity, logo, note, tie } = makeProgram();
+        tie(() => {
+            note(1 / 4, "n1", [["do", 4]], ["kick drum"]);
+            Singer.DrumActions.setDrum("snare drum", 0, "sd1");
+            note(1 / 4, "n2", [["re", 4]]);
+        });
+
+        // Both notes play as the snare: the first one is replayed inside Set Drum.
+        expect(logo.synth.trigger.mock.calls.map(call => call[3])).toEqual([
+            "snare drum",
+            "snare drum",
+            "snare drum"
+        ]);
+        const snare = getMidiDrum()["snare drum"];
+        expect(saveAsMidi(activity)).toEqual([
+            [snare, 0, 480],
+            [snare, 480, 480]
+        ]);
     });
 
     test("two chord voices with the same name are each held once", () => {

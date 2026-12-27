@@ -1327,6 +1327,31 @@ class Singer {
     // ========= Action =======================================================
 
     /**
+     * A Tie replays its held first note when the tie ends or the next note does not match.
+     * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
+     * replayed copy, since only it has the note's drums, and drops the first one when it is
+     * the same note or the replay has drums. Otherwise drops the replay.
+     * @param {Object} logo
+     * @param {number} turtle
+     * @param {number} countBefore - how many MIDI entries the turtle had before the replay
+     * @returns {void}
+     */
+    static dropReplayedTieNote(logo, turtle, countBefore) {
+        const midiNotes = logo._midiData?.[turtle];
+        if (!midiNotes || midiNotes.length <= countBefore) return;
+        const first = midiNotes[countBefore - 1];
+        const replay = midiNotes[countBefore];
+        const sameNote = JSON.stringify(first?.note) === JSON.stringify(replay.note);
+        // Inside Set Drum the replay is written as a rest with the drum, so its notes never
+        // match the first copy. It is what plays, so keep it.
+        if (countBefore > 0 && (sameNote || replay.drum?.length > 0)) {
+            midiNotes.splice(countBefore - 1, 1);
+        } else {
+            midiNotes.length = countBefore;
+        }
+    }
+
+    /**
      * Resolves the arpeggio interval for the current execution visit.
      * Advances tur.singer.arpeggioIndex and wraps around at the end of the chord.
      *
@@ -1339,28 +1364,6 @@ class Singer {
      * @returns {{ arpeggioSteps: Number, arpeggioSemitones: Number, anote: String }}
      *     the scalar part in steps of the temperament and the semitone part
      */
-    /**
-     * A Tie replays its held first note when the tie ends or the next note does not match.
-     * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
-     * replayed copy, since only it has the note's drums, and drops the first one when it is
-     * the same note. Otherwise drops the replay.
-     * @param {Object} logo
-     * @param {number} turtle
-     * @param {number} countBefore - how many MIDI entries the turtle had before the replay
-     * @returns {void}
-     */
-    static dropReplayedTieNote(logo, turtle, countBefore) {
-        const midiNotes = logo._midiData?.[turtle];
-        if (!midiNotes || midiNotes.length <= countBefore) return;
-        const first = midiNotes[countBefore - 1];
-        const replay = midiNotes[countBefore];
-        if (countBefore > 0 && JSON.stringify(first.note) === JSON.stringify(replay.note)) {
-            midiNotes.splice(countBefore - 1, 1);
-        } else {
-            midiNotes.length = countBefore;
-        }
-    }
-
     static resolveArpeggio(activity, tur, note, octave, direction, edo) {
         const alen = tur.singer.arpeggio.length;
         if (alen === 0) {
