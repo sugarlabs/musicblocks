@@ -50,17 +50,19 @@ def parse_header_comments(file_path):
 
 
 def collect_modules(js_dir):
-    """Collect module metadata and sorted multi-owner symbol mappings."""
+    """Collect module metadata with root-relative POSIX paths and sorted owners."""
+    root_dir = Path(js_dir).resolve()
     module_data = {}
     symbol_owners = {}
 
-    for root, dirs, files in os.walk(js_dir):
+    for root, dirs, files in os.walk(root_dir):
         dirs[:] = sorted(d for d in dirs if d != "__tests__")
         for file in sorted(files):
             if not file.endswith(".js"):
                 continue
-            path = Path(os.path.join(root, file)).as_posix()
-            exports, globals_used = parse_header_comments(path)
+            full_path = Path(os.path.join(root, file)).resolve()
+            path = full_path.relative_to(root_dir).as_posix()
+            exports, globals_used = parse_header_comments(full_path)
             unique_exports = sorted(set(exports))
             unique_globals = sorted(set(globals_used))
             module_data[path] = {
@@ -96,11 +98,16 @@ def build_dependency_graph(module_data, symbol_to_modules):
 
 
 def is_facade_duplicate(owners):
-    """Return True when duplicate exports are solely musicutils facade re-exports."""
-    if len(owners) < 2:
+    """Return True when a symbol is re-exported solely by musicutils.js and one sibling submodule."""
+    if len(owners) != 2:
         return False
-    basenames = [Path(owner).name for owner in owners]
-    return "musicutils.js" in basenames and all(FACADE_PATTERN.match(name) for name in basenames)
+    paths = [Path(owner) for owner in owners]
+    basenames = [p.name for p in paths]
+    return (
+        paths[0].parent == paths[1].parent
+        and "musicutils.js" in basenames
+        and all(FACADE_PATTERN.match(name) for name in basenames)
+    )
 
 
 def classify_duplicates(duplicate_symbols):

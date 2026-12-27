@@ -79,9 +79,9 @@ describe("analyze-dependencies.py", () => {
         );
 
         const { report, dot } = runAnalyzer(jsDir, outDir);
-        const ownerA = path.join(jsDir, "a.js").replace(/\\/g, "/");
-        const ownerB = path.join(jsDir, "b.js").replace(/\\/g, "/");
-        const consumer = path.join(jsDir, "sub", "consumer.js").replace(/\\/g, "/");
+        const ownerA = "a.js";
+        const ownerB = "b.js";
+        const consumer = "sub/consumer.js";
 
         expect(report.modules_total).toBe(3);
         expect(report.symbol_mapping_total).toBe(2);
@@ -181,17 +181,13 @@ describe("analyze-dependencies.py", () => {
         fs.writeFileSync(path.join(quotedDir, "consumer.js"), "/* global sharedFn */\n");
 
         const { report, dot } = runAnalyzer(quotedDir, outDir);
-        const rawOwner = path.join(quotedDir, ownerFile);
-        const rawConsumer = path.join(quotedDir, "consumer.js");
         const escapeDot = value => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
         expect(report.modules_total).toBe(2);
         expect(report.dependencies_total).toBe(1);
-        expect(dot).toContain(`"${escapeDot(rawOwner)}" [label="${escapeDot(ownerFile)}"];`);
-        expect(dot).toContain(
-            `"${escapeDot(rawConsumer)}" -> "${escapeDot(rawOwner)}" [label="sharedFn"];`
-        );
-        expect(dot).not.toContain(`"${rawOwner}"`);
+        expect(dot).toContain(`"${escapeDot(ownerFile)}" [label="${escapeDot(ownerFile)}"];`);
+        expect(dot).toContain(`"consumer.js" -> "${escapeDot(ownerFile)}" [label="sharedFn"];`);
+        expect(dot).not.toContain(`"${ownerFile}"`);
     });
 
     it("normalizes ESLint global access qualifiers including writable and writeable", () => {
@@ -205,14 +201,12 @@ describe("analyze-dependencies.py", () => {
         );
 
         const { report, dot } = runAnalyzer(jsDir, outDir);
-        const owner = path.join(jsDir, "synthutils.js").replace(/\\/g, "/");
-        const consumer = path.join(jsDir, "TimbreBlocks.js").replace(/\\/g, "/");
 
         expect(report.modules_total).toBe(2);
         expect(report.dependencies_total).toBe(3);
-        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="instrumentsEffects"];`);
-        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="saveMxmlOutput"];`);
-        expect(dot).toContain(`"${consumer}" -> "${owner}" [label="readOnlyHelper"];`);
+        expect(dot).toContain('"TimbreBlocks.js" -> "synthutils.js" [label="instrumentsEffects"];');
+        expect(dot).toContain('"TimbreBlocks.js" -> "synthutils.js" [label="saveMxmlOutput"];');
+        expect(dot).toContain('"TimbreBlocks.js" -> "synthutils.js" [label="readOnlyHelper"];');
         expect(dot).not.toContain('label="disabledGlobal"');
     });
 
@@ -266,18 +260,16 @@ describe("analyze-dependencies.py", () => {
 
         expect(fs.existsSync(unusedOutDir)).toBe(false);
         const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-        const fileA = path.join(jsDir, "a.js").replace(/\\/g, "/");
-        const fileB = path.join(jsDir, "b.js").replace(/\\/g, "/");
 
         expect(baseline.modules_total).toBe(4);
         expect(baseline.dependencies_total).toBe(2);
         expect(baseline.file_edges_total).toBe(2);
         expect(baseline.facade_duplicates_count).toBe(1);
-        expect(baseline.real_duplicate_symbols).toEqual({ dupSym: [fileA, fileB] });
-        expect(baseline.sccs).toEqual([[fileA, fileB]]);
+        expect(baseline.real_duplicate_symbols).toEqual({ dupSym: ["a.js", "b.js"] });
+        expect(baseline.sccs).toEqual([["a.js", "b.js"]]);
         expect(baseline.cyclic_edges).toEqual([
-            [fileA, fileB],
-            [fileB, fileA]
+            ["a.js", "b.js"],
+            ["b.js", "a.js"]
         ]);
 
         const checkOut = execFileSync(
@@ -384,5 +376,91 @@ describe("analyze-dependencies.py", () => {
         }
         expect(conflictErr).toBeDefined();
         expect(conflictErr.status).toBe(2);
+    });
+
+    it("flags a third musicutils submodule exporting an existing facade symbol", () => {
+        const baselinePath = path.join(tmpDir, "baseline.json");
+        const summaryPath = path.join(tmpDir, "summary.md");
+        const utilsDir = path.join(jsDir, "utils");
+        fs.mkdirSync(utilsDir, { recursive: true });
+
+        fs.writeFileSync(path.join(utilsDir, "musicutils.js"), "/* exported sharedPitch */\n");
+        fs.writeFileSync(
+            path.join(utilsDir, "musicutils-pitch.js"),
+            "/* exported sharedPitch */\n"
+        );
+
+        execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", baselinePath, "--update-baseline"],
+            { encoding: "utf8" }
+        );
+
+        // Adding the same symbol to a second submodule is a real collision, not a facade re-export.
+        fs.writeFileSync(
+            path.join(utilsDir, "musicutils-rhythm.js"),
+            "/* exported sharedPitch */\n"
+        );
+
+        let err;
+        try {
+            execFileSync(
+                PYTHON,
+                [
+                    SCRIPT_PATH,
+                    "--js-dir",
+                    jsDir,
+                    "--baseline",
+                    baselinePath,
+                    "--check",
+                    "--summary-file",
+                    summaryPath
+                ],
+                { encoding: "utf8", stdio: "pipe" }
+            );
+        } catch (caught) {
+            err = caught;
+        }
+
+        expect(err).toBeDefined();
+        expect(err.status).toBe(1);
+        const summary = fs.readFileSync(summaryPath, "utf8");
+        expect(summary).toContain("`sharedPitch`");
+        expect(summary).toContain("utils/musicutils-rhythm.js");
+    });
+
+    it("matches baselines across equivalent relative, absolute, and copied directory paths", () => {
+        const baselinePath = path.join(tmpDir, "baseline.json");
+        const copyDir = path.join(tmpDir, "copy-js");
+        fs.mkdirSync(path.join(jsDir, "utils"), { recursive: true });
+        fs.mkdirSync(path.join(copyDir, "utils"), { recursive: true });
+
+        fs.writeFileSync(path.join(jsDir, "utils", "a.js"), "/* exported dupFn */\n");
+        fs.writeFileSync(path.join(jsDir, "b.js"), "/* exported dupFn */\n");
+        fs.writeFileSync(path.join(copyDir, "utils", "a.js"), "/* exported dupFn */\n");
+        fs.writeFileSync(path.join(copyDir, "b.js"), "/* exported dupFn */\n");
+
+        // Generate baseline using a relative --js-dir
+        execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", "js", "--baseline", baselinePath, "--update-baseline"],
+            { cwd: tmpDir, encoding: "utf8" }
+        );
+
+        // Verify with absolute path to the same directory
+        const absOut = execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", jsDir, "--baseline", baselinePath, "--check"],
+            { encoding: "utf8" }
+        );
+        expect(absOut).toContain("No regressions detected");
+
+        // Verify with an identical tree in a completely different directory
+        const copyOut = execFileSync(
+            PYTHON,
+            [SCRIPT_PATH, "--js-dir", copyDir, "--baseline", baselinePath, "--check"],
+            { encoding: "utf8" }
+        );
+        expect(copyOut).toContain("No regressions detected");
     });
 });
