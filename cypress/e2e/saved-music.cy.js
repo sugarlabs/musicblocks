@@ -200,8 +200,16 @@ describe("Saved music matches what plays", () => {
         cy.get("#saveddropdown").should("be.visible");
     };
 
-    // Reads the file again until it has the expected notes, as a file from an earlier run
-    // can still be there.
+    // Saves under a new name, so that a file from an earlier try is never read.
+    const saveFile = (extension, nameInput, saveButton) => {
+        const filename = `saved-music-${Date.now()}.${extension}`;
+        cy.get(nameInput, { timeout: 30000 }).should("be.visible").clear();
+        cy.get(nameInput).type(filename);
+        cy.get(saveButton).click();
+        return filename;
+    };
+
+    // Reads the file again until all of it is written.
     const expectSavedSounds = (filename, read, expected, encoding = "utf8") => {
         cy.readFile(`cypress/downloads/${filename}`, encoding, { timeout: 15000 }).should(content =>
             expect(describeSounds(read(content))).to.deep.equal(describeSounds(expected))
@@ -209,36 +217,28 @@ describe("Saved music matches what plays", () => {
     };
 
     [
-        { format: "MIDI", button: "#save-midi", read: readMidi, encoding: "binary" },
+        { format: "MIDI", menuItem: "#save-midi", extension: "midi", read: readMidi },
         // ABC has no drums, so a drum is written as a rest.
-        { format: "ABC", button: "#save-abc", read: readAbc, noDrums: true },
-        { format: "MusicXML", button: "#save-mxml", read: readMusicXml }
-    ].forEach(({ format, button, read, encoding, noDrums = false }) => {
+        { format: "ABC", menuItem: "#save-abc", extension: "abc", read: readAbc, noDrums: true },
+        { format: "MusicXML", menuItem: "#save-mxml", extension: "xml", read: readMusicXml }
+    ].forEach(({ format, menuItem, extension, read, noDrums = false }) => {
         it(`saves them as ${format}`, () => {
             openSaveMenu();
-            cy.get(button).click();
-            cy.get(".mb-system-dialog input[type='text']", { timeout: 30000 })
-                .should("be.visible")
-                .invoke("val")
-                .then(filename => {
-                    cy.get(".mb-system-dialog button.confirm-button").click();
-                    const expected = played.filter(
-                        ({ pitch }) => !noDrums || typeof pitch === "number"
-                    );
-                    expectSavedSounds(filename, read, expected, encoding);
-                });
+            cy.get(menuItem).click();
+            const filename = saveFile(
+                extension,
+                ".mb-system-dialog input[type='text']",
+                ".mb-system-dialog button.confirm-button"
+            );
+            const expected = played.filter(({ pitch }) => !noDrums || typeof pitch === "number");
+            expectSavedSounds(filename, read, expected, extension === "midi" ? "binary" : "utf8");
         });
     });
 
     it("saves them as LilyPond", () => {
         openSaveMenu();
         cy.get("#save-ly").click();
-        cy.get("#lilypondModal").should("be.visible");
-        cy.get("#fileName")
-            .invoke("val")
-            .then(filename => {
-                cy.get("#submitLilypond").click();
-                expectSavedSounds(filename, readLilypond, played);
-            });
+        const filename = saveFile("ly", "#fileName", "#submitLilypond");
+        expectSavedSounds(filename, readLilypond, played);
     });
 });
