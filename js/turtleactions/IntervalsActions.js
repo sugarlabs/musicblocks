@@ -84,6 +84,8 @@ function setupIntervalsActions(activity) {
             if (tur.listeners?.[listenerName] === listener) delete tur.listeners[listenerName];
             cleanup();
         };
+        // Lets Logo.dispatchClampSignals end one run per visit to the end block.
+        listener.clampBlock = blk;
         activity.logo.setTurtleListener(turtle, listenerName, listener);
     };
 

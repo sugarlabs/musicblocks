@@ -1158,6 +1158,8 @@ describe("setupIntervalsActions", () => {
         Singer.IntervalsActions.setScalarInterval(2, 0, "blk");
         Singer.IntervalsActions.setScalarInterval(4, 0, "blk");
         expect(turtle.singer.intervals).toEqual([2, 4]);
+        // Logo ends one run per visit by the block the listeners belong to.
+        expect(Object.values(listeners).map(fn => fn.clampBlock)).toEqual(["blk", "blk"]);
 
         listeners["_interval_0_blk_2"]();
         listeners["_interval_0_blk_2"]();
