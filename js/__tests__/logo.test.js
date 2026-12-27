@@ -1487,6 +1487,196 @@ describe("Logo doBreak", () => {
             expect(turtle0.actionBoundaries).toEqual([]);
             expect(turtle0.loopFrames).toEqual([]);
         });
+
+        test("Break inside Calculate propagates to caller Repeat and executes post-loop continuation", () => {
+            const log = [];
+            logo.returns = [[]];
+            logo.returned = [false];
+            // 0: start -> 1: repeat(3) [2: print("C") -> 3: set(calc(5))] -> 4: print("D")
+            // 5: stop (doBreak) -> 6: return(99)
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 4], () => [2, 3]),
+                makeStep("print", [1, 3], () => {
+                    log.push("C");
+                }),
+                {
+                    name: "storein",
+                    connections: [2, 7, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["flow", "anyin"],
+                        flow: () => null
+                    }
+                },
+                makeStep("print", [1, null], () => {
+                    log.push("D");
+                }),
+                makeStep("stop", [null, 6], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("return", [5, null], (lg, t) => {
+                    lg.returns[t].push(99);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                }),
+                {
+                    name: "namedcalc",
+                    connections: [3],
+                    isValueBlock: () => true,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 0,
+                        dockTypes: ["anyout"],
+                        arg: (lg, t) => lg.runCalculation(t, 5, [])
+                    }
+                }
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["C", "D"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("Break inside nested Calculate propagates to caller Repeat and preserves post-loop continuation", () => {
+            const log = [];
+            logo.returns = [[]];
+            logo.returned = [false];
+            // Caller: 0: start -> 1: repeat(2) [2: print("C") -> 3: storein(calc(5))] -> 4: print("D")
+            // Outer calc (5): 5: storein(calc(7)) -> 6: return(2)
+            // Inner calc (7): 7: stop (doBreak) -> 8: return(1)
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 4], () => [2, 2]),
+                makeStep("print", [1, 3], () => {
+                    log.push("C");
+                }),
+                {
+                    name: "storein",
+                    connections: [2, 9, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["flow", "anyin"],
+                        flow: () => null
+                    }
+                },
+                makeStep("print", [1, null], () => {
+                    log.push("D");
+                }),
+                {
+                    name: "storein",
+                    connections: [null, 10, 6],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["flow", "anyin"],
+                        flow: () => null
+                    }
+                },
+                makeStep("return", [5, null], (lg, t) => {
+                    lg.returns[t].push(2);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                }),
+                makeStep("stop", [null, 8], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("return", [7, null], (lg, t) => {
+                    lg.returns[t].push(1);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                }),
+                {
+                    name: "namedcalc",
+                    connections: [3],
+                    isValueBlock: () => true,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 0,
+                        dockTypes: ["anyout"],
+                        arg: (lg, t) => lg.runCalculation(t, 5, [])
+                    }
+                },
+                {
+                    name: "namedcalc",
+                    connections: [5],
+                    isValueBlock: () => true,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 0,
+                        dockTypes: ["anyout"],
+                        arg: (lg, t) => lg.runCalculation(t, 7, [])
+                    }
+                }
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["C", "D"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("Break inside Calculate's own Repeat exits only the inner loop and preserves caller Repeat", () => {
+            const log = [];
+            logo.returns = [[]];
+            logo.returned = [false];
+            // 0: start -> 1: repeat(3) [2: print("C") -> 3: storein(calc(5))] -> 4: print("D")
+            // Calc (5): 5: repeat(5) [6: stop] -> 7: return(7)
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 4], () => [2, 3]),
+                makeStep("print", [1, 3], () => {
+                    log.push("C");
+                }),
+                {
+                    name: "storein",
+                    connections: [2, 8, null],
+                    isValueBlock: () => false,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 1,
+                        dockTypes: ["flow", "anyin"],
+                        flow: (args, lg) => {
+                            log.push(args[0]);
+                        }
+                    }
+                },
+                makeStep("print", [1, null], () => {
+                    log.push("D");
+                }),
+                makeStep("repeat", [null, null, 6, 7], () => [6, 5]),
+                makeStep("stop", [5, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("return", [5, null], (lg, t) => {
+                    lg.returns[t].push(7);
+                    lg.returned[t] = true;
+                    return [null, null, true];
+                }),
+                {
+                    name: "namedcalc",
+                    connections: [3],
+                    isValueBlock: () => true,
+                    isArgBlock: () => false,
+                    protoblock: {
+                        args: 0,
+                        dockTypes: ["anyout"],
+                        arg: (lg, t) => lg.runCalculation(t, 5, [])
+                    }
+                }
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["C", 7, "C", 7, "C", 7, "D"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
     });
 });
 
