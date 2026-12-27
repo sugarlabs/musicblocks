@@ -168,16 +168,25 @@ jobs:
           mode: recreate
           pr-number: ${{ github.event.pull_request.number }}
 
+      - name: Stage Lighthouse Reports
+        id: stage
+        if: always()
+        run: |
+          # The uploader traverses matching directories and follows symlinks.
+          stage=$(mktemp -d "$RUNNER_TEMP/lighthouse-XXXXXXXX")
+          if [[ -d .lighthouseci && ! -L .lighthouseci ]]; then
+            for file in .lighthouseci/lhr-*.{json,html} .lighthouseci/{links,assertion-results}.json; do
+              if [[ -f "$file" && ! -L "$file" ]]; then
+                cp -- "$file" "$stage/"
+              fi
+            done
+          fi
+          echo "REPORT_PATH=$stage" >> "$GITHUB_OUTPUT"
+
       - name: Upload Lighthouse Reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.stage.outputs.REPORT_PATH != ''
         with:
           name: lighthouse-reports-${{ matrix.preset }}
-          path: |
-            .lighthouseci/lhr-*.json
-            .lighthouseci/lhr-*.html
-            .lighthouseci/links.json
-            .lighthouseci/assertion-results.json
-          # upload-artifact skips dot-directories by default
-          include-hidden-files: true
+          path: ${{ steps.stage.outputs.REPORT_PATH }}
           retention-days: 30

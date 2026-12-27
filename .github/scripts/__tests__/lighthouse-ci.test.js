@@ -64,6 +64,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
             env: {
                 ...process.env,
                 GITHUB_OUTPUT: outputFile,
+                RUNNER_TEMP: dir,
                 GITHUB_SERVER_URL: "https://github.com",
                 GITHUB_REPOSITORY: "sugarlabs/musicblocks",
                 GITHUB_RUN_ID: "42"
@@ -279,6 +280,25 @@ describeShell("lighthouse-ci.yml report steps", () => {
         });
     });
 
+    test("stages only regular report files, excluding hidden files and matching directories", () => {
+        const reports = path.join(dir, ".lighthouseci");
+        const files = ["assertion-results.json", "lhr-1.html", "lhr-1.json", "links.json"];
+        for (const name of [...files, "unrelated.txt", ".hidden"]) {
+            fs.writeFileSync(path.join(reports, name), name);
+        }
+        fs.mkdirSync(path.join(reports, "lhr-2.json"));
+        fs.writeFileSync(path.join(reports, "lhr-2.json", ".hidden"), "hidden");
+        fs.symlinkSync(path.join(reports, "unrelated.txt"), path.join(reports, "lhr-3.html"));
+
+        const { status, outputs } = runStep("Stage Lighthouse Reports");
+
+        expect(status).toBe(0);
+        expect(fs.readdirSync(outputs.REPORT_PATH).sort()).toEqual(files);
+        const upload = findStep("Upload Lighthouse Reports");
+        expect(upload).toContain("path: ${{ steps.stage.outputs.REPORT_PATH }}");
+        expect(upload).not.toContain("include-hidden-files: true");
+    });
+
     test("gives each parsed score the matching status", () => {
         writeReport(0, 0.49, 0.9, 0.5);
         const parsed = runStep("Parse Lighthouse Results").outputs;
@@ -306,20 +326,5 @@ describe("lighthouse-ci.yml report comment", () => {
         expect(comment).toContain(
             "[${{ steps.parse.outputs.REPORT_LABEL }}](${{ steps.parse.outputs.REPORT_URL }})"
         );
-    });
-});
-
-describe("lighthouse-ci.yml report artifact", () => {
-    test("only uploads Lighthouse reports and metadata from the hidden directory", () => {
-        const step = findStep("Upload Lighthouse Reports");
-
-        const paths = step.split("          path: |\n")[1].split(/\n(?! {12})/)[0];
-        expect(paths.trim().split(/\s+/)).toEqual([
-            ".lighthouseci/lhr-*.json",
-            ".lighthouseci/lhr-*.html",
-            ".lighthouseci/links.json",
-            ".lighthouseci/assertion-results.json"
-        ]);
-        expect(step).toMatch(/^ {10}include-hidden-files: true$/m);
     });
 });
