@@ -144,6 +144,8 @@ class GridRenderer {
                     this.activity[staff + "SharpBitmap"],
                     this.activity[staff + "FlatBitmap"]
                 );
+                // Setting activity.update alone waits for the next mouse move.
+                this.activity.refreshCanvas();
             }
         }
     }

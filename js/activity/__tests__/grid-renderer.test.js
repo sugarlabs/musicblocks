@@ -439,6 +439,7 @@ describe("_showStaff accidental handling", () => {
 
     test("redraws the staff on screen for a new key", () => {
         const activity = makeActivity();
+        activity.refreshCanvas = jest.fn();
         const renderer = new GridRenderer(activity);
         const visible = bitmaps => bitmaps.filter(bitmap => bitmap.visible).length;
 
@@ -449,7 +450,9 @@ describe("_showStaff accidental handling", () => {
 
         // F major has B♭
         global.buildScale.mockReturnValue([["F", "G", "A", "B♭", "C", "D", "E"]]);
+        expect(activity.refreshCanvas).not.toHaveBeenCalled();
         renderer.refreshStaff();
+        expect(activity.refreshCanvas).toHaveBeenCalledTimes(1);
         expect(visible(activity.altoSharpBitmap)).toBe(0);
         expect(visible(activity.altoFlatBitmap)).toBe(1);
         expect(activity.altoBitmap.visible).toBe(true);
