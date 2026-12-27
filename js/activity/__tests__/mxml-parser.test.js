@@ -103,7 +103,7 @@ test.each([false, true])(
         const note = (voice, staff) =>
             `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type><staff>${staff}</staff></note>`;
         const backup = "<backup><duration>1</duration></backup>";
-        const voices = [note(8, 1), note(3, 2), note(5, 2)].join(backup);
+        const voices = [note(8, 1), note(3, "02"), note(5, 2)].join(backup);
         const measure = (number, attributes, notes = voices) =>
             `<measure number="${number}">${attributes ? `<attributes>${attributes}</attributes>` : ""}${notes}</measure>`;
 
@@ -114,7 +114,7 @@ test.each([false, true])(
         </part-list>
         <part id="P1">
             ${measure(1, `<divisions>1</divisions>${initialKeys}<staves>2</staves>`)}
-            ${measure(2, '<key number="2"><fifths>2</fifths></key>')}
+            ${measure(2, '<key number="+02"><fifths>2</fifths></key>')}
             ${measure(3, "")}
             ${measure(4, "<key><fifths>-1</fifths></key>")}
         </part>
@@ -161,6 +161,21 @@ test.each([false, true])(
             ]
         ]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    }
+);
+
+test.each([
+    ['<attributes><key number="+01"><fifths>1</fifths></key></attributes>', "", ["G"]],
+    ["", "<attributes><key><fifths>1</fifths></key></attributes>", ["C", "G"]]
+])(
+    "reads the opening key without moving later changes into the preamble (%#)",
+    async (opening, later, expected) => {
+        const note =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+        const xml = `<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>${opening}${note}${later}${note}</measure></part></score-partwise>`;
+        const { blocks } = await parseAndCapture(xml);
+        const keys = blocks.filter(block => blockName(block) === "setkey2");
+        expect(keys.map(key => blocks[key[4][1]][1][1].value)).toEqual(expected);
     }
 );
 

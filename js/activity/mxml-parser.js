@@ -749,9 +749,9 @@ function _directionDynamicVolume(directionEl) {
 
 // A numbered key applies to its staff. An unnumbered key applies to the part.
 function _mxmlStaffKey(attributesEl, staff) {
-    const keys = attributesEl ? [...attributesEl.querySelectorAll(":scope > key")] : [];
+    const keys = [...attributesEl.querySelectorAll(":scope > key")];
     const keyEl =
-        keys.find(key => key.getAttribute("number") === staff) ??
+        keys.find(key => Number(key.getAttribute("number")) === staff) ??
         keys.find(key => !key.hasAttribute("number"));
     return _readKeySignature(keyEl);
 }
@@ -1952,7 +1952,7 @@ function _splitPartVoices(partEl) {
  * sees, since a tied note is sung as one syllable.
  *
  * @param {Element} partEl - a MusicXML <part> element
- * @param {string} staff - staff number of the imported voice
+ * @param {number} staff - staff number of the imported voice
  * @param {string} importedVoice - voice identifier for matching directions
  * @param {{root: string, mode: string}} initialKey
  * @param {number} blockId - the next free block id (the preamble's last id + 1)
@@ -2431,10 +2431,17 @@ function _buildPartBlocks(
     const firstNote = [...partEl.querySelectorAll(":scope > measure > note")].find(
         note => note.querySelector(":scope > chord, :scope > grace") === null
     );
-    const staff = (firstNote && _text(firstNote, "staff")?.trim()) || "1";
+    const staff = Number(firstNote && _text(firstNote, "staff")) || 1;
     const importedVoice = (firstNote && _text(firstNote, "voice")?.trim()) || "1";
-    const firstAttributes = partEl.querySelector(":scope > measure:first-child > attributes");
-    const keySignature = _mxmlStaffKey(firstAttributes, staff) ?? { root: "C", mode: "major" };
+    let initialKey = null;
+    const firstMeasure = partEl.querySelector(":scope > measure");
+    for (const child of firstMeasure?.children ?? []) {
+        if (child.matches("note, forward, backup")) break;
+        if (child.tagName !== "attributes") continue;
+        initialKey = _mxmlStaffKey(child, staff);
+        if (initialKey !== null) break;
+    }
+    const keySignature = initialKey ?? { root: "C", mode: "major" };
     const { preamble, settimbreId, nextBlockId } = _buildPreamble(
         startId,
         title,
