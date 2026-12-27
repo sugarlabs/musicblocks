@@ -649,6 +649,26 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.save.saveSVG).toHaveBeenCalledWith(activity, "test.svg");
     });
 
+    test("real SaveSVGBlock flow() fills the background with the canvas color", () => {
+        // Set by the Background block, or by the theme when that block isn't used.
+        activity.turtles._backgroundColor = "#00abff";
+        logo.svgBackground = true;
+        logo.svgOutput = "output";
+        instances["SaveSVGBlock"].flow(["test.svg"], logo, turtle, blk);
+        expect(logo.svgOutput).toBe(
+            '<rect x="0" y="0" height="300" width="400" fill="#00abff"/> output'
+        );
+    });
+
+    test("real SaveSVGBlock flow() leaves the background out after No background", () => {
+        activity.turtles._backgroundColor = "#00abff";
+        instances["NoBackgroundBlock"].flow([], logo);
+        logo.svgOutput = "output";
+        instances["SaveSVGBlock"].flow(["test.svg"], logo, turtle, blk);
+        expect(logo.svgOutput).toBe("output");
+        expect(activity.save.saveSVG).toHaveBeenCalledWith(activity, "test.svg");
+    });
+
     test("real SaveSVGBlock flow() sizes the background in CSS pixels at ratio 2", () => {
         // The same 400x300 CSS canvas with a 800x600 backing store.
         activity.canvas = { height: 600, width: 800 };
