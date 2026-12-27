@@ -2443,6 +2443,40 @@ describe("shared wheel safe positioning", () => {
         expect(placedBox()).toEqual(original);
     });
 
+    test("the wheel uses the viewport only on the axis exhausted by the palette or toolbar", () => {
+        const block = makeBlock(400, 300);
+        window.innerWidth = 192;
+        window.innerHeight = 320;
+        expect(positionWheelDiv(block, 400, 400, 0)).toMatchObject({
+            size: 176,
+            left: 8,
+            top: 78
+        });
+
+        window.innerWidth = 480;
+        window.innerHeight = 144;
+        toolbarsMock.getBoundingClientRect.mockReturnValue({ bottom: 128 });
+        handleWheelResize();
+        expect(placedBox()).toEqual({ size: 128, left: 344, top: 8 });
+
+        window.innerHeight = 480;
+        handleWheelResize();
+        expectInsideSafeRect(block);
+        expect(placedBox().size).toBe(284);
+    });
+
+    test("an invalid canvas width still respects the available viewport and toolbar", () => {
+        window.innerWidth = 390;
+        const block = makeBlock(400, 300);
+        const bounds = getWheelSafeBounds(block);
+        bounds.rightBound = NaN;
+        expect(positionWheelDiv(block, 400, 400, 0, bounds)).toMatchObject({
+            size: 194,
+            left: 188,
+            top: 78
+        });
+    });
+
     test("positionWheelDiv uses the width setWheelSize applied on a narrower screen", () => {
         window.innerWidth = 800;
         const block = makeBlock(900, 900);
