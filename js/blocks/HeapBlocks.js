@@ -503,7 +503,7 @@ function setupHeapBlocks(activity) {
                     activity.errorMsg(_("Index must be > 0."));
                 }
 
-                if (a > 1000) {
+                if (a > 1000 && a > heapLen) {
                     a = 1000;
                     activity.errorMsg(_("Maximum heap size is 1000."));
                 }
@@ -605,7 +605,7 @@ function setupHeapBlocks(activity) {
                 idx = 1;
             }
 
-            if (idx > 1000) {
+            if (idx > 1000 && idx > heapLen) {
                 activity.errorMsg(_("Maximum heap size is 1000."));
                 idx = 1000;
             }
