@@ -184,6 +184,14 @@ const CLAMP_REPAIR_BLOCKS = new Set([
     "vibrato"
 ]);
 const LEGACY_NOTE_BLOCKS = new Set(["note", "slur", "staccato", "swing"]);
+/** Blocks whose saved value the loader reads without checking that it is there. */
+const SAVED_VALUE_BLOCKS = new Set([
+    "nameddo",
+    "namedcalc",
+    "nameddoArg",
+    "namedcalcArg",
+    "outputtools"
+]);
 
 const getBlockNameFromRow = blkData => {
     if (!Array.isArray(blkData)) {
@@ -267,6 +275,30 @@ class Blocks {
             }
         }
         return null;
+    }
+
+    /**
+     * Checks for block rows that `_loadNewBlocksNow()` cannot load because they
+     * have no name, or no saved value where the loader needs one. Expects rows
+     * with complete connection arrays that are in range.
+     *
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {boolean} True if there is such a row.
+     */
+    static hasUnnamedRecord(blockObjs) {
+        const lacksValue = block =>
+            Array.isArray(block) && (block[1] === null || block[1] === undefined);
+        return blockObjs.some(({ 1: block, 4: connections }) => {
+            if (typeof block === "object" && !(Array.isArray(block) && block.length > 0)) {
+                return true;
+            }
+            const name = Array.isArray(block) ? block[0] : block;
+            if (name === "action" || name === "hat") {
+                // An action is named by the block in its first slot.
+                return connections[1] !== null && lacksValue(blockObjs[connections[1]][1]);
+            }
+            return SAVED_VALUE_BLOCKS.has(name) && lacksValue(block);
+        });
     }
 
     /**
@@ -407,6 +439,7 @@ class Blocks {
             blockObjs.every(row => Array.isArray(row[4])) &&
             Blocks.findIncompleteLegacyRecord(blockObjs) === null &&
             Blocks.findOutOfRangeConnection(blockObjs, { ignoreRepairedParents: true }) === null &&
+            !Blocks.hasUnnamedRecord(blockObjs) &&
             !Blocks.hasCycle(blockObjs, { ignoreRepairedParents: true })
         );
     }

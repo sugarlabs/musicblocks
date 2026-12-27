@@ -3754,6 +3754,33 @@ describe("Blocks Foundation", () => {
             }
         );
 
+        it.each([[null], [{}], [[]]])("isLoadable refuses a block named %j", name => {
+            expect(Blocks.isLoadable([[0, name, 0, 0, [null, null]]])).toBe(false);
+        });
+
+        it.each(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg", "outputtools"])(
+            "isLoadable refuses a %s block without its saved value",
+            name => {
+                const project = block => [[0, block, 0, 0, [null, null]]];
+                expect(Blocks.isLoadable(project([name]))).toBe(false);
+                expect(Blocks.isLoadable(project([name, null]))).toBe(false);
+                expect(Blocks.isLoadable(project([name, { value: "jump" }]))).toBe(true);
+                expect(Blocks.isLoadable(project(name))).toBe(true);
+            }
+        );
+
+        it.each(["action", "hat"])("isLoadable refuses a %s whose name has no value", name => {
+            const project = label => [
+                [0, name, 0, 0, [null, 1, null, null]],
+                [1, label, 0, 0, [0]]
+            ];
+            expect(Blocks.isLoadable(project(["text"]))).toBe(false);
+            expect(Blocks.isLoadable(project(["text", null]))).toBe(false);
+            expect(Blocks.isLoadable(project(["text", { value: "jump" }]))).toBe(true);
+            expect(Blocks.isLoadable(project(["text", "jump"]))).toBe(true);
+            expect(Blocks.isLoadable(project(["number", 5]))).toBe(true);
+        });
+
         it("isLoadable accepts an empty project and trailing legacy rows, and changes nothing", () => {
             const legacy = [
                 [0, "start", 0, 0, [null, 1, null]],
