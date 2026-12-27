@@ -1575,6 +1575,36 @@ describe("Blocks Foundation", () => {
                     expect(child.trash).toBe(false);
                     expect(parent.connections[1]).toBe(2);
                     expect(child.connections[0]).toBe(0);
+                    expect(blocks.trashPositions[1].dock).toMatchObject({ parent: 0, slot: 1 });
+                });
+
+                it("keeps a loose block in place and unselected across undo and redo", async () => {
+                    blocks.blockList.forEach(block => {
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+                    blocks.scheduleCheckBounds = jest.fn();
+                    blocks.moveBlockRelative = (id, dx, dy) => {
+                        blocks.blockList[id].container.x += dx;
+                        blocks.blockList[id].container.y += dy;
+                    };
+                    parent.connections[1] = null;
+                    root.connections = [null, null];
+                    blocks.blockList[2] = null;
+                    const from = blocks.dockOf(root);
+                    blocks.activeBlock = 1;
+                    blocks.extract();
+                    blocks.sendStackToTrash(root, true, from, true);
+
+                    await blocks.undoAction();
+                    const { x, y } = root.container;
+                    expect(blocks.activeBlock).toBeNull();
+                    for (let i = 0; i < 2; i++) {
+                        await blocks.redoAction();
+                        expect(blocks.activeBlock).toBeNull();
+                        await blocks.undoAction();
+                        expect(root.container).toMatchObject({ x, y });
+                    }
                 });
 
                 it("keeps an occupied socket and offsets the recovered stack", async () => {

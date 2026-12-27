@@ -9521,10 +9521,22 @@ class Blocks {
                     // A block deleted from its context menu went to the trash on
                     // its own, without the blocks below it.
                     if (action.extracted) {
+                        // extract() also shifts the block to the right. Move it
+                        // back so each Redo leaves it at the same spot.
+                        const { x, y } = block.container;
+                        const active = this.activeBlock;
                         this.activeBlock = action.blockId;
                         this.extract();
+                        this.activeBlock = active;
+                        this.moveStackRelative(
+                            action.blockId,
+                            x - block.container.x,
+                            y - block.container.y
+                        );
+                        this.sendStackToTrash(block, true, action.from);
+                    } else {
+                        this.sendStackToTrash(block);
                     }
-                    this.sendStackToTrash(block);
                 }
             } else if (action.type === "restore") {
                 const dock = this.trashPositions[action.blockId]?.dock;
