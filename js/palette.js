@@ -2764,12 +2764,14 @@ class Palette {
                         }
                     }
 
+                    const connections = this.activity.macroDict[macroName][b][4];
                     newBlock = [
                         this.activity.macroDict[macroName][b][0],
                         newValue,
                         this.activity.macroDict[macroName][b][2],
                         this.activity.macroDict[macroName][b][3],
-                        [...this.activity.macroDict[macroName][b][4]]
+                        // The loader rejects anything but an array.
+                        Array.isArray(connections) ? [...connections] : connections
                     ];
                     obj.push(newBlock);
                 }

@@ -1884,6 +1884,15 @@ describe("Palettes Class", () => {
                 expect(saved[0][4]).toEqual([null, 1, null]);
             });
 
+            test.each([null, "abc"])(
+                "passes invalid connections %p to the loader unchanged",
+                connections => {
+                    const placed = placeSavedStack([[0, "forward", 0, 0, connections]]);
+
+                    expect(placed[0][4]).toBe(connections);
+                }
+            );
+
             test("loads plain, number and text blocks as before", () => {
                 const placed = placeSavedStack([
                     [0, "forward", 0, 0, [null, 1, null]],
