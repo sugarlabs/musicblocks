@@ -1252,8 +1252,11 @@ function setupWidgetBlocks(activity) {
             const listenerName = "_arpeggio_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            // The widget highlights, plays and saves in this turtle's key.
+            const arpeggioTurtle = activity.turtles.ithTurtle(turtle);
             const __listener = () => {
                 if (logo.inArpeggio && logo.arpeggioTurtle === turtle) {
+                    logo.arpeggio.turtle = arpeggioTurtle;
                     logo.arpeggio.init(activity);
                     logo.inArpeggio = false;
                     logo.arpeggioTurtle = null;
