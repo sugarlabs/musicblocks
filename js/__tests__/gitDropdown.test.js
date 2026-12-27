@@ -173,6 +173,40 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         }
     });
 
+    test("positions the menu after opening and repositions only visible menus on resize", () => {
+        jest.useFakeTimers();
+        const originalGet = document.getElementById;
+        const menu = { style: { display: "block" } };
+        const position = jest.spyOn(gitDropdown, "_positionMenu").mockImplementation(() => {});
+        const dismiss = jest.spyOn(gitDropdown, "_dismissAllTooltips").mockImplementation(() => {});
+        const remove = jest.spyOn(window, "removeEventListener");
+        const previousResize = gitDropdown._onMenuResize;
+        try {
+            gitDropdown._bindButtons();
+            expect(remove).toHaveBeenCalledWith("resize", previousResize);
+            const click = mockBtn.addEventListener.mock.calls.find(([type]) => type === "click")[1];
+            click();
+            expect(dismiss).toHaveBeenCalled();
+            expect(position).not.toHaveBeenCalled();
+            jest.runOnlyPendingTimers();
+            expect(position).toHaveBeenCalledTimes(1);
+            document.getElementById = jest.fn(id =>
+                id === "gitdropdown" ? menu : originalGet(id)
+            );
+            gitDropdown._onMenuResize();
+            expect(position).toHaveBeenCalledTimes(2);
+            menu.style.display = "none";
+            gitDropdown._onMenuResize();
+            expect(position).toHaveBeenCalledTimes(2);
+        } finally {
+            document.getElementById = originalGet;
+            remove.mockRestore();
+            dismiss.mockRestore();
+            position.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
     // ── 1. Toolbar State & Dynamic Tooltips ──────────────────────────────────
     describe("Toolbar Button & Tooltip Sync", () => {
         test("displays 'Start tracking my project' and create item when project is untracked", () => {
