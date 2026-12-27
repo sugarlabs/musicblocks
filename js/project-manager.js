@@ -596,7 +596,13 @@ class ProjectManager {
         if (!that) that = this.activity;
 
         let requestedLoadToken = null;
+        let inLoadCall = false;
+        let pendingCompletions = [];
         const __afterLoad = async payload => {
+            if (inLoadCall) {
+                pendingCompletions.push(payload);
+                return;
+            }
             if (
                 requestedLoadToken !== null &&
                 requestedLoadToken !== undefined &&
@@ -741,13 +747,33 @@ class ProjectManager {
 
         pubsub.on("finishedLoading", __afterLoad);
 
+        const runLoad = startFn => {
+            inLoadCall = true;
+            pendingCompletions = [];
+            let loadReturned = false;
+            try {
+                requestedLoadToken = startFn();
+                loadReturned = true;
+                return requestedLoadToken;
+            } finally {
+                inLoadCall = false;
+                const captured = pendingCompletions;
+                pendingCompletions = [];
+                if (loadReturned) {
+                    for (const payload of captured) {
+                        __afterLoad(payload);
+                    }
+                }
+            }
+        };
+
         // Returns the loadToken loadNewBlocks() assigns this request (see
         // js/blocks.js), or null when no load was actually started (the
         // empty/undefined-session shortcuts below already route through
         // justLoadStart() instead).
         const tryParseAndLoad = data => {
             if (data === "undefined" || data === "[]") {
-                requestedLoadToken = that.justLoadStart();
+                runLoad(() => that.justLoadStart());
                 return null;
             }
             const parsed = JSON.parse(data);
@@ -762,12 +788,11 @@ class ProjectManager {
                 // literal "[]" case keeps that synchronous emit from
                 // leaving watchForDeferredLoadFailure()'s listeners
                 // stranded (review comment on issue #8855's fix).
-                requestedLoadToken = that.justLoadStart();
+                runLoad(() => that.justLoadStart());
                 return null;
             }
             window.loadedSession = data;
-            requestedLoadToken = that.blocks.loadNewBlocks(parsed);
-            return requestedLoadToken;
+            return runLoad(() => that.blocks.loadNewBlocks(parsed));
         };
 
         const deleteFromSource = async source => {
@@ -912,7 +937,7 @@ class ProjectManager {
                     ErrorHandler.recoverable(e, { operation: "newProjectAfterLoadFailure" });
                 }
             }
-            requestedLoadToken = that.justLoadStart();
+            runLoad(() => that.justLoadStart());
         };
 
         if (that.sessionData) {
@@ -926,7 +951,7 @@ class ProjectManager {
                 await recoverFromLoadFailure(sessionSource, e);
             }
         } else {
-            requestedLoadToken = that.justLoadStart();
+            runLoad(() => that.justLoadStart());
         }
 
         that.update = true;
