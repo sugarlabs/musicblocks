@@ -313,7 +313,7 @@
                 const x = clientX - dragDx;
                 const y = clientY - dragDy;
                 const maxLeft = Math.max(window.innerWidth - frame.offsetWidth, 8);
-                const maxTop = Math.max(window.innerHeight - frame.offsetHeight - 8, 8);
+                const maxTop = Math.max(window.innerHeight - frame.offsetHeight, 8);
                 frame.style.left = `${clampNumber(x, 8, maxLeft)}px`;
                 frame.style.top = `${clampNumber(y, Math.min(64, maxTop), maxTop)}px`;
                 dragRafId = null;
