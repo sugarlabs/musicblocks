@@ -1585,6 +1585,7 @@ describe("Blocks Foundation", () => {
                     });
                     blocks.scheduleCheckBounds = jest.fn();
                     blocks.moveBlockRelative = (id, dx, dy) => {
+                        blocks.isBlockMoving = true;
                         blocks.blockList[id].container.x += dx;
                         blocks.blockList[id].container.y += dy;
                     };
@@ -1602,6 +1603,7 @@ describe("Blocks Foundation", () => {
                     for (let i = 0; i < 2; i++) {
                         await blocks.redoAction();
                         expect(blocks.activeBlock).toBeNull();
+                        expect(blocks.isBlockMoving).toBe(false);
                         await blocks.undoAction();
                         expect(root.container).toMatchObject({ x, y });
                     }

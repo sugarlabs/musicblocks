@@ -9533,6 +9533,9 @@ class Blocks {
                             x - block.container.x,
                             y - block.container.y
                         );
+                        // moveStackRelative marks a drag in progress, which would
+                        // block selecting on the canvas until the next drag.
+                        this.isBlockMoving = false;
                         this.sendStackToTrash(block, true, action.from);
                     } else {
                         this.sendStackToTrash(block);
