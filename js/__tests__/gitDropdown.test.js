@@ -84,6 +84,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                                 new MessageEvent("message", {
                                     data: {
                                         type: "MB_OFFLINE_COMMIT_RESULT",
+                                        requestId: msg.requestId,
                                         success: true,
                                         draftId: "new-draft"
                                     },
@@ -682,6 +683,76 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(saved).toBe(false);
             expect(localStorage.getItem("mbGitLastSavedHash")).toBeNull();
+        });
+
+        test("ignores a timed-out save reply while the next offline save is pending", async () => {
+            jest.useFakeTimers();
+            const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockIframe.contentWindow.postMessage.mockImplementation(() => {});
+            const reply = (requestId, draftId) =>
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        origin: window.location.origin,
+                        data: {
+                            type: "MB_OFFLINE_COMMIT_RESULT",
+                            requestId,
+                            success: true,
+                            draftId
+                        }
+                    })
+                );
+            try {
+                const first = gitDropdown._saveOfflineDraft("repo", "key", [], "First");
+                const second = gitDropdown._saveOfflineDraft("repo", "key", [], "Second");
+                const firstRequest = mockIframe.contentWindow.postMessage.mock.calls.at(-1)[0];
+                await jest.advanceTimersByTimeAsync(10000);
+                expect(await first).toBe(false);
+                const secondRequest = mockIframe.contentWindow.postMessage.mock.calls.at(-1)[0];
+                expect(secondRequest.requestId).not.toBe(firstRequest.requestId);
+                let finished = false;
+                second.then(() => {
+                    finished = true;
+                });
+                reply(firstRequest.requestId, "first");
+                await Promise.resolve();
+                expect(finished).toBe(false);
+                expect(
+                    localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))
+                ).toBeNull();
+                reply(secondRequest.requestId, "second");
+                expect(await second).toBe(true);
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "second"
+                );
+            } finally {
+                errors.mockRestore();
+                jest.useRealTimers();
+            }
+        });
+
+        test("preserves a restore while an online save falls back to offline", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const errors = jest.spyOn(console, "warn").mockImplementation(() => {});
+            let rejectOnline;
+            global.fetch.mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        rejectOnline = reject;
+                    })
+            );
+            const saved = gitDropdown._doCommit("repo", "key", "Before restore");
+            await gitDropdown._restoreCommit({
+                sha: "restored-sha",
+                message: "Restored",
+                projectData: [[0, "start", 0, 0, [null, null]]]
+            });
+            rejectOnline(new TypeError("Failed to fetch"));
+            expect(await saved).toBe(true);
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                "restored-sha"
+            );
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBeNull();
+            errors.mockRestore();
         });
 
         test("falls back to an offline draft when the network drops mid-commit", async () => {

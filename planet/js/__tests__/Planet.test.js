@@ -1386,6 +1386,45 @@ describe("Planet", () => {
             document.body.innerHTML = "";
         });
 
+        it.each([true, false])(
+            "echoes offline request IDs on success and failure: %s",
+            async valid => {
+                const addListener = jest.spyOn(window, "addEventListener");
+                await planet.init();
+                const onMessage = addListener.mock.calls.filter(c => c[0] === "message").pop()[1];
+                addListener.mockRestore();
+                const source = { postMessage: jest.fn() };
+                planet.ServerInterface.commitProject = jest.fn(
+                    (id, repo, key, data, message, callback) =>
+                        callback({ success: true, draftId: "saved-draft" })
+                );
+                try {
+                    await onMessage({
+                        data: {
+                            type: "MB_OFFLINE_COMMIT",
+                            requestId: "request-42",
+                            projectId: valid ? "project" : null,
+                            projectData: [],
+                            commitMessage: "Save"
+                        },
+                        origin: window.location.origin,
+                        source
+                    });
+                    expect(source.postMessage).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            type: "MB_OFFLINE_COMMIT_RESULT",
+                            requestId: "request-42",
+                            success: valid,
+                            ...(valid ? { draftId: "saved-draft" } : { error: "NO_PROJECT_ID" })
+                        }),
+                        window.location.origin
+                    );
+                } finally {
+                    window.removeEventListener("message", onMessage);
+                }
+            }
+        );
+
         it("replies to the parent page's own origin instead of any origin", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
             await planet.init();

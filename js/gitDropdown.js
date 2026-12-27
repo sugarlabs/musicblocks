@@ -68,6 +68,8 @@ const gitStorage = {
     }
 };
 
+let offlineCommitRequestId = 0;
+
 class GitDropdownUI {
     constructor() {
         this._restoreGenerations = new Map();
@@ -318,9 +320,10 @@ class GitDropdownUI {
      *
      * @param {string}  type      Message type to wait for
      * @param {number}  [timeout] Max wait in ms (default 10 000)
+     * @param {string} [requestId] Correlate an acknowledgement with its request
      * @returns {Promise<MessageEvent>}
      */
-    _waitForMessage(type, timeout = 10_000) {
+    _waitForMessage(type, timeout = 10_000, requestId) {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 window.removeEventListener("message", handler);
@@ -330,7 +333,11 @@ class GitDropdownUI {
             function handler(e) {
                 // Reject messages from other origins.
                 if (e.origin !== window.location.origin) return;
-                if (e.data && e.data.type === type) {
+                if (
+                    e.data &&
+                    e.data.type === type &&
+                    (requestId === undefined || e.data.requestId === requestId)
+                ) {
                     clearTimeout(timer);
                     window.removeEventListener("message", handler);
                     resolve(e.data);
@@ -766,6 +773,12 @@ class GitDropdownUI {
         const projectData = this._getProjectData();
         const projectId = this._getProjectGitData()?.projectId;
         const thumbnail = this._getThumbnail();
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        const position = {
+            restoreGeneration: this._restoreGenerations.get(positionKey),
+            currentSha: gitStorage.getItem(positionKey),
+            currentDraftId: gitStorage.getItem(this._projectKey("mbGitCurrentDraftId", projectId))
+        };
 
         // ── Step 1: instant offline check ────────────────────────────────────
         // navigator.onLine is updated synchronously by the browser when the
@@ -847,7 +860,8 @@ class GitDropdownUI {
                     hashedKey,
                     projectData,
                     commitMessage,
-                    projectId
+                    projectId,
+                    position
                 );
             } else {
                 // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
@@ -871,11 +885,14 @@ class GitDropdownUI {
      * @param {*}      projectData
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
+     * @param {object} [position] - Position captured before an online save attempt
      */
-    _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+    _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId, position) {
         projectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
         const positionKey = this._projectKey("mbGitCurrentSha", projectId);
-        const restoreGeneration = this._restoreGenerations.get(positionKey);
+        const restoreGeneration = position
+            ? position.restoreGeneration
+            : this._restoreGenerations.get(positionKey);
         const save = () =>
             this._performOfflineSave(
                 repoName,
@@ -883,7 +900,8 @@ class GitDropdownUI {
                 projectData,
                 commitMessage,
                 projectId,
-                restoreGeneration
+                restoreGeneration,
+                position
             );
         const pending = this._pendingOfflineSave;
         const operation = pending ? pending.then(save, save) : save();
@@ -900,7 +918,8 @@ class GitDropdownUI {
         projectData,
         commitMessage,
         projectId,
-        restoreGeneration
+        restoreGeneration,
+        position
     ) {
         this._showToast(_("Saving offline draft…"), "info");
 
@@ -913,12 +932,16 @@ class GitDropdownUI {
         const targetProjectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
         const currentShaKey = this._projectKey("mbGitCurrentSha", projectId);
         const currentDraftKey = this._projectKey("mbGitCurrentDraftId", projectId);
-        const currentSha = gitStorage.getItem(currentShaKey);
-        const currentDraftId = gitStorage.getItem(currentDraftKey);
+        const currentSha = position ? position.currentSha : gitStorage.getItem(currentShaKey);
+        const currentDraftId = position
+            ? position.currentDraftId
+            : gitStorage.getItem(currentDraftKey);
+        const requestId = String(++offlineCommitRequestId);
 
         planetIframe.contentWindow.postMessage(
             {
                 type: "MB_OFFLINE_COMMIT",
+                requestId,
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
@@ -932,7 +955,11 @@ class GitDropdownUI {
         );
 
         try {
-            const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
+            const result = await this._waitForMessage(
+                "MB_OFFLINE_COMMIT_RESULT",
+                10_000,
+                requestId
+            );
             if (result.success) {
                 this._recordBaselineHash(targetProjectId || undefined, projectData);
                 if (
