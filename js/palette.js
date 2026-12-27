@@ -2769,7 +2769,7 @@ class Palette {
                         newValue,
                         this.activity.macroDict[macroName][b][2],
                         this.activity.macroDict[macroName][b][3],
-                        this.activity.macroDict[macroName][b][4]
+                        [...this.activity.macroDict[macroName][b][4]]
                     ];
                     obj.push(newBlock);
                 }

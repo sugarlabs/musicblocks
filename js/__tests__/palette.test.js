@@ -1875,6 +1875,15 @@ describe("Palettes Class", () => {
                 expect(saved[0][1][1].matrixCells).toEqual([[2, [3, 0], 1]]);
             });
 
+            test("does not share connections with the saved stack", () => {
+                const saved = [[0, "forward", 0, 0, [null, 1, null]]];
+
+                const placed = placeSavedStack(saved);
+                placed[0][4][1] = 99;
+
+                expect(saved[0][4]).toEqual([null, 1, null]);
+            });
+
             test("loads plain, number and text blocks as before", () => {
                 const placed = placeSavedStack([
                     [0, "forward", 0, 0, [null, 1, null]],
