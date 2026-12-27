@@ -180,6 +180,8 @@ describe("setupBoxesBlocks", () => {
             ["do", 1, "re"],
             ["do", -1, "ti"],
             ["ti", 1, "do"],
+            ["do", -8, "ti"],
+            ["do", 0.5, "do0.5"],
             [4, 2, 6]
         ])("should add to a box named by a text block: %s plus %s", (stored, step, expected) => {
             global.SOLFEGENAMES = ["do", "re", "mi", "fa", "sol", "la", "ti"];
