@@ -40,7 +40,9 @@ function getScript(name) {
         .replace(/^ {10}/gm, "");
 }
 
-const REPORT_LINK = "https://storage.googleapis.com/lighthouse/reports/abc.report.html";
+const REPORT_LINK =
+    "https://storage.googleapis.com/lighthouse-infrastructure.appspot.com/reports/" +
+    "1798368458020-64119.report.html";
 const RUN_LINK = "https://github.com/sugarlabs/musicblocks/actions/runs/42";
 
 // The steps need bash and jq. GitHub's runners have both, so only skip locally.
@@ -243,7 +245,23 @@ describeShell("lighthouse-ci.yml report steps", () => {
         expect(outputs.PERF_SCORE).toBe("N/A");
     });
 
-    test("uses the first HTTPS report link after a null entry", () => {
+    test("ignores symlinks to reports and the link map", () => {
+        writeReport(0, 0.8);
+        writeLinks();
+        for (const name of ["lhr-0.json", "links.json"]) {
+            const file = path.join(dir, ".lighthouseci", name);
+            const target = path.join(dir, name);
+            fs.renameSync(file, target);
+            fs.symlinkSync(target, file);
+        }
+
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(outputs.PERF_SCORE).toBe("N/A");
+        expect(outputs.REPORT_URL).toBe(RUN_LINK);
+    });
+
+    test("uses the first Lighthouse storage link after a null entry", () => {
         fs.writeFileSync(
             path.join(dir, ".lighthouseci", "links.json"),
             JSON.stringify({ first: null, second: REPORT_LINK })
@@ -257,6 +275,11 @@ describeShell("lighthouse-ci.yml report steps", () => {
 
     // A stray line in GITHUB_OUTPUT fails the step, so compare the whole output.
     test.each([
+        ["points to another HTTPS host", '{"url": "https://example.org/123-456.report.html"}'],
+        [
+            "points to another bucket",
+            '{"url": "https://storage.googleapis.com/other/123-456.report.html"}'
+        ],
         ["has an insecure URL", '{"http://localhost/": "http://example.org/report"}'],
         ["is empty because the upload failed", "{}"],
         ["is not valid JSON", `{"http://localhost/": "${REPORT_LINK}"} oops`],

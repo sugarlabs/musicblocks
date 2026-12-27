@@ -77,10 +77,15 @@ jobs:
           # "filesystem" upload target; "temporary-public-storage" writes links.json.
           REPORT_DIR=".lighthouseci"
 
+          is_report_file() {
+            [[ ! -L "$REPORT_DIR" && -f "$1" && ! -L "$1" ]]
+          }
+
           # Read one object per file. An empty file and a double report must not cancel out.
           read_reports() {
             local report
             for report in "$REPORT_DIR"/lhr-*.json; do
+              is_report_file "$report" || return 1
               jq -cse 'select(length == 1) | .[0] | objects | {categories}' "$report" || return 1
             done
           }
@@ -100,8 +105,13 @@ jobs:
             echo "${prefix}_RUNS=$runs"
           }
 
-          if REPORT_URL=$(jq -ser 'first(.[0][] | strings | select(test("^https://\\S+\\z")))' \
-            "$REPORT_DIR/links.json" 2>/dev/null); then
+          # Only link to the report bucket used by LHCI temporary public storage.
+          links="$REPORT_DIR/links.json"
+          if is_report_file "$links" && REPORT_URL=$(jq -ser '
+            first(.[0][] | strings | select(test(
+              "^https://storage[.]googleapis[.]com/lighthouse-infrastructure[.]appspot[.]com/reports/[0-9]+-[0-9]+[.]report[.]html\\z"
+            )))
+          ' "$links" 2>/dev/null); then
             REPORT_LABEL="View Full Lighthouse Report"
           else
             REPORT_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
