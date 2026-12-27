@@ -2718,6 +2718,31 @@ describe("saveLilypond Methods", () => {
         warnSpy.mockRestore();
     });
 
+    it("should still export buffered Lilypond when the author cannot be stored", () => {
+        jest.useFakeTimers();
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        const saveSpy = jest.spyOn(saveInterface, "afterSaveLilypond").mockImplementation(() => {});
+        mockActivity.storage.setItem.mockImplementation(() => {
+            throw new DOMException("Storage is full", "QuotaExceededError");
+        });
+        mockActivity.logo.recordingBuffer.hasData = true;
+        mockActivity.logo.notationOutput = 'composer = "Mr. Mouse"\nc4 d4';
+        document.getElementById("author").value = "Ada";
+
+        try {
+            expect(() => saveInterface.saveLYFile()).not.toThrow();
+            jest.advanceTimersByTime(100);
+
+            expect(mockActivity.logo.notationOutput).toBe('composer = "Ada"\nc4 d4');
+            expect(saveSpy).toHaveBeenCalledTimes(1);
+            expect(mockActivity.logo.runLogoCommands).not.toHaveBeenCalled();
+        } finally {
+            saveSpy.mockRestore();
+            warnSpy.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
     it("should open the Lilypond dialog with the default author when storage is blocked", () => {
         const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
         // Activity falls back to a plain object when the browser blocks localStorage.
