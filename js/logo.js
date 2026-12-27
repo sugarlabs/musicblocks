@@ -3923,7 +3923,13 @@ class Logo {
                     }
                 }
 
-                // Wait a beat for the last note, then clean up.
+                // The flow ends when the last note starts, not when it ends.
+                const lastNoteEndAt = Math.max(
+                    ...logo.turtles.turtleList.map(t => t.singer?.activeNoteEndAt ?? 0)
+                );
+                const lastNoteDelay = Math.max(lastNoteEndAt - Date.now(), 0);
+
+                // Wait for the last note and a beat more, then clean up.
                 // Cancel any pending timer from a previous turtle.
                 if (logo._lastNoteTimeout !== null) {
                     logo._timerManager.clearTimeout(logo._lastNoteTimeout);
@@ -3962,7 +3968,7 @@ class Logo {
                         document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
-                }, 1000);
+                }, lastNoteDelay + 1000);
             }
         };
 

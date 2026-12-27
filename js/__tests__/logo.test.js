@@ -1977,6 +1977,35 @@ describe("Logo doStopTurtles", () => {
         expect(turtle.singer.suppressOutput).toBe(false);
     });
 
+    test("waits for the longest note still playing on any turtle before cleaning up", () => {
+        const setTimeoutSpy = jest.spyOn(logo._timerManager, "setTimeout").mockReturnValue(1);
+        jest.spyOn(Date, "now").mockReturnValue(5000);
+
+        const other = createMockTurtle();
+        other.singer.activeNoteEndAt = 7667;
+        turtle.singer.activeNoteEndAt = 5667;
+        turtle.queue = [];
+        turtle.parentFlowQueue = [];
+        turtle.singer.justCounting = [];
+        logo.turtles.running = jest.fn().mockReturnValue(false);
+        logo.turtles.turtleList = [turtle, other];
+        logo.turtles.getTurtle = () => turtle;
+        logo.turtles.ithTurtle = () => turtle;
+        logo.blockList = [makeFlowBlock("print")];
+
+        logo.runFromBlockNow(logo, 0, 0, 0, null, 0);
+        setTimeoutSpy.mock.calls[0][0](); // __checkCompletionState schedules _lastNoteTimeout
+        expect(setTimeoutSpy.mock.calls[1][1]).toBe(3667);
+
+        // A note that already ended adds no wait.
+        turtle.singer.activeNoteEndAt = 4000;
+        other.singer.activeNoteEndAt = 0;
+        setTimeoutSpy.mock.calls[0][0]();
+        expect(setTimeoutSpy.mock.calls[2][1]).toBe(1000);
+
+        Date.now.mockRestore();
+    });
+
     test("does not flush signals or clear runningFromEvent if a turtle resumed running before _lastNoteTimeout fires", () => {
         const scheduledTimeouts = [];
         jest.spyOn(logo._timerManager, "setTimeout").mockImplementation(cb => {
