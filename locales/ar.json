@@ -289,7 +289,7 @@
   "This button opens a viewer for loading example projects.": "يفتح هذا الزر شاشة عرض لتحميل أمثلة على المشاريع.",
   "Expand/collapse option toolbar": "توسيع/ تقليص شريط الأدوات",
   "Click this button to expand or collapse the auxiliary toolbar.": "انقر على هذا الزر لتوسيع أو تقليص شريط الأدوات المساعد.",
-  "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes.": "يعرض رسائل المساعدة لشريط الأدوات الرئيسي والمساعدة، وانقر بزر الماوس الأيمن على القائمة السياقية للكتل واللوحات القماشية واللوحات.",
+  "Displays help messages for the main and auxiliary toolbar, right-click contextual menu for blocks and canvas, and palettes.": "يعرض رسائل المساعدة لشريط الأدوات الرئيسي وشريط الأدوات المساعد، وقائمة السياق الخاصة بالنقر بالزر الأيمن للكتل ولوحة الرسم، ولوحات الكتل.",
   "Click to run the project in slow mode.": "انقر لتنفيذ المشروع بالعرض البطيء.",
   "Click to run the project step by step.": "انقر لتنفيذ المشروع خطوةً خطوة.",
   "Display statistics about your Music project.": "اعرض الإحصائيات المتعلقة ببرنامج السلحفاة.",
