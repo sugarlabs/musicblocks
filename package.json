@@ -34,7 +34,6 @@
     },
     "devDependencies": {
         "@babel/core": "^7.28.5",
-        "@babel/eslint-parser": "^7.28.5",
         "@babel/preset-env": "^7.29.5",
         "@commitlint/cli": "^19.0.0",
         "@commitlint/config-conventional": "^19.0.0",
@@ -57,7 +56,6 @@
         "gulp-clean-css": "^4.3.0",
         "gulp-concat": "^2.6.1",
         "gulp-postcss": "^10.0.0",
-        "gulp-prettier": "^3.0.0",
         "gulp-replace": "^1.1.4",
         "gulp-sass": "^6.0.1",
         "gulp-sourcemaps": "^3.0.0",

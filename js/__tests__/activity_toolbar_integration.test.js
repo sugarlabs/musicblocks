@@ -23,6 +23,7 @@ const loadActivityClass = (overrides = {}) =>
                     hasActiveTweens: jest.fn(() => false)
                 }
             },
+            closeWidgets: jest.fn(),
             requestAnimationFrame: (...args) => global.requestAnimationFrame(...args),
             cancelAnimationFrame: (...args) => global.cancelAnimationFrame(...args),
             ...overrides
@@ -786,6 +787,145 @@ describe("Activity Toolbar Integration", () => {
             expect(global.cancelAnimationFrame).toHaveBeenCalledWith(99);
         });
     });
+
+    describe("loading over a running program", () => {
+        const project = [[0, "start", 0, 0, [null, null, null]]];
+
+        beforeEach(() => {
+            activity.turtles.running = jest.fn(() => true);
+            activity.palettes = { dict: {} };
+            Object.assign(activity.blocks, {
+                palettes: activity.palettes,
+                blockList: [],
+                visible: true,
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                loadNewBlocks: jest.fn(),
+                adjustDocks: jest.fn()
+            });
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.saveLocally = jest.fn();
+            activity.stage = {
+                dispatchEvent: jest.fn(),
+                addEventListener: jest.fn(),
+                removeAllEventListeners: jest.fn()
+            };
+            activity.toolbarController.hardStop = jest.fn(() => true);
+        });
+
+        const expectStopBeforeLoad = () => {
+            expect(activity.toolbarController.hardStop).toHaveBeenCalledTimes(1);
+            expect(activity.toolbarController.hardStop.mock.invocationCallOrder[0]).toBeLessThan(
+                activity.blocks._beginDeferCheckBounds.mock.invocationCallOrder[0]
+            );
+        };
+
+        test("a practice lesson stops the program first", () => {
+            const { PracticeUI } = require("../practiceLessons/practiceUI");
+
+            PracticeUI.loadProjectData(activity, project);
+
+            expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+        });
+
+        test("restoring a saved moment stops the program first", async () => {
+            const GitDropdownUI = require("../gitDropdown");
+            const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
+                activity,
+                _getRepoName: () => "repo",
+                _showToast: jest.fn(),
+                _isValidProjectData: () => true,
+                onSaveLocally: jest.fn(),
+                _projectKey: key => key
+            });
+
+            await ui._restoreCommit({ sha: "abc", message: "m", projectData: project });
+
+            expectStopBeforeLoad();
+        });
+
+        const dropProjectFile = async () => {
+            const { ProjectManager } = require("../project-manager");
+            const handlers = {};
+            mockElement.addEventListener = jest.fn((type, handler) => (handlers[type] = handler));
+            const saved = {
+                FileReader: global.FileReader,
+                ErrorHandler: global.ErrorHandler,
+                parseProjectFileData: global.parseProjectFileData,
+                pubsub: global.pubsub,
+                scroll: window.scroll
+            };
+            window.scroll = jest.fn();
+            global.FileReader = class {
+                readAsText() {
+                    this.result = JSON.stringify(project);
+                    if (this.onload) this.onload();
+                }
+                readAsArrayBuffer() {}
+            };
+            global.ErrorHandler = { capture: jest.fn() };
+            global.pubsub = { on: jest.fn(), off: jest.fn() };
+            global.parseProjectFileData = require("../utils/utils").parseProjectFileData;
+            // The loader waits for "trashsignal" before it loads the new blocks.
+            const stageHandlers = {};
+            activity.stage.addEventListener = jest.fn((type, handler) => {
+                stageHandlers[type] = handler;
+            });
+            activity.stage.dispatchEvent = jest.fn(type => stageHandlers[type]?.());
+            Object.assign(activity, {
+                fileChooser: { addEventListener: jest.fn() },
+                planet: {
+                    saveLocally: jest.fn(),
+                    closePlanet: jest.fn(),
+                    initialiseNewProject: jest.fn()
+                },
+                errorMsg: jest.fn(),
+                stopLoadAnimation: jest.fn(),
+                doLoadAnimation: jest.fn(),
+                _allClear: jest.fn()
+            });
+
+            jest.useFakeTimers();
+            try {
+                new ProjectManager(activity)._setupFileHandlers();
+                handlers.drop({
+                    stopPropagation() {},
+                    preventDefault() {},
+                    dataTransfer: { files: [{ name: "other.tb" }] }
+                });
+                await jest.advanceTimersByTimeAsync(2000);
+            } finally {
+                jest.useRealTimers();
+                window.scroll = saved.scroll;
+                global.FileReader = saved.FileReader;
+                global.ErrorHandler = saved.ErrorHandler;
+                global.parseProjectFileData = saved.parseProjectFileData;
+                global.pubsub = saved.pubsub;
+            }
+        };
+
+        test("dropping a project file stops the program first", async () => {
+            await dropProjectFile();
+
+            expectStopBeforeLoad();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("dropping a project file while nothing runs does not call stop", async () => {
+            activity.turtles.running.mockReturnValue(false);
+
+            await dropProjectFile();
+
+            expect(activity.toolbarController.hardStop).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(project);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+    });
+
     describe("sendAllToTrash and pasted Object.keys loop execution", () => {
         test("sendAllToTrash iterates Object.keys on palettes and blockList to move blocks to trash", () => {
             const hideMenu = jest.fn();
@@ -912,7 +1052,10 @@ describe("Activity Toolbar Integration", () => {
             const start = makeBlock("start", 0);
             const action = makeBlock("action", null);
             const turtle = { inTrash: false, container: { visible: true }, companionTurtle: null };
-            activity.turtles = { getTurtle: jest.fn(() => turtle) };
+            activity.turtles = {
+                running: jest.fn(() => false),
+                getTurtle: jest.fn(() => turtle)
+            };
             activity.blocks = {
                 palettes: activity.palettes,
                 blockList: [start, action],
@@ -1239,6 +1382,69 @@ describe("Activity Toolbar Integration", () => {
             expect(resizeActivity.refreshCanvas).toHaveBeenCalledTimes(1);
             expect(mockMyCanvas.width).toBe(1440);
             expect(mockMyCanvas.height).toBe(900);
+        });
+    });
+
+    describe("_allClear", () => {
+        test("hides grids and resets turtles.currentGrid to null when clearing", () => {
+            const hideDOMLabel = jest.fn();
+            const requestClear = jest.fn((_act, skipConfirmation, clearCanvasAction) => {
+                if (skipConfirmation) {
+                    clearCanvasAction();
+                }
+            });
+            const { Activity: ClearActivity } = loadActivityClass({
+                hideDOMLabel,
+                requestClear
+            });
+            const clearActivity = new ClearActivity();
+            const doClear = jest.fn();
+            clearActivity.blocks = { activeBlock: "someBlock" };
+            clearActivity.gifAnimator = null;
+            clearActivity.logo = {
+                boxes: { a: 1 },
+                time: 10,
+                svgOutput: "<svg/>",
+                notationOutput: "C4",
+                recordingBuffer: {
+                    hasData: true,
+                    notationOutput: "C4",
+                    notationNotes: { 0: [] },
+                    notationStaging: { 0: [] },
+                    notationDrumStaging: { 0: [] }
+                },
+                turtleHeaps: [[1]],
+                turtleDicts: [{ k: "v" }],
+                notation: {
+                    notationStaging: [["C4"]],
+                    notationDrumStaging: [["kick"]]
+                }
+            };
+            clearActivity.hideMsgs = jest.fn();
+            clearActivity.hideGrids = jest.fn();
+            clearActivity.turtles = {
+                currentGrid: 1,
+                setBackgroundColor: jest.fn(),
+                getTurtleCount: jest.fn(() => 1),
+                getTurtle: jest.fn(() => ({ painter: { doClear } }))
+            };
+            clearActivity.blocksContainer = { x: 10, y: 20 };
+            clearActivity.closeHelpfulWheel = jest.fn(() => false);
+            clearActivity.cleanupIdleWatcher = jest.fn();
+
+            const previousGetElementById = document.getElementById;
+            document.getElementById = jest.fn(() => null);
+            try {
+                clearActivity._allClear(false, true);
+            } finally {
+                document.getElementById = previousGetElementById;
+            }
+
+            expect(requestClear).toHaveBeenCalledWith(clearActivity, true, expect.any(Function));
+            expect(clearActivity.hideGrids).toHaveBeenCalledTimes(1);
+            expect(clearActivity.turtles.currentGrid).toBeNull();
+            expect(clearActivity.turtles.setBackgroundColor).toHaveBeenCalledWith(-1);
+            expect(doClear).toHaveBeenCalledWith(true, true, true);
         });
     });
 });

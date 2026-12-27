@@ -162,12 +162,18 @@ class TempoControls {
         if (bpmBlock.name === "setmasterbpm2" || bpmBlock.name === "setmasterbpm") {
             Singer.masterBPM = bpmValue;
             Singer.defaultBPMFactor = TONEBPM / bpmValue;
+            if (typeof Singer.MeterActions?.syncAllBeatIntervals === "function") {
+                Singer.MeterActions.syncAllBeatIntervals();
+            }
         } else if (bpmBlock.name === "setbpm3" || bpmBlock.name === "setbpm2") {
             // Only the turtle that ran the block: other start blocks keep their own tempo.
             const turtle = this.BPMTurtles ? this.BPMTurtles[i] : null;
-            const isCurrent = turtle && this.activity.turtles.turtleList.includes(turtle);
-            if (isCurrent && turtle.singer && turtle.singer.bpm.length > 0) {
+            const turtleIndex = this.activity.turtles.turtleList.indexOf(turtle);
+            if (turtleIndex !== -1 && turtle.singer && turtle.singer.bpm.length > 0) {
                 turtle.singer.bpm[turtle.singer.bpm.length - 1] = bpmValue;
+                if (typeof Singer.MeterActions?.syncBeatInterval === "function") {
+                    Singer.MeterActions.syncBeatInterval(turtleIndex);
+                }
             }
         }
     }

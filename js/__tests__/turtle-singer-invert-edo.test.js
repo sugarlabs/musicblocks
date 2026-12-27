@@ -75,7 +75,7 @@ const playInverted = (temperament, note, octave, invertList, options = {}) => {
     };
     activity.logo = {
         activity,
-        synth: { inTemperament: temperament },
+        synth: { inTemperament: temperament, getFrequency: () => undefined },
         clearNoteParams: jest.fn()
     };
 
@@ -254,7 +254,7 @@ describe("an inverted solfege note keeps its solfege label in the Phrase Maker",
         };
         activity.logo = {
             activity,
-            synth: { inTemperament: temperament },
+            synth: { inTemperament: temperament, getFrequency: () => undefined },
             inMatrix: true,
             phraseMaker,
             pitchBlocks: []
@@ -310,7 +310,7 @@ describe("a rest inside an inversion stays a rest outside 12 EDO", () => {
         };
         activity.logo = {
             activity,
-            synth: { inTemperament: temperament },
+            synth: { inTemperament: temperament, getFrequency: () => undefined },
             inMatrix: true,
             phraseMaker,
             pitchBlocks: []

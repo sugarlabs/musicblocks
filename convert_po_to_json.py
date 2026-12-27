@@ -27,7 +27,11 @@ def is_valid_solfege_translation(value):
 
 def decode_po_string(raw):
     """Decode C-style escape sequences in a single-line PO string."""
-    return json.loads('"' + raw + '"')
+    try:
+        return json.loads('"' + raw + '"')
+    except:
+        print(raw)
+        return json.loads('"' + raw + '"')
 
 def parse_po_file(po_file):
     """Parse a .po file and return a dict of {msgid: msgstr}."""

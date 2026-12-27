@@ -567,7 +567,8 @@ function setupPitchBlocks(activity) {
                     // less than 55 hertz (A1)
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
-                            activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
+                            Math.round(activity.blocks.blockList[cblk1].value) +
+                                tur.singer.pitchNumberOffset,
                             logo.synth.inTemperament,
                             logo.synth.startingPitch,
                             tur.singer.pitchNumberOffset,
@@ -655,7 +656,7 @@ function setupPitchBlocks(activity) {
                             // less than 55 hertz (A1)
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
-                                    foundNumber + tur.singer.pitchNumberOffset,
+                                    Math.round(foundNumber) + tur.singer.pitchNumberOffset,
                                     logo.synth.inTemperament,
                                     logo.synth.startingPitch,
                                     tur.singer.pitchNumberOffset,
@@ -668,10 +669,9 @@ function setupPitchBlocks(activity) {
                         }
                     } else if (typeof arg1 === "number") {
                         // less than 55 hertz (A1)
-                        if (activity.blocks.blockList[cblk1].value < 55) {
+                        if (arg1 < 55) {
                             const obj = numberToPitch(
-                                activity.blocks.blockList[cblk1].value +
-                                    tur.singer.pitchNumberOffset,
+                                Math.round(arg1) + tur.singer.pitchNumberOffset,
                                 logo.synth.inTemperament,
                                 logo.synth.startingPitch,
                                 tur.singer.pitchNumberOffset,

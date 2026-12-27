@@ -1225,10 +1225,6 @@ function setupRhythmBlocks(activity) {
 
             const value = resolveNoteValue(args[0], blk, 1 / 4);
 
-            const tur = activity.turtles.ithTurtle(turtle);
-            if (tur.singer.inNoteBlock.length > 0) {
-                tur.singer.delayedNotes.push([blk, value, last(tur.singer.inNoteBlock)]);
-            }
             // If we are in the phrasemaker, we need to push a rhythm entry.
             if (logo.inMatrix && value > 0) {
                 logo.tupletRhythms.push(["individual", 1, 1 / value]);

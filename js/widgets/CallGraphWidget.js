@@ -288,8 +288,12 @@ class CallGraphWidget {
                 this.activity.isInputON = true;
             }
         };
-        searchInput.onblur = () => {
-            if (this._searchFocused && this.activity) {
+        searchInput.onblur = e => {
+            if (
+                this._searchFocused &&
+                this.activity &&
+                this._canReleaseInputLock(e?.relatedTarget || null, searchInput)
+            ) {
                 this.activity.isInputON = false;
             }
             this._searchFocused = false;
@@ -1157,11 +1161,73 @@ class CallGraphWidget {
     }
 
     /**
+     * Returns true when releasing this widget's search input lock will not
+     * clobber another lock-owning window or an active editable element.
+     *
+     * Delegates to window.widgetWindows.canReleaseInputLock() in production
+     * (which also tracks DOM removal). The fallback below is only used when
+     * widgetWindows.js is not loaded or is replaced by a partial test mock
+     * providing only hasActiveInputLock / isEditableElement.
+     *
+     * @private
+     * @param {Element|null} [nextFocused=null] - Element receiving focus (e.g. blur event.relatedTarget).
+     * @param {Element|null} [excludedEl=null] - Element losing focus / being destroyed.
+     * @param {Object|null} [excludeWin=this.widgetWindow] - Window to exclude from lock checks.
+     * @returns {boolean}
+     */
+    _canReleaseInputLock(nextFocused = null, excludedEl = null, excludeWin = this.widgetWindow) {
+        const ww = typeof window !== "undefined" ? window.widgetWindows : null;
+        if (ww && typeof ww.canReleaseInputLock === "function") {
+            return ww.canReleaseInputLock(this.activity, excludeWin, nextFocused, excludedEl);
+        }
+        // Fallback for standalone/mocked widgetWindows without canReleaseInputLock.
+        const lockedByOtherWindow = Boolean(
+            ww && typeof ww.hasActiveInputLock === "function" && ww.hasActiveInputLock(excludeWin)
+        );
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const candidate = nextFocused || (active && active !== excludedEl ? active : null);
+        const isEditable = Boolean(
+            candidate &&
+            (ww && typeof ww.isEditableElement === "function"
+                ? ww.isEditableElement(candidate)
+                : candidate.tagName === "INPUT" ||
+                  candidate.tagName === "TEXTAREA" ||
+                  candidate.isContentEditable)
+        );
+        if (candidate && candidate !== excludedEl && isEditable) {
+            if (typeof candidate.addEventListener === "function") {
+                this._trackedBlurListeners ??= new WeakMap();
+                const prev = this._trackedBlurListeners.get(candidate);
+                if (prev && typeof candidate.removeEventListener === "function") {
+                    candidate.removeEventListener("blur", prev);
+                }
+                const onBlur = e2 => {
+                    this._trackedBlurListeners.delete(candidate);
+                    if (
+                        this.activity &&
+                        this._canReleaseInputLock(e2?.relatedTarget || null, candidate, null)
+                    ) {
+                        this.activity.isInputON = false;
+                    }
+                };
+                this._trackedBlurListeners.set(candidate, onBlur);
+                candidate.addEventListener("blur", onBlur, { once: true });
+            }
+            return false;
+        }
+        return !lockedByOtherWindow;
+    }
+
+    /**
      * Cleans up event listeners, pending timers, and destroys the widget window.
      */
     destroy() {
         this.isOpen = false;
-        if (this._searchFocused && this.activity) {
+        if (
+            this._searchFocused &&
+            this.activity &&
+            this._canReleaseInputLock(null, this.searchInput)
+        ) {
             this.activity.isInputON = false;
         }
         this._searchFocused = false;
