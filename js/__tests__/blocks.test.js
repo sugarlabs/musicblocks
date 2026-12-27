@@ -3758,6 +3758,30 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isLoadable([[0, name, 0, 0, [null, null]]])).toBe(false);
         });
 
+        it("isLoadable accepts a block saved as an indexed object, as the loader does", () => {
+            const block = { 0: "number", 1: { value: 5 } };
+            expect(Blocks.isLoadable([[0, block, 0, 0, [null]]])).toBe(true);
+        });
+
+        it("loads a collapsible block whose saved options are null", () => {
+            const project = [[0, ["start", null], 0, 0, [null, null, null]]];
+            expect(Blocks.isLoadable(project)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                start: { hasCapability: name => name === "collapsible", dockTypes: [] }
+            };
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+            mockActivity.errorMsg.mockClear();
+            blocks.loadNewBlocks(project);
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(blocks._makeNewBlockWithConnections).toHaveBeenCalledTimes(1);
+            expect(blocks._makeNewBlockWithConnections.mock.calls[0][0]).toBe("start");
+        });
+
         it.each(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg", "outputtools"])(
             "isLoadable refuses a %s block without its saved value",
             name => {

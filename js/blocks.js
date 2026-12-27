@@ -289,7 +289,11 @@ class Blocks {
         const lacksValue = block =>
             Array.isArray(block) && (block[1] === null || block[1] === undefined);
         return blockObjs.some(({ 1: block, 4: connections }) => {
-            if (typeof block === "object" && !(Array.isArray(block) && block.length > 0)) {
+            // A name is a string, or the first item of a list or an indexed object.
+            if (
+                typeof block === "object" &&
+                !(Array.isArray(block) ? block.length > 0 : block?.[1] !== undefined)
+            ) {
                 return true;
             }
             const name = Array.isArray(block) ? block[0] : block;
@@ -6874,6 +6878,7 @@ class Blocks {
                             typeof blkData[1] === "object" &&
                             blkData[1].length > 1 &&
                             typeof blkData[1][1] === "object" &&
+                            blkData[1][1] !== null &&
                             "collapsed" in blkData[1][1]
                         ) {
                             if (blkData[1][1]["collapsed"]) {
