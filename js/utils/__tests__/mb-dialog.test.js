@@ -110,6 +110,33 @@ describe("MBDialog", () => {
             }
         );
 
+        test.each([false, true])(
+            "preserves a dialog opened by onClose during replacement: %s",
+            replacing => {
+                const onClose = jest.fn(() => window.MBDialog.alert("Nested"));
+                window.MBDialog.alert("First", "Title", { onClose });
+                const oldButton = document.querySelector(".confirm-button");
+                if (replacing) window.MBDialog.alert("Superseded");
+                else oldButton.click();
+                expect(onClose).toHaveBeenCalledTimes(1);
+                expect(document.querySelector(".wfbWidget").textContent).toContain("Nested");
+                oldButton.click();
+                expect(onClose).toHaveBeenCalledTimes(1);
+                expect(document.querySelectorAll(".windowFrame")).toHaveLength(1);
+                document.querySelector(".confirm-button").click();
+                expect(document.querySelector(".windowFrame")).toBeNull();
+            }
+        );
+
+        test("settles a prompt superseded by an onClose dialog", async () => {
+            window.MBDialog.alert("First", "Title", {
+                onClose: () => window.MBDialog.alert("Nested")
+            });
+            expect(await window.MBDialog.prompt({ message: "Superseded" })).toBeNull();
+            expect(document.querySelector(".wfbWidget").textContent).toContain("Nested");
+            document.querySelector(".confirm-button").click();
+        });
+
         test("closes the dialog when OK is clicked", () => {
             const onCloseMock = jest.fn();
             window.MBDialog.alert("Message", "Title", { onClose: onCloseMock });

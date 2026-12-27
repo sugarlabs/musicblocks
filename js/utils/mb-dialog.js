@@ -90,7 +90,8 @@
         ensureThemeClass();
         if (typeof activeCleanup === "function") {
             activeCleanup();
-            activeCleanup = null;
+            // A close callback may have opened a newer dialog.
+            if (activeCleanup) return null;
         }
         removeExistingDialogs();
 
@@ -223,7 +224,11 @@
         container.appendChild(overlay);
         container.appendChild(frame);
 
+        let cleaned = false;
         const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            if (activeCleanup === cleanup) activeCleanup = null;
             window.removeEventListener("resize", onResize);
             if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
                 window.removeEventListener("keydown", onKeyDown, true);
@@ -244,6 +249,7 @@
                 options.onClose();
             }
             if (
+                !activeCleanup &&
                 previouslyFocused &&
                 typeof previouslyFocused.focus === "function" &&
                 document.contains(previouslyFocused)
@@ -444,6 +450,10 @@
                     onCancel: () => finish(null)
                 });
 
+                if (!dialog) {
+                    finish(null);
+                    return;
+                }
                 input.addEventListener("keydown", event => {
                     event.stopPropagation();
                     if (event.key === "Enter") {

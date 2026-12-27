@@ -87,6 +87,10 @@ describe("dialog overflow", { retries: 0 }, () => {
             cy.screenshot(`dialog-${width}-initial`, { capture: "viewport" });
             cy.viewport(width === 320 ? 1024 : 320, 240);
             assertScrollableActions();
+            let initialTop;
+            cy.get(".windowFrame.mb-system-dialog").then($frame => {
+                initialTop = $frame[0].getBoundingClientRect().top;
+            });
             cy.get(".mb-system-dialog .wfTopBar").trigger("mousedown", {
                 clientX: 100,
                 clientY: 25,
@@ -95,7 +99,10 @@ describe("dialog overflow", { retries: 0 }, () => {
             cy.document().trigger("mousemove", { clientX: 100, clientY: 180 });
             cy.window().then(win => new Promise(resolve => win.requestAnimationFrame(resolve)));
             cy.get(".windowFrame.mb-system-dialog").should($frame => {
-                expect($frame[0].getBoundingClientRect().bottom).to.be.at.most(240);
+                const rect = $frame[0].getBoundingClientRect();
+                expect(rect.top).not.to.equal(initialTop);
+                expect(rect.top).to.equal(240 - rect.height);
+                expect(rect.bottom).to.be.at.most(240);
             });
             cy.document().trigger("mouseup");
             assertScrollableActions();
