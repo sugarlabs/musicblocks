@@ -2527,6 +2527,24 @@ describe("Key and meter changes inside a tune", () => {
         expectLinked(blocks);
     });
 
+    test("spacers that hold the place of a voice that has ended change nothing", async () => {
+        const blocks = await parse(
+            "X:1\nM:4/4\nL:1/4\nV:1\nK:C\nC D E F |\n" +
+                "V:2\nK:G\nG A B G |\nM:3/4\nG A B |\nV:1\ny\n"
+        );
+
+        // abcjs puts the line with the spacer in the second voice's key and meter.
+        expect(scoreOrder(blocks, 0)).toEqual(["C4", "D4", "E4", "F4"]);
+        expectLinked(blocks);
+    });
+
+    test("a meter change before a line with only a spacer holds for the notes after it", async () => {
+        const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F |\nM:3/4\ny\nC D E |\n");
+
+        expect(scoreOrder(blocks)).toEqual(["C4", "D4", "E4", "F4", "M:3/4", "C4", "D4", "E4"]);
+        expectLinked(blocks);
+    });
+
     test("a key change that starts a repeated section plays inside the repeat", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F |: [K:D] F G A B :|]\n");
 

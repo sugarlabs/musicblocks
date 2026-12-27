@@ -312,6 +312,16 @@ function _organizeStaffs(lines) {
             });
         });
     });
+    // Lines with only spacers at the end of a voice hold its place next to a longer one. There
+    // is nothing to play on them, and their key and meter can be another voice's.
+    for (const { arrangedBlocks } of Object.values(organizedStaffs)) {
+        while (
+            arrangedBlocks.length > 1 &&
+            arrangedBlocks[arrangedBlocks.length - 1].voices.flat().every(_isSpacer)
+        ) {
+            arrangedBlocks.pop();
+        }
+    }
     return organizedStaffs;
 }
 
