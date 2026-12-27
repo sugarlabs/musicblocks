@@ -123,6 +123,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_RUNS: "3/3",
             BP_RUNS: "3/3",
             SEO_RUNS: "3/3",
+            REPORT_LABEL: "View Full Lighthouse Report",
             REPORT_URL: REPORT_LINK
         });
     });
@@ -150,6 +151,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
             BP_RUNS: "3/3",
             SEO_SCORE: "0",
             SEO_RUNS: "3/3",
+            REPORT_LABEL: "View workflow run",
             REPORT_URL: RUN_LINK
         });
     });
@@ -182,7 +184,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
         const { status, outputs } = runStep("Parse Lighthouse Results");
 
         expect(status).toBe(0);
-        expect(Object.keys(outputs)).toHaveLength(9);
+        expect(Object.keys(outputs)).toHaveLength(10);
         expect(outputs.PERF_SCORE).toBe("N/A");
         expect(outputs.PERF_RUNS).toBe("N/A");
         expect(outputs.REPORT_URL).toBe(RUN_LINK);
@@ -201,6 +203,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_RUNS: "N/A",
             BP_RUNS: "N/A",
             SEO_RUNS: "N/A",
+            REPORT_LABEL: "View workflow run",
             REPORT_URL: RUN_LINK
         });
     });
@@ -218,14 +221,37 @@ describeShell("lighthouse-ci.yml report steps", () => {
         expect(outputs.REPORT_URL).toBe(REPORT_LINK);
     });
 
+    test("rejects an empty file even when another file has two reports", () => {
+        const report = JSON.stringify({ categories: { performance: { score: 0.8 } } });
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-0.json"), "");
+        fs.writeFileSync(path.join(dir, ".lighthouseci", "lhr-1.json"), `${report}\n${report}`);
+
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(outputs.PERF_SCORE).toBe("N/A");
+        expect(outputs.PERF_RUNS).toBe("N/A");
+    });
+
     test("reports N/A once when a report cannot be read", () => {
         writeReport(0, 0.8);
         fs.mkdirSync(path.join(dir, ".lighthouseci", "lhr-1.json"));
 
         const { outputs } = runStep("Parse Lighthouse Results");
 
-        expect(Object.keys(outputs)).toHaveLength(9);
+        expect(Object.keys(outputs)).toHaveLength(10);
         expect(outputs.PERF_SCORE).toBe("N/A");
+    });
+
+    test("uses the first HTTPS report link after a null entry", () => {
+        fs.writeFileSync(
+            path.join(dir, ".lighthouseci", "links.json"),
+            JSON.stringify({ first: null, second: REPORT_LINK })
+        );
+
+        const { outputs } = runStep("Parse Lighthouse Results");
+
+        expect(outputs.REPORT_URL).toBe(REPORT_LINK);
+        expect(outputs.REPORT_LABEL).toBe("View Full Lighthouse Report");
     });
 
     // A stray line in GITHUB_OUTPUT fails the step, so compare the whole output.
@@ -248,6 +274,7 @@ describeShell("lighthouse-ci.yml report steps", () => {
             A11Y_RUNS: "1/1",
             BP_RUNS: "1/1",
             SEO_RUNS: "1/1",
+            REPORT_LABEL: "View workflow run",
             REPORT_URL: RUN_LINK
         });
     });
@@ -276,15 +303,23 @@ describe("lighthouse-ci.yml report comment", () => {
             expect(row).toContain(`steps.parse.outputs.${key}_RUNS`);
             expect(row).toContain(`steps.emoji.outputs.${key}_EMOJI`);
         }
-        expect(comment).toContain("steps.parse.outputs.REPORT_URL");
+        expect(comment).toContain(
+            "[${{ steps.parse.outputs.REPORT_LABEL }}](${{ steps.parse.outputs.REPORT_URL }})"
+        );
     });
 });
 
 describe("lighthouse-ci.yml report artifact", () => {
-    test("includes hidden files, because the reports are in a dot-directory", () => {
+    test("only uploads Lighthouse reports and metadata from the hidden directory", () => {
         const step = findStep("Upload Lighthouse Reports");
 
-        expect(step).toMatch(/^ {10}path: \.lighthouseci\/$/m);
+        const paths = step.split("          path: |\n")[1].split(/\n(?! {12})/)[0];
+        expect(paths.trim().split(/\s+/)).toEqual([
+            ".lighthouseci/lhr-*.json",
+            ".lighthouseci/lhr-*.html",
+            ".lighthouseci/links.json",
+            ".lighthouseci/assertion-results.json"
+        ]);
         expect(step).toMatch(/^ {10}include-hidden-files: true$/m);
     });
 });
