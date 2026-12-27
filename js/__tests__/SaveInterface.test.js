@@ -2733,6 +2733,11 @@ describe("saveLilypond Methods", () => {
             expect(() => saveInterface.saveLYFile()).not.toThrow();
             jest.advanceTimersByTime(100);
 
+            expect(mockActivity.storage.setItem).toHaveBeenCalledWith(
+                "customAuthor",
+                JSON.stringify("Ada")
+            );
+            expect(warnSpy).toHaveBeenCalledWith("Could not save the author:", expect.any(Error));
             expect(mockActivity.logo.notationOutput).toBe('composer = "Ada"\nc4 d4');
             expect(saveSpy).toHaveBeenCalledTimes(1);
             expect(mockActivity.logo.runLogoCommands).not.toHaveBeenCalled();
