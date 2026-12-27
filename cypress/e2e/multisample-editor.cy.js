@@ -945,9 +945,20 @@ describe("Minimal multisample authoring", { testIsolation: true, retries: 0 }, (
             const stack = current.blocks.blockList[owner.connections[0]];
             expect(stack.container.x + current.blocksContainer.x).to.equal(100);
             expect(stack.container.y + current.blocksContainer.y).to.equal(100);
-            current.blocks.mouseDownTime = Date.now();
-            owner._mouseoutCallback({}, false, false, false);
-            expect(current.multisampleEditor.owner).to.equal(owner);
+            const hasMouse = win.hasMouse;
+            try {
+                win.hasMouse = true;
+                current.blocks.mouseDownTime = win.Date.now();
+                owner._mouseoutCallback({}, false, false, false);
+                expect(current.multisampleEditor).to.equal(null);
+
+                win.hasMouse = false;
+                current.blocks.mouseDownTime = win.Date.now();
+                owner._mouseoutCallback({}, false, false, false);
+                expect(current.multisampleEditor.owner).to.equal(owner);
+            } finally {
+                win.hasMouse = hasMouse;
+            }
         });
         cy.get(editor).should("be.visible");
         cy.contains(editor + " button", /^Cancel$/).click();
@@ -1005,7 +1016,8 @@ describe("Minimal multisample authoring", { testIsolation: true, retries: 0 }, (
             () => {
                 create();
                 reopen();
-                upload(wav(800, 261.6255653, 3));
+                // F#3 selects C4. Keep its preview playing long enough to press Stop.
+                upload(wav(24000, 261.6255653, 3));
                 cy.get(editor + " select")
                     .last()
                     .select("C4");
@@ -1013,6 +1025,7 @@ describe("Minimal multisample authoring", { testIsolation: true, retries: 0 }, (
                     .clear()
                     .type("F#3");
                 cy.contains(editor + " button", "Preview instrument").click();
+                cy.get(editor + ' [role="status"]').should("contain.text", "Playing audition");
                 cy.contains(editor + " button", /^Stop$/)
                     .should("not.be.disabled")
                     .click();
@@ -1104,21 +1117,29 @@ describe("Minimal multisample authoring", { testIsolation: true, retries: 0 }, (
                     ).to.equal(1);
                     expect(activity(win).blocks.isLoading()).to.equal(false);
                 });
+                // Session recovery can restore identical samples before the file is read.
+                // Only play the newly imported block, never the one about to be replaced.
+                let restoredOwners = [];
                 if (format !== "session") {
-                    cy.then(() =>
+                    cy.window().then(win => {
+                        restoredOwners = owners(win);
                         cy.get("#myOpenFile").selectFile(
                             {
                                 contents: Cypress.Buffer.from(exported),
                                 fileName: "fresh." + (format === "HTML" ? "html" : "tb")
                             },
                             { force: true }
-                        )
-                    );
+                        );
+                    });
                 }
                 cy.window().should(win => {
                     expect(activity(win).blocks.isLoading()).to.equal(false);
                     expect(owners(win)).to.have.length(1);
+                    expect(restoredOwners).not.to.include(owners(win)[0]);
                     expect(owners(win)[0].value).to.deep.equal(expected);
+                    expect(owners(win)[0].accessibleElement.getAttribute("aria-label")).to.contain(
+                        expected.name
+                    );
                     expect(activity(win).logo.synth.multisampleBytes).to.equal(0);
                     for (let i = 0; i < expected.samples.length; i++) {
                         expect(
