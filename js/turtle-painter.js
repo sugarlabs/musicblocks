@@ -1077,6 +1077,9 @@ class Painter {
         this.turtle.container.rotation = this.turtle.orientation;
 
         this._scheduleCanvasUpdate();
+        if (typeof this.turtle._updateMediaPositions === "function") {
+            this.turtle._updateMediaPositions();
+        }
     }
 
     /**
@@ -1137,6 +1140,9 @@ class Painter {
         this.turtle.container.rotation = this.turtle.orientation;
 
         this._scheduleCanvasUpdate();
+        if (typeof this.turtle._updateMediaPositions === "function") {
+            this.turtle._updateMediaPositions();
+        }
     }
 
     /**
