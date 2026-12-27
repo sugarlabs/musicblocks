@@ -175,6 +175,7 @@
         widget.style.gap = "16px";
         widget.style.minWidth = "0";
         widget.style.flexShrink = "0";
+        widget.style.maxWidth = "100%";
         widget.style.overflow = "visible";
         widget.style.backgroundColor = "var(--color-panel-bg)";
         widget.style.color = "var(--color-text-primary)";
@@ -312,9 +313,9 @@
                 const x = clientX - dragDx;
                 const y = clientY - dragDy;
                 const maxLeft = Math.max(window.innerWidth - frame.offsetWidth, 8);
-                const maxTop = Math.max(window.innerHeight - frame.offsetHeight, 64);
+                const maxTop = Math.max(window.innerHeight - frame.offsetHeight - 8, 8);
                 frame.style.left = `${clampNumber(x, 8, maxLeft)}px`;
-                frame.style.top = `${clampNumber(y, 64, maxTop)}px`;
+                frame.style.top = `${clampNumber(y, Math.min(64, maxTop), maxTop)}px`;
                 dragRafId = null;
             });
         };

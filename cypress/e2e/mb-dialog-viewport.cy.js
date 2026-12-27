@@ -18,6 +18,7 @@ describe("dialog overflow", () => {
     const assertScrollableActions = () => {
         cy.get(body).should($body => {
             expect($body[0].scrollHeight).to.be.greaterThan($body[0].clientHeight);
+            expect($body[0].scrollWidth).to.be.at.most($body[0].clientWidth + 1);
         });
         cy.get(body).scrollTo("bottom");
         cy.get(action).should($button => {
@@ -44,15 +45,28 @@ describe("dialog overflow", () => {
                     <link rel="stylesheet" href="/dist/css/windows.css">
                     <link rel="stylesheet" href="/css/darkmode.css">
                     </head><body><div id="floatingWindows"></div>
+                    <script src="/js/utils/utils-logic.js"></script>
                     <script src="/js/utils/mb-dialog.js"></script></body></html>`
             });
             cy.visit("http://127.0.0.1:3000/dialog-viewport-test");
             cy.window().then(win => {
-                win.MBDialog.alert("line\n".repeat(30), "Long dialog");
+                win.MBDialog.alert("word ".repeat(100) + "\nline".repeat(30), "Long dialog");
             });
             assertScrollableActions();
             cy.screenshot(`dialog-${width}-initial`, { capture: "viewport" });
             cy.viewport(width === 320 ? 1024 : 320, 240);
+            assertScrollableActions();
+            cy.get(".mb-system-dialog .wfTopBar").trigger("mousedown", {
+                clientX: 100,
+                clientY: 25,
+                button: 0
+            });
+            cy.document().trigger("mousemove", { clientX: 100, clientY: 180 });
+            cy.window().then(win => new Promise(resolve => win.requestAnimationFrame(resolve)));
+            cy.get(".windowFrame.mb-system-dialog").should($frame => {
+                expect($frame[0].getBoundingClientRect().bottom).to.be.at.most(240);
+            });
+            cy.document().trigger("mouseup");
             assertScrollableActions();
             cy.get(action).click();
             cy.get(".windowFrame.mb-system-dialog").should("not.exist");
