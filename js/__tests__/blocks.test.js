@@ -3743,6 +3743,17 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        it.each([
+            ["an action", "action", [null, null], [null, null, null]],
+            ["a hat", "hat", [null], [null, null]]
+        ])(
+            "isLoadable refuses %s with a cut-off connections list, but not an empty slot",
+            (_label, name, cutOff, empty) => {
+                expect(Blocks.isLoadable([[0, name, 0, 0, cutOff]])).toBe(false);
+                expect(Blocks.isLoadable([[0, name, 0, 0, empty]])).toBe(true);
+            }
+        );
+
         it("isLoadable accepts an empty project and trailing legacy rows, and changes nothing", () => {
             const legacy = [
                 [0, "start", 0, 0, [null, 1, null]],

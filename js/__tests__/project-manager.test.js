@@ -3199,7 +3199,9 @@ describe("_setupFileHandlers inner callbacks", () => {
     it.each([
         ["change", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
         ["change", "blocks connected in a loop", [[0, "forward", 0, 0, [null, null, 0]]]],
-        ["drop", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]]
+        ["change", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]],
+        ["drop", "a connection to a missing block", [[0, "start", 0, 0, [null, 5, null]]]],
+        ["drop", "a cut-off action block", [[0, "action", 0, 0, [null, null]]]]
     ])("%s handler keeps the project when the file has %s", async (handler, _label, data) => {
         origFileReader = global.FileReader;
         class MockFR {

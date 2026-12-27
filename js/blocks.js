@@ -234,8 +234,8 @@ class Blocks {
     }
 
     /**
-     * Checks for legacy block rows that `_loadNewBlocksNow()` unconditionally aborts on
-     * due to truncated connection arrays.
+     * Checks for block rows that `_loadNewBlocksNow()` cannot load due to
+     * truncated connection arrays.
      *
      * @param {Array} blockObjs - Retained block tuples with array connections.
      * @returns {{ blockIndex: number, blockData: Array, name: string }|null}
@@ -255,6 +255,14 @@ class Blocks {
                 return { blockIndex: b, blockData: blkData, name };
             }
             if (LEGACY_NOTE_BLOCKS.has(name) && connections.length < 3) {
+                return { blockIndex: b, blockData: blkData, name };
+            }
+            // The loader reads an action's name (1) and the flow inside it (2),
+            // and an old hat block's name.
+            if (
+                (name === "action" && connections.length < 3) ||
+                (name === "hat" && connections.length < 2)
+            ) {
                 return { blockIndex: b, blockData: blkData, name };
             }
         }
