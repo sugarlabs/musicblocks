@@ -331,11 +331,17 @@ function _firstEndingTieStopHasStaccato(
             }
 
             const hasTieStop = child.querySelector(':scope > tie[type="stop"]') !== null;
-            return (
-                hasTieStop &&
-                _contentsEqual(_noteContent(child, instrumentMap, interval), content) &&
-                child.querySelector(":scope > notations > articulations > staccato") !== null
-            );
+            if (
+                !hasTieStop ||
+                !_contentsEqual(_noteContent(child, instrumentMap, interval), content)
+            ) {
+                return false;
+            }
+            if (child.querySelector(":scope > notations > articulations > staccato") !== null) {
+                return true;
+            }
+            // The tie goes on to a later note, which may carry the staccato.
+            if (child.querySelector(':scope > tie[type="start"]') === null) return false;
         }
     }
     return false;
@@ -731,7 +737,7 @@ function _metronomeTempo(metronomeEl) {
  * @returns {number[]}
  */
 function _endingPasses(number) {
-    return (number ?? "").split(",").map(Number);
+    return (number ?? "").split(",").map(Number).filter(Number.isSafeInteger);
 }
 
 /**
@@ -745,7 +751,8 @@ function _repeatTimes(repeatEl) {
 }
 
 /**
- * Returns how many times the next backward repeat after a barline is played.
+ * Returns how many times the repeat closed after a barline is played, skipping repeats that
+ * start and end in between.
  * @param {Element} partEl - the MusicXML <part> being read
  * @param {Element} measureEl - the measure holding barlineEl
  * @param {Element} barlineEl - the barline to look on from
@@ -754,15 +761,19 @@ function _repeatTimes(repeatEl) {
 function _nextRepeatTimes(partEl, measureEl, barlineEl) {
     const measures = Array.from(partEl.querySelectorAll(":scope > measure"));
     const measureIndex = measures.indexOf(measureEl);
+    let depth = 0;
     for (let index = measureIndex; index < measures.length; index++) {
         const children = Array.from(measures[index].children);
         const start = index === measureIndex ? children.indexOf(barlineEl) + 1 : 0;
         for (const child of children.slice(start)) {
-            const repeatEl =
-                child.tagName === "barline"
-                    ? child.querySelector(':scope > repeat[direction="backward"]')
-                    : null;
-            if (repeatEl !== null) return _repeatTimes(repeatEl);
+            if (child.tagName !== "barline") continue;
+            const repeatEl = child.querySelector(":scope > repeat");
+            const direction = repeatEl?.getAttribute("direction");
+            if (direction === "forward") depth++;
+            else if (direction === "backward") {
+                if (depth === 0) return _repeatTimes(repeatEl);
+                depth--;
+            }
         }
     }
     return 2;
@@ -2626,7 +2637,11 @@ function _processPart(
                     endingPasses.includes(1) &&
                     Math.max(...endingPasses) < _nextRepeatTimes(partEl, measureEl, child);
                 if (endingType === "start") {
-                    openEndings.push({ number: endingNumber, repeat, first: startsFirstEnding });
+                    openEndings.push({
+                        passes: endingPasses.join(","),
+                        repeat,
+                        first: startsFirstEnding
+                    });
                 }
                 if (startsFirstEnding) {
                     // A tie may legitimately continue from the repeat body
@@ -2688,7 +2703,7 @@ function _processPart(
                 }
                 if (endingType === "stop" || endingType === "discontinue") {
                     const endingIndex = openEndings.findLastIndex(
-                        ending => ending.number === endingNumber
+                        ending => ending.passes === endingPasses.join(",")
                     );
                     if (endingIndex !== -1) {
                         const [{ repeat: owner, first }] = openEndings.splice(endingIndex, 1);
