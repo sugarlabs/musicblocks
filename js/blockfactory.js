@@ -147,7 +147,54 @@ class SVG {
      */
     setScale(scale) {
         this._scale = scale;
+        // Build blocks in whole pixels at this scale. Scaling the 1x shapes put
+        // edges and docks between pixels (e.g. at 1.5), so edges were soft and
+        // connected blocks drifted apart. Heights must stay whole rows: a one-row
+        // block, a clamp row and a clamp's arm are all 6 * stroke + 5 * innieY1
+        // (21 at 1x), so pick those two in pixels and derive the rest from them,
+        // as the 1x values are (stroke 1, innieY1 3: innieY2 4, radius 8, spacer 9).
+        const stroke = Math.max(1, Math.round(scale));
+        const innieY1 = Math.max(1, Math.round((21 * scale - 6 * stroke) / 5));
+        this._strokeWidth = stroke / scale;
+        this._innieY1 = innieY1 / scale;
+        this._innieY2 = (innieY1 + stroke) / scale;
+        this._radius = (2 * (stroke + innieY1)) / scale;
+        this._inniesSpacer = (3 * stroke + 2 * innieY1) / scale;
+        this._innieX1 = this._px(4);
+        this._innieX2 = this._px(4);
+        this._slotX = this._px(10);
+        this._slotY = this._px(2);
+        this._padding = this._innieY1 + this._strokeWidth;
+        this._porchX = this._innieX1 + this._innieX2 + 4 * this._strokeWidth;
+        this._porchY = this._innieY2;
         this._computeSlotSize();
+        this.setExpand(
+            ...(this._expandRaw || [this._expandX, this._expandY, this._expandX2, this._expandY2])
+        );
+    }
+
+    /**
+     * Rounds a length to whole pixels at the current scale.
+     * @private
+     * @param {number} v - length before scaling
+     * @returns {number} the length before scaling, now a whole number of pixels
+     */
+    _px(v) {
+        return Math.round(v * this._scale) / this._scale;
+    }
+
+    /**
+     * Scales a dock coordinate to the nearest whole pixel. Float error next to a
+     * half pixel is snapped away first; otherwise 20.4999 and 20.5 round apart and
+     * a joint is off by a pixel.
+     * @private
+     * @param {number} v - coordinate before scaling
+     * @returns {number}
+     */
+    _dockPx(v) {
+        const px = v * this._scale;
+        const half = Math.round(px * 2) / 2;
+        return Math.floor((Math.abs(px - half) < 1e-6 ? half : px) + 0.5);
     }
 
     /**
@@ -197,8 +244,12 @@ class SVG {
      * @returns {void}
      */
     setExpand(w, h, w2, h2) {
+        this._expandRaw = [w, h, w2, h2];
+        // Generators grow blocks by whole rows (multiples of 21 at 1x); keep those
+        // on this scale's row grid so they match the rows clamps reserve for them.
+        const rowsOrPx = v => (v % 21 === 0 ? (v / 21) * this._slotSize : this._px(v));
         // Store expansion dimensions as array internally
-        this._expandDimensions = [w, h, w2, h2];
+        this._expandDimensions = [this._px(w), rowsOrPx(h), this._px(w2), rowsOrPx(h2)];
         // Keep individual properties in sync for backward compatibility
         [this._expandX, this._expandY, this._expandX2, this._expandY2] = this._expandDimensions;
     }
@@ -700,8 +751,8 @@ class SVG {
      */
     _doInnie() {
         this.docks.push([
-            Math.floor((this._x + this._strokeWidth) * this._scale + 0.5),
-            Math.floor((this._y + this._innieY2) * this._scale + 0.5)
+            this._dockPx(this._x + this._strokeWidth),
+            this._dockPx(this._y + this._innieY2)
         ]);
         if (this.margins[2] === 0) {
             this.margins[1] = (this._y - this._innieY1) * this._scale;
@@ -729,10 +780,7 @@ class SVG {
             return this._rLineTo(0, -this._innieY2);
         }
         // Outie needs to be the first dock element.
-        this.docks.unshift([
-            Math.floor(this._x * this._scale + 0.5),
-            Math.floor(this._y * this._scale + 0.5)
-        ]);
+        this.docks.unshift([this._dockPx(this._x), this._dockPx(this._y)]);
         return (
             this._rLineTo(0, -this._strokeWidth) +
             this._rLineTo(-this._innieX1 - 2 * this._strokeWidth, 0) +
@@ -753,20 +801,14 @@ class SVG {
     _doSlot() {
         // let x;
         if (this._slot) {
-            this.docks.push([
-                Math.floor((this._x + this._slotX / 2.0) * this._scale + 0.5),
-                Math.floor(this._y * this._scale + 0.5)
-            ]);
+            this.docks.push([this._dockPx(this._x + this._slotX / 2.0), this._dockPx(this._y)]);
             return (
                 this._rLineTo(0, this._slotY) +
                 this._rLineTo(this._slotX, 0) +
                 this._rLineTo(0, -this._slotY)
             );
         } else if (this._cap) {
-            this.docks.push([
-                Math.floor((this._x + this._slotX / 2.0) * this._scale + 0.5),
-                Math.floor(this._y * this._scale + 0.5)
-            ]);
+            this.docks.push([this._dockPx(this._x + this._slotX / 2.0), this._dockPx(this._y)]);
             return (
                 this._rLineTo(this._slotX / 2.0, -this._slotY * 3.0) +
                 this._rLineTo(this._slotX / 2.0, this._slotY * 3.0)
@@ -784,10 +826,7 @@ class SVG {
         if (this._outie) {
             return this._rLineTo(-this._slotX, 0);
         } else if (this._tail) {
-            this.docks.push([
-                Math.floor((this._x + this._slotX / 2.0) * this._scale + 0.5),
-                Math.floor(this._y * this._scale + 0.5)
-            ]);
+            this.docks.push([this._dockPx(this._x + this._slotX / 2.0), this._dockPx(this._y)]);
             return (
                 this._rLineTo(-this._slotX / 2.0, this._slotY * 3.0) +
                 this._rLineTo(-this._slotX / 2.0, -this._slotY * 3.0)
@@ -806,8 +845,8 @@ class SVG {
             return this._rLineTo(-this._slotX, 0);
         }
         this.docks.push([
-            Math.floor((this._x - this._slotX / 2.0) * this._scale + 0.5),
-            Math.floor((this._y + this._strokeWidth) * this._scale + 0.5)
+            this._dockPx(this._x - this._slotX / 2.0),
+            this._dockPx(this._y + this._strokeWidth)
         ]);
         return (
             this._rLineTo(-this._strokeWidth, 0) +
@@ -847,10 +886,7 @@ class SVG {
     _startBoolean(xoffset, yoffset) {
         let svg = this._newPath(xoffset, yoffset); // - this._radius);
         this._radius -= this._strokeWidth;
-        this.docks.push([
-            Math.floor(this._x * this._scale + 0.5),
-            Math.floor(this._y * this._scale + 0.5)
-        ]);
+        this.docks.push([this._dockPx(this._x), this._dockPx(this._y)]);
         svg += this._rarcTo(1, -1, 90, 0, 1);
         this._radius += this._strokeWidth;
         svg += this._rLineTo(this._strokeWidth, 0);
@@ -864,8 +900,8 @@ class SVG {
      */
     _doBoolean() {
         this.docks.push([
-            Math.floor((this._x - this._radius + this._strokeWidth) * this._scale + 0.5),
-            Math.floor((this._y + this._radius) * this._scale + 0.5)
+            this._dockPx(this._x - this._radius + this._strokeWidth),
+            this._dockPx(this._y + this._radius)
         ]);
         this.margins[2] = (this._x - this._radius - this._strokeWidth) * this._scale;
         return this._rarcTo(-1, 1, 90, 0, 0) + this._rarcTo(1, 1, 90, 0, 0);
@@ -1394,10 +1430,7 @@ class SVG {
         let svg = '<g transform="matrix(1,0,0,1,0,-' + yoff + ')"> ';
 
         svg += this._newPath(xoffset, yoffset + this._radius);
-        this.docks.push([
-            Math.floor(this._x * this._scale + 0.5),
-            Math.floor((this._y - 2 * this._radius) * this._scale + 0.5)
-        ]);
+        this.docks.push([this._dockPx(this._x), this._dockPx(this._y - 2 * this._radius)]);
         this._radius -= this._strokeWidth;
         svg += this._rarcTo(1, -1, 90, 0, 1);
         this._radius += this._strokeWidth;

@@ -72,19 +72,20 @@ const PhraseMakerUI = {
      * @param {Object} pm - The PhraseMaker instance.
      */
     resetMatrix(pm) {
-        let row = pm._noteValueRow;
-        let cell;
-        for (let i = 0; i < row.cells.length; i++) {
-            cell = row.cells[i];
-            cell.style.backgroundColor = pm.platformColor.rhythmcellcolor;
-        }
-
-        if (pm._matrixHasTuplets) {
-            row = pm._tupletNoteValueRow;
-            for (let i = 0; i < row.cells.length; i++) {
-                cell = row.cells[i];
-                cell.style.backgroundColor = pm.platformColor.tupletBackground;
+        const resetRow = (targetRow, bgColor) => {
+            if (!targetRow) return;
+            for (let i = 0; i < targetRow.cells.length; i++) {
+                const c = targetRow.cells[i];
+                c.style.backgroundColor = bgColor;
+                if (c.classList) {
+                    c.classList.remove("pm-note-playing");
+                }
             }
+        };
+
+        resetRow(pm._noteValueRow, pm.platformColor.rhythmcellcolor);
+        if (pm._matrixHasTuplets) {
+            resetRow(pm._tupletNoteValueRow, pm.platformColor.tupletBackground);
         }
     },
 

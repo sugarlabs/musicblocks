@@ -551,5 +551,145 @@ describe("LanguageBox Class", () => {
 
             expect(hideSpy).toHaveBeenCalledTimes(3);
         });
+
+        it("should not throw when localStorage.getItem throws SecurityError", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+                throw new DOMException("Access is denied", "SecurityError");
+            });
+
+            languageBox._language = "es";
+            expect(() => languageBox.hide()).not.toThrow();
+            expect(mockActivity.storage.languagePreference).toBe("es");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+            );
+
+            getItemSpy.mockRestore();
+        });
+
+        it("should not throw when window.localStorage getter throws SecurityError", () => {
+            const originalDescriptor = Object.getOwnPropertyDescriptor(global, "localStorage");
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.storage.languagePreference).toBe("es");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+                );
+            } finally {
+                if (originalDescriptor) {
+                    Object.defineProperty(global, "localStorage", originalDescriptor);
+                }
+            }
+        });
+
+        it("should show storage error when both read and write throw SecurityError", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+                throw new DOMException("Access is denied", "SecurityError");
+            });
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+            }
+        });
+
+        it("should show storage error when write throws after successful read", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockReturnValue("en");
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+            }
+        });
+
+        it("should not throw when kanaPreference write throws SecurityError in ja_onclick and kana_onclick", () => {
+            const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.ja_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kanji");
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kana");
+                expect(hideSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                mockActivity.storage = originalStorage;
+                hideSpy.mockRestore();
+            }
+        });
+
+        it("should show Hiragana message in hide() even when kanaPreference write throws", () => {
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                get() {
+                    return "kanji";
+                },
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+            }
+        });
+
+        it("should show English message when switching from Hiragana to English", () => {
+            languageBox.kana_onclick();
+            mockActivity.textMsg.mockClear();
+
+            languageBox.enUS_onclick();
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "<a href='#' class='language-link'>Refresh your browser to change your language preference.</a>"
+            );
+        });
     });
 });

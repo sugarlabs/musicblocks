@@ -91,6 +91,12 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle) {
             if (args.length === 1) {
                 logo.returns[turtle].push(args[0]);
+                // A Do inside the action adds an action boundary. A Return
+                // reached under one belongs to that Do, not to a Calculate.
+                const { actionBoundaries } = activity.turtles.ithTurtle(turtle);
+                if (!actionBoundaries || actionBoundaries.length === 0) {
+                    logo.returned[turtle] = true;
+                }
             }
             return [null, null, true];
         }
@@ -1055,7 +1061,10 @@ function setupActionBlocks(activity) {
                     }
 
                     if (tur.running) {
-                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk);
+                        const queueBlock = new Queue(logo.actions[args[1]], 1, blk, receivedArg);
+                        // Tells this run apart from the block after Listen, which
+                        // is queued with the same parent.
+                        queueBlock.fromEvent = true;
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);
                     } else {
@@ -1064,12 +1073,19 @@ function setupActionBlocks(activity) {
                         tur.singer.runningFromEvent = true;
                         // First, we need to reset the turtle's
                         // elapsed time since it has been falling behind.
-                        const elapsedTime =
-                            activity.logo.firstNoteTime === null
-                                ? 0
-                                : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
-                        tur.singer.turtleTime = elapsedTime;
+                        if (logo._exportingNotation) {
+                            tur.singer.turtleTime = logo._exportTime;
+                            logo._exportClock[turtle] = logo._exportTime;
+                        } else {
+                            tur.singer.turtleTime =
+                                activity.logo.firstNoteTime === null
+                                    ? 0
+                                    : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
+                        }
 
+                        // The turtle is running again until the action ends, so the
+                        // run isn't cleaned up under it and the next event queues.
+                        tur.running = true;
                         logo.runFromBlockNow(
                             logo,
                             turtle,
@@ -1156,6 +1172,13 @@ function setupActionBlocks(activity) {
         flow(args, logo) {
             // Dispatch an event.
             if (args.length !== 1) return;
+
+            if (args[0] === null) {
+                // The name slot is empty. parseArg has already put "Missing
+                // argument." on the block, so stopping is all that is left to do.
+                logo.stopTurtle = true;
+                return;
+            }
 
             // If the event is not in the event list, add it.
             if (!Object.prototype.hasOwnProperty.call(logo.eventList, args[0])) {

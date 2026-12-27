@@ -377,6 +377,48 @@ describe("themes.css colour tokens", () => {
         }
     );
 
+    it("keeps label elements inside #timbreTable inheriting readable text color", () => {
+        const labelInheritRule = rules.find(r => r.selector.trim() === "#timbreTable label");
+        expect(labelInheritRule).toBeDefined();
+        expect(declaration(labelInheritRule.body, "color")).toBe("inherit");
+    });
+
+    it.each(["dark", "highcontrast"])(
+        "keeps timbre widget panels, badges, and controls readable in the %s theme",
+        theme => {
+            const tokens = THEMES[theme];
+            const panelRule = rules.find(r => r.selector.trim().endsWith(`.${theme} #timbreTable`));
+            expect(panelRule).toBeDefined();
+            const panelBg = resolveColor(declaration(panelRule.body, "background-color"), tokens);
+            const panelFg = resolveColor(declaration(panelRule.body, "color"), tokens);
+            expect(panelFg).not.toBeNull();
+            expect(panelBg).not.toBeNull();
+            expect(contrastRatio(panelFg, panelBg)).toBeGreaterThanOrEqual(4.5);
+
+            const labelRule = rules.find(
+                r => r.selector.includes("#timbreTable #sOsc0") && themeOf(r.selector) === theme
+            );
+            expect(labelRule).toBeDefined();
+            const labelFg = resolveColor(declaration(labelRule.body, "color"), tokens);
+            expect(labelFg).not.toBeNull();
+            expect(contrastRatio(labelFg, panelBg)).toBeGreaterThanOrEqual(4.5);
+
+            [
+                `.${theme} #timbreTable .circle`,
+                `.${theme} #timbreTable .rangeslidervalue`,
+                `.${theme} #timbreTable select`
+            ].forEach(selector => {
+                const rule = rules.find(r => r.selector.trim().endsWith(selector));
+                expect(rule).toBeDefined();
+                const fg = resolveColor(declaration(rule.body, "color"), tokens);
+                const bg = resolveColor(declaration(rule.body, "background-color"), tokens);
+                expect(fg).not.toBeNull();
+                expect(bg).not.toBeNull();
+                expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+            });
+        }
+    );
+
     it("keeps piano keys readable with high contrast and preserves transparent spacers", () => {
         const whiteRule = rules.find(r => r.selector.includes("table.white > tbody > tr > td"));
         expect(whiteRule).toBeDefined();
@@ -489,5 +531,219 @@ describe("play-only-mode.css colour tokens", () => {
         const closeRule = playOnlyRules.find(r => r.selector.includes(".wftButton.close"));
         expect(closeRule).toBeDefined();
         expect(closeRule.body).toContain("display: flex");
+    });
+});
+
+describe("widget light-surface contrast in dark and highcontrast (#11075)", () => {
+    const rules = parseRules(themesCss);
+    const widgetSelectors = [
+        "#bottomRow > td.headcol td",
+        "#bottomRow td.pm-note-playing",
+        "td.active",
+        "#pdmTable td.headcol",
+        'table[id^="rulerCellTable"] td',
+        "#editOctave .editMenus",
+        "#userEdit",
+        "#userEdit #preview",
+        "#userEdit #done_"
+    ];
+    const themeSurfaces = {
+        dark: ["#a0a0a0", "#8cc6ff", "#1a8cff", "#ffbf00"],
+        highcontrast: ["#ffffff", "#00ffff", "#00cccc", "#ffff00"]
+    };
+
+    it.each(["dark", "highcontrast"])(
+        "sets dark inverse text on light widget surfaces in %s theme (WCAG AA >= 4.5)",
+        theme => {
+            const rule = rules.find(r => {
+                const normalized = r.selector.replace(/\s+/g, " ");
+                return (
+                    themeOf(r.selector) === theme &&
+                    widgetSelectors.every(sel => normalized.includes(sel))
+                );
+            });
+            expect(rule).toBeDefined();
+            expect(rule.body).toMatch(/color:\s*var\(--color-text-inverse\)\s*!important/);
+
+            const fg = resolveColor(declaration(rule.body, "color"), THEMES[theme]);
+            expect(fg).not.toBeNull();
+            for (const bg of themeSurfaces[theme]) {
+                expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    );
+
+    it.each(["dark", "highcontrast"])("keeps #userEdit input text readable in %s theme", theme => {
+        const rule = rules.find(
+            r => themeOf(r.selector) === theme && r.selector.includes("#userEdit input")
+        );
+        expect(rule).toBeDefined();
+        const fg = resolveColor(declaration(rule.body, "color"), THEMES[theme]);
+        expect(fg).not.toBeNull();
+        expect(contrastRatio(fg, "#8cc6ff")).toBeGreaterThanOrEqual(4.5);
+    });
+
+    describe("computed style & specificity verification across widget states", () => {
+        const activitiesCss = fs.readFileSync(
+            path.join(__dirname, "..", "..", "css", "activities.css"),
+            "utf8"
+        );
+        let styleEl;
+
+        /**
+         * Resolves custom properties in a CSS stylesheet string to static values
+         * for a given theme so jsdom's getComputedStyle computes exact colors.
+         */
+        const materializeThemeCss = (css, theme) => {
+            const tokens = THEMES[theme] || THEMES.light;
+            return css.replace(/var\((--[\w-]+)(?:,\s*[^)]+)?\)/g, (m, name) =>
+                tokens[name] !== undefined ? tokens[name] : m
+            );
+        };
+
+        const mountStyles = theme => {
+            if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+            styleEl = document.createElement("style");
+            // Match index.html order: tokens.css -> themes.css -> activities.css
+            styleEl.textContent =
+                materializeThemeCss(themesCss, theme) +
+                "\n" +
+                materializeThemeCss(activitiesCss, theme);
+            document.head.appendChild(styleEl);
+        };
+
+        const buildRenderedWidgetsDom = () => {
+            document.body.innerHTML = `
+                <div id="floatingWindows">
+                    <div class="windowFrame">
+                        <div class="wfWinBody">
+                            <div class="wfbWidget">
+                                <p id="plainWidgetText">Regular widget body text</p>
+                                <table class="pm-matrix-table">
+                                    <tbody>
+                                        <tr>
+                                            <td id="gridActive" class="active">&#10003;</td>
+                                            <td id="gridInactive"></td>
+                                        </tr>
+                                        <tr id="bottomRow">
+                                            <td class="headcol">
+                                                <table><tbody><tr><td id="noteValueLabel">note value</td></tr></tbody></table>
+                                            </td>
+                                            <td>
+                                                <table><tbody><tr>
+                                                    <td id="bottomNoteCell" class="pm-note-playing">1/4</td>
+                                                    <td id="bottomIdleCell">1/4</td>
+                                                </tr></tbody></table>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <table id="pdmTable">
+                                    <tbody><tr><td id="pdmHeadcol" class="headcol">sol4</td></tr></tbody>
+                                </table>
+                                <table id="rulerCellTable0">
+                                    <tbody><tr><td id="rulerSubCell">1/2</td></tr></tbody>
+                                </table>
+                                <div id="editOctave">
+                                    <span id="editMenuTab" class="editMenus">equal</span>
+                                </div>
+                                <div id="userEdit">
+                                    <input id="tempInput" value="12" />
+                                    <div id="preview">preview</div>
+                                    <div id="done_">done</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+
+        const expectedRgb = {
+            dark: {
+                inverse: "rgb(17, 24, 39)",
+                selectorText: "rgb(0, 0, 0)",
+                widgetBody: "rgb(209, 213, 219)"
+            },
+            highcontrast: {
+                inverse: "rgb(0, 0, 0)",
+                selectorText: "rgb(0, 0, 0)",
+                widgetBody: "rgb(255, 255, 255)"
+            }
+        };
+
+        afterEach(() => {
+            if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+            styleEl = null;
+            document.body.innerHTML = "";
+            document.body.className = "";
+        });
+
+        it.each(["dark", "highcontrast"])(
+            "applies inverse text on light widget elements without regressing body text or stopped state in %s",
+            theme => {
+                document.body.className = theme;
+                buildRenderedWidgetsDom();
+                mountStyles(theme);
+
+                const exp = expectedRgb[theme];
+                // Active grid cell without needing overflow .pm-widget-container class
+                expect(window.getComputedStyle(document.getElementById("gridActive")).color).toBe(
+                    exp.inverse
+                );
+                // Active playback bottom note cell
+                const bottomNote = document.getElementById("bottomNoteCell");
+                expect(window.getComputedStyle(bottomNote).color).toBe(exp.inverse);
+                // Stopped playback (resetMatrix removes pm-note-playing)
+                bottomNote.classList.remove("pm-note-playing");
+                expect(window.getComputedStyle(bottomNote).color).toBe(exp.widgetBody);
+                expect(
+                    window.getComputedStyle(document.getElementById("bottomIdleCell")).color
+                ).toBe(exp.widgetBody);
+
+                // Remaining widget surfaces & labels
+                for (const id of [
+                    "noteValueLabel",
+                    "pdmHeadcol",
+                    "rulerSubCell",
+                    "editMenuTab",
+                    "preview",
+                    "done_"
+                ]) {
+                    expect(window.getComputedStyle(document.getElementById(id)).color).toBe(
+                        exp.inverse
+                    );
+                }
+                expect(window.getComputedStyle(document.getElementById("tempInput")).color).toBe(
+                    exp.selectorText
+                );
+                // Normal widget text outside target surfaces stays light
+                expect(
+                    window.getComputedStyle(document.getElementById("plainWidgetText")).color
+                ).toBe(exp.widgetBody);
+            }
+        );
+
+        it("updates computed colors dynamically when switching themes while widgets stay open", () => {
+            buildRenderedWidgetsDom();
+
+            document.body.className = "dark";
+            mountStyles("dark");
+            expect(window.getComputedStyle(document.getElementById("plainWidgetText")).color).toBe(
+                expectedRgb.dark.widgetBody
+            );
+            expect(window.getComputedStyle(document.getElementById("gridActive")).color).toBe(
+                expectedRgb.dark.inverse
+            );
+
+            document.body.className = "highcontrast";
+            mountStyles("highcontrast");
+            expect(window.getComputedStyle(document.getElementById("plainWidgetText")).color).toBe(
+                expectedRgb.highcontrast.widgetBody
+            );
+            expect(window.getComputedStyle(document.getElementById("gridActive")).color).toBe(
+                expectedRgb.highcontrast.inverse
+            );
+        });
     });
 });

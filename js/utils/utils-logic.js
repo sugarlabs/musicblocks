@@ -133,9 +133,11 @@ var unescapeHTML = str => {
         "&lt;": "<",
         "&gt;": ">",
         "&quot;": '"',
-        "&#039;": "'"
+        "&#039;": "'",
+        // Project files downloaded from the Planet write ' as &#39;.
+        "&#39;": "'"
     };
-    return String(str).replace(/&amp;|&lt;|&gt;|&quot;|&#039;/g, match => unescapeMap[match]);
+    return String(str).replace(/&amp;|&lt;|&gt;|&quot;|&#039;|&#39;/g, match => unescapeMap[match]);
 };
 
 /**
@@ -236,6 +238,11 @@ function GCD(a, b) {
  * Calculates the least common denominator (LCD) of two numbers.
  */
 var LCD = (a, b) => {
+    // Only 0 and 0 make GCD 0 and then divide by zero. Other invalid inputs
+    // keep the previous NaN result, in either argument order.
+    if (a === 0 && b === 0) {
+        return 0;
+    }
     return Math.abs((a * b) / GCD(a, b));
 };
 

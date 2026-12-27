@@ -26,15 +26,13 @@ class GlobalPlanet {
         this.ProjectViewer = null;
         this.listenerRefs = [];
 
-        this.offlineHTML = `<div class= "container center-align">
-                            ${_(
-                                `Feature unavailable - cannot connect to server. Reload ${
-                                    Planet.IsMusicBlocks ? "Music" : "Turtle"
-                                } Blocks to try again.`
-                            )}
-                            </div>`;
+        this.offlineMessage = _(
+            `Feature unavailable - cannot connect to server. Reload ${
+                Planet.IsMusicBlocks ? "Music" : "Turtle"
+            } Blocks to try again.`
+        );
 
-        this.noProjects = `<div class= "container center-align">${_("No results found.")}</div>`;
+        this.noProjectsMessage = _("No results found.");
         this.tags = [];
         this.specialTags = null;
         this.defaultTag = false;
@@ -44,12 +42,16 @@ class GlobalPlanet {
         this.page = 24;
         this.sortBy = null;
         this.cache = {};
+        this.pendingLikes = new Set();
         this.loadCount = 0;
         this.cards = [];
         this.loadButtonShown = true;
+        this._morePending = false;
         this.searching = false;
         this.searchString = "";
         this.oldSearchString = "";
+        this._offline = false;
+        this.isLoadingProjects = false;
         this._requestId = 0;
         this.remixPrefix = _("Remix of");
         this.searchDebounce = null;
@@ -126,31 +128,48 @@ class GlobalPlanet {
         this.refreshProjects();
     }
 
-    refreshProjects() {
+    refreshProjects({ preserveCards = false } = {}) {
         const Planet = this.Planet;
         const requestId = ++this._requestId;
-
-        this.index = 0;
-        this._cleanupCards();
-        document.getElementById("global-projects").innerHTML = "";
+        const keepExisting = preserveCards && this.cards.length > 0;
+        const hadMore = this.loadButtonShown || this._morePending;
+        const reset = () => {
+            this.index = 0;
+            this._cleanupCards();
+            document.getElementById("global-projects").replaceChildren();
+        };
+        if (!keepExisting) reset();
         this.showLoading();
-        this.hideLoadMore();
+        this.hideLoadMore(keepExisting && hadMore);
 
+        const onPage = data => {
+            if (requestId !== this._requestId) return;
+            this._morePending = false;
+            if (keepExisting) {
+                if (!data.success) {
+                    this.hideLoading();
+                    if (hadMore) this.showLoadMore();
+                    return;
+                }
+                reset();
+            }
+            this.afterRefreshProjects(data, requestId);
+        };
         if (this.oldSearchString !== "") {
             Planet.ServerInterface.searchProjects(
                 this.oldSearchString,
                 this.sortBy,
-                this.index,
-                this.index + this.page + 1,
-                data => this.afterRefreshProjects(data, requestId)
+                0,
+                this.page + 1,
+                onPage
             );
         } else {
             Planet.ServerInterface.downloadProjectList(
                 this.searchMode,
                 this.sortBy,
-                this.index,
-                this.index + this.page + 1,
-                data => this.afterRefreshProjects(data, requestId)
+                0,
+                this.page + 1,
+                onPage
             );
         }
     }
@@ -160,7 +179,7 @@ class GlobalPlanet {
         const requestId = this._requestId;
 
         this.showLoading();
-        this.hideLoadMore();
+        this.hideLoadMore(true);
 
         if (this.oldSearchString !== "") {
             Planet.ServerInterface.searchProjects(
@@ -202,7 +221,7 @@ class GlobalPlanet {
         this.oldSearchString = this.searchString;
         this.index = 0;
         this._cleanupCards();
-        document.getElementById("global-projects").innerHTML = "";
+        document.getElementById("global-projects").replaceChildren();
         this.showLoading();
         this.hideLoadMore();
         Planet.ServerInterface.searchProjects(
@@ -233,7 +252,13 @@ class GlobalPlanet {
 
     afterRefreshProjects(data, requestId = this._requestId) {
         if (requestId !== this._requestId) return;
-        data.success ? this.addProjects(data.data, requestId) : this.throwOfflineError();
+
+        if (data.success) {
+            this._offline = false;
+            this.addProjects(data.data, requestId);
+        } else {
+            this.throwOfflineError();
+        }
     }
 
     addProjects(data, requestId = this._requestId) {
@@ -244,6 +269,7 @@ class GlobalPlanet {
             if (this.cache.hasOwnProperty(data[i][0])) {
                 const visibility = Number(this.cache[data[i][0]].visible);
                 if (
+                    this.cache[data[i][0]].metadataStale ||
                     (this.searchMode === "USER_PROJECTS" && visibility !== 0 && visibility !== 1) ||
                     this.cache[data[i][0]].ProjectLastUpdated !== data[i][1]
                 )
@@ -423,7 +449,7 @@ class GlobalPlanet {
     }
 
     render(data, hasMore = false) {
-        // Make sure the container doesn't display the offlineHTML or noProjectsHTML even when cards are being rendered.
+        // Make sure the container doesn't display the offline or no-projects message even when cards are being rendered.
         this.cleanContainer();
         if (this.searchMode === "USER_PROJECTS") {
             data = data.filter(idAndDate => {
@@ -432,15 +458,40 @@ class GlobalPlanet {
             });
         }
 
+        const renderedIds = new Map(this.cards.map((card, index) => [card.id, index]));
+        data = data.filter(([repoName]) => {
+            if (!renderedIds.has(repoName)) {
+                renderedIds.set(repoName, null);
+                return true;
+            }
+            const index = renderedIds.get(repoName);
+            if (index === null) return false;
+            const card = this.cards[index];
+            const updatedAt = this.cache[repoName]?.ProjectLastUpdated;
+            const previous = card.ProjectData?.ProjectLastUpdated;
+            if (updatedAt && (!previous || updatedAt > previous)) {
+                const replacement = new GlobalCard(this.Planet);
+                replacement.init(repoName);
+                card.cleanup();
+                replacement.render(card.element);
+                this.cards[index] = replacement;
+            }
+            return false;
+        });
+
         if (data.length === 0) {
             if (hasMore) {
                 const requestId = this._requestId;
                 this.afterAddProjects();
                 if (requestId === this._requestId) this.loadMoreProjects();
             } else {
+                this.hideLoadMore();
                 if (this.cards.length === 0) {
-                    if (this.batchHasOfflineError) this.throwOfflineError();
-                    else this.throwNoProjectsError();
+                    if (this.batchHasOfflineError) {
+                        this.throwOfflineError();
+                        return false;
+                    }
+                    this.throwNoProjectsError();
                 }
                 this.afterAddProjects();
             }
@@ -483,8 +534,17 @@ class GlobalPlanet {
     afterAddProjects() {
         this.index += this.page;
         this.hideLoading();
+        this.Planet._finishReconnectRecovery?.();
 
         if (this.oldSearchString !== "") this.afterSearch();
+    }
+
+    recoverFromOffline() {
+        if (!this._offline) return false;
+
+        this._offline = false;
+        this.refreshProjects();
+        return true;
     }
 
     // Both error screens end whatever list was loading. A search that ends here never
@@ -492,13 +552,16 @@ class GlobalPlanet {
     // query (and the clear button) until reload.
     throwOfflineError() {
         const wasSearching = this.searching;
+        this._offline = true;
         this.searching = false;
         this.hideLoading();
         this.hideLoadMore();
 
-        const element = document.getElementById("global-projects");
-        element.innerHTML = "";
-        element.insertAdjacentHTML("afterbegin", this.offlineHTML);
+        document
+            .getElementById("global-projects")
+            .replaceChildren(this._createMessage(this.offlineMessage));
+
+        this.Planet._scheduleReconnectRetry?.();
 
         if (wasSearching && this.oldSearchString !== "") this.afterSearch();
     }
@@ -508,26 +571,39 @@ class GlobalPlanet {
         this.hideLoading();
         this.hideLoadMore();
 
-        const element = document.getElementById("global-projects");
-        element.innerHTML = "";
-        element.insertAdjacentHTML("afterbegin", this.noProjects);
+        document
+            .getElementById("global-projects")
+            .replaceChildren(this._createMessage(this.noProjectsMessage));
+
+        this.Planet._finishReconnectRecovery?.();
+    }
+
+    _createMessage(text) {
+        const message = document.createElement("div");
+        message.className = "container center-align";
+        message.textContent = text;
+        return message;
     }
 
     hideLoading() {
+        this.isLoadingProjects = false;
         document.getElementById("global-load").style.display = "none";
     }
 
     showLoading() {
+        this.isLoadingProjects = true;
         document.getElementById("global-load").style.display = "block";
     }
 
-    hideLoadMore() {
+    hideLoadMore(temporary = false) {
+        this._morePending = temporary;
         document.getElementById("load-more-projects").style.display = "none";
         this.loadButtonShown = false;
         this._detachScrollObserver();
     }
 
     showLoadMore() {
+        this._morePending = false;
         const l = document.getElementById("load-more-projects");
         if (l) {
             l.style.display = "block";
@@ -805,13 +881,25 @@ class GlobalPlanet {
             this.listenerRefs.push({ el, type, bound });
         };
 
+        const globalTitle = document.getElementById("globaltitle");
+        const globalContents = document.getElementById("globalcontents");
+        const startupOffline = document.getElementById("global-startup-offline");
+
         if (!Planet.ConnectedToServer) {
-            document.getElementById("globaltitle").textContent = _("Cannot connect to server");
-            document.getElementById("globalcontents").innerHTML = "";
-            document
-                .getElementById("globalcontents")
-                .insertAdjacentHTML("afterbegin", this.offlineHTML);
+            globalTitle.textContent = _("Cannot connect to server");
+            globalContents.style.display = "none";
+
+            if (!startupOffline) {
+                const offline = document.createElement("div");
+                offline.id = "global-startup-offline";
+                offline.appendChild(this._createMessage(this.offlineMessage));
+                globalContents.insertAdjacentElement("afterend", offline);
+            }
         } else {
+            globalTitle.textContent = _("Explore Projects");
+            globalContents.style.display = "";
+
+            if (startupOffline) startupOffline.remove();
             jQuery("#sort-select").material_select(evt => {
                 this.sortBy = document.getElementById("sort-select").value;
                 this.refreshProjects();

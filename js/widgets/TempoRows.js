@@ -147,7 +147,7 @@ class TempoRows {
         if (this._firstClickTime === null) {
             this._firstClickTime = d.getTime();
         } else {
-            newBPM = parseInt((60 * 1000) / (d.getTime() - this._firstClickTime), 10);
+            newBPM = Math.round((60 * 1000) / (d.getTime() - this._firstClickTime));
             const [minBPM, maxBPM] = this._bpmLimits(id);
             if (newBPM >= minBPM && newBPM <= maxBPM) {
                 this.BPMs[id] = newBPM;

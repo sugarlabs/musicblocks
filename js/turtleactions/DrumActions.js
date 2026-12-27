@@ -22,7 +22,7 @@
 /*
    global
 
-   Singer, DEFAULTDRUM, DRUMNAMES, last, DEFAULTVOLUME, MusicBlocks,
+   Singer, DEFAULTDRUM, DRUMNAMES, DRUM_ALIASES, last, DEFAULTVOLUME, MusicBlocks,
    Mouse, NOISENAMES, _
 */
 
@@ -35,7 +35,7 @@
     js/utils/synthutils.js
         DRUMNAMES, NOISENAMES
     js/utils/musicutils.js
-        DEFAULTDRUM
+        DEFAULTDRUM, DRUM_ALIASES
     js/logo.js/
         DEFAULTVOLUME
     js/js-export/export.js
@@ -43,6 +43,10 @@
 */
 
 /* exported setupDrumActions */
+
+const FALLBACK_DRUM_ALIASES = Object.assign(Object.create(null), {
+    floortomtom: "floor tom"
+});
 
 /**
  * Sets up all the methods related to different actions for each block in Drum palette.
@@ -62,8 +66,14 @@ function setupDrumActions(activity) {
             const trimmed = drum.trim();
             if (trimmed.slice(0, 4) === "http") return trimmed;
 
-            const target = trimmed.toLowerCase();
-            if (!target) return DEFAULTDRUM;
+            const rawTarget = trimmed.toLowerCase();
+            if (!rawTarget) return DEFAULTDRUM;
+            const rawNoSpaces = rawTarget.replace(/\s+/g, "");
+            const aliases =
+                typeof DRUM_ALIASES === "object" && DRUM_ALIASES !== null
+                    ? DRUM_ALIASES
+                    : FALLBACK_DRUM_ALIASES;
+            const target = aliases[rawNoSpaces] || rawTarget;
             const targetNoSpaces = target.replace(/\s+/g, "");
 
             if (typeof DRUMNAMES === "object" && DRUMNAMES !== null) {
@@ -103,12 +113,13 @@ function setupDrumActions(activity) {
                 drumname = last(tur.singer.drumStyle);
             }
 
+            // A drum gets its volume entry the first time it plays, inside a Note or on its own.
+            if (tur.singer.synthVolume[drumname] === undefined) {
+                Singer.VolumeActions.initSynthVolume(drumname, DEFAULTVOLUME, turtle);
+            }
+
             if (tur.singer.inNoteBlock.length > 0) {
                 tur.singer.noteDrums[last(tur.singer.inNoteBlock)].push(drumname);
-                if (tur.singer.synthVolume[drumname] === undefined) {
-                    tur.singer.synthVolume[drumname] = [DEFAULTVOLUME];
-                    tur.singer.crescendoInitialVolume[drumname] = [DEFAULTVOLUME];
-                }
             } else {
                 // Play a stand-alone drum block as a quarter note.
                 activity.logo.clearNoteParams(tur, blk, []);
@@ -117,8 +128,12 @@ function setupDrumActions(activity) {
 
                 const noteBeatValue = 4;
 
-                const __callback = () =>
-                    tur.singer.inNoteBlock.splice(tur.singer.inNoteBlock.indexOf(blk), 1);
+                const __callback = () => {
+                    const idx = tur.singer.inNoteBlock.indexOf(blk);
+                    if (idx !== -1) {
+                        tur.singer.inNoteBlock.splice(idx, 1);
+                    }
+                };
 
                 Singer.processNote(activity, noteBeatValue, false, blk, turtle, __callback);
             }
@@ -285,8 +300,7 @@ function setupDrumActions(activity) {
                 // Add the noise sound as if it were a drum
                 tur.singer.noteDrums[last(tur.singer.inNoteBlock)].push(noisename);
                 if (tur.singer.synthVolume[noisename] === undefined) {
-                    tur.singer.synthVolume[noisename] = [DEFAULTVOLUME];
-                    tur.singer.crescendoInitialVolume[noisename] = [DEFAULTVOLUME];
+                    Singer.VolumeActions.initSynthVolume(noisename, DEFAULTVOLUME, turtle);
                 }
                 tur.singer.noteBeatValues[last(tur.singer.inNoteBlock)].push(tur.singer.beatFactor);
 

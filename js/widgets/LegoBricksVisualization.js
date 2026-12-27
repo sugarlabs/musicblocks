@@ -16,7 +16,7 @@
 /*
    global
 
-   platformColor, LegoWidget
+   _, platformColor, LegoWidget
 */
 /*
     Globals location
@@ -230,7 +230,7 @@ function LegoBricksVisualization() {
                 ctx.fillStyle = "#cccccc";
                 ctx.font = "12px Arial";
                 ctx.textAlign = "left";
-                ctx.fillText("No colors were detected", 150, y + 25);
+                ctx.fillText(_("No colors were detected"), 150, y + 25);
             }
 
             // Draw the red lines
@@ -253,7 +253,7 @@ function LegoBricksVisualization() {
         ctx.fillStyle = "#000000";
         ctx.font = "bold 16px Arial";
         ctx.textAlign = "center";
-        ctx.fillText("Color Detection Visualization", canvasWidth / 2, -10);
+        ctx.fillText(_("Color Detection Visualization"), canvasWidth / 2, -10);
 
         // Convert canvas to PNG and download
         canvas.toBlob(blob => {

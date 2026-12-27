@@ -43,6 +43,9 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         const container = document.getElementById("loading-media");
+        if (!container) {
+            return;
+        }
         let content;
         if (typeof THIS_IS_TURTLE_BLOCKS !== "undefined" && THIS_IS_TURTLE_BLOCKS) {
             const splashSrc =
@@ -63,9 +66,29 @@ document.addEventListener("DOMContentLoaded", function () {
 
     loadL10nSplashScreen();
 
+    let splashStopped = false;
+    window.stopSplashLoadingText = function () {
+        splashStopped = true;
+        if (window.splashTimeoutId !== undefined) {
+            clearTimeout(window.splashTimeoutId);
+            window.splashTimeoutId = undefined;
+        }
+        if (window.intervalId !== undefined) {
+            clearInterval(window.intervalId);
+            window.intervalId = undefined;
+        }
+    };
+
     requirejs(["utils/utils"], function (_) {
-        setTimeout(function () {
+        if (splashStopped) {
+            return;
+        }
+        window.splashTimeoutId = setTimeout(function () {
+            window.splashTimeoutId = undefined;
             const loadingText = document.getElementById("loadingText");
+            if (splashStopped || !loadingText) {
+                return;
+            }
             const rawTexts =
                 typeof LOADING_TEXTS !== "undefined" && Array.isArray(LOADING_TEXTS)
                     ? LOADING_TEXTS
@@ -89,7 +112,12 @@ document.addEventListener("DOMContentLoaded", function () {
             };
 
             window.intervalId = setInterval(function () {
-                loadingText.textContent = getTranslatedText(rawTexts[index]);
+                const target = document.getElementById("loadingText");
+                if (splashStopped || !target) {
+                    window.stopSplashLoadingText();
+                    return;
+                }
+                target.textContent = getTranslatedText(rawTexts[index]);
                 index = (index + 1) % rawTexts.length;
             }, 1500);
         }, 3000);

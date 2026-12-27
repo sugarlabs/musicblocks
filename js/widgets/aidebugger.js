@@ -313,6 +313,21 @@ function AIDebuggerWidget() {
     };
 
     /**
+     * Reads a user-facing error reason from a failed backend error.
+     * Falls back to `error.reply.error` if an older lifecycle helper is loaded.
+     * @param {Error & {reply?: *}} error - Thrown error from postJSON.
+     * @returns {string} Extracted error message, or empty string if unavailable.
+     * @private
+     */
+    this._getErrorReason = function (error) {
+        if (this._lifecycle && typeof this._lifecycle.extractErrorReason === "function") {
+            return this._lifecycle.extractErrorReason(error);
+        }
+        const replyError = error && error.reply && error.reply.error;
+        return typeof replyError === "string" ? replyError.trim() : "";
+    };
+
+    /**
      * Sends a backend request while tracking widget lifecycle and cancellation
      * @param {object} payload
      * @returns {Promise<object|null>}
@@ -998,7 +1013,7 @@ function AIDebuggerWidget() {
                 // The server says why it refused, such as a rate limit or a
                 // project that is too big. Telling the child to check their
                 // connection then sends them the wrong way.
-                const reason = error && error.reply && error.reply.error;
+                const reason = this._getErrorReason(error);
                 this.activity.textMsg(
                     reason || _("Server error: Unable to connect to AI backend.")
                 );
@@ -1260,7 +1275,7 @@ function AIDebuggerWidget() {
                     console.error("Network/CORS error. Backend connection failed");
                 }
 
-                const reason = error && error.reply && error.reply.error;
+                const reason = this._getErrorReason(error);
                 const errorMessage = {
                     type: "system",
                     content:

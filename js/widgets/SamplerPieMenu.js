@@ -168,12 +168,12 @@ const SamplerPieMenu = {
             docById("wheelDivptm").style.width = "300px";
             docById("wheelDivptm").style.left =
                 Math.min(
-                    this.activity.canvas.width - 200,
+                    this.activity.canvas.width / this.activity.turtleBlocksScale - 200,
                     Math.max(0, x * this.activity.getStageScale())
                 ) + "px";
             docById("wheelDivptm").style.top =
                 Math.min(
-                    this.activity.canvas.height - 250,
+                    this.activity.canvas.height / this.activity.turtleBlocksScale - 250,
                     Math.max(0, y * this.activity.getStageScale())
                 ) + "px";
 

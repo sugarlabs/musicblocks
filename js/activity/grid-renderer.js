@@ -80,7 +80,7 @@ class GridRenderer {
         } else {
             bitmap.filters = [];
         }
-        bitmap.cache(0, 0, GRID_WIDTH, GRID_HEIGHT);
+        bitmap.cache(0, 0, GRID_WIDTH, GRID_HEIGHT, this.activity.turtleBlocksScale);
     }
 
     /*

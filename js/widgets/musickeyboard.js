@@ -176,6 +176,7 @@ function MusicKeyboard(activity) {
             if (stack.length === 0) {
                 MusicKeyboard._baseKeyDown = document.onkeydown;
                 MusicKeyboard._baseKeyUp = document.onkeyup;
+                window.addEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
             } else {
                 // Opening a new keyboard takes input from the previous owner;
                 // finish any note it is still holding.
@@ -205,6 +206,9 @@ function MusicKeyboard(activity) {
         const wasActive =
             document.onkeydown === this._boundKeyDown && document.onkeyup === this._boundKeyUp;
         stack.splice(existing, 1);
+        if (stack.length === 0) {
+            window.removeEventListener("blur", MusicKeyboard._releaseNotesOnWindowBlur);
+        }
         if (!wasActive) return;
         const owner = stack[stack.length - 1];
         document.onkeydown = owner ? owner._boundKeyDown : MusicKeyboard._baseKeyDown;
@@ -699,6 +703,9 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+            // Finish any computer-key notes still held before the key handlers
+            // and DOM nodes are torn down.
+            if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
             this._releaseDocumentKeyHandlers();
 
             const keyboardHolder = this._mkbEl("keyboardHolder2");
@@ -874,16 +881,33 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
-                            this.activity.logo.synth.loadSynth(0, "cow bell");
-                            this.loopTick = this.activity.logo.synth.loop(
-                                0,
-                                "cow bell",
-                                "C5",
-                                1 / 64,
-                                0,
-                                this.bpm || 90,
-                                0.07
-                            );
+                            const synth = this.activity.logo.synth;
+                            const stopEpoch = synth._stopEpoch;
+                            const metronomeStart = (this._metronomeStart = {});
+                            synth.loadSynth(0, "cow bell").then(() => {
+                                // Stopped, or stopped and started again, while the cow bell loaded.
+                                if (!this.metronomeON || this._metronomeStart !== metronomeStart) {
+                                    return;
+                                }
+                                // Project Stop disposed the instruments while the cow bell loaded.
+                                if (synth._stopEpoch !== stopEpoch) {
+                                    this.stopMetronome();
+                                    return;
+                                }
+                                this.loopTick = synth.loop(
+                                    0,
+                                    "cow bell",
+                                    "C5",
+                                    1 / 64,
+                                    0,
+                                    this.bpm || 90,
+                                    0.07
+                                );
+                                // The cow bell did not load, so there is nothing to tick.
+                                if (!this.loopTick) {
+                                    this.stopMetronome();
+                                }
+                            });
                         }
                     } else {
                         countdownDisplay.textContent = count;
@@ -1345,7 +1369,13 @@ function MusicKeyboard(activity) {
                 } else if (note.noteOctave[0] === "drumnull") {
                     ans += 7; // drum note uses 7
                 } else {
-                    ans += 5 + 3 * note.noteOctave.length; // notes with pitches
+                    ans +=
+                        5 +
+                        note.noteOctave.reduce(
+                            (count, pitch) => count + (typeof pitch === "string" ? 3 : 2),
+                            0
+                        );
+                    ans += 5 * (new Set(note.duration).size - 1);
                 }
             }
             return ans;
@@ -1474,6 +1504,7 @@ function MusicKeyboard(activity) {
                             [thisBlock]
                         ]);
                     } else {
+                        const pitchHeads = [];
                         for (let j = 0; j < note.noteOctave.length; j++) {
                             if (j > 0) {
                                 if (typeof note.noteOctave[j - 1] === "string") {
@@ -1484,6 +1515,7 @@ function MusicKeyboard(activity) {
                                 const n = newStack[previousBlock][4].length;
                                 newStack[previousBlock][4][n - 1] = thisBlock;
                             }
+                            pitchHeads.push(thisBlock);
                             if (typeof note.noteOctave[j] === "string") {
                                 newStack.push([
                                     thisBlock,
@@ -1567,6 +1599,33 @@ function MusicKeyboard(activity) {
                             }
                             previousBlock = thisBlock;
                         }
+                        const durations = [...new Set(note.duration)].sort((a, b) => b - a);
+                        // Nested notes share an onset; the longest outer note advances time.
+                        let space = idx + 1;
+                        for (const duration of durations) {
+                            const heads = pitchHeads.filter(
+                                (head, j) => note.duration[j] === duration
+                            );
+                            for (let j = 0; j < heads.length; j++) {
+                                const pitch = newStack[heads[j]];
+                                pitch[4][0] = j === 0 ? space : heads[j - 1];
+                                pitch[4][pitch[4].length - 1] = heads[j + 1] ?? null;
+                            }
+                            newStack[space][4][1] = heads[0];
+                            if (duration === durations[durations.length - 1]) break;
+                            const child = newStack.length;
+                            const fraction = toFraction(durations[durations.indexOf(duration) + 1]);
+                            newStack.push(
+                                [child, "newnote", 0, 0, [space, child + 2, child + 1, heads[0]]],
+                                [child + 1, "vspace", 0, 0, [child, null]],
+                                [child + 2, "divide", 0, 0, [child, child + 3, child + 4]],
+                                [child + 3, ["number", { value: fraction[0] }], 0, 0, [child + 2]],
+                                [child + 4, ["number", { value: fraction[1] }], 0, 0, [child + 2]]
+                            );
+                            newStack[heads[0]][4][0] = child;
+                            newStack[space][4][1] = child;
+                            space = child + 1;
+                        }
                     }
                 }
             }
@@ -1591,6 +1650,9 @@ function MusicKeyboard(activity) {
 MusicKeyboard._keyHandlerStack = [];
 MusicKeyboard._baseKeyDown = undefined;
 MusicKeyboard._baseKeyUp = undefined;
+MusicKeyboard._releaseNotesOnWindowBlur = () => {
+    MusicKeyboard._keyHandlerStack.at(-1)?._releaseActiveNotes?.();
+};
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = MusicKeyboard;

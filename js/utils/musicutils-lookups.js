@@ -36,6 +36,7 @@ if (typeof module !== "undefined" && module.exports) {
         MIDI_INSTRUMENTS,
         DRUM_MIDI_MAP,
         REVERSE_DRUM_MIDI_MAP,
+        DRUM_ALIASES,
         INTERVALVALUES,
         DEFAULTDRUM,
         DEFAULTFILTERTYPE,
@@ -176,6 +177,24 @@ var getIntervalRatio = name => {
     return key !== null ? INTERVALVALUES[key][2] : 1;
 };
 
+const resolveDrumLookupName = name => {
+    const compact = name.trim().toLowerCase().replace(/\s+/g, "");
+    const aliases = typeof DRUM_ALIASES === "object" && DRUM_ALIASES !== null ? DRUM_ALIASES : null;
+    return (aliases && aliases[compact]) || name.toLowerCase();
+};
+
+const findDrumMatch = name => {
+    const target = resolveDrumLookupName(name);
+    for (let drum = 0; drum < DRUMNAMES.length; drum++) {
+        if (DRUMNAMES[drum][0].toLowerCase() === target) {
+            return { index: drum, value: DRUMNAMES[drum][0], entry: DRUMNAMES[drum] };
+        } else if (DRUMNAMES[drum][1].toLowerCase() === target) {
+            return { index: drum, value: DRUMNAMES[drum][1], entry: DRUMNAMES[drum] };
+        }
+    }
+    return null;
+};
+
 /**
  * Get the drum index based on its name.
  * @function
@@ -192,15 +211,8 @@ var getDrumIndex = name => {
         name = DEFAULTDRUM;
     }
 
-    for (let drum = 0; drum < DRUMNAMES.length; drum++) {
-        if (DRUMNAMES[drum][0].toLowerCase() === name.toLowerCase()) {
-            return drum;
-        } else if (DRUMNAMES[drum][1].toLowerCase() === name.toLowerCase()) {
-            return drum;
-        }
-    }
-
-    return -1;
+    const match = findDrumMatch(name);
+    return match ? match.index : -1;
 };
 
 /**
@@ -218,15 +230,8 @@ var getDrumName = name => {
         return null;
     }
 
-    for (let drum = 0; drum < DRUMNAMES.length; drum++) {
-        if (DRUMNAMES[drum][0].toLowerCase() === name.toLowerCase()) {
-            return DRUMNAMES[drum][0];
-        } else if (DRUMNAMES[drum][1].toLowerCase() === name.toLowerCase()) {
-            return DRUMNAMES[drum][1];
-        }
-    }
-
-    return null;
+    const match = findDrumMatch(name);
+    return match ? match.value : null;
 };
 
 /**
@@ -236,23 +241,12 @@ var getDrumName = name => {
  * @returns {string} The symbol of the drum, or "hh" if not found.
  */
 var getDrumSymbol = name => {
-    if (typeof name !== "string") {
-        return "hh";
-    } else if (name === "") {
+    if (typeof name !== "string" || name === "") {
         return "hh";
     }
 
-    for (let drum = 0; drum < DRUMNAMES.length; drum++) {
-        if (
-            DRUMNAMES[drum][0].toLowerCase() === name.toLowerCase() ||
-            DRUMNAMES[drum][1].toLowerCase() === name.toLowerCase()
-        ) {
-            return DRUMNAMES[drum][3];
-        }
-    }
-
-    // console.debug(name + " not found in DRUMNAMES");
-    return "hh";
+    const match = findDrumMatch(name);
+    return match ? match.entry[3] : "hh";
 };
 
 /**
@@ -316,17 +310,8 @@ var getDrumIcon = name => {
         return "images/snaredrum.svg";
     }
 
-    for (let i = 0; i < DRUMNAMES.length; i++) {
-        if (
-            DRUMNAMES[i][0].toLowerCase() === name.toLowerCase() ||
-            DRUMNAMES[i][1].toLowerCase() === name.toLowerCase()
-        ) {
-            return DRUMNAMES[i][2];
-        }
-    }
-
-    // console.debug(name + " not found in DRUMNAMES");
-    return "images/snaredrum.svg";
+    const match = findDrumMatch(name);
+    return match ? match.entry[2] : "images/snaredrum.svg";
 };
 
 /**
@@ -345,17 +330,8 @@ var getDrumSynthName = name => {
         return name;
     }
 
-    for (let i = 0; i < DRUMNAMES.length; i++) {
-        if (
-            DRUMNAMES[i][0].toLowerCase() === name.toLowerCase() ||
-            DRUMNAMES[i][1].toLowerCase() === name.toLowerCase()
-        ) {
-            return DRUMNAMES[i][1];
-        }
-    }
-
-    // console.debug(name + " not found in DRUMNAMES");
-    return DEFAULTDRUM;
+    const match = findDrumMatch(name);
+    return match ? match.entry[1] : DEFAULTDRUM;
 };
 
 /**

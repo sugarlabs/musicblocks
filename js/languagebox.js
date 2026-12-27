@@ -59,7 +59,12 @@ class LanguageBox {
      */
     ja_onclick() {
         this._language = "ja-kanji";
-        this.activity.storage.kanaPreference = "kanji";
+        // Guard against SecurityError if activity.storage points to restricted storage.
+        try {
+            this.activity.storage.kanaPreference = "kanji";
+        } catch (e) {
+            // Continue switching language even if preference cannot be persisted.
+        }
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
@@ -72,7 +77,12 @@ class LanguageBox {
      */
     kana_onclick() {
         this._language = "ja-kana";
-        this.activity.storage.kanaPreference = "kana";
+        // Guard against SecurityError if activity.storage points to restricted storage.
+        try {
+            this.activity.storage.kanaPreference = "kana";
+        } catch (e) {
+            // Continue switching language even if preference cannot be persisted.
+        }
         if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
             window._resetKanaCache();
         }
@@ -354,7 +364,15 @@ class LanguageBox {
             gug: "Actualice su navegador para cambiar su preferencia de idioma.",
             ur: "اپنی زبان کی ترجیح کو تبدیل کرنے کے لئے اپنے براؤزر کو تازہ دم کریں۔"
         };
-        if (localStorage.getItem("languagePreference") === this._language) {
+        // Guard against SecurityError when localStorage is restricted or disabled.
+        let savedLanguagePreference = null;
+        try {
+            savedLanguagePreference = localStorage.getItem("languagePreference");
+        } catch (e) {
+            // Fall back to null so language selection still proceeds.
+        }
+
+        if (savedLanguagePreference === this._language) {
             if (this._language.includes("ja")) {
                 this._language = this._language.split("-")[0];
             }
@@ -366,11 +384,17 @@ class LanguageBox {
             }
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
-            this.activity.storage.languagePreference = this._language;
+            // Guard against SecurityError if activity.storage points to restricted storage.
+            try {
+                this.activity.storage.languagePreference = this._language;
+            } catch (e) {
+                this.activity.textMsg(_("Could not save language preference."));
+                return;
+            }
 
             if (
-                (this._language === "ja" || this._language === "ja-kana") &&
-                this.activity.storage.kanaPreference === "kana"
+                this._language === "ja-kana" ||
+                (this._language === "ja" && this.activity.storage.kanaPreference === "kana")
             ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {

@@ -255,11 +255,17 @@ describe("StringHelper", () => {
             it("should render sort option labels as plain text", () => {
                 document.body.innerHTML =
                     '<div id="option-recent"></div>' +
+                    '<div id="option-created"></div>' +
                     '<div id="option-liked"></div>' +
                     '<div id="option-downloaded"></div>' +
                     '<div id="option-alphabetical"></div>';
                 helper.init();
-                expect(document.getElementById("option-recent").textContent).toBe("Most recent");
+                expect(document.getElementById("option-recent").textContent).toBe(
+                    "Recently updated"
+                );
+                expect(document.getElementById("option-created").textContent).toBe(
+                    "Recently created"
+                );
                 expect(document.getElementById("option-liked").textContent).toBe("Most liked");
                 expect(document.getElementById("option-downloaded").textContent).toBe(
                     "Most downloaded"

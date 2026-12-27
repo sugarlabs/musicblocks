@@ -35,6 +35,35 @@ describe("musicutils-temperament", () => {
         temperament.setOctaveRatio(2);
     });
 
+    describe("1/3 comma meantone", () => {
+        const t = () => temperament.getTemperament("1/3 comma meantone");
+        // Fifths tempered narrow by a third of the syntonic comma (81/80).
+        const fifth = 1.5 * Math.pow(80 / 81, 1 / 3);
+        const fifthsFromC = [0, 7, -5, 2, 9, -3, 4, 11, -1, 6, -6, 1, 8, -4, 3, 10, -2, 5, 12];
+        const octaveReduce = ratio => ratio / Math.pow(2, Math.floor(Math.log2(ratio)));
+
+        it("stacks tempered fifths for every pitch", () => {
+            t().ratios.forEach((ratio, i) => {
+                expect(ratio).toBeCloseTo(octaveReduce(Math.pow(fifth, fifthsFromC[i])), 6);
+            });
+        });
+
+        it("keeps the pure intervals third-comma meantone is known for", () => {
+            expect(t()["minor 3"]).toBeCloseTo(6 / 5, 6);
+            expect(t()["major 6"]).toBeCloseTo(5 / 3, 6);
+            expect(t()["augmented 4"]).toBeCloseTo(25 / 18, 6);
+            expect(t()["diminished 5"]).toBeCloseTo(36 / 25, 6);
+        });
+
+        it("names each interval with the ratio of its pitch", () => {
+            t()
+                .interval.slice(0, -1)
+                .forEach((name, i) => {
+                    expect(t()[name]).toBe(t().ratios[i]);
+                });
+        });
+    });
+
     describe("the octave ratio", () => {
         it("starts at 2 and follows setOctaveRatio", () => {
             expect(temperament.getOctaveRatio()).toBe(2);
@@ -243,6 +272,102 @@ describe("musicutils-temperament", () => {
         });
     });
 
+    describe("edoTransposition", () => {
+        const { edoTransposition } = temperament;
+        const play = (note, octave, [transposition, inSteps], temperamentName) =>
+            musicutils
+                .getNote(
+                    note,
+                    octave,
+                    transposition,
+                    "C major",
+                    false,
+                    null,
+                    null,
+                    temperamentName,
+                    inSteps
+                )
+                .slice(0, 2);
+
+        test("is the plain sum in 12 EDO", () => {
+            expect(edoTransposition(4, 3, 12)).toEqual([7, false]);
+            expect(edoTransposition(0.5, 2, 12)).toEqual([2.5, false]);
+        });
+
+        test("keeps steps as they are and rounds semitones to steps outside 12 EDO", () => {
+            expect(edoTransposition(0, 6, 19)).toEqual([6, true]);
+            expect(edoTransposition(4, 0, 19)).toEqual([6, true]);
+            expect(edoTransposition(1, 19, 19)).toEqual([21, true]);
+        });
+
+        test.each([
+            ["equal19", 19, 2, ["E", 4]],
+            ["equal19", 19, 4, ["G", 4]],
+            ["equal19", 19, -2, ["A", 3]],
+            ["equal31", 31, 2, ["E", 4]],
+            ["equal31", 31, 4, ["G", 4]],
+            ["equal17", 17, 2, ["E", 4]]
+        ])(
+            "%s (%i EDO): scalar interval %i from C4 lands on %j",
+            (temperamentName, edo, interval, expected) => {
+                const steps = musicutils.getInterval(interval, "C major", "C", edo);
+                expect(play("C", 4, edoTransposition(0, steps, edo), temperamentName)).toEqual(
+                    expected
+                );
+            }
+        );
+
+        test("a register of one octave moves C4 to C5 and C3 in 19 EDO", () => {
+            expect(play("C", 4, edoTransposition(0, 19, 19), "equal19")).toEqual(["C", 5]);
+            expect(play("C", 4, edoTransposition(0, -19, 19), "equal19")).toEqual(["C", 3]);
+        });
+
+        test("a semitone interval still converts to steps in 19 EDO", () => {
+            expect(play("C", 4, edoTransposition(4, 0, 19), "equal19")).toEqual(["E", 4]);
+        });
+    });
+
+    describe("edoTranspositionCents", () => {
+        const { edoTransposition, edoTranspositionCents } = temperament;
+
+        test("adds nothing in 12 EDO or for whole semitones", () => {
+            expect(edoTranspositionCents(0.5, 12)).toBe(0);
+            expect(edoTranspositionCents(4, 19)).toBe(0);
+            expect(edoTranspositionCents(0, 19)).toBe(0);
+        });
+
+        test.each([
+            ["equal19", 19, 0.5],
+            ["equal19", 19, 1.5],
+            ["equal19", 19, -0.5],
+            ["equal19", 19, 0.25],
+            ["equal31", 31, 0.25],
+            ["equal31", 31, -1.5]
+        ])("%s (%i EDO): the note sounds exactly %d semitones above C4", (name, edo, semitones) => {
+            const [steps, inSteps] = edoTransposition(semitones, 0, edo);
+            const [note, octave] = musicutils.getNote(
+                "C",
+                4,
+                steps,
+                "C major",
+                false,
+                null,
+                null,
+                name,
+                inSteps
+            );
+            const hertz = musicutils.pitchToFrequency(
+                note,
+                octave,
+                edoTranspositionCents(semitones, edo),
+                "C major",
+                name
+            );
+            const base = musicutils.pitchToFrequency("C", 4, 0, "C major", name);
+            expect(1200 * Math.log2(hertz / base)).toBeCloseTo(semitones * 100, 6);
+        });
+    });
+
     describe("generateNoteNames with an invalid EDO", () => {
         it("falls back to the 12-EDO names instead of hanging", () => {
             for (const edo of [Infinity, -Infinity, NaN, 12.5, 0, -3, 10000, "19"]) {
@@ -302,7 +427,8 @@ describe("musicutils-temperament", () => {
                 "addTemperamentToDictionary",
                 "setOctaveRatio",
                 "getEffectiveOctaveRatio",
-                "isEquallyTempered"
+                "isEquallyTempered",
+                "edoTransposition"
             ]) {
                 expect(musicutils[name]).toBe(temperament[name]);
             }

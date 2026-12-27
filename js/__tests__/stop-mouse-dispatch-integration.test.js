@@ -112,6 +112,7 @@ function createTurtle(name) {
             backward: [],
             suppressOutput: false,
             justCounting: [],
+            volumeClamps: [],
             killAllVoices: jest.fn(),
             dropPendingNotes: jest.fn()
         },

@@ -22,7 +22,7 @@
 /*
    global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
    getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
-   pitchToNumber
+   pitchToNumber, isUnsafeObjectKey, buildScale
 */
 
 /*
@@ -39,6 +39,8 @@
         Singer
     js/js-export/export.js
         MusicBlocks, Mouse
+    js/utils/utils-logic.js
+        isUnsafeObjectKey
  */
 
 /* exported setupIntervalsActions*/
@@ -331,7 +333,7 @@ function setupIntervalsActions(activity) {
         static setKey(key, mode, turtle) {
             const modename = Singer.IntervalsActions.GetModename(mode);
             const tur = activity.turtles.ithTurtle(turtle);
-            const noteObj = getNote(
+            const respelled = getNote(
                 key,
                 4,
                 tur.singer.transposition,
@@ -340,9 +342,21 @@ function setupIntervalsActions(activity) {
                 null,
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
-            );
-            tur.singer.keySignature = noteObj[0] + " " + modename;
-            activity.logo.notation.notationKey(turtle, noteObj[0], modename);
+            )[0];
+            // getNote turns solfege and pitch numbers into a letter and transposes it, but it
+            // also respells a letter: C♭ as B, F♭ as E, E♯ as F and B♯ as C, so C♭ major
+            // exported as B major. Keep the letter as written, except where no key signature
+            // holds it (a double sharp or flat tonic, or F♭ major, which needs one in its
+            // scale) and outside 12 steps, where the step names may have no C♭ to play from.
+            const written =
+                tur.singer.transposition === 0 &&
+                getCurrentEDO(activity.logo.synth.inTemperament) === 12 &&
+                /^[A-G][♯♭]?$/.test(key) &&
+                (key === respelled ||
+                    !/𝄪|𝄫/.test(buildScale(key + " " + modename, 12)[0].join("")));
+            const name = written ? key : respelled;
+            tur.singer.keySignature = name + " " + modename;
+            activity.logo.notation.notationKey(turtle, name, modename);
         }
 
         /**
@@ -411,8 +425,6 @@ function setupIntervalsActions(activity) {
         static defineMode(name, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.inDefineMode = true;
-            tur.singer.defineMode = [];
             let modeName;
             if (name === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
@@ -420,6 +432,21 @@ function setupIntervalsActions(activity) {
             } else {
                 modeName = name.toLowerCase();
             }
+
+            // Assigning an unsafe name would re-point MUSICALMODES'
+            // prototype instead of registering a mode, and the step
+            // values would then leak into every mode-name lookup as
+            // phantom modes. Reject it, as the mode widget save already
+            // does. This must run before inDefineMode is set: while
+            // that flag is set, played pitch numbers are swallowed into
+            // defineMode instead of sounding.
+            if (isUnsafeObjectKey(modeName)) {
+                activity.errorMsg(_("Invalid mode name."), blk);
+                return;
+            }
+
+            tur.singer.inDefineMode = true;
+            tur.singer.defineMode = [];
 
             const listenerName = "_definemode_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -630,8 +657,14 @@ function setupIntervalsActions(activity) {
          */
         static setRatioInterval(value, turtle, blk) {
             let arg = value;
-            if (arg === null || typeof arg !== "number") {
+            if (arg === null || arg === undefined) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                arg = 1;
+            } else if (!Number.isFinite(arg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                arg = 1;
+            } else if (arg <= 0) {
+                activity.errorMsg(_("Ratio must be a number greater than 0"), blk);
                 arg = 1;
             }
 
