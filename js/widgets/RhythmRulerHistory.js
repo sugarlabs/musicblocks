@@ -45,17 +45,17 @@ class RhythmRulerHistory {
      * @returns {void}
      */
     _restoreDissectHistory() {
-        // Edits saved with the project, for drums not edited yet in this session. They have no
-        // undo entries yet, so they get them as they are replayed, or undo and clear would stop.
-        const fromProject = new Set();
+        // Every ruler is rebuilt here and its edits replayed by drum, so a drum added or moved in
+        // the clamp can put them on another row. Rebuild the undo entries to match those rows.
+        this._undoList = [];
+
+        // Edits saved with the project, for drums not edited yet in this session.
         const savedHistory = this.activity?.blocks?.blockList?.[this.rulerBlock]?.rulerHistory;
         if (Array.isArray(savedHistory)) {
             const drums = new Set(this._dissectHistory.map(entry => entry[1]));
             for (const entry of savedHistory) {
                 if (!drums.has(entry[1])) {
-                    const copy = deepClone(entry);
-                    this._dissectHistory.push(copy);
-                    fromProject.add(copy);
+                    this._dissectHistory.push(deepClone(entry));
                 }
             }
         }
@@ -136,10 +136,7 @@ class RhythmRulerHistory {
                         this._mouseUpCell = null;
                     }
 
-                    if (
-                        fromProject.has(this._dissectHistory[i]) &&
-                        this.Rulers[drum][1].length > historyLength
-                    ) {
+                    if (this.Rulers[drum][1].length > historyLength) {
                         this._undoList.push([undoType, drum]);
                     }
                 }

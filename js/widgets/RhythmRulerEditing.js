@@ -995,7 +995,8 @@ class RhythmRulerEditing {
         this._setPlayAllAccessibleName(_("Play all"));
         for (let r = 0; r < this.Rulers.length; r++) {
             this._rulerSelected = r;
-            while (this.Rulers[r][1].length > 0) {
+            // Undo works through _undoList; with no entry left it can do nothing more.
+            while (this.Rulers[r][1].length > 0 && this._undoList.length > 0) {
                 this._undo();
             }
         }

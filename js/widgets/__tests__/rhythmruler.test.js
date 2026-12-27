@@ -2781,7 +2781,9 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._playingAll = true;
             rhythmRuler._rulerPlaying = 0;
             rhythmRuler._startingTime = 12345;
+            rhythmRuler._undoList = rhythmRuler.Rulers[0][1].map(() => ["dissect", 0]);
             rhythmRuler._undo = jest.fn(() => {
+                rhythmRuler._undoList.pop();
                 rhythmRuler.Rulers[0][1].pop();
             });
 

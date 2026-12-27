@@ -82,6 +82,11 @@ describe("RhythmRulerEditing", () => {
                 ],
                 [[1], [[0, 3]]]
             ],
+            _undoList: [
+                ["dissect", 0],
+                ["dissect", 0],
+                ["dissect", 1]
+            ],
             _playing: true,
             _playingAll: true,
             _playingOne: true,
@@ -89,7 +94,7 @@ describe("RhythmRulerEditing", () => {
             _setPlayAllAccessibleName: jest.fn(),
             _refreshCircularView: jest.fn()
         };
-        widget._undo = jest.fn(() => widget.Rulers[widget._rulerSelected][1].pop());
+        widget._undo = jest.fn(() => widget.Rulers[widget._undoList.pop()[1]][1].pop());
 
         RhythmRulerEditing.prototype._clear.call(widget);
 
