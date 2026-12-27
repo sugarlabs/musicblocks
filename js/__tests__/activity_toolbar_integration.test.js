@@ -835,6 +835,8 @@ describe("Activity Toolbar Integration", () => {
             const GitDropdownUI = require("../gitDropdown");
             const ui = Object.assign(Object.create(GitDropdownUI.prototype), {
                 activity,
+                _pendingRestoreId: 0,
+                _activeRestoreOwnerId: 0,
                 _getRepoName: () => "repo",
                 _showToast: jest.fn(),
                 _isValidProjectData: () => true,
