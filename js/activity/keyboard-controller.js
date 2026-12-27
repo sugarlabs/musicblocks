@@ -183,9 +183,6 @@ class KeyboardController {
             return;
         }
         const ESC = 27;
-        // const ALT = 18;
-        // const CTRL = 17;
-        // const SHIFT = 16;
         const RETURN = 13;
         const SPACE = 32;
         const HOME = 36;

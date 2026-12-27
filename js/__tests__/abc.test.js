@@ -1686,6 +1686,73 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("bars a pickup staged as a fraction of a whole note", () => {
+        const body = exportBody([
+            "pickup",
+            "1*1/32",
+            note("C4", 32),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4")
+        ]);
+
+        expect(body).toBe("C1/2 | D4 E4 F4 G4 | A4 ");
+    });
+
+    it("bars a pickup that ends partway through a run of triplet notes", () => {
+        const triplet = pitch => [[pitch], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            ...["G4", "C4", "D4", "E4"].map(triplet),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1G2 | (3:2C2D2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("counts a chord as one note when it ends a triplet group at a pickup's barline", () => {
+        const triplet = (pitch, chord = -1) => [[pitch], 1, 0, [3, 4], 8, chord, false];
+        const body = exportBody([
+            "pickup",
+            "1*1/12",
+            triplet("G4", 1),
+            triplet("B4", 1),
+            triplet("C4"),
+            triplet("D4", 2),
+            triplet("F4", 2),
+            triplet("E4"),
+            note("F4"),
+            note("G4"),
+            note("A4"),
+            note("B4")
+        ]);
+
+        expect(body).toBe("(3:2:1[GB]2 | (3:2C2[DF]2E2 F4 G4 A4 | B4 ");
+    });
+
+    it("bars a pickup that float error leaves a hair longer than its notes", () => {
+        // Five triplet eighths add up to just under 5/12.
+        const tripletEighth = [["G4"], 1, 0, [3, 4], 8, -1, false];
+        const body = exportBody([
+            "pickup",
+            "1*5/12",
+            ...Array.from({ length: 5 }, () => [...tripletEighth]),
+            note("C4"),
+            note("D4"),
+            note("E4"),
+            note("F4"),
+            note("G4")
+        ]);
+
+        expect(body).toBe("(3:2G2G2G2 (3:2:2G2G2 | C4 D4 E4 F4 | G4 ");
+    });
+
     it("attaches a tie to the preceding note before the bar line", () => {
         const staged = [
             note("C4"),
@@ -1762,6 +1829,36 @@ describe("processABCNotes - bar lines", () => {
         expect(bars).toHaveLength(2);
     });
 
+    it("keeps the barline after a pickup when its key comes before the meter", () => {
+        const Notation = require("../notation");
+        const { convertFactor, durationToNoteValue } = require("../utils/musicutils-rhythm");
+        Object.assign(global, {
+            convertFactor,
+            durationToNoteValue,
+            last: list => list[list.length - 1],
+            toFixed2: number => parseFloat(number.toFixed(2))
+        });
+        const singer = { staccato: [], instrumentNames: [], voices: [] };
+        const notation = new Notation({
+            turtles: { ithTurtle: () => ({ singer }) },
+            logo: { updateNotation: jest.fn() }
+        });
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        notation._markup[0] = [];
+
+        notation.notationPickup(0, 1 / 4);
+        notation.notationKey(0, "G", "major");
+        notation.notationMeter(0, 3, 4);
+        for (const pitch of ["G4", "C4", "D4", "E4", "F4", "G4", "A4"]) {
+            notation.doUpdateNotation([pitch], 4, 0, false, []);
+        }
+
+        const body = exportBody(notation.notationStaging[0]);
+        const measures = body.split("|").map(measure => measure.match(/[A-G]4/g));
+        expect(measures.slice(0, 3)).toEqual([["G4"], ["C4", "D4", "E4"], ["F4", "G4", "A4"]]);
+    });
+
     it("tracks measure timing independently per active voice", () => {
         const staged = [
             note("C4"),
@@ -1798,6 +1895,25 @@ describe("processABCNotes - bar lines", () => {
         const body = exportBody(staged);
         expect(body).toContain(".[C E]4");
         expect(body).toContain("G16 |");
+    });
+
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const body = exportBody([
+            note("R"),
+            "tie",
+            note("R"),
+            note("C4"),
+            "tie",
+            note("R"),
+            note("E4")
+        ]);
+        expect(body).not.toContain("-");
+        expect(exportBody([note("C4"), "tie", note("C4")])).toContain("C4-");
+
+        const empty = [[], 4, 0, null, null, -1, false];
+        const bodyWithEmptyRests = exportBody([empty, "tie", note("C4"), "tie", empty, note("E4")]);
+        expect(bodyWithEmptyRests).toContain("z4 C4 z4 E4");
+        expect(bodyWithEmptyRests).not.toContain("-");
     });
 
     it("handles isolated ties and slurs gracefully", () => {
@@ -1941,6 +2057,66 @@ describe("processABCNotes - fractional tuplets", () => {
     it("leaves a whole tuplet alone", () => {
         const triplet = [["G4"], 1, 0, [3, 0.5], 1, -1, false, null];
         expect(exportParsed([triplet, triplet, triplet])).toContain("(3:2");
+    });
+
+    // abcjs cannot represent notes this short, so these check the written lengths only.
+    const exportRaw = staged => {
+        const logo = { notationNotes: { 0: "" }, notation: { notationStaging: { 0: staged } } };
+        processABCNotes(logo, "0");
+        return logo.notationNotes["0"];
+    };
+
+    it("writes a 256th note at its true length, keeping the tuplet", () => {
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        expect(exportRaw([note256, note256])).toContain("(2:2G1/16G1/16");
+    });
+
+    it("writes triplet 256th notes at their true length, keeping the tuplet", () => {
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const body = exportRaw([triplet256, triplet256, triplet256]);
+        expect(body).toContain("(3:2G1/16G1/16G1/16");
+    });
+
+    it("keeps the barline aligned after notes shorter than a 128th", () => {
+        const remainder = [2, 4, 8, 16, 32, 64, 128].map(val => [
+            ["C4"],
+            val,
+            0,
+            null,
+            null,
+            -1,
+            false
+        ]);
+        const note256 = [["G4"], 1, 0, [2, 128], 128, -1, false, null];
+        const body256 = exportRaw([note256, note256, ...remainder]);
+        expect(body256).toContain("(2:2G1/16G1/16");
+        expect(body256).toMatch(/\| $/);
+        const triplet256 = [["G4"], 1, 0, [3, 128], 128, -1, false, null];
+        const bodyTriplet = exportRaw([triplet256, triplet256, triplet256, ...remainder]);
+        expect(bodyTriplet).toContain("(3:2G1/16G1/16G1/16 ");
+        expect(bodyTriplet).toMatch(/\| $/);
+    });
+
+    it("leaves triplet 128th notes as a tuplet", () => {
+        const triplet128 = [["G4"], 1, 0, [3, 64], 128, -1, false, null];
+        expect(exportRaw([triplet128, triplet128, triplet128])).toContain("(3:2");
+    });
+
+    it("writes a short note in an unwritable tuplet at its true length", () => {
+        const note = [["G4"], 1, 0, [11, 16], 128, -1, false, null];
+        const body = exportRaw([note]);
+        expect(body).not.toContain("(");
+        expect(body).toContain("G1/11");
+    });
+
+    it("leaves ordinary tuplet notes alone", () => {
+        const quint = [["G4"], 5, 0, [5, 4], 8, 1, false, null];
+        expect(exportRaw([quint])).toContain("(5:4:1[G]2 ");
+    });
+
+    it("does not crash on a tuplet with a non-finite length", () => {
+        const note = [["G4"], 1, 0, [3, Infinity], 128, -1, false, null];
+        expect(() => exportRaw([note, note, note])).not.toThrow();
     });
 });
 

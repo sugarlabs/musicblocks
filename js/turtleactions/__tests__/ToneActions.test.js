@@ -217,6 +217,28 @@ describe("setupToneActions", () => {
             MusicBlocks.isRun = true;
         });
 
+        it.each([
+            ["Piano", "grand-piano"],
+            ["PIANO", "grand-piano"],
+            ["  piano  ", "grand-piano"],
+            ["Grand-Piano", "grand-piano"],
+            ["acoustic-VIOLIN", "acoustic-violin"],
+            ["Violin", "acoustic-violin"]
+        ])("should match the typed name %j regardless of case and spaces", (typed, expected) => {
+            Singer.ToneActions.setTimbre(typed, 0, 1);
+            expect(targetTurtle.singer.instrumentNames).toEqual([expected]);
+            expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, expected);
+        });
+
+        it.each(["not-a-voice", "  Not-A-Voice  ", "", "   "])(
+            "should keep the unknown or blank name %j as typed",
+            typed => {
+                Singer.ToneActions.setTimbre(typed, 0, 1);
+                expect(targetTurtle.singer.instrumentNames).toEqual([typed]);
+                expect(activity.logo.synth.loadSynth).toHaveBeenCalledWith(0, typed);
+            }
+        );
+
         it("should handle direct synth name", () => {
             Singer.ToneActions.setTimbre("grand-piano", 0, 1);
             expect(targetTurtle.singer.instrumentNames).toContain("grand-piano");
@@ -453,6 +475,36 @@ describe("setupToneActions", () => {
                 listenerCallbacks["_articulation_0_20"]();
 
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("plays a newly loaded instrument at the enclosing setRelativeVolume level", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 30);
+                global.Singer.setSynthVolume.mockClear();
+
+                Singer.ToneActions.setTimbre("piano", 0, 31);
+
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    10
+                );
+            });
+
+            it("does not set the volume of a newly loaded instrument during a silent run", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-80, 0, 32);
+                targetTurtle.singer.suppressOutput = true;
+
+                Singer.ToneActions.setTimbre("piano", 0, 33);
+
+                expect(global.Singer.setSynthVolume).not.toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    expect.anything()
+                );
             });
 
             it("preserves an explicit default-voice baseline pushed before setRelativeVolume", () => {

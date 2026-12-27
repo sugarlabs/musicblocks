@@ -3806,6 +3806,263 @@ describe("Utility Functions (logic-only)", () => {
                 errorSpy.mockRestore();
             }
         });
+
+        it("should restore output immediately when the latest overlapping chain cleans up", async () => {
+            jest.useFakeTimers();
+            const origVibrato = global.Tone.Vibrato;
+            const origDistortion = global.Tone.Distortion;
+            const vibratoNode = { dispose: jest.fn() };
+            const distortionNode = { dispose: jest.fn() };
+            global.Tone.Vibrato = jest.fn(() => vibratoNode);
+            global.Tone.Distortion = jest.fn(() => distortionNode);
+
+            const edges = new Set([panner]);
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(dest => {
+                    if (dest === undefined) {
+                        edges.clear();
+                    } else {
+                        edges.delete(dest);
+                    }
+                }),
+                connect: jest.fn(dest => {
+                    edges.add(dest);
+                }),
+                chain: jest.fn((...nodes) => {
+                    edges.add(nodes[0]);
+                    return mockSynth;
+                })
+            };
+            const distortion = { doDistortion: true, distortionAmount: 0.8 };
+
+            try {
+                Synth.routeInstrument(mockSynth, panner);
+
+                // Long note A starts first, short note B takes over the synth output.
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    2,
+                    vibrato,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "E4",
+                    0.2,
+                    distortion,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+
+                expect(mockSynth.disconnect).toHaveBeenCalledWith(vibratoNode);
+                expect(edges.has(distortionNode)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(false);
+
+                // Note B expires at 700ms while Note A (2500ms) is still pending:
+                // synth must reconnect to panner immediately instead of staying dead.
+                jest.advanceTimersByTime(700);
+                expect(distortionNode.dispose).toHaveBeenCalledTimes(1);
+                expect(vibratoNode.dispose).not.toHaveBeenCalled();
+                expect(edges.has(panner)).toBe(true);
+                expect(edges.has(distortionNode)).toBe(false);
+
+                // Note A's later cleanup must dispose vibrato without disturbing panner.
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+                jest.advanceTimersByTime(2000);
+                expect(vibratoNode.dispose).toHaveBeenCalledTimes(1);
+                expect(mockSynth.disconnect).not.toHaveBeenCalled();
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+                expect(edges.has(panner)).toBe(true);
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+                global.Tone.Distortion = origDistortion;
+            }
+        });
+
+        it("should preserve external analyser taps across effect notes and cleanup", async () => {
+            jest.useFakeTimers();
+            const analyser = { name: "OscilloscopeAnalyser" };
+            const origVibrato = global.Tone.Vibrato;
+            const vibratoNode = { dispose: jest.fn() };
+            global.Tone.Vibrato = jest.fn(() => vibratoNode);
+
+            const edges = new Set();
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(dest => {
+                    if (dest === undefined) {
+                        edges.clear();
+                    } else {
+                        edges.delete(dest);
+                    }
+                }),
+                connect: jest.fn(dest => {
+                    edges.add(dest);
+                }),
+                chain: jest.fn((...nodes) => {
+                    edges.add(nodes[0]);
+                    return mockSynth;
+                })
+            };
+
+            try {
+                Synth.routeInstrument(mockSynth, panner);
+                mockSynth.connect(analyser);
+
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    0.25,
+                    vibrato,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+
+                // Never performs a zero-argument disconnect that would drop analyser.
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(true);
+
+                jest.advanceTimersByTime(1000);
+
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(panner)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(false);
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+            }
+        });
+
+        it("should leave the active chain intact if creating a new effect node throws", async () => {
+            jest.useFakeTimers();
+            const origVibrato = global.Tone.Vibrato;
+            const origDistortion = global.Tone.Distortion;
+            const vibratoNode = { dispose: jest.fn() };
+            global.Tone.Vibrato = jest.fn(() => vibratoNode);
+            global.Tone.Distortion = jest.fn(() => {
+                throw new Error("boom");
+            });
+
+            const edges = new Set([panner]);
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(dest => {
+                    if (dest === undefined) edges.clear();
+                    else edges.delete(dest);
+                }),
+                connect: jest.fn(dest => edges.add(dest)),
+                chain: jest.fn((...nodes) => {
+                    edges.add(nodes[0]);
+                    return mockSynth;
+                })
+            };
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            try {
+                Synth.routeInstrument(mockSynth, panner);
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    1,
+                    vibrato,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "D4",
+                    0.5,
+                    { doDistortion: true, distortionAmount: 0.5 },
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+
+                expect(mockSynth.disconnect).not.toHaveBeenCalled();
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+                expect(edges.has(vibratoNode)).toBe(true);
+
+                jest.advanceTimersByTime(1600);
+                expect(vibratoNode.dispose).toHaveBeenCalledTimes(1);
+                expect(edges.has(panner)).toBe(true);
+            } finally {
+                errorSpy.mockRestore();
+                global.Tone.Vibrato = origVibrato;
+                global.Tone.Distortion = origDistortion;
+            }
+        });
+
+        it("should disconnect default Tone.Destination for an unrouted synth while preserving analyser taps", async () => {
+            jest.useFakeTimers();
+            const analyser = { name: "OscilloscopeAnalyser" };
+            const origVibrato = global.Tone.Vibrato;
+            const vibratoNode = { dispose: jest.fn() };
+            global.Tone.Vibrato = jest.fn(() => vibratoNode);
+
+            const edges = new Set([Tone.Destination, analyser]);
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(dest => {
+                    if (dest === undefined) edges.clear();
+                    else edges.delete(dest);
+                }),
+                connect: jest.fn(dest => edges.add(dest)),
+                chain: jest.fn((...nodes) => {
+                    edges.add(nodes[0]);
+                    return mockSynth;
+                })
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    0.25,
+                    vibrato,
+                    null,
+                    false,
+                    0,
+                    panner
+                );
+
+                expect(mockSynth.disconnect).toHaveBeenCalledWith(Tone.Destination);
+                expect(edges.has(Tone.Destination)).toBe(false);
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(true);
+
+                jest.advanceTimersByTime(1000);
+                expect(edges.has(panner)).toBe(true);
+                expect(edges.has(analyser)).toBe(true);
+                expect(edges.has(vibratoNode)).toBe(false);
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+            }
+        });
     });
 
     describe("default voice is independent of the custom voice", () => {

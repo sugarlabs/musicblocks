@@ -3781,6 +3781,64 @@ describe("Block Foundation", () => {
             expect(block.getAccessibleLabel()).toBe("myCustomFunction, value: 42");
         });
 
+        it("getAccessibleLabel and the workspace region use translated text", () => {
+            const originalTranslate = global._;
+            const translations = {
+                "%s block": "bloque %s",
+                "%1, value: %2": "%1, valor: %2",
+                "Workspace Blocks": "Bloques del espacio de trabajo"
+            };
+            global._ = jest.fn(key => translations[key] || key);
+            try {
+                expect(block.getAccessibleLabel()).toBe("bloque forward");
+                block.value = 100;
+                expect(block.getAccessibleLabel()).toBe("forward, valor: 100");
+
+                // The region index.html ships (made in beforeEach) is the one a
+                // browser finds, and it carries an English label.
+                const shipped = document.getElementById("accessibleBlocks");
+                expect(Block.getAccessibleContainer()).toBe(shipped);
+                expect(shipped.getAttribute("aria-label")).toBe("Bloques del espacio de trabajo");
+
+                // A region made because none was there is translated too.
+                document.body.innerHTML = '<div id="canvasContainer"></div>';
+                expect(Block.getAccessibleContainer().getAttribute("aria-label")).toBe(
+                    "Bloques del espacio de trabajo"
+                );
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a value as written", () => {
+            block.value = "$& costs %s";
+            expect(block.getAccessibleLabel()).toBe("forward, value: $& costs %s");
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a block name as written", () => {
+            block.overrideName = "pay $& %s";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s block");
+            block.value = "$'";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s, value: $'");
+        });
+
+        it("getAccessibleLabel lets a translation put the value before the block name", () => {
+            const originalTranslate = global._;
+            global._ = jest.fn(key => (key === "%1, value: %2" ? "valor %2 en %1" : key));
+            try {
+                block.value = 100;
+                expect(block.getAccessibleLabel()).toBe("valor 100 en forward");
+
+                // A name and a value that look like placeholders or replacement
+                // patterns stay as written, and in their own places.
+                block.overrideName = "costo $1 %2";
+                block.value = "$& %1";
+                expect(block.getAccessibleLabel()).toBe("valor $& %1 en costo $1 %2");
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
         it("getAccessibleLabel does not announce data URLs in values", () => {
             block.value = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
             expect(block.getAccessibleLabel()).toBe("forward block");

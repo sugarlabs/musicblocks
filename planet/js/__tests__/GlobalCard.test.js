@@ -134,6 +134,46 @@ describe("GlobalCard", () => {
     });
 
     describe("render", () => {
+        it("makes the share and copy actions named keyboard buttons without duplicate activation", () => {
+            const before = global.makeKeyboardAccessible;
+            global.makeKeyboardAccessible =
+                require("../../../js/utils/dom-helpers").makeKeyboardAccessible;
+            try {
+                card.init("test-id-1");
+                card.render();
+                const box = document.getElementById("global-sharebox-test-id-1");
+                const share = document.getElementById("global-project-share-test-id-1");
+                const copy = box.querySelector(".copyshareurl");
+                const press = (el, key, repeat = false) =>
+                    el.dispatchEvent(
+                        new KeyboardEvent("keydown", {
+                            key,
+                            repeat,
+                            bubbles: true,
+                            cancelable: true
+                        })
+                    );
+                for (const el of [share, copy]) {
+                    expect(el.getAttribute("role")).toBe("button");
+                    expect(el.tabIndex).toBe(0);
+                    expect(el.getAttribute("aria-label")).toBe(el.getAttribute("data-tooltip"));
+                }
+                press(share, "Enter");
+                expect(box.style.display).not.toBe("none");
+                const copied = jest.fn();
+                copy.addEventListener("click", copied);
+                press(copy, " ");
+                press(copy, " ", true);
+                press(copy, "a");
+                expect(copied).toHaveBeenCalledTimes(1);
+                press(share, " ");
+                expect(box.style.display).toBe("none");
+            } finally {
+                if (before === undefined) delete global.makeKeyboardAccessible;
+                else global.makeKeyboardAccessible = before;
+            }
+        });
+
         it("replaces the old card with fresh metadata without moving its neighbours", () => {
             card.init("test-id-1");
             card.render();
@@ -276,6 +316,19 @@ describe("GlobalCard", () => {
 
             const likeIcon = document.getElementById("global-like-icon-test-id-1");
             expect(likeIcon.textContent).toBe("favorite_border");
+        });
+
+        it.each([
+            [true, "Unlike project"],
+            [false, "Like project"]
+        ])("should set the like tooltip from the saved state (liked: %s)", (liked, text) => {
+            mockPlanet.ProjectStorage.isLiked.mockReturnValue(liked);
+            card.init("test-id-1");
+            card.render();
+
+            const button = document.getElementById("global-project-like-test-id-1");
+            expect(button.getAttribute("data-tooltip")).toBe(text);
+            expect(global._).toHaveBeenCalledWith(text);
         });
 
         it("should call updateCheckboxes after rendering", () => {
@@ -825,6 +878,11 @@ describe("GlobalCard", () => {
 
             expect(document.getElementById("global-project-likes-test-id-1").textContent).toBe("5");
             expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", false);
+            expect(
+                document
+                    .getElementById("global-project-like-test-id-1")
+                    .getAttribute("data-tooltip")
+            ).toBe("Like project");
         });
 
         it("should unlike when project is already liked", () => {
@@ -877,6 +935,15 @@ describe("GlobalCard", () => {
             const icon = document.getElementById("global-like-icon-test-id-1");
             expect(likes.textContent).toBe("4");
             expect(icon.textContent).toBe("favorite_border");
+        });
+
+        it("should update the like tooltip when the state changes", () => {
+            const button = document.getElementById("global-project-like-test-id-1");
+            card.setLike(true);
+            expect(button.getAttribute("data-tooltip")).toBe("Unlike project");
+            expect(global.jQuery).toHaveBeenLastCalledWith(button);
+            card.setLike(false);
+            expect(button.getAttribute("data-tooltip")).toBe("Like project");
         });
     });
 });
