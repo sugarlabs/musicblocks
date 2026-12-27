@@ -62,7 +62,11 @@ const play = (temperament, note, octave, accidentalSteps, invertList = []) => {
         blocks: { blockList: {} },
         errorMsg: jest.fn()
     };
-    activity.logo = { activity, synth: { inTemperament: temperament }, clearNoteParams: jest.fn() };
+    activity.logo = {
+        activity,
+        synth: { inTemperament: temperament, getFrequency: () => null },
+        clearNoteParams: jest.fn()
+    };
     Singer.processPitch(activity, note, octave, 0, 0, 0);
     return [turtle.singer.notePitches[0][0], turtle.singer.noteOctaves[0][0]];
 };
