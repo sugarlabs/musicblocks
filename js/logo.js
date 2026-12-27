@@ -1363,9 +1363,10 @@ class Logo {
      * except the ones listed by index in butNotThese.
      *
      * @param {Object} tur - Turtle object
+     * @param {boolean} includeEventFlow - whether to flush an isolated flow run from an event
      * @returns {void}
      */
-    dispatchUnissuedSignals(tur) {
+    dispatchUnissuedSignals(tur, includeEventFlow = false) {
         for (const b in tur.endOfClampSignals) {
             const signalsLength = tur.endOfClampSignals[b].length;
             for (let i = 0; i < signalsLength; i++) {
@@ -1378,7 +1379,7 @@ class Logo {
                         tur.butNotThese[b] === undefined ||
                         tur.butNotThese[b].indexOf(i) === -1
                     ) {
-                        if (!tur.singer.runningFromEvent) {
+                        if (includeEventFlow || !tur.singer.runningFromEvent) {
                             this.stage.dispatchEvent(tur.endOfClampSignals[b][i]);
                             tur.endOfClampSignals[b][i] = null;
                         }

@@ -187,6 +187,9 @@ describe("setupIntervalsBlocks", () => {
             connectionStoreLock: false,
             runFromBlockNow: jest.fn(),
             runWithoutNotation: jest.fn((_turtle, run) => run()),
+            dispatchUnissuedSignals: jest.fn(),
+            synth: {},
+            temperamentSelected: [],
             parseArg: jest.fn((l, t, c, b, r) => r),
             constructListenerName: jest.fn(
                 (prefix, blk, turtle) =>
@@ -200,6 +203,7 @@ describe("setupIntervalsBlocks", () => {
         };
 
         turtleIndex = 0;
+        global.MUSICALMODES = { custom: [1] };
         setupIntervalsBlocks(activity);
     });
 
@@ -1999,6 +2003,8 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
         measureBlockName => {
             const { logo, turtle, protoBlocks, addBlock } = buildRuntime();
 
+            turtle.running = false;
+            turtle.singer.runningFromEvent = measureBlockName === "measureintervalscalar";
             turtle.painter.doSetColor(0);
             const initialCanvasColor = turtle.painter.canvasColor;
             logo.modeBlock = "outerModeBlock";
@@ -2007,7 +2013,6 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             turtle.singer.previousNotePlayed = ["C4", 4];
             turtle.singer.lastNoteTransposition = 2;
             turtle.singer.lastNoteScalarTransposition = 1;
-            turtle.singer.transposition = 1;
             turtle.singer.scalarTransposition = 1;
             turtle.singer.currentOctave = 5;
 
@@ -2034,6 +2039,10 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             }); // 17
             addBlock("hidden", [11, null]); // 18
             addBlock("hidden", [13, null]); // 19
+            const outerClamp = addBlock("settransposition", [null, null, null, 21]); // 20
+            addBlock("hidden", [outerClamp, null]); // 21
+            global.Singer.PitchActions.setSemitoneTranspose(1, 0, outerClamp);
+            const [outerSignal] = turtle.endOfClampSignals[21];
 
             expect(() => protoBlocks[measureBlockName].arg(logo, 0, 0)).toThrow("Inner crash");
 
@@ -2057,8 +2066,73 @@ describe("MeasureInterval runtime integration (Logo + Singer + Painter + Actions
             expect(turtle.singer.lastPitch).toEqual([]);
             expect(turtle.singer.justMeasuring).toEqual([]);
             expect(turtle.singer.justCounting).toEqual([]);
+            expect(Object.keys(turtle.listeners)).toEqual([outerSignal]);
+            expect(turtle.singer.transpositionValues).toEqual([1]);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+
+            logo.stopTurtleRun(0);
+
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.scalarTransposition).toBe(1);
+            expect(turtle.singer.transpositionValues).toEqual([]);
         }
     );
+
+    it.each([
+        ["measureintervalsemitones", false, 2],
+        ["measureintervalsemitones", true, null],
+        ["measureintervalscalar", false, 1],
+        ["measureintervalscalar", true, null]
+    ])("%s restores tuning state (throws: %s)", (measureBlockName, throws, distance) => {
+        const { logo, protoBlocks, addBlock } = buildRuntime();
+        const noteFrequencies = { A: [4, 440] };
+        logo.synth.inTemperament = "equal19";
+        logo.synth.startingPitch = "A3";
+        logo.synth.noteFrequencies = noteFrequencies;
+        logo._userTemperament = "equal19";
+        logo.temperamentSelected.push("equal19");
+        global.MUSICALMODES.custom = [3, 3, 2, 3, 3, 3, 2];
+
+        addBlock(measureBlockName, [null, 1]); // 0
+        addBlock("settemperament", [0, 2, 3, 4, 5]); // 1
+        addBlock("temperamentname", [1], "equal"); // 2
+        addBlock("notename", [1], "C"); // 3
+        addBlock("number", [1], 4); // 4
+        addBlock("checkTuning", [1, 6], null, () => {
+            expect(logo.synth.inTemperament).toBe("equal");
+            expect(logo.synth.startingPitch).toBe("C4");
+            expect(logo.synth.changeInTemperament).toBe(true);
+            expect(global.MUSICALMODES.custom).toEqual(new Array(12).fill(1));
+            // Frequency lookup replaces the table when it consumes a tuning change.
+            logo.synth.noteFrequencies = { C: [4, 261.63] };
+            if (throws) {
+                throw new Error("Tuning check failed");
+            }
+        }); // 5
+        addBlock("pitch", [5, 7, 8, 9]); // 6
+        addBlock("notename", [6], "C"); // 7
+        addBlock("number", [6], 4); // 8
+        addBlock("pitch", [6, 10, 11, null]); // 9
+        addBlock("notename", [9], "D"); // 10
+        addBlock("number", [9], 4); // 11
+
+        const measure = () => protoBlocks[measureBlockName].arg(logo, 0, 0);
+        if (throws) {
+            expect(measure).toThrow("Tuning check failed");
+        } else {
+            expect(measure()).toBe(distance);
+        }
+
+        expect(logo.synth).toMatchObject({
+            inTemperament: "equal19",
+            startingPitch: "A3",
+            changeInTemperament: false,
+            noteFrequencies
+        });
+        expect(logo._userTemperament).toBe("equal19");
+        expect(logo.temperamentSelected).toEqual(["equal19"]);
+        expect(global.MUSICALMODES.custom).toEqual([3, 3, 2, 3, 3, 3, 2]);
+    });
 
     it.each([
         ["measureintervalsemitones", 2],

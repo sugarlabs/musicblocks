@@ -14,7 +14,7 @@
 
    deepClone, last, _, ErrorHandler, ValueBlock, FlowClampBlock, FlowBlock, NOINPUTERRORMSG,
    LeftBlock, Singer, CHORDNAMES, CHORDVALUES, DEFAULTCHORD,
-   Queue, INTERVALVALUES, saveMeterState, restoreMeterState
+   Queue, INTERVALVALUES, MUSICALMODES, saveMeterState, restoreMeterState
  */
 
 /*
@@ -537,6 +537,17 @@ function setupIntervalsBlocks(activity) {
         const saveNoteCount = tur.singer.notesPlayed;
         const saveMeter = saveMeterState(tur.singer);
         const saveMusicalState = saveMeasurementMusicalState(tur.singer);
+        const saveSynthTuning = {
+            inTemperament: logo.synth.inTemperament,
+            startingPitch: logo.synth.startingPitch,
+            changeInTemperament: logo.synth.changeInTemperament,
+            // Frequency lookup replaces the table when applying a tuning change.
+            noteFrequencies: logo.synth.noteFrequencies
+        };
+        const saveUserTemperament = logo._userTemperament;
+        const initialTemperamentCount = logo.temperamentSelected.length;
+        const customMode = MUSICALMODES.custom;
+        const saveCustomMode = Array.isArray(customMode) ? customMode.slice() : customMode;
 
         tur.singer.suppressOutput = true;
         tur.singer.justCounting.push(true);
@@ -553,9 +564,15 @@ function setupIntervalsBlocks(activity) {
 
         try {
             // Run the program from the specified block
-            logo.runWithoutNotation(turtle, () =>
-                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
-            );
+            logo.runWithoutNotation(turtle, () => {
+                try {
+                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
+                } finally {
+                    // An aborted stack can leave clamps open. Keep the enclosing signals
+                    // excluded until the measured clamps have finished their teardown.
+                    logo.dispatchUnissuedSignals(tur, true);
+                }
+            });
 
             if (
                 tur.singer.firstPitch.length > initialFirstPitchLength &&
@@ -583,6 +600,10 @@ function setupIntervalsBlocks(activity) {
             tur.singer.notesPlayed = saveNoteCount;
             restoreMeterState(tur.singer, saveMeter);
             restoreMeasurementMusicalState(tur.singer, saveMusicalState);
+            Object.assign(logo.synth, saveSynthTuning);
+            logo._userTemperament = saveUserTemperament;
+            logo.temperamentSelected.length = initialTemperamentCount;
+            MUSICALMODES.custom = saveCustomMode;
 
             // Restore previous state
             logo.boxes = saveBoxes;
