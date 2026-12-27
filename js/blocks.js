@@ -9098,7 +9098,6 @@ class Blocks {
             if (block.name === "multisample") {
                 block.setMultisampleValue(value);
                 block.updateCache();
-                block._updateAccessibleElement?.();
                 this.activity.refreshCanvas();
                 return;
             }

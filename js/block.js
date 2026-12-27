@@ -2669,6 +2669,7 @@ class Block {
         this.blocks.activity?.logo?.invalidateMultisampleRun?.(this);
         this.value = snapshot;
         this.blocks.updateBlockText(this.blockIndex);
+        this._updateAccessibleElement();
         if (recordHistory && JSON.stringify(previous) !== JSON.stringify(snapshot)) {
             this._recordValueChange(
                 previous === undefined ? undefined : JSON.parse(JSON.stringify(previous)),
@@ -5793,7 +5794,7 @@ class Block {
         }
         // A file block holds [filename, contents], and the contents can be a data URL or the
         // whole text of the file, so announce only the filename.
-        let value = this.value;
+        let value = this.name === "multisample" ? this.getMultisampleLabel() : this.value;
         if (["audiofile", "loadFile"].includes(this.name) && Array.isArray(value)) {
             value = value.slice(0, 1);
         }

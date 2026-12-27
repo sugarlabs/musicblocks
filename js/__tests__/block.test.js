@@ -3916,6 +3916,32 @@ describe("Block Foundation", () => {
             expect(block.getAccessibleLabel()).toBe("forward, value: 100");
         });
 
+        it("refreshes the accessible instrument name without announcing its recordings", () => {
+            block.name = "multisample";
+            block.protoblock.staticLabels = ["Multisample instrument"];
+            block.blocks.updateBlockText = jest.fn();
+            const el = block._setupAccessibleElement();
+            const previousValidator = global.validateMultisample;
+            global.validateMultisample = jest.fn();
+            try {
+                const value = {
+                    type: "multisample",
+                    version: 1,
+                    name: "Reeds",
+                    samples: [{ name: "low.wav", root: "C3", data: "data:audio/wav;base64,AAAA" }]
+                };
+                block.setMultisampleValue(value);
+                expect(el.getAttribute("aria-label")).toBe("Multisample instrument, value: Reeds");
+                block.setMultisampleValue({ ...value, name: "Bells" });
+                expect(el.getAttribute("aria-label")).toBe("Multisample instrument, value: Bells");
+                block.setMultisampleValue({ ...value, version: 2 });
+                expect(el.getAttribute("aria-label")).toContain("Unsupported instrument: Reeds");
+            } finally {
+                if (previousValidator === undefined) delete global.validateMultisample;
+                else global.validateMultisample = previousValidator;
+            }
+        });
+
         it("getAccessibleLabel uses overrideName when present", () => {
             block.overrideName = "myCustomFunction";
             expect(block.getAccessibleLabel()).toBe("myCustomFunction block");
