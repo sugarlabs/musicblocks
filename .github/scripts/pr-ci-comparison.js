@@ -25,7 +25,11 @@ const zlib = require("zlib");
 const COMPARISON_MARKER = "<!-- pr-ci-comparison:v1 -->";
 const TRUSTED_BOT_AUTHOR = "github-actions[bot]";
 const MANIFEST_ARTIFACT_NAME = "jest-failure-manifest";
+const MANIFEST_ARTIFACT_PREFIX = "failure-manifest-";
 const MANIFEST_FILE_NAME = "jest-failure-manifest.json";
+const UNIFIED_MANIFEST_FILE_NAME = "failure-manifest.json";
+const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "action_required"]);
+const VALID_BASELINE_CONCLUSIONS = new Set(["success", "failure"]);
 const AGGREGATOR_JOB_NAMES = new Set(["CI passed"]);
 const STRUCTURED_JOB_MAP = {
     "Jest tests & coverage": "Jest",
@@ -1179,6 +1183,511 @@ function formatSuccessComment(prRun) {
 }
 
 /**
+ * Resolves the pull request associated with a `workflow_run` event, including fork PRs
+ * where `workflow_run.pull_requests` is empty.
+ *
+ * @param {Object} params - API client and run metadata.
+ * @returns {Promise<Object|null>} Pull request object or null.
+ */
+async function resolvePullRequest({ github, owner, repo, workflowRun }) {
+    const linked = Array.isArray(workflowRun && workflowRun.pull_requests)
+        ? workflowRun.pull_requests
+        : [];
+    if (linked.length > 0 && Number.isFinite(linked[0].number)) {
+        const res = await github.rest.pulls.get({
+            owner,
+            repo,
+            pull_number: linked[0].number
+        });
+        return res && res.data ? res.data : null;
+    }
+
+    const headSha = workflowRun && workflowRun.head_sha;
+    if (!headSha) {
+        return null;
+    }
+
+    const openPrs = await github.paginate(github.rest.pulls.list, {
+        owner,
+        repo,
+        state: "open",
+        per_page: 100
+    });
+    const matched = openPrs.find(pr => pr && pr.head && pr.head.sha === headSha);
+    if (!matched) {
+        return null;
+    }
+
+    if (matched.base && matched.base.sha && matched.head && matched.head.sha) {
+        return matched;
+    }
+    const fullPr = await github.rest.pulls.get({
+        owner,
+        repo,
+        pull_number: matched.number
+    });
+    return fullPr && fullPr.data ? fullPr.data : matched;
+}
+
+/**
+ * Lists failed and succeeded non-aggregator jobs for a workflow run.
+ *
+ * @param {Object} params - API client and run metadata.
+ * @returns {Promise<{failedJobs: Array<Object>, passedJobs: Array<string>}>} Job summaries.
+ */
+async function fetchRunJobs({ github, owner, repo, runId }) {
+    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+        owner,
+        repo,
+        run_id: runId,
+        per_page: 100
+    });
+    const failedJobs = [];
+    const passedJobs = [];
+    for (const job of jobs) {
+        if (!job || !job.name || AGGREGATOR_JOB_NAMES.has(job.name)) {
+            continue;
+        }
+        if (FAILED_CONCLUSIONS.has(job.conclusion)) {
+            failedJobs.push({
+                name: job.name,
+                conclusion: job.conclusion,
+                htmlUrl: job.html_url || ""
+            });
+        } else if (job.conclusion === "success") {
+            passedJobs.push(job.name);
+        }
+    }
+    return { failedJobs, passedJobs };
+}
+
+/**
+ * Downloads and merges all failure manifests (`jest-failure-manifest` and `failure-manifest-*`)
+ * from a workflow run's artifacts while preserving 1A/2A execution, fingerprint, and duplicate metadata.
+ *
+ * @param {Object} params - API client and run metadata.
+ * @returns {Promise<Object|null>} Merged manifest or null if none found.
+ */
+async function downloadManifestForRun({ github, owner, repo, runId }) {
+    const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+        owner,
+        repo,
+        run_id: runId,
+        per_page: 100
+    });
+    const manifestArtifacts = artifacts.filter(
+        item =>
+            item &&
+            !item.expired &&
+            (item.name === MANIFEST_ARTIFACT_NAME ||
+                (typeof item.name === "string" && item.name.startsWith(MANIFEST_ARTIFACT_PREFIX)))
+    );
+    if (manifestArtifacts.length === 0) {
+        return null;
+    }
+
+    const merged = new Map();
+    const skippedSet = new Set();
+    const executedFileSet = new Set();
+    const passedHashSet = new Set();
+    const duplicates = {};
+    let hasSkipped = false;
+    let hasExecutedFiles = false;
+    let hasPassedHashes = false;
+    let hasDuplicates = false;
+    let manifestSha = null;
+    let fingerprintVersion = null;
+
+    for (const artifact of manifestArtifacts) {
+        const res = await github.rest.actions.downloadArtifact({
+            owner,
+            repo,
+            artifact_id: artifact.id,
+            archive_format: "zip"
+        });
+        const targetFile =
+            artifact.name === MANIFEST_ARTIFACT_NAME
+                ? MANIFEST_FILE_NAME
+                : UNIFIED_MANIFEST_FILE_NAME;
+        let rawBuffer;
+        try {
+            rawBuffer = extractFileFromZipBuffer(res.data, targetFile);
+        } catch {
+            rawBuffer = extractFileFromZipBuffer(res.data, MANIFEST_FILE_NAME);
+        }
+        const parsed = parseManifest(rawBuffer.toString("utf8"));
+        for (const item of parsed.failures) {
+            const key = getItemKey(item);
+            if (!merged.has(key)) {
+                merged.set(key, item);
+            }
+        }
+        if (parsed.sha && (!manifestSha || artifact.name === MANIFEST_ARTIFACT_NAME)) {
+            manifestSha = parsed.sha;
+        }
+        if (
+            Number.isInteger(parsed.fingerprintVersion) &&
+            (fingerprintVersion === null || artifact.name === MANIFEST_ARTIFACT_NAME)
+        ) {
+            fingerprintVersion = parsed.fingerprintVersion;
+        }
+        if (parsed.duplicates && typeof parsed.duplicates === "object") {
+            hasDuplicates = true;
+            for (const [hash, count] of Object.entries(parsed.duplicates)) {
+                duplicates[hash] = Math.max(duplicates[hash] || 0, count);
+            }
+        }
+        if (Array.isArray(parsed.skipped)) {
+            hasSkipped = true;
+            parsed.skipped.forEach(entry => skippedSet.add(entry));
+        }
+        if (Array.isArray(parsed.executedFiles)) {
+            hasExecutedFiles = true;
+            parsed.executedFiles.forEach(file => executedFileSet.add(file));
+        }
+        if (Array.isArray(parsed.passedHashes)) {
+            hasPassedHashes = true;
+            parsed.passedHashes.forEach(hash => passedHashSet.add(hash));
+        }
+    }
+
+    const manifest = {
+        schemaVersion: 2,
+        failures: Array.from(merged.values()).sort(
+            (a, b) => a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "")
+        )
+    };
+    if (manifestSha) {
+        manifest.sha = manifestSha;
+    }
+    if (fingerprintVersion !== null) {
+        manifest.fingerprintVersion = fingerprintVersion;
+    }
+    if (hasDuplicates) {
+        manifest.duplicates = duplicates;
+    }
+    if (hasSkipped) {
+        manifest.skipped = Array.from(skippedSet).sort();
+    }
+    if (hasExecutedFiles) {
+        manifest.executedFiles = Array.from(executedFileSet).sort();
+    }
+    if (hasPassedHashes) {
+        manifest.passedHashes = Array.from(passedHashSet).sort();
+    }
+    return manifest;
+}
+
+/**
+ * Resolves the exact `master` commit SHA that the PR CI run was merged against
+ * (`parents[0].sha` of the tested merge commit) rather than a stale `pr.base.sha`.
+ *
+ * @param {Object} params - API client, PR, run, and PR manifest metadata.
+ * @returns {Promise<string|null>} Tested `master` commit SHA or `pr.base.sha` fallback.
+ */
+async function resolveTestedBaseSha({ github, owner, repo, pr, workflowRun, prManifest }) {
+    const fallbackBaseSha = (pr && pr.base && pr.base.sha) || null;
+    const headSha = workflowRun && workflowRun.head_sha;
+    const mergeSha =
+        (prManifest && prManifest.sha) ||
+        (pr && pr.head && pr.head.sha === headSha ? pr.merge_commit_sha : null);
+
+    if (!mergeSha || mergeSha === headSha) {
+        return fallbackBaseSha;
+    }
+
+    try {
+        const res = await github.rest.repos.getCommit({
+            owner,
+            repo,
+            ref: mergeSha
+        });
+        const parents = Array.isArray(res && res.data && res.data.parents) ? res.data.parents : [];
+        if (
+            parents.length >= 2 &&
+            parents[0] &&
+            parents[0].sha &&
+            (!headSha || (parents[1] && parents[1].sha === headSha))
+        ) {
+            return parents[0].sha;
+        }
+    } catch {
+        return fallbackBaseSha;
+    }
+
+    return fallbackBaseSha;
+}
+
+/**
+ * Finds the best `master` baseline run with an available manifest.
+ * Prefers the exact tested `master` commit run; falls back to the latest valid `master` run.
+ *
+ * @param {Object} params - API client and lookup parameters.
+ * @returns {Promise<{run: Object, manifest: Object, matchType: string}|null>} Baseline data or null.
+ */
+async function findBaselineMaster({ github, owner, repo, workflowId, baseSha }) {
+    const res = await github.rest.actions.listWorkflowRuns({
+        owner,
+        repo,
+        workflow_id: workflowId,
+        branch: "master",
+        event: "push",
+        status: "completed",
+        per_page: 30
+    });
+    const runs = Array.isArray(res && res.data && res.data.workflow_runs)
+        ? res.data.workflow_runs
+        : [];
+    const expectedRepo = `${owner}/${repo}`;
+    const validRuns = runs.filter(
+        run =>
+            run &&
+            VALID_BASELINE_CONCLUSIONS.has(run.conclusion) &&
+            (!run.head_repository || run.head_repository.full_name === expectedRepo)
+    );
+
+    if (baseSha) {
+        const baseMatch = validRuns.find(run => run.head_sha === baseSha);
+        if (baseMatch) {
+            const manifest = await downloadManifestForRun({
+                github,
+                owner,
+                repo,
+                runId: baseMatch.id
+            });
+            if (manifest) {
+                return { run: baseMatch, manifest, matchType: "pr-base" };
+            }
+        }
+    }
+
+    for (const run of validRuns) {
+        if (baseSha && run.head_sha === baseSha) {
+            continue;
+        }
+        const manifest = await downloadManifestForRun({
+            github,
+            owner,
+            repo,
+            runId: run.id
+        });
+        if (manifest) {
+            return { run, manifest, matchType: "latest-master" };
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Finds the bot's existing sticky comparison comment on a PR, ignoring non-bot comments.
+ *
+ * @param {Object} params - API client and PR number.
+ * @returns {Promise<Object|null>} Existing comment or null.
+ */
+async function findTrustedComparisonComment({ github, owner, repo, prNumber }) {
+    const comments = await github.paginate(github.rest.issues.listComments, {
+        owner,
+        repo,
+        issue_number: prNumber,
+        per_page: 100
+    });
+    for (let i = comments.length - 1; i >= 0; i--) {
+        const comment = comments[i];
+        if (
+            comment &&
+            comment.user &&
+            comment.user.login === TRUSTED_BOT_AUTHOR &&
+            typeof comment.body === "string" &&
+            comment.body.includes(COMPARISON_MARKER)
+        ) {
+            return comment;
+        }
+    }
+    return null;
+}
+
+/**
+ * Creates or updates the sticky comparison comment on a PR.
+ *
+ * @param {Object} params - API client, PR number, existing comment, and body.
+ * @returns {Promise<string>} `"created"` or `"updated"`.
+ */
+async function upsertComparisonComment({ github, owner, repo, prNumber, existingComment, body }) {
+    if (existingComment && Number.isFinite(existingComment.id)) {
+        await github.rest.issues.updateComment({
+            owner,
+            repo,
+            comment_id: existingComment.id,
+            body
+        });
+        return "updated";
+    }
+    await github.rest.issues.createComment({
+        owner,
+        repo,
+        issue_number: prNumber,
+        body
+    });
+    return "created";
+}
+
+/**
+ * Main handler invoked by `.github/workflows/pr-ci-comparison.yml`.
+ *
+ * @param {Object} params - `actions/github-script` context objects.
+ * @returns {Promise<Object>} Outcome summary for workflow logging and tests.
+ */
+async function handlePrCiComparison({ github, context, core }) {
+    const { owner, repo } = context.repo;
+    const workflowRun = context.payload && context.payload.workflow_run;
+
+    if (
+        workflowRun &&
+        workflowRun.repository &&
+        workflowRun.repository.full_name &&
+        workflowRun.repository.full_name !== `${owner}/${repo}`
+    ) {
+        return { action: "ignored-repository" };
+    }
+    if (!workflowRun || workflowRun.event !== "pull_request") {
+        return { action: "ignored-non-pr" };
+    }
+
+    const conclusion = workflowRun.conclusion;
+    const isSuccess = conclusion === "success";
+    const isFailure = FAILED_CONCLUSIONS.has(conclusion);
+    if (!isSuccess && !isFailure) {
+        return { action: "ignored-conclusion", conclusion };
+    }
+
+    const pr = await resolvePullRequest({ github, owner, repo, workflowRun });
+    if (!pr) {
+        core.info(`No open PR found for head SHA ${workflowRun.head_sha || "unknown"}.`);
+        return { action: "no-pr-found" };
+    }
+
+    if (pr.head && pr.head.sha !== workflowRun.head_sha) {
+        core.info(
+            `PR #${pr.number} head moved (${workflowRun.head_sha} -> ${pr.head.sha}); skipping stale run.`
+        );
+        return { action: "skipped-stale-head", prNumber: pr.number };
+    }
+
+    const existingComment = await findTrustedComparisonComment({
+        github,
+        owner,
+        repo,
+        prNumber: pr.number
+    });
+
+    if (isSuccess) {
+        if (!existingComment) {
+            return { action: "skipped-green-no-comment", prNumber: pr.number };
+        }
+        const body = formatSuccessComment(workflowRun);
+        const op = await upsertComparisonComment({
+            github,
+            owner,
+            repo,
+            prNumber: pr.number,
+            existingComment,
+            body
+        });
+        return { action: `${op}-resolved-comment`, prNumber: pr.number };
+    }
+
+    const [prJobs, prManifest] = await Promise.all([
+        fetchRunJobs({ github, owner, repo, runId: workflowRun.id }).catch(err => {
+            core.warning(`Failed to fetch job statuses: ${err.message}`);
+            return { failedJobs: [], passedJobs: null };
+        }),
+        downloadManifestForRun({ github, owner, repo, runId: workflowRun.id }).catch(err => {
+            core.warning(`Failed to download PR manifest: ${err.message}`);
+            return null;
+        })
+    ]);
+
+    let masterBaseline = null;
+    let testedBaseSha = pr.base && pr.base.sha;
+    if (prManifest) {
+        testedBaseSha = await resolveTestedBaseSha({
+            github,
+            owner,
+            repo,
+            pr,
+            workflowRun,
+            prManifest
+        });
+        masterBaseline = await findBaselineMaster({
+            github,
+            owner,
+            repo,
+            workflowId: workflowRun.workflow_id,
+            baseSha: testedBaseSha
+        }).catch(err => {
+            core.warning(`Failed to fetch master baseline manifest: ${err.message}`);
+            return null;
+        });
+    }
+
+    let diff = null;
+    if (prManifest && masterBaseline) {
+        const masterJobs = await fetchRunJobs({
+            github,
+            owner,
+            repo,
+            runId: masterBaseline.run.id
+        }).catch(err => {
+            core.warning(`Failed to fetch master job statuses: ${err.message}`);
+            return { failedJobs: [], passedJobs: null };
+        });
+        const enrichedMaster = appendJobLevelFailures(
+            masterBaseline.manifest,
+            masterJobs.failedJobs,
+            masterJobs.passedJobs
+        );
+        const enrichedPr = appendJobLevelFailures(prManifest, prJobs.failedJobs, prJobs.passedJobs);
+        diff = compareManifests(enrichedMaster, enrichedPr);
+    }
+
+    const effectivePr = testedBaseSha
+        ? { ...pr, base: { ...(pr.base || {}), sha: testedBaseSha } }
+        : pr;
+    const body = formatFailureComment({
+        prRun: workflowRun,
+        pr: effectivePr,
+        masterBaseline,
+        diff,
+        prManifest,
+        failedJobs: prJobs.failedJobs
+    });
+
+    const op = await upsertComparisonComment({
+        github,
+        owner,
+        repo,
+        prNumber: pr.number,
+        existingComment,
+        body
+    });
+
+    return {
+        action: `${op}-failure-comment`,
+        prNumber: pr.number,
+        baselineMatchType: masterBaseline ? masterBaseline.matchType : null,
+        diffCounts: diff
+            ? {
+                  existing: diff.existing.length,
+                  newFailures: diff.newFailures.length,
+                  fixed: diff.fixed.length,
+                  inconclusive: diff.inconclusive.length
+              }
+            : null
+    };
+}
+
+/**
  * CLI runner for `--build-manifest <input> <output>`.
  *
  * @param {Array<string>} [args] - CLI arguments.
@@ -1230,5 +1739,12 @@ module.exports = {
     compareManifests,
     formatFailureComment,
     formatSuccessComment,
+    resolvePullRequest,
+    fetchRunJobs,
+    downloadManifestForRun,
+    resolveTestedBaseSha,
+    findBaselineMaster,
+    findTrustedComparisonComment,
+    handlePrCiComparison,
     runCli
 };
