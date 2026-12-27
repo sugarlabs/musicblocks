@@ -1568,8 +1568,11 @@ function _buildPreamble(
  * @param {Array<number>} noteEndIds - each note's own trailing hidden
  *     spacer's id, parallel to noteStartIds
  * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
+ * @param {Array<{before: number|null, after: number|null}>} noteVolumes - the
+ *     synth volume before and after each note's own dynamics (null if none yet)
  * @param {{beats: number, beatType: number}} timeSignature
  * @param {number} blockId - the next free block id
+ * @param {string} instrumentName - resolved instrument for the part
  * @param {number} [earlierSlurBlocks] - slur blocks earlier parts added to
  *     blockId; they are optional, so the expansion cap does not count them
  * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
@@ -1585,8 +1588,10 @@ function _applyRepeats(
     noteEndIds,
     noteTempoBpms,
     noteKeys,
+    noteVolumes,
     timeSignature,
     blockId,
+    instrumentName,
     earlierSlurBlocks = 0
 ) {
     let firstBlockId = noteStartIds[0];
@@ -1738,6 +1743,12 @@ function _applyRepeats(
         const needsKeyReset = noteKeys
             .slice(startIndex, endIndex + 1)
             .some(key => key.root !== startKey.root || key.mode !== startKey.mode);
+        // A later pass must start at the volume the first pass started at, unless its
+        // first note sets a dynamic of its own.
+        const startVolume = noteVolumes[startIndex].before ?? _MXML_DYNAMIC_VOLUMES.mp;
+        const needsVolumeReset =
+            noteVolumes[startIndex].before === noteVolumes[startIndex].after &&
+            (noteVolumes[endIndex].after ?? _MXML_DYNAMIC_VOLUMES.mp) !== startVolume;
 
         if (
             firstEndingStartIndex !== null &&
@@ -1780,6 +1791,20 @@ function _applyRepeats(
                     else setNext(previousEnd, resetTempoBlocks[0][0]);
                     clonePrevId = resetTempoBlocks[5][0];
                 }
+                const resetVolumeBlocks = needsVolumeReset
+                    ? _createVolumeBlocks(blockId, startVolume, clonePrevId, instrumentName)
+                    : [];
+                blockId += resetVolumeBlocks.length;
+                if (needsVolumeReset) {
+                    if (resetTempoBlocks.length > 0) {
+                        resetTempoBlocks[5][4][1] = resetVolumeBlocks[0][0];
+                    } else if (needsKeyReset) {
+                        resetKeyBlocks[0][4][3] = resetVolumeBlocks[0][0];
+                    } else {
+                        setNext(previousEnd, resetVolumeBlocks[0][0]);
+                    }
+                    clonePrevId = resetVolumeBlocks[0][0];
+                }
                 const copy = cloneNotes(
                     cloneStartIndex,
                     cloneEndIndex,
@@ -1787,13 +1812,20 @@ function _applyRepeats(
                     durationOverrides,
                     unwrappedNoteIndices
                 );
-                if (resetTempoBlocks.length === 0) {
+                if (needsVolumeReset) {
+                    resetVolumeBlocks[0][4][3] = copy.firstId;
+                } else if (resetTempoBlocks.length === 0) {
                     if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
                     else setNext(previousEnd, copy.firstId);
                 } else {
                     resetTempoBlocks[5][4][1] = copy.firstId;
                 }
-                copies.push(...resetKeyBlocks, ...resetTempoBlocks, ...copy.blocks);
+                copies.push(
+                    ...resetKeyBlocks,
+                    ...resetTempoBlocks,
+                    ...resetVolumeBlocks,
+                    ...copy.blocks
+                );
                 previousEnd = copy.blocks.find(block => block[0] === copy.lastId);
             };
             for (let pass = 2; pass < times; pass++) {
@@ -1836,26 +1868,29 @@ function _applyRepeats(
         const resetTempoId = Number.isFinite(startTempoBpm)
             ? blockId + 2 + (needsKeyReset ? 3 : 0)
             : null;
-        blockId += 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6);
+        const resetVolumeId = needsVolumeReset
+            ? blockId + 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6)
+            : null;
+        blockId +=
+            2 +
+            (needsKeyReset ? 3 : 0) +
+            (resetTempoId === null ? 0 : 6) +
+            (needsVolumeReset ? 3 : 0);
+        const bodyStartId = resetVolumeId ?? startBlock[0];
 
         const repeatBlock = [
             repeatId,
             "repeat",
             0,
             0,
-            [prevId, countId, resetKeyId ?? resetTempoId ?? startBlock[0], nextFlowId]
+            [prevId, countId, resetKeyId ?? resetTempoId ?? bodyStartId, nextFlowId]
         ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
 
         if (needsKeyReset)
             repeatBlocks.push(
-                ..._createMxmlKeyBlocks(
-                    resetKeyId,
-                    startKey,
-                    repeatId,
-                    resetTempoId ?? startBlock[0]
-                )
+                ..._createMxmlKeyBlocks(resetKeyId, startKey, repeatId, resetTempoId ?? bodyStartId)
             );
 
         if (resetTempoId !== null) {
@@ -1865,9 +1900,20 @@ function _applyRepeats(
                     startTempoBpm,
                     timeSignature,
                     resetKeyId ?? repeatId,
-                    startBlock[0]
+                    bodyStartId
                 )
             );
+        }
+
+        if (needsVolumeReset) {
+            const volumeBlocks = _createVolumeBlocks(
+                resetVolumeId,
+                startVolume,
+                resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5,
+                instrumentName
+            );
+            volumeBlocks[0][4][3] = startBlock[0];
+            repeatBlocks.push(...volumeBlocks);
         }
 
         if (startIndex === 0) {
@@ -1884,7 +1930,8 @@ function _applyRepeats(
             const prevSlot = prevBlock[4].indexOf(startBlock[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startBlock[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
+        startBlock[4][0] =
+            resetVolumeId ?? (resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5);
         setNext(endBlock, null);
         if (nextFlowId !== null) {
             byId.get(nextFlowId)[4][0] = repeatId;
@@ -2324,6 +2371,7 @@ function _processPart(
     const noteEndIds = [];
     const noteTempoBpms = [];
     const noteKeys = [];
+    const noteVolumes = [];
     const repeats = [];
     const repeatStack = [{ startIndex: null, firstEndingStartIndex: null, bodyTieDurations: [] }];
     const openEndings = [];
@@ -2355,6 +2403,7 @@ function _processPart(
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
+    let currentVolume = null;
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
@@ -2383,6 +2432,8 @@ function _processPart(
             blockId += keyBlocks.length;
             pendingKey = null;
         }
+        const volumeBefore = currentVolume;
+        if (pendingVolumes.length > 0) currentVolume = pendingVolumes.at(-1);
         pendingVolumes.forEach(volume => {
             const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId, instrumentName);
             noteBlocks.push(...volumeBlocks);
@@ -2411,6 +2462,7 @@ function _processPart(
         noteEndIds.push(blocks[blocks.length - 1][0]);
         noteTempoBpms.push(currentTempoBpm);
         noteKeys.push(currentKey);
+        noteVolumes.push({ before: volumeBefore, after: currentVolume });
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
@@ -2835,8 +2887,10 @@ function _processPart(
         noteEndIds,
         noteTempoBpms,
         noteKeys,
+        noteVolumes,
         timeSignature,
         blockId,
+        instrumentName,
         earlierSlurBlocks
     );
 
