@@ -1561,7 +1561,7 @@ describe("Blocks Foundation", () => {
                     // What Move to trash in the block's context menu does.
                     const from = blocks.dockOf(root);
                     blocks.activeBlock = 1;
-                    blocks.extract();
+                    blocks.extract(false);
                     blocks.sendStackToTrash(root, true, from, true);
                     expect(parent.connections[1]).toBe(2);
 
@@ -1578,32 +1578,69 @@ describe("Blocks Foundation", () => {
                     expect(blocks.trashPositions[1].dock).toMatchObject({ parent: 0, slot: 1 });
                 });
 
+                it("does not dock a block deleted from its context menu to a stack beside it", async () => {
+                    // A second stack, its open dock right where a block pulled out
+                    // of the first one used to be moved.
+                    const x = 100 + 4 * STANDARDBLOCKHEIGHT;
+                    blocks.blockList.push(flow(x, 100, [null, 4]), flow(x, 140, [3, null]));
+                    blocks.blockList.forEach((block, id) => {
+                        block.blockIndex = id;
+                        block.width = 80;
+                        block.height = 40;
+                        block.show = jest.fn();
+                        block.hide = jest.fn();
+                        block.regenerateArtwork = jest.fn();
+                        block.container.uncache = jest.fn();
+                        block.container.cache = jest.fn();
+                        block.hasValueDrivenLabel = () => false;
+                        block.isClampBlock = () => false;
+                    });
+                    const [, , , neighbour, below] = blocks.blockList;
+                    blocks.scheduleCheckBounds = jest.fn();
+                    blocks.moveBlockRelative = (id, dx, dy) => {
+                        blocks.blockList[id].container.x += dx;
+                        blocks.blockList[id].container.y += dy;
+                    };
+                    const from = blocks.dockOf(root);
+                    blocks.activeBlock = 1;
+                    blocks.extract(false);
+                    blocks.sendStackToTrash(root, true, from, true);
+
+                    await blocks.undoAction();
+                    await blocks.redoAction();
+                    expect(root.trash).toBe(true);
+                    expect(below.trash).toBe(false);
+                    expect(neighbour.connections[1]).toBe(4);
+                    expect(below.connections[0]).toBe(3);
+                });
+
                 it("keeps a loose block in place and unselected across undo and redo", async () => {
                     blocks.blockList.forEach(block => {
                         block.hasValueDrivenLabel = () => false;
                         block.isClampBlock = () => false;
                     });
                     blocks.scheduleCheckBounds = jest.fn();
-                    blocks.moveBlockRelative = (id, dx, dy) => {
-                        blocks.isBlockMoving = true;
+                    blocks.moveBlockRelative = jest.fn((id, dx, dy) => {
                         blocks.blockList[id].container.x += dx;
                         blocks.blockList[id].container.y += dy;
-                    };
+                    });
                     parent.connections[1] = null;
                     root.connections = [null, null];
                     blocks.blockList[2] = null;
                     const from = blocks.dockOf(root);
                     blocks.activeBlock = 1;
-                    blocks.extract();
+                    blocks.extract(false);
                     blocks.sendStackToTrash(root, true, from, true);
 
                     await blocks.undoAction();
                     const { x, y } = root.container;
                     expect(blocks.activeBlock).toBeNull();
                     for (let i = 0; i < 2; i++) {
+                        blocks.moveBlockRelative.mockClear();
                         await blocks.redoAction();
                         expect(blocks.activeBlock).toBeNull();
-                        expect(blocks.isBlockMoving).toBe(false);
+                        // Moving a block marks a drag in progress.
+                        expect(blocks.moveBlockRelative).not.toHaveBeenCalled();
                         await blocks.undoAction();
                         expect(root.container).toMatchObject({ x, y });
                     }

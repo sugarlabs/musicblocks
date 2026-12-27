@@ -233,7 +233,9 @@ const piemenuBlockContext = block => {
         // Undo can put it back there.
         const from = that.blocks.dockOf(target);
         that.blocks.activeBlock = blockBlock;
-        that.blocks.extract();
+        // Don't let the block dock to a stack it lands next to, or that
+        // stack's blocks would go to the trash with it.
+        that.blocks.extract(false);
         that.blocks.sendStackToTrash(target, true, from, true);
         docById("contextWheelDiv").style.display = "none";
         // prompting a notification on deleting any block

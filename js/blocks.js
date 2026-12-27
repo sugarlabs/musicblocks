@@ -1245,16 +1245,18 @@ class Blocks {
         /**
          * Extract the blocks
          * @public
+         * @param {boolean} [snap=true] - false leaves the block where it is instead
+         *     of moving it aside and docking it to whatever it lands near
          * @returns {void}
          */
-        this.extract = () => {
+        this.extract = (snap = true) => {
             if (this.activeBlock !== null) {
                 /** Don't extract silence blocks. */
                 if (this.blockList[this.activeBlock].name !== "rest2") {
                     const thisBlock = this.activeBlock;
 
                     const parentExpandableBlk = this.insideExpandableBlock(thisBlock);
-                    this._extractBlock(this.activeBlock, true);
+                    this._extractBlock(this.activeBlock, true, snap);
 
                     this.addDefaultBlock(parentExpandableBlk, thisBlock);
                 }
@@ -1265,10 +1267,11 @@ class Blocks {
          * Pull a block from a stack, then readjust the docks.
          * @param - blk - blocks
          * @param - adjustDock - new variable
+         * @param {boolean} [snap=true] - see extract()
          * @private
          * @returns {void}
          */
-        this._extractBlock = async (blk, adjustDock) => {
+        this._extractBlock = async (blk, adjustDock, snap = true) => {
             /** Remove a single block from within a stack. */
             const blkObj = this.blockList[blk];
 
@@ -1323,8 +1326,10 @@ class Blocks {
                     this.blockList[firstConnection].connections[connectionIdx] = lastConnection;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                if (snap) {
+                    this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
+                    this.blockMoved(blk);
+                }
 
                 if (adjustDock && firstConnection !== null) {
                     this.adjustDocks(firstConnection, true);
@@ -1343,8 +1348,10 @@ class Blocks {
                     blkObj.connections[0] = null;
                 }
 
-                this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
-                this.blockMoved(blk);
+                if (snap) {
+                    this.moveStackRelative(blk, 4 * STANDARDBLOCKHEIGHT, 0);
+                    this.blockMoved(blk);
+                }
             }
         };
 
@@ -9521,21 +9528,10 @@ class Blocks {
                     // A block deleted from its context menu went to the trash on
                     // its own, without the blocks below it.
                     if (action.extracted) {
-                        // extract() also shifts the block to the right. Move it
-                        // back so each Redo leaves it at the same spot.
-                        const { x, y } = block.container;
                         const active = this.activeBlock;
                         this.activeBlock = action.blockId;
-                        this.extract();
+                        this.extract(false);
                         this.activeBlock = active;
-                        this.moveStackRelative(
-                            action.blockId,
-                            x - block.container.x,
-                            y - block.container.y
-                        );
-                        // moveStackRelative marks a drag in progress, which would
-                        // block selecting on the canvas until the next drag.
-                        this.isBlockMoving = false;
                         this.sendStackToTrash(block, true, action.from);
                     } else {
                         this.sendStackToTrash(block);

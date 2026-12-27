@@ -427,7 +427,7 @@ describe("piemenuBlockContext", () => {
         wheel.navItems[2].navigateFunction();
 
         expect(block.blocks.activeBlock).toBe(block.blockIndex);
-        expect(block.blocks.extract).toHaveBeenCalled();
+        expect(block.blocks.extract).toHaveBeenCalledWith(false);
         // Undo needs the dock the block had before it was pulled out.
         expect(block.blocks.dockOf.mock.invocationCallOrder[0]).toBeLessThan(
             block.blocks.extract.mock.invocationCallOrder[0]
