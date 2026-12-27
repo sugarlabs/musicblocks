@@ -4532,17 +4532,22 @@ class Blocks {
          * Rename the block boxes.
          * @param - oldName - old name of boxes
          * @param - newName - new variable
+         * @param {number[]|null} [targetIds=null] - optional block indices to restrict rename to
          * @public
-         * return {void}
+         * return {number[]} indices of renamed blocks
          */
-        this.renameBoxes = (oldName, newName) => {
-            if (oldName === newName || oldName === _("box")) {
-                return;
+        this.renameBoxes = (oldName, newName, targetIds = null) => {
+            if (oldName === newName || (!targetIds && oldName === _("box"))) {
+                return [];
             }
 
+            const targets = targetIds ? new Set(targetIds) : null;
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
-            for (const block of this.blockList) {
+            const renamedIds = [];
+            for (let idx = 0; idx < this.blockList.length; idx++) {
+                if (targets && !targets.has(idx)) continue;
+                const block = this.blockList[idx];
                 if (!block || block.trash) continue;
                 if (block.name === "text") {
                     const c = block.connections[0];
@@ -4551,6 +4556,7 @@ class Blocks {
                             block.value = newName;
                             block.text.text = newName;
                             blocksToUpdate.push(block);
+                            renamedIds.push(idx);
                         }
                     }
                 }
@@ -4568,23 +4574,29 @@ class Blocks {
                     }
                 });
             }
+            return renamedIds;
         };
 
         /**
          * Rename Storedin boxes.
          * @param - oldName - old name of boxes
          * @param - newName - new variable
+         * @param {number[]|null} [targetIds=null] - optional block indices to restrict rename to
          * @public
-         * return {void}
+         * return {number[]} indices of renamed blocks
          */
-        this.renameStoreinBoxes = (oldName, newName) => {
-            if (oldName === newName || oldName === _("box")) {
-                return;
+        this.renameStoreinBoxes = (oldName, newName, targetIds = null) => {
+            if (oldName === newName || (!targetIds && oldName === _("box"))) {
+                return [];
             }
 
+            const targets = targetIds ? new Set(targetIds) : null;
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
-            for (const block of this.blockList) {
+            const renamedIds = [];
+            for (let idx = 0; idx < this.blockList.length; idx++) {
+                if (targets && !targets.has(idx)) continue;
+                const block = this.blockList[idx];
                 if (!block || block.trash) continue;
                 if (block.name === "text") {
                     const c = block.connections[0];
@@ -4593,6 +4605,7 @@ class Blocks {
                             block.value = newName;
                             block.text.text = newName;
                             blocksToUpdate.push(block);
+                            renamedIds.push(idx);
                         }
                     }
                 } else if (block.name === "storein2") {
@@ -4607,6 +4620,7 @@ class Blocks {
                         }
                         block.regenerateArtwork();
                         blocksToUpdate.push(block);
+                        renamedIds.push(idx);
                     }
                 }
             }
@@ -4623,23 +4637,29 @@ class Blocks {
                     }
                 });
             }
+            return renamedIds;
         };
 
         /**
          * Rename Storedin2 boxes.
          * @param - oldName - old name of boxes
          * @param - newName - new variable
+         * @param {number[]|null} [targetIds=null] - optional block indices to restrict rename to
          * @public
-         * return {void}
+         * return {number[]} indices of renamed blocks
          */
-        this.renameStorein2Boxes = (oldName, newName) => {
-            if (oldName === newName || oldName === _("box")) {
-                return;
+        this.renameStorein2Boxes = (oldName, newName, targetIds = null) => {
+            if (oldName === newName || (!targetIds && oldName === _("box"))) {
+                return [];
             }
 
+            const targets = targetIds ? new Set(targetIds) : null;
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
-            for (const block of this.blockList) {
+            const renamedIds = [];
+            for (let idx = 0; idx < this.blockList.length; idx++) {
+                if (targets && !targets.has(idx)) continue;
+                const block = this.blockList[idx];
                 if (!block || block.trash) continue;
                 if (block.name === "storein2") {
                     if (block.privateData === oldName) {
@@ -4653,6 +4673,7 @@ class Blocks {
                         }
                         block.regenerateArtwork();
                         blocksToUpdate.push(block);
+                        renamedIds.push(idx);
                     }
                 }
             }
@@ -4669,23 +4690,29 @@ class Blocks {
                     }
                 });
             }
+            return renamedIds;
         };
 
         /**
          * Rename Named boxes.
          * @param - oldName - old name of boxes
          * @param - newName - new variable
+         * @param {number[]|null} [targetIds=null] - optional block indices to restrict rename to
          * @public
-         * return {void}
+         * return {number[]} indices of renamed blocks
          */
-        this.renameNamedboxes = (oldName, newName) => {
-            if (oldName === newName || oldName === _("box")) {
-                return;
+        this.renameNamedboxes = (oldName, newName, targetIds = null) => {
+            if (oldName === newName || (!targetIds && oldName === _("box"))) {
+                return [];
             }
 
+            const targets = targetIds ? new Set(targetIds) : null;
             // Collect blocks to update for batched cache update
             const blocksToUpdate = [];
-            for (const block of this.blockList) {
+            const renamedIds = [];
+            for (let idx = 0; idx < this.blockList.length; idx++) {
+                if (targets && !targets.has(idx)) continue;
+                const block = this.blockList[idx];
                 if (!block || block.trash) continue;
                 if (block.name === "namedbox") {
                     if (block.privateData === oldName) {
@@ -4700,6 +4727,7 @@ class Blocks {
                         block.regenerateArtwork();
                         /** Update label... */
                         blocksToUpdate.push(block);
+                        renamedIds.push(idx);
                     }
                 }
             }
@@ -4716,6 +4744,7 @@ class Blocks {
                     }
                 });
             }
+            return renamedIds;
         };
 
         /**
@@ -9027,12 +9056,34 @@ class Blocks {
             this.blockList[blkIdx] = null;
         };
 
-        const applyValueChange = (blockId, value, text, customID, octave = undefined) => {
+        const applyValueChange = (
+            blockId,
+            value,
+            text,
+            customID,
+            octave = undefined,
+            renamedBoxIds = undefined,
+            fromValue = undefined
+        ) => {
             const block = this.blockList[blockId];
             if (!block) {
                 return;
             }
-            if (!["media", "audiofile", "loadFile", "customNote"].includes(block.name)) {
+            if (Array.isArray(renamedBoxIds)) {
+                if (!block.label) block.label = { value, style: {} };
+                block.label.value = value;
+                if (renamedBoxIds.length > 0) {
+                    this.renameBoxes(fromValue, value, renamedBoxIds);
+                    this.renameNamedboxes(fromValue, value, renamedBoxIds);
+                    this.renameStoreinBoxes(fromValue, value, renamedBoxIds);
+                    this.renameStorein2Boxes(fromValue, value, renamedBoxIds);
+                }
+                if (this.palettes) {
+                    this.palettes.hide();
+                    this.palettes.updatePalettes("boxes");
+                    this.palettes.show();
+                }
+            } else if (!["media", "audiofile", "loadFile", "customNote"].includes(block.name)) {
                 if (!block.label) block.label = { value, style: {} };
                 block.label.value = value;
                 block._labelChanged(true, true);
@@ -9480,7 +9531,9 @@ class Blocks {
                     action.oldValue,
                     action.oldText,
                     action.oldCustomID,
-                    action.oldOctave
+                    action.oldOctave,
+                    action.renamedBoxIds,
+                    action.newValue
                 );
             }
 
@@ -9528,7 +9581,9 @@ class Blocks {
                     action.newValue,
                     action.newText,
                     action.newCustomID,
-                    action.newOctave
+                    action.newOctave,
+                    action.renamedBoxIds,
+                    action.oldValue
                 );
             }
 
