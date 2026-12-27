@@ -831,6 +831,19 @@ class SaveInterface {
                 // The same pitch can be spelled C4 in one entry and C4♮ in the next, when a
                 // courtesy natural is shown, so held notes are matched on one spelling.
                 const pitchKey = pitch => normalizeNoteAccidentals(pitch).replace(/♮/g, "");
+                // A track keeps its notes in time order, so the note just added is not always
+                // the last one: a Note is added after the notes inside it but starts first.
+                // Notes already seen are remembered, so the new one is the one not seen yet.
+                const seenNotes = new WeakSet();
+                const newestNote = track => {
+                    for (let i = track.notes.length - 1; i >= 0; i--) {
+                        if (!seenNotes.has(track.notes[i])) {
+                            seenNotes.add(track.notes[i]);
+                            return track.notes[i];
+                        }
+                    }
+                    return undefined;
+                };
 
                 forEachWrittenNote(notes, (noteData, globalTime) => {
                     const duration = noteSeconds(noteData);
@@ -906,9 +919,7 @@ class SaveInterface {
                                     duration: tiedNote.duration,
                                     velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
-                                const movedNote =
-                                    instrumentTrack.notes[instrumentTrack.notes.length - 1];
-                                holdNote(pitch, movedNote, instrumentTrack);
+                                holdNote(pitch, newestNote(instrumentTrack), instrumentTrack);
                                 return;
                             }
                             const notesBefore = instrumentTrack.notes.length;
@@ -993,11 +1004,7 @@ class SaveInterface {
                                 }
                             }
                             if (instrumentTrack.notes.length > notesBefore) {
-                                holdNote(
-                                    pitch,
-                                    instrumentTrack.notes[notesBefore],
-                                    instrumentTrack
-                                );
+                                holdNote(pitch, newestNote(instrumentTrack), instrumentTrack);
                             }
                         });
                     }

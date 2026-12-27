@@ -163,6 +163,13 @@ function makeProgram() {
         drums.forEach(drum => Singer.DrumActions.playDrum(drum, 0, blk));
         listeners[`_playnote_0_${blk}`]();
     };
+    // A Note with other notes inside it.
+    const noteAround = (value, blk, [name, octave], body) => {
+        Singer.RhythmActions.playNote(value, "newnote", 0, blk);
+        Singer.PitchActions.playPitch(name, octave, 0, 0, `${blk}p0`);
+        body();
+        listeners[`_playnote_0_${blk}`]();
+    };
     const tie = body => {
         Singer.RhythmActions.doTie(0, "tieBlk");
         body();
@@ -170,7 +177,7 @@ function makeProgram() {
     };
     // [pitch, seconds] for each note the synth plays.
     const played = () => logo.synth.trigger.mock.calls.map(c => [c[1], +c[2].toFixed(4)]);
-    return { activity, logo, note, tie, played };
+    return { activity, logo, note, noteAround, tie, played };
 }
 
 // Saves as MIDI with the real writer and reads the file back.
@@ -186,9 +193,12 @@ function saveAsMidiFile(activity) {
     const save = new SaveInterface(activity);
     save.activity = activity;
     jest.useFakeTimers();
-    save.afterSaveMIDI();
-    jest.runAllTimers();
-    jest.useRealTimers();
+    try {
+        save.afterSaveMIDI();
+        jest.runAllTimers();
+    } finally {
+        jest.useRealTimers();
+    }
     return new Midi(bytes);
 }
 
@@ -426,6 +436,66 @@ describe("Save as MIDI with a Tie", () => {
             [64, 0, 480],
             [60, 480, 480],
             [G4, 960, 480]
+        ]);
+    });
+
+    test("a tied Note with notes inside it holds for both halves", () => {
+        const { activity, note, noteAround, tie, played } = makeProgram();
+        tie(() => {
+            noteAround(1 / 2, "o1", ["la", 4], () => {
+                note(1 / 8, "i1", [["do", 4]]);
+                note(1 / 8, "i2", [["do", 4]]);
+                note(1 / 8, "i3", [["ti", 4]]);
+                note(1 / 8, "i4", [["ti", 4]]);
+            });
+            noteAround(1 / 2, "o2", ["la", 4], () => {});
+        });
+
+        expect(played()).toContainEqual(["A4", +WHOLE.toFixed(4)]);
+        // The inner notes are added to the track after A4 but start before it ends.
+        expect(saveAsMidi(activity).sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([
+            [60, 0, 480],
+            [69, 0, 1920],
+            [71, 480, 480]
+        ]);
+    });
+
+    test("a held note keeps its tempo when the tempo changes before the Tie ends", () => {
+        const { activity, note, tie, played } = makeProgram();
+        tie(() => {
+            note(1 / 4, "n1", [["do", 4]]);
+            activity.turtles.ithTurtle(0).singer.bpm.push(60);
+        });
+        note(1 / 4, "n2", [["re", 4]]);
+
+        expect(played()).toEqual([
+            ["C4", +(WHOLE / 4).toFixed(4)],
+            ["D4", 1]
+        ]);
+        const notes = saveAsMidiFile(activity).tracks.flatMap(t => t.notes);
+        expect(notes.map(n => [n.midi, +n.time.toFixed(3), +n.duration.toFixed(3)])).toEqual([
+            [60, 0, 0.667],
+            [62, 0.667, 1]
+        ]);
+    });
+
+    test("a Tie under Skip Notes saves the notes that play", () => {
+        const { activity, note, tie, played } = makeProgram();
+        const singer = activity.turtles.ithTurtle(0).singer;
+        singer.skipFactor = 2;
+        singer.skipIndex = 1;
+        tie(() => {
+            note(1 / 4, "n1", [["do", 4]]);
+            note(1 / 4, "n2", [["re", 4]]);
+        });
+
+        expect(played()).toEqual([
+            ["C4", +(WHOLE / 4).toFixed(4)],
+            ["D4", +(WHOLE / 4).toFixed(4)]
+        ]);
+        expect(saveAsMidi(activity)).toEqual([
+            [60, 0, 480],
+            [62, 480, 480]
         ]);
     });
 

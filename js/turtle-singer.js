@@ -1330,7 +1330,8 @@ class Singer {
      * A Tie replays its held first note when the tie ends or the next note does not match.
      * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
      * replayed copy, since only it has the note's drums, and drops the first one when it is
-     * the same note or the replay has drums. Otherwise drops the replay.
+     * the same note, the replay has drums, or only the replay sounds. Otherwise drops the
+     * replay.
      * @param {Object} logo
      * @param {number} turtle
      * @param {number} countBefore - how many MIDI entries the turtle had before the replay
@@ -1342,9 +1343,12 @@ class Singer {
         const first = midiNotes[countBefore - 1];
         const replay = midiNotes[countBefore];
         const sameNote = JSON.stringify(first?.note) === JSON.stringify(replay.note);
+        const isRest = entry => Array.isArray(entry?.note) && entry.note.every(n => n === "R");
         // Inside Set Drum the replay is written as a rest with the drum, so its notes never
-        // match the first copy. It is what plays, so keep it.
-        if (countBefore > 0 && (sameNote || replay.drum?.length > 0)) {
+        // match the first copy. It is what plays, so keep it. The same goes for a replay of a
+        // note that Skip Notes silenced the first time.
+        const onlyReplaySounds = isRest(first) && !isRest(replay);
+        if (countBefore > 0 && (sameNote || replay.drum?.length > 0 || onlyReplaySounds)) {
             midiNotes.splice(countBefore - 1, 1);
         } else {
             midiNotes.length = countBefore;
@@ -2379,6 +2383,8 @@ class Singer {
             tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM
         );
         let bpmFactor = savedBpmFactor ?? TONEBPM / bpmValue;
+        // A note replayed by a Tie plays at the tempo it was held at, so MIDI writes that one.
+        const playedBpm = savedBpmFactor ? TONEBPM / savedBpmFactor : bpmValue;
 
         let noteBeatValue = isOsc
             ? noteValue === 0
@@ -3414,7 +3420,7 @@ class Singer {
                                         playedDrums,
                                         d,
                                         turtle,
-                                        bpmValue || 90,
+                                        playedBpm || 90,
                                         last(tur.singer.instrumentNames),
                                         [tur.singer.beatsPerMeasure, tur.singer.noteValuePerBeat],
                                         {
