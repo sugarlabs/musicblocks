@@ -100,7 +100,16 @@ function setupPitchActions(activity) {
          * @param {boolean} [hasNoteCents] - Whether cents came from the note label.
          */
         static playPitch(note, octave, cents, turtle, blk, hasNoteCents = false) {
-            Singer.processPitch(activity, note, octave, cents, turtle, blk, hasNoteCents);
+            Singer.processPitch(
+                activity,
+                note,
+                octave,
+                cents,
+                turtle,
+                blk,
+                undefined,
+                hasNoteCents
+            );
             return;
         }
 
@@ -410,7 +419,7 @@ function setupPitchActions(activity) {
                 }
             }
 
-            Singer.processPitch(activity, note, octave, cents, turtle, blk);
+            Singer.processPitch(activity, note, octave, cents, turtle, blk, hertz);
             if (tur.singer.inNoteBlock.length > 0) {
                 const { runningLilypond, runningAbc, runningMxml } = activity.logo;
                 if (runningLilypond || runningAbc || runningMxml) {
@@ -432,13 +441,15 @@ function setupPitchActions(activity) {
                         const p = tur.singer.notePitches[blockId][startLength];
                         const o = tur.singer.noteOctaves[blockId][startLength];
                         const c = tur.singer.noteCents[blockId][startLength];
-                        transformedHertz = pitchToFrequency(
-                            p,
-                            o,
-                            c,
-                            tur.singer.keySignature,
-                            activity.logo.synth.inTemperament
-                        );
+                        transformedHertz =
+                            tur.singer.noteHertz?.[blockId]?.[startLength] ||
+                            pitchToFrequency(
+                                p,
+                                o,
+                                c,
+                                tur.singer.keySignature,
+                                activity.logo.synth.inTemperament
+                            );
 
                         if (c !== 0) {
                             const formattedHertz = Number(transformedHertz.toFixed(2));
@@ -795,12 +806,12 @@ function setupPitchActions(activity) {
          */
         static numToPitch(number, outType, turtle) {
             if (number !== null && typeof number === "number") {
+                const { pitchNumberOffset } = activity.turtles.ithTurtle(turtle).singer;
                 const obj = numberToPitch(
-                    Math.floor(number) +
-                        activity.turtles.ithTurtle(turtle).singer.pitchNumberOffset,
+                    Math.floor(number) + pitchNumberOffset,
                     activity.logo.synth.inTemperament,
-                    undefined,
-                    undefined,
+                    activity.logo.synth.startingPitch,
+                    pitchNumberOffset,
                     activity
                 );
                 if (outType === "pitch") {

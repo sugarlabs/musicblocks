@@ -618,6 +618,29 @@ describe("Publisher", () => {
             expect(descLabel.getAttribute("data-error")).toBe("Description too long");
         });
 
+        it.each([
+            ["title", "   ", "Valid description", "publish-title-label"],
+            ["description", "Valid Title", " \n\t ", "publish-description-label"]
+        ])("should not publish when the %s is only spaces", (field, title, description, label) => {
+            mockPlanet.LocalPlanet.ProjectTable["proj-spaces"] = {
+                ProjectName: "Spaces",
+                ProjectImage: "",
+                ProjectData: [],
+                PublishedData: null,
+                GitRepoData: null
+            };
+            document.getElementById("publish-id").value = "proj-spaces";
+            document.getElementById("publish-title").value = title;
+            document.getElementById("publish-description").value = description;
+
+            publisher.publishProject();
+
+            expect(document.getElementById(label).getAttribute("data-error")).toBe(
+                "This field is required"
+            );
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+        });
+
         it("should hide progress bar on validation errors", () => {
             document.getElementById("publish-title").value = "";
             document.getElementById("publish-description").value = "";
@@ -873,6 +896,27 @@ describe("Publisher", () => {
             expect(content.firstChild).toBe(banner);
             expect(banner.querySelector("svg")).not.toBeNull();
             expect(banner.querySelector("span").textContent).toContain("currently offline");
+        });
+
+        it("builds the warning icon as an SVG element before the message", () => {
+            const svgNS = "http://www.w3.org/2000/svg";
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const banner = document.getElementById("publisher-offline-banner");
+            const icon = banner.firstElementChild;
+            expect(icon.namespaceURI).toBe(svgNS);
+            expect(icon.localName).toBe("svg");
+            expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
+            expect(icon.getAttribute("width")).toBe("16");
+            expect(icon.getAttribute("height")).toBe("16");
+            const path = icon.firstElementChild;
+            expect(path.namespaceURI).toBe(svgNS);
+            expect(path.localName).toBe("path");
+            expect(path.getAttribute("d")).toMatch(/^M12 2C6\.48 2/);
+            expect(icon.nextElementSibling.tagName).toBe("SPAN");
+            expect(banner.children).toHaveLength(2);
         });
 
         it("treats the translated text as plain text, not markup", () => {

@@ -35,8 +35,9 @@ const piemenuBlockContext = block => {
     const that = block;
     const blockBlock = block.blockIndex;
 
-    // Position the widget centered over the active block.
-    docById("contextWheelDiv").style.position = "absolute";
+    const contextWheel = docById("contextWheelDiv");
+    contextWheel.style.position = "absolute";
+    contextWheel.style.display = "";
 
     const x = block.blocks.blockList[blockBlock].container.x;
     const y = block.blocks.blockList[blockBlock].container.y;
@@ -44,26 +45,34 @@ const piemenuBlockContext = block => {
     const canvasLeft = block.activity.canvas.offsetLeft + 28 * block.activity.getStageScale();
     const canvasTop = block.activity.canvas.offsetTop + 6 * block.activity.getStageScale();
 
-    docById("contextWheelDiv").style.left =
+    contextWheel.style.left =
         Math.round(
             (x + block.activity.blocksContainer.x) * block.activity.getStageScale() + canvasLeft
         ) -
         150 +
         "px";
-    docById("contextWheelDiv").style.top =
+    const desiredTop =
         Math.round(
             (y + block.activity.blocksContainer.y) * block.activity.getStageScale() + canvasTop
-        ) -
-        150 +
-        "px";
-
-    docById("contextWheelDiv").style.display = "";
+        ) - 150;
+    const toolbarBounds = docById("toolbars")?.getBoundingClientRect();
+    const offsetParent = contextWheel.offsetParent;
+    // Convert the toolbar's viewport position to the wheel's positioning coordinates.
+    const minTop =
+        toolbarBounds?.bottom > 0 && offsetParent
+            ? Math.ceil(
+                  toolbarBounds.bottom -
+                      offsetParent.getBoundingClientRect().top -
+                      offsetParent.clientTop +
+                      offsetParent.scrollTop
+              )
+            : desiredTop;
+    contextWheel.style.top = Math.max(desiredTop, minTop) + "px";
 
     // The long-press release can land on a wheel item because the wheel opens
     // under the pointer. Stop only that menu event before wheelnav can select
     // an item; releases elsewhere still reach the rest of the application.
     if (window._contextWheelIgnoreNextMouseUp) {
-        const contextWheel = docById("contextWheelDiv");
         const ignoreLongPressRelease = event => {
             window._contextWheelIgnoreNextMouseUp = false;
             document.removeEventListener("mouseup", ignoreLongPressRelease, true);

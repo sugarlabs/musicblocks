@@ -384,6 +384,36 @@ describe("ChordBuilderWidget", () => {
             expect(widget.activeStep).toBe(-1);
         });
 
+        it("stops active playback when a chord is removed from a non-empty progression", () => {
+            widget.progression = [
+                { ...widget.diatonicChords[0] }, // C
+                { ...widget.diatonicChords[4] }, // G
+                { ...widget.diatonicChords[5] } // Am
+            ];
+            widget.playProgression();
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+
+            widget.removeChord(1);
+
+            expect(widget.progression[1]).toBeNull();
+            expect(widget.progression).toHaveLength(3);
+            // Pending timers captured the removed chord, so playback must
+            // stop or the removed G would still sound over the empty cell.
+            expect(mockAudio.stop.mock.calls.length).toBe(stopCountBefore + 1);
+            expect(widget.activeStep).toBe(-1);
+        });
+
+        it("stops active playback when a chord is added during playback", () => {
+            widget.progression = [{ ...widget.diatonicChords[0] }];
+            widget.playProgression();
+            const stopCountBefore = mockAudio.stop.mock.calls.length;
+
+            widget.addChord(widget.diatonicChords[4]);
+
+            expect(widget.progression).toHaveLength(2);
+            expect(mockAudio.stop.mock.calls.length).toBe(stopCountBefore + 1);
+        });
+
         it("clears entire progression and stops audio", () => {
             widget.addChord(widget.diatonicChords[0]);
             widget.addChord(widget.diatonicChords[3]);

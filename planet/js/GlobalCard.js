@@ -12,7 +12,8 @@
 /*
    global
 
-   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment
+   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment,
+   makeKeyboardAccessible
 */
 /*
    exported
@@ -65,9 +66,9 @@ class GlobalCard {
                             <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
                                 "Merge with current project"
                             )}" id="global-project-merge-{ID}"><i class="material-icons">merge_type</i></a> 
-                            <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${`${
-                                Planet.ProjectStorage.isLiked(this.id) ? "Unlike" : "Like"
-                            } project`}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
+                            <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
+                                "Like project"
+                            )}" id="global-project-like-{ID}"><i class="material-icons" id="global-like-icon-{ID}"></i><span class="likes-count" id="global-project-likes-{ID}"></span></a>
 
                             <div class="global-share-container" id="global-share-{ID}">
                                 <a class="project-icon tooltipped" data-position="bottom" data-delay="50" data-tooltip="${_(
@@ -406,6 +407,10 @@ class GlobalCard {
         frag.getElementById(likeIconId).textContent = Planet.ProjectStorage.isLiked(this.id)
             ? "favorite"
             : "favorite_border";
+        this._setLikeTooltip(
+            frag.getElementById(`global-project-like-${this.id}`),
+            Planet.ProjectStorage.isLiked(this.id)
+        );
 
         frag.getElementById(`global-like-icon-${this.id}`).addEventListener("click", evt => {
             this.like();
@@ -413,6 +418,10 @@ class GlobalCard {
 
         this._tooltipped = frag.querySelectorAll(".tooltipped");
         const copyButton = frag.querySelector(".copyshareurl");
+        if (typeof makeKeyboardAccessible === "function") {
+            makeKeyboardAccessible(frag.getElementById(`global-project-share-${this.id}`));
+            makeKeyboardAccessible(copyButton);
+        }
         this.element = frag.firstElementChild;
         if (previousElement) previousElement.replaceWith(frag);
         else document.getElementById("global-projects").appendChild(frag);
@@ -534,6 +543,7 @@ class GlobalCard {
                 const icon = document.getElementById(`global-like-icon-${id}`);
                 const liked = data.success ? like : !like;
                 if (icon) icon.textContent = liked ? "favorite" : "favorite_border";
+                this._refreshLikeTooltip(id, liked);
                 if (data.success && Number.isFinite(data.likes)) {
                     if (cache[id]) cache[id].ProjectLikes = data.likes;
                     if (currentLikes) currentLikes.textContent = data.likes.toString();
@@ -567,6 +577,21 @@ class GlobalCard {
         l.textContent = (parseInt(l.textContent) + incr).toString();
         const iconEl = document.getElementById(`global-like-icon-${this.id}`);
         if (iconEl) iconEl.textContent = text;
+        this._refreshLikeTooltip(this.id, like);
+    }
+
+    // The tooltip says what clicking the button will do next.
+    _setLikeTooltip(button, liked) {
+        if (!button) return;
+        button.setAttribute("data-tooltip", liked ? _("Unlike project") : _("Like project"));
+    }
+
+    // Materialize only reads data-tooltip when the tooltip is set up, so set it up again.
+    _refreshLikeTooltip(id, liked) {
+        const button = document.getElementById(`global-project-like-${id}`);
+        if (!button) return;
+        this._setLikeTooltip(button, liked);
+        if (typeof jQuery === "function") jQuery(button).tooltip({ delay: 50 });
     }
 
     init(id) {

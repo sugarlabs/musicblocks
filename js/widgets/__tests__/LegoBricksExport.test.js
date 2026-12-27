@@ -241,6 +241,37 @@ describe("LegoBricksExport", () => {
         expect(widget._analyzeColumnBoundaries()).toEqual([0, 1000, 2000, 2800]);
     });
 
+    test.each([
+        ["a gap under 500ms", [2600, 3000], [0, 3000]],
+        ["a gap of exactly 500ms", [1500, 2000], [0, 2000]],
+        ["a gap over 500ms", [2400, 3000], [0, 2400, 3000]]
+    ])("_analyzeColumnBoundaries keeps the end of the scan after %s", (_name, ends, expected) => {
+        widget.colorData = [row("C4", [["red", ends[0]]]), row("D4", [["blue", ends[1]]])];
+        expect(widget._analyzeColumnBoundaries()).toEqual(expected);
+    });
+
+    test("saves the full length of rows that end within 500ms of each other", () => {
+        widget.colorData = [row("C4", [["red", 2600]]), row("D4", [["blue", 3000]])];
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(1);
+        expect(widget._notesToPlay[0]).toMatchObject({ duration: 3000, noteValue: 1 });
+    });
+
+    test("keeps a final column of exactly 1000ms audible", () => {
+        widget.colorData = [
+            row("C4", [["red", 1500]]),
+            row("D4", [["blue", 2400]]),
+            row("E4", [["red", 2500]])
+        ];
+        expect(widget._analyzeColumnBoundaries()).toEqual([0, 1500, 2500]);
+        widget._collectNotesToPlay();
+        expect(widget._notesToPlay).toHaveLength(2);
+        expect(widget._notesToPlay[1]).toMatchObject({
+            duration: 1000,
+            pitches: [{ solfege: "mi", octave: 4 }]
+        });
+    });
+
     test("_exportPhrase reports the selected cells and rows", () => {
         widget.matrixData.selectedCells.add("0-1");
         widget._exportPhrase();

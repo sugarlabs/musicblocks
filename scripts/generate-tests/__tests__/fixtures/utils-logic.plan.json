@@ -513,9 +513,9 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 1,
+      "returns": 2,
       "throws": 0,
-      "branches": 0
+      "branches": 2
     },
     {
       "name": "mixedNumber",
@@ -1004,8 +1004,8 @@
     }
   ],
   "totals": {
-    "branches": 216,
-    "returns": 110,
+    "branches": 218,
+    "returns": 111,
     "throws": 0
   }
 }

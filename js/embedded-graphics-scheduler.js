@@ -34,11 +34,49 @@ class EmbeddedGraphicsScheduler {
      * @constructor
      * @param {Object} logo - The Logo instance this scheduler operates on behalf of.
      *   Required members: turtles, blockList, parseArg, processShow, processSpeak,
-     *   receivedArg, stopTurtle, svgBackground, _timerManager, deps.utils.delayExecution,
+     *   stopTurtle, svgBackground, _timerManager, deps.utils.delayExecution,
      *   deps.textMsg.
      */
     constructor(logo) {
         this._logo = logo;
+    }
+
+    /**
+     * @param {number|{blk: number, values: Map, receivedArg: *}} entry - Entry of a note's
+     *     embedded graphics.
+     * @returns {number} Block id of the entry.
+     */
+    _blockId(entry) {
+        return typeof entry === "object" ? entry.blk : entry;
+    }
+
+    /**
+     * Evaluates an argument of an embedded graphics block. Boxes, action arguments
+     * and heap entries give the value they had when the program reached the block.
+     *
+     * @param {number} turtle - Turtle index.
+     * @param {number|{blk: number, values: Map, receivedArg: *}} entry - Entry of a note's
+     *     embedded graphics.
+     * @param {number} n - Connection of the argument.
+     * @returns {*} The argument's value.
+     */
+    _parseArg(turtle, entry, n) {
+        const logo = this._logo;
+        const b = this._blockId(entry);
+        // Calculate can play another note while this argument is read
+        const outerValues = logo._keptValues;
+        logo._keptValues = entry?.values ?? null;
+        try {
+            return logo.parseArg(
+                logo,
+                turtle,
+                logo.blockList[b].connections[n],
+                b,
+                entry?.receivedArg ?? null
+            );
+        } finally {
+            logo._keptValues = outerValues;
+        }
     }
 
     /**
@@ -85,7 +123,7 @@ class EmbeddedGraphicsScheduler {
         let extendedGraphicsCounter = 0;
         for (let i = 0; i < embeddedGraphicsLength; i++) {
             const b = tur.singer.embeddedGraphics[blk][i];
-            switch (logo.blockList[b].name) {
+            switch (logo.blockList[this._blockId(b)].name) {
                 case "forward":
                 case "back":
                 case "right":
@@ -128,7 +166,7 @@ class EmbeddedGraphicsScheduler {
 
         for (let i = 0; i < embeddedGraphicsLength; i++) {
             const b = tur.singer.embeddedGraphics[blk][i];
-            const name = logo.blockList[b].name;
+            const name = logo.blockList[this._blockId(b)].name;
 
             switch (name) {
                 case "setcolor":
@@ -254,24 +292,33 @@ class EmbeddedGraphicsScheduler {
         return () => logo.stopTurtle || tur.runGeneration !== run;
     }
 
+    /**
+     * Reads the arguments of a graphics step when it is due, then runs the step.
+     * Reading them can stop the run, e.g. on an error in Calculate, so the guard
+     * is checked again before anything is drawn.
+     *
+     * @param {Object} tur - The turtle drawing the step.
+     * @param {number} timeout - Delay in milliseconds.
+     * @param {Function} read - Returns the arguments as an array.
+     * @param {Function} step - Called with the arguments.
+     */
+    _runLater(tur, timeout, read, step) {
+        const stopped = this._stopped(tur);
+        this._logo._timerManager.setGuardedTimeout(
+            () => {
+                const args = read();
+                if (!stopped()) step(...args);
+            },
+            timeout,
+            stopped
+        );
+    }
+
     _pen(tur, suppressOutput, turtle, name, b, timeout) {
         const logo = this._logo;
-        let arg;
-        switch (name) {
-            case "penup":
-            case "pendown":
-                break;
-            default:
-                arg = logo.parseArg(
-                    logo,
-                    turtle,
-                    logo.blockList[b].connections[1],
-                    b,
-                    logo.receivedArg
-                );
-                break;
-        }
-        const _penSwitch = name => {
+        const readArgs = () =>
+            name === "penup" || name === "pendown" ? [] : [this._parseArg(turtle, b, 1)];
+        const _penSwitch = arg => {
             switch (name) {
                 case "penup":
                     tur.painter.doPenUp();
@@ -301,13 +348,9 @@ class EmbeddedGraphicsScheduler {
         };
 
         if (suppressOutput) {
-            _penSwitch(name);
+            _penSwitch(...readArgs());
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => _penSwitch(name),
-                timeout,
-                this._stopped(tur)
-            );
+            this._runLater(tur, timeout, readArgs, _penSwitch);
         }
     }
 
@@ -335,179 +378,108 @@ class EmbeddedGraphicsScheduler {
     }
 
     _right(tur, suppressOutput, turtle, b, waitTime, stepTime, sign) {
-        const logo = this._logo;
-        const arg =
-            logo.parseArg(logo, turtle, logo.blockList[b].connections[1], b, logo.receivedArg) *
-            sign;
+        // Read once, when the first step runs, after the graphics before it.
+        let arg = null;
+        const readArg = () => (arg ??= this._parseArg(turtle, b, 1) * sign);
         if (suppressOutput) {
+            const amount = readArg();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doRight(arg);
+            tur.painter.doRight(amount);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
-                const deltaArg = arg / (NOTEDIV / tur.singer.dispatchFactor);
-                logo._timerManager.setGuardedTimeout(
-                    () => tur.painter.doRight(deltaArg),
+                const steps = NOTEDIV / tur.singer.dispatchFactor;
+                this._runLater(
+                    tur,
                     deltaTime,
-                    this._stopped(tur)
+                    () => [readArg()],
+                    amount => tur.painter.doRight(amount / steps)
                 );
             }
         }
     }
 
     _setheading(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
-            const arg = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
+            const arg = this._parseArg(turtle, b, 1);
             tur.painter.doSetHeading(arg);
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    tur.painter.doSetHeading(arg);
-                },
+            this._runLater(
+                tur,
                 timeout,
-                this._stopped(tur)
+                () => [this._parseArg(turtle, b, 1)],
+                arg => {
+                    tur.painter.doSetHeading(arg);
+                }
             );
         }
     }
 
     _forward(tur, suppressOutput, turtle, b, waitTime, stepTime, sign) {
-        const logo = this._logo;
-        const arg =
-            logo.parseArg(logo, turtle, logo.blockList[b].connections[1], b, logo.receivedArg) *
-            sign;
+        // Read once, when the first step runs, after the graphics before it.
+        let arg = null;
+        const readArg = () => (arg ??= this._parseArg(turtle, b, 1) * sign);
         if (suppressOutput) {
+            const amount = readArg();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doForward(arg);
+            tur.painter.doForward(amount);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
-                const deltaArg = arg / (NOTEDIV / tur.singer.dispatchFactor);
+                const steps = NOTEDIV / tur.singer.dispatchFactor;
+                let phase = "middle";
                 if (t === 0) {
-                    logo._timerManager.setGuardedTimeout(
-                        () => tur.painter.doForward(deltaArg, "first", arg),
-                        deltaTime,
-                        this._stopped(tur)
-                    );
+                    phase = "first";
                 } else if (t === Math.ceil(NOTEDIV / tur.singer.dispatchFactor) - 1) {
-                    logo._timerManager.setGuardedTimeout(
-                        () => tur.painter.doForward(deltaArg, "last", arg),
-                        deltaTime,
-                        this._stopped(tur)
-                    );
-                } else {
-                    logo._timerManager.setGuardedTimeout(
-                        () => tur.painter.doForward(deltaArg, "middle", arg),
-                        deltaTime,
-                        this._stopped(tur)
-                    );
+                    phase = "last";
                 }
+                this._runLater(
+                    tur,
+                    deltaTime,
+                    () => [readArg()],
+                    amount => tur.painter.doForward(amount / steps, phase, amount)
+                );
             }
         }
     }
 
     _scrollxy(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
-            const arg1 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
-            const arg2 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[2],
-                b,
-                logo.receivedArg
-            );
+            const arg1 = this._parseArg(turtle, b, 1);
+            const arg2 = this._parseArg(turtle, b, 2);
             tur.painter.doScrollXY(arg1, arg2);
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg1 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    const arg2 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[2],
-                        b,
-                        logo.receivedArg
-                    );
-                    tur.painter.doScrollXY(arg1, arg2);
-                },
+            this._runLater(
+                tur,
                 timeout,
-                this._stopped(tur)
+                () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+                (arg1, arg2) => {
+                    tur.painter.doScrollXY(arg1, arg2);
+                }
             );
         }
     }
 
     _setxy(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
             const savedPenState = tur.painter.penState;
-            const arg1 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
-            const arg2 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[2],
-                b,
-                logo.receivedArg
-            );
+            const arg1 = this._parseArg(turtle, b, 1);
+            const arg2 = this._parseArg(turtle, b, 2);
             tur.painter.penState = false;
             tur.painter.doSetXY(arg1, arg2);
             tur.painter.penState = savedPenState;
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg1 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    const arg2 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[2],
-                        b,
-                        logo.receivedArg
-                    );
-                    tur.painter.doSetXY(arg1, arg2);
-                },
+            this._runLater(
+                tur,
                 timeout,
-                this._stopped(tur)
+                () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+                (arg1, arg2) => {
+                    tur.painter.doSetXY(arg1, arg2);
+                }
             );
         }
     }
@@ -515,234 +487,121 @@ class EmbeddedGraphicsScheduler {
     _show(suppressOutput, turtle, b, timeout) {
         const logo = this._logo;
         if (suppressOutput) return;
-        const arg1 = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[1],
-            b,
-            logo.receivedArg
-        );
-        const arg2 = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[2],
-            b,
-            logo.receivedArg
-        );
-        logo._timerManager.setGuardedTimeout(
-            () => logo.processShow(turtle, null, arg1, arg2),
+        this._runLater(
+            logo.turtles.ithTurtle(turtle),
             timeout,
-            this._stopped(logo.turtles.ithTurtle(turtle))
+            () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+            (arg1, arg2) => logo.processShow(turtle, null, arg1, arg2)
         );
     }
 
     _speak(suppressOutput, turtle, b, timeout) {
         const logo = this._logo;
         if (suppressOutput) return;
-        const arg = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[1],
-            b,
-            logo.receivedArg
-        );
-        logo._timerManager.setGuardedTimeout(
-            () => {
+        this._runLater(
+            logo.turtles.ithTurtle(turtle),
+            timeout,
+            () => [this._parseArg(turtle, b, 1)],
+            arg => {
                 // A muted mouse is not heard, so it does not speak either. Check
                 // when the speech is due, in case the mouse was muted meanwhile.
                 if (!logo.turtles.ithTurtle(turtle)?.muted) {
                     logo.processSpeak(arg);
                 }
-            },
-            timeout,
-            this._stopped(logo.turtles.ithTurtle(turtle))
+            }
         );
     }
 
     _print(suppressOutput, turtle, b, timeout) {
         const logo = this._logo;
         if (suppressOutput) return;
-        const arg = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[1],
-            b,
-            logo.receivedArg
-        );
-        if (arg === undefined || arg === null) return;
-        logo._timerManager.setGuardedTimeout(
-            () => logo.deps.textMsg(arg.toString()),
+        this._runLater(
+            logo.turtles.ithTurtle(turtle),
             timeout,
-            this._stopped(logo.turtles.ithTurtle(turtle))
+            () => [this._parseArg(turtle, b, 1)],
+            arg => {
+                if (arg === undefined || arg === null) return;
+                logo.deps.textMsg(arg.toString());
+            }
         );
     }
 
     _arc(tur, suppressOutput, turtle, b, waitTime, stepTime) {
-        const logo = this._logo;
-        const arg1 = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[1],
-            b,
-            logo.receivedArg
-        );
-        const arg2 = logo.parseArg(
-            logo,
-            turtle,
-            logo.blockList[b].connections[2],
-            b,
-            logo.receivedArg
-        );
+        // Read once, when the first step runs, after the graphics before it.
+        let args = null;
+        const readArgs = () =>
+            (args ??= [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)]);
         if (suppressOutput) {
+            const [angle, radius] = readArgs();
             const savedPenState = tur.painter.penState;
             tur.painter.penState = false;
-            tur.painter.doArc(arg1, arg2);
+            tur.painter.doArc(angle, radius);
             tur.painter.penState = savedPenState;
         } else {
             for (let t = 0; t < NOTEDIV / tur.singer.dispatchFactor; t++) {
                 const deltaTime = waitTime + t * stepTime * tur.singer.dispatchFactor;
-                const deltaArg = arg1 / (NOTEDIV / tur.singer.dispatchFactor);
-                logo._timerManager.setGuardedTimeout(
-                    () => tur.painter.doArc(deltaArg, arg2),
-                    deltaTime,
-                    this._stopped(tur)
+                const steps = NOTEDIV / tur.singer.dispatchFactor;
+                this._runLater(tur, deltaTime, readArgs, (angle, radius) =>
+                    tur.painter.doArc(angle / steps, radius)
                 );
             }
         }
     }
 
     _cp1(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
-            const arg1 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
-            const arg2 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[2],
-                b,
-                logo.receivedArg
-            );
+            const arg1 = this._parseArg(turtle, b, 1);
+            const arg2 = this._parseArg(turtle, b, 2);
             tur.painter.cp1x = arg1;
             tur.painter.cp1y = arg2;
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg1 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    const arg2 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[2],
-                        b,
-                        logo.receivedArg
-                    );
+            this._runLater(
+                tur,
+                timeout,
+                () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+                (arg1, arg2) => {
                     tur.painter.cp1x = arg1;
                     tur.painter.cp1y = arg2;
-                },
-                timeout,
-                this._stopped(tur)
+                }
             );
         }
     }
 
     _cp2(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
-            const arg1 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
-            const arg2 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[2],
-                b,
-                logo.receivedArg
-            );
+            const arg1 = this._parseArg(turtle, b, 1);
+            const arg2 = this._parseArg(turtle, b, 2);
             tur.painter.cp2x = arg1;
             tur.painter.cp2y = arg2;
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg1 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    const arg2 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[2],
-                        b,
-                        logo.receivedArg
-                    );
+            this._runLater(
+                tur,
+                timeout,
+                () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+                (arg1, arg2) => {
                     tur.painter.cp2x = arg1;
                     tur.painter.cp2y = arg2;
-                },
-                timeout,
-                this._stopped(tur)
+                }
             );
         }
     }
 
     _bezier(tur, suppressOutput, turtle, b, timeout) {
-        const logo = this._logo;
         if (suppressOutput) {
             const savedPenState = tur.painter.penState;
-            const arg1 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[1],
-                b,
-                logo.receivedArg
-            );
-            const arg2 = logo.parseArg(
-                logo,
-                turtle,
-                logo.blockList[b].connections[2],
-                b,
-                logo.receivedArg
-            );
+            const arg1 = this._parseArg(turtle, b, 1);
+            const arg2 = this._parseArg(turtle, b, 2);
             tur.painter.penState = false;
             tur.painter.doBezier(arg1, arg2);
             tur.painter.penState = savedPenState;
         } else {
-            logo._timerManager.setGuardedTimeout(
-                () => {
-                    const arg1 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[1],
-                        b,
-                        logo.receivedArg
-                    );
-                    const arg2 = logo.parseArg(
-                        logo,
-                        turtle,
-                        logo.blockList[b].connections[2],
-                        b,
-                        logo.receivedArg
-                    );
-                    tur.painter.doBezier(arg1, arg2);
-                },
+            this._runLater(
+                tur,
                 timeout,
-                this._stopped(tur)
+                () => [this._parseArg(turtle, b, 1), this._parseArg(turtle, b, 2)],
+                (arg1, arg2) => {
+                    tur.painter.doBezier(arg1, arg2);
+                }
             );
         }
     }

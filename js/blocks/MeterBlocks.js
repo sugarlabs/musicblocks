@@ -237,6 +237,7 @@ function setupMeterBlocks(activity) {
             } else {
                 tur.singer.bpm.push(bpm);
             }
+            Singer.MeterActions.syncBeatInterval(turtle);
         }
 
         /**
@@ -1102,6 +1103,7 @@ function setupMeterBlocks(activity) {
                 }
 
                 Singer.defaultBPMFactor = TONEBPM / Singer.masterBPM;
+                Singer.MeterActions.syncAllBeatIntervals();
             }
 
             if (logo.inTempo) {
@@ -1273,12 +1275,14 @@ function setupMeterBlocks(activity) {
 
                 logo.notation.notationTempo(turtle, (bpm * 0.25) / args[1], args[1]);
                 tur.singer.bpm.push(bpm);
+                Singer.MeterActions.syncBeatInterval(turtle);
 
                 const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
                     tur.singer.bpm.pop();
+                    Singer.MeterActions.syncBeatInterval(turtle);
                 };
 
                 logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1347,12 +1351,14 @@ function setupMeterBlocks(activity) {
                 }
 
                 tur.singer.bpm.push(bpm);
+                Singer.MeterActions.syncBeatInterval(turtle);
 
                 const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
                     tur.singer.bpm.pop();
+                    Singer.MeterActions.syncBeatInterval(turtle);
                 };
 
                 logo.setTurtleListener(turtle, listenerName, __listener);

@@ -304,8 +304,6 @@ class RhythmRulerSave {
             const delta = selectedRuler * 42;
 
             // Just save the action, not the drum machine itself.
-            // let newStack = [[0, ['start', {'collapsed': false}], 100 + delta, 100 + delta, [null, 1, null]]];
-            // newStack.push([1, 'forever', 0, 0, [0, 2, null]]);
             let action_name;
             if (this.Drums[selectedRuler] === null) {
                 action_name = _("snare drum") + " " + _("action");
@@ -472,13 +470,6 @@ class RhythmRulerSave {
             const delta = selectedRuler * 42;
 
             // Just save the action, not the drum machine itself.
-            // let newStack = [[0, ['start', {'collapsed': false}], 100 + delta, 100 + delta, [null, 1, null]]];
-            // newStack.push([1, 'settimbre', 0, 0, [0, 2, 4, 3]]);
-            // newStack.push([2, ['voicename', {'value': voice}], 0, 0, [1]]);
-            // newStack.push([3, 'hidden', 0, 0, [1, null]]);
-            // newStack.push([4, 'forever', 0, 0, [1, 6, 5]]);
-            // newStack.push([5, 'hidden', 0, 0, [4, null]]);
-
             // This should never happen.
             let action_name;
             if (this.Drums[selectedRuler] === null) {

@@ -360,6 +360,56 @@ describe("saveMxmlOutput", () => {
         expect(output).toContain('<tie type="stop"/>');
     });
 
+    it("writes no tie between rests, or from a note to a rest", () => {
+        const rest = [["R"], 4, 0];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [rest, "tie", rest, [["C"], 4, 0], "tie", rest, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(output).not.toContain("<tie ");
+        expect(output).not.toContain("<tied ");
+
+        const empty = [[], 4, 0];
+        const withEmptyRests = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [empty, "tie", [["C"], 4, 0], "tie", empty, [["E"], 4, 0]]
+                }
+            }
+        });
+
+        expect(withEmptyRests).not.toContain("<tie ");
+        expect(withEmptyRests).not.toContain("<tied ");
+        expect(withEmptyRests.match(/<rest\/>/g)).toHaveLength(2);
+        expect(withEmptyRests).toContain("<step>C</step>");
+        expect(withEmptyRests).toContain("<step>E</step>");
+    });
+
+    it("keeps the drum tie of tied Set Drum notes, which are rests in the melody", () => {
+        const setDrumNote = [["R"], 4, 0, null, null, -1, false, ["snare drum"]];
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [
+                        setDrumNote,
+                        "tie",
+                        setDrumNote,
+                        [["E4"], 4, 0, null, null, -1, false, null]
+                    ]
+                }
+            }
+        });
+        const [melody, percussion] = output.split('<part id="D1">');
+
+        expect(melody).not.toContain("<tie ");
+        expect(percussion).toContain('<tie type="start"/>');
+        expect(percussion).toContain('<tie type="stop"/>');
+    });
+
     it("should compute duration correctly for a single-dotted note (base * 1.5)", () => {
         const logo = {
             notation: {
@@ -461,6 +511,34 @@ describe("saveMxmlOutput", () => {
 
         expect(Number.isInteger(duration)).toBe(true);
         expect(duration).toBeGreaterThan(0);
+    });
+
+    it("writes triplet 128th notes at their true length", () => {
+        const triplet128th = pitch => [[pitch], 1, 0, [3, 64], 128, false, false, null, null];
+        const logo = {
+            notation: {
+                notationStaging: {
+                    0: [
+                        triplet128th("C4"),
+                        triplet128th("D4"),
+                        triplet128th("E4"),
+                        [["F4"], 4, 0, null, null, false, false, null, null]
+                    ]
+                }
+            }
+        };
+
+        const output = saveMxmlOutput(logo);
+        const divisions = Number(output.match(/<divisions>(\d+)<\/divisions>/)[1]);
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(m =>
+            Number(m[1])
+        );
+
+        expect(durations).toHaveLength(4);
+        durations.slice(0, 3).forEach(duration => {
+            expect(duration * 48).toBe(divisions);
+        });
+        expect(durations[3]).toBe(divisions);
     });
 
     it("should scale divisions to satisfy every distinct tuplet ratio in a voice", () => {
@@ -1070,6 +1148,30 @@ describe("saveMxmlOutput notation markers", () => {
             expect(pickup.getAttribute("implicit")).toBe("yes");
             expect(notesOf(pickup)).toHaveLength(wholeNotes * 32);
             expect(notesOf(first)).toHaveLength(32);
+        });
+
+        it("sizes a pickup staged as a fraction of a whole note to its length", () => {
+            const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+            const doc = parseScore(
+                exportVoice([
+                    "meter",
+                    3,
+                    4,
+                    "pickup",
+                    "1*1/12",
+                    triplet("G4"),
+                    note("C4"),
+                    note("D4"),
+                    note("E4"),
+                    note("F4")
+                ])
+            );
+            const [pickup, first, second] = measuresOf(doc);
+
+            expect(pickup.getAttribute("implicit")).toBe("yes");
+            expect(stepsOf(pickup)).toEqual(["G"]);
+            expect(stepsOf(first)).toEqual(["C", "D", "E"]);
+            expect(stepsOf(second)).toEqual(["F"]);
         });
 
         it("treats a pickup of a full measure as an ordinary first measure", () => {
