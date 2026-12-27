@@ -272,6 +272,19 @@ function setupRhythmBlockPaletteBlocks(activity) {
             } else {
                 const tur = activity.turtles.ithTurtle(turtle);
 
+                // Multiply note value and dot act through beatFactor, which processNote
+                // leaves to the caller for rhythm blocks. Check before any note state is set.
+                const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+                if (!Number.isFinite(scaledNoteBeatValue) || scaledNoteBeatValue <= 0) {
+                    activity.errorMsg(
+                        _(
+                            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                        ),
+                        blk
+                    );
+                    return;
+                }
+
                 if (tur.singer.drumStyle.length > 0) {
                     // Play rhythm block as if it were a drum
                     logo.clearNoteParams(tur, blk, tur.singer.drumStyle);
@@ -300,9 +313,6 @@ function setupRhythmBlockPaletteBlocks(activity) {
                 const bpmFactor =
                     TONEBPM / (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
-                // Multiply note value and dot act through beatFactor, which processNote
-                // leaves to the caller for rhythm blocks.
-                const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
                 const beatValue = bpmFactor === null ? 1 : bpmFactor / scaledNoteBeatValue;
 
                 let __callback;

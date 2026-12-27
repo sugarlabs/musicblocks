@@ -442,6 +442,25 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             jest.useRealTimers();
         });
 
+        it.each([[1e305], [0]])(
+            "reports an error and sets up no note when the beat factor is %s",
+            beatFactor => {
+                const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
+                activity.blocks.blockList["blkRhythm2"] = { name: "rhythm2", connections: [] };
+                const turtle = activity.turtles.ithTurtle(turtleIndex);
+                turtle.singer.beatFactor = beatFactor;
+
+                rhythm2Block.flow([2, 1 / 2000], logo, turtleIndex, "blkRhythm2");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    expect.stringContaining("too long to play"),
+                    "blkRhythm2"
+                );
+                expect(Singer.processNote).not.toHaveBeenCalled();
+                expect(turtle.singer.inNoteBlock).toEqual([]);
+            }
+        );
+
         it("applies the beat factor of Multiply note value and Dot to each note", () => {
             jest.useFakeTimers();
             const rhythm2Block = DummyFlowBlock.createdBlocks["rhythm2"];
