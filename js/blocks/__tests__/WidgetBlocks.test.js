@@ -822,15 +822,32 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
         });
 
-        it("forgets the Set Sample block of an earlier run", () => {
+        it("leaves an open widget linked until the new run opens it", () => {
             const sampler = getBlock("sampler");
             sampler.flow(["childBlk"], logo, 0, "samplerBlk");
             logo.sample.timbreBlock = "earlierRunBlk";
 
             sampler.flow(["childBlk"], logo, 0, "samplerBlk");
 
-            expect(logo.sample.timbreBlock).toBeNull();
+            expect(logo.sample.timbreBlock).toBe("earlierRunBlk");
         });
+
+        it.each([["setSampleBlk"], [0], [null]])(
+            "opens the sampler with the Set Sample block of this run: %s",
+            blockId => {
+                const sampler = getBlock("sampler");
+                sampler.flow(["childBlk"], logo, 0, "samplerBlk");
+                sampler.flow(["childBlk"], logo, 0, "samplerBlk");
+                if (blockId !== null) {
+                    logo.sample.pending = { timbreBlock: blockId, sampleName: "new" };
+                }
+
+                logo.setTurtleListener.mock.calls[0][2]();
+
+                expect(logo.sample.init).toHaveBeenCalledWith(activity, blockId);
+                expect(logo.sample.sampleName).toBe(blockId === null ? undefined : "new");
+            }
+        );
 
         it("stops collecting the timbre once the sampler opens", () => {
             const sampler = getBlock("sampler");

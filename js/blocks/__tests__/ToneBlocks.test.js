@@ -925,10 +925,10 @@ describe("setupToneBlocks", () => {
             logo.inSample = true;
             const setTimbre = getBlock("settimbre");
             setTimbre.flow([["sampleName", "sampleData", "la", 5], 88], logo, 0, "setTimbreBlk3");
-            expect(logo.sample.sampleName).toEqual("sampleName");
-            expect(logo.sample.sampleData).toEqual("sampleData");
-            expect(logo.sample.samplePitch).toEqual("la");
-            expect(logo.sample.sampleOctave).toEqual(5);
+            expect(logo.sample.pending.sampleName).toEqual("sampleName");
+            expect(logo.sample.pending.sampleData).toEqual("sampleData");
+            expect(logo.sample.pending.samplePitch).toEqual("la");
+            expect(logo.sample.pending.sampleOctave).toEqual(5);
         });
         it("should set inRhythmRuler block when inRhythmRuler is true", () => {
             logo.inRhythmRuler = true;
@@ -943,8 +943,8 @@ describe("setupToneBlocks", () => {
             logo.sample = {};
             const setTimbre = getBlock("settimbre");
             setTimbre.flow(["stringValue", 88], logo, 0, "setTimbreBlk5");
-            expect(logo.sample.sampleName).toEqual("");
-            expect(logo.sample.samplePitch).toEqual("la");
+            expect(logo.sample.pending.sampleName).toEqual("");
+            expect(logo.sample.pending.samplePitch).toEqual("la");
             logo.inSample = false;
         });
 
@@ -953,8 +953,8 @@ describe("setupToneBlocks", () => {
             logo.sample = {};
             const setTimbre = getBlock("settimbre");
             setTimbre.flow([["sampleName", "sampleData"], 88], logo, 0, "setTimbreBlk6");
-            expect(logo.sample.samplePitch).toEqual("la");
-            expect(logo.sample.sampleOctave).toEqual(4);
+            expect(logo.sample.pending.samplePitch).toEqual("la");
+            expect(logo.sample.pending.sampleOctave).toEqual(4);
             logo.inSample = false;
         });
     });
