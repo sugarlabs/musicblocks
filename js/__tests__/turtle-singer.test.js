@@ -803,10 +803,6 @@ describe("State initialization — musical properties", () => {
     test("should initialize multipleVoices to false", () => {
         expect(singer.multipleVoices).toBe(false);
     });
-
-    test("should initialize defaultStrongBeats to false", () => {
-        expect(singer.defaultStrongBeats).toBe(false);
-    });
 });
 
 describe("State initialization — empty arrays and objects", () => {
@@ -857,8 +853,9 @@ describe("State initialization — empty arrays and objects", () => {
         expect(singer.invertList).toEqual([]);
     });
 
-    test("should initialize beatList as empty array", () => {
-        expect(singer.beatList).toEqual([]);
+    test("should start with the default 4/4 strong beats, 1 and 3", () => {
+        expect(singer.beatList).toEqual([1, 3]);
+        expect(singer.defaultStrongBeats).toBe(true);
     });
 
     test("should initialize factorList as empty array", () => {
@@ -2734,7 +2731,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
             notationStaging: { 0: [] }
         };
         activityMock.errorMsg = jest.fn();
-        activityMock.stage = { update: jest.fn() };
+        activityMock.stage = { update: jest.fn(), dispatchEvent: jest.fn() };
         turtleMock.doWait = jest.fn();
         turtleMock.blink = jest.fn();
         singer = turtleMock.singer;
