@@ -45,6 +45,7 @@ describe("LanguageBox Class", () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        localStorage.getItem.mockReset();
         // Reset storage to initial state
         mockActivity.storage.languagePreference = "enUS";
         mockActivity.storage.kanaPreference = null;
@@ -783,7 +784,9 @@ describe("LanguageBox Class", () => {
             expect(mockActivity.textMsg).toHaveBeenCalledWith(
                 "Music Blocks is already set to this language."
             );
+            expect(localStorage.setItem).not.toHaveBeenCalled();
             expect(mockActivity.storage.languagePreference).toBe("ja");
+            expect("kanaPreference" in mockActivity.storage).toBe(false);
         });
 
         it("should still request a refresh for Kana when languagePreference is 'ja' and kanaPreference is omitted", () => {
@@ -800,27 +803,46 @@ describe("LanguageBox Class", () => {
             );
         });
 
-        it("should restore previous kanaPreference if saving languagePreference fails", () => {
+        it("should restore previous kanaPreference if saving languagePreference fails and allow retry", () => {
             localStorage.getItem.mockReturnValue("ja");
             const originalStorage = mockActivity.storage;
+            let currentLanguage = "ja";
             let currentKana = "kanji";
+            let failLanguageWrite = true;
             mockActivity.storage = {
+                get languagePreference() {
+                    return currentLanguage;
+                },
+                set languagePreference(val) {
+                    if (failLanguageWrite) {
+                        throw new DOMException("Quota exceeded", "QuotaExceededError");
+                    }
+                    currentLanguage = val;
+                },
                 get kanaPreference() {
                     return currentKana;
                 },
                 set kanaPreference(val) {
                     currentKana = val;
-                },
-                set languagePreference(_) {
-                    throw new DOMException("Quota exceeded", "QuotaExceededError");
                 }
             };
 
             try {
                 languageBox.kana_onclick();
                 expect(currentKana).toBe("kanji");
+                expect(currentLanguage).toBe("ja");
                 expect(mockActivity.textMsg).toHaveBeenCalledWith(
                     "Could not save language preference."
+                );
+
+                failLanguageWrite = false;
+                mockActivity.textMsg.mockClear();
+
+                languageBox.kana_onclick();
+                expect(currentKana).toBe("kana");
+                expect(currentLanguage).toBe("ja-kana");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>げんごを かえるには、ブラウザを こうしんしてください。</a>"
                 );
             } finally {
                 mockActivity.storage = originalStorage;

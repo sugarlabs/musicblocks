@@ -58,19 +58,7 @@ class LanguageBox {
      * @returns {void}
      */
     ja_onclick() {
-        let previousKana = null;
-        this._language = "ja-kanji";
-        // Guard against SecurityError if activity.storage points to restricted storage.
-        try {
-            previousKana = this.activity.storage.kanaPreference ?? null;
-            this.activity.storage.kanaPreference = "kanji";
-        } catch (e) {
-            // Continue switching language even if preference cannot be persisted.
-        }
-        if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
-            window._resetKanaCache();
-        }
-        this.hide(previousKana);
+        this._selectJapanese("ja-kanji", "kanji");
     }
 
     /**
@@ -78,19 +66,45 @@ class LanguageBox {
      * @returns {void}
      */
     kana_onclick() {
+        this._selectJapanese("ja-kana", "kana");
+    }
+
+    /**
+     * @private
+     * @param {string} language
+     * @param {string} kana
+     * @returns {void}
+     */
+    _selectJapanese(language, kana) {
+        let savedLanguage = null;
+        try {
+            savedLanguage = localStorage.getItem("languagePreference") ?? null;
+        } catch (e) {
+            // Fall back to null so language selection still proceeds.
+        }
         let previousKana = null;
-        this._language = "ja-kana";
-        // Guard against SecurityError if activity.storage points to restricted storage.
+        this._language = language;
         try {
             previousKana = this.activity.storage.kanaPreference ?? null;
-            this.activity.storage.kanaPreference = "kana";
         } catch (e) {
-            // Continue switching language even if preference cannot be persisted.
+            // Continue switching language even if preference cannot be read.
         }
-        if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
-            window._resetKanaCache();
+        const isSame =
+            savedLanguage === language ||
+            (savedLanguage === "ja" &&
+                (kana === "kana" ? previousKana === "kana" : previousKana !== "kana"));
+        if (!isSame) {
+            // Guard against SecurityError if activity.storage points to restricted storage.
+            try {
+                this.activity.storage.kanaPreference = kana;
+            } catch (e) {
+                // Continue switching language even if preference cannot be persisted.
+            }
+            if (typeof window !== "undefined" && typeof window._resetKanaCache === "function") {
+                window._resetKanaCache();
+            }
         }
-        this.hide(previousKana);
+        this.hide(previousKana, savedLanguage);
     }
 
     /**
@@ -337,7 +351,7 @@ class LanguageBox {
         reloadWindow();
     }
 
-    hide(previousKana) {
+    hide(previousKana, savedLanguage) {
         const MSGPrefix = "<a href='#' class='language-link'>";
         const MSGSuffix = "</a>";
         const MSG = {
@@ -368,12 +382,15 @@ class LanguageBox {
             gug: "Actualice su navegador para cambiar su preferencia de idioma.",
             ur: "اپنی زبان کی ترجیح کو تبدیل کرنے کے لئے اپنے براؤزر کو تازہ دم کریں۔"
         };
-        // Guard against SecurityError when localStorage is restricted or disabled.
-        let savedLanguagePreference = null;
-        try {
-            savedLanguagePreference = localStorage.getItem("languagePreference");
-        } catch (e) {
-            // Fall back to null so language selection still proceeds.
+        let savedLanguagePreference = savedLanguage;
+        if (savedLanguagePreference === undefined) {
+            savedLanguagePreference = null;
+            // Guard against SecurityError when localStorage is restricted or disabled.
+            try {
+                savedLanguagePreference = localStorage.getItem("languagePreference");
+            } catch (e) {
+                // Fall back to null so language selection still proceeds.
+            }
         }
 
         const isSameJapanese =
