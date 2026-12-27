@@ -155,10 +155,10 @@ jobs:
                             ref: sha
                           });
                           const commit = response && response.data && response.data.commit;
-                          const date =
-                            (commit && commit.committer && commit.committer.date) ||
-                            (commit && commit.author && commit.author.date);
-                          return parseTime(date);
+                          return (
+                            parseTime(commit && commit.committer && commit.committer.date) ??
+                            parseTime(commit && commit.author && commit.author.date)
+                          );
                         } catch (err) {
                           core.warning(
                             `Could not fetch head commit for PR #${pr.number}: ${err.message}`
@@ -390,6 +390,37 @@ jobs:
                         if (baseLatestPush === null) {
                           core.info(`Skipping PR #${pr.number}; push activity is unresolved.`);
                           return "skip";
+                        }
+                        if (parseTime(record && record.pushedAt) === null) {
+                          let recheckedPR;
+                          try {
+                            const recheck = await github.rest.pulls.get({
+                              owner,
+                              repo,
+                              pull_number: pr.number
+                            });
+                            recheckedPR = recheck.data;
+                          } catch (err) {
+                            core.warning(
+                              `Could not re-verify PR #${pr.number} after commit lookup: ${err.message}`
+                            );
+                            return "skip";
+                          }
+                          if (!recheckedPR || recheckedPR.state !== "open") {
+                            core.info(`Skipping PR #${pr.number}; it is no longer open.`);
+                            return "skip";
+                          }
+                          if (recheckedPR.draft) {
+                            core.info(`Skipping draft PR #${pr.number}.`);
+                            return "draft";
+                          }
+                          if (recheckedPR.head?.sha !== currentPR.head.sha) {
+                            core.info(
+                              `Skipping PR #${pr.number}; head changed during commit lookup.`
+                            );
+                            return "skip";
+                          }
+                          currentPR = recheckedPR;
                         }
                         const unrecordedHead = hasUnrecordedHead(record, currentPR);
                         if (unrecordedHead && !refreshedHasStaleLabel) {

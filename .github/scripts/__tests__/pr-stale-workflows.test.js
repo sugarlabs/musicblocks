@@ -1347,6 +1347,25 @@ describe("stale.yml decision regressions", () => {
             expect(getCommit).not.toHaveBeenCalled();
             expectNoChanges(spies);
         });
+
+        it("falls back to the author date when the committer date is unparsable", async () => {
+            const { run, spies, getCommit } = fixture();
+            getCommit.mockResolvedValue({
+                data: { commit: { committer: { date: "invalid" }, author: { date: age(2) } } }
+            });
+            await run();
+            expectNoChanges(spies);
+        });
+
+        it("skips closing if the head changes while the confirmation commit lookup is pending", async () => {
+            const { run, spies, github, pr } = fixture({ labeled: true });
+            const movedHeadPr = { ...pr, head: { sha: "moved-head" } };
+            github.rest.pulls.get
+                .mockResolvedValueOnce({ data: pr })
+                .mockResolvedValueOnce({ data: movedHeadPr });
+            await run();
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        });
     });
 
     it("still skips closing a stale PR when head SHA is unrecorded and no newer activity exists", async () => {
