@@ -326,6 +326,37 @@ describe("LocalCard", () => {
             }
         });
 
+        it.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "matches the server when republished during the request (visible=%s)",
+            async (visible, cleared) => {
+                const card = prepareCard("published", { PublishedData: { repoName: "repo" } });
+                const originalJQuery = global.jQuery;
+                global.jQuery = jest.fn(() => ({ modal: jest.fn() }));
+
+                try {
+                    card.unpublish();
+                    document.getElementById("unpublisher-button").click();
+                    planet.LocalPlanet.ProjectTable.published.PublishedData = { repoName: "repo" };
+                    await planet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                        success: true,
+                        visible
+                    });
+                    expect(planet.ProjectStorage.addPublishedData).toHaveBeenCalledTimes(cleared);
+                    expect(planet.SaveInterface.showToast.mock.calls).toEqual([
+                        visible
+                            ? ["Could not unpublish project. Please try again.", true]
+                            : ["Project unpublished."]
+                    ]);
+                    expect(planet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+                } finally {
+                    global.jQuery = originalJQuery;
+                }
+            }
+        );
+
         it("warns when the saved metadata could not be cleared", async () => {
             const card = prepareCard("published", { PublishedData: { repoName: "repo" } });
             const originalJQuery = global.jQuery;
@@ -457,7 +488,9 @@ describe("LocalCard", () => {
             const card = prepareCard("p14", { PublishedData: { repoName: "repo" } });
             card.render();
             document.body.insertAdjacentHTML("beforeend", '<a id="global-tab"></a>');
-            planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb());
+            // An older entry must not be shown when the refresh fails.
+            planet.GlobalPlanet.cache.repo = { visible: 1 };
+            planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb(false));
             document.getElementById("local-project-cloud-p14").click();
 
             expect(planet.GlobalPlanet.ProjectViewer.open).not.toHaveBeenCalled();
@@ -472,8 +505,7 @@ describe("LocalCard", () => {
                 PublishedData: { ProjectDescription: "desc" }
             });
             // Make forceAddToCache immediately invoke its callback
-            planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb());
-            planet.GlobalPlanet.cache.p13 = {};
+            planet.GlobalPlanet.forceAddToCache.mockImplementation((id, cb) => cb(true));
 
             card.render();
             document.getElementById("local-project-cloud-p13").click();

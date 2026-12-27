@@ -893,8 +893,10 @@ class ServerInterface {
      * The backend verifies ownership using the key returned by /create.
      * @param {string} repoName
      * @param {boolean} visible
-     * @param {Function} callback  called with { success, visible, cacheCleared }; the caller
-     *                             must refresh the gallery to load the server's current state
+     * @param {Function} callback  called with { success, visible, cacheCleared }, where visible
+     *                             is the server's current state: a publish that overlapped
+     *                             this request may have won. The caller must then refresh
+     *                             the gallery.
      */
     async toggleProjectVisibility(repoName, visible, callback) {
         const key = this.getKey(repoName);
@@ -917,10 +919,25 @@ class ServerInterface {
             const cacheCleared = await this._invalidateMetadata(repoName, {
                 visible: visible ? 1 : 0
             });
-            callback({ success: true, visible, cacheCleared });
+            const current = await this._loadVisibility(repoName);
+            callback({ success: true, visible: current ?? visible, cacheCleared });
         } catch (_) {
             callback(this.ConnectionFailureData);
         }
+    }
+
+    /**
+     * @param {string} repoName
+     * @returns {Promise<boolean|null>} whether the server lists the project, null if unknown
+     */
+    async _loadVisibility(repoName) {
+        let result;
+        do {
+            result = await new Promise(resolve => {
+                this.getProjectDetails(repoName, resolve, true);
+            });
+        } while (result.superseded);
+        return result.success ? Number(result.data.visible) === 1 : null;
     }
 
     // ── Edit ───────────────────────────────────────────────────────────────

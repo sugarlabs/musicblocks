@@ -853,26 +853,65 @@ describe("ServerInterface", () => {
         it("discards a project detail response requested before a visibility change", async () => {
             jest.spyOn(server, "getKey").mockReturnValue("key");
             jest.spyOn(server, "_post").mockResolvedValue({ success: true });
-            jest.spyOn(server, "_get").mockImplementation(async () => {
-                await server.toggleProjectVisibility("repo", false, jest.fn());
-                return { repoName: "repo", visible: 1 };
-            });
+            const row = { repoName: "repo", visible: 0 };
+            jest.spyOn(server, "_get")
+                .mockResolvedValue(row)
+                .mockImplementationOnce(async () => {
+                    await server.toggleProjectVisibility("repo", false, jest.fn());
+                    return { ...row, visible: 1 };
+                });
             const callback = jest.fn();
             await server.getProjectDetails("repo", callback, true);
             expect(callback).toHaveBeenCalledWith({
                 ...server.ConnectionFailureData,
                 superseded: true
             });
-            expect(mockCacheManager.cacheMetadata).not.toHaveBeenCalled();
+            // Only the state loaded after the change is saved.
+            expect(mockCacheManager.cacheMetadata.mock.calls).toEqual([
+                ["repo", expect.objectContaining({ visible: 0 })]
+            ]);
+        });
+
+        it.each([
+            ["hidden", { repoName: "repo", visible: 0 }, false],
+            ["still public", { repoName: "repo", visible: 1 }, true],
+            ["unreachable", null, false]
+        ])("reports the server's state after unpublishing (%s)", async (_name, row, visible) => {
+            jest.spyOn(server, "getKey").mockReturnValue("key");
+            jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            jest.spyOn(server, "_get").mockResolvedValue(row);
+            const callback = jest.fn();
+            await server.toggleProjectVisibility("repo", false, callback);
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledWith(
+                expect.objectContaining({ success: true, visible })
+            );
+        });
+
+        it("checks again when a publish finishes during the check", async () => {
+            jest.spyOn(server, "getKey").mockReturnValue("key");
+            jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            jest.spyOn(server, "_get")
+                .mockResolvedValue({ repoName: "repo", visible: 1 })
+                .mockImplementationOnce(async () => {
+                    await server.publishProject("repo", "key", jest.fn());
+                    return { repoName: "repo", visible: 0 };
+                });
+            const callback = jest.fn();
+            await server.toggleProjectVisibility("repo", false, callback);
+            expect(server._get).toHaveBeenCalledTimes(2);
+            expect(callback).toHaveBeenCalledWith(expect.objectContaining({ visible: true }));
         });
 
         it("keeps a content download that overlaps a visibility change", async () => {
             jest.spyOn(server, "getKey").mockReturnValue("key");
             jest.spyOn(server, "_post").mockResolvedValue({ success: true });
-            jest.spyOn(server, "_get").mockImplementation(async () => {
-                await server.toggleProjectVisibility("repo", false, jest.fn());
-                return { content: [] };
-            });
+            jest.spyOn(server, "_get")
+                .mockResolvedValue({ repoName: "repo", visible: 0 })
+                .mockImplementationOnce(async () => {
+                    await server.toggleProjectVisibility("repo", false, jest.fn());
+                    return { content: [] };
+                });
             const callback = jest.fn();
             await server.downloadProject("repo", callback);
             expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
@@ -947,6 +986,7 @@ describe("ServerInterface", () => {
         it.each([true, false])("reports whether saved metadata was removed (%s)", async cleared => {
             jest.spyOn(server, "getKey").mockReturnValue("key");
             jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            jest.spyOn(server, "_get").mockResolvedValue({ repoName: "repo", visible: 0 });
             mockCacheManager.deleteMetadata.mockResolvedValueOnce(cleared);
             const callback = jest.fn();
             await server.toggleProjectVisibility("repo", false, callback);

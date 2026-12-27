@@ -161,20 +161,20 @@ class GlobalCard {
 
         document.getElementById("unpublisher-title").textContent = this.ProjectData.ProjectName;
         document.getElementById("unpublisher-button").onclick = () => {
-            // Captured before the request so a publish that finishes meanwhile is kept.
-            const targets = this._getPublishedLocalProjects(Planet, repoName);
             Planet.ServerInterface.toggleProjectVisibility(repoName, false, async result => {
-                if (!result.success) {
+                // Still visible means a publish that overlapped this request won.
+                if (!result.success || result.visible) {
                     Planet.SaveInterface.showToast(
                         _("Could not unpublish project. Please try again."),
                         true
                     );
+                    if (result.success) Planet.GlobalPlanet.refreshProjects();
                     return;
                 }
 
                 let saveFailed = result.cacheCleared === false;
                 try {
-                    await this._clearLocalPublishedState(Planet, repoName, targets);
+                    await this._clearLocalPublishedState(Planet, repoName);
                 } catch (error) {
                     saveFailed = true;
                     console.error("[GlobalCard] Could not save publication state:", error);
@@ -205,7 +205,8 @@ class GlobalCard {
             .filter(({ published }) => published?.repoName === repoName);
     }
 
-    async _clearLocalPublishedState(Planet, repoName, targets) {
+    async _clearLocalPublishedState(Planet, repoName) {
+        const targets = this._getPublishedLocalProjects(Planet, repoName);
         let failure = null;
 
         for (const { localId, project, published } of targets) {

@@ -1155,28 +1155,50 @@ describe("GlobalCard", () => {
                     }
                 });
 
-                const targets = card._getPublishedLocalProjects(mockPlanet, "test-id-1");
-                await card._clearLocalPublishedState(mockPlanet, "test-id-1", targets);
+                await card._clearLocalPublishedState(mockPlanet, "test-id-1");
 
                 expect(mockPlanet.ProjectStorage.addGitRepoData).toHaveBeenCalledTimes(1);
                 expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
             }
         );
 
-        it("keeps a publication recorded while the unpublish request is pending", async () => {
-            card.init("test-id-1");
-            card.unpublish();
-            document.getElementById("unpublisher-button").click();
-            const project = mockPlanet.LocalPlanet.ProjectTable.local1;
-            const newer = { ...project.PublishedData };
-            project.PublishedData = newer;
-            await mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
-                success: true
-            });
+        it.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "matches the server when republished during the request (visible=%s)",
+            async (visible, cleared) => {
+                card.init("test-id-1");
+                card.unpublish();
+                document.getElementById("unpublisher-button").click();
+                const project = mockPlanet.LocalPlanet.ProjectTable.local1;
+                project.PublishedData = { ...project.PublishedData };
+                await mockPlanet.ServerInterface.toggleProjectVisibility.mock.calls[0][2]({
+                    success: true,
+                    visible
+                });
 
-            expect(project.PublishedData).toBe(newer);
-            expect(mockPlanet.ProjectStorage.addGitRepoData).not.toHaveBeenCalled();
-            expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
+                expect(mockPlanet.ProjectStorage.addPublishedData).toHaveBeenCalledTimes(cleared);
+                expect(mockPlanet.SaveInterface.showToast.mock.calls).toEqual([
+                    visible
+                        ? ["Could not unpublish project. Please try again.", true]
+                        : ["Project unpublished."]
+                ]);
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it("skips a local copy deleted while another one is saved", async () => {
+            const projects = mockPlanet.LocalPlanet.ProjectTable;
+            projects.local2 = { PublishedData: { repoName: "test-id-1" } };
+            mockPlanet.ProjectStorage.addGitRepoData.mockImplementation(async () => {
+                delete projects.local2;
+            });
+            await confirmUnpublish({ success: true });
+
+            expect(mockPlanet.ProjectStorage.addPublishedData.mock.calls).toEqual([
+                ["local1", null]
+            ]);
         });
 
         it("clears the other local copies when saving one of them fails", async () => {
