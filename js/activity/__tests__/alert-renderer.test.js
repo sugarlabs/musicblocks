@@ -937,6 +937,12 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
         activity.stage.addChild(activity.errorArtwork.noinput);
     });
 
+    test("shows the canvas message when the HTML banner is unavailable", () => {
+        activity.errorText = null;
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
+        expect(activity.errorMsgText.parent.visible).toBe(true);
+    });
+
     test("showErrorMsg(NOINPUTERRORMSG, blk) shows only the text banner and arrow without legacy SVG", () => {
         renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
 

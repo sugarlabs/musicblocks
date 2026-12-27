@@ -354,7 +354,8 @@ class AlertRenderer {
         }
 
         const container = activity.errorMsgText.parent;
-        container.visible = false;
+        const hasBanner = Boolean(activity.errorText && activity.errorTextContent);
+        container.visible = !hasBanner;
         activity.errorMsgText.text = msg;
         this.positionMsgContainer(container, activity.errorMsgText);
         if (typeof container.uncache === "function") {
@@ -420,9 +421,11 @@ class AlertRenderer {
             );
         }
 
-        activity.errorText.style.display = "";
-        activity.errorText.classList.add("show");
-        activity.errorTextContent.textContent = msg;
+        if (hasBanner) {
+            activity.errorText.style.display = "";
+            activity.errorText.classList.add("show");
+            activity.errorTextContent.textContent = msg;
+        }
 
         switch (msg) {
             case NOMICERRORMSG:
