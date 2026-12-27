@@ -3277,15 +3277,64 @@ describe("ABC hairpins", () => {
         ).toHaveLength(1);
         expect(blocksOfType(outerBlocks, "newnote")).toHaveLength(4);
 
+        const collectSolfegeOrder = (blocks, startId, out = []) => {
+            let id = startId;
+            while (id !== null && id !== undefined) {
+                const b = blocks[id];
+                const name = blockName(b);
+                if (name === "newnote") {
+                    const vspace = blocks[b[4][2]];
+                    const pitch = blocks[vspace[4][1]];
+                    out.push(blocks[pitch[4][1]][1][1].value);
+                } else if (name === "newslur" || name === "crescendo" || name === "decrescendo") {
+                    collectSolfegeOrder(blocks, b[4][2], out);
+                }
+                id = b[4][b[4].length - 1];
+            }
+            return out;
+        };
+
         const innerCross = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n(C !<(! D E) F !<)! G |\n")[0];
         const innerBlocks = await parseAndCapture(innerCross);
         expectLoadable(innerBlocks);
-        expect(blocksOfType(innerBlocks, "crescendo")).toHaveLength(2);
+        const innerCrescs = blocksOfType(innerBlocks, "crescendo");
+        expect(innerCrescs).toHaveLength(2);
+        expect(collectSolfegeOrder(innerBlocks, innerCrescs[1][4][2])).toEqual(["F"]);
 
         const barCross = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C (D !<)! | E) F |\n")[0];
         const barBlocks = await parseAndCapture(barCross);
         expectLoadable(barBlocks);
         expect(blocksOfType(barBlocks, "newnote")).toHaveLength(4);
+        const actionBlock = blocksOfType(barBlocks, "action")[0];
+        expect(collectSolfegeOrder(barBlocks, actionBlock[4][2])).toEqual(["C", "D", "E", "F"]);
+    });
+
+    test("closes hairpin before a dynamic written before the closing mark (!f!!<)!)", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!p! C !<(! D E !f!!<)! F |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const cresc = blocksOfType(blocks, "crescendo")[0];
+        const insideVolumes = insideClamp(blocks, cresc).filter(
+            b => blockName(b) === "setsynthvolume"
+        );
+        expect(insideVolumes).toHaveLength(0);
+        const volumeValues = blocksOfType(blocks, "setsynthvolume").map(
+            v => blocks[v[4][2]][1][1].value
+        );
+        expect(volumeValues).toEqual([35, 80]);
+    });
+
+    test("handles a hairpin start attached to a barline", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\nC D !<(! | E F !<)! G |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const crescendos = blocksOfType(blocks, "crescendo");
+        expect(crescendos).toHaveLength(1);
+        expect(
+            insideClamp(blocks, crescendos[0]).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(2);
     });
 
     test("continues a hairpin across staff lines", async () => {

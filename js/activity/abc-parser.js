@@ -963,6 +963,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     closeHairpinAcrossSlur();
                     logicalHairpin = _ABC_HAIRPIN_START[decoration];
                 }
+            }
+
+            for (const decoration of element.decoration || []) {
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
                     blockId += _createAbcVolumeBlocks(
                         blockId,
@@ -1094,6 +1097,10 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 ) {
                     logicalHairpin = null;
                     closeHairpinAcrossSlur();
+                }
+                if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_START, decoration)) {
+                    closeHairpinAcrossSlur();
+                    logicalHairpin = _ABC_HAIRPIN_START[decoration];
                 }
             }
             if (_ABC_REPEAT_BARS.includes(element.type)) {
