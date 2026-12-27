@@ -2120,6 +2120,31 @@ describe("saveWAV & saveABC methods", () => {
         expect(mockTextMsg).toHaveBeenCalledWith("Your recording is in progress.");
     });
 
+    it("should finish a run still playing its last note before recording again", () => {
+        const calls = [];
+        const activity = {
+            logo: {
+                recording: true,
+                _lastNoteTimeout: 42,
+                doStopTurtles: jest.fn(() => {
+                    calls.push("stop");
+                    activity.logo.recording = false;
+                }),
+                synth: {
+                    setupRecorder: jest.fn(() => calls.push("setup")),
+                    recorder: { start: jest.fn() }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+
+        expect(calls).toEqual(["stop", "setup"]);
+        expect(activity.logo.recording).toBe(true);
+    });
+
     it("should prepare and run ABC notation commands", () => {
         const activity = {
             logo: {

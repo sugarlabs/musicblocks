@@ -3364,6 +3364,20 @@ describe("Logo runLogoCommands", () => {
         expect(logo._lastNoteTimeout).toBeNull();
     });
 
+    test("stops a recording that is still playing its last note on re-run", () => {
+        const stop = jest.fn(() => {
+            logo.synth.recorder.state = "inactive";
+        });
+        logo.synth.recorder = { state: "recording", stop };
+        logo.recording = true;
+        logo._lastNoteTimeout = 42;
+
+        logo.runLogoCommands(null, null);
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo.recording).toBe(false);
+    });
+
     test("pending _lastNoteTimeout triggers full synth teardown on re-run", () => {
         const savedTone = global.Tone;
         global.Tone = {

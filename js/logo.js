@@ -2493,6 +2493,10 @@ class Logo {
             this._timerManager.clearTimeout(this._lastNoteTimeout);
             this._lastNoteTimeout = null;
             // Previous run's cleanup never fired — run it now.
+            if (this.recording && this.synth.recorder?.state === "recording") {
+                this.synth.recorder.stop();
+                this.recording = false;
+            }
             this._cleanupAfterCompletion();
         }
 
