@@ -70,6 +70,9 @@ function setupFlowBlocks(activity) {
          * @returns {Array} - An array containing the child flow and child flow count.
          */
         flow(args, logo, turtle, blk) {
+            // Nothing to do if the clamp is empty.
+            if (args[0] === undefined) return;
+
             const tur = activity.turtles.ithTurtle(turtle);
 
             // Set up the listener for the backward block before pushing onto
