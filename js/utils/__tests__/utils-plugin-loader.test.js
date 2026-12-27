@@ -184,6 +184,188 @@ describe("processPluginData script cleanup", () => {
         errorSpy.mockRestore();
     });
 
+    it("rolls back pending eval entries and skips detached script removal when main blob fails", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const activity = createActivity();
+        const originalFlow = jest.fn();
+        activity.logo.evalFlowDict.kept = originalFlow;
+        activity.logo.evalFlowDict.untrusted = "return 'kept_untrusted';";
+
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            // Leave script detached before onerror fires
+            script.onerror({ type: "error" });
+            return script;
+        });
+
+        await expect(
+            processPluginData(
+                activity,
+                JSON.stringify({
+                    FLOWPLUGINS: {
+                        kept: "return true;",
+                        addedFlow: "return 1;"
+                    },
+                    PARAMETERPLUGINS: {
+                        addedParam: "value = 42;"
+                    }
+                }),
+                "plugins/failing.json"
+            )
+        ).rejects.toThrow("Failed to load plugin script");
+
+        expect(activity.logo.evalFlowDict.kept).toBe(originalFlow);
+        expect(activity.logo.evalFlowDict.addedFlow).toBeUndefined();
+        expect(activity.logo.evalParameterDict.addedParam).toBeUndefined();
+        expect(activity.logo.evalFlowDict.untrusted).toBe("return 'kept_untrusted';");
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        errorSpy.mockRestore();
+    });
+
+    it("safely quotes registry names containing quotes or newlines and tolerates pre-detached scripts on load", async () => {
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        const activity = createActivity();
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            blobUrls
+                .get(script.src)
+                .text()
+                .then(code => {
+                    Function(code)();
+                    script.remove();
+                    script.onload();
+                });
+            return script;
+        });
+
+        await processPluginData(
+            activity,
+            JSON.stringify({
+                FLOWPLUGINS: {
+                    'quoted"block\nline': "return 7;"
+                },
+                PARAMETERPLUGINS: {
+                    'param"\\key': "value = 99;"
+                }
+            }),
+            "plugins/special-keys.json"
+        );
+
+        expect(typeof activity.logo.evalFlowDict['quoted"block\nline']).toBe("function");
+        expect(activity.logo.evalFlowDict['quoted"block\nline']()).toBe(7);
+        expect(typeof activity.logo.evalParameterDict['param"\\key']).toBe("function");
+        expect(activity.logo.evalParameterDict['param"\\key']()).toBe(99);
+    });
+
+    it("cleans unresolved registry entries if onload fires without populating them", async () => {
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        const activity = createActivity();
+        const priorFn = jest.fn();
+        activity.logo.evalFlowDict.kept = priorFn;
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            script.onload();
+            return script;
+        });
+
+        await processPluginData(
+            activity,
+            JSON.stringify({
+                FLOWPLUGINS: {
+                    kept: "return 1;",
+                    missingFn: "return 2;"
+                }
+            }),
+            "plugins/empty-load.json"
+        );
+
+        expect(activity.logo.evalFlowDict.kept).toBe(priorFn);
+        expect(activity.logo.evalFlowDict.missingFn).toBeUndefined();
+    });
+
+    it("preserves newer callbacks and pre-existing functions across overlapping concurrent plugin loads", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const activity = createActivity();
+        const originalFlow = jest.fn(() => "original");
+        activity.logo.evalFlowDict.shared = originalFlow;
+
+        const pendingScripts = [];
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            pendingScripts.push(script);
+            return script;
+        });
+
+        // Case 1: Overlapping failures (A fails, then B fails) must keep originalFlow intact
+        const failA = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'a';" } }),
+            "plugins/a.json"
+        );
+        const failB = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'b';" } }),
+            "plugins/b.json"
+        );
+        pendingScripts[0].onerror({ type: "error" });
+        pendingScripts[1].onerror({ type: "error" });
+        await expect(failA).rejects.toThrow("Failed to load plugin script");
+        await expect(failB).rejects.toThrow("Failed to load plugin script");
+        expect(activity.logo.evalFlowDict.shared).toBe(originalFlow);
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        // Case 2: Overlapping failures in reverse order (newer fails first, older fails second)
+        // must preserve originalFlow and detach both temporary scripts
+        pendingScripts.length = 0;
+        const revA = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'rev-a';" } }),
+            "plugins/rev-a.json"
+        );
+        const revB = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'rev-b';" } }),
+            "plugins/rev-b.json"
+        );
+        const [revScriptA, revScriptB] = pendingScripts;
+        revScriptB.onerror({ type: "error" });
+        revScriptA.onerror({ type: "error" });
+        await expect(revB).rejects.toThrow("Failed to load plugin script");
+        await expect(revA).rejects.toThrow("Failed to load plugin script");
+        expect(activity.logo.evalFlowDict.shared).toBe(originalFlow);
+        expect(revScriptA.parentNode).toBeNull();
+        expect(revScriptB.parentNode).toBeNull();
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        // Case 3: Newer load resolves first; older load completing later must not overwrite newer
+        pendingScripts.length = 0;
+        const loadOld = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'older';" } }),
+            "plugins/old.json"
+        );
+        const loadNew = processPluginData(
+            activity,
+            JSON.stringify({ FLOWPLUGINS: { shared: "return 'newer';" } }),
+            "plugins/new.json"
+        );
+        const [oldScript, newScript] = pendingScripts;
+        Function(await blobUrls.get(newScript.src).text())();
+        newScript.onload();
+        await loadNew;
+
+        Function(await blobUrls.get(oldScript.src).text())();
+        oldScript.onload();
+        await loadOld;
+
+        expect(typeof activity.logo.evalFlowDict.shared).toBe("function");
+        expect(activity.logo.evalFlowDict.shared()).toBe("newer");
+        expect(Object.keys(window.__mb_plugin_registry)).toHaveLength(0);
+
+        errorSpy.mockRestore();
+    });
+
     it("returns null and logs error when plugin data is invalid JSON", async () => {
         const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
         const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});

@@ -1615,8 +1615,15 @@ describe("PlanetInterface", () => {
         const saved_ = global._;
         global._ = jest.fn(str => str);
         planetInterface.iframe = { style: { display: "" } };
+        mockActivity.blocks.trashStacks = ["3", "7"];
+        mockActivity.blocks.actionHistory = [{ type: "trash", blockId: 3 }];
+        mockActivity.blocks.redoActionHistory = [{ type: "trash", blockId: 7 }];
         planetInterface.loadProjectFromData(undefined, false);
         expect(mockActivity.errorMsg).toHaveBeenCalledWith("project undefined");
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.trashStacks).toEqual(["3", "7"]);
+        expect(mockActivity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 3 }]);
+        expect(mockActivity.blocks.redoActionHistory).toEqual([{ type: "trash", blockId: 7 }]);
         global._ = saved_;
     });
 

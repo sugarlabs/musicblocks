@@ -473,8 +473,8 @@ function LegoBricksPlayback() {
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
-                    if (duration > 1.0) {
-                        // Only save segments longer than 1000ms
+                    if (duration >= 1.0) {
+                        // Only save segments of at least 1000ms
                         this.colorData[line.rowIndex].colorSegments.push({
                             color: line.lastSignificantColor.name,
                             duration: duration,
@@ -491,8 +491,8 @@ function LegoBricksPlayback() {
                 // Record final color segment if it existed
                 if (line.lastSignificantColor && line.colorStartTime) {
                     const duration = (now - line.colorStartTime) / 1000;
-                    if (duration > 1.0) {
-                        // Only save segments longer than 1000ms
+                    if (duration >= 1.0) {
+                        // Only save segments of at least 1000ms
                         this.colorData[line.rowIndex].colorSegments.push({
                             color: line.lastSignificantColor.name,
                             duration: duration,
@@ -607,7 +607,7 @@ function LegoBricksPlayback() {
                 // Save the final color segment if it exists
                 if (line.currentColor && line.colorStartTime) {
                     const duration = now - line.colorStartTime;
-                    if (duration > 1000) {
+                    if (duration >= 1000) {
                         // Save final segment if long enough (increased from 400ms)
                         this._addColorSegment(line.rowIndex, line.currentColor, duration);
                     }
@@ -671,7 +671,7 @@ function LegoBricksPlayback() {
             colorData.forEach((rowData, rowIndex) => {
                 if (rowData && rowData.colorSegments && rowData.note) {
                     let currentTime = 0;
-                    let hasNonBackgroundColor = false;
+                    let nonBackgroundOverlap = 0;
 
                     // Check if this time column overlaps with any non-background segments
                     for (const segment of rowData.colorSegments) {
@@ -685,23 +685,16 @@ function LegoBricksPlayback() {
                             const overlapEnd = Math.min(segmentEnd, endTime);
                             const overlapDuration = overlapEnd - overlapStart;
 
-                            // Only count as significant if overlap is substantial (>350ms)
-                            // This prevents spillovers <350ms across blue lines from creating duplicate notes
-                            if (
-                                overlapDuration > 1000 &&
-                                segment.color !== this.selectedBackgroundColor.name
-                            ) {
-                                hasNonBackgroundColor = true;
-                                break;
-                            } else if (
-                                overlapDuration <= 350 &&
-                                segment.color !== this.selectedBackgroundColor.name
-                            ) {
-                                // Ignore small overlaps during playback
+                            if (segment.color !== this.selectedBackgroundColor.name) {
+                                nonBackgroundOverlap += overlapDuration;
                             }
                         }
                         currentTime += segment.duration;
                     }
+
+                    // Match _filterSmallSegments()'s 1000ms inclusive minimum so exact 1000ms
+                    // columns and adjacent non-background bricks inside a merged column play.
+                    const hasNonBackgroundColor = nonBackgroundOverlap >= 1000;
 
                     // If we found non-background color, add note on/off events
                     if (hasNonBackgroundColor) {

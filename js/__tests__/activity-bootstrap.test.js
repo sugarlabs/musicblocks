@@ -191,3 +191,26 @@ describe("Activity storage initialization", () => {
         expect(sandbox.activity.storage).toEqual({});
     });
 });
+
+describe("Activity plugin file selection", () => {
+    test("resets loading state and reports errors when plugin loading fails or returns false", async () => {
+        const sandbox = loadActivitySandbox();
+        const activity = sandbox.activity;
+        activity.textMsg = jest.fn();
+        activity.palettes = { visible: false, hide: jest.fn() };
+        activity.pluginController = {
+            loadPluginFromFile: jest.fn().mockResolvedValueOnce(false)
+        };
+
+        await activity.handlePluginFileSelected({ name: "bad.json" });
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.textMsg).toHaveBeenCalledWith("Could not load plugin: bad.json", 5000);
+
+        activity.pluginController.loadPluginFromFile.mockRejectedValueOnce(new Error("boom"));
+        await activity.handlePluginFileSelected({ name: "broken.json" });
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.textMsg).toHaveBeenCalledWith("Could not load plugin: broken.json", 5000);
+    });
+});

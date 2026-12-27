@@ -257,6 +257,7 @@ describe("Sampler Widget", () => {
                 isMaximized: jest.fn(() => false),
                 clear: jest.fn(),
                 show: jest.fn(),
+                unroll: jest.fn(),
                 sendToCenter: jest.fn(),
                 destroy: jest.fn(),
                 _buttons: buttons
@@ -960,6 +961,64 @@ describe("Sampler Widget", () => {
             expect(announceToScreenReader).toHaveBeenCalledWith("Sampler closed");
         });
 
+        describe("Upload sample file dialog", () => {
+            let fileChooser;
+            let uploadButton;
+            let originalScroll;
+
+            beforeEach(() => {
+                originalScroll = window.scroll;
+                window.scroll = jest.fn();
+                widget.handleFiles = jest.fn();
+                widget.init(mockActivity, 1);
+                uploadButton = widgetWindow._buttons.find(btn => btn.tip === "Upload sample");
+                fileChooser = docById("myOpenAll");
+                fileChooser.click = jest.fn();
+                Object.defineProperty(fileChooser, "files", { value: [{ name: "notes.txt" }] });
+            });
+
+            afterEach(() => {
+                window.scroll = originalScroll;
+            });
+
+            test("loads the chosen file once", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+                expect(widget.handleFiles).toHaveBeenCalledWith({ name: "notes.txt" });
+            });
+
+            test("does not take a later upload after the dialog was cancelled", () => {
+                // Dismissing the OS dialog fires "cancel" and no "change".
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+
+                // An Open file block then uploads through the same shared input.
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+
+            test("loads a file chosen after an earlier dialog was cancelled", () => {
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("cancel"));
+                uploadButton.onclick();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).toHaveBeenCalledTimes(1);
+            });
+
+            test("does not take an upload after the Sampler is closed", () => {
+                uploadButton.onclick();
+                widgetWindow.onclose();
+                fileChooser.dispatchEvent(new Event("change"));
+
+                expect(widget.handleFiles).not.toHaveBeenCalled();
+            });
+        });
+
         test("init save button debounces and onclose cleans up", () => {
             widget.init(mockActivity, 1);
             const saveButton = widgetWindow._buttons.find(btn => btn.tip === "Save sample");
@@ -1270,6 +1329,78 @@ describe("Sampler Widget", () => {
             expect(widget.drawVisualIDs[0]).toBeNull();
             expect(global.cancelAnimationFrame).toHaveBeenCalledWith(77);
             expect(img.src).toContain("header-icons/mic.svg");
+        });
+
+        test("Save exports the newly selected block after recording", async () => {
+            mockActivity.blocks = { loadNewBlocks: jest.fn() };
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            widget._setWidgetTimeout = fn => fn();
+            await widget._recordBtn.onclick();
+            mockActivity.logo.synth.audioURL = "recording-url";
+            await widget._recordBtn.onclick();
+            expect(widget._isRecordedSample).toBe(true);
+
+            widget.init(mockActivity);
+            expect(widget._isRecordedSample).toBe(true);
+
+            widget.timbreBlock = 1;
+            widget.sampleName = "piano.wav";
+            widget.sampleData = "piano-data";
+            widget.init(mockActivity);
+            widget.__save();
+
+            const stack = mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(stack[2][1][1].value).toEqual(["piano.wav", "piano-data"]);
+        });
+
+        test.each([
+            [1, "piano-data"],
+            [1, "original-data"],
+            [0, "piano-data"]
+        ])("a pending stop cannot replace block %i with data %s", async (block, data) => {
+            widget.timbreBlock = 0;
+            widget.sampleData = "original-data";
+            widget.init(mockActivity);
+            await widget._recordBtn.onclick();
+            const stopping = widget._recordBtn.onclick();
+
+            widget.timbreBlock = block;
+            widget.sampleName = "piano.wav";
+            widget.sampleData = data;
+            widget.init(mockActivity);
+            await stopping;
+
+            expect(widget.sampleData).toBe(data);
+            expect(widget.sampleName).toBe("piano.wav");
+            expect(widget._isRecordedSample).toBe(false);
+        });
+
+        test("showing the same sample allows a pending stop to finish", async () => {
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            await widget._recordBtn.onclick();
+            const stopping = widget._recordBtn.onclick();
+            widget.timbreBlock = 0;
+            widget.init(mockActivity);
+            await stopping;
+
+            expect(widget.sampleData).toBe("recording-url");
+            expect(widget._isRecordedSample).toBe(true);
+        });
+
+        test("reusing the window updates the pitch and frequency", () => {
+            widget.samplePitch = "do";
+            widget.sampleOctave = 4;
+            widget.init(mockActivity, 0);
+            expect(widget.pitchBtn.value).toBe("C4");
+
+            widget.samplePitch = "sol";
+            widget.sampleOctave = 5;
+            widget.init(mockActivity, 1);
+            expect(widget.pitchBtn.value).toBe("G5");
+            expect(widget.frequencyDisplay.textContent).toBe("783 Hz");
+            expect(window.widgetWindows.windowFor).toHaveBeenCalledTimes(1);
         });
 
         test("preserves sample imported via handleFiles while stopRecording is pending", async () => {

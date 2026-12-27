@@ -530,6 +530,8 @@ const PracticeValidator = {
                 if (actionName) names.add(actionName);
             } else if (block.name === "repeat" && this.getRepeatPasses(block, blockList) > 0) {
                 this.collectActionNames(block.connections?.[2], blockList, names);
+            } else if (block.name === "setdrum") {
+                this.collectActionNames(block.connections?.[2], blockList, names);
             }
 
             currentId = this.getNextFlowId(block, blockList);
