@@ -1617,6 +1617,54 @@ describe("setupIntervalsBlocks", () => {
             expect(turtleState.singer.justMeasuring).toEqual([]);
             expect(turtleState.singer.justCounting).toEqual([]);
         });
+
+        it("removes musical state created during measurement from a sparse singer", () => {
+            const { singer } = turtleState;
+            delete singer.register;
+            delete singer.previousNotePlayed;
+            delete singer._pitchNumberOffset;
+            Object.setPrototypeOf(singer, { register: 0, previousNotePlayed: null });
+
+            logo.runFromBlockNow = jest.fn(() => {
+                singer.firstPitch.push(60);
+                singer.lastPitch.push(67);
+                Object.assign(singer, {
+                    register: 2,
+                    previousNotePlayed: ["G4", 4],
+                    _pitchNumberOffset: { pitch: "G", octave: 4 },
+                    pitchNumberOffset: 46
+                });
+            });
+
+            expect(
+                createdBlocks.measureintervalsemitones.arg(logo, turtleIndex, "blkMeasure")
+            ).toBe(7);
+            expect(Object.keys(singer)).not.toContain("register");
+            expect(Object.keys(singer)).not.toContain("previousNotePlayed");
+            expect(singer.register).toBe(0);
+            expect(singer.previousNotePlayed).toBeNull();
+            expect(singer).not.toHaveProperty("_pitchNumberOffset");
+            expect(singer).not.toHaveProperty("pitchNumberOffset");
+        });
+
+        it("restores Turtle 0's inherited key after measurement on another turtle", () => {
+            const firstSinger = Object.create({ keySignature: "G major" });
+            activity.turtles.ithTurtle = index =>
+                index === 0 ? { singer: firstSinger } : turtleState;
+            logo.modeBlock = "outer";
+
+            logo.runFromBlockNow = jest.fn(() => {
+                turtleState.singer.firstPitch.push(60);
+                turtleState.singer.lastPitch.push(67);
+                firstSinger.keySignature = "D minor";
+                logo.modeBlock = "inner";
+            });
+
+            expect(createdBlocks.measureintervalsemitones.arg(logo, 1, "blkMeasure")).toBe(7);
+            expect(Object.keys(firstSinger)).not.toContain("keySignature");
+            expect(firstSinger.keySignature).toBe("G major");
+            expect(logo.modeBlock).toBe("outer");
+        });
     });
 });
 
