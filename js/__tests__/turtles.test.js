@@ -878,11 +878,13 @@ describe("aux toolbar collapse and expand", () => {
             jest.advanceTimersByTime(150);
 
             expect(document.getElementById("Grid")).not.toBe(oldGrid);
-            expect(document.getElementById("buttoncontainerTOP").style.top).toBe(
-                `${baseTop + 64}px`
-            );
+            const rebuiltTopContainer = document.getElementById("buttoncontainerTOP");
+            expect(rebuiltTopContainer.style.top).toBe(`${baseTop + 64}px`);
+            expect(rebuiltTopContainer.style.display).toBe("inline-flex");
             buttonIds.forEach(id => {
-                expect(document.getElementById(id).style.display).toBe("");
+                const button = document.getElementById(id);
+                expect(button.style.display).toBe("");
+                expect(button.style.visibility).not.toBe("hidden");
             });
 
             activityMock.toolbarHeight = 0;
