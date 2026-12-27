@@ -1429,7 +1429,11 @@ class Logo {
             const signals = tur.endOfClampSignals[b];
             const signalsLength = signals.length;
             for (let i = 0; i < signalsLength; i++) {
-                if (signals[i] == null || tur.butNotThese[b]?.includes(i)) {
+                if (
+                    signals[i] === null ||
+                    signals[i] === undefined ||
+                    tur.butNotThese[b]?.includes(i)
+                ) {
                     continue;
                 }
                 if (measuring) {
@@ -1449,7 +1453,7 @@ class Logo {
                     (order.get(b.signals[b.index]) ?? -1) - (order.get(a.signals[a.index]) ?? -1)
             );
             for (const { signals, index } of pending) {
-                if (signals[index] != null) {
+                if (signals[index] !== null && signals[index] !== undefined) {
                     dispatch(signals, index);
                 }
             }
