@@ -70,6 +70,7 @@ const gitStorage = {
 
 class GitDropdownUI {
     constructor() {
+        this._restoreGenerations = new Map();
         this.activity = null;
         this._BASE_URL = "";
         this._prefetchPromise = null;
@@ -872,8 +873,18 @@ class GitDropdownUI {
      * @param {string} [projectId] - The project the commit was started in
      */
     _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+        projectId = projectId || gitStorage.getItem("mbGitCurrentProjectId") || null;
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        const restoreGeneration = this._restoreGenerations.get(positionKey);
         const save = () =>
-            this._performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId);
+            this._performOfflineSave(
+                repoName,
+                hashedKey,
+                projectData,
+                commitMessage,
+                projectId,
+                restoreGeneration
+            );
         const pending = this._pendingOfflineSave;
         const operation = pending ? pending.then(save, save) : save();
         const queued = operation.finally(() => {
@@ -883,7 +894,14 @@ class GitDropdownUI {
         return queued;
     }
 
-    async _performOfflineSave(repoName, hashedKey, projectData, commitMessage, projectId) {
+    async _performOfflineSave(
+        repoName,
+        hashedKey,
+        projectData,
+        commitMessage,
+        projectId,
+        restoreGeneration
+    ) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
@@ -918,6 +936,7 @@ class GitDropdownUI {
             if (result.success) {
                 this._recordBaselineHash(targetProjectId || undefined, projectData);
                 if (
+                    this._restoreGenerations.get(currentShaKey) === restoreGeneration &&
                     gitStorage.getItem(currentShaKey) === currentSha &&
                     gitStorage.getItem(currentDraftKey) === currentDraftId &&
                     result.draftId
@@ -2195,6 +2214,8 @@ class GitDropdownUI {
         };
 
         this.activity.sendAllToTrash(false, true);
+        const positionKey = this._projectKey("mbGitCurrentSha", projectId);
+        this._restoreGenerations.set(positionKey, (this._restoreGenerations.get(positionKey) || 0) + 1);
         if (hasPubsub) {
             pubsub.on("finishedLoading", onSucceeded);
             pubsub.on("loadFailed", onFailed);

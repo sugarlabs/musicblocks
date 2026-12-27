@@ -624,6 +624,35 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(gitDropdown._pendingOfflineSave).toBeNull();
         });
 
+        test("preserves a restore made before a queued save starts", async () => {
+            const acknowledgements = [];
+            jest.spyOn(gitDropdown, "_waitForMessage").mockImplementation(
+                () => new Promise(resolve => acknowledgements.push(resolve))
+            );
+            const first = gitDropdown._saveOfflineDraft("repo", "key", [], "First");
+            const second = gitDropdown._saveOfflineDraft("repo", "key", [], "Second");
+            await gitDropdown._restoreCommit({
+                sha: "restored-sha",
+                message: "Restored",
+                projectData: [[0, "start", 0, 0, [null, null]]]
+            });
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalled();
+            acknowledgements[0]({ success: true, draftId: "first" });
+            await first;
+            acknowledgements[1]({ success: true, draftId: "second" });
+            await second;
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                "restored-sha"
+            );
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBeNull();
+            const third = gitDropdown._saveOfflineDraft("repo", "key", [], "After restore");
+            acknowledgements[2]({ success: true, draftId: "third" });
+            await third;
+            expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                "third"
+            );
+        });
+
         test("preserves a Time Travel restore made while an offline save is pending", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
             let acknowledge;
