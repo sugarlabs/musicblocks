@@ -393,6 +393,35 @@ function _endSlurBlock(slur, blockId, actionBlock) {
     actionBlock.push([blockId, "hidden", 0, 0, [slur[0], blockId + 1]]);
 }
 
+const _ABC_DEFAULT_HAIRPIN_STEP = 5;
+const _ABC_HAIRPIN_START = {
+    "crescendo(": "crescendo",
+    "diminuendo(": "decrescendo"
+};
+const _ABC_HAIRPIN_END = {
+    "crescendo)": "crescendo",
+    "diminuendo)": "decrescendo"
+};
+
+function _createHairpinBlocks(type, blockId, actionBlock) {
+    const clamp = [blockId, type, 0, 0, [blockId - 1, blockId + 1, blockId + 2, null]];
+    actionBlock.push(clamp, [
+        blockId + 1,
+        ["number", { value: _ABC_DEFAULT_HAIRPIN_STEP }],
+        0,
+        0,
+        [blockId]
+    ]);
+    return clamp;
+}
+
+function _endHairpinBlock(hairpin, blockId, actionBlock) {
+    actionBlock[hairpin.bodyStartIdx][4][0] = hairpin.clamp[0];
+    actionBlock[actionBlock.length - 1][4][1] = null;
+    hairpin.clamp[4][3] = blockId;
+    actionBlock.push([blockId, "hidden", 0, 0, [hairpin.clamp[0], blockId + 1]]);
+}
+
 /**
  * Links blocks into one stack hanging from a connection slot of parent:
  * each block's first connection is its previous block and its last
@@ -881,6 +910,14 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
     }
     let actionBlock = [];
     let slur = null;
+    let activeHairpin = null;
+    let pendingHairpin = null;
+    const closeHairpin = () => {
+        if (!activeHairpin) return;
+        _endHairpinBlock(activeHairpin, blockId, actionBlock);
+        blockId += 1;
+        activeHairpin = null;
+    };
     // abcjs gives each line the key it starts in, and a [K:] inside the line
     // as a key element that holds from there on. A K: line inside one voice's
     // music changes the line's key without a key element, so compare it here.
@@ -903,6 +940,22 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
 
             for (const decoration of element.decoration || []) {
+                if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration)) {
+                    if (
+                        activeHairpin &&
+                        activeHairpin.type === _ABC_HAIRPIN_END[decoration] &&
+                        activeHairpin.slurRef === slur
+                    ) {
+                        closeHairpin();
+                    }
+                    pendingHairpin = null;
+                }
+                if (Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_START, decoration)) {
+                    if (activeHairpin) {
+                        closeHairpin();
+                    }
+                    pendingHairpin = _ABC_HAIRPIN_START[decoration];
+                }
                 if (Object.prototype.hasOwnProperty.call(_ABC_DYNAMIC_VOLUMES, decoration)) {
                     blockId += _createAbcVolumeBlocks(
                         blockId,
@@ -918,6 +971,18 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             if (staffRecord.slurEdges.starts.has(element)) {
                 slur = _createSlurBlocks(blockId, actionBlock);
                 blockId += 5;
+            }
+
+            if (pendingHairpin && !activeHairpin) {
+                const clamp = _createHairpinBlocks(pendingHairpin, blockId, actionBlock);
+                blockId += 2;
+                activeHairpin = {
+                    type: pendingHairpin,
+                    clamp,
+                    bodyStartIdx: actionBlock.length,
+                    slurRef: slur
+                };
+                pendingHairpin = null;
             }
 
             // Every note of a chord ([CEG]) is played, each with its own
@@ -1007,12 +1072,26 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
             }
 
             if (staffRecord.slurEdges.ends.has(element)) {
+                if (activeHairpin && activeHairpin.slurRef === slur) {
+                    closeHairpin();
+                }
                 _endSlurBlock(slur, blockId, actionBlock);
                 blockId += 1;
+                slur = null;
             }
         } else if (element.el_type === "bar") {
             barAccidentals[voiceIdx] = {};
+            if (
+                (element.decoration || []).some(decoration =>
+                    Object.prototype.hasOwnProperty.call(_ABC_HAIRPIN_END, decoration)
+                )
+            ) {
+                closeHairpin();
+                pendingHairpin = null;
+            }
             if (_ABC_REPEAT_BARS.includes(element.type)) {
+                closeHairpin();
+                pendingHairpin = null;
                 blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
                 actionBlock = [];
                 _handleRepeatBar(element.type, staffRecord);
@@ -1034,6 +1113,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         }
     });
 
+    closeHairpin();
     return _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
 }
 

@@ -3174,3 +3174,100 @@ describe("Lyrics", () => {
         expectLoadable(blocks);
     });
 });
+
+describe("ABC hairpins", () => {
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) {
+                    expect(blocks[connection][4]).toContain(position);
+                }
+            });
+        });
+    };
+
+    const blockName = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+    const insideClamp = (blocks, clamp) => {
+        const inside = [];
+        let id = clamp[4][2];
+        while (id !== null && id !== undefined) {
+            const block = blocks[id];
+            inside.push(block);
+            const next = block[4][block[4].length - 1];
+            id = next;
+        }
+        return inside;
+    };
+
+    test("imports !<(! ... !<)! as a crescendo clamp ending before the following note", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! C D !<)! E |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const crescendos = blocksOfType(blocks, "crescendo");
+        expect(crescendos).toHaveLength(1);
+        expect(blocks[crescendos[0][4][1]][1][1].value).toBe(5);
+        expect(
+            insideClamp(blocks, crescendos[0]).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(2);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(3);
+    });
+
+    test("imports !>(! ... !>)! ending at a barline as a decrescendo clamp", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!>(! C D !>)! | E |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        const decrescendos = blocksOfType(blocks, "decrescendo");
+        expect(decrescendos).toHaveLength(1);
+        expect(
+            insideClamp(blocks, decrescendos[0]).filter(b => blockName(b) === "newnote")
+        ).toHaveLength(2);
+    });
+
+    test("supports long-form !crescendo(! / !diminuendo(! aliases and closes at end of voice", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C\n!crescendo(! C D !crescendo)! !diminuendo(! E F\n"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        expect(blocksOfType(blocks, "crescendo")).toHaveLength(1);
+        expect(blocksOfType(blocks, "decrescendo")).toHaveLength(1);
+        expect(
+            insideClamp(blocks, blocksOfType(blocks, "crescendo")[0]).filter(
+                b => blockName(b) === "newnote"
+            )
+        ).toHaveLength(2);
+        expect(
+            insideClamp(blocks, blocksOfType(blocks, "decrescendo")[0]).filter(
+                b => blockName(b) === "newnote"
+            )
+        ).toHaveLength(2);
+    });
+
+    test("nests a hairpin inside a slur with valid connections", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n(C !<(! D E !<)! F) |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        expect(blocksOfType(blocks, "newslur")).toHaveLength(1);
+        expect(blocksOfType(blocks, "crescendo")).toHaveLength(1);
+        expect(
+            insideClamp(blocks, blocksOfType(blocks, "crescendo")[0]).filter(
+                b => blockName(b) === "newnote"
+            )
+        ).toHaveLength(2);
+    });
+
+    test("ignores an empty hairpin with no notes inside", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n!<(! !<)! C |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+
+        expect(blocksOfType(blocks, "crescendo")).toHaveLength(0);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
+    });
+});
