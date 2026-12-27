@@ -525,6 +525,8 @@ a {
 .material-tooltip {
 	border-radius: 23px;
 	max-width: calc(100% - 2px);
+	z-index: 2000;
+    pointer-events: none;
 }
 
 .inactiveLink {
@@ -927,5 +929,20 @@ a {
     .project-search-preview,
     .project-search-preview input {
         transition: none;
+    }
+}
+body > .material-tooltip {
+    transform: translateY(10px) !important;
+    width: max-content !important;
+    max-width: none !important;
+    white-space: nowrap !important;
+}
+.projects-title-row {
+    margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+    .projects-title-row {
+        margin-top: 45px;
     }
 }
