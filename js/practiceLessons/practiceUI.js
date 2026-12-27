@@ -941,7 +941,7 @@ const ExplorerJournalUI = {
             const exportButton = document.createElement("button");
             exportButton.id = "journal-export-all";
             exportButton.className = "journal-export-all";
-            exportButton.textContent = _("Export All Notes");
+            exportButton.textContent = _("Export all notes");
             exportButton.onclick = () => this.exportAllNotesAsTxt();
             indexActions.insertBefore(exportButton, indexActions.firstChild);
         } else if (!hasNotes && button) {
